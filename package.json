@@ -1,0 +1,41 @@
+{
+  "name": "opus",
+  "version": "1.0.0",
+  "description": "Opus - Professional Recording & Streaming Platform",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail -n \"backend,frontend,tts,transcribe,translate\" -c \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgYellow.bold,bgCyan.bold\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:tts\" \"npm run dev:transcribe\" \"npm run dev:translate\"",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:tts": "cd tts-service && source venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python app.py",
+    "dev:transcribe": "cd transcription-service && source venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python app.py",
+    "dev:translate": "cd translation-service && source venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python app.py",
+    "build": "npm run build:backend && npm run build:frontend",
+    "build:backend": "cd backend && npm run build",
+    "build:frontend": "cd frontend && npm run build",
+    "start": "concurrently -n \"backend,frontend,tts,transcribe,translate\" -c \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgYellow.bold,bgCyan.bold\" \"npm run start:backend\" \"npm run start:frontend\" \"npm run start:tts\" \"npm run start:transcribe\" \"npm run start:translate\"",
+    "start:backend": "cd backend && npm start",
+    "start:frontend": "cd frontend && npm start",
+    "start:tts": "cd tts-service && source venv/bin/activate && python app.py",
+    "start:transcribe": "cd transcription-service && source venv/bin/activate && python app.py",
+    "start:translate": "cd translation-service && source venv/bin/activate && python app.py",
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "clean": "rm -rf node_modules backend/node_modules frontend/node_modules",
+    "lint": "npm run lint:backend && npm run lint:frontend",
+    "lint:backend": "cd backend && npm run lint",
+    "lint:frontend": "cd frontend && npm run lint"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "author": "Opus Team",
+  "license": "MIT"
+}

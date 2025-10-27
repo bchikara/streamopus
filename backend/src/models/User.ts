@@ -1,0 +1,172 @@
+import mongoose, { Document, Schema } from 'mongoose';
+import bcrypt from 'bcryptjs';
+
+export interface IUser extends Document {
+  name: string;
+  email: string;
+  password?: string;
+  picture?: string;
+  bio?: string;
+  provider: 'local' | 'google' | 'github';
+  providerId?: string;
+  emailVerified: boolean;
+  emailVerificationToken?: string;
+  emailVerificationExpires?: Date;
+  passwordResetToken?: string;
+  passwordResetExpires?: Date;
+  useCase?: string;
+  teamSize?: string;
+  // Social media links
+  website?: string;
+  twitter?: string;
+  instagram?: string;
+  linkedin?: string;
+  youtube?: string;
+  tiktok?: string;
+  facebook?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  comparePassword(candidatePassword: string): Promise<boolean>;
+}
+
+const userSchema = new Schema<IUser>(
+  {
+    name: {
+      type: String,
+      required: [true, 'Please provide your name'],
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: [true, 'Please provide your email'],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email'],
+    },
+    password: {
+      type: String,
+      minlength: [8, 'Password must be at least 8 characters'],
+      select: false, // Don't return password by default
+    },
+    picture: {
+      type: String,
+      default: null,
+    },
+    bio: {
+      type: String,
+      maxlength: [500, 'Bio cannot exceed 500 characters'],
+      default: null,
+    },
+    provider: {
+      type: String,
+      enum: ['local', 'google', 'github'],
+      default: 'local',
+    },
+    providerId: {
+      type: String,
+      default: null,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    emailVerificationToken: {
+      type: String,
+      select: false,
+    },
+    emailVerificationExpires: {
+      type: Date,
+      select: false,
+    },
+    passwordResetToken: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpires: {
+      type: Date,
+      select: false,
+    },
+    useCase: {
+      type: String,
+      enum: ['podcasting', 'gaming', 'education', 'business', 'content', 'other'],
+    },
+    teamSize: {
+      type: String,
+      enum: ['solo', '2-5', '6-10', '11-50', '50+'],
+    },
+    // Social Media Links
+    website: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    twitter: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    instagram: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    linkedin: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    youtube: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    tiktok: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    facebook: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Hash password before saving
+userSchema.pre('save', async function (next) {
+  // Only hash if password is modified
+  if (!this.isModified('password')) return next();
+
+  // Don't hash if no password (OAuth users)
+  if (!this.password) return next();
+
+  try {
+    const salt = await bcrypt.genSalt(12);
+    this.password = await bcrypt.hash(this.password, salt);
+    next();
+  } catch (error: any) {
+    next(error);
+  }
+});
+
+// Compare password method
+userSchema.methods.comparePassword = async function (
+  candidatePassword: string
+): Promise<boolean> {
+  if (!this.password) return false;
+  return await bcrypt.compare(candidatePassword, this.password);
+};
+
+// Index for better query performance
+userSchema.index({ email: 1 });
+userSchema.index({ emailVerificationToken: 1 });
+userSchema.index({ passwordResetToken: 1 });
+
+const User = mongoose.model<IUser>('User', userSchema);
+
+export default User;

@@ -1,0 +1,94 @@
+import mongoose, { Document, Schema } from 'mongoose';
+
+export interface ITranscriptWord {
+  start: number;      // Start time in seconds
+  end: number;        // End time in seconds
+  text: string;       // Word/phrase text
+  confidence?: number; // Confidence score (0-1)
+}
+
+export interface ITranslation {
+  language: string;           // Language code (e.g., 'es', 'fr', 'zh-CN')
+  fullText: string;          // Complete translated text
+  translatedAt: Date;        // When translation was created
+  audioTrackId?: string;     // Optional: ID of generated audio track for this translation
+}
+
+export interface ITranscript extends Document {
+  recordingId: mongoose.Types.ObjectId;
+  language: string;            // Original detected language (e.g., "en")
+  words: ITranscriptWord[];    // Array of timestamped words
+  fullText: string;            // Complete original transcript text
+  duration: number;            // Total audio duration
+  translations: ITranslation[]; // Array of translations to different languages
+  generatedAt: Date;           // When transcript was created
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// Transcript Word Schema
+const TranscriptWordSchema = new Schema<ITranscriptWord>({
+  start: { type: Number, required: true },
+  end: { type: Number, required: true },
+  text: { type: String, required: true },
+  confidence: { type: Number, min: 0, max: 1 },
+}, { _id: false });
+
+// Translation Schema
+const TranslationSchema = new Schema<ITranslation>({
+  language: { type: String, required: true },
+  fullText: { type: String, required: true },
+  translatedAt: { type: Date, default: Date.now },
+  audioTrackId: { type: String },
+}, { _id: false });
+
+// Transcript Schema
+const TranscriptSchema = new Schema<ITranscript>(
+  {
+    recordingId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Recording',
+      required: true,
+      index: true,
+      unique: true, // One transcript per recording
+    },
+    language: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    words: {
+      type: [TranscriptWordSchema],
+      required: true,
+      default: [],
+    },
+    fullText: {
+      type: String,
+      required: true,
+    },
+    duration: {
+      type: Number,
+      required: true,
+    },
+    translations: {
+      type: [TranslationSchema],
+      default: [],
+    },
+    generatedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Indexes
+TranscriptSchema.index({ recordingId: 1 });
+TranscriptSchema.index({ 'translations.language': 1 });
+
+// Export model
+export const Transcript = mongoose.model<ITranscript>('Transcript', TranscriptSchema);
+
+export default Transcript;

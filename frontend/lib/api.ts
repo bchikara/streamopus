@@ -1,0 +1,122 @@
+import type {
+  ApiResponse,
+  UserProfileData,
+  SignupData,
+  SigninData,
+} from './types';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+class ApiClient {
+  private baseUrl: string;
+
+  constructor(baseUrl: string) {
+    this.baseUrl = baseUrl;
+  }
+
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<ApiResponse<T>> {
+    const url = `${this.baseUrl}${endpoint}`;
+
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    };
+
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers,
+        credentials: 'include', // Include HTTP-only cookies automatically
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        return {
+          success: false,
+          message: data.message || 'Request failed',
+          errors: data.errors,
+          error: data.error,
+        };
+      }
+
+      return data;
+    } catch (error: any) {
+      console.error('API request error:', error);
+      return {
+        success: false,
+        message: error.message || 'Network error',
+      };
+    }
+  }
+
+  async get<T>(endpoint: string): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { method: 'GET' });
+  }
+
+  async post<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, {
+      method: 'POST',
+      body: data ? JSON.stringify(data) : undefined,
+    });
+  }
+
+  async put<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, {
+      method: 'PUT',
+      body: data ? JSON.stringify(data) : undefined,
+    });
+  }
+
+  async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { method: 'DELETE' });
+  }
+}
+
+export const api = new ApiClient(API_BASE_URL);
+
+// Auth API
+export const authApi = {
+  signup: (data: SignupData) => api.post('/api/auth/signup', data),
+
+  signin: (data: SigninData) => api.post('/api/auth/signin', data),
+
+  verifyEmail: (token: string) =>
+    api.get(`/api/auth/verify-email?token=${token}`),
+
+  resendVerification: (email: string) =>
+    api.post('/api/auth/resend-verification', { email }),
+
+  forgotPassword: (email: string) =>
+    api.post('/api/auth/forgot-password', { email }),
+
+  resetPassword: (token: string, password: string) =>
+    api.post('/api/auth/reset-password', { token, password }),
+
+  logout: () => api.post('/api/auth/logout'),
+
+  getCurrentUser: () => api.get('/api/auth/me'),
+};
+
+// OAuth API
+export const oauthApi = {
+  google: (credential: string) =>
+    api.post('/api/oauth/google', { credential }),
+
+  github: (code: string) => api.post('/api/oauth/github', { code }),
+
+  getGithubUrl: () => api.get('/api/oauth/github/url'),
+};
+
+// User Profile API
+export const userApi = {
+  updateProfile: (data: UserProfileData) => api.put('/api/user/profile', data),
+
+  getProfile: () => api.get('/api/user/profile'),
+};
+
+// Re-export types for convenience
+export type { ApiResponse, UserProfileData, SignupData, SigninData } from './types';

@@ -1,0 +1,14 @@
+# Coqui TTS - Free Text-to-Speech
+TTS==0.22.0
+
+# Web Framework
+flask==3.0.0
+flask-cors==4.0.0
+
+# Audio Processing
+pydub==0.25.1
+scipy==1.11.4
+
+# Utilities
+python-dotenv==1.0.0
+gunicorn==21.2.0

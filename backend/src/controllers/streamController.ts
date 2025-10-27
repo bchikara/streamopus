@@ -1,0 +1,137 @@
+import { Request, Response } from 'express';
+import { streamService } from '../services/streamService';
+
+/**
+ * Streaming Controller - Handles HTTP requests for file streaming
+ * All authentication is done via middleware before reaching here
+ */
+export class StreamController {
+  /**
+   * Stream a track (audio/video) with range support
+   * GET /api/stream/track/:trackId
+   *
+   * Requires authentication middleware to set req.user
+   */
+  async streamTrack(req: Request, res: Response): Promise<void> {
+    try {
+      const { trackId } = req.params;
+      const rangeHeader = req.headers.range;
+      // User ID should be set by auth middleware
+      const userId = (req as any).user?.userId;
+
+      if (!userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      if (!trackId) {
+        res.status(400).json({ error: 'Track ID is required' });
+        return;
+      }
+
+      // Stream the file with range support
+      await streamService.streamFile(req, res, {
+        userId,
+        trackId,
+        range: rangeHeader
+      });
+    } catch (error) {
+      console.error('Error in streamTrack:', error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    }
+  }
+
+  /**
+   * Get file metadata without streaming
+   * GET /api/stream/track/:trackId/metadata
+   *
+   * Useful for getting file size, duration, etc.
+   */
+  async getTrackMetadata(req: Request, res: Response): Promise<void> {
+    try {
+      const { trackId } = req.params;
+      const userId = (req as any).user?.userId;
+
+      if (!userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      if (!trackId) {
+        res.status(400).json({ error: 'Track ID is required' });
+        return;
+      }
+
+      const metadata = await streamService.getFileMetadata(userId, trackId);
+
+      if (!metadata) {
+        res.status(403).json({ error: 'Access denied or file not found' });
+        return;
+      }
+
+      res.json({
+        size: metadata.size,
+        mimeType: metadata.mimeType,
+        exists: metadata.exists
+      });
+    } catch (error) {
+      console.error('Error in getTrackMetadata:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  /**
+   * Stream a recording's video file with range support
+   * GET /api/stream/recording/:recordingId/video
+   *
+   * Requires authentication middleware to set req.user
+   */
+  async streamRecordingVideo(req: Request, res: Response): Promise<void> {
+    try {
+      const { recordingId } = req.params;
+      const rangeHeader = req.headers.range;
+
+      // User ID should be set by auth middleware
+      const userId = (req as any).user?.userId;
+
+      if (!userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      if (!recordingId) {
+        res.status(400).json({ error: 'Recording ID is required' });
+        return;
+      }
+
+      // Stream the video file with range support
+      await streamService.streamRecordingVideo(req, res, {
+        userId,
+        recordingId,
+        range: rangeHeader
+      });
+    } catch (error) {
+      console.error('Error in streamRecordingVideo:', error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    }
+  }
+
+  /**
+   * Health check endpoint
+   * GET /api/stream/health
+   */
+  health(req: Request, res: Response): void {
+    res.json({
+      status: 'ok',
+      service: 'streaming',
+      timestamp: new Date().toISOString()
+    });
+  }
+}
+
+// Export singleton instance
+export const streamController = new StreamController();

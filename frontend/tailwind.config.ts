@@ -1,0 +1,70 @@
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  content: [
+    "./pages/**/*.{js,ts,jsx,tsx,mdx}",
+    "./components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./app/**/*.{js,ts,jsx,tsx,mdx}",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        opus: {
+          purple: {
+            900: '#4C1D95',
+            800: '#5B21B6',
+            700: '#6D28D9',
+            600: '#7C3AED', // Primary
+            500: '#8B5CF6',
+            400: '#A78BFA',
+            300: '#C4B5FD',
+          },
+          gold: {
+            600: '#D97706',
+            500: '#F59E0B', // Accent
+            400: '#FBBF24',
+          },
+          dark: {
+            900: '#0F172A', // Background
+            800: '#1E293B',
+            700: '#334155',
+            600: '#475569',
+          },
+        },
+      },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      },
+      backgroundImage: {
+        'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
+        'gradient-conic': 'conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))',
+        'opus-gradient': 'linear-gradient(135deg, #7C3AED 0%, #F59E0B 100%)',
+        'opus-gradient-dark': 'linear-gradient(135deg, #4C1D95 0%, #D97706 100%)',
+      },
+      animation: {
+        'fade-in': 'fadeIn 0.5s ease-in',
+        'slide-up': 'slideUp 0.5s ease-out',
+        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+        'shimmer': 'shimmer 2s linear infinite',
+      },
+      keyframes: {
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        slideUp: {
+          '0%': { transform: 'translateY(20px)', opacity: '0' },
+          '100%': { transform: 'translateY(0)', opacity: '1' },
+        },
+        shimmer: {
+          '0%': { backgroundPosition: '-1000px 0' },
+          '100%': { backgroundPosition: '1000px 0' },
+        },
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;
