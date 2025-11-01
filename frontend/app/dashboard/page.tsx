@@ -5,13 +5,6 @@ import { motion } from 'framer-motion';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
 
 export default function DashboardPage() {
-  const handleCreateStudio = () => {
-    // Generate unique studio ID
-    const studioId = `${Date.now()}${Math.random().toString(36).substring(2, 9)}`;
-    // Redirect to setup page as host
-    window.location.href = `/studio/setup/${studioId}?role=host`;
-  };
-
   const quickActions = [
     {
       icon: (
@@ -21,7 +14,7 @@ export default function DashboardPage() {
         </svg>
       ),
       label: 'Record',
-      onClick: handleCreateStudio,
+      href: '/dashboard/schedule',
       color: 'from-red-600 to-rose-600',
     },
     {

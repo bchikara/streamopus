@@ -9,6 +9,8 @@ import { useMediaDevices } from '@/hooks/useMediaDevices';
 import VideoPreview from '@/components/studio/VideoPreview';
 import DeviceSelector from '@/components/studio/DeviceSelector';
 import PermissionModal from '@/components/studio/PermissionModal';
+import { useQuery } from '@apollo/client';
+import { GET_SESSION } from '@/lib/graphql/sessions';
 
 interface SetupPageProps {
   params: Promise<{
@@ -28,6 +30,12 @@ export default function SetupPage({ params }: SetupPageProps) {
   const [userName, setUserName] = useState('');
   const [userRole, setUserRole] = useState<'host' | 'producer' | 'guest'>('guest');
   const [showHelpDropdown, setShowHelpDropdown] = useState(false);
+
+  // Fetch session from backend to determine role
+  const { data: sessionData, loading: sessionLoading } = useQuery(GET_SESSION, {
+    variables: { id: studioId },
+    skip: !studioId,
+  });
 
   // Media devices hook
   const {
@@ -51,27 +59,33 @@ export default function SetupPage({ params }: SetupPageProps) {
     toggleMicrophone,
   } = useMediaDevices();
 
-  // Auto-detect role: If user is logged in and has ?role=host, they are host
-  // Otherwise, check if they're coming from an invite (producer)
-  // Default to guest
+  // Auto-detect role from backend session data
   useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const roleParam = urlParams.get('role');
+    if (!sessionData?.session || !user) {
+      // No session data yet or not logged in - default to guest
+      setUserRole('guest');
+      setUserName('');
+      return;
+    }
 
-    if (user && roleParam === 'host') {
-      // Logged in user creating/joining as host
+    const session = sessionData.session;
+
+    // Check if user is the creator (host)
+    if (session.userId === user.id || session.userId === user._id) {
       setUserRole('host');
       setUserName(user.name || user.username || 'Host');
-    } else if (user && roleParam === 'producer') {
-      // Logged in user invited as producer
+    }
+    // Check if user is invited as producer
+    else if (session.invitees?.some((inv: any) => inv.email === user.email && inv.role === 'producer')) {
       setUserRole('producer');
       setUserName(user.name || user.username || '');
-    } else {
-      // Guest (default)
+    }
+    // Otherwise guest
+    else {
       setUserRole('guest');
       setUserName('');
     }
-  }, [user]);
+  }, [sessionData, user]);
 
   // Load headphones preference
   useEffect(() => {
@@ -161,7 +175,7 @@ export default function SetupPage({ params }: SetupPageProps) {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || sessionLoading) {
     return (
       <div className="min-h-screen bg-opus-dark-900 flex items-center justify-center">
         <div className="text-center">
