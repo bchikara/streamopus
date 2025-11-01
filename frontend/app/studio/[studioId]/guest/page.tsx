@@ -24,23 +24,36 @@ export default function GuestStudioPage() {
   const [isJoined, setIsJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guestName, setGuestName] = useState('');
-  const [showJoinScreen, setShowJoinScreen] = useState(true);
 
-  const handleJoin = async () => {
-    if (!guestName.trim()) {
-      setError('Please enter your name');
-      return;
-    }
+  // Auto-join on mount with config from setup
+  useEffect(() => {
+    const autoJoin = async () => {
+      try {
+        // Get config from sessionStorage (set in setup page)
+        const configStr = sessionStorage.getItem('studio_setup_config');
+        if (!configStr) {
+          // No config found - redirect to setup
+          router.push(`/studio/setup/${studioId}`);
+          return;
+        }
 
-    try {
-      await joinStudio(studioId, `guest-${Date.now()}`, guestName, 'guest');
-      setIsJoined(true);
-      setShowJoinScreen(false);
-    } catch (err: any) {
-      console.error('Failed to join studio:', err);
-      setError(err.message || 'Failed to join studio');
-    }
-  };
+        const config = JSON.parse(configStr);
+        setGuestName(config.userName);
+
+        // Join studio with config
+        await joinStudio(studioId, `guest-${Date.now()}`, config.userName, 'guest');
+        setIsJoined(true);
+
+        // Clear config after use
+        sessionStorage.removeItem('studio_setup_config');
+      } catch (err: any) {
+        console.error('Failed to join studio:', err);
+        setError(err.message || 'Failed to join studio');
+      }
+    };
+
+    autoJoin();
+  }, [studioId, joinStudio, router]);
 
   useEffect(() => {
     return () => {
@@ -50,37 +63,17 @@ export default function GuestStudioPage() {
     };
   }, [isJoined, leaveStudio]);
 
-  if (showJoinScreen) {
+  if (error) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-black">
-        <div className="bg-gray-900 p-8 rounded-lg shadow-xl max-w-md w-full">
-          <h1 className="text-white text-2xl font-bold mb-6 text-center">Join Studio</h1>
-
-          <div className="mb-6">
-            <label className="block text-gray-300 mb-2">Your Name</label>
-            <input
-              type="text"
-              value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleJoin()}
-              placeholder="Enter your name"
-              className="w-full px-4 py-3 bg-gray-800 text-white rounded-lg border border-gray-700 focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-
-          {error && <div className="mb-4 text-red-500 text-sm">{error}</div>}
-
+        <div className="text-center">
+          <div className="text-red-500 text-xl mb-4">⚠️ {error}</div>
           <button
-            onClick={handleJoin}
-            disabled={!guestName.trim()}
-            className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed font-semibold"
+            onClick={() => router.push(`/studio/setup/${studioId}`)}
+            className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
           >
-            Join Studio
+            Back to Setup
           </button>
-
-          <div className="mt-6 text-center text-gray-400 text-sm">
-            <p>Make sure to allow camera and microphone access</p>
-          </div>
         </div>
       </div>
     );

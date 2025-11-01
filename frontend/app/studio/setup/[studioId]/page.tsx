@@ -51,23 +51,23 @@ export default function SetupPage({ params }: SetupPageProps) {
     toggleMicrophone,
   } = useMediaDevices();
 
-  // Determine role from URL and user auth
+  // Auto-detect role: If user is logged in and has ?role=host, they are host
+  // Otherwise, check if they're coming from an invite (producer)
+  // Default to guest
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const roleParam = urlParams.get('role');
 
-    // If user is logged in and created the session, they are host
     if (user && roleParam === 'host') {
+      // Logged in user creating/joining as host
       setUserRole('host');
       setUserName(user.name || user.username || 'Host');
-    }
-    // If invited as producer
-    else if (roleParam === 'producer') {
+    } else if (user && roleParam === 'producer') {
+      // Logged in user invited as producer
       setUserRole('producer');
-      setUserName(user?.name || user?.username || '');
-    }
-    // Otherwise they are guest
-    else {
+      setUserName(user.name || user.username || '');
+    } else {
+      // Guest (default)
       setUserRole('guest');
       setUserName('');
     }
@@ -119,29 +119,34 @@ export default function SetupPage({ params }: SetupPageProps) {
   };
 
   const handleJoinStudio = async () => {
-    if (!userName.trim() && userRole !== 'host') {
+    if (!userName.trim()) {
       alert('Please enter your name');
       return;
     }
 
     setIsJoining(true);
-    console.log('Joining studio with:', {
-      studioId,
+
+    // Save setup config to sessionStorage to pass to studio
+    const setupConfig = {
       userName,
       userRole,
-      camera: selectedCamera,
-      microphone: selectedMicrophone,
-      speaker: selectedSpeaker,
+      selectedCamera,
+      selectedMicrophone,
+      selectedSpeaker,
       usingHeadphones,
-      stream,
-    });
+      cameraEnabled,
+      microphoneEnabled,
+      studioId,
+    };
 
-    // Navigate based on role
+    sessionStorage.setItem('studio_setup_config', JSON.stringify(setupConfig));
+
+    console.log('Joining studio with:', setupConfig);
+
+    // Navigate based on role (will be auto-detected in session)
     setTimeout(() => {
-      if (userRole === 'host') {
+      if (userRole === 'host' || userRole === 'producer') {
         router.push(`/studio/${studioId}/host`);
-      } else if (userRole === 'producer') {
-        router.push(`/studio/${studioId}/host`); // Producer also goes to host view
       } else {
         router.push(`/studio/${studioId}/guest`);
       }

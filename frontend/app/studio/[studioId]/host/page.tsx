@@ -29,34 +29,48 @@ export default function HostStudioPage() {
   const [isJoined, setIsJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Join studio on mount
+  // Join studio on mount with config from setup
   useEffect(() => {
-    if (!user) {
-      setError('Please log in to join the studio');
-      return;
-    }
-
-    const join = async () => {
+    const autoJoin = async () => {
       try {
+        // Get config from sessionStorage (set in setup page)
+        const configStr = sessionStorage.getItem('studio_setup_config');
+        if (!configStr) {
+          // No config found - redirect to setup
+          router.push(`/studio/setup/${studioId}?role=host`);
+          return;
+        }
+
+        const config = JSON.parse(configStr);
+
+        // Verify user is logged in for host/producer
+        if (!user) {
+          setError('Please log in to join the studio');
+          return;
+        }
+
         await joinStudio(
           studioId,
           user.id || user._id || 'test-user',
-          user.name || user.username || 'Host',
-          'host'
+          config.userName,
+          config.userRole
         );
         setIsJoined(true);
+
+        // Clear config after use
+        sessionStorage.removeItem('studio_setup_config');
       } catch (err: any) {
         console.error('Failed to join studio:', err);
         setError(err.message || 'Failed to join studio');
       }
     };
 
-    join();
+    autoJoin();
 
     return () => {
       leaveStudio();
     };
-  }, [studioId, user, joinStudio, leaveStudio]);
+  }, [studioId, user, joinStudio, leaveStudio, router]);
 
   if (error) {
     return (
