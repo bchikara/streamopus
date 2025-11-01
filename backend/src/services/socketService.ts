@@ -1,5 +1,6 @@
 import { Server as HTTPServer } from 'http';
 import { Server, Socket } from 'socket.io';
+import { initializeStudioSignaling } from '../socket/studioSignaling';
 
 let io: Server;
 
@@ -37,6 +38,9 @@ export function initializeSocket(httpServer: HTTPServer): Server {
       console.log(`📤 [BACKEND] Broadcasted transcript-progress to all clients`);
     });
   });
+
+  // Initialize studio WebRTC signaling
+  initializeStudioSignaling(io);
 
   console.log('✅ Socket.io initialized');
   return io;
