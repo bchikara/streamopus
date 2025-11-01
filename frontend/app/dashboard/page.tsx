@@ -7,9 +7,9 @@ import DashboardLayout from '@/components/dashboard/DashboardLayout';
 export default function DashboardPage() {
   const handleCreateStudio = () => {
     // Generate unique studio ID
-    const studioId = `studio-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const studioId = `${Date.now()}${Math.random().toString(36).substring(2, 9)}`;
     // Redirect to setup page as host
-    window.location.href = `/studio/${studioId}?role=host`;
+    window.location.href = `/studio/setup/${studioId}?role=host`;
   };
 
   const quickActions = [

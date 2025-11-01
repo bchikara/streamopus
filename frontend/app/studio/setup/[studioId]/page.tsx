@@ -93,7 +93,7 @@ export default function StudioSetupPage() {
       previewStream.getTracks().forEach(track => track.stop());
     }
 
-    // Navigate to studio
+    // Navigate to studio with role
     if (isHost) {
       router.push(`/studio/${studioId}/host`);
     } else {
@@ -101,11 +101,10 @@ export default function StudioSetupPage() {
     }
   };
 
-  const guestInviteLink = `${window.location.origin}/studio/${studioId}?role=guest`;
+  const guestInviteLink = `${window.location.origin}/studio/setup/${studioId}?role=guest`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(guestInviteLink);
-    // You can add a toast notification here
     alert('Invite link copied to clipboard!');
   };
 
