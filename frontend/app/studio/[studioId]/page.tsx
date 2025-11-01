@@ -10,30 +10,11 @@ export default function StudioPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Determine user role and redirect
-    // For now, we'll check URL parameters or user session
-    const checkRole = async () => {
-      try {
-        // Get role from URL query parameter or API
-        const urlParams = new URLSearchParams(window.location.search);
-        const role = urlParams.get('role') || 'guest';
+    // Redirect to setup page with role parameter
+    const urlParams = new URLSearchParams(window.location.search);
+    const role = urlParams.get('role') || 'guest';
 
-        // Redirect to appropriate view
-        if (role === 'host') {
-          router.push(`/studio/${studioId}/host`);
-        } else {
-          router.push(`/studio/${studioId}/guest`);
-        }
-      } catch (error) {
-        console.error('Error determining role:', error);
-        // Default to guest view
-        router.push(`/studio/${studioId}/guest`);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    checkRole();
+    router.push(`/studio/${studioId}/setup?role=${role}`);
   }, [studioId, router]);
 
   if (loading) {
