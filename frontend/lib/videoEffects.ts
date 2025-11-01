@@ -1,10 +1,10 @@
-// Video effects processing using TensorFlow.js Body Segmentation
-import * as bodySegmentation from '@tensorflow-models/body-segmentation';
-import * as tf from '@tensorflow/tfjs-core';
-import '@tensorflow/tfjs-backend-webgl';
+// Video effects processing using MediaPipe SelfieSegmentation
+// MediaPipe is loaded dynamically from local files
 
-let segmenter: bodySegmentation.BodySegmenter | null = null;
+let segmenter: any = null;
 let isInitializing = false;
+let lastResults: any = null;
+let scriptLoaded = false;
 
 // Reusable canvases to avoid repeated allocation
 let tempCanvas: HTMLCanvasElement | null = null;
@@ -13,15 +13,11 @@ let bgCanvas: HTMLCanvasElement | null = null;
 
 // Frame skipping for better performance
 let frameCount = 0;
-const FRAME_SKIP = 1; // Process every 2nd frame (balanced performance)
+const FRAME_SKIP = 2; // Skip 2 frames between segmentation runs
 
 // Cached mask data for frame skipping
 let cachedMaskData: ImageData | null = null;
 let cachedMaskDimensions = { w: 0, h: 0 };
-
-// Memory cleanup counter
-let memoryCleanupCounter = 0;
-const MEMORY_CLEANUP_INTERVAL = 300; // Clean up GPU memory every 300 frames (~10 seconds at 30fps)
 
 // Helper to validate dimensions
 function validSize(n: any): boolean {
@@ -33,21 +29,40 @@ function isImgReady(img: HTMLImageElement): boolean {
   return img.complete && validSize(img.naturalWidth) && validSize(img.naturalHeight);
 }
 
-// Ensure TensorFlow.js backend is ready
-async function ensureTfReady() {
-  try {
-    const currentBackend = tf.getBackend();
-    if (currentBackend !== 'webgl') {
-      await tf.setBackend('webgl');
+// Load MediaPipe script dynamically from local files
+async function loadMediaPipeScript(): Promise<void> {
+  if (scriptLoaded) return;
+
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined') {
+      reject(new Error('Window is not available'));
+      return;
     }
-    await tf.ready();
-  } catch (error) {
-    console.error('Failed to initialize TensorFlow.js backend:', error);
-  }
+
+    // Check if already loaded
+    if ((window as any).SelfieSegmentation) {
+      scriptLoaded = true;
+      resolve();
+      return;
+    }
+
+    const script = document.createElement('script');
+    // Load from local public folder instead of CDN
+    script.src = '/mediapipe/selfie_segmentation/selfie_segmentation.js';
+    script.onload = () => {
+      console.log('✅ MediaPipe script loaded from local files');
+      scriptLoaded = true;
+      resolve();
+    };
+    script.onerror = () => {
+      reject(new Error('Failed to load MediaPipe script from local files'));
+    };
+    document.head.appendChild(script);
+  });
 }
 
-// Initialize TensorFlow Body Segmentation with SelfieSegmentation model
-async function initializeBodySegmentation() {
+// Initialize MediaPipe SelfieSegmentation
+async function initializeSelfieSegmentation() {
   if (segmenter) {
     return segmenter;
   }
@@ -63,40 +78,148 @@ async function initializeBodySegmentation() {
   isInitializing = true;
 
   try {
-    // Ensure TFJS backend is ready first
-    await ensureTfReady();
+    console.log('🚀 Initializing MediaPipe SelfieSegmentation...');
 
-    // Create the segmenter using SelfieSegmentation model
-    // Use 'landscape' model for better performance (faster than 'general')
-    segmenter = await bodySegmentation.createSegmenter(
-      bodySegmentation.SupportedModels.MediaPipeSelfieSegmentation,
-      {
-        runtime: 'tfjs',
-        modelType: 'landscape', // Faster than 'general'
+    // Load script first
+    await loadMediaPipeScript();
+
+    if (!(window as any).SelfieSegmentation) {
+      throw new Error('SelfieSegmentation not available after loading script');
+    }
+
+    const SelfieSegmentationClass = (window as any).SelfieSegmentation;
+
+    console.log('📦 Creating SelfieSegmentation instance...');
+    segmenter = new SelfieSegmentationClass({
+      locateFile: (file: string) => {
+        // Point to local files in public folder
+        const url = `/mediapipe/selfie_segmentation/${file}`;
+        console.log('📥 Loading file:', file, 'from local:', url);
+        return url;
       }
-    );
+    });
 
+    console.log('⚙️ Setting up results handler...');
+    // Set up results handler BEFORE calling setOptions
+    segmenter.onResults((results: any) => {
+      lastResults = results;
+    });
+
+    console.log('🎛️ Setting options...');
+    // Now set options - this triggers WASM loading
+    await segmenter.setOptions({
+      modelSelection: 0, // 0 = general (256x256), 1 = landscape (256x144) - faster
+      selfieMode: false,
+    });
+
+    console.log('✅ MediaPipe SelfieSegmentation initialized successfully');
     isInitializing = false;
     return segmenter;
   } catch (error) {
     isInitializing = false;
-    console.error('Failed to initialize TensorFlow Body Segmentation:', error);
+    segmenter = null;
+    console.error('❌ Failed to initialize MediaPipe SelfieSegmentation:', error);
     return null;
   }
 }
 
 // Load segmentation model
 export async function loadSegmentationModel() {
-  return await initializeBodySegmentation();
+  return await initializeSelfieSegmentation();
 }
 
-// Apply blur effect with optimizations
+// Track segmentation failures to avoid spam
+let consecutiveFailures = 0;
+const MAX_CONSECUTIVE_FAILURES = 5;
+
+// Process a single frame and get segmentation mask
+async function getSegmentationMask(
+  video: HTMLVideoElement,
+  W: number,
+  H: number
+): Promise<{ maskData: ImageData; maskW: number; maskH: number } | null> {
+  try {
+    // If too many failures, stop trying for a while
+    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      return null;
+    }
+
+    const seg = await loadSegmentationModel();
+    if (!seg) {
+      consecutiveFailures++;
+      return null;
+    }
+
+    // Clear previous results
+    lastResults = null;
+
+    // Send the video frame for processing
+    try {
+      await seg.send({ image: video });
+    } catch (sendError: any) {
+      console.error('MediaPipe send error:', sendError.message);
+      consecutiveFailures++;
+      // Reset segmenter on error
+      segmenter = null;
+      isInitializing = false;
+      return null;
+    }
+
+    // Wait for results
+    let waitCount = 0;
+    while (!lastResults && waitCount < 20) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      waitCount++;
+    }
+
+    if (!lastResults || !lastResults.segmentationMask) {
+      consecutiveFailures++;
+      return null;
+    }
+
+    // Success! Reset failure counter
+    consecutiveFailures = 0;
+
+    const mask = lastResults.segmentationMask;
+    if (!mask || !mask.width || !mask.height) {
+      return null;
+    }
+
+    const maskW = mask.width;
+    const maskH = mask.height;
+
+    if (maskW <= 0 || maskH <= 0) {
+      return null;
+    }
+
+    // Create mask canvas and draw the mask
+    if (!maskCanvas) {
+      maskCanvas = document.createElement('canvas');
+    }
+    maskCanvas.width = maskW;
+    maskCanvas.height = maskH;
+    const mctx = maskCanvas.getContext('2d', { willReadFrequently: true });
+    if (!mctx) {
+      return null;
+    }
+
+    mctx.drawImage(mask, 0, 0, maskW, maskH);
+    const maskData = mctx.getImageData(0, 0, maskW, maskH);
+
+    return { maskData, maskW, maskH };
+  } catch (error) {
+    console.error('MediaPipe segmentation error:', error);
+    return null;
+  }
+}
+
+// Apply blur effect with MediaPipe
 export async function applyBlurEffect(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
   blurAmount: number
 ) {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
+  const ctx = canvas.getContext('2d', { willReadFrequently: false, alpha: false });
   if (!ctx) return;
 
   const W = Math.floor(video.videoWidth || canvas.width || 0);
@@ -118,100 +241,34 @@ export async function applyBlurEffect(
 
   // Frame skipping - only run segmentation every Nth frame
   frameCount++;
-  const shouldRunSegmentation = frameCount % FRAME_SKIP === 0;
-
-  // Periodic GPU memory cleanup
-  memoryCleanupCounter++;
-  if (memoryCleanupCounter >= MEMORY_CLEANUP_INTERVAL) {
-    memoryCleanupCounter = 0;
-    // Force TensorFlow to clean up unused tensors
-    const numTensors = tf.memory().numTensors;
-    if (numTensors > 50) { // Only if there are many tensors
-      tf.engine().startScope();
-      tf.engine().endScope();
-      console.log('🧹 GPU memory cleanup - Tensors before:', numTensors, 'After:', tf.memory().numTensors);
-    }
-  }
+  const shouldRunSegmentation = frameCount % (FRAME_SKIP + 1) === 0;
 
   try {
-    const seg = await loadSegmentationModel();
-    if (!seg) {
-      ctx.drawImage(video, 0, 0, W, H);
-      return;
-    }
-
-    // Reuse temp canvas
-    if (!tempCanvas) {
-      tempCanvas = document.createElement('canvas');
-    }
-    tempCanvas.width = W;
-    tempCanvas.height = H;
-    const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: false, alpha: false });
-    if (!tempCtx) {
-      ctx.drawImage(video, 0, 0, W, H);
-      return;
-    }
-    tempCtx.drawImage(video, 0, 0, W, H);
-
-    // Only run segmentation on certain frames
     let maskData: ImageData;
     let maskW: number;
     let maskH: number;
 
     if (shouldRunSegmentation) {
-      const result = await seg.segmentPeople(tempCanvas, {
-        flipHorizontal: false,
-        multiSegmentation: false,
-        segmentBodyParts: false,
-      });
+      const result = await getSegmentationMask(video, W, H);
 
-      if (!result || result.length === 0) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
+      if (!result) {
+        // No segmentation available, use cached or show plain video
+        if (!cachedMaskData) {
+          ctx.drawImage(video, 0, 0, W, H);
+          return;
+        }
+        maskData = cachedMaskData;
+        maskW = cachedMaskDimensions.w;
+        maskH = cachedMaskDimensions.h;
+      } else {
+        maskData = result.maskData;
+        maskW = result.maskW;
+        maskH = result.maskH;
+
+        // Cache for next frames
+        cachedMaskData = maskData;
+        cachedMaskDimensions = { w: maskW, h: maskH };
       }
-
-      const rawMask = result[0]?.mask;
-      if (!rawMask) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      const maskTensor = (rawMask as any).mask;
-      if (!maskTensor || !maskTensor.shape || maskTensor.shape.length === 0) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      [maskH, maskW] = maskTensor.shape;
-
-      if (!maskH || !maskW || maskH <= 0 || maskW <= 0) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      // Reuse mask canvas
-      if (!maskCanvas) {
-        maskCanvas = document.createElement('canvas');
-      }
-      maskCanvas.width = maskW;
-      maskCanvas.height = maskH;
-
-      await tf.browser.toPixels(maskTensor, maskCanvas);
-
-      // IMPORTANT: Dispose the tensor to prevent memory leak
-      maskTensor.dispose();
-
-      const mctx = maskCanvas.getContext('2d', { willReadFrequently: true });
-      if (!mctx) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      maskData = mctx.getImageData(0, 0, maskW, maskH);
-
-      // Cache for next frames
-      cachedMaskData = maskData;
-      cachedMaskDimensions = { w: maskW, h: maskH };
     } else {
       // Reuse cached mask from previous frame
       if (!cachedMaskData) {
@@ -223,28 +280,27 @@ export async function applyBlurEffect(
       maskH = cachedMaskDimensions.h;
     }
 
-    // Reuse bg canvas
+    // Create blurred background
     if (!bgCanvas) {
       bgCanvas = document.createElement('canvas');
     }
     bgCanvas.width = W;
     bgCanvas.height = H;
-    const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
+    const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: false, alpha: false });
     if (!bgCtx) return;
     bgCtx.filter = `blur(${blurAmount}px)`;
     bgCtx.drawImage(video, 0, 0, W, H);
     bgCtx.filter = 'none';
     const bgData = bgCtx.getImageData(0, 0, W, H);
 
-    const videoCtx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
-    if (!videoCtx) return;
-    videoCtx.drawImage(video, 0, 0, W, H);
-    const videoData = videoCtx.getImageData(0, 0, W, H);
+    // Get video data
+    ctx.drawImage(video, 0, 0, W, H);
+    const videoData = ctx.getImageData(0, 0, W, H);
 
+    // Composite using mask
     const output = ctx.createImageData(W, H);
-    const threshold = 128;
+    const threshold = 0.5;
 
-    // Optimized pixel loop
     const videoPixels = videoData.data;
     const bgPixels = bgData.data;
     const maskPixels = maskData.data;
@@ -256,14 +312,18 @@ export async function applyBlurEffect(
         const maskX = Math.floor((x / W) * maskW);
         const maskY = Math.floor((y / H) * maskH);
         const maskIdx = (maskY * maskW + maskX) * 4;
-        const personValue = maskPixels[maskIdx];
+
+        // MediaPipe mask: 255 = person, 0 = background
+        const personValue = maskPixels[maskIdx] / 255;
 
         if (personValue > threshold) {
+          // Show person (original video)
           outputPixels[outIdx] = videoPixels[outIdx];
           outputPixels[outIdx + 1] = videoPixels[outIdx + 1];
           outputPixels[outIdx + 2] = videoPixels[outIdx + 2];
           outputPixels[outIdx + 3] = 255;
         } else {
+          // Show blurred background
           outputPixels[outIdx] = bgPixels[outIdx];
           outputPixels[outIdx + 1] = bgPixels[outIdx + 1];
           outputPixels[outIdx + 2] = bgPixels[outIdx + 2];
@@ -275,28 +335,24 @@ export async function applyBlurEffect(
     ctx.putImageData(output, 0, 0);
 
   } catch (err) {
-    console.error('⚠️ Effect error, showing plain video:', err);
-    ctx.clearRect(0, 0, W, H);
+    console.error('⚠️ Blur effect error:', err);
     ctx.drawImage(video, 0, 0, W, H);
   }
 }
 
-// Apply virtual background with optimizations
+// Apply virtual background with MediaPipe
 export async function applyVirtualBackground(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
   backgroundImage: HTMLImageElement
 ) {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
+  const ctx = canvas.getContext('2d', { willReadFrequently: false, alpha: false });
   if (!ctx) return;
 
   const W = Math.floor(video.videoWidth || canvas.width || 0);
   const H = Math.floor(video.videoHeight || canvas.height || 0);
 
-  if (W <= 0 || H <= 0) {
-    console.warn('⚠️ Invalid dimensions:', { W, H });
-    return;
-  }
+  if (W <= 0 || H <= 0) return;
 
   if (canvas.width !== W || canvas.height !== H) {
     canvas.width = W;
@@ -310,104 +366,35 @@ export async function applyVirtualBackground(
 
   if (video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA) return;
 
-  // Frame skipping - only run segmentation every Nth frame
+  // Frame skipping
   frameCount++;
-  const shouldRunSegmentation = frameCount % FRAME_SKIP === 0;
-
-  // Periodic GPU memory cleanup
-  memoryCleanupCounter++;
-  if (memoryCleanupCounter >= MEMORY_CLEANUP_INTERVAL) {
-    memoryCleanupCounter = 0;
-    // Force TensorFlow to clean up unused tensors
-    const numTensors = tf.memory().numTensors;
-    if (numTensors > 50) { // Only if there are many tensors
-      tf.engine().startScope();
-      tf.engine().endScope();
-      console.log('🧹 GPU memory cleanup - Tensors before:', numTensors, 'After:', tf.memory().numTensors);
-    }
-  }
+  const shouldRunSegmentation = frameCount % (FRAME_SKIP + 1) === 0;
 
   try {
-    const seg = await loadSegmentationModel();
-    if (!seg) {
-      ctx.drawImage(video, 0, 0, W, H);
-      return;
-    }
-
-    // Reuse temp canvas
-    if (!tempCanvas) {
-      tempCanvas = document.createElement('canvas');
-    }
-    tempCanvas.width = W;
-    tempCanvas.height = H;
-    const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: false, alpha: false });
-    if (!tempCtx) {
-      ctx.drawImage(video, 0, 0, W, H);
-      return;
-    }
-    tempCtx.drawImage(video, 0, 0, W, H);
-
-    // Only run segmentation on certain frames
     let maskData: ImageData;
     let maskW: number;
     let maskH: number;
 
     if (shouldRunSegmentation) {
-      const result = await seg.segmentPeople(tempCanvas, {
-        flipHorizontal: false,
-        multiSegmentation: false,
-        segmentBodyParts: false,
-      });
+      const result = await getSegmentationMask(video, W, H);
 
-      if (!result || result.length === 0) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
+      if (!result) {
+        if (!cachedMaskData) {
+          ctx.drawImage(video, 0, 0, W, H);
+          return;
+        }
+        maskData = cachedMaskData;
+        maskW = cachedMaskDimensions.w;
+        maskH = cachedMaskDimensions.h;
+      } else {
+        maskData = result.maskData;
+        maskW = result.maskW;
+        maskH = result.maskH;
+
+        cachedMaskData = maskData;
+        cachedMaskDimensions = { w: maskW, h: maskH };
       }
-
-      const rawMask = result[0]?.mask;
-      if (!rawMask) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      const maskTensor = (rawMask as any).mask;
-      if (!maskTensor || !maskTensor.shape || maskTensor.shape.length === 0) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      [maskH, maskW] = maskTensor.shape;
-
-      if (!maskH || !maskW || maskH <= 0 || maskW <= 0) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      // Reuse mask canvas
-      if (!maskCanvas) {
-        maskCanvas = document.createElement('canvas');
-      }
-      maskCanvas.width = maskW;
-      maskCanvas.height = maskH;
-
-      await tf.browser.toPixels(maskTensor, maskCanvas);
-
-      // IMPORTANT: Dispose the tensor to prevent memory leak
-      maskTensor.dispose();
-
-      const mctx = maskCanvas.getContext('2d', { willReadFrequently: true });
-      if (!mctx) {
-        ctx.drawImage(video, 0, 0, W, H);
-        return;
-      }
-
-      maskData = mctx.getImageData(0, 0, maskW, maskH);
-
-      // Cache for next frames
-      cachedMaskData = maskData;
-      cachedMaskDimensions = { w: maskW, h: maskH };
     } else {
-      // Reuse cached mask from previous frame
       if (!cachedMaskData) {
         ctx.drawImage(video, 0, 0, W, H);
         return;
@@ -417,26 +404,25 @@ export async function applyVirtualBackground(
       maskH = cachedMaskDimensions.h;
     }
 
-    // Reuse bg canvas
+    // Draw background
     if (!bgCanvas) {
       bgCanvas = document.createElement('canvas');
     }
     bgCanvas.width = W;
     bgCanvas.height = H;
-    const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
+    const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: false, alpha: false });
     if (!bgCtx) return;
     bgCtx.drawImage(backgroundImage, 0, 0, W, H);
     const bgData = bgCtx.getImageData(0, 0, W, H);
 
-    const videoCtx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
-    if (!videoCtx) return;
-    videoCtx.drawImage(video, 0, 0, W, H);
-    const videoData = videoCtx.getImageData(0, 0, W, H);
+    // Get video data
+    ctx.drawImage(video, 0, 0, W, H);
+    const videoData = ctx.getImageData(0, 0, W, H);
 
+    // Composite using mask
     const output = ctx.createImageData(W, H);
-    const threshold = 128;
+    const threshold = 0.5;
 
-    // Optimized pixel loop
     const videoPixels = videoData.data;
     const bgPixels = bgData.data;
     const maskPixels = maskData.data;
@@ -448,14 +434,18 @@ export async function applyVirtualBackground(
         const maskX = Math.floor((x / W) * maskW);
         const maskY = Math.floor((y / H) * maskH);
         const maskIdx = (maskY * maskW + maskX) * 4;
-        const personValue = maskPixels[maskIdx];
+
+        // MediaPipe mask: 255 = person, 0 = background
+        const personValue = maskPixels[maskIdx] / 255;
 
         if (personValue > threshold) {
+          // Show person (original video)
           outputPixels[outIdx] = videoPixels[outIdx];
           outputPixels[outIdx + 1] = videoPixels[outIdx + 1];
           outputPixels[outIdx + 2] = videoPixels[outIdx + 2];
           outputPixels[outIdx + 3] = 255;
         } else {
+          // Show blurred background
           outputPixels[outIdx] = bgPixels[outIdx];
           outputPixels[outIdx + 1] = bgPixels[outIdx + 1];
           outputPixels[outIdx + 2] = bgPixels[outIdx + 2];
@@ -467,8 +457,7 @@ export async function applyVirtualBackground(
     ctx.putImageData(output, 0, 0);
 
   } catch (err) {
-    console.error('⚠️ Effect error, showing plain video:', err);
-    ctx.clearRect(0, 0, W, H);
+    console.error('⚠️ Background effect error:', err);
     ctx.drawImage(video, 0, 0, W, H);
   }
 }
@@ -484,7 +473,7 @@ export function startEffectRendering(
   let isRunning = true;
   let inFlight = false;
   let lastFrameTime = 0;
-  const TARGET_FPS = 25; // Limit to 25fps for balanced performance
+  const TARGET_FPS = 30;
   const FRAME_INTERVAL = 1000 / TARGET_FPS;
 
   async function render(timestamp: number = 0) {
@@ -492,7 +481,6 @@ export function startEffectRendering(
       return;
     }
 
-    // Throttle to target FPS
     const elapsed = timestamp - lastFrameTime;
     if (elapsed < FRAME_INTERVAL) {
       animationFrameId = requestAnimationFrame(render);
@@ -508,9 +496,7 @@ export function startEffectRendering(
     inFlight = true;
 
     try {
-      // Check if video is ready
       if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.videoWidth === 0 || video.videoHeight === 0) {
-        console.warn('⏳ Video not ready:', { readyState: video.readyState, width: video.videoWidth, height: video.videoHeight });
         inFlight = false;
         animationFrameId = requestAnimationFrame(render);
         return;
@@ -521,7 +507,7 @@ export function startEffectRendering(
         canvas.height = video.videoHeight;
       }
 
-      const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
+      const ctx = canvas.getContext('2d', { willReadFrequently: false, alpha: false });
       if (!ctx) {
         return;
       }
@@ -532,25 +518,20 @@ export function startEffectRendering(
       if (shouldApplyBlur) {
         await applyBlurEffect(video, canvas, parseInt(effect.value));
       } else if (shouldApplyBackground) {
-        console.log('🎨 Applying virtual background:', backgroundImage.src.substring(0, 50));
         await applyVirtualBackground(video, canvas, backgroundImage);
       } else {
-        // No effect - just show plain video
-        console.log('📹 Rendering plain video (no effects)');
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       }
     } catch (error) {
       console.error('❌ Effect rendering error:', error);
-      const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
+      const ctx = canvas.getContext('2d', { willReadFrequently: false, alpha: false });
       if (ctx && video.readyState >= 2 && video.videoWidth > 0) {
         if (canvas.width === 0 || canvas.height === 0) {
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
         }
         try {
-          ctx.save();
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          ctx.restore();
         } catch (drawError) {
           console.error('Failed to draw fallback video:', drawError);
         }

@@ -161,6 +161,9 @@ waveformQueue.clean(60 * 60 * 1000, 'failed');
     let cleanedCount = 0;
 
     for (const job of allJobs) {
+      // Skip null jobs (already removed from Redis)
+      if (!job) continue;
+
       const state = await job.getState();
 
       // Remove failed jobs
