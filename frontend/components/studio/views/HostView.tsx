@@ -861,6 +861,24 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Click outside to close script menu
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+
+      // Check if click is outside the script menu container
+      if (showScriptMenu && !target.closest('.script-menu-container')) {
+        setShowScriptMenu(false);
+      }
+    };
+
+    // Only add listener when menu is open
+    if (showScriptMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showScriptMenu]);
+
   if (error) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-black">
@@ -1808,10 +1826,17 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                           setShowScriptEditor(!showScriptEditor);
                           setShowScriptMenu(false);
                         }}
-                        className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-white"
+                        className={`w-full px-4 py-3 text-left transition-all flex items-center gap-3 ${
+                          showScriptEditor
+                            ? 'bg-opus-purple-600/20 text-white hover:bg-opus-purple-600/30'
+                            : 'text-white hover:bg-white/10'
+                        }`}
                       >
                         <FileText className="w-5 h-5 flex-shrink-0" />
                         <span className="text-sm font-medium">Script Editor</span>
+                        {showScriptEditor && (
+                          <div className="ml-auto w-2 h-2 rounded-full bg-opus-purple-500" />
+                        )}
                       </button>
 
                       {/* Teleprompter option */}
@@ -1820,13 +1845,22 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                           handleOpenTeleprompter();
                           setShowScriptMenu(false);
                         }}
-                        className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-white"
+                        className={`w-full px-4 py-3 text-left transition-all flex items-center gap-3 ${
+                          showTeleprompter
+                            ? 'bg-opus-purple-600/20 text-white hover:bg-opus-purple-600/30'
+                            : 'text-white hover:bg-white/10'
+                        }`}
                       >
                         <div className="relative flex items-center gap-3 flex-1">
                           <Play className="w-5 h-5 flex-shrink-0" />
                           <span className="text-sm font-medium">Teleprompter</span>
-                          <div className="ml-auto w-6 h-6 rounded-full bg-green-600/20 flex items-center justify-center">
-                            <Zap className="w-3 h-3 text-green-400" />
+                          <div className="ml-auto flex items-center gap-2">
+                            {showTeleprompter && (
+                              <div className="w-2 h-2 rounded-full bg-opus-purple-500" />
+                            )}
+                            <div className="w-6 h-6 rounded-full bg-green-600/20 flex items-center justify-center">
+                              <Zap className="w-3 h-3 text-green-400" />
+                            </div>
                           </div>
                         </div>
                       </button>
