@@ -16,7 +16,41 @@ export interface ISession extends Document {
   preRecordedContent: boolean;
   audienceRegistration: boolean;
   liveStreamDestinations: boolean;
-  status: 'scheduled' | 'live' | 'completed' | 'cancelled';
+  status: 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled';
+
+  // New fields for streaming
+  startedAt?: Date; // When session actually became active
+  endedAt?: Date;
+
+  // Session settings
+  settings: {
+    waitingRoomEnabled: boolean;
+    autoRecord: boolean;
+    allowGuestVideo: boolean;
+    allowGuestAudio: boolean;
+    maxParticipants: number;
+  };
+
+  // Active participants (denormalized for quick access)
+  participants: Array<{
+    userId: mongoose.Types.ObjectId | string;
+    socketId: string;
+    role: 'host' | 'producer' | 'guest';
+    isCameraOn: boolean;
+    isMicOn: boolean;
+  }>;
+
+  // Active streams (denormalized for quick access)
+  activeStreams: Array<{
+    userId: mongoose.Types.ObjectId | string;
+    streamKey: string;
+    hlsUrl: string;
+    startedAt: Date;
+  }>;
+
+  // Script content for teleprompter
+  script?: string;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -87,8 +121,83 @@ const SessionSchema = new Schema<ISession>(
     },
     status: {
       type: String,
-      enum: ['scheduled', 'live', 'completed', 'cancelled'],
+      enum: ['scheduled', 'waiting', 'active', 'ended', 'cancelled'],
       default: 'scheduled',
+    },
+    startedAt: {
+      type: Date,
+    },
+    endedAt: {
+      type: Date,
+    },
+    settings: {
+      waitingRoomEnabled: {
+        type: Boolean,
+        default: true,
+      },
+      autoRecord: {
+        type: Boolean,
+        default: false,
+      },
+      allowGuestVideo: {
+        type: Boolean,
+        default: true,
+      },
+      allowGuestAudio: {
+        type: Boolean,
+        default: true,
+      },
+      maxParticipants: {
+        type: Number,
+        default: 100,
+      },
+    },
+    participants: [
+      {
+        userId: {
+          type: Schema.Types.Mixed, // Can be ObjectId or string for guests
+        },
+        socketId: {
+          type: String,
+          required: true,
+        },
+        role: {
+          type: String,
+          enum: ['host', 'producer', 'guest'],
+          required: true,
+        },
+        isCameraOn: {
+          type: Boolean,
+          default: true,
+        },
+        isMicOn: {
+          type: Boolean,
+          default: true,
+        },
+      },
+    ],
+    activeStreams: [
+      {
+        userId: {
+          type: Schema.Types.Mixed,
+        },
+        streamKey: {
+          type: String,
+          required: true,
+        },
+        hlsUrl: {
+          type: String,
+          required: true,
+        },
+        startedAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+    script: {
+      type: String,
+      default: '',
     },
   },
   {

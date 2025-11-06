@@ -1,8 +1,10 @@
 import { Server as HTTPServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
+import { StreamRelayService } from './StreamRelayService';
 
 let io: Server;
+let streamRelay: StreamRelayService;
 
 export function initializeSocket(httpServer: HTTPServer): Server {
   io = new Server(httpServer, {
@@ -41,6 +43,10 @@ export function initializeSocket(httpServer: HTTPServer): Server {
 
   // Initialize studio WebRTC signaling
   initializeStudioSignaling(io);
+
+  // Initialize RTMP stream relay service
+  streamRelay = new StreamRelayService(io);
+  console.log('✅ Stream relay service initialized');
 
   console.log('✅ Socket.io initialized');
   return io;

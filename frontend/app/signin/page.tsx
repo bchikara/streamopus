@@ -6,11 +6,13 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 
 export default function SignInPage() {
   const router = useRouter();
   const { login, googleLogin } = useAuth();
   const { showToast } = useToast();
+  const { refetchUser } = useUserProfile();
 
   const [formData, setFormData] = useState({
     email: '',
@@ -74,6 +76,10 @@ export default function SignInPage() {
 
       if (result.success) {
         showToast('success', 'Sign in successful! Redirecting...');
+
+        // Fetch user data immediately after successful login
+        await refetchUser();
+
         setTimeout(() => {
           router.push('/dashboard');
         }, 1000);
@@ -93,6 +99,10 @@ export default function SignInPage() {
 
       if (result.success) {
         showToast('success', 'Google sign in successful! Redirecting...');
+
+        // Fetch user data immediately after successful login
+        await refetchUser();
+
         setTimeout(() => {
           router.push('/dashboard');
         }, 1000);
@@ -102,7 +112,7 @@ export default function SignInPage() {
     } catch (error: any) {
       showToast('error', 'Google sign in failed. Please try again.');
     }
-  }, [googleLogin, showToast, router]);
+  }, [googleLogin, showToast, router, refetchUser]);
 
   // Load Google Sign-In
   React.useEffect(() => {

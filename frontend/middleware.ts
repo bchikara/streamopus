@@ -21,10 +21,27 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // If trying to access auth routes with token, redirect to dashboard
+  // If trying to access auth routes with token, check for redirect parameter
   if (isAuthRoute && token) {
+    const redirectParam = request.nextUrl.searchParams.get('redirect');
     const url = request.nextUrl.clone();
-    url.pathname = '/dashboard';
+
+    // If there's a redirect parameter, use it; otherwise go to dashboard
+    if (redirectParam) {
+      url.pathname = redirectParam.split('?')[0]; // Get path without query
+      // Preserve query params from redirect URL
+      const redirectQuery = redirectParam.split('?')[1];
+      if (redirectQuery) {
+        const params = new URLSearchParams(redirectQuery);
+        params.forEach((value, key) => {
+          url.searchParams.set(key, value);
+        });
+      }
+    } else {
+      url.pathname = '/dashboard';
+    }
+
+    url.searchParams.delete('redirect'); // Clean up redirect param
     return NextResponse.redirect(url);
   }
 

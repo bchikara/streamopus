@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Cut, Copy, Trash2, Volume2, Type, Save } from 'lucide-react';
+import { Scissors, Copy, Trash2, Volume2, Type, Save } from 'lucide-react';
 
 interface EditorToolbarProps {
   onCut?: () => void;
@@ -10,6 +10,10 @@ interface EditorToolbarProps {
   onAddVoiceover?: () => void;
   onAddText?: () => void;
   onSave?: () => void;
+  zoom?: number;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  selectedTracks?: string[];
 }
 
 export default function EditorToolbar({
@@ -29,7 +33,7 @@ export default function EditorToolbar({
           className="p-2 hover:bg-white/10 rounded-lg transition-colors text-white"
           title="Cut"
         >
-          <Cut className="w-5 h-5" />
+          <Scissors className="w-5 h-5" />
         </button>
         <button
           onClick={onCopy}

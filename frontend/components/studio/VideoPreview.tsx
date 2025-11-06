@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Video, VideoOff, Mic, MicOff } from 'lucide-react';
 import VisualEffectsModal from './VisualEffectsModal';
 import { startEffectRendering } from '@/lib/videoEffects';
+import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 
 interface VideoPreviewProps {
   stream: MediaStream | null;
@@ -29,14 +30,24 @@ export default function VideoPreview({
   const backgroundImageRef = useRef<HTMLImageElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const [showEffectsModal, setShowEffectsModal] = useState(false);
+  const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
 
-  // Load effect from localStorage on mount
+  // Load effect from MediaSettings context OR localStorage on mount
   const [currentEffect, setCurrentEffect] = useState<{ type: 'blur' | 'background'; value: string | null }>(() => {
+    // First try to get from MediaSettings context
+    if (mediaSettings.videoEffect) {
+      console.log('📹 [VideoPreview] Loaded effect from MediaSettings:', mediaSettings.videoEffect);
+      return mediaSettings.videoEffect;
+    }
+
+    // Fallback to localStorage
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(EFFECT_STORAGE_KEY);
       if (saved) {
         try {
-          return JSON.parse(saved);
+          const parsed = JSON.parse(saved);
+          console.log('📹 [VideoPreview] Loaded effect from localStorage:', parsed);
+          return parsed;
         } catch (error) {
           console.error('Failed to parse saved effect:', error);
         }
@@ -51,7 +62,35 @@ export default function VideoPreview({
     if (!video) return;
 
     if (stream) {
-      console.log('[VideoPreview] Setting stream on video element:', stream.getVideoTracks()[0]?.enabled);
+      // CRITICAL: Only reassign srcObject if tracks have actually changed
+      // This prevents video freeze when stream object reference changes but tracks are the same
+      const currentStream = video.srcObject as MediaStream | null;
+
+      if (currentStream) {
+        const currentTracks = currentStream.getTracks();
+        const newTracks = stream.getTracks();
+        const currentTrackIds = currentTracks.map(t => t.id).sort().join(',');
+        const newTrackIds = newTracks.map(t => t.id).sort().join(',');
+
+        if (currentTrackIds === newTrackIds) {
+          console.log('[VideoPreview] Stream tracks unchanged, skipping srcObject reassignment');
+          return;
+        }
+
+        console.log('[VideoPreview] Stream tracks changed:', {
+          currentTrackCount: currentTracks.length,
+          newTrackCount: newTracks.length,
+          currentTracks: currentTracks.map(t => ({ id: t.id, kind: t.kind, readyState: t.readyState })),
+          newTracks: newTracks.map(t => ({ id: t.id, kind: t.kind, readyState: t.readyState })),
+        });
+      }
+
+      console.log('[VideoPreview] Setting stream on video element:', {
+        streamId: stream.id,
+        videoTracks: stream.getVideoTracks().length,
+        audioTracks: stream.getAudioTracks().length,
+        videoEnabled: stream.getVideoTracks()[0]?.enabled,
+      });
       video.srcObject = stream;
 
       // Ensure video plays
@@ -151,14 +190,16 @@ export default function VideoPreview({
   }, [stream, cameraEnabled, currentEffect]);
 
   const handleApplyEffect = (effect: { type: 'blur' | 'background'; value: string | null }) => {
+    console.log('📹 [VideoPreview] Applying effect:', effect);
     setCurrentEffect(effect);
 
-    // Save to localStorage
+    // Save to MediaSettings context (automatically saved to localStorage)
+    updateMediaSettings({ videoEffect: effect });
+
+    // Also save to legacy localStorage key for backward compatibility
     if (typeof window !== 'undefined') {
       localStorage.setItem(EFFECT_STORAGE_KEY, JSON.stringify(effect));
     }
-
-    console.log('Applying effect:', effect);
   };
 
   return (

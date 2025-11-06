@@ -76,6 +76,13 @@ export function useMediaDevices() {
   // Enumerate all available media devices
   const enumerateDevices = useCallback(async () => {
     try {
+      // Check if mediaDevices API is available (requires HTTPS on non-localhost)
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+        throw new Error(
+          'Media devices API not available. Please access via HTTPS or localhost.'
+        );
+      }
+
       const devices = await navigator.mediaDevices.enumerateDevices();
       const preferences = loadPreferences();
 

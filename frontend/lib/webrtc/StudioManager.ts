@@ -32,10 +32,11 @@ export class StudioManager {
   private setupSocketListeners() {
     // Existing participants when you join
     this.socket.on('existing-participants', (participants: Participant[]) => {
-      console.log(`👥 [Studio] Found ${participants.length} existing participants`);
+      console.log(`👥 [Studio] Found ${participants.length} existing participants`, participants);
 
       // Create peer connection for each existing participant
       participants.forEach((participant) => {
+        console.log(`🔗 [Studio] Creating peer connection as INITIATOR for ${participant.userName} (${participant.socketId})`);
         this.createPeerConnection(participant.socketId, true); // We initiate
       });
     });
@@ -58,16 +59,18 @@ export class StudioManager {
 
     // WebRTC signaling
     this.socket.on('signal', ({ from, signal, type }: { from: string; signal: any; type: string }) => {
-      console.log(`📡 [Studio] Received ${type} from ${from}`);
+      console.log(`📡 [Studio] Received ${type} from ${from}`, signal);
 
       let peer = this.peers.get(from);
 
       // If we don't have a peer connection yet, create one (non-initiator)
       if (!peer) {
+        console.log(`🔗 [Studio] Creating peer connection as NON-INITIATOR for ${from} (in response to their signal)`);
         peer = this.createPeerConnection(from, false);
       }
 
       // Forward the signal to the peer
+      console.log(`📨 [Studio] Forwarding signal to peer ${from}`);
       peer.signal(signal);
     });
 
@@ -199,6 +202,12 @@ export class StudioManager {
     if (videoTrack) {
       videoTrack.enabled = enabled !== undefined ? enabled : !videoTrack.enabled;
       console.log(`📹 [Studio] Camera ${videoTrack.enabled ? 'ON' : 'OFF'}`);
+
+      // Emit state change to backend
+      this.socket.emit('camera-state-changed', {
+        studioId: this.studioId,
+        isCameraOn: videoTrack.enabled,
+      });
     }
   }
 
@@ -210,6 +219,12 @@ export class StudioManager {
     if (audioTrack) {
       audioTrack.enabled = enabled !== undefined ? enabled : !audioTrack.enabled;
       console.log(`🎤 [Studio] Microphone ${audioTrack.enabled ? 'ON' : 'OFF'}`);
+
+      // Emit state change to backend
+      this.socket.emit('mic-state-changed', {
+        studioId: this.studioId,
+        isMicOn: audioTrack.enabled,
+      });
     }
   }
 
@@ -228,7 +243,7 @@ export class StudioManager {
       console.warn('⚠️ [Studio] Only host can start recording');
       return;
     }
-    this.socket.emit('start-recording', { studioId: this.studioId });
+    this.socket.emit('start-recording', { sessionId: this.studioId });
   }
 
   stopRecording() {
@@ -236,7 +251,7 @@ export class StudioManager {
       console.warn('⚠️ [Studio] Only host can stop recording');
       return;
     }
-    this.socket.emit('stop-recording', { studioId: this.studioId });
+    this.socket.emit('stop-recording', { sessionId: this.studioId });
   }
 
   updateLayout(layout: string) {
@@ -244,7 +259,7 @@ export class StudioManager {
       console.warn('⚠️ [Studio] Only host can update layout');
       return;
     }
-    this.socket.emit('update-layout', { studioId: this.studioId, layout });
+    this.socket.emit('update-layout', { sessionId: this.studioId, layout });
   }
 
   muteParticipant(socketId: string, type: 'audio' | 'video') {
@@ -256,6 +271,28 @@ export class StudioManager {
       studioId: this.studioId,
       targetSocketId: socketId,
       type,
+    });
+  }
+
+  // Add media track to all peer connections
+  addMediaTrack(track: MediaStreamTrack, stream: MediaStream) {
+    this.peers.forEach((peer, socketId) => {
+      try {
+        peer.addTrack(track, stream);
+      } catch (error) {
+        // Silent fail
+      }
+    });
+  }
+
+  // Remove media track from all peer connections
+  removeMediaTrack() {
+    this.peers.forEach((peer, socketId) => {
+      try {
+        peer.removeTrack('media-audio');
+      } catch (error) {
+        // Silent fail
+      }
     });
   }
 }

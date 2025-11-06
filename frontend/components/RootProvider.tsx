@@ -8,6 +8,8 @@ import { UserProfileProvider } from '@/contexts/UserProfileContext';
 import { SessionProvider } from '@/contexts/SessionContext';
 import { ProjectProvider } from '@/contexts/ProjectContext';
 import { SocketProvider } from '@/contexts/SocketContext';
+import { MediaSettingsProvider } from '@/contexts/MediaSettingsContext';
+import { ChatProvider } from '@/contexts/ChatContext';
 import { ApolloClientProvider } from '@/lib/apollo/apollo-provider';
 import ClientHydrator from './ClientHydrator';
 
@@ -27,6 +29,7 @@ interface RootProviderProps {
  * - SessionProvider (for session management)
  * - ProjectProvider (for project/recording/edit management)
  * - SocketProvider (for WebSocket real-time updates)
+ * - MediaSettingsProvider (for media device and background settings)
  * - ClientHydrator (for preventing hydration mismatches)
  */
 export default function RootProvider({ children }: RootProviderProps) {
@@ -40,7 +43,11 @@ export default function RootProvider({ children }: RootProviderProps) {
                 <SessionProvider>
                   <ProjectProvider>
                     <SocketProvider>
-                      {children}
+                      <MediaSettingsProvider>
+                        <ChatProvider>
+                          {children}
+                        </ChatProvider>
+                      </MediaSettingsProvider>
                     </SocketProvider>
                   </ProjectProvider>
                 </SessionProvider>

@@ -3,6 +3,9 @@ import dotenv from 'dotenv';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import http from 'http';
+import https from 'https';
+import fs from 'fs';
+import path from 'path';
 import { connectDatabase } from './config/database';
 import authRoutes from './routes/authRoutes';
 import oauthRoutes from './routes/oauthRoutes';
@@ -12,6 +15,7 @@ import sessionRoutes from './routes/sessionRoutes';
 import streamRoutes from './routes/streamRoutes';
 import uploadRoutes from './routes/uploadRoutes';
 import transcriptionRoutes from './routes/transcriptionRoutes';
+import mediamtxProxyRoutes from './routes/mediamtxProxyRoutes';
 import { errorHandler, notFound } from './middleware/errorHandler';
 import { requestLogger, requestId, securityHeaders } from './middleware/logger';
 import { setupGraphQLServer } from './graphql/server';
@@ -27,8 +31,28 @@ dotenv.config();
 // Initialize express
 const app: Application = express();
 
-// Create HTTP server (needed for Apollo Server v4)
-const httpServer = http.createServer(app);
+// Create HTTP or HTTPS server based on USE_HTTPS environment variable
+const USE_HTTPS = process.env.USE_HTTPS === 'true';
+let httpServer: http.Server | https.Server;
+
+if (USE_HTTPS) {
+  const certPath = path.join(__dirname, '../../certs/cert.pem');
+  const keyPath = path.join(__dirname, '../../certs/key.pem');
+
+  if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
+    const httpsOptions = {
+      key: fs.readFileSync(keyPath),
+      cert: fs.readFileSync(certPath),
+    };
+    httpServer = https.createServer(httpsOptions, app);
+    console.log('🔒 HTTPS mode enabled');
+  } else {
+    console.warn('⚠️  HTTPS enabled but certificates not found, falling back to HTTP');
+    httpServer = http.createServer(app);
+  }
+} else {
+  httpServer = http.createServer(app);
+}
 
 // Connect to MongoDB
 connectDatabase();
@@ -47,9 +71,20 @@ app.use(cors({
       'http://localhost:3002',
     ];
 
-    if (!origin || allowedOrigins.includes(origin) || origin.startsWith('http://localhost:')) {
+    // Allow localhost with any port (HTTP or HTTPS)
+    const isLocalhost = origin && (origin.startsWith('http://localhost:') || origin.startsWith('https://localhost:'));
+
+    // Allow local network IPs (192.168.x.x, 10.x.x.x, 172.16-31.x.x) - HTTP or HTTPS
+    const isLocalNetwork = origin && (
+      origin.match(/^https?:\/\/192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$/) ||
+      origin.match(/^https?:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?$/) ||
+      origin.match(/^https?:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}(:\d+)?$/)
+    );
+
+    if (!origin || allowedOrigins.includes(origin) || isLocalhost || isLocalNetwork) {
       callback(null, true);
     } else {
+      console.warn(`⚠️ [CORS] Blocked origin: ${origin}`);
       callback(new Error('Not allowed by CORS'));
     }
   },
@@ -102,6 +137,9 @@ async function startServer() {
   // Transcription API Routes (NEW - progress updates from Whisper service)
   app.use('/api/transcription', transcriptionRoutes);
 
+  // MediaMTX Proxy Routes (NEW - proxy WHIP/WHEP to avoid Mixed Content on HTTPS)
+  app.use('/api/mediamtx', mediamtxProxyRoutes);
+
   // 404 Handler - must be after all routes
   app.use(notFound);
 
@@ -116,6 +154,9 @@ const PORT = process.env.PORT || 8000;
 
 startServer().then((server) => {
   server.listen(PORT, () => {
+    const protocol = USE_HTTPS ? 'https' : 'http';
+    const secureIcon = USE_HTTPS ? '🔒' : '';
+
     console.log('');
     console.log('╔════════════════════════════════════════╗');
     console.log('║                                        ║');
@@ -123,7 +164,7 @@ startServer().then((server) => {
     console.log('║                                        ║');
     console.log('╚════════════════════════════════════════╝');
     console.log('');
-    console.log(`🚀 Server running on http://localhost:${PORT}`);
+    console.log(`🚀 Server running on ${protocol}://localhost:${PORT} ${secureIcon}`);
     console.log(`📝 Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`🌐 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:3000'}`);
     console.log('');

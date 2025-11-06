@@ -8,9 +8,12 @@
     "backend"
   ],
   "scripts": {
-    "dev": "concurrently --kill-others-on-fail -n \"backend,frontend,tts,transcribe,translate\" -c \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgYellow.bold,bgCyan.bold\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:tts\" \"npm run dev:transcribe\" \"npm run dev:translate\"",
+    "dev": "concurrently --kill-others-on-fail -n \"mediamtx,backend,frontend,tts,transcribe,translate\" -c \"bgRed.bold,bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgYellow.bold,bgCyan.bold\" \"npm run dev:mediamtx\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:tts\" \"npm run dev:transcribe\" \"npm run dev:translate\"",
+    "dev:https": "concurrently --kill-others-on-fail -n \"mediamtx,backend,frontend,tts,transcribe,translate\" -c \"bgRed.bold,bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgYellow.bold,bgCyan.bold\" \"npm run dev:mediamtx\" \"npm run dev:backend\" \"npm run dev:frontend:https\" \"npm run dev:tts\" \"npm run dev:transcribe\" \"npm run dev:translate\"",
+    "dev:mediamtx": "mediamtx mediamtx.yml",
     "dev:backend": "cd backend && npm run dev",
     "dev:frontend": "cd frontend && npm run dev",
+    "dev:frontend:https": "cd frontend && npm run dev:https",
     "dev:tts": "cd tts-service && source venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python app.py",
     "dev:transcribe": "cd transcription-service && source venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python app.py",
     "dev:translate": "cd translation-service && source venv/bin/activate && PYTHONDONTWRITEBYTECODE=1 python app.py",

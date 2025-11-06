@@ -28,7 +28,7 @@ export default function EditorPage() {
   const [isSaving, setIsSaving] = useState(false);
 
   // Fetch recording data
-  const { data, loading, error, refetch } = useQuery(GET_RECORDING, {
+  const { data, loading, error, refetch } = useQuery<{ recording: any }>(GET_RECORDING, {
     variables: { id: recordingId },
     fetchPolicy: 'cache-and-network',
     skip: !recordingId,

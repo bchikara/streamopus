@@ -1,0 +1,48 @@
+# MediaMTX configuration for Opus Studio
+
+# RTMP server for receiving streams from browsers
+rtmpAddress: :1935
+rtmp: yes
+
+# HLS server for delivering streams to browsers
+hlsAddress: :8888
+hls: yes
+hlsAlwaysRemux: yes
+hlsVariant: lowLatency
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+
+# WebRTC for ultra-low latency
+webrtcAddress: :8889
+webrtc: yes
+webrtcICEServers:
+  - urls: [stun:stun.l.google.com:19302]
+
+# API server for monitoring
+api: yes
+apiAddress: :9997
+
+# Logging
+logLevel: info
+logDestinations: [stdout]
+
+# Paths - each studio session gets its own path
+paths:
+  # Dynamic path pattern for studio sessions
+  # Format: studio_{sessionId}_{userId}
+  all:
+    # Allow anyone to publish (we'll add auth later)
+    publishUser: ""
+    publishPass: ""
+    publishIPs: []
+
+    # Allow anyone to read
+    readUser: ""
+    readPass: ""
+    readIPs: []
+
+    # Run on-demand - only keep streams that are active
+    runOnDemand: ""
+    runOnDemandRestart: no
+    runOnDemandCloseAfter: 10s

@@ -130,39 +130,21 @@ export default function DashboardPage() {
         >
           <div className="flex items-center justify-center gap-8">
             {quickActions.map((action, index) => (
-              action.onClick ? (
-                <motion.button
-                  key={action.label}
-                  onClick={action.onClick}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: index * 0.1 }}
-                  className="group flex flex-col items-center gap-3 cursor-pointer"
-                >
-                  <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${action.color} flex items-center justify-center text-white shadow-2xl group-hover:scale-110 transition-transform duration-300`}>
-                    {action.icon}
-                  </div>
-                  <span className="text-sm text-gray-300 font-medium group-hover:text-white transition-colors">
-                    {action.label}
-                  </span>
-                </motion.button>
-              ) : (
-                <motion.a
-                  key={action.label}
-                  href={action.href}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: index * 0.1 }}
-                  className="group flex flex-col items-center gap-3 cursor-pointer"
-                >
-                  <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${action.color} flex items-center justify-center text-white shadow-2xl group-hover:scale-110 transition-transform duration-300`}>
-                    {action.icon}
-                  </div>
-                  <span className="text-sm text-gray-300 font-medium group-hover:text-white transition-colors">
-                    {action.label}
-                  </span>
-                </motion.a>
-              )
+              <motion.a
+                key={action.label}
+                href={action.href}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: index * 0.1 }}
+                className="group flex flex-col items-center gap-3 cursor-pointer"
+              >
+                <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${action.color} flex items-center justify-center text-white shadow-2xl group-hover:scale-110 transition-transform duration-300`}>
+                  {action.icon}
+                </div>
+                <span className="text-sm text-gray-300 font-medium group-hover:text-white transition-colors">
+                  {action.label}
+                </span>
+              </motion.a>
             ))}
           </div>
         </motion.div>

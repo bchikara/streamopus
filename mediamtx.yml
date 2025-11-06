@@ -1,0 +1,36 @@
+# MediaMTX v1.13.0 Configuration for Opus Studio
+
+# Logging
+logLevel: info
+logDestinations: [stdout]
+
+# API
+api: yes
+apiAddress: :9997
+
+# RTSP
+rtspAddress: :8554
+
+# RTMP
+rtmpAddress: :1935
+
+# HLS
+hlsAddress: :8888
+hlsVariant: lowLatency
+
+# WebRTC
+webrtcAddress: :8889
+webrtcICEServers2:
+  - url: stun:stun.l.google.com:19302
+webrtcAllowOrigin: "*"
+
+# Paths - Accept all studio paths dynamically
+pathDefaults:
+  source: publisher
+
+# Allow all studio session paths (studio_*)
+paths:
+  ~^studio_.*:
+    source: publisher
+    runOnReady: ""
+    runOnDemand: ""

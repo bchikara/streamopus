@@ -1,29 +1,33 @@
 'use client';
 
 import React, { use, useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, MessageCircle, HelpCircle } from 'lucide-react';
-import { useAuth } from '@/contexts/auth/AuthContext';
+import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useMediaDevices } from '@/hooks/useMediaDevices';
 import VideoPreview from '@/components/studio/VideoPreview';
 import DeviceSelector from '@/components/studio/DeviceSelector';
 import PermissionModal from '@/components/studio/PermissionModal';
-import { useQuery } from '@apollo/client';
+import { useQuery } from '@apollo/client/react';
 import { GET_SESSION } from '@/lib/graphql/sessions';
 
 interface SetupPageProps {
   params: Promise<{
-    studioId: string;
+    sessionId: string;
   }>;
 }
 
 const HEADPHONES_STORAGE_KEY = 'opus_using_headphones';
 
 export default function SetupPage({ params }: SetupPageProps) {
-  const { studioId } = use(params);
+  const { sessionId } = use(params);
   const router = useRouter();
-  const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const inviteRole = searchParams.get('role') as 'guest' | 'producer' | 'host' | null;
+  const { user } = useUserProfile();
+  const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [usingHeadphones, setUsingHeadphones] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
@@ -32,9 +36,9 @@ export default function SetupPage({ params }: SetupPageProps) {
   const [showHelpDropdown, setShowHelpDropdown] = useState(false);
 
   // Fetch session from backend to determine role
-  const { data: sessionData, loading: sessionLoading } = useQuery(GET_SESSION, {
-    variables: { id: studioId },
-    skip: !studioId,
+  const { data: sessionData, loading: sessionLoading } = useQuery<{ session: any }>(GET_SESSION, {
+    variables: { id: sessionId },
+    skip: !sessionId,
   });
 
   // Media devices hook
@@ -59,33 +63,67 @@ export default function SetupPage({ params }: SetupPageProps) {
     toggleMicrophone,
   } = useMediaDevices();
 
-  // Auto-detect role from backend session data
+  // Auto-detect role from URL parameter or backend session data and pre-fill user name
   useEffect(() => {
-    if (!sessionData?.session || !user) {
-      // No session data yet or not logged in - default to guest
+    console.log('Role Detection Debug:', {
+      inviteRole,
+      hasSessionData: !!sessionData?.session,
+      hasUser: !!user,
+      sessionData: sessionData?.session,
+      user: user,
+      userId: user?.id,
+      userIdAlt: user?._id,
+      sessionUserId: sessionData?.session?.userId,
+    });
+
+    // Priority 1: If there's an invite role in the URL, use it (for invite links)
+    if (inviteRole) {
+      console.log(`🔗 [Setup] Using role from invite link: ${inviteRole}`);
+      setUserRole(inviteRole);
+      if (user) {
+        setUserName(user.name || user.username || '');
+      } else {
+        setUserName(''); // Guest without login - they'll enter name manually
+      }
+      return;
+    }
+
+    if (!sessionData?.session) {
+      // No session data yet - wait for it
+      console.log('No session data - waiting...');
+      return;
+    }
+
+    if (!user) {
+      // Not logged in and no invite role - default to guest
+      console.log('No user and no invite role - defaulting to guest');
       setUserRole('guest');
       setUserName('');
       return;
     }
 
     const session = sessionData.session;
+    const defaultName = user.name || user.username || '';
 
     // Check if user is the creator (host)
     if (session.userId === user.id || session.userId === user._id) {
+      console.log('User is HOST - session creator');
       setUserRole('host');
-      setUserName(user.name || user.username || 'Host');
+      setUserName(defaultName);
     }
     // Check if user is invited as producer
     else if (session.invitees?.some((inv: any) => inv.email === user.email && inv.role === 'producer')) {
+      console.log('User is PRODUCER - invited');
       setUserRole('producer');
-      setUserName(user.name || user.username || '');
+      setUserName(defaultName);
     }
-    // Otherwise guest
+    // Otherwise guest - but still pre-fill their name if logged in
     else {
+      console.log('User is GUEST - no matching criteria');
       setUserRole('guest');
-      setUserName('');
+      setUserName(defaultName); // Pre-fill name for logged-in guests too!
     }
-  }, [sessionData, user]);
+  }, [sessionData, user, inviteRole]);
 
   // Load headphones preference
   useEffect(() => {
@@ -140,30 +178,37 @@ export default function SetupPage({ params }: SetupPageProps) {
 
     setIsJoining(true);
 
-    // Save setup config to sessionStorage to pass to studio
-    const setupConfig = {
-      userName,
-      userRole,
+    // Save media settings to context (persisted to localStorage)
+    updateMediaSettings({
       selectedCamera,
       selectedMicrophone,
       selectedSpeaker,
-      usingHeadphones,
       cameraEnabled,
       microphoneEnabled,
-      studioId,
+      usingHeadphones,
+    });
+
+    // Save userName and role to sessionStorage (only these, not device settings)
+    // This is temporary for the session and will be cleared on refresh
+    const setupConfig = {
+      userName,
+      userRole,
     };
 
     sessionStorage.setItem('studio_setup_config', JSON.stringify(setupConfig));
 
-    console.log('Joining studio with:', setupConfig);
+    console.log('✅ [Setup] Saved settings to context:', {
+      userName,
+      userRole,
+      selectedCamera,
+      selectedMicrophone,
+      cameraEnabled,
+      microphoneEnabled,
+    });
 
-    // Navigate based on role (will be auto-detected in session)
+    // Navigate to studio with fromSetup flag
     setTimeout(() => {
-      if (userRole === 'host' || userRole === 'producer') {
-        router.push(`/studio/${studioId}/host`);
-      } else {
-        router.push(`/studio/${studioId}/guest`);
-      }
+      router.push(`/studio/${sessionId}?fromSetup=true`);
     }, 500);
   };
 
@@ -205,9 +250,16 @@ export default function SetupPage({ params }: SetupPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-opus-dark-900 flex flex-col">
+    <div className="min-h-screen bg-opus-dark-900 flex flex-col relative overflow-hidden">
+      {/* Background Glow Effects */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-opus-purple-600/20 rounded-full filter blur-3xl"></div>
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-opus-gold-500/10 rounded-full filter blur-3xl"></div>
+        <div className="absolute top-1/2 left-1/2 w-96 h-96 bg-opus-purple-600/10 rounded-full filter blur-3xl"></div>
+      </div>
+
       {/* Header */}
-      <div className="h-16 bg-opus-dark-900/50 backdrop-blur-xl border-b border-white/5">
+      <div className="h-16 bg-opus-dark-900/50 backdrop-blur-xl border-b border-white/5 relative z-10">
         <div className="h-full px-6 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
@@ -276,7 +328,7 @@ export default function SetupPage({ params }: SetupPageProps) {
       </div>
 
       {/* Main Content - Centered */}
-      <div className="flex-1 flex items-center justify-center px-8 py-8">
+      <div className="flex-1 flex items-center justify-center px-8 py-8 relative z-10">
         <div className="max-w-5xl w-full">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
             {/* Left Column - User Info & Controls */}

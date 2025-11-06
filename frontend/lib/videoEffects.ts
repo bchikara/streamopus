@@ -19,6 +19,11 @@ const FRAME_SKIP = 2; // Skip 2 frames between segmentation runs
 let cachedMaskData: ImageData | null = null;
 let cachedMaskDimensions = { w: 0, h: 0 };
 
+// Failure tracking to disable MediaPipe after too many errors
+let consecutiveFailures = 0;
+const MAX_FAILURES = 5;
+let mediaPipeDisabled = false;
+
 // Helper to validate dimensions
 function validSize(n: any): boolean {
   return Number.isFinite(n) && n > 0;
@@ -90,12 +95,23 @@ async function initializeSelfieSegmentation() {
     const SelfieSegmentationClass = (window as any).SelfieSegmentation;
 
     console.log('📦 Creating SelfieSegmentation instance...');
+
+    // Try using CDN first for better compatibility, fallback to local files
+    const USE_CDN = true; // Set to false to use local files
+
     segmenter = new SelfieSegmentationClass({
       locateFile: (file: string) => {
-        // Point to local files in public folder
-        const url = `/mediapipe/selfie_segmentation/${file}`;
-        console.log('📥 Loading file:', file, 'from local:', url);
-        return url;
+        if (USE_CDN) {
+          // Use CDN for better compatibility and up-to-date files
+          const url = `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/${file}`;
+          console.log('📥 Loading file from CDN:', file);
+          return url;
+        } else {
+          // Point to local files in public folder
+          const url = `/mediapipe/selfie_segmentation/${file}`;
+          console.log('📥 Loading file from local:', file);
+          return url;
+        }
       }
     });
 
@@ -107,10 +123,14 @@ async function initializeSelfieSegmentation() {
 
     console.log('🎛️ Setting options...');
     // Now set options - this triggers WASM loading
+    // Using modelSelection: 1 (landscape 256x144) for better performance and lower memory usage
     await segmenter.setOptions({
-      modelSelection: 0, // 0 = general (256x256), 1 = landscape (256x144) - faster
+      modelSelection: 1, // 0 = general (256x256), 1 = landscape (256x144) - faster and less memory
       selfieMode: false,
     });
+
+    // Give WASM a moment to fully initialize to prevent memory access errors
+    await new Promise(resolve => setTimeout(resolve, 100));
 
     console.log('✅ MediaPipe SelfieSegmentation initialized successfully');
     isInitializing = false;
@@ -128,9 +148,17 @@ export async function loadSegmentationModel() {
   return await initializeSelfieSegmentation();
 }
 
-// Track segmentation failures to avoid spam
-let consecutiveFailures = 0;
-const MAX_CONSECUTIVE_FAILURES = 5;
+// Reset MediaPipe state (useful for recovery from errors)
+export function resetMediaPipe() {
+  console.log('🔄 Resetting MediaPipe state...');
+  segmenter = null;
+  isInitializing = false;
+  lastResults = null;
+  cachedMaskData = null;
+  consecutiveFailures = 0;
+  mediaPipeDisabled = false;
+  frameCount = 0;
+}
 
 // Process a single frame and get segmentation mask
 async function getSegmentationMask(
@@ -139,8 +167,27 @@ async function getSegmentationMask(
   H: number
 ): Promise<{ maskData: ImageData; maskW: number; maskH: number } | null> {
   try {
-    // If too many failures, stop trying for a while
-    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+    // If MediaPipe is disabled due to too many failures, return null
+    if (mediaPipeDisabled) {
+      return null;
+    }
+
+    // If too many failures, disable MediaPipe and log once
+    if (consecutiveFailures >= MAX_FAILURES) {
+      if (!mediaPipeDisabled) {
+        console.warn('⚠️ MediaPipe disabled after repeated failures. Video will display without effects.');
+        mediaPipeDisabled = true;
+      }
+      return null;
+    }
+
+    // Validate video dimensions before processing
+    if (!video || !validSize(W) || !validSize(H)) {
+      return null;
+    }
+
+    // Ensure video is ready
+    if (video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA) {
       return null;
     }
 
@@ -157,8 +204,14 @@ async function getSegmentationMask(
     try {
       await seg.send({ image: video });
     } catch (sendError: any) {
-      console.error('MediaPipe send error:', sendError.message);
       consecutiveFailures++;
+      // Only log first few errors to avoid console spam
+      if (consecutiveFailures <= 3) {
+        console.error('MediaPipe send error:', sendError.message);
+        if (consecutiveFailures === 1) {
+          console.warn('💡 Tip: This error may occur if video effects are applied before the video is fully ready. Effects will be disabled after multiple failures.');
+        }
+      }
       // Reset segmenter on error
       segmenter = null;
       isInitializing = false;

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useToast } from '@/contexts/ToastContext';
-import { useMutation } from '@apollo/client';
+import { useMutation } from '@apollo/client/react';
 import { RESEND_VERIFICATION } from '@/lib/graphql/auth';
 
 export default function VerifyEmailPage() {

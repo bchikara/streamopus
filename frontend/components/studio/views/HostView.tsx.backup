@@ -1,0 +1,621 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, useRef } from 'react';
+import { useStudio } from '@/contexts/StudioContext';
+import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useMediaSettings } from '@/contexts/MediaSettingsContext';
+import VideoGrid from '@/components/studio/VideoGrid';
+import ControlBar from '@/components/studio/ControlBar';
+import VideoPlayer from '@/components/studio/VideoPlayer';
+import InvitePeopleModal from '@/components/studio/modals/InvitePeopleModal';
+import StudioSettingsPanel from '@/components/studio/modals/StudioSettingsPanel';
+import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
+import LayoutPanel from '@/components/studio/modals/LayoutPanel';
+import DynamicLayoutRenderer from '@/components/studio/DynamicLayoutRenderer';
+import { LayoutType } from '@/lib/layoutConfig';
+import {
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  Volume2,
+  Smile,
+  Hand,
+  LayoutGrid,
+  FileText,
+  Film,
+  Share2,
+  PhoneOff,
+  Users,
+  MessageCircle,
+  Package,
+  Type,
+  Music,
+  Sparkles,
+  ArrowLeft,
+  MessageSquare,
+  Settings,
+  Circle,
+  Plus,
+  HelpCircle,
+  Facebook
+} from 'lucide-react';
+
+interface HostViewProps {
+  sessionId: string;
+}
+
+export default function HostView({ sessionId }: HostViewProps) {
+  const router = useRouter();
+  const { user, loading: userLoading } = useUserProfile();
+  const { settings: mediaSettings } = useMediaSettings();
+  const {
+    participants,
+    localStream,
+    isRecording,
+    isCameraOn,
+    isMicOn,
+    joinStudio,
+    leaveStudio,
+    toggleCamera,
+    toggleMic,
+    startRecording,
+    stopRecording,
+  } = useStudio();
+
+  const [isJoined, setIsJoined] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasJoinedRef = useRef(false);
+  const isJoiningRef = useRef(false);
+  const leaveStudioRef = useRef(leaveStudio);
+  const [selectedInviteRole, setSelectedInviteRole] = useState<'guest' | 'producer' | 'host'>('guest');
+
+  // Modal states
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
+  const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
+  const [showLayoutPanel, setShowLayoutPanel] = useState(false);
+  const [showInviteCard, setShowInviteCard] = useState(true);
+  const [selectedLayout, setSelectedLayout] = useState<LayoutType>(() => {
+    // Load persisted layout from sessionStorage
+    if (typeof window !== 'undefined') {
+      return (sessionStorage.getItem('studio_layout') as LayoutType) || 'split-50-50';
+    }
+    return 'split-50-50';
+  });
+
+  // Keep leaveStudio ref updated
+  useEffect(() => {
+    leaveStudioRef.current = leaveStudio;
+  }, [leaveStudio]);
+
+  // Debug: Log persisted media settings on mount
+  useEffect(() => {
+    console.log('💾 [Host] Loaded persisted media settings:', mediaSettings);
+  }, []);
+
+  // Debug: Log camera state changes
+  useEffect(() => {
+    console.log('🎥 [Host] Camera state changed:', {
+      isCameraOn,
+      hasStream: !!localStream,
+      streamId: localStream?.id,
+      videoTracks: localStream?.getVideoTracks().length,
+      videoTrackEnabled: localStream?.getVideoTracks()[0]?.enabled,
+    });
+  }, [isCameraOn, localStream]);
+
+  // Debug: Log mic state changes
+  useEffect(() => {
+    console.log('🎤 [Host] Mic state changed:', {
+      isMicOn,
+      hasStream: !!localStream,
+      streamId: localStream?.id,
+      audioTracks: localStream?.getAudioTracks().length,
+      audioTrackEnabled: localStream?.getAudioTracks()[0]?.enabled,
+    });
+  }, [isMicOn, localStream]);
+
+  // Reset invite card when participants join (only show when it's just the host)
+  useEffect(() => {
+    if (participants.size > 0) {
+      setShowInviteCard(true); // Reset card visibility when participants leave
+    }
+  }, [participants.size]);
+
+  // Join studio on mount with config from setup
+  useEffect(() => {
+    // Don't do anything if already joined/joining or while user data is loading
+    if (hasJoinedRef.current || isJoiningRef.current || userLoading || !user) {
+      console.log('⏸️ [Host] Skipping autoJoin:', {
+        hasJoined: hasJoinedRef.current,
+        isJoining: isJoiningRef.current,
+        userLoading,
+        hasUser: !!user
+      });
+      return;
+    }
+
+    console.log('▶️ [Host] Running autoJoin effect');
+    isJoiningRef.current = true;
+
+    const autoJoin = async () => {
+      try {
+        console.log('🚀 [Host] Starting autoJoin...');
+
+        // Get config from sessionStorage (set in setup page)
+        const configStr = sessionStorage.getItem('studio_setup_config');
+        if (!configStr) {
+          console.log('❌ [Host] No setup config found, redirecting to setup');
+          // No config found - redirect to setup
+          router.push(`/studio/setup/${sessionId}`);
+          isJoiningRef.current = false;
+          return;
+        }
+
+        const config = JSON.parse(configStr);
+        console.log('📋 [Host] Config from setup:', config);
+
+        // Join studio with config
+        console.log('🎬 [Host] Calling joinStudio...');
+        await joinStudio(
+          sessionId,
+          user.id || user._id || 'test-user',
+          config.userName,
+          'host' // Always host role for HostView
+        );
+        console.log('✅ [Host] joinStudio completed');
+
+        hasJoinedRef.current = true;
+        setIsJoined(true);
+        console.log('✅ [Host] Set isJoined to true');
+
+        // Clear config after use
+        sessionStorage.removeItem('studio_setup_config');
+
+        console.log('✅ [Host] Join complete with camera/mic states from config:', {
+          configCameraEnabled: config.cameraEnabled,
+          configMicrophoneEnabled: config.microphoneEnabled,
+        });
+      } catch (err: any) {
+        console.error('❌ [Host] Failed to join studio:', err);
+        setError(err.message || 'Failed to join studio');
+        isJoiningRef.current = false;
+      }
+    };
+
+    autoJoin();
+    // Only depend on user and userLoading - use refs to prevent re-runs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, userLoading]);
+
+  // Cleanup on unmount only
+  useEffect(() => {
+    return () => {
+      console.log('🧹 [Host] Cleanup running on unmount');
+      if (hasJoinedRef.current) {
+        console.log('🧹 [Host] Leaving studio on unmount');
+        leaveStudioRef.current();
+        hasJoinedRef.current = false;
+      }
+    };
+    // Empty dependency array - only run on unmount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-black">
+        <div className="text-center">
+          <div className="text-red-500 text-xl mb-4">⚠️ {error}</div>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isJoined) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-black">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-white text-lg">Joining studio...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const handleLeave = () => {
+    leaveStudio();
+    router.push('/');
+  };
+
+  return (
+    <div className="flex h-screen bg-opus-dark-900 relative overflow-hidden">
+      {/* Background Glow Effects */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-opus-purple-600/20 rounded-full filter blur-3xl"></div>
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-opus-gold-500/10 rounded-full filter blur-3xl"></div>
+        <div className="absolute top-1/2 left-1/2 w-96 h-96 bg-opus-purple-600/10 rounded-full filter blur-3xl"></div>
+      </div>
+      {/* Right Sidebar - Position Fixed */}
+      <div className="fixed right-0 top-1/2 -translate-y-1/2 w-14 bg-opus-dark-900/80 backdrop-blur-xl border-l border-white/10 flex flex-col items-center py-5 gap-5 z-50 rounded-l-2xl shadow-2xl">
+        <button className="flex flex-col items-center gap-0.5 text-gray-500 hover:text-white transition-colors">
+          <Users className="w-4 h-4" />
+          <span className="text-[9px]">People</span>
+        </button>
+        <button className="flex flex-col items-center gap-0.5 text-gray-500 hover:text-white transition-colors">
+          <MessageCircle className="w-4 h-4" />
+          <span className="text-[9px]">Chat</span>
+        </button>
+        <button className="flex flex-col items-center gap-0.5 text-gray-500 hover:text-white transition-colors">
+          <Package className="w-4 h-4" />
+          <span className="text-[9px]">Brand</span>
+        </button>
+        <button className="flex flex-col items-center gap-0.5 text-gray-500 hover:text-white transition-colors">
+          <Type className="w-4 h-4" />
+          <span className="text-[9px]">Text</span>
+        </button>
+        <button className="flex flex-col items-center gap-0.5 text-gray-500 hover:text-white transition-colors">
+          <Music className="w-4 h-4" />
+          <span className="text-[9px]">Media</span>
+        </button>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col relative z-10 h-screen overflow-hidden">
+        {/* 1. Top Navbar - Fixed height */}
+        <div className="h-20 bg-opus-dark-900/50 backdrop-blur-xl border-b border-white/5 relative z-10">
+          <div className="h-full px-8 py-4 flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => router.push('/dashboard')}
+                className="text-gray-400 hover:text-white transition-colors"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+
+              {/* Opus Icon and Studio Name */}
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-opus-purple-600 to-opus-gold-500 flex items-center justify-center shadow-lg relative overflow-hidden">
+                  <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent" />
+                  <svg className="w-5 h-5 text-white relative z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                  </svg>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold gradient-text">Opus</span>
+                  <span className="text-gray-400">|</span>
+                  <span className="text-gray-300">{user?.name || 'Bhupesh Chikara'}'s studio</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {/* Social Media Icons */}
+              <button
+                className="w-9 h-9 rounded-full bg-blue-600 hover:bg-blue-700 flex items-center justify-center text-white transition-colors"
+                title="Facebook"
+              >
+                <Facebook className="w-4 h-4" />
+              </button>
+              <button
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+                title="Custom Platform"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 2L2 7v10c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-10-5z"/>
+                </svg>
+              </button>
+              <button
+                onClick={() => setShowLiveStreamPanel(true)}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+                title="Add streaming destination"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+
+              <button
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+                title="Help"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => setShowSettingsPanel(true)}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+                title="Settings"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => setShowInviteModal(true)}
+                className="px-4 py-2 bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Invite
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Camera View + Layout Panel - Calculated height (100vh - navbar - bottom bar) */}
+        <div className="flex-1 flex flex-col min-h-0">
+          {/* Video Area */}
+          <div className="flex-1 relative flex items-center justify-center px-8 pb-4 min-h-0">
+            {/* Show invite card when no participants and not dismissed */}
+            {participants.size === 0 && showInviteCard ? (
+              <div className={`relative w-full h-full flex items-center gap-6 max-w-[1800px]`}>
+                {/* Left - Invite Card */}
+              <div className="flex-1 h-full bg-white/5 backdrop-blur-xl rounded-2xl shadow-2xl flex flex-col border border-white/10 overflow-hidden justify-center relative">
+                {/* Close button */}
+                <button
+                  onClick={() => setShowInviteCard(false)}
+                  className="absolute top-5 right-5 w-8 h-8 flex items-center justify-center text-gray-500 hover:text-white transition-colors rounded-full hover:bg-white/5 z-10"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+
+                <div className="p-6">
+                  <div className="space-y-6 text-center max-w-lg mx-auto">
+                    {/* Heading */}
+                    <div>
+                      <h2 className="text-white text-2xl font-bold mb-2">Invite people</h2>
+                      <p className="text-gray-400 text-sm">
+                        Invite people to join you for a recording session.
+                      </p>
+                    </div>
+
+                    {/* Lottie Animation Placeholder */}
+                    <div className="w-48 h-48 mx-auto bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 rounded-full flex items-center justify-center">
+                      <svg className="w-24 h-24 text-opus-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                      </svg>
+                    </div>
+
+                    {/* Share Link Section */}
+                    <div className="space-y-3 text-left">
+                      <div className="flex items-center gap-2 text-white">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                        </svg>
+                        <span className="font-semibold text-sm">Share a link</span>
+                      </div>
+                      <p className="text-gray-400 text-xs">
+                        Copy the link below and share with others.
+                      </p>
+
+                      <div className="bg-white/5 backdrop-blur-xl rounded-xl p-3 border border-white/10">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={`${window.location.origin}/studio/${sessionId}?role=${selectedInviteRole}`}
+                            readOnly
+                            className="flex-1 bg-transparent text-gray-300 text-xs outline-none font-mono"
+                          />
+                          <select
+                            value={selectedInviteRole}
+                            onChange={(e) => setSelectedInviteRole(e.target.value as 'guest' | 'producer' | 'host')}
+                            className="bg-white/5 text-white text-xs px-3 py-2 rounded-lg border border-white/10 outline-none focus:border-opus-purple-600 transition-colors backdrop-blur-xl hover:bg-white/10 cursor-pointer"
+                          >
+                            <option value="guest">Guest</option>
+                            <option value="producer">Producer</option>
+                            <option value="host">Host</option>
+                          </select>
+                          <button
+                            onClick={() => {
+                              const link = `${window.location.origin}/studio/${sessionId}?role=${selectedInviteRole}`;
+                              navigator.clipboard.writeText(link);
+                              // Optional: Show a toast notification
+                              console.log('📋 Copied invite link:', link);
+                            }}
+                            className="px-4 py-2 bg-opus-purple-600 hover:bg-opus-purple-700 text-white text-xs font-semibold rounded-lg transition-all shadow-lg shadow-opus-purple-600/20 whitespace-nowrap"
+                          >
+                            Copy link
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Divider */}
+                    <div className="relative">
+                      <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-white/10"></div>
+                      </div>
+                      <div className="relative flex justify-center">
+                        <span className="px-3 bg-white/5 text-gray-500 text-xs">Or</span>
+                      </div>
+                    </div>
+
+                    {/* Invite via Email Section */}
+                    <div className="space-y-3 text-left">
+                      <div className="flex items-center gap-2 text-white">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                        </svg>
+                        <span className="font-semibold text-sm">Invite via email</span>
+                      </div>
+                      <p className="text-gray-400 text-xs">
+                        An email with instructions on how to join will be sent to all invitees.
+                      </p>
+
+                      <div className="bg-white/5 backdrop-blur-xl rounded-xl p-3 border border-white/10">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="email"
+                            placeholder="example@email.com"
+                            className="flex-1 bg-white/5 text-white text-xs px-3 py-2 rounded-lg border border-white/10 outline-none focus:border-opus-purple-600 transition-colors placeholder:text-gray-500"
+                          />
+                          <select className="bg-white/5 text-white text-xs px-3 py-2 rounded-lg border border-white/10 outline-none focus:border-opus-purple-600 transition-colors backdrop-blur-xl hover:bg-white/10 cursor-pointer">
+                            <option value="guest">Guest</option>
+                            <option value="producer">Producer</option>
+                            <option value="host">Host</option>
+                          </select>
+                          <button className="px-4 py-2 bg-opus-purple-600 hover:bg-opus-purple-700 text-white text-xs font-semibold rounded-lg transition-all shadow-lg shadow-opus-purple-600/20 whitespace-nowrap">
+                            Send invite
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Right - Video Card */}
+            <div className={`h-full rounded-2xl overflow-hidden relative shadow-2xl bg-white/5 backdrop-blur-xl flex items-center justify-center border border-white/10 ${
+              participants.size === 0 && showInviteCard ? 'flex-1' : 'w-full'
+            }`}>
+              {isCameraOn && localStream ? (
+                <>
+                  <VideoPlayer
+                    stream={localStream}
+                    mirrored={true}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute bottom-6 left-6 px-4 py-2 bg-black/60 backdrop-blur-md rounded-xl text-white text-base font-medium">
+                    {user?.name || 'Bhupesh Chikara'}
+                  </div>
+                  {/* Mute indicator */}
+                  {!isMicOn && (
+                    <div className="absolute bottom-6 right-6 w-10 h-10 bg-red-600 rounded-full flex items-center justify-center shadow-lg">
+                      <MicOff className="w-5 h-5 text-white" />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <div className="text-center">
+                    <div className="w-28 h-28 rounded-full bg-opus-purple-600 flex items-center justify-center text-white text-4xl font-bold mb-5 mx-auto shadow-2xl">
+                      {user?.name?.charAt(0)?.toUpperCase() || 'B'}
+                    </div>
+                    <p className="text-white text-xl font-semibold">{user?.name || 'Bhupesh Chikara'}</p>
+                    <p className="text-gray-400 text-base mt-2">Camera is off</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          </div>
+
+          {/* Layout Panel */}
+          <LayoutPanel
+            isOpen={showLayoutPanel}
+            onClose={() => setShowLayoutPanel(false)}
+            onSelectLayout={(layoutId) => {
+              setSelectedLayout(layoutId);
+              sessionStorage.setItem('studio_layout', layoutId);
+              console.log('📐 Selected layout:', layoutId);
+              // Close panel after selection
+              setShowLayoutPanel(false);
+              // TODO: Implement layout switching logic
+            }}
+          />
+        </div>
+
+        {/* 3. Bottom Action Buttons - Fixed height */}
+        <div className="h-24 flex items-center justify-center px-4 flex-shrink-0">
+          <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-full px-3 py-2 flex items-center gap-2 shadow-2xl">
+            <button
+              onClick={startRecording}
+              disabled={isRecording}
+              className="px-5 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-800 disabled:opacity-50 text-white text-sm font-medium rounded-full flex items-center gap-1.5 transition-colors"
+            >
+              <Circle className="w-2.5 h-2.5 fill-white" />
+              {isRecording ? 'Recording...' : 'Record'}
+            </button>
+
+            <button
+              onClick={toggleMic}
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all backdrop-blur-xl border ${
+                isMicOn
+                  ? 'bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] border-white/10'
+                  : 'bg-red-600 hover:bg-red-700 border-red-500'
+              }`}
+            >
+              {isMicOn ? <Mic className="w-4 h-4 text-white" /> : <MicOff className="w-4 h-4 text-white" />}
+            </button>
+
+            <button
+              onClick={toggleCamera}
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all backdrop-blur-xl border ${
+                isCameraOn
+                  ? 'bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] border-white/10'
+                  : 'bg-red-600 hover:bg-red-700 border-red-500'
+              }`}
+            >
+              {isCameraOn ? <Video className="w-4 h-4 text-white" /> : <VideoOff className="w-4 h-4 text-white" />}
+            </button>
+
+            <button className="w-10 h-10 rounded-full bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] backdrop-blur-xl border border-white/10 flex items-center justify-center transition-all">
+              <Volume2 className="w-4 h-4 text-white" />
+            </button>
+
+            <button className="w-10 h-10 rounded-full bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] backdrop-blur-xl border border-white/10 flex items-center justify-center transition-all">
+              <Smile className="w-4 h-4 text-white" />
+            </button>
+
+            <button className="w-10 h-10 rounded-full bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] backdrop-blur-xl border border-white/10 flex items-center justify-center transition-all">
+              <Hand className="w-4 h-4 text-white" />
+            </button>
+
+            <button
+              onClick={() => setShowLayoutPanel(!showLayoutPanel)}
+              className={`w-10 h-10 rounded-full backdrop-blur-xl border flex items-center justify-center transition-all ${
+                showLayoutPanel
+                  ? 'bg-[#7c3aed] border-[#7c3aed]'
+                  : 'bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] border-white/10'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4 text-white" />
+            </button>
+
+            <button className="w-10 h-10 rounded-full bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] backdrop-blur-xl border border-white/10 flex items-center justify-center transition-all">
+              <FileText className="w-4 h-4 text-white" />
+            </button>
+
+            <button className="w-10 h-10 rounded-full bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] backdrop-blur-xl border border-white/10 flex items-center justify-center transition-all">
+              <Film className="w-4 h-4 text-white" />
+            </button>
+
+            <button className="w-10 h-10 rounded-full bg-[#2a2f3f]/60 hover:bg-[#2a2f3f] backdrop-blur-xl border border-white/10 flex items-center justify-center transition-all">
+              <Share2 className="w-4 h-4 text-white" />
+            </button>
+
+            <button
+              onClick={handleLeave}
+              className="w-10 h-10 rounded-full bg-red-600 hover:bg-red-700 flex items-center justify-center transition-colors"
+            >
+              <PhoneOff className="w-4 h-4 text-white" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Modals */}
+      <InvitePeopleModal
+        isOpen={showInviteModal}
+        onClose={() => setShowInviteModal(false)}
+        sessionId={sessionId}
+      />
+      <StudioSettingsPanel
+        isOpen={showSettingsPanel}
+        onClose={() => setShowSettingsPanel(false)}
+      />
+      <LiveStreamPanel
+        isOpen={showLiveStreamPanel}
+        onClose={() => setShowLiveStreamPanel(false)}
+        userName={user?.name}
+      />
+    </div>
+  );
+}

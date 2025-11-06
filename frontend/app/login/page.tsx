@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 import React from 'react';
 
 export default function LoginPage() {
   const router = useRouter();
   const { googleLogin } = useAuth();
   const { showToast } = useToast();
+  const { refetchUser } = useUserProfile();
 
   // Check for session expiration message
   React.useEffect(() => {
@@ -30,8 +32,16 @@ export default function LoginPage() {
 
       if (result.success) {
         showToast('success', 'Google sign in successful! Redirecting...');
+
+        // Fetch user data immediately after successful login
+        await refetchUser();
+
+        // Check for redirect parameter in URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const redirectUrl = urlParams.get('redirect') || '/dashboard';
+
         setTimeout(() => {
-          router.push('/dashboard');
+          router.push(redirectUrl);
         }, 1000);
       } else {
         showToast('error', result.message || 'Google sign in failed');
@@ -39,7 +49,7 @@ export default function LoginPage() {
     } catch (error: any) {
       showToast('error', 'Google sign in failed. Please try again.');
     }
-  }, [googleLogin, showToast, router]);
+  }, [googleLogin, showToast, router, refetchUser]);
 
   // Load Google Sign-In
   React.useEffect(() => {

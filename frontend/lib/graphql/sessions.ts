@@ -26,6 +26,7 @@ export const SESSION_FRAGMENT = gql`
     audienceRegistration
     liveStreamDestinations
     status
+    script
     createdAt
     updatedAt
   }
@@ -93,5 +94,18 @@ export const SEND_INVITE = gql`
       success
       message
     }
+  }
+`;
+
+// Script Operations
+export const GET_SESSION_SCRIPT = gql`
+  query GetSessionScript($id: ID!) {
+    sessionScript(id: $id)
+  }
+`;
+
+export const UPDATE_SESSION_SCRIPT = gql`
+  mutation UpdateSessionScript($id: ID!, $content: String!) {
+    updateSessionScript(id: $id, content: $content)
   }
 `;

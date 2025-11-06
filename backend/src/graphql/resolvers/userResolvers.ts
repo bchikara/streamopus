@@ -75,14 +75,16 @@ export const userResolvers = {
           picture: user.picture,
           bio: user.bio,
           emailVerified: user.emailVerified,
-          provider: user.provider,
-          website: user.website,
-          twitter: user.twitter,
-          instagram: user.instagram,
-          linkedin: user.linkedin,
-          youtube: user.youtube,
-          tiktok: user.tiktok,
-          facebook: user.facebook,
+          provider: user.provider || 'local', // Fallback to 'local' if null
+          socialLinks: {
+            website: user.website,
+            twitter: user.twitter,
+            instagram: user.instagram,
+            linkedin: user.linkedin,
+            youtube: user.youtube,
+            tiktok: user.tiktok,
+            facebook: user.facebook,
+          },
           useCase: user.useCase,
           teamSize: user.teamSize,
           createdAt: user.createdAt?.toISOString(),
@@ -581,17 +583,16 @@ export const userResolvers = {
           });
         }
 
+        // Return User object directly (schema expects User!, not ProfileResponse)
         return {
-          success: true,
-          message: 'Profile updated successfully',
-          user: {
-            id: String(user._id),
-            name: user.name,
-            email: user.email,
-            picture: user.picture,
-            bio: user.bio,
-            provider: user.provider,
-            emailVerified: user.emailVerified,
+          id: String(user._id),
+          name: user.name,
+          email: user.email,
+          picture: user.picture,
+          bio: user.bio,
+          provider: user.provider || 'local', // Fallback to 'local' if null
+          emailVerified: user.emailVerified,
+          socialLinks: {
             website: user.website,
             twitter: user.twitter,
             instagram: user.instagram,
@@ -599,11 +600,11 @@ export const userResolvers = {
             youtube: user.youtube,
             tiktok: user.tiktok,
             facebook: user.facebook,
-            useCase: user.useCase,
-            teamSize: user.teamSize,
-            createdAt: user.createdAt?.toISOString(),
-            updatedAt: user.updatedAt?.toISOString(),
           },
+          useCase: user.useCase,
+          teamSize: user.teamSize,
+          createdAt: user.createdAt?.toISOString(),
+          updatedAt: user.updatedAt?.toISOString(),
         };
       } catch (error: any) {
         console.error('Update profile error:', error);

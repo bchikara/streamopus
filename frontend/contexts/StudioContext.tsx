@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react';
 import { useSocket } from './SocketContext';
+import { useMediaSettings } from './MediaSettingsContext';
 import { StudioManager } from '@/lib/webrtc/StudioManager';
 import type { Participant, StudioRole, LayoutType } from '@/types/studio';
 
@@ -9,6 +10,7 @@ interface StudioContextValue {
   studioManager: StudioManager | null;
   participants: Map<string, Participant>;
   localStream: MediaStream | null;
+  mediaStream: MediaStream | null; // Media audio stream for playback
   isRecording: boolean;
   layout: LayoutType;
   isCameraOn: boolean;
@@ -21,12 +23,15 @@ interface StudioContextValue {
   stopRecording: () => void;
   updateLayout: (layout: LayoutType) => void;
   muteParticipant: (socketId: string, type: 'audio' | 'video') => void;
+  startMediaStream: (audioElement: HTMLAudioElement) => void;
+  stopMediaStream: () => void;
 }
 
 const StudioContext = createContext<StudioContextValue>({
   studioManager: null,
   participants: new Map(),
   localStream: null,
+  mediaStream: null,
   isRecording: false,
   layout: 'grid-2x2',
   isCameraOn: true,
@@ -39,6 +44,8 @@ const StudioContext = createContext<StudioContextValue>({
   stopRecording: () => {},
   updateLayout: () => {},
   muteParticipant: () => {},
+  startMediaStream: () => {},
+  stopMediaStream: () => {},
 });
 
 export const useStudio = () => {
@@ -55,39 +62,54 @@ interface StudioProviderProps {
 
 export const StudioProvider: React.FC<StudioProviderProps> = ({ children }) => {
   const { socket, isConnected } = useSocket();
+  const { settings: mediaSettings } = useMediaSettings();
   const [studioManager, setStudioManager] = useState<StudioManager | null>(null);
   const [participants, setParticipants] = useState<Map<string, Participant>>(new Map());
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [layout, setLayout] = useState<LayoutType>('grid-2x2');
   const [isCameraOn, setIsCameraOn] = useState(true);
   const [isMicOn, setIsMicOn] = useState(true);
 
-  // Get user media (camera + microphone)
+  // Get user media (camera + microphone) using saved settings
   const getUserMedia = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
+      // Use mediaSettings with fallback to defaults if not available
+      const cameraEnabled = mediaSettings?.cameraEnabled ?? true;
+      const micEnabled = mediaSettings?.microphoneEnabled ?? true;
+      const selectedCamera = mediaSettings?.selectedCamera;
+      const selectedMic = mediaSettings?.selectedMicrophone;
+
+      const constraints: MediaStreamConstraints = {
+        video: cameraEnabled ? {
+          deviceId: selectedCamera ? { ideal: selectedCamera } : undefined,
           width: { ideal: 1920 },
           height: { ideal: 1080 },
           frameRate: { ideal: 30 },
-        },
-        audio: {
+        } : false,
+        audio: micEnabled ? {
+          deviceId: selectedMic ? { ideal: selectedMic } : undefined,
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
           sampleRate: 48000,
-        },
-      });
+        } : false,
+      };
 
-      console.log('📹 [Studio] Got user media');
+      console.log('📹 [Studio] Requesting user media with settings:', constraints);
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+      console.log('✅ [Studio] Got user media');
       setLocalStream(stream);
+      setIsCameraOn(cameraEnabled);
+      setIsMicOn(micEnabled);
       return stream;
     } catch (error) {
       console.error('❌ [Studio] Error getting user media:', error);
       throw error;
     }
-  }, []);
+  }, [mediaSettings]);
 
   // Join studio
   const joinStudio = useCallback(
@@ -115,12 +137,14 @@ export const StudioProvider: React.FC<StudioProviderProps> = ({ children }) => {
           const newMap = new Map(prev);
           const existing = newMap.get(socketId);
           if (existing) {
+            // Update existing participant with stream
             newMap.set(socketId, { ...existing, stream: remoteStream });
           } else {
+            // Create new participant entry (metadata will be merged from socket events)
             newMap.set(socketId, {
               socketId,
-              userId: socketId, // Will be updated from backend
-              userName: 'Participant',
+              userId: socketId,
+              userName: 'Connecting...',
               role: 'guest',
               stream: remoteStream,
               isCameraOn: true,
@@ -147,6 +171,110 @@ export const StudioProvider: React.FC<StudioProviderProps> = ({ children }) => {
 
       // Join the room
       manager.join();
+
+      // Listen for participant metadata from backend
+      socket.on('participant-joined', (participantData: any) => {
+        console.log(`👋 [Studio] Participant joined event:`, participantData);
+        setParticipants((prev) => {
+          const newMap = new Map(prev);
+          const existing = newMap.get(participantData.socketId);
+          if (existing) {
+            // Merge metadata with existing stream data
+            newMap.set(participantData.socketId, {
+              ...existing,
+              userId: participantData.userId,
+              userName: participantData.userName,
+              role: participantData.role,
+              isCameraOn: participantData.isCameraOn ?? true,
+              isMicOn: participantData.isMicOn ?? true,
+            });
+          } else {
+            // Create participant entry with metadata (stream will be added later)
+            newMap.set(participantData.socketId, {
+              socketId: participantData.socketId,
+              userId: participantData.userId,
+              userName: participantData.userName,
+              role: participantData.role,
+              stream: null,
+              isCameraOn: participantData.isCameraOn ?? true,
+              isMicOn: participantData.isMicOn ?? true,
+              isHandRaised: false,
+              audioLevel: 0,
+            });
+          }
+          return newMap;
+        });
+      });
+
+      // Listen for existing participants metadata
+      socket.on('existing-participants', (existingParticipants: any[]) => {
+        console.log(`👥 [Studio] Existing participants:`, existingParticipants);
+        setParticipants((prev) => {
+          const newMap = new Map(prev);
+          existingParticipants.forEach((participantData) => {
+            const existing = newMap.get(participantData.socketId);
+            if (existing) {
+              // Merge metadata
+              newMap.set(participantData.socketId, {
+                ...existing,
+                userId: participantData.userId,
+                userName: participantData.userName,
+                role: participantData.role,
+                isCameraOn: participantData.isCameraOn ?? true,
+                isMicOn: participantData.isMicOn ?? true,
+              });
+            } else {
+              // Create entry
+              newMap.set(participantData.socketId, {
+                socketId: participantData.socketId,
+                userId: participantData.userId,
+                userName: participantData.userName,
+                role: participantData.role,
+                stream: null,
+                isCameraOn: participantData.isCameraOn ?? true,
+                isMicOn: participantData.isMicOn ?? true,
+                isHandRaised: false,
+                audioLevel: 0,
+              });
+            }
+          });
+          return newMap;
+        });
+      });
+
+      // Listen for camera state changes
+      socket.on('participant-camera-changed', ({ socketId, isCameraOn }: { socketId: string; isCameraOn: boolean }) => {
+        console.log(`📹 [Studio] Participant ${socketId} camera: ${isCameraOn}`);
+        setParticipants((prev) => {
+          const newMap = new Map(prev);
+          const participant = newMap.get(socketId);
+          if (participant) {
+            newMap.set(socketId, { ...participant, isCameraOn });
+          }
+          return newMap;
+        });
+      });
+
+      // Listen for mic state changes
+      socket.on('participant-mic-changed', ({ socketId, isMicOn }: { socketId: string; isMicOn: boolean }) => {
+        console.log(`🎤 [Studio] Participant ${socketId} mic: ${isMicOn}`);
+        setParticipants((prev) => {
+          const newMap = new Map(prev);
+          const participant = newMap.get(socketId);
+          if (participant) {
+            newMap.set(socketId, { ...participant, isMicOn });
+          }
+          return newMap;
+        });
+      });
+
+      // Cleanup function to remove socket listeners
+      return () => {
+        socket.off('participant-joined');
+        socket.off('existing-participants');
+        socket.off('participant-camera-changed');
+        socket.off('participant-mic-changed');
+      };
     },
     [socket, isConnected, getUserMedia]
   );
@@ -171,19 +299,31 @@ export const StudioProvider: React.FC<StudioProviderProps> = ({ children }) => {
 
   // Toggle camera
   const toggleCamera = useCallback(() => {
+    console.log('📹 [StudioContext] toggleCamera called, current state:', isCameraOn);
     if (studioManager) {
       studioManager.toggleCamera();
-      setIsCameraOn((prev) => !prev);
+      setIsCameraOn((prev) => {
+        console.log('📹 [StudioContext] Changing camera state from', prev, 'to', !prev);
+        return !prev;
+      });
+    } else {
+      console.warn('⚠️ [StudioContext] toggleCamera called but no studioManager');
     }
-  }, [studioManager]);
+  }, [studioManager, isCameraOn]);
 
   // Toggle microphone
   const toggleMic = useCallback(() => {
+    console.log('🎤 [StudioContext] toggleMic called, current state:', isMicOn);
     if (studioManager) {
       studioManager.toggleMic();
-      setIsMicOn((prev) => !prev);
+      setIsMicOn((prev) => {
+        console.log('🎤 [StudioContext] Changing mic state from', prev, 'to', !prev);
+        return !prev;
+      });
+    } else {
+      console.warn('⚠️ [StudioContext] toggleMic called but no studioManager');
     }
-  }, [studioManager]);
+  }, [studioManager, isMicOn]);
 
   // Start recording
   const startRecording = useCallback(() => {
@@ -221,6 +361,42 @@ export const StudioProvider: React.FC<StudioProviderProps> = ({ children }) => {
     },
     [studioManager]
   );
+
+  // Start media stream (capture audio from audio element)
+  const startMediaStream = useCallback(
+    (audioElement: HTMLAudioElement) => {
+      try {
+        if (!(audioElement as any).captureStream) return;
+
+        const capturedStream = (audioElement as any).captureStream() as MediaStream;
+        const mediaTrack = capturedStream.getAudioTracks()[0];
+
+        if (!mediaTrack) return;
+
+        setMediaStream(capturedStream);
+
+        if (studioManager) {
+          studioManager.addMediaTrack(mediaTrack, capturedStream);
+        }
+      } catch (error) {
+        // Silent fail
+      }
+    },
+    [studioManager]
+  );
+
+  // Stop media stream
+  const stopMediaStream = useCallback(() => {
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((track) => track.stop());
+
+      if (studioManager) {
+        studioManager.removeMediaTrack();
+      }
+
+      setMediaStream(null);
+    }
+  }, [mediaStream, studioManager]);
 
   // Listen for recording events
   useEffect(() => {
@@ -263,6 +439,7 @@ export const StudioProvider: React.FC<StudioProviderProps> = ({ children }) => {
     studioManager,
     participants,
     localStream,
+    mediaStream,
     isRecording,
     layout,
     isCameraOn,
@@ -275,6 +452,8 @@ export const StudioProvider: React.FC<StudioProviderProps> = ({ children }) => {
     stopRecording,
     updateLayout,
     muteParticipant,
+    startMediaStream,
+    stopMediaStream,
   };
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;

@@ -7,12 +7,31 @@ export type LayoutType =
   | 'sidebar'
   | 'pip';
 
+// Connection states
+export type ConnectionState =
+  | 'connecting'    // Initial connection attempt
+  | 'connected'     // Successfully connected
+  | 'reconnecting'  // Lost connection, attempting to reconnect
+  | 'disconnected'  // Disconnected (temporary)
+  | 'timeout'       // Reconnection timeout expired
+  | 'removed';      // Removed from session
+
+export type ConnectionQuality = 'excellent' | 'good' | 'poor' | 'disconnected';
+
+// Participant connection state
+export type ParticipantConnectionState =
+  | 'connected'     // Online and active
+  | 'reconnecting'  // Temporarily disconnected
+  | 'removed';      // Removed after timeout or intentional leave
+
 export interface Participant {
   socketId: string;
   userId: string;
   userName: string;
   role: StudioRole;
   stream: MediaStream | null;
+  screenStream: MediaStream | null; // Screen share stream
+  isScreenSharing: boolean; // Is this participant sharing screen?
   isCameraOn: boolean;
   isMicOn: boolean;
   isHandRaised: boolean;
@@ -30,4 +49,25 @@ export interface WebRTCSignal {
   to?: string;
   signal: any;
   type: 'offer' | 'answer' | 'ice-candidate';
+}
+
+// Chat message types
+export interface ChatMessage {
+  id: string;
+  sessionId: string;
+  userId: string;
+  userName: string;
+  message: string;
+  timestamp: number;
+  isSystemMessage?: boolean;
+}
+
+// Screen share state
+export type ScreenShareState = 'idle' | 'requesting' | 'active' | 'stopping';
+
+export interface ScreenShareInfo {
+  userId: string;
+  userName: string;
+  socketId: string;
+  startedAt: number;
 }

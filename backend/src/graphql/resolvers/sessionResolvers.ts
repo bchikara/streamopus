@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import mongoose from 'mongoose';
 import Session from '../../models/Session';
+import UserSessionScript from '../../models/UserSessionScript';
 import { Project } from '../../models/Project';
 
 interface Context {
@@ -51,6 +52,54 @@ interface SessionsFilterInput {
 
 export const sessionResolvers = {
   Query: {
+    // @desc    Get script content for a session (user-specific)
+    // @access  Private
+    sessionScript: async (_: any, { id }: { id: string }, context: Context) => {
+      try {
+        console.log('📖 [GraphQL] GET script for session:', id, 'user:', context.user?.userId);
+
+        if (!context.user) {
+          throw new GraphQLError('Not authenticated', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        // Validate ObjectId
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+          throw new GraphQLError('Invalid session ID', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          });
+        }
+
+        // Find session to verify it exists
+        const session = await Session.findById(id);
+
+        if (!session) {
+          console.log('❌ [GraphQL] Session not found:', id);
+          throw new GraphQLError('Session not found', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        // Find user-specific script
+        const userScript = await UserSessionScript.findOne({
+          userId: context.user.userId,
+          sessionId: id,
+        });
+
+        console.log('✅ [GraphQL] Script retrieved, length:', userScript?.script?.length || 0);
+
+        // Return script content (empty string if not set)
+        return userScript?.script || '';
+      } catch (error: any) {
+        console.error('❌ [GraphQL] Script fetch error:', error);
+        if (error instanceof GraphQLError) throw error;
+        throw new GraphQLError('Failed to fetch script', {
+          extensions: { code: 'INTERNAL_SERVER_ERROR' },
+        });
+      }
+    },
+
     // @desc    Get sessions for the authenticated user (alias for mySessions)
     // @access  Private
     mySessions: async (_: any, __: any, context: Context) => {
@@ -115,9 +164,20 @@ export const sessionResolvers = {
 
         // Filter by status if provided
         if (status) {
-          const validStatuses = ['scheduled', 'live', 'completed', 'cancelled'];
-          if (validStatuses.includes(status)) {
-            query.status = status;
+          // Map old status values to new ones for backward compatibility
+          const statusMap: Record<string, string> = {
+            'scheduled': 'scheduled',
+            'live': 'active',        // 'live' maps to 'active'
+            'completed': 'ended',    // 'completed' maps to 'ended'
+            'cancelled': 'cancelled',
+            'waiting': 'waiting',
+            'active': 'active',
+            'ended': 'ended'
+          };
+
+          const mappedStatus = statusMap[status];
+          if (mappedStatus) {
+            query.status = mappedStatus;
           }
         }
 
@@ -206,12 +266,11 @@ export const sessionResolvers = {
           });
         }
 
-        // Check if session belongs to the user
-        if (session.userId.toString() !== context.user.userId.toString()) {
-          throw new GraphQLError('Not authorized to access this session', {
-            extensions: { code: 'FORBIDDEN' },
-          });
-        }
+        // Allow access to session if:
+        // 1. User is the creator/host
+        // 2. User is accessing via invite link (we'll handle authorization in the frontend/middleware)
+        // Note: For now, we allow authenticated users to view any session they have the ID for
+        // This enables the invite link flow where guests can join sessions
 
         return {
           id: String(session._id),
@@ -446,13 +505,24 @@ export const sessionResolvers = {
 
         // Validate status if provided
         if (status) {
-          const validStatuses = ['scheduled', 'live', 'completed', 'cancelled'];
-          if (!validStatuses.includes(status)) {
+          // Map old status values to new ones
+          const statusMap: Record<string, 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled'> = {
+            'scheduled': 'scheduled',
+            'live': 'active',        // 'live' maps to 'active'
+            'completed': 'ended',    // 'completed' maps to 'ended'
+            'cancelled': 'cancelled',
+            'waiting': 'waiting',
+            'active': 'active',
+            'ended': 'ended'
+          };
+
+          const mappedStatus = statusMap[status];
+          if (!mappedStatus) {
             throw new GraphQLError('Invalid status', {
               extensions: { code: 'BAD_USER_INPUT' },
             });
           }
-          session.status = status as 'scheduled' | 'live' | 'completed' | 'cancelled';
+          session.status = mappedStatus;
         }
 
         // Update fields
@@ -504,6 +574,68 @@ export const sessionResolvers = {
         console.error('Session update error:', error);
         if (error instanceof GraphQLError) throw error;
         throw new GraphQLError('Failed to update session', {
+          extensions: { code: 'INTERNAL_SERVER_ERROR' },
+        });
+      }
+    },
+
+    // @desc    Update session script content (user-specific)
+    // @access  Private
+    updateSessionScript: async (
+      _: any,
+      { id, content }: { id: string; content: string },
+      context: Context
+    ) => {
+      try {
+        console.log('💾 [GraphQL] POST script for session:', id, 'user:', context.user?.userId);
+        console.log('💾 [GraphQL] Content length:', content?.length || 0);
+
+        if (!context.user) {
+          throw new GraphQLError('Not authenticated', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        // Validate ObjectId
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+          throw new GraphQLError('Invalid session ID', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          });
+        }
+
+        // Find session to verify it exists
+        const session = await Session.findById(id);
+
+        if (!session) {
+          console.log('❌ [GraphQL] Session not found:', id);
+          throw new GraphQLError('Session not found', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        // Upsert user-specific script (create if doesn't exist, update if exists)
+        const userScript = await UserSessionScript.findOneAndUpdate(
+          {
+            userId: context.user.userId,
+            sessionId: id,
+          },
+          {
+            script: content || '',
+          },
+          {
+            upsert: true, // Create if doesn't exist
+            new: true, // Return updated document
+            setDefaultsOnInsert: true,
+          }
+        );
+
+        console.log('✅ [GraphQL] Script saved successfully, length:', userScript.script.length);
+
+        return userScript.script;
+      } catch (error: any) {
+        console.error('❌ [GraphQL] Script save error:', error);
+        if (error instanceof GraphQLError) throw error;
+        throw new GraphQLError('Failed to save script', {
           extensions: { code: 'INTERNAL_SERVER_ERROR' },
         });
       }
@@ -571,6 +703,8 @@ export const sessionResolvers = {
     projectId: (parent: any) => parent.projectId ? String(parent.projectId._id || parent.projectId) : null,
     project: (parent: any) => parent.projectId || null,
     date: (parent: any) => parent.date?.toISOString ? parent.date.toISOString() : parent.date,
+    // Note: script is now stored separately in UserSessionScript model, accessed via sessionScript query
+    script: () => null, // Deprecated: use sessionScript(id) query instead
     createdAt: (parent: any) => parent.createdAt?.toISOString ? parent.createdAt.toISOString() : parent.createdAt,
     updatedAt: (parent: any) => parent.updatedAt?.toISOString ? parent.updatedAt.toISOString() : parent.updatedAt,
   },

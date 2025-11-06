@@ -1,165 +1,67 @@
-# 🎉 FREE AI Voice Generation - Ready to Test!
+# 🚀 START HERE - Opus Studio Development
 
-## ✅ What's Done
-
-1. ✅ Python 3.11 installed
-2. ✅ Coqui TTS library installed
-3. ✅ 5 free voices configured (Jenny, Mary, David, Alex, Sarah)
-4. ✅ Backend integration complete
-5. ✅ Test scripts ready
-
-## 🚀 Test in 2 Steps
-
-### Terminal 1: Start Service
+## Quick Start (30 seconds)
 
 ```bash
-cd /Users/vipul/Desktop/Project/Opus/tts-service
-./start.sh
-```
-
-Leave this running. You'll see:
-```
-🎙️  Starting Free AI Voice Service
-✅ Using Python 3.11
-🚀 Starting service on http://0.0.0.0:5000
-```
-
-### Terminal 2: Test Voices
-
-Open a NEW terminal:
-
-```bash
-cd /Users/vipul/Desktop/Project/Opus/tts-service
-./test_all_voices.sh
-```
-
-This will generate and play all 5 voices automatically!
-
-## 🎧 What You'll Experience
-
-The script will:
-1. Generate Jenny's voice → Play audio
-2. Generate Mary's voice → Play audio
-3. Generate David's voice → Play audio
-4. Generate Alex's voice → Play audio
-5. Generate Sarah's voice → Play audio
-
-Each one says: *"Hello, this is a test of my voice. I can help you create professional voice overs for your content."*
-
-## 💰 Cost
-
-**$0** - Completely free!
-
-Compare to OpenAI: $150/month for 10K generations
-
-## 📚 Documentation
-
-- **HOW_TO_TEST.md** - Detailed testing guide
-- **FREE_AI_VOICE_SETUP.md** - Complete setup and deployment
-- **VOICE_COMPARISON.md** - Cost comparison (Free vs Paid)
-- **INTEGRATION_COMPLETE.md** - Backend integration details
-- **README.md** - API documentation
-
-## 🔧 Integration with Your App
-
-After testing, integrate with your app:
-
-### 1. Add to backend/.env
-
-```bash
-echo "TTS_SERVICE_URL=http://localhost:5000" >> /Users/vipul/Desktop/Project/Opus/backend/.env
-```
-
-### 2. Restart backend
-
-```bash
-cd /Users/vipul/Desktop/Project/Opus/backend
+cd /Users/vipul/Desktop/Project/Opus
 npm run dev
 ```
 
-### 3. Use in your app
+That's it! This starts:
+- MediaMTX (WebRTC server)
+- Backend (GraphQL + Socket.IO)
+- Frontend (Next.js app)
+- All microservices
 
-Open your app and click "AI Voice" - you'll see 5 free voices listed first!
-
-## ☁️ Deploy to Production (Optional)
-
-**Railway (Free tier):**
-```bash
-cd tts-service
-railway login
-railway up
-```
-
-**Render (Free tier):**
-1. Push to GitHub
-2. Connect repo on render.com
-3. Deploy (free 750 hrs/month)
-
-Both give you a URL like `https://your-app.railway.app`
-
-Update backend .env:
-```env
-TTS_SERVICE_URL=https://your-app.railway.app
-```
-
-## ❓ Need Help?
-
-### Service won't start?
-```bash
-# Check Python version
-python3.11 --version
-
-# Should show: Python 3.11.14
-```
-
-### Port 5000 busy?
-```bash
-# Kill process on port 5000
-lsof -ti:5000 | xargs kill
-```
-
-### Models downloading?
-Just wait - first run downloads ~1-2GB of AI models (5-10 minutes)
-
-## 📝 Quick Reference
-
-| Voice | Gender | Description |
-|-------|--------|-------------|
-| jenny | Female | Clear, professional |
-| mary  | Female | Smooth, natural |
-| david | Male   | Deep, authoritative |
-| alex  | Male   | Versatile |
-| sarah | Female | Expressive |
-
-## 🎯 Ready to Test?
-
-**Step 1:** Start the service
-```bash
-cd /Users/vipul/Desktop/Project/Opus/tts-service
-./start.sh
-```
-
-**Step 2:** Test voices (new terminal)
-```bash
-cd /Users/vipul/Desktop/Project/Opus/tts-service
-./test_all_voices.sh
-```
-
-**That's it!** You'll hear all 5 free AI voices 🎉
+Then visit: **http://localhost:3000**
 
 ---
 
-## What You Built
+## 📋 Current Status
 
-You now have a **complete free AI voice generation system**:
+### ✅ What's Working
+- MediaMTX installed and configured
+- npm dev command includes MediaMTX
+- Guest join parameter fixes applied
+- Environment variables configured
+- All services integrated
 
-- ✅ Zero API costs
-- ✅ 5 professional voices
-- ✅ Voice cloning capability (advanced)
-- ✅ Unlimited generations
-- ✅ Production-ready
-- ✅ $1,800/year savings vs OpenAI
+### 🐛 Known Issues (Need Debugging)
+From your screenshots:
+1. **Duplicate participants showing** (2 hosts + 1 guest instead of 2 total)
+2. **Video not streaming** (all show "Camera is off")
 
-**Total cost:** $0-5/month (optional hosting)
+### 📖 Documentation
+- **`DEBUG_GUIDE.md`** ← **Start here to fix issues!**
+- `SESSION_SUMMARY.md` - What was done this session
+- `MEDIAMTX_SETUP_COMPLETE.md` - MediaMTX configuration
+- `READY_TO_TEST.md` - Testing procedures
 
-**Total value:** Priceless! 🚀
+---
+
+## 🔍 Quick Debug Steps
+
+### Issue 1: Camera Shows as "Off"
+
+1. Open browser console (F12)
+2. Look for WebRTC logs
+3. Check MediaMTX: `tail -f mediamtx.log`
+4. Test permissions: Allow camera/mic in browser
+
+### Issue 2: Duplicate Participants
+
+```bash
+# Clean and restart
+mongosh opus-dev --eval "db.participants.deleteMany({})"
+pkill -9 mediamtx node
+npm run dev
+```
+
+---
+
+**Ready to start?**
+```bash
+npm run dev
+```
+
+Then follow **DEBUG_GUIDE.md** step by step! 🎬

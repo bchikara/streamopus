@@ -3,8 +3,9 @@ import { gql } from 'graphql-tag';
 export const sessionTypeDefs = gql`
   enum SessionStatus {
     scheduled
-    live
-    completed
+    waiting
+    active
+    ended
     cancelled
   }
 
@@ -36,6 +37,7 @@ export const sessionTypeDefs = gql`
     audienceRegistration: Boolean!
     liveStreamDestinations: Boolean!
     status: SessionStatus!
+    script: String
     createdAt: String!
     updatedAt: String!
   }
@@ -90,6 +92,7 @@ export const sessionTypeDefs = gql`
     sessions: [Session!]!
     session(id: ID!): Session
     mySessions: [Session!]!
+    sessionScript(id: ID!): String
   }
 
   extend type Mutation {
@@ -97,5 +100,6 @@ export const sessionTypeDefs = gql`
     updateSession(id: ID!, input: UpdateSessionInput!): Session!
     deleteSession(id: ID!): InviteResponse!
     sendInvite(input: SendInviteInput!): InviteResponse!
+    updateSessionScript(id: ID!, content: String!): String
   }
 `;

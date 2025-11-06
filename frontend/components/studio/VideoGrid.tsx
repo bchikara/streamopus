@@ -1,77 +1,110 @@
 'use client';
 
-import { useMemo } from 'react';
-import type { Participant } from '@/types/studio';
-import VideoTile from './VideoTile';
+import React, { useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-interface VideoGridProps {
-  localStream: MediaStream | null;
-  participants: Map<string, Participant>;
-  localUserName?: string;
-  isLocalCameraOn?: boolean;
-  isLocalMicOn?: boolean;
-  isHost?: boolean;
-  maxSlots?: number;
+interface Participant {
+  id: string;
+  name: string;
+  stream: MediaStream | null;
+  isCameraOn: boolean;
+  isMicOn: boolean;
 }
 
-export default function VideoGrid({
-  localStream,
-  participants,
-  localUserName = 'You',
-  isLocalCameraOn = true,
-  isLocalMicOn = true,
-  isHost = false,
-  maxSlots = 4,
-}: VideoGridProps) {
-  const participantArray = useMemo(() => Array.from(participants.values()), [participants]);
-  const totalParticipants = participantArray.length + 1; // +1 for local
+interface VideoGridProps {
+  participants: Participant[];
+  renderVideoTile: (participant: Participant, index: number) => React.ReactNode;
+}
 
-  // Determine grid layout based on participant count
-  const gridClass = useMemo(() => {
-    if (totalParticipants === 1) return 'grid-cols-1';
-    if (totalParticipants === 2) return 'grid-cols-2';
-    if (totalParticipants <= 4) return 'grid-cols-2';
-    if (totalParticipants <= 9) return 'grid-cols-3';
-    return 'grid-cols-4';
-  }, [totalParticipants]);
+/**
+ * Get grid layout classes based on participant count
+ * IMPORTANT: Always use 3x3 grid when using pagination to maintain consistent heights
+ */
+const getGridClass = (count: number, hasMultiplePages: boolean): string => {
+  // If pagination is active, always use 3x3 to maintain consistent heights
+  if (hasMultiplePages) {
+    return 'grid-cols-3 grid-rows-3';
+  }
 
-  const emptySlots = Math.max(0, maxSlots - totalParticipants);
+  // Otherwise, use dynamic layouts for better space usage
+  if (count === 1) return 'grid-cols-1 grid-rows-1';
+  if (count === 2) return 'grid-cols-2 grid-rows-1';
+  if (count === 3) return 'grid-cols-3 grid-rows-1';
+  if (count === 4) return 'grid-cols-2 grid-rows-2';
+  if (count === 5 || count === 6) return 'grid-cols-3 grid-rows-2';
+  if (count === 7 || count === 8 || count === 9) return 'grid-cols-3 grid-rows-3';
+  return 'grid-cols-3 grid-rows-3';
+};
+
+export default function VideoGrid({ participants, renderVideoTile }: VideoGridProps) {
+  const [currentPage, setCurrentPage] = useState(0);
+
+  const MAX_PER_PAGE = 9;
+  const totalParticipants = participants.length;
+  const totalPages = Math.ceil(totalParticipants / MAX_PER_PAGE);
+  const hasMultiplePages = totalPages > 1;
+
+  // Get participants for current page
+  const startIndex = currentPage * MAX_PER_PAGE;
+  const endIndex = Math.min(startIndex + MAX_PER_PAGE, totalParticipants);
+  const visibleParticipants = participants.slice(startIndex, endIndex);
+
+  const handlePrevPage = () => {
+    setCurrentPage((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleNextPage = () => {
+    setCurrentPage((prev) => Math.min(totalPages - 1, prev + 1));
+  };
+
+  console.log('🎬 [VideoGrid] Rendering:', {
+    totalParticipants,
+    visibleCount: visibleParticipants.length,
+    currentPage,
+    totalPages,
+  });
 
   return (
-    <div className={`grid ${gridClass} gap-4 h-full`}>
-      {/* Local stream */}
-      <VideoTile
-        localStream={localStream}
-        isLocal
-        userName={localUserName}
-        isCameraOn={isLocalCameraOn}
-        isMicOn={isLocalMicOn}
-        isHost={isHost}
-        className="min-h-[200px]"
-      />
+    <div className="relative w-full h-full flex items-center gap-4">
+      {/* Left Carousel Button - Outside the grid */}
+      {hasMultiplePages && (
+        <button
+          onClick={handlePrevPage}
+          disabled={currentPage === 0}
+          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+          title="Previous page"
+        >
+          <ChevronLeft className="w-6 h-6" />
+        </button>
+      )}
 
-      {/* Remote participants */}
-      {participantArray.map((participant) => (
-        <VideoTile
-          key={participant.socketId}
-          participant={participant}
-          className="min-h-[200px]"
-        />
-      ))}
-
-      {/* Empty slots (for host view showing available spaces) */}
-      {isHost &&
-        Array.from({ length: emptySlots }).map((_, i) => (
-          <div
-            key={`empty-${i}`}
-            className="bg-gray-800 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-600 min-h-[200px]"
-          >
-            <div className="text-center">
-              <div className="text-gray-500 text-4xl mb-2">+</div>
-              <div className="text-gray-500">Waiting for participant</div>
+      {/* Video Grid - CSS Grid Layout */}
+      <div className="flex-1 h-full">
+        <div
+          className={`grid gap-4 w-full h-full ${getGridClass(visibleParticipants.length, hasMultiplePages)}`}
+          style={{
+            gridAutoRows: '1fr',
+          }}
+        >
+          {visibleParticipants.map((participant, index) => (
+            <div key={participant.id} className="w-full h-full min-h-0">
+              {renderVideoTile(participant, startIndex + index)}
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+      </div>
+
+      {/* Right Carousel Button - Outside the grid */}
+      {hasMultiplePages && (
+        <button
+          onClick={handleNextPage}
+          disabled={currentPage === totalPages - 1}
+          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+          title="Next page"
+        >
+          <ChevronRight className="w-6 h-6" />
+        </button>
+      )}
     </div>
   );
 }

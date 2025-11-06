@@ -6,11 +6,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 
 export default function SignupPage() {
   const { signup, googleLogin } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
+  const { refetchUser } = useUserProfile();
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState({
     fullName: '',
@@ -118,6 +120,10 @@ export default function SignupPage() {
 
       if (result.success) {
         showToast('success', 'Google sign up successful! Redirecting...');
+
+        // Fetch user data immediately after successful signup
+        await refetchUser();
+
         setTimeout(() => {
           router.push('/dashboard');
         }, 1000);
@@ -127,7 +133,7 @@ export default function SignupPage() {
     } catch (error: any) {
       showToast('error', 'Google sign up failed. Please try again.');
     }
-  }, [googleLogin, showToast, router]);
+  }, [googleLogin, showToast, router, refetchUser]);
 
   // Load Google Sign-In
   useEffect(() => {
