@@ -101,7 +101,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
   if (!isOpen) return null;
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center">
+    <div className="absolute inset-0 z-0 flex items-center justify-center">
       {/* Dark Overlay Background */}
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
 

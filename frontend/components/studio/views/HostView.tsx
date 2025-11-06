@@ -1823,6 +1823,10 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                       {/* Script option */}
                       <button
                         onClick={() => {
+                          // Close teleprompter if open (mutual exclusivity)
+                          if (showTeleprompter) {
+                            setShowTeleprompter(false);
+                          }
                           setShowScriptEditor(!showScriptEditor);
                           setShowScriptMenu(false);
                         }}
@@ -1833,7 +1837,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                         }`}
                       >
                         <FileText className="w-5 h-5 flex-shrink-0" />
-                        <span className="text-sm font-medium">Script Editor</span>
+                        <span className="text-sm font-medium">Script</span>
                         {showScriptEditor && (
                           <div className="ml-auto w-2 h-2 rounded-full bg-opus-purple-500" />
                         )}
@@ -1853,7 +1857,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                       >
                         <div className="relative flex items-center gap-3 flex-1">
                           <Play className="w-5 h-5 flex-shrink-0" />
-                          <span className="text-sm font-medium">Teleprompter</span>
+                          <span className="text-sm font-medium">Present with Teleprompter</span>
                           <div className="ml-auto flex items-center gap-2">
                             {showTeleprompter && (
                               <div className="w-2 h-2 rounded-full bg-opus-purple-500" />
