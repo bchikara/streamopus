@@ -17,7 +17,7 @@ export interface StreamConfig {
   sessionId: string;
   userId: string;
   userName: string;
-  streamType: 'camera' | 'media' | 'screen'; // Type of stream for path suffix
+  streamType: 'camera' | 'media' | 'screen' | string; // Type of stream for path suffix (string allows source_xxx)
 
   // Camera stream config
   cameraDeviceId?: string;
@@ -29,12 +29,21 @@ export interface StreamConfig {
     value?: string;
   };
 
+  // Google Meet/Discord pattern: always request both video+audio tracks on first connection
+  // Disabled tracks will have track.enabled = false instead of not existing
+  // This avoids renegotiation when enabling the second track later
+  alwaysRequestBothTracks?: boolean;
+
   // Media stream config (audio only)
   mediaAudioTrack?: MediaStreamTrack; // Direct audio track for media stream
 
   // Screen share stream config
   screenVideoTrack?: MediaStreamTrack; // Screen video track
   screenAudioTrack?: MediaStreamTrack; // Screen audio track (optional - system audio)
+
+  // Additional source stream config (HDMI, external cameras, etc.)
+  sourceVideoTrack?: MediaStreamTrack; // Source video track
+  sourceAudioTrack?: MediaStreamTrack; // Source audio track
 }
 
 export class WebRTCStreamManager {
@@ -48,9 +57,12 @@ export class WebRTCStreamManager {
   private backgroundImage: HTMLImageElement | null = null;
   private config: StreamConfig | null = null;
   private isPublishing = false;
+  private isAborting = false; // Flag to track if we're aborting the connection
+  private whipResourceUrl: string | null = null; // Store WHIP session URL for renegotiation
+  private onConnectionFailedCallback: (() => void) | null = null; // Callback for connection failures
 
-  // MediaMTX WebRTC endpoint
-  private readonly MEDIAMTX_WEBRTC_URL = process.env.NEXT_PUBLIC_MEDIAMTX_URL || 'http://localhost:8889';
+  // MediaMTX WebRTC endpoint - Use backend proxy to avoid CORS issues
+  private readonly MEDIAMTX_WEBRTC_URL = process.env.NEXT_PUBLIC_MEDIAMTX_URL || '/api/mediamtx';
 
   /**
    * Start publishing stream to MediaMTX via WHIP
@@ -84,9 +96,26 @@ export class WebRTCStreamManager {
   }
 
   /**
-   * Set up media stream from camera/mic OR from direct media audio track OR from screen share tracks
+   * Set up media stream from camera/mic OR from direct media audio track OR from screen share tracks OR from additional source tracks
    */
   private async setupMediaStream(): Promise<void> {
+    // Handle additional source stream (video + optional audio OR audio only)
+    if (this.config!.sourceVideoTrack || this.config!.sourceAudioTrack) {
+      console.log('📹 [WebRTC] Using provided additional source tracks');
+      const tracks: MediaStreamTrack[] = [];
+      if (this.config!.sourceVideoTrack) {
+        tracks.push(this.config!.sourceVideoTrack);
+        console.log('📹 [WebRTC] Including source video track');
+      }
+      if (this.config!.sourceAudioTrack) {
+        tracks.push(this.config!.sourceAudioTrack);
+        console.log('📹 [WebRTC] Including source audio track');
+      }
+      this.mediaStream = new MediaStream(tracks);
+      console.log('✅ [WebRTC] Additional source stream ready');
+      return;
+    }
+
     // Handle screen share stream (video + optional audio)
     if (this.config!.screenVideoTrack) {
       console.log('🖥️ [WebRTC] Using provided screen share tracks');
@@ -159,9 +188,14 @@ export class WebRTCStreamManager {
       console.log('💻 [WebRTC] Desktop detected - using high quality: 1920x1080 (16:9) @30fps');
     }
 
+    // Google Meet/Discord pattern: request both tracks if flag is set
+    // Disabled tracks will be set to track.enabled = false after getting the stream
+    const shouldRequestVideo = this.config!.cameraEnabled || this.config!.alwaysRequestBothTracks;
+    const shouldRequestAudio = this.config!.micEnabled || this.config!.alwaysRequestBothTracks;
+
     const constraints: MediaStreamConstraints = {
-      video: this.config!.cameraEnabled ? videoConstraints : false,
-      audio: this.config!.micEnabled ? {
+      video: shouldRequestVideo ? videoConstraints : false,
+      audio: shouldRequestAudio ? {
         deviceId: this.config!.micDeviceId
           ? { ideal: this.config!.micDeviceId }
           : undefined,
@@ -173,8 +207,29 @@ export class WebRTCStreamManager {
     };
 
     console.log('📹 [WebRTC] Requesting media stream:', constraints);
+    if (this.config!.alwaysRequestBothTracks) {
+      console.log('🎯 [WebRTC] Google Meet/Discord pattern: requesting both tracks, will disable unused ones');
+    }
     this.mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
     console.log('✅ [WebRTC] Got media stream');
+
+    // Disable tracks that weren't actually requested by user (Google Meet/Discord pattern)
+    if (this.config!.alwaysRequestBothTracks) {
+      if (!this.config!.cameraEnabled) {
+        const videoTrack = this.mediaStream.getVideoTracks()[0];
+        if (videoTrack) {
+          videoTrack.enabled = false;
+          console.log('📹 [WebRTC] Video track disabled (not requested by user)');
+        }
+      }
+      if (!this.config!.micEnabled) {
+        const audioTrack = this.mediaStream.getAudioTracks()[0];
+        if (audioTrack) {
+          audioTrack.enabled = false;
+          console.log('🎤 [WebRTC] Audio track disabled (not requested by user)');
+        }
+      }
+    }
   }
 
   /**
@@ -186,8 +241,9 @@ export class WebRTCStreamManager {
     }
 
     if (!this.config!.cameraEnabled) {
-      console.log('📹 [WebRTC] Camera disabled - using audio only');
-      this.processedStream = this.mediaStream;
+      console.log('📹 [WebRTC] Camera disabled - using audio only, creating separate processedStream');
+      // IMPORTANT: Create NEW stream object, don't use same reference
+      this.processedStream = new MediaStream(this.mediaStream.getTracks());
       return;
     }
 
@@ -197,8 +253,9 @@ export class WebRTCStreamManager {
     if (!effect ||
         effect.type === 'none' ||
         (effect.type === 'blur' && (!effect.value || effect.value === '0'))) {
-      console.log('📹 [WebRTC] No background effect - using original stream');
-      this.processedStream = this.mediaStream;
+      console.log('📹 [WebRTC] No background effect - creating copy of stream');
+      // IMPORTANT: Create NEW stream object, don't use same reference
+      this.processedStream = new MediaStream(this.mediaStream.getTracks());
       return;
     }
 
@@ -313,6 +370,32 @@ export class WebRTCStreamManager {
         { urls: 'stun:stun1.l.google.com:19302' },
       ],
     });
+
+    // Set up persistent connection state monitoring
+    // These handlers continue to monitor after initial connection succeeds
+    this.peerConnection.onconnectionstatechange = () => {
+      const state = this.peerConnection?.connectionState;
+      console.log(`🔌 [WebRTC Publisher] Connection state changed: ${state}`);
+
+      if (state === 'failed' || state === 'disconnected' || state === 'closed') {
+        console.warn(`⚠️ [WebRTC Publisher] Connection ${state} - triggering reconnection callback`);
+        if (this.onConnectionFailedCallback) {
+          this.onConnectionFailedCallback();
+        }
+      }
+    };
+
+    this.peerConnection.oniceconnectionstatechange = () => {
+      const iceState = this.peerConnection?.iceConnectionState;
+      console.log(`🧊 [WebRTC Publisher] ICE connection state changed: ${iceState}`);
+
+      if (iceState === 'failed' || iceState === 'disconnected' || iceState === 'closed') {
+        console.warn(`⚠️ [WebRTC Publisher] ICE connection ${iceState} - triggering reconnection callback`);
+        if (this.onConnectionFailedCallback) {
+          this.onConnectionFailedCallback();
+        }
+      }
+    };
 
     // Add tracks to peer connection with encoding parameters
     this.processedStream.getTracks().forEach(track => {
@@ -433,7 +516,18 @@ export class WebRTCStreamManager {
     console.log('⏳ [WebRTC] Waiting for ICE candidates...');
     await this.waitForICEGathering();
 
-    const candidateCount = this.peerConnection.localDescription?.sdp.split('a=candidate:').length - 1 || 0;
+    // Check if we were aborted during ICE gathering (cleanup was called)
+    if (this.isAborting) {
+      console.log('⚠️ [WebRTC] Connection aborted during ICE gathering - stopping');
+      throw new Error('Connection aborted');
+    }
+
+    // Check if peerConnection still exists
+    if (!this.peerConnection || !this.peerConnection.localDescription) {
+      throw new Error('PeerConnection or localDescription is null after ICE gathering');
+    }
+
+    const candidateCount = this.peerConnection.localDescription.sdp.split('a=candidate:').length - 1 || 0;
     console.log(`📡 [WebRTC] Sending offer to MediaMTX with ${candidateCount} ICE candidates`);
 
     // Send offer to MediaMTX via WHIP
@@ -442,7 +536,7 @@ export class WebRTCStreamManager {
       headers: {
         'Content-Type': 'application/sdp',
       },
-      body: this.peerConnection.localDescription!.sdp,
+      body: this.peerConnection.localDescription.sdp,
     });
 
     if (!response.ok) {
@@ -450,6 +544,10 @@ export class WebRTCStreamManager {
       console.error('❌ [WebRTC] WHIP error response:', errorText);
       throw new Error(`WHIP request failed: ${response.status} ${response.statusText}`);
     }
+
+    // Store WHIP resource URL for renegotiation (from Location header or same URL)
+    this.whipResourceUrl = response.headers.get('Location') || whipUrl;
+    console.log('📍 [WebRTC] Stored WHIP session URL:', this.whipResourceUrl);
 
     // Get answer from MediaMTX
     const answerSdp = await response.text();
@@ -464,6 +562,66 @@ export class WebRTCStreamManager {
     await this.waitForConnection();
 
     console.log('✅ [WebRTC] Publisher connected to MediaMTX');
+  }
+
+  /**
+   * Renegotiate connection (when tracks are added/removed)
+   * @deprecated This should NOT be called with Google Meet/Discord pattern (alwaysRequestBothTracks)
+   * With that pattern, both tracks always exist and we just toggle track.enabled
+   */
+  private async renegotiate(): Promise<void> {
+    console.error('⚠️ [WebRTC] DEPRECATED: renegotiate() should not be called with Google Meet pattern!');
+    console.error('⚠️ [WebRTC] All tracks should already exist. Just toggle track.enabled instead.');
+
+    if (!this.peerConnection || !this.whipResourceUrl) {
+      console.warn('⚠️ [WebRTC] Cannot renegotiate - no peer connection or session URL');
+      return;
+    }
+
+    console.log('🔄 [WebRTC] Starting renegotiation (fallback - should not happen)...');
+
+    try {
+      // Create new offer
+      const offer = await this.peerConnection.createOffer();
+      await this.peerConnection.setLocalDescription(offer);
+
+      // Wait for ICE gathering
+      await this.waitForICEGathering();
+
+      // Check if peerConnection still exists
+      if (!this.peerConnection || !this.peerConnection.localDescription) {
+        throw new Error('PeerConnection or localDescription is null after ICE gathering during renegotiation');
+      }
+
+      console.log('📤 [WebRTC] Sending renegotiation offer via PATCH');
+
+      // Send offer to MediaMTX via PATCH (for renegotiation)
+      const response = await fetch(this.whipResourceUrl, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/sdp',
+        },
+        body: this.peerConnection.localDescription.sdp,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('❌ [WebRTC] Renegotiation PATCH error:', errorText);
+        throw new Error(`Renegotiation failed: ${response.status} ${response.statusText}`);
+      }
+
+      // Get answer from MediaMTX
+      const answerSdp = await response.text();
+      await this.peerConnection.setRemoteDescription({
+        type: 'answer',
+        sdp: answerSdp,
+      });
+
+      console.log('✅ [WebRTC] Renegotiation complete');
+    } catch (error) {
+      console.error('❌ [WebRTC] Renegotiation error:', error);
+      throw error;
+    }
   }
 
   /**
@@ -531,6 +689,9 @@ export class WebRTCStreamManager {
   stopPublishing(stopTracks: boolean = false): void {
     console.log('⏹️ [WebRTC] Stopping publishing', { stopTracks });
 
+    // Set abort flag to signal any ongoing connection attempts to stop
+    this.isAborting = true;
+
     // Stop animation frame
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);
@@ -587,37 +748,45 @@ export class WebRTCStreamManager {
 
   /**
    * Toggle camera
+   * Google Meet/Discord pattern: track already exists, just enable/disable it
    */
-  toggleCamera(enabled: boolean): void {
-    if (!this.processedStream && !this.mediaStream) return;
+  async toggleCamera(enabled: boolean): Promise<void> {
+    if (!this.config) return;
 
     const stream = this.processedStream || this.mediaStream;
     const videoTrack = stream?.getVideoTracks()[0];
 
     if (videoTrack) {
+      // Track exists, just enable/disable it (Google Meet/Discord pattern)
       videoTrack.enabled = enabled;
-      if (this.config) {
-        this.config.cameraEnabled = enabled;
-      }
-      console.log(`📹 [WebRTC] Camera ${enabled ? 'ON' : 'OFF'}`);
+      this.config.cameraEnabled = enabled;
+      console.log(`📹 [WebRTC] Camera ${enabled ? 'ON' : 'OFF'} (track.enabled toggled)`);
+    } else {
+      // This should not happen with alwaysRequestBothTracks pattern
+      console.error('❌ [WebRTC] No video track exists! This should not happen with Google Meet pattern.');
+      console.error('⚠️ [WebRTC] Make sure alwaysRequestBothTracks was set when creating the connection.');
     }
   }
 
   /**
    * Toggle microphone
+   * Google Meet/Discord pattern: track already exists, just enable/disable it
    */
-  toggleMicrophone(enabled: boolean): void {
-    if (!this.processedStream && !this.mediaStream) return;
+  async toggleMicrophone(enabled: boolean): Promise<void> {
+    if (!this.config) return;
 
     const stream = this.processedStream || this.mediaStream;
     const audioTrack = stream?.getAudioTracks()[0];
 
     if (audioTrack) {
+      // Track exists, just enable/disable it (Google Meet/Discord pattern)
       audioTrack.enabled = enabled;
-      if (this.config) {
-        this.config.micEnabled = enabled;
-      }
-      console.log(`🎤 [WebRTC] Microphone ${enabled ? 'ON' : 'OFF'}`);
+      this.config.micEnabled = enabled;
+      console.log(`🎤 [WebRTC] Microphone ${enabled ? 'ON' : 'OFF'} (track.enabled toggled)`);
+    } else {
+      // This should not happen with alwaysRequestBothTracks pattern
+      console.error('❌ [WebRTC] No audio track exists! This should not happen with Google Meet pattern.');
+      console.error('⚠️ [WebRTC] Make sure alwaysRequestBothTracks was set when creating the connection.');
     }
   }
 
@@ -636,6 +805,14 @@ export class WebRTCStreamManager {
     return `studio_${this.config.sessionId}_${this.config.userId}_${this.config.streamType}`;
   }
 
+  /**
+   * Set callback for connection failures (disconnected, failed, closed)
+   * This allows the reconnection manager to be notified immediately
+   */
+  onConnectionFailed(callback: () => void): void {
+    this.onConnectionFailedCallback = callback;
+  }
+
 }
 
 /**
@@ -646,8 +823,10 @@ export class WebRTCPlayer {
   private remoteStream: MediaStream | null = null;
   private streamPath: string;
   private onStreamCallback: ((stream: MediaStream) => void) | null = null;
+  private onConnectionFailedCallback: (() => void) | null = null; // Callback for connection failures
 
-  private readonly MEDIAMTX_WEBRTC_URL = process.env.NEXT_PUBLIC_MEDIAMTX_URL || 'http://localhost:8889';
+  // MediaMTX WebRTC endpoint - Use backend proxy to avoid CORS issues
+  private readonly MEDIAMTX_WEBRTC_URL = process.env.NEXT_PUBLIC_MEDIAMTX_URL || '/api/mediamtx';
 
   constructor(streamPath: string) {
     this.streamPath = streamPath;
@@ -661,6 +840,9 @@ export class WebRTCPlayer {
 
     console.log(`📥 [WebRTC] Playing from: ${whepUrl}`);
 
+    // Reset abort flag
+    this.isAborting = false;
+
     // Create RTCPeerConnection
     this.peerConnection = new RTCPeerConnection({
       iceServers: [
@@ -668,6 +850,32 @@ export class WebRTCPlayer {
         { urls: 'stun:stun1.l.google.com:19302' },
       ],
     });
+
+    // Set up persistent connection state monitoring
+    // These handlers continue to monitor after initial connection succeeds
+    this.peerConnection.onconnectionstatechange = () => {
+      const state = this.peerConnection?.connectionState;
+      console.log(`🔌 [WebRTC Player] Connection state changed: ${state}`);
+
+      if (state === 'failed' || state === 'disconnected' || state === 'closed') {
+        console.warn(`⚠️ [WebRTC Player] Connection ${state} - triggering reconnection callback`);
+        if (this.onConnectionFailedCallback) {
+          this.onConnectionFailedCallback();
+        }
+      }
+    };
+
+    this.peerConnection.oniceconnectionstatechange = () => {
+      const iceState = this.peerConnection?.iceConnectionState;
+      console.log(`🧊 [WebRTC Player] ICE connection state changed: ${iceState}`);
+
+      if (iceState === 'failed' || iceState === 'disconnected' || iceState === 'closed') {
+        console.warn(`⚠️ [WebRTC Player] ICE connection ${iceState} - triggering reconnection callback`);
+        if (this.onConnectionFailedCallback) {
+          this.onConnectionFailedCallback();
+        }
+      }
+    };
 
     // Handle incoming tracks
     this.peerConnection.ontrack = (event) => {
@@ -696,7 +904,18 @@ export class WebRTCPlayer {
     console.log('⏳ [WebRTC Player] Waiting for ICE candidates...');
     await this.waitForICEGathering();
 
-    const candidateCount = this.peerConnection.localDescription?.sdp.split('a=candidate:').length - 1 || 0;
+    // Check if we were aborted during ICE gathering (cleanup was called)
+    if (this.isAborting) {
+      console.log('⚠️ [WebRTC Player] Connection aborted during ICE gathering - stopping');
+      throw new Error('Connection aborted');
+    }
+
+    // Check if peerConnection still exists
+    if (!this.peerConnection || !this.peerConnection.localDescription) {
+      throw new Error('PeerConnection or localDescription is null after ICE gathering');
+    }
+
+    const candidateCount = this.peerConnection.localDescription.sdp.split('a=candidate:').length - 1 || 0;
     console.log(`📡 [WebRTC Player] Sending offer to MediaMTX with ${candidateCount} ICE candidates`);
 
     // Send offer to MediaMTX via WHEP
@@ -706,7 +925,7 @@ export class WebRTCPlayer {
       headers: {
         'Content-Type': 'application/sdp',
       },
-      body: this.peerConnection.localDescription!.sdp,
+      body: this.peerConnection.localDescription.sdp,
     });
 
     console.log(`📥 [WebRTC Player] WHEP response status: ${response.status}`);
@@ -838,6 +1057,9 @@ export class WebRTCPlayer {
   stopPlaying(): void {
     console.log('⏹️ [WebRTC] Stopping player');
 
+    // Set abort flag to signal any ongoing connection attempts to stop
+    this.isAborting = true;
+
     if (this.peerConnection) {
       this.peerConnection.close();
       this.peerConnection = null;
@@ -863,5 +1085,13 @@ export class WebRTCPlayer {
    */
   getStream(): MediaStream | null {
     return this.remoteStream;
+  }
+
+  /**
+   * Set callback for connection failures (disconnected, failed, closed)
+   * This allows the reconnection manager to be notified immediately
+   */
+  onConnectionFailed(callback: () => void): void {
+    this.onConnectionFailedCallback = callback;
   }
 }
