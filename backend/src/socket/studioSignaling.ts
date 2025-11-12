@@ -441,6 +441,15 @@ export function initializeStudioSignaling(io: Server) {
         // Get all active participants from database
         const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
 
+        console.log(`🔍 [Studio] Raw active participants from DB:`, activeParticipants.map(p => ({
+          name: p.name,
+          socketId: p.socketId,
+          isCameraOn: p.isCameraOn,
+          isMicOn: p.isMicOn,
+          isScreenSharing: p.isScreenSharing,
+          additionalSources: p.additionalSources?.length || 0
+        })));
+
         // Get list of currently connected socket IDs in this room
         const connectedSockets = await io.in(`studio:${sessionId}`).fetchSockets();
         const connectedSocketIds = new Set(connectedSockets.map(s => s.id));
@@ -484,17 +493,26 @@ export function initializeStudioSignaling(io: Server) {
             isCameraOn: p.isCameraOn,
             isMicOn: p.isMicOn,
             isScreenSharing: p.isScreenSharing, // Include screen sharing state for late joiners
+            additionalSources: p.additionalSources || [], // Include additional sources for late joiners
             joinedAt: p.joinedAt.getTime(),
           }));
 
         console.log(`📤 [Studio] Sending ${existingParticipants.length} existing participants to ${userName}:`,
-          existingParticipants.map(p => ({ userId: p.userId, socketId: p.socketId, name: p.userName }))
+          existingParticipants.map(p => ({
+            userId: p.userId,
+            socketId: p.socketId,
+            name: p.userName,
+            isCameraOn: p.isCameraOn,
+            isMicOn: p.isMicOn,
+            isScreenSharing: p.isScreenSharing,
+            additionalSources: p.additionalSources?.length || 0
+          }))
         );
 
         // Send existing participants to the new joiner
         socket.emit('existing-participants', existingParticipants);
 
-        // Notify other participants about the new joiner (or rejoiner!)
+        // Notify other participants about the new joiner
         const joinedEvent = {
           socketId: socket.id,
           participantId: (participant._id as any).toString(),
@@ -507,9 +525,11 @@ export function initializeStudioSignaling(io: Server) {
         };
 
         console.log(`📢 [Studio] Broadcasting participant-joined to room studio:${sessionId}:`,
-          { userId, socketId: socket.id, userName, role }
+          { userId, socketId: socket.id, userName, role, isCameraOn: participant.isCameraOn, isMicOn: participant.isMicOn, isRejoin: timeoutCancelled }
         );
 
+        // Always emit participant-joined (handles both new joins and rejoins)
+        // Frontend will create new WHEP players for this participant
         socket.to(`studio:${sessionId}`).emit('participant-joined', joinedEvent);
 
         console.log(`✅ [Studio] ${userName} joined. Total active: ${activeParticipants.length}`);
@@ -605,11 +625,43 @@ export function initializeStudioSignaling(io: Server) {
             reason,
           });
 
+          // Store screen share and additional source state BEFORE clearing
+          const hadScreenShare = participant.isScreenSharing;
+          const hadAdditionalSources = participant.additionalSources && participant.additionalSources.length > 0;
+          const additionalSourcesCopy = hadAdditionalSources ? [...participant.additionalSources!] : [];
+
           // Mark as disconnected in DB (can rejoin!)
+          // This also clears isScreenSharing and additionalSources
           await SessionStateService.handleDisconnect(socket.id);
 
           // Clean up socket mapping
           socketToParticipant.delete(socket.id);
+
+          // ✅ FIX: Notify other participants to stop playing screen share and additional sources
+          // Discord Architecture: Streams don't persist across disconnects
+          // When someone disconnects, their MediaStreams are destroyed and WHIP connections terminate
+          // Other participants must stop their WHEP players immediately
+          if (hadScreenShare) {
+            console.log(`🖥️ [Studio] Notifying session about screen share stop due to disconnect`);
+            io.to(`studio:${sessionId}`).emit('participant-screen-share-stopped', {
+              socketId: socket.id,
+              participantId,
+              userId,
+              userName: participant.name,
+            });
+          }
+
+          if (hadAdditionalSources) {
+            console.log(`📹 [Studio] Notifying session about ${additionalSourcesCopy.length} additional sources removed due to disconnect`);
+            additionalSourcesCopy.forEach((source: any) => {
+              io.to(`studio:${sessionId}`).emit('additional-source-removed', {
+                socketId: socket.id,
+                participantId,
+                userId,
+                sourceId: source.sourceId,
+              });
+            });
+          }
 
           // Notify other participants that this participant is reconnecting
           io.to(`studio:${sessionId}`).emit('participant-reconnecting', {
@@ -838,38 +890,44 @@ export function initializeStudioSignaling(io: Server) {
     });
 
     // Screen share started
-    socket.on('screen-share-started', async ({ sessionId, userId, userName }: {
+    socket.on('screen-share-started', async ({ sessionId }: {
       sessionId: string;
-      userId: string;
-      userName: string;
     }) => {
       try {
         const participant = await SessionStateService.getParticipantBySocket(socket.id);
         if (!participant) return;
 
-        console.log(`🖥️ [Studio] ${userName} started screen sharing in session: ${sessionId}`);
+        console.log(`🖥️ [Studio] ${participant.name} started screen sharing in session: ${sessionId}`);
 
         // Update participant's screen sharing state in database
         await SessionStateService.updateMediaState((participant._id as any).toString(), {
           isScreenSharing: true,
         });
 
+        console.log(`✅ [Studio] Updated DB: ${participant.name} isScreenSharing = true`);
+
+        // Verify the update
+        const updatedParticipant = await SessionStateService.getParticipantBySocket(socket.id);
+        console.log(`🔍 [Studio] Verification - ${updatedParticipant?.name} isScreenSharing in DB: ${updatedParticipant?.isScreenSharing}`);
+
         // Broadcast to all participants in the session
-        io.to(`studio:${sessionId}`).emit('participant-screen-share-started', {
+        // Use participant data from database (more secure than trusting frontend)
+        const broadcastData = {
           socketId: socket.id,
           participantId: (participant._id as any).toString(),
-          userId,
-          userName,
-        });
+          userId: participant.userId?.toString(), // Use userId from database
+          userName: participant.name, // Use name from database
+        };
+        console.log(`📢 [Studio] Broadcasting participant-screen-share-started:`, broadcastData);
+        io.to(`studio:${sessionId}`).emit('participant-screen-share-started', broadcastData);
       } catch (error) {
         console.error(`❌ [Studio] Error handling screen share start:`, error);
       }
     });
 
     // Screen share stopped
-    socket.on('screen-share-stopped', async ({ sessionId, userId }: {
+    socket.on('screen-share-stopped', async ({ sessionId }: {
       sessionId: string;
-      userId: string;
     }) => {
       try {
         const participant = await SessionStateService.getParticipantBySocket(socket.id);
@@ -883,13 +941,79 @@ export function initializeStudioSignaling(io: Server) {
         });
 
         // Broadcast to all participants in the session
+        // Use participant data from database (more secure than trusting frontend)
         io.to(`studio:${sessionId}`).emit('participant-screen-share-stopped', {
           socketId: socket.id,
           participantId: (participant._id as any).toString(),
-          userId,
+          userId: participant.userId, // Use userId from database
         });
       } catch (error) {
         console.error(`❌ [Studio] Error handling screen share stop:`, error);
+      }
+    });
+
+    // Additional source added
+    socket.on('additional-source-added', async ({ sessionId, sourceId, sourceName, sourceType }: {
+      sessionId: string;
+      sourceId: string;
+      sourceName: string;
+      sourceType: 'video' | 'audio';
+    }) => {
+      try {
+        const participant = await SessionStateService.getParticipantBySocket(socket.id);
+        if (!participant) return;
+
+        console.log(`📹 [Studio] ${participant.name} added source: ${sourceName} (${sourceType}) in session: ${sessionId}`);
+
+        // Store source in participant document
+        if (!participant.additionalSources) {
+          participant.additionalSources = [];
+        }
+        participant.additionalSources.push({ sourceId, sourceName, sourceType });
+        await participant.save();
+
+        // Broadcast to all participants in the session
+        io.to(`studio:${sessionId}`).emit('additional-source-added', {
+          socketId: socket.id,
+          participantId: (participant._id as any).toString(),
+          userId: participant.userId,
+          sourceId,
+          sourceName,
+          sourceType, // Include sourceType in broadcast
+        });
+      } catch (error) {
+        console.error(`❌ [Studio] Error handling additional source added:`, error);
+      }
+    });
+
+    // Additional source removed
+    socket.on('additional-source-removed', async ({ sessionId, sourceId }: {
+      sessionId: string;
+      sourceId: string;
+    }) => {
+      try {
+        const participant = await SessionStateService.getParticipantBySocket(socket.id);
+        if (!participant) return;
+
+        console.log(`🛑 [Studio] ${participant.name} removed source: ${sourceId} in session: ${sessionId}`);
+
+        // Remove source from participant document
+        if (participant.additionalSources) {
+          participant.additionalSources = participant.additionalSources.filter(
+            s => s.sourceId !== sourceId
+          );
+          await participant.save();
+        }
+
+        // Broadcast to all participants in the session
+        io.to(`studio:${sessionId}`).emit('additional-source-removed', {
+          socketId: socket.id,
+          participantId: (participant._id as any).toString(),
+          userId: participant.userId,
+          sourceId,
+        });
+      } catch (error) {
+        console.error(`❌ [Studio] Error handling additional source removed:`, error);
       }
     });
 
@@ -1051,6 +1175,164 @@ export function initializeStudioSignaling(io: Server) {
         });
       } catch (error) {
         console.error('❌ [Studio] Error handling media-stream-stopped:', error);
+      }
+    });
+
+    // ===========================================
+    // Audio Mixing Events (Broadcast Control)
+    // ===========================================
+
+    // Update audio settings for a participant (host only)
+    // Supports both legacy (targetUserId) and new (sourceId) formats
+    socket.on('update-audio-settings', async (data: {
+      sessionId: string;
+      targetUserId?: string; // Legacy support
+      sourceId?: string; // New format: 'userId-sourceType' or 'userId-sourceType-index'
+      sourceType?: string; // e.g., 'camera', 'screen', 'hdmi-1'
+      sourceName?: string; // Display name
+      settings: {
+        volume: number; // 0-100
+        muted: boolean;
+      };
+    }) => {
+      try {
+        const requester = await SessionStateService.getParticipantBySocket(socket.id);
+        if (!requester || requester.role !== 'host') {
+          console.log(`⚠️ [Audio] Unauthorized audio settings update by ${socket.id}`);
+          socket.emit('error', { message: 'Only host can adjust audio settings' });
+          return;
+        }
+
+        // Determine if using new sourceId format or legacy targetUserId
+        const isNewFormat = !!data.sourceId;
+        const identifier = isNewFormat ? data.sourceId! : data.targetUserId!;
+
+        console.log(`🎚️ [Audio] Host updating audio for ${isNewFormat ? 'source' : 'user'} ${identifier}: volume=${data.settings.volume}%, muted=${data.settings.muted}`);
+
+        // Extract userId from sourceId (format: 'userId-sourceType' or 'userId-sourceType-index')
+        let userId: string;
+        if (isNewFormat) {
+          const parts = identifier.split('-');
+          userId = parts[0]; // First part is always userId
+        } else {
+          userId = identifier;
+        }
+
+        // Check if this is a valid MongoDB ObjectId
+        const isValidObjectId = userId.match(/^[0-9a-fA-F]{24}$/);
+
+        if (isValidObjectId) {
+          if (isNewFormat) {
+            // NEW: Update audioSources array
+            const sourceType = data.sourceType || identifier.split('-')[1] || 'camera';
+            const sourceName = data.sourceName || `${sourceType} audio`;
+
+            await Participant.updateOne(
+              { sessionId: data.sessionId, userId: userId },
+              {
+                $pull: { audioSources: { sourceId: identifier } } // Remove existing entry
+              }
+            );
+
+            await Participant.updateOne(
+              { sessionId: data.sessionId, userId: userId },
+              {
+                $push: {
+                  audioSources: {
+                    sourceId: identifier,
+                    sourceType: sourceType,
+                    sourceName: sourceName,
+                    volume: data.settings.volume,
+                    muted: data.settings.muted,
+                    createdAt: new Date(),
+                  }
+                }
+              }
+            );
+            console.log(`💾 [Audio] Saved audio source settings to MongoDB: ${identifier}`);
+          } else {
+            // LEGACY: Update audioMixingSettings (backward compatibility)
+            await Participant.updateOne(
+              { sessionId: data.sessionId, userId: userId },
+              { $set: { audioMixingSettings: data.settings } }
+            );
+            console.log(`💾 [Audio] Saved legacy audio settings to MongoDB for user ${userId}`);
+          }
+        } else {
+          console.log(`📌 [Audio] Skipping MongoDB save for synthetic/invalid ID: ${identifier}`);
+        }
+
+        // Broadcast to ALL participants (including host)
+        io.to(`studio:${data.sessionId}`).emit('audio-settings-updated', {
+          // Send both formats for compatibility
+          targetUserId: isNewFormat ? undefined : identifier,
+          sourceId: isNewFormat ? identifier : undefined,
+          settings: data.settings,
+          updatedBy: socket.id,
+        });
+
+        console.log(`✅ [Audio] Broadcasted audio settings for ${identifier} to all participants`);
+      } catch (error) {
+        console.error('❌ [Audio] Error updating audio settings:', error);
+        socket.emit('error', { message: 'Failed to update audio settings' });
+      }
+    });
+
+    // Request current audio settings (on join/rejoin)
+    socket.on('request-audio-settings', async (data: {
+      sessionId: string;
+    }) => {
+      try {
+        const participant = await SessionStateService.getParticipantBySocket(socket.id);
+        if (!participant) {
+          console.log(`⚠️ [Audio] Participant not found for socket: ${socket.id}`);
+          return;
+        }
+
+        console.log(`🎚️ [Audio] ${participant.name} requesting audio settings for session ${data.sessionId}`);
+
+        // Get all participants with audio settings
+        const participants = await Participant.find({ sessionId: data.sessionId });
+
+        // Legacy format: per-user settings
+        const allSettings = participants
+          .filter(p => p.audioMixingSettings)
+          .map(p => ({
+            userId: p.userId?.toString() || '',
+            settings: p.audioMixingSettings,
+          }));
+
+        // New format: per-source settings
+        const allAudioSources: Array<{
+          sourceId: string;
+          sourceType: string;
+          sourceName: string;
+          volume: number;
+          muted: boolean;
+        }> = [];
+
+        participants.forEach(p => {
+          if (p.audioSources && p.audioSources.length > 0) {
+            p.audioSources.forEach(source => {
+              allAudioSources.push({
+                sourceId: source.sourceId,
+                sourceType: source.sourceType,
+                sourceName: source.sourceName,
+                volume: source.volume,
+                muted: source.muted,
+              });
+            });
+          }
+        });
+
+        socket.emit('audio-settings-loaded', {
+          settings: allSettings, // Legacy format
+          audioSources: allAudioSources, // New format
+        });
+
+        console.log(`✅ [Audio] Sent ${allSettings.length} legacy settings and ${allAudioSources.length} audio sources to ${participant.name}`);
+      } catch (error) {
+        console.error('❌ [Audio] Error loading audio settings:', error);
       }
     });
 

@@ -8,6 +8,7 @@
  * - Rejoin after page reload
  * - Connection quality monitoring
  * - WebRTC streaming with MediaMTX
+ * - Discord-like connection management (production-grade)
  */
 
 import React, { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
@@ -15,8 +16,27 @@ import { useRouter } from 'next/navigation';
 import { useSocket } from './SocketContext';
 import { useMediaSettings } from './MediaSettingsContext';
 import { MultiStreamManager } from '@/lib/streaming/MultiStreamManager';
-import { WebRTCPlayerWithReconnection } from '@/lib/streaming/WebRTCReconnectionManager';
+import { WebRTCPlayerWithReconnection, WebRTCReconnectionManager } from '@/lib/streaming/WebRTCReconnectionManager';
 import type { StudioRole, LayoutType, ConnectionState, ConnectionQuality, ParticipantConnectionState } from '@/types/studio';
+import {
+  ConnectionManager,
+  ConnectionCallbacks,
+  ConnectionState as CMConnectionState,
+  ConnectionQuality as CMConnectionQuality,
+  ConnectionMetrics,
+} from '@/lib/connection';
+
+// Auto-rejoin configuration (Zoom-style)
+const AUTO_REJOIN_STORAGE_KEY = 'opus_studio_last_session';
+const AUTO_REJOIN_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
+
+interface StoredSessionData {
+  sessionId: string;
+  userId: string;
+  userName: string;
+  role: StudioRole;
+  timestamp: number;
+}
 
 export interface ResilientParticipant {
   socketId: string;
@@ -44,6 +64,12 @@ interface ResilientStudioContextValue {
   connectionQuality: ConnectionQuality;
   isReconnecting: boolean;
   reconnectAttempt: number;
+  isAutoRejoining: boolean; // Auto-rejoin in progress (page load / network restore)
+
+  // Discord-like connection management (production-grade)
+  connectionMetrics: ConnectionMetrics | null;
+  maxRetries: number;
+  connectionManager: ConnectionManager | null;
 
   // Participants
   participants: Map<string, ResilientParticipant>;
@@ -63,8 +89,8 @@ interface ResilientStudioContextValue {
   // Actions
   joinSession: (sessionId: string, userId: string, userName: string, role: StudioRole) => Promise<void>;
   leaveSession: () => void;
-  toggleCamera: () => void;
-  toggleMic: () => void;
+  toggleCamera: () => Promise<void>;
+  toggleMic: () => Promise<void>;
   startScreenShare: (screenStream: MediaStream) => Promise<void>;
   stopScreenShare: () => void;
   toggleScreenShare: () => void;
@@ -81,6 +107,30 @@ interface ResilientStudioContextValue {
   // Media audio streaming
   startMediaAudioStream: (audioElement: HTMLAudioElement) => Promise<void>;
   stopMediaAudioStream: () => Promise<void>;
+
+  // Additional sources (HDMI, external cameras, etc.)
+  startAdditionalSource: (sourceId: string, sourceName: string, stream: MediaStream, sourceType: 'video' | 'audio') => Promise<void>;
+  stopAdditionalSource: (sourceId: string) => void;
+  remoteAdditionalSources: Map<string, {
+    id: string;
+    socketId: string;
+    userId: string;
+    name: string;
+    type: 'video' | 'audio';
+    stream: MediaStream | null;
+  }>;
+
+  // Audio mixing (broadcast control)
+  // Map key is sourceId (format: 'userId-sourceType' or 'userId-sourceType-index')
+  globalAudioSettings: Map<string, { volume: number; muted: boolean }>;
+
+  // New sourceId-based functions
+  updateSourceVolume: (sourceId: string, volume: number, sourceType?: string, sourceName?: string) => void;
+  toggleSourceMute: (sourceId: string, sourceType?: string, sourceName?: string) => void;
+
+  // Legacy userId-based functions (for backward compatibility)
+  updateParticipantVolume: (userId: string, volume: number) => void;
+  toggleParticipantMute: (userId: string) => void;
 }
 
 const ResilientStudioContext = createContext<ResilientStudioContextValue | null>(null);
@@ -104,7 +154,16 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   // Streaming managers
   const multiStreamManagerRef = useRef<MultiStreamManager | null>(null);
   const playerManagersRef = useRef<Map<string, WebRTCPlayerWithReconnection>>(new Map());
-  const currentUserIdRef = useRef<string | null>(null); // Use ref to avoid stale closure issues
+  const additionalSourcePublishersRef = useRef<Map<string, WebRTCReconnectionManager>>(new Map());
+
+  // Discord-like connection manager (production-grade)
+  const connectionManagerRef = useRef<ConnectionManager | null>(null);
+
+  // User info refs (for quick reconnection without stale closures)
+  const currentUserIdRef = useRef<string | null>(null);
+  const currentUserNameRef = useRef<string | null>(null);
+  const currentUserRoleRef = useRef<StudioRole | null>(null);
+  const sessionIdRef = useRef<string | null>(null); // ✅ FIX: Ref for sessionId to avoid stale closures
 
   // State
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -116,6 +175,11 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   const [connectionQuality, setConnectionQuality] = useState<ConnectionQuality>('good');
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const [isAutoRejoining, setIsAutoRejoining] = useState(false); // Auto-rejoin in progress
+
+  // Discord-like connection management state
+  const [connectionMetrics, setConnectionMetrics] = useState<ConnectionMetrics | null>(null);
+  const [maxRetries] = useState(5);
 
   // Media state
   const [isCameraOn, setIsCameraOn] = useState(true);
@@ -126,6 +190,22 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   // Session state
   const [isRecording, setIsRecording] = useState(false);
   const [layout, setLayout] = useState<LayoutType>('grid-2x2');
+
+  // Remote additional sources state
+  const [remoteAdditionalSources, setRemoteAdditionalSources] = useState<Map<string, {
+    id: string;
+    socketId: string;
+    userId: string;
+    name: string;
+    type: 'video' | 'audio';
+    stream: MediaStream | null;
+  }>>(new Map());
+
+  // Global audio mixing settings (broadcast control)
+  const [globalAudioSettings, setGlobalAudioSettings] = useState<Map<string, {
+    volume: number; // 0-100
+    muted: boolean;
+  }>>(new Map());
 
   /**
    * REMOVED: Stream combining is no longer needed
@@ -162,7 +242,115 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   }, [socket, sessionId]);
 
   /**
-   * Join session with automatic reconnection support
+   * Initialize Discord-like ConnectionManager (production-grade)
+   */
+  useEffect(() => {
+    if (!sessionId || !currentUserIdRef.current || !currentUserRoleRef.current || !socket || !isConnected) {
+      return;
+    }
+
+    console.log('[ResilientStudio] 🔌 Initializing ConnectionManager...');
+
+    const callbacks: ConnectionCallbacks = {
+      onConnect: async () => {
+        console.log('[ResilientStudio] ConnectionManager.onConnect - connection established');
+        // Connection already established via Socket.IO + WebRTC
+        // This is called during initialization
+      },
+
+      onDisconnect: async () => {
+        console.log('[ResilientStudio] ConnectionManager.onDisconnect - cleaning up');
+        // Handle disconnection
+        setConnectionState('disconnected');
+      },
+
+      onReconnect: async () => {
+        console.log('[ResilientStudio] ConnectionManager.onReconnect - re-establishing connection');
+        // NOTE: Auto-rejoin is handled by ResilientStudioContext's own auto-rejoin logic
+        // and HostView's auto-join. We don't need to call joinSession here to avoid
+        // duplicate join attempts that trigger PublishingGuard conflicts.
+        // The ConnectionManager just monitors the existing connection.
+        console.log('[ResilientStudio] Skipping duplicate joinSession - handled by auto-rejoin logic');
+      },
+    };
+
+    const connectionManager = new ConnectionManager(
+      {
+        sessionId,
+        userId: currentUserIdRef.current,
+        role: currentUserRoleRef.current,
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+        ],
+        maxRetries: 5,
+        initialRetryDelay: 1000,
+        maxRetryDelay: 30000,
+        healthCheckInterval: 5000,
+        debug: true,
+      },
+      callbacks
+    );
+
+    // Setup event listeners
+    connectionManager.on('state-changed', (transition: any) => {
+      console.log(`[ResilientStudio] 🔄 State: ${transition.from} → ${transition.to}`);
+      // Map CMConnectionState to ConnectionState if needed
+      // For now, just log it
+    });
+
+    connectionManager.on('metrics', (metrics: ConnectionMetrics) => {
+      setConnectionMetrics(metrics);
+      // Map CMConnectionQuality to ConnectionQuality for UI
+      const qualityMap: Record<CMConnectionQuality, ConnectionQuality> = {
+        [CMConnectionQuality.EXCELLENT]: 'excellent',
+        [CMConnectionQuality.GOOD]: 'good',
+        [CMConnectionQuality.FAIR]: 'fair',
+        [CMConnectionQuality.POOR]: 'poor',
+        [CMConnectionQuality.OFFLINE]: 'poor',
+      };
+      setConnectionQuality(qualityMap[metrics.quality] || 'good');
+    });
+
+    connectionManager.on('reconnecting', (attempt: number) => {
+      setIsReconnecting(true);
+      setReconnectAttempt(attempt);
+      console.log(`[ResilientStudio] 🔄 Reconnection attempt ${attempt}/${maxRetries}`);
+    });
+
+    connectionManager.on('reconnected', () => {
+      setIsReconnecting(false);
+      setReconnectAttempt(0);
+      console.log('[ResilientStudio] ✅ Reconnected successfully');
+    });
+
+    connectionManager.on('max-retries-reached', () => {
+      setIsReconnecting(false);
+      console.error('[ResilientStudio] ❌ Max retries reached - connection failed');
+    });
+
+    connectionManager.on('quality-degraded', (metrics: ConnectionMetrics) => {
+      console.warn('[ResilientStudio] ⚠️ Connection quality degraded:', metrics.quality);
+      // Could show toast notification here
+    });
+
+    connectionManagerRef.current = connectionManager;
+
+    // Start connection monitoring
+    connectionManager.connect();
+
+    return () => {
+      console.log('[ResilientStudio] 🔌 Cleaning up ConnectionManager');
+      connectionManager.destroy();
+      connectionManagerRef.current = null;
+    };
+  }, [sessionId, currentUserIdRef.current, currentUserRoleRef.current, socket, isConnected, maxRetries]);
+
+  /**
+   * Join session with Discord-style instant joining
+   * ARCHITECTURE: Decouple signaling from media transport
+   * - Phase 1: Socket.IO signaling (instant ~50-100ms) → Show "connected"
+   * - Phase 2: WebRTC media (background ~1-2s) → Audio/video flows when ready
    */
   const joinSession = useCallback(
     async (sessionId: string, userId: string, userName: string, role: StudioRole) => {
@@ -172,19 +360,88 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       }
 
       console.log(`🎙️ [ResilientStudio] Joining session: ${sessionId} as ${role}`);
-      setSessionId(sessionId);
-      currentUserIdRef.current = userId; // Store current user's ID to prevent self-tracking
-      console.log(`👤 [ResilientStudio] Set currentUserId to: ${userId}`);
+
+      // Store current user info to refs for quick reconnection
+      currentUserIdRef.current = userId;
+      currentUserNameRef.current = userName;
+      currentUserRoleRef.current = role;
+      console.log(`👤 [ResilientStudio] Set currentUser to: ${userName} (${role})`);
+
+      // Set connecting state briefly
+      setConnectionState('connecting');
 
       try {
+        // ═══════════════════════════════════════════════════════════
+        // PHASE 1: INSTANT SOCKET SIGNALING (~50-100ms)
+        // Discord Pattern: Join via gateway FIRST, show connected immediately
+        // ═══════════════════════════════════════════════════════════
+
+        console.log('📡 [ResilientStudio] Phase 1: Socket signaling (instant join)');
+
+        // Set sessionId immediately (needed for socket events)
+        // ✅ FIX: Update both state and ref to avoid stale closures
+        setSessionId(sessionId);
+        sessionIdRef.current = sessionId;
+
+        // Emit socket join (signaling layer - fast)
+        socket.emit('join-studio', {
+          studioId: sessionId,
+          userId,
+          userName,
+          role,
+          email: undefined,
+          deviceInfo: {
+            cameraId: mediaSettings?.selectedCamera,
+            micId: mediaSettings?.selectedMicrophone,
+            browser: navigator.userAgent,
+            os: navigator.platform,
+            userAgent: navigator.userAgent,
+          },
+          isMicOn: mediaSettings?.microphoneEnabled ?? true,
+          isCameraOn: mediaSettings?.cameraEnabled ?? true,
+          isScreenSharing: false,
+        });
+
+        // Request saved audio settings (for late joiners)
+        socket.emit('request-audio-settings', { sessionId });
+
+        // ✅ SHOW "CONNECTED" IMMEDIATELY (Discord pattern)
+        // User is now visible to others, appears in participant list
+        // WebRTC will establish in background
+        setConnectionState('connected');
+
+        // Save session for auto-rejoin
+        const sessionData: StoredSessionData = {
+          sessionId,
+          userId,
+          userName,
+          role,
+          timestamp: Date.now(),
+        };
+        localStorage.setItem(AUTO_REJOIN_STORAGE_KEY, JSON.stringify(sessionData));
+
+        console.log('✅ [ResilientStudio] Phase 1 complete - User appears CONNECTED (~100ms)');
+
+        // ═══════════════════════════════════════════════════════════
+        // PHASE 2: BACKGROUND WEBRTC MEDIA (~1-2s)
+        // Discord Pattern: Establish media in background, don't block UI
+        // ═══════════════════════════════════════════════════════════
+
+        console.log('📡 [ResilientStudio] Phase 2: WebRTC media (background, non-blocking)');
+
         // Create MultiStreamManager
         const manager = new MultiStreamManager();
+        multiStreamManagerRef.current = manager;
 
         // Get background effect from media settings
         const backgroundEffect = mediaSettings?.backgroundEffect || { type: 'none' as const };
 
-        // Start camera stream
-        await manager.startCameraStream({
+        // Set media state immediately (optimistic)
+        setIsCameraOn(mediaSettings?.cameraEnabled ?? true);
+        setIsMicOn(mediaSettings?.microphoneEnabled ?? true);
+
+        // Start WebRTC in BACKGROUND (non-blocking)
+        manager.startCameraStream({
           sessionId,
           userId,
           userName,
@@ -194,76 +451,26 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
           cameraEnabled: mediaSettings?.cameraEnabled ?? true,
           micEnabled: mediaSettings?.microphoneEnabled ?? true,
           backgroundEffect,
+        }).then(() => {
+          console.log('✅ [ResilientStudio] Phase 2 complete - WebRTC media flowing');
+
+          // Get local stream for preview (after WebRTC completes)
+          const stream = manager.getCameraStream();
+          if (stream) {
+            const newStream = new MediaStream(stream.getTracks());
+            setLocalStream(newStream);
+            console.log('✅ [ResilientStudio] Local preview stream ready');
+          }
+        }).catch((error) => {
+          console.error('❌ [ResilientStudio] WebRTC failed (will auto-retry):', error);
+          // WebRTC reconnection manager will handle retry
+          // User still appears "connected" via socket
         });
 
-        // Get local camera stream for preview
-        const stream = manager.getCameraStream();
-
-        // DEBUG: Log stream details
-        if (stream) {
-          const videoTrack = stream.getVideoTracks()[0];
-          const audioTrack = stream.getAudioTracks()[0];
-          const settings = videoTrack?.getSettings();
-          console.log('🎥 [ResilientStudio] Got local stream from manager:', {
-            streamId: stream.id,
-            videoTracks: stream.getVideoTracks().length,
-            audioTracks: stream.getAudioTracks().length,
-            videoTrackReadyState: videoTrack?.readyState,  // 'live' or 'ended'
-            audioTrackReadyState: audioTrack?.readyState,
-            videoTrackEnabled: videoTrack?.enabled,
-            audioTrackEnabled: audioTrack?.enabled,
-            videoTrackSettings: settings,
-            trackWidth: settings?.width,
-            trackHeight: settings?.height,
-            frameRate: settings?.frameRate,
-          });
-
-          // ERROR: Check if tracks are stopped
-          if (videoTrack?.readyState === 'ended') {
-            console.error('❌ [ResilientStudio] Video track is ENDED/STOPPED! Cannot use this stream.');
-            // Don't set a stream with ended tracks
-            setLocalStream(null);
-            return;
-          }
-          if (audioTrack?.readyState === 'ended') {
-            console.error('❌ [ResilientStudio] Audio track is ENDED/STOPPED! Cannot use this stream.');
-            // Don't set a stream with ended tracks
-            setLocalStream(null);
-            return;
-          }
-        } else {
-          console.error('❌ [ResilientStudio] No stream returned from manager!');
-        }
-
-        setLocalStream(stream);
-        setIsCameraOn(mediaSettings?.cameraEnabled ?? true);
-        setIsMicOn(mediaSettings?.microphoneEnabled ?? true);
-
-        multiStreamManagerRef.current = manager;
-
-        // Join via socket (this handles both new join and rejoin in backend)
-        socket.emit('join-studio', {
-          studioId: sessionId,
-          userId,
-          userName,
-          role,
-          email: undefined, // TODO: Get from user context
-          deviceInfo: {
-            cameraId: mediaSettings?.selectedCamera,
-            micId: mediaSettings?.selectedMicrophone,
-            browser: navigator.userAgent,
-            os: navigator.platform,
-            userAgent: navigator.userAgent,
-          },
-          // Send current media state for rejoin synchronization
-          isMicOn: mediaSettings?.microphoneEnabled ?? true,
-          isCameraOn: mediaSettings?.cameraEnabled ?? true,
-          isScreenSharing: false, // Screen sharing is never on during join
-        });
-
-        console.log('✅ [ResilientStudio] Joined session successfully');
+        console.log('✅ [ResilientStudio] Joined session (socket connected, WebRTC establishing in background)');
       } catch (error) {
         console.error('❌ [ResilientStudio] Error joining session:', error);
+        setConnectionState('disconnected');
         throw error;
       }
     },
@@ -299,9 +506,14 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       socket.emit('leave-studio', sessionId);
     }
 
+    // Clear auto-rejoin data (user explicitly left - don't rejoin)
+    localStorage.removeItem(AUTO_REJOIN_STORAGE_KEY);
+    console.log('🗑️ [ResilientStudio] Cleared auto-rejoin data (explicit leave)');
+
     // Reset state
     setParticipants(new Map());
     setSessionId(null);
+    sessionIdRef.current = null; // ✅ FIX: Clear ref as well
     setIsRecording(false);
     setConnectionState('disconnected');
   }, [socket, sessionId, localStream]);
@@ -309,15 +521,55 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   /**
    * Toggle camera
    */
-  const toggleCamera = useCallback(() => {
+  const toggleCamera = useCallback(async () => {
     if (multiStreamManagerRef.current) {
       const newState = !isCameraOn;
-      multiStreamManagerRef.current.toggleCamera(newState);
-      setIsCameraOn(newState);
 
-      // Notify backend
-      if (socket && sessionId) {
-        socket.emit('camera-state-changed', { sessionId, isCameraOn: newState });
+      try {
+        await multiStreamManagerRef.current.toggleCamera(newState);
+        setIsCameraOn(newState);
+
+        // Refresh local stream to reflect new tracks
+        // Retry up to 2 seconds to get the stream (should be available in ~100-200ms)
+        let updatedStream = null;
+        for (let attempt = 0; attempt < 40; attempt++) {
+          updatedStream = multiStreamManagerRef.current.getCameraStream();
+          if (updatedStream) {
+            console.log(`✅ [ResilientStudio] Got stream after ${attempt * 50}ms`);
+            break;
+          }
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+
+        if (updatedStream) {
+          // CRITICAL: Create new MediaStream object to force React re-render
+          const newStream = new MediaStream(updatedStream.getTracks());
+          console.log('🔄 [ResilientStudio] Got updated stream:', {
+            oldStreamId: updatedStream.id,
+            newStreamId: newStream.id,
+            videoTracks: newStream.getVideoTracks().length,
+            audioTracks: newStream.getAudioTracks().length,
+            videoEnabled: newStream.getVideoTracks()[0]?.enabled,
+            audioEnabled: newStream.getAudioTracks()[0]?.enabled,
+          });
+          setLocalStream(newStream);
+          console.log('🔄 [ResilientStudio] Local stream refreshed after camera toggle');
+        } else {
+          console.error('❌ [ResilientStudio] Failed to get stream after 2 seconds');
+          // Clear the stream if we're turning camera off
+          if (!newState) {
+            setLocalStream(null);
+          }
+        }
+
+        // Notify backend
+        if (socket && sessionId) {
+          socket.emit('camera-state-changed', { sessionId, isCameraOn: newState });
+        }
+
+        console.log(`✅ [ResilientStudio] Camera toggled to ${newState ? 'ON' : 'OFF'}`);
+      } catch (error) {
+        console.error('❌ [ResilientStudio] Failed to toggle camera:', error);
       }
     }
   }, [isCameraOn, socket, sessionId]);
@@ -325,15 +577,55 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   /**
    * Toggle microphone
    */
-  const toggleMic = useCallback(() => {
+  const toggleMic = useCallback(async () => {
     if (multiStreamManagerRef.current) {
       const newState = !isMicOn;
-      multiStreamManagerRef.current.toggleMicrophone(newState);
-      setIsMicOn(newState);
 
-      // Notify backend
-      if (socket && sessionId) {
-        socket.emit('mic-state-changed', { sessionId, isMicOn: newState });
+      try {
+        await multiStreamManagerRef.current.toggleMicrophone(newState);
+        setIsMicOn(newState);
+
+        // Refresh local stream to reflect new tracks
+        // Retry up to 2 seconds to get the stream (should be available in ~100-200ms)
+        let updatedStream = null;
+        for (let attempt = 0; attempt < 40; attempt++) {
+          updatedStream = multiStreamManagerRef.current.getCameraStream();
+          if (updatedStream) {
+            console.log(`✅ [ResilientStudio] Got stream after ${attempt * 50}ms`);
+            break;
+          }
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+
+        if (updatedStream) {
+          // CRITICAL: Create new MediaStream object to force React re-render
+          const newStream = new MediaStream(updatedStream.getTracks());
+          console.log('🔄 [ResilientStudio] Got updated stream:', {
+            oldStreamId: updatedStream.id,
+            newStreamId: newStream.id,
+            videoTracks: newStream.getVideoTracks().length,
+            audioTracks: newStream.getAudioTracks().length,
+            videoEnabled: newStream.getVideoTracks()[0]?.enabled,
+            audioEnabled: newStream.getAudioTracks()[0]?.enabled,
+          });
+          setLocalStream(newStream);
+          console.log('🔄 [ResilientStudio] Local stream refreshed after microphone toggle');
+        } else {
+          console.error('❌ [ResilientStudio] Failed to get stream after 2 seconds');
+          // Clear the stream if we're turning mic off
+          if (!newState) {
+            setLocalStream(null);
+          }
+        }
+
+        // Notify backend
+        if (socket && sessionId) {
+          socket.emit('mic-state-changed', { sessionId, isMicOn: newState });
+        }
+
+        console.log(`✅ [ResilientStudio] Microphone toggled to ${newState ? 'ON' : 'OFF'}`);
+      } catch (error) {
+        console.error('❌ [ResilientStudio] Failed to toggle microphone:', error);
       }
     }
   }, [isMicOn, socket, sessionId]);
@@ -354,11 +646,17 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
 
       setIsScreenSharing(true);
       console.log('✅ [ResilientStudio] Screen share started successfully');
+
+      // Notify other participants that screen share has started
+      if (socket && sessionId) {
+        socket.emit('screen-share-started', { sessionId });
+        console.log('📢 [ResilientStudio] Notified participants: screen share started');
+      }
     } catch (error) {
       console.error('❌ [ResilientStudio] Failed to start screen share:', error);
       throw error;
     }
-  }, []);
+  }, [socket, sessionId]);
 
   /**
    * Stop screen sharing
@@ -373,7 +671,13 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     multiStreamManagerRef.current.stopScreenStream();
     setIsScreenSharing(false);
     console.log('✅ [ResilientStudio] Screen share stopped');
-  }, []);
+
+    // Notify other participants that screen share has stopped
+    if (socket && sessionId) {
+      socket.emit('screen-share-stopped', { sessionId });
+      console.log('📢 [ResilientStudio] Notified participants: screen share stopped');
+    }
+  }, [socket, sessionId]);
 
   /**
    * Toggle screen share
@@ -451,6 +755,96 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       }
     },
     [socket, sessionId]
+  );
+
+  /**
+   * Update audio source volume (host only) - NEW sourceId-based control
+   */
+  const updateSourceVolume = useCallback(
+    (sourceId: string, volume: number, sourceType?: string, sourceName?: string) => {
+      if (socket && sessionId) {
+        console.log(`🎚️ [ResilientStudio] Updating volume for source ${sourceId}: ${volume}%`);
+        socket.emit('update-audio-settings', {
+          sessionId,
+          sourceId, // New format
+          sourceType,
+          sourceName,
+          settings: {
+            volume,
+            muted: globalAudioSettings.get(sourceId)?.muted || false,
+          },
+        });
+      }
+    },
+    [socket, sessionId, globalAudioSettings]
+  );
+
+  /**
+   * Toggle audio source mute (host only) - NEW sourceId-based control
+   */
+  const toggleSourceMute = useCallback(
+    (sourceId: string, sourceType?: string, sourceName?: string) => {
+      if (socket && sessionId) {
+        const currentSettings = globalAudioSettings.get(sourceId) || { volume: 100, muted: false };
+        const newMutedState = !currentSettings.muted;
+        console.log(`🎚️ [ResilientStudio] Toggling mute for source ${sourceId}: ${newMutedState}`);
+        socket.emit('update-audio-settings', {
+          sessionId,
+          sourceId, // New format
+          sourceType,
+          sourceName,
+          settings: {
+            volume: currentSettings.volume,
+            muted: newMutedState,
+          },
+        });
+      }
+    },
+    [socket, sessionId, globalAudioSettings]
+  );
+
+  /**
+   * Update participant volume (host only) - LEGACY userId-based control
+   * For backward compatibility: constructs sourceId as 'userId-camera' or uses existing suffix
+   */
+  const updateParticipantVolume = useCallback(
+    (userId: string, volume: number) => {
+      // ✅ FIX: Check if userId already has a suffix (-screen, -camera, etc.)
+      const sourceId = userId.includes('-screen') || userId.includes('-camera') || userId.includes('-source')
+        ? userId // Already has suffix (e.g., 'userId-screen')
+        : `${userId}-camera`; // Add -camera suffix for regular participants
+
+      const sourceType = userId.includes('-screen') ? 'screen' : 'camera';
+      const sourceName = userId.includes('-screen') ? 'Screen Share' : 'Camera/Mic';
+
+      console.log('🎚️ [ResilientStudio] updateParticipantVolume called:', {
+        inputUserId: userId,
+        constructedSourceId: sourceId,
+        sourceType,
+        volume,
+      });
+      updateSourceVolume(sourceId, volume, sourceType, sourceName);
+    },
+    [updateSourceVolume]
+  );
+
+  /**
+   * Toggle participant mute (host only) - LEGACY userId-based control
+   * For backward compatibility: constructs sourceId as 'userId-camera' or uses existing suffix
+   */
+  const toggleParticipantMute = useCallback(
+    (userId: string) => {
+      // ✅ FIX: Check if userId already has a suffix (-screen, -camera, etc.)
+      const sourceId = userId.includes('-screen') || userId.includes('-camera') || userId.includes('-source')
+        ? userId // Already has suffix (e.g., 'userId-screen')
+        : `${userId}-camera`; // Add -camera suffix for regular participants
+
+      const sourceType = userId.includes('-screen') ? 'screen' : 'camera';
+      const sourceName = userId.includes('-screen') ? 'Screen Share' : 'Camera/Mic';
+
+      toggleSourceMute(sourceId, sourceType, sourceName);
+    },
+    [toggleSourceMute]
   );
 
   /**
@@ -533,15 +927,170 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   }, [socket, sessionId]);
 
   /**
+   * Start additional source (HDMI, external camera, etc.)
+   */
+  const startAdditionalSource = useCallback(async (sourceId: string, sourceName: string, stream: MediaStream, sourceType: 'video' | 'audio'): Promise<void> => {
+    if (!sessionId || !currentUserIdRef.current) {
+      throw new Error('Must be in a session to start additional source');
+    }
+
+    try {
+      console.log(`📹 [ResilientStudio] Starting additional source: ${sourceName} (${sourceType})`);
+
+      // Extract video and audio tracks
+      const videoTrack = stream.getVideoTracks()[0];
+      const audioTrack = stream.getAudioTracks()[0];
+
+      console.log(`📹 [ResilientStudio] Source tracks:`, {
+        video: videoTrack?.label || 'none',
+        audio: audioTrack?.label || 'none',
+      });
+
+      // Create stream config for additional source
+      const streamConfig = {
+        sessionId,
+        userId: currentUserIdRef.current,
+        userName: sourceName,
+        streamType: `source_${sourceId}`, // Unique stream type for this source
+        cameraEnabled: false,
+        micEnabled: false,
+        sourceVideoTrack: videoTrack,
+        sourceAudioTrack: audioTrack,
+      };
+
+      // Create reconnection manager for this source
+      const manager = new WebRTCReconnectionManager();
+
+      // Set up callbacks
+      manager.onStateChange((state) => {
+        console.log(`📹 [ResilientStudio] Source ${sourceName} state: ${state}`);
+      });
+
+      // Start publishing
+      await manager.startPublishing(streamConfig);
+
+      // Store manager
+      additionalSourcePublishersRef.current.set(sourceId, manager);
+
+      console.log(`✅ [ResilientStudio] Additional source started: ${sourceName}`);
+
+      // Notify other participants that additional source has been added
+      if (socket && sessionId) {
+        socket.emit('additional-source-added', { sessionId, sourceId, sourceName, sourceType });
+        console.log(`📢 [ResilientStudio] Notified participants: additional source added (${sourceName}, ${sourceType})`);
+      }
+    } catch (error) {
+      console.error(`❌ [ResilientStudio] Failed to start additional source:`, error);
+      throw error;
+    }
+  }, [socket, sessionId]);
+
+  /**
+   * Stop additional source
+   */
+  const stopAdditionalSource = useCallback((sourceId: string) => {
+    const manager = additionalSourcePublishersRef.current.get(sourceId);
+    if (manager) {
+      console.log(`🛑 [ResilientStudio] Stopping additional source: ${sourceId}`);
+      manager.stopPublishing();
+      additionalSourcePublishersRef.current.delete(sourceId);
+
+      // Notify other participants that additional source has been removed
+      if (socket && sessionId) {
+        socket.emit('additional-source-removed', { sessionId, sourceId });
+        console.log(`📢 [ResilientStudio] Notified participants: additional source removed (${sourceId})`);
+      }
+    }
+  }, [socket, sessionId]);
+
+  /**
    * Socket event handlers
    */
   useEffect(() => {
     if (!socket) return;
 
+    /**
+     * Helper: Create WHEP camera player for a participant
+     * Called when: 1) Participant joins with media, 2) Participant enables camera/mic later
+     */
+    const createCameraPlayer = (socketId: string, userId: string, userName: string) => {
+      // ✅ FIX: Use sessionIdRef to avoid stale closure issues
+      const currentSessionId = sessionIdRef.current;
+
+      if (!currentSessionId) {
+        console.error('❌ [ResilientStudio] No sessionId, cannot create camera player');
+        return;
+      }
+
+      const cameraKey = `${socketId}_camera`;
+
+      // Check if player already exists
+      if (playerManagersRef.current.has(cameraKey)) {
+        console.log(`⚠️ [ResilientStudio] Camera player already exists for ${socketId}`);
+        return;
+      }
+
+      console.log(`🎬 [ResilientStudio] Creating camera player for ${userName}:`, {
+        socketId,
+        userId,
+        streamPath: `studio_${currentSessionId}_${userId}_camera`,
+      });
+
+      // Create camera stream player (video + mic)
+      const cameraStreamPath = `studio_${currentSessionId}_${userId}_camera`;
+      const cameraPlayer = new WebRTCPlayerWithReconnection(cameraStreamPath);
+
+      cameraPlayer.onStream((stream) => {
+        console.log(`📹 [ResilientStudio] Received camera stream for ${userName}:`, {
+          socketId,
+          streamId: stream.id,
+          tracks: stream.getTracks().length,
+        });
+        setParticipants((prev) => {
+          const updated = new Map(prev);
+          const existing = updated.get(socketId);
+          if (existing) {
+            // FIX: Update connectionState to 'connected' when stream arrives
+            updated.set(socketId, {
+              ...existing,
+              cameraStream: stream,
+              stream: stream,
+              connectionState: 'connected',
+            });
+          }
+          return updated;
+        });
+      });
+
+      // Start playing with graceful error handling
+      cameraPlayer.startPlaying().catch((err) => {
+        // Handle expected errors gracefully
+        if (err.message?.includes('404') ||
+            err.message?.includes('stream not found') ||
+            err.message?.includes('not available')) {
+          console.log(`⏳ [ResilientStudio] Stream not ready yet for ${userName}, will retry automatically`);
+        } else {
+          console.error(`❌ [ResilientStudio] Unexpected error playing camera stream for ${socketId}:`, err);
+        }
+      });
+
+      playerManagersRef.current.set(cameraKey, cameraPlayer);
+      console.log(`✅ [ResilientStudio] Camera player added for: ${userName}`);
+    };
+
     // Handle existing participants
     const handleExistingParticipants = (existingParticipants: any[]) => {
       console.log('👥 [ResilientStudio] Existing participants:', existingParticipants);
       console.log('👤 [ResilientStudio] My socketId:', socket.id, 'My userId:', currentUserIdRef.current);
+      console.log('📊 [ResilientStudio] Detailed participant state:', existingParticipants.map(p => ({
+        name: p.userName,
+        userId: p.userId,
+        socketId: p.socketId,
+        isCameraOn: p.isCameraOn,
+        isMicOn: p.isMicOn,
+        isScreenSharing: p.isScreenSharing,
+        additionalSources: p.additionalSources?.length || 0,
+      })));
 
       setParticipants((prev) => {
         const newMap = new Map(prev);
@@ -552,6 +1101,9 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
             userId: p.userId,
             socketId: p.socketId,
             role: p.role,
+            isCameraOn: p.isCameraOn,
+            isMicOn: p.isMicOn,
+            isScreenSharing: p.isScreenSharing,
           });
 
           // Skip if this is ourselves - check both socketId AND userId for extra safety
@@ -584,11 +1136,30 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
               newSocketId: p.socketId,
             });
 
-            // Stop old player
-            const oldPlayer = playerManagersRef.current.get(oldSocketId);
-            if (oldPlayer) {
-              oldPlayer.stopPlaying();
-              playerManagersRef.current.delete(oldSocketId);
+            // Stop and delete all old players (camera, media, screen)
+            const oldCameraKey = `${oldSocketId}_camera`;
+            const oldMediaKey = `${oldSocketId}_media`;
+            const oldScreenKey = `${oldSocketId}_screen`;
+
+            const oldCameraPlayer = playerManagersRef.current.get(oldCameraKey);
+            if (oldCameraPlayer) {
+              console.log(`🛑 [ResilientStudio] Stopping old camera player for ${p.userName}`);
+              oldCameraPlayer.stopPlaying();
+              playerManagersRef.current.delete(oldCameraKey);
+            }
+
+            const oldMediaPlayer = playerManagersRef.current.get(oldMediaKey);
+            if (oldMediaPlayer) {
+              console.log(`🛑 [ResilientStudio] Stopping old media player for ${p.userName}`);
+              oldMediaPlayer.stopPlaying();
+              playerManagersRef.current.delete(oldMediaKey);
+            }
+
+            const oldScreenPlayer = playerManagersRef.current.get(oldScreenKey);
+            if (oldScreenPlayer) {
+              console.log(`🛑 [ResilientStudio] Stopping old screen player for ${p.userName}`);
+              oldScreenPlayer.stopPlaying();
+              playerManagersRef.current.delete(oldScreenKey);
             }
 
             // Remove old entry
@@ -610,72 +1181,59 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
             isScreenSharing: p.isScreenSharing || false, // Use backend screen sharing state
             hasRaisedHand: false,
             connectionQuality: 'good',
-            connectionState: 'connected', // Initial state
+            // FIX: Set to 'connecting' initially, will change to 'connected' when stream arrives
+            // If they have no media (camera/mic off), set to 'connected' immediately
+            connectionState: (p.isCameraOn || p.isMicOn) ? 'connecting' : 'connected',
             streamPath: `studio_${sessionId}_${p.userId}_camera`, // Update to camera stream path
           };
 
           newMap.set(p.socketId, participant);
 
-          // Start playing their streams (camera + media)
-          console.log(`🎬 [ResilientStudio] Starting players for existing participant ${p.userName}:`, {
-            socketId: p.socketId,
-            userId: p.userId,
-            role: p.role,
-          });
+          // Start playing their streams ONLY if they have camera OR mic enabled
+          const hasMedia = p.isCameraOn || p.isMicOn;
 
-          // Guard: Check if players already exist to prevent duplicates from React Strict Mode
-          const cameraKey = `${p.socketId}_camera`;
-          const mediaKey = `${p.socketId}_media`;
-
-          if (playerManagersRef.current.has(cameraKey)) {
-            console.log(`⚠️ [ResilientStudio] Camera player already exists for ${p.socketId}, skipping creation`);
-            return;
-          }
-
-          // 1. Create camera stream player (video + mic) - ALL participants
-          const cameraStreamPath = `studio_${sessionId}_${p.userId}_camera`;
-          const cameraPlayer = new WebRTCPlayerWithReconnection(cameraStreamPath);
-
-          cameraPlayer.onStream((stream) => {
-            console.log(`📹 [ResilientStudio] Received camera stream for ${p.userName}:`, {
+          if (hasMedia) {
+            console.log(`🎬 [ResilientStudio] Existing participant ${p.userName} has media - creating WHEP player:`, {
               socketId: p.socketId,
-              streamId: stream.id,
-              tracks: stream.getTracks().length,
+              userId: p.userId,
+              isCameraOn: p.isCameraOn,
+              isMicOn: p.isMicOn,
             });
-            setParticipants((prev) => {
-              const updated = new Map(prev);
-              const existing = updated.get(p.socketId);
-              if (existing) {
-                // IMPORTANT: Don't combine streams! Keep them separate.
-                // stream = cameraStream (for video display)
-                // mediaStream = kept separate (for audio playback)
-                updated.set(p.socketId, { ...existing, cameraStream: stream, stream: stream });
-              }
-              return updated;
+            createCameraPlayer(p.socketId, p.userId, p.userName);
+          } else {
+            console.log(`⏳ [ResilientStudio] Existing participant ${p.userName} has no media - WHEP player deferred`, {
+              socketId: p.socketId,
+              isCameraOn: p.isCameraOn,
+              isMicOn: p.isMicOn,
             });
-          });
-
-          cameraPlayer.startPlaying().catch((err) => {
-            console.error(`❌ [ResilientStudio] Error playing camera stream for ${p.socketId}:`, err);
-          });
-
-          playerManagersRef.current.set(cameraKey, cameraPlayer);
-          console.log(`✅ [ResilientStudio] Camera player added for:`, p.socketId);
+          }
 
           // 2. Create screen stream player if participant is already screen sharing (for late joiners)
           if (p.isScreenSharing) {
+            console.log(`🖥️ [ResilientStudio] Participant ${p.userName} has isScreenSharing=true, will create screen player`);
             const screenKey = `${p.socketId}_screen`;
 
             // Check if screen player already exists
             if (!playerManagersRef.current.has(screenKey)) {
-              console.log(`🖥️ [ResilientStudio] Participant ${p.userName} is already screen sharing, creating screen player`);
+              console.log(`🖥️ [ResilientStudio] Screen player doesn't exist yet, creating for ${p.userName}`);
 
-              const screenStreamPath = `studio_${sessionId}_${p.userId}_screen`;
+              // ✅ FIX: Use sessionIdRef to avoid stale closure
+              const currentSessionId = sessionIdRef.current;
+              if (!currentSessionId) {
+                console.error('❌ [ResilientStudio] No sessionId, cannot create screen player');
+                console.error('❌ [ResilientStudio] sessionIdRef.current:', sessionIdRef.current);
+                console.error('❌ [ResilientStudio] sessionId state:', sessionId);
+                return;
+              }
+
+              const screenStreamPath = `studio_${currentSessionId}_${p.userId}_screen`;
+              console.log(`🖥️ [ResilientStudio] Creating screen WHEP player with path: ${screenStreamPath}`);
               const screenPlayer = new WebRTCPlayerWithReconnection(screenStreamPath);
 
               screenPlayer.onStream((stream) => {
                 console.log(`🖥️ [ResilientStudio] Received screen stream for ${p.userName}:`, {
                   socketId: p.socketId,
+                  userName: p.userName,
                   streamId: stream.id,
                   videoTracks: stream.getVideoTracks().length,
                   audioTracks: stream.getAudioTracks().length,
@@ -683,8 +1241,16 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
                 setParticipants((prev) => {
                   const updated = new Map(prev);
                   const existing = updated.get(p.socketId);
+                  console.log(`🔍 [ResilientStudio] Setting screen stream for ${p.socketId}:`, {
+                    existingParticipant: !!existing,
+                    existingScreenStream: !!existing?.screenStream,
+                    newStreamId: stream.id,
+                  });
                   if (existing) {
                     updated.set(p.socketId, { ...existing, screenStream: stream, isScreenSharing: true });
+                    console.log(`✅ [ResilientStudio] Screen stream SET in participant map for ${p.userName}`);
+                  } else {
+                    console.error(`❌ [ResilientStudio] Participant ${p.socketId} not found in map! Cannot set screen stream.`);
                   }
                   return updated;
                 });
@@ -696,11 +1262,78 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
 
               playerManagersRef.current.set(screenKey, screenPlayer);
               console.log(`✅ [ResilientStudio] Screen player added for:`, p.socketId);
+            } else {
+              console.log(`⚠️ [ResilientStudio] Screen player already exists for ${p.userName}, skipping creation`);
             }
+          } else {
+            console.log(`ℹ️ [ResilientStudio] Participant ${p.userName} is NOT screen sharing (isScreenSharing: ${p.isScreenSharing})`);
           }
 
-          // 3. Media stream player will be created later when host starts streaming
+          // 3. Create WHEP players for additional sources (if any)
+          if (p.additionalSources && p.additionalSources.length > 0) {
+            console.log(`📹 [ResilientStudio] Participant ${p.userName} has ${p.additionalSources.length} additional sources`);
+
+            // ✅ FIX: Use sessionIdRef to avoid stale closure
+            const currentSessionId = sessionIdRef.current;
+            if (!currentSessionId) {
+              console.error('❌ [ResilientStudio] No sessionId, cannot create additional source players');
+              return;
+            }
+
+            p.additionalSources.forEach((source: any) => {
+              const sourceKey = `${p.socketId}_source_${source.sourceId}`;
+
+              // Check if source player already exists
+              if (!playerManagersRef.current.has(sourceKey)) {
+                console.log(`🎬 [ResilientStudio] Creating WHEP player for additional source: ${source.sourceName}`);
+
+                const sourceStreamPath = `studio_${currentSessionId}_${p.userId}_source_${source.sourceId}`;
+                const sourcePlayer = new WebRTCPlayerWithReconnection(sourceStreamPath);
+
+                sourcePlayer.onStream((stream) => {
+                  console.log(`📹 [ResilientStudio] Received additional source stream: ${source.sourceName}`);
+
+                  // Add to remote additional sources state
+                  setRemoteAdditionalSources((prev) => {
+                    const newMap = new Map(prev);
+                    newMap.set(sourceKey, {
+                      id: source.sourceId,
+                      socketId: p.socketId,
+                      userId: p.userId,
+                      name: source.sourceName,
+                      type: source.sourceType,
+                      stream: stream,
+                    });
+                    return newMap;
+                  });
+                });
+
+                sourcePlayer.startPlaying().catch((err) => {
+                  console.error(`❌ [ResilientStudio] Error playing additional source ${source.sourceName}:`, err);
+                });
+
+                playerManagersRef.current.set(sourceKey, sourcePlayer);
+                console.log(`✅ [ResilientStudio] Additional source player added:`, source.sourceName);
+              }
+            });
+          }
+
+          // 4. Media stream player will be created later when host starts streaming
           // (via 'media-stream-started' socket event)
+        });
+
+        // 🔍 DEBUG: Log final participant map state
+        console.log(`📋 [ResilientStudio] Final participant map after processing existing-participants:`, {
+          totalParticipants: newMap.size,
+          participants: Array.from(newMap.entries()).map(([socketId, p]) => ({
+            socketId,
+            userName: p.userName,
+            isCameraOn: p.isCameraOn,
+            isMicOn: p.isMicOn,
+            isScreenSharing: p.isScreenSharing,
+            hasScreenStream: !!p.screenStream,
+            hasCameraStream: !!p.stream,
+          })),
         });
 
         return newMap;
@@ -746,9 +1379,10 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
             name: p.userName,
           });
 
-          // Stop old players if they exist (camera + media)
+          // Stop old players if they exist (camera + media + screen)
           const oldCameraKey = `${oldSocketId}_camera`;
           const oldMediaKey = `${oldSocketId}_media`;
+          const oldScreenKey = `${oldSocketId}_screen`;
 
           const oldCameraPlayer = playerManagersRef.current.get(oldCameraKey);
           if (oldCameraPlayer) {
@@ -764,6 +1398,13 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
             playerManagersRef.current.delete(oldMediaKey);
           }
 
+          const oldScreenPlayer = playerManagersRef.current.get(oldScreenKey);
+          if (oldScreenPlayer) {
+            console.log('🛑 [ResilientStudio] Stopping old screen player for:', oldSocketId);
+            oldScreenPlayer.stopPlaying();
+            playerManagersRef.current.delete(oldScreenKey);
+          }
+
           // Remove old entry
           const newMap = new Map(prev);
           newMap.delete(oldSocketId);
@@ -776,12 +1417,60 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
             userName: p.userName,
             isCameraOn: p.isCameraOn,
             isMicOn: p.isMicOn,
-            connectionState: 'connected', // They just joined/reconnected
+            // Preserve screen sharing state OR use backend value if provided
+            isScreenSharing: p.isScreenSharing !== undefined ? p.isScreenSharing : existingParticipant.isScreenSharing,
+            // Clear old streams - they will be re-established with new socketId
+            cameraStream: null,
+            mediaStream: null,
+            screenStream: null,
+            // FIX: Set to 'connecting' if they have media, will change to 'connected' when stream arrives
+            connectionState: (p.isCameraOn || p.isMicOn) ? 'connecting' : 'connected',
             reconnectingSince: undefined, // Clear reconnection timestamp
             streamPath: `studio_${sessionId}_${p.userId}_camera`, // Update to camera stream path
           };
 
           newMap.set(p.socketId, updatedParticipant);
+
+          // ✅ FIX: Re-create screen player if participant was screen sharing
+          if (updatedParticipant.isScreenSharing && sessionId) {
+            console.log(`🖥️ [ResilientStudio] Participant ${p.userName} was screen sharing, re-creating screen player with new socketId`);
+
+            // ✅ FIX: Use sessionIdRef to avoid stale closure
+            const currentSessionId = sessionIdRef.current;
+            if (!currentSessionId) {
+              console.error('❌ [ResilientStudio] No sessionId, cannot create screen player');
+              return;
+            }
+
+            const newScreenKey = `${p.socketId}_screen`;
+            const screenStreamPath = `studio_${currentSessionId}_${p.userId}_screen`;
+            const screenPlayer = new WebRTCPlayerWithReconnection(screenStreamPath);
+
+            screenPlayer.onStream((stream) => {
+              console.log(`🖥️ [ResilientStudio] Received re-established screen stream for ${p.userName}:`, {
+                socketId: p.socketId,
+                streamId: stream.id,
+                videoTracks: stream.getVideoTracks().length,
+                audioTracks: stream.getAudioTracks().length,
+              });
+              setParticipants((prev) => {
+                const updated = new Map(prev);
+                const existing = updated.get(p.socketId);
+                if (existing) {
+                  updated.set(p.socketId, { ...existing, screenStream: stream, isScreenSharing: true });
+                }
+                return updated;
+              });
+            });
+
+            screenPlayer.startPlaying().catch((err) => {
+              console.error(`❌ [ResilientStudio] Error re-establishing screen stream for ${p.socketId}:`, err);
+            });
+
+            playerManagersRef.current.set(newScreenKey, screenPlayer);
+            console.log(`✅ [ResilientStudio] Screen player re-created for:`, p.socketId);
+          }
+
           return newMap;
         }
 
@@ -790,6 +1479,7 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
           userId: p.userId,
           socketId: p.socketId,
           name: p.userName,
+          isScreenSharing: p.isScreenSharing || false,
         });
 
         const participant: ResilientParticipant = {
@@ -804,68 +1494,78 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
           screenStream: null,
           isCameraOn: p.isCameraOn,
           isMicOn: p.isMicOn,
-          isScreenSharing: false,
+          isScreenSharing: p.isScreenSharing || false, // Use backend value if provided
           hasRaisedHand: false,
           connectionQuality: 'good',
-          connectionState: 'connected', // Initial state
+          // FIX: Set to 'connecting' if they have media, will change to 'connected' when stream arrives
+          connectionState: (p.isCameraOn || p.isMicOn) ? 'connecting' : 'connected',
           streamPath: `studio_${sessionId}_${p.userId}_camera`, // Update to camera stream path
         };
 
         return new Map(prev).set(p.socketId, participant);
       });
 
-      // Start playing their streams (camera + media)
-      if (sessionId) {
-        console.log(`🎬 [ResilientStudio] Starting players for ${p.userName}:`, {
+      // Start playing their streams ONLY if they have camera OR mic enabled
+      const hasMedia = p.isCameraOn || p.isMicOn;
+
+      if (hasMedia) {
+        console.log(`🎬 [ResilientStudio] ${p.userName} has media - creating WHEP player:`, {
           socketId: p.socketId,
           userId: p.userId,
-          role: p.role,
+          isCameraOn: p.isCameraOn,
+          isMicOn: p.isMicOn,
         });
+        createCameraPlayer(p.socketId, p.userId, p.userName);
+      } else {
+        console.log(`⏳ [ResilientStudio] ${p.userName} joined without media - WHEP player deferred`, {
+          socketId: p.socketId,
+          isCameraOn: p.isCameraOn,
+          isMicOn: p.isMicOn,
+        });
+      }
 
-        // Guard: Check if players already exist to prevent duplicates from React Strict Mode
-        const cameraKey = `${p.socketId}_camera`;
-        const mediaKey = `${p.socketId}_media`;
-
-        if (playerManagersRef.current.has(cameraKey)) {
-          console.log(`⚠️ [ResilientStudio] Camera player already exists for ${p.socketId}, skipping creation`);
+      // ✅ FIX: Create screen player if new participant is screen sharing
+      if (p.isScreenSharing) {
+        // ✅ FIX: Use sessionIdRef to avoid stale closure
+        const currentSessionId = sessionIdRef.current;
+        if (!currentSessionId) {
+          console.error('❌ [ResilientStudio] No sessionId, cannot create screen player');
           return;
         }
 
-        // 1. Create camera stream player (video + mic) - ALL participants
-        const cameraStreamPath = `studio_${sessionId}_${p.userId}_camera`;
-        const cameraPlayer = new WebRTCPlayerWithReconnection(cameraStreamPath);
+        console.log(`🖥️ [ResilientStudio] New participant ${p.userName} is screen sharing, creating screen player`);
 
-        cameraPlayer.onStream((stream) => {
-          console.log(`📹 [ResilientStudio] Received camera stream for ${p.userName}:`, {
+        const screenKey = `${p.socketId}_screen`;
+        const screenStreamPath = `studio_${currentSessionId}_${p.userId}_screen`;
+        const screenPlayer = new WebRTCPlayerWithReconnection(screenStreamPath);
+
+        screenPlayer.onStream((stream) => {
+          console.log(`🖥️ [ResilientStudio] Received screen stream for new participant ${p.userName}:`, {
             socketId: p.socketId,
             streamId: stream.id,
-            tracks: stream.getTracks().length,
+            videoTracks: stream.getVideoTracks().length,
+            audioTracks: stream.getAudioTracks().length,
           });
           setParticipants((prev) => {
             const updated = new Map(prev);
             const existing = updated.get(p.socketId);
             if (existing) {
-              // IMPORTANT: Don't combine streams! Keep them separate.
-              // stream = cameraStream (for video display)
-              // mediaStream = kept separate (for audio playback)
-              updated.set(p.socketId, { ...existing, cameraStream: stream, stream: stream });
+              updated.set(p.socketId, { ...existing, screenStream: stream, isScreenSharing: true });
             }
             return updated;
           });
         });
 
-        cameraPlayer.startPlaying().catch((err) => {
-          console.error(`❌ [ResilientStudio] Error playing camera stream for ${p.socketId}:`, err);
+        screenPlayer.startPlaying().catch((err) => {
+          console.error(`❌ [ResilientStudio] Error playing screen stream for new participant ${p.socketId}:`, err);
         });
 
-        playerManagersRef.current.set(cameraKey, cameraPlayer);
-        console.log(`✅ [ResilientStudio] Camera player added for:`, p.socketId);
-
-        // 2. Media stream player will be created later when host starts streaming
-        // (via 'media-stream-started' socket event)
-      } else {
-        console.error(`❌ [ResilientStudio] No sessionId, cannot start players for ${p.userName}`);
+        playerManagersRef.current.set(screenKey, screenPlayer);
+        console.log(`✅ [ResilientStudio] Screen player created for new participant:`, p.socketId);
       }
+
+      // Media stream player will be created later when host starts streaming
+      // (via 'media-stream-started' socket event)
     };
 
     // Handle participant left
@@ -877,10 +1577,12 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
         currentParticipantsCount: participants.size,
       });
 
-      // Stop playing their streams (camera + media)
+      // Stop playing ALL their streams (camera, media, screen, additional sources)
       const cameraKey = `${data.socketId}_camera`;
       const mediaKey = `${data.socketId}_media`;
+      const screenKey = `${data.socketId}_screen`;
 
+      // Stop camera player
       const cameraPlayer = playerManagersRef.current.get(cameraKey);
       if (cameraPlayer) {
         console.log('🛑 [ResilientStudio] Stopping camera player for:', data.socketId);
@@ -888,6 +1590,7 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
         playerManagersRef.current.delete(cameraKey);
       }
 
+      // Stop media player
       const mediaPlayer = playerManagersRef.current.get(mediaKey);
       if (mediaPlayer) {
         console.log('🛑 [ResilientStudio] Stopping media player for:', data.socketId);
@@ -895,8 +1598,48 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
         playerManagersRef.current.delete(mediaKey);
       }
 
-      if (!cameraPlayer && !mediaPlayer) {
+      // Stop screen share player
+      const screenPlayer = playerManagersRef.current.get(screenKey);
+      if (screenPlayer) {
+        console.log('🛑 [ResilientStudio] Stopping screen share player for:', data.socketId);
+        screenPlayer.stopPlaying();
+        playerManagersRef.current.delete(screenKey);
+      }
+
+      // Stop all additional source players for this participant
+      const sourcesToRemove: string[] = [];
+      playerManagersRef.current.forEach((player, key) => {
+        if (key.startsWith(`${data.socketId}_source_`)) {
+          console.log(`🛑 [ResilientStudio] Stopping additional source player: ${key}`);
+          player.stopPlaying();
+          sourcesToRemove.push(key);
+        }
+      });
+
+      // Remove additional source players from map
+      sourcesToRemove.forEach(key => playerManagersRef.current.delete(key));
+
+      // Clean up additional sources from state
+      setRemoteAdditionalSources((prev) => {
+        const newMap = new Map(prev);
+        let removedCount = 0;
+        prev.forEach((source, sourceKey) => {
+          if (source.socketId === data.socketId) {
+            console.log(`🗑️ [ResilientStudio] Removing additional source from state: ${source.name}`);
+            newMap.delete(sourceKey);
+            removedCount++;
+          }
+        });
+        if (removedCount > 0) {
+          console.log(`✅ [ResilientStudio] Removed ${removedCount} additional source(s) from state`);
+        }
+        return newMap;
+      });
+
+      if (!cameraPlayer && !mediaPlayer && !screenPlayer && sourcesToRemove.length === 0) {
         console.log('⚠️ [ResilientStudio] No players found for:', data.socketId);
+      } else {
+        console.log(`✅ [ResilientStudio] Cleaned up ${[cameraPlayer, mediaPlayer, screenPlayer].filter(Boolean).length} main streams + ${sourcesToRemove.length} additional sources`);
       }
 
       // Remove from participants
@@ -923,6 +1666,27 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
 
     // Handle camera state changes
     const handleCameraChanged = (data: { socketId: string; isCameraOn: boolean }) => {
+      console.log(`📹 [ResilientStudio] Camera state changed:`, data);
+
+      // If camera is being enabled, create WHEP player if it doesn't exist
+      if (data.isCameraOn) {
+        const cameraKey = `${data.socketId}_camera`;
+        const hasPlayer = playerManagersRef.current.has(cameraKey);
+
+        if (!hasPlayer) {
+          // Get participant info to create player
+          setParticipants((prev) => {
+            const participant = prev.get(data.socketId);
+            if (participant) {
+              console.log(`🎬 [ResilientStudio] Camera enabled - creating WHEP player for ${participant.userName}`);
+              createCameraPlayer(data.socketId, participant.userId, participant.userName);
+            }
+            return prev;
+          });
+        }
+      }
+
+      // Update participant state
       setParticipants((prev) => {
         const newMap = new Map(prev);
         const participant = newMap.get(data.socketId);
@@ -935,6 +1699,27 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
 
     // Handle mic state changes
     const handleMicChanged = (data: { socketId: string; isMicOn: boolean }) => {
+      console.log(`🎤 [ResilientStudio] Mic state changed:`, data);
+
+      // If mic is being enabled, create WHEP player if it doesn't exist
+      if (data.isMicOn) {
+        const cameraKey = `${data.socketId}_camera`;
+        const hasPlayer = playerManagersRef.current.has(cameraKey);
+
+        if (!hasPlayer) {
+          // Get participant info to create player
+          setParticipants((prev) => {
+            const participant = prev.get(data.socketId);
+            if (participant) {
+              console.log(`🎬 [ResilientStudio] Mic enabled - creating WHEP player for ${participant.userName}`);
+              createCameraPlayer(data.socketId, participant.userId, participant.userName);
+            }
+            return prev;
+          });
+        }
+      }
+
+      // Update participant state
       setParticipants((prev) => {
         const newMap = new Map(prev);
         const participant = newMap.get(data.socketId);
@@ -969,7 +1754,9 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     const handleMediaStreamStarted = (data: { hostSocketId: string; hostUserId: string }) => {
       console.log('🎵 [ResilientStudio] Media stream started by host:', data);
 
-      if (!sessionId) {
+      // ✅ FIX: Use sessionIdRef to avoid stale closure
+      const currentSessionId = sessionIdRef.current;
+      if (!currentSessionId) {
         console.warn('⚠️ [ResilientStudio] No sessionId, cannot create media player');
         return;
       }
@@ -983,7 +1770,7 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
         return;
       }
 
-      const mediaStreamPath = `studio_${sessionId}_${data.hostUserId}_media`;
+      const mediaStreamPath = `studio_${currentSessionId}_${data.hostUserId}_media`;
       const mediaPlayer = new WebRTCPlayerWithReconnection(mediaStreamPath);
 
       mediaPlayer.onStream((stream) => {
@@ -1042,7 +1829,9 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     const handleScreenShareStarted = (data: { socketId: string; userId: string; userName: string }) => {
       console.log('🖥️ [ResilientStudio] Screen share started by participant:', data);
 
-      if (!sessionId) {
+      // ✅ FIX: Use sessionIdRef to avoid stale closure
+      const currentSessionId = sessionIdRef.current;
+      if (!currentSessionId) {
         console.warn('⚠️ [ResilientStudio] No sessionId, cannot create screen player');
         return;
       }
@@ -1066,7 +1855,7 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
         return;
       }
 
-      const screenStreamPath = `studio_${sessionId}_${data.userId}_screen`;
+      const screenStreamPath = `studio_${currentSessionId}_${data.userId}_screen`;
       const screenPlayer = new WebRTCPlayerWithReconnection(screenStreamPath);
 
       screenPlayer.onStream((stream) => {
@@ -1116,6 +1905,92 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
           }
           return updated;
         });
+      }
+    };
+
+    // Handle additional source added by participant
+    const handleAdditionalSourceAdded = (data: { socketId: string; userId: string; sourceId: string; sourceName: string; sourceType: 'video' | 'audio' }) => {
+      console.log('📹 [ResilientStudio] Additional source added by participant:', data);
+
+      // ✅ FIX: Use sessionIdRef to avoid stale closure
+      const currentSessionId = sessionIdRef.current;
+      if (!currentSessionId) {
+        console.warn('⚠️ [ResilientStudio] No sessionId, cannot create source player');
+        return;
+      }
+
+      // Don't create WHEP player for your own additional sources
+      // You already see the local preview from your own getUserMedia
+      if (data.userId === currentUserIdRef.current) {
+        console.log('⏭️ [ResilientStudio] Skipping WHEP player for own additional source:', data.sourceName);
+        return;
+      }
+
+      // Create player for additional source
+      const sourceKey = `${data.socketId}_${data.sourceId}`;
+
+      // Check if player already exists
+      if (playerManagersRef.current.has(sourceKey)) {
+        console.log('⚠️ [ResilientStudio] Source player already exists for:', data.sourceId);
+        return;
+      }
+
+      // Construct MediaMTX path for this source
+      const sourceStreamPath = `studio_${currentSessionId}_${data.userId}_source_${data.sourceId}`;
+      const sourcePlayer = new WebRTCPlayerWithReconnection(sourceStreamPath);
+
+      sourcePlayer.onStream((stream) => {
+        console.log(`📹 [ResilientStudio] Received additional source stream from ${data.sourceName}:`, {
+          socketId: data.socketId,
+          sourceId: data.sourceId,
+          streamId: stream.id,
+          videoTracks: stream.getVideoTracks().length,
+          audioTracks: stream.getAudioTracks().length,
+        });
+
+        // Add stream to remote additional sources state
+        setRemoteAdditionalSources((prev) => {
+          const newMap = new Map(prev);
+          newMap.set(sourceKey, {
+            id: data.sourceId,
+            socketId: data.socketId,
+            userId: data.userId,
+            name: data.sourceName,
+            type: data.sourceType,
+            stream: stream,
+          });
+          console.log(`✅ [ResilientStudio] Added remote source to state:`, data.sourceName);
+          return newMap;
+        });
+      });
+
+      sourcePlayer.startPlaying().catch((err) => {
+        console.error(`❌ [ResilientStudio] Error playing source stream from ${data.socketId}:`, err);
+      });
+
+      playerManagersRef.current.set(sourceKey, sourcePlayer);
+      console.log(`✅ [ResilientStudio] Source player created for:`, data.sourceId);
+    };
+
+    // Handle additional source removed
+    const handleAdditionalSourceRemoved = (data: { socketId: string; sourceId: string }) => {
+      console.log('🛑 [ResilientStudio] Additional source removed by participant:', data);
+
+      const sourceKey = `${data.socketId}_${data.sourceId}`;
+      const sourcePlayer = playerManagersRef.current.get(sourceKey);
+
+      // Remove from remote additional sources state
+      setRemoteAdditionalSources((prev) => {
+        const newMap = new Map(prev);
+        newMap.delete(sourceKey);
+        console.log(`✅ [ResilientStudio] Removed remote source from state:`, data.sourceId);
+        return newMap;
+      });
+
+      if (sourcePlayer) {
+        console.log('🛑 [ResilientStudio] Stopping source player for:', data.sourceId);
+        sourcePlayer.stopPlaying();
+        playerManagersRef.current.delete(sourceKey);
       }
     };
 
@@ -1186,6 +2061,102 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       }
     };
 
+    // Handle audio settings updated (broadcast to all)
+    const handleAudioSettingsUpdated = (data: {
+      targetUserId?: string; // Legacy format
+      sourceId?: string; // New format
+      settings: { volume: number; muted: boolean };
+      updatedBy: string;
+    }) => {
+      // Determine which format is being used
+      const isNewFormat = !!data.sourceId;
+
+      // ✅ FIX: Convert legacy format to new format (append -camera suffix)
+      // This ensures consistency with how settings are stored in globalAudioSettings Map
+      let identifier: string;
+      if (isNewFormat) {
+        identifier = data.sourceId!;
+      } else {
+        // Legacy format - convert userId to userId-camera
+        const userId = data.targetUserId!;
+        // Check if it already has a suffix (shouldn't happen in legacy, but be safe)
+        if (userId.includes('-screen') || userId.includes('-camera') || userId.includes('-source')) {
+          identifier = userId;
+        } else {
+          identifier = `${userId}-camera`;
+          console.log(`🔧 [ResilientStudio] Converted legacy broadcast: ${userId} → ${identifier}`);
+        }
+      }
+
+      console.log(`📢 [ResilientStudio] RECEIVED audio-settings-updated broadcast:`, {
+        format: isNewFormat ? 'sourceId' : 'legacy',
+        rawIdentifier: data.sourceId || data.targetUserId,
+        convertedIdentifier: identifier,
+        volume: data.settings.volume,
+        muted: data.settings.muted,
+        updatedBy: data.updatedBy,
+        mySocketId: socket.id,
+        isMyUpdate: data.updatedBy === socket.id,
+      });
+
+      setGlobalAudioSettings((prev) => {
+        const newMap = new Map(prev);
+        const oldSettings = newMap.get(identifier);
+        newMap.set(identifier, data.settings);
+
+        console.log(`✅ [ResilientStudio] Updated globalAudioSettings Map:`, {
+          identifier,
+          format: isNewFormat ? 'sourceId' : 'legacy (converted)',
+          oldSettings,
+          newSettings: data.settings,
+          changed: JSON.stringify(oldSettings) !== JSON.stringify(data.settings),
+          mapSize: newMap.size,
+          allKeys: Array.from(newMap.keys()),
+          allEntries: Array.from(newMap.entries()),
+        });
+        return newMap;
+      });
+    };
+
+    // Handle audio settings loaded (on join/rejoin)
+    const handleAudioSettingsLoaded = (data: {
+      settings?: Array<{ userId: string; settings: { volume: number; muted: boolean } }>; // Legacy format
+      audioSources?: Array<{ // New format
+        sourceId: string;
+        sourceType: string;
+        sourceName: string;
+        volume: number;
+        muted: boolean;
+      }>;
+    }) => {
+      const settingsMap = new Map<string, { volume: number; muted: boolean }>();
+
+      // Load legacy settings (if present)
+      if (data.settings && data.settings.length > 0) {
+        console.log(`🎚️ [ResilientStudio] Loaded ${data.settings.length} legacy audio settings`);
+        data.settings.forEach((s) => {
+          // Legacy format: construct sourceId as 'userId-camera' to match current format
+          const sourceId = `${s.userId}-camera`;
+          settingsMap.set(sourceId, s.settings);
+          console.log(`🔧 [ResilientStudio] Converted legacy setting: ${s.userId} → ${sourceId}`, s.settings);
+        });
+      }
+
+      // Load new audioSources (if present) - these take precedence
+      if (data.audioSources && data.audioSources.length > 0) {
+        console.log(`🎚️ [ResilientStudio] Loaded ${data.audioSources.length} audio sources`);
+        data.audioSources.forEach((source) => {
+          settingsMap.set(source.sourceId, {
+            volume: source.volume,
+            muted: source.muted,
+          });
+        });
+      }
+
+      setGlobalAudioSettings(settingsMap);
+      console.log(`✅ [ResilientStudio] Total audio settings loaded: ${settingsMap.size}`);
+    };
+
     // Register event handlers
     socket.on('existing-participants', handleExistingParticipants);
     socket.on('participant-joined', handleParticipantJoined);
@@ -1203,6 +2174,13 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     socket.on('media-stream-stopped', handleMediaStreamStopped);
     socket.on('participant-screen-share-started', handleScreenShareStarted);
     socket.on('participant-screen-share-stopped', handleScreenShareStopped);
+    socket.on('additional-source-added', handleAdditionalSourceAdded);
+    socket.on('additional-source-removed', handleAdditionalSourceRemoved);
+    socket.on('audio-settings-updated', handleAudioSettingsUpdated);
+    socket.on('audio-settings-loaded', handleAudioSettingsLoaded);
+
+    // NOTE: 'request-audio-settings' is already called in joinSession() at line 345
+    // No need to request again here - it causes timing issues where settings arrive before participants
 
     // Cleanup
     return () => {
@@ -1222,8 +2200,180 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       socket.off('media-stream-stopped', handleMediaStreamStopped);
       socket.off('participant-screen-share-started', handleScreenShareStarted);
       socket.off('participant-screen-share-stopped', handleScreenShareStopped);
+      socket.off('additional-source-added', handleAdditionalSourceAdded);
+      socket.off('additional-source-removed', handleAdditionalSourceRemoved);
+      socket.off('audio-settings-updated', handleAudioSettingsUpdated);
+      socket.off('audio-settings-loaded', handleAudioSettingsLoaded);
     };
   }, [socket, sessionId]); // Note: currentUserIdRef is a ref, so it doesn't need to be in dependencies
+
+  /**
+   * Handle socket reconnection (quick reconnection within 20s timeout)
+   * When socket reconnects and we still have a sessionId, immediately re-join
+   * This prevents the 20-second timeout from expiring
+   */
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleReconnect = async () => {
+      console.log('🔌 [ResilientStudio] Socket reconnected');
+
+      // If we have a session ID, we were in a session before disconnect
+      // Re-join immediately to cancel the backend's 20-second timeout
+      if (sessionId && currentUserIdRef.current && currentUserNameRef.current && currentUserRoleRef.current) {
+        console.log(`🔄 [ResilientStudio] Re-joining session after socket reconnect (${currentUserNameRef.current})`);
+
+        try {
+          // Re-emit join-studio to update backend with new socket ID
+          socket.emit('join-studio', {
+            studioId: sessionId,
+            userId: currentUserIdRef.current,
+            userName: currentUserNameRef.current,
+            role: currentUserRoleRef.current,
+            email: undefined,
+            deviceInfo: {
+              browser: navigator.userAgent,
+              os: navigator.platform,
+              userAgent: navigator.userAgent,
+            },
+            isMicOn,
+            isCameraOn,
+            isScreenSharing,
+          });
+
+          console.log('✅ [ResilientStudio] Re-join request sent after socket reconnect - this prevents 20s timeout!');
+        } catch (error) {
+          console.error('❌ [ResilientStudio] Error re-joining after socket reconnect:', error);
+        }
+      }
+    };
+
+    // Listen for socket 'connect' event (fires when socket reconnects)
+    socket.on('connect', handleReconnect);
+
+    return () => {
+      socket.off('connect', handleReconnect);
+    };
+  }, [socket, sessionId, isMicOn, isCameraOn, isScreenSharing]);
+
+  /**
+   * Auto-rejoin on page load (Zoom-style)
+   * Checks localStorage for recent session and automatically rejoins
+   * Only rejoins if disconnected within last 5 minutes
+   * NOTE: This is a fallback for when user was removed (> 20s timeout or page reload)
+   */
+  useEffect(() => {
+    const attemptAutoRejoin = async () => {
+      // Only attempt if socket is connected and not already in a session
+      if (!socket || !isConnected || sessionId || isAutoRejoining) {
+        return;
+      }
+
+      const stored = localStorage.getItem(AUTO_REJOIN_STORAGE_KEY);
+      if (!stored) {
+        return;
+      }
+
+      try {
+        const sessionData = JSON.parse(stored) as StoredSessionData;
+        const elapsed = Date.now() - sessionData.timestamp;
+
+        // Check if within auto-rejoin window (5 minutes)
+        if (elapsed < AUTO_REJOIN_WINDOW_MS) {
+          console.log('🔄 [ResilientStudio] Auto-rejoin: Found recent session');
+          console.log(`⏱️ [ResilientStudio] Time since disconnect: ${Math.round(elapsed / 1000)}s`);
+          console.log(`📝 [ResilientStudio] Session: ${sessionData.sessionId}, User: ${sessionData.userName}`);
+
+          setIsAutoRejoining(true);
+
+          try {
+            await joinSession(
+              sessionData.sessionId,
+              sessionData.userId,
+              sessionData.userName,
+              sessionData.role
+            );
+
+            console.log('✅ [ResilientStudio] Auto-rejoin successful');
+          } catch (error) {
+            console.error('❌ [ResilientStudio] Auto-rejoin failed:', error);
+            // Clear localStorage on failure
+            localStorage.removeItem(AUTO_REJOIN_STORAGE_KEY);
+          } finally {
+            setIsAutoRejoining(false);
+          }
+        } else {
+          console.log(`⏱️ [ResilientStudio] Session too old (${Math.round(elapsed / 1000)}s), not auto-rejoining`);
+          localStorage.removeItem(AUTO_REJOIN_STORAGE_KEY);
+        }
+      } catch (error) {
+        console.error('❌ [ResilientStudio] Error parsing stored session:', error);
+        localStorage.removeItem(AUTO_REJOIN_STORAGE_KEY);
+      }
+    };
+
+    // Attempt auto-rejoin when socket connects
+    if (socket && isConnected) {
+      attemptAutoRejoin();
+    }
+  }, [socket, isConnected, sessionId, isAutoRejoining, joinSession]);
+
+  /**
+   * Auto-rejoin on network reconnection
+   * When network comes back online, attempt to rejoin if there's a recent session
+   */
+  useEffect(() => {
+    const handleOnline = async () => {
+      console.log('🌐 [ResilientStudio] Network reconnected');
+
+      // If already in a session, the existing reconnection logic will handle it
+      if (sessionId) {
+        console.log('ℹ️ [ResilientStudio] Already in session, letting existing reconnection handle it');
+        return;
+      }
+
+      // Check for stored session and auto-rejoin
+      const stored = localStorage.getItem(AUTO_REJOIN_STORAGE_KEY);
+      if (!stored || isAutoRejoining) {
+        return;
+      }
+
+      try {
+        const sessionData = JSON.parse(stored) as StoredSessionData;
+        const elapsed = Date.now() - sessionData.timestamp;
+
+        if (elapsed < AUTO_REJOIN_WINDOW_MS && socket && isConnected) {
+          console.log('🔄 [ResilientStudio] Network back - auto-rejoining session');
+
+          setIsAutoRejoining(true);
+
+          try {
+            await joinSession(
+              sessionData.sessionId,
+              sessionData.userId,
+              sessionData.userName,
+              sessionData.role
+            );
+
+            console.log('✅ [ResilientStudio] Auto-rejoin after network restore successful');
+          } catch (error) {
+            console.error('❌ [ResilientStudio] Auto-rejoin after network restore failed:', error);
+            localStorage.removeItem(AUTO_REJOIN_STORAGE_KEY);
+          } finally {
+            setIsAutoRejoining(false);
+          }
+        }
+      } catch (error) {
+        console.error('❌ [ResilientStudio] Error during network reconnection:', error);
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [socket, isConnected, sessionId, isAutoRejoining, joinSession]);
 
   /**
    * Cleanup on unmount
@@ -1248,11 +2398,66 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     };
   }, []);  // Empty deps - only run on actual unmount
 
+  /**
+   * Cleanup on browser close/reload
+   * This ensures screen share and additional sources are properly stopped
+   * when the user refreshes the page or closes the tab
+   */
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      console.log('🚪 [ResilientStudio] Browser closing/reloading - stopping all streams');
+
+      // Update localStorage timestamp for auto-rejoin (keep session info for reload)
+      const stored = localStorage.getItem(AUTO_REJOIN_STORAGE_KEY);
+      if (stored) {
+        try {
+          const sessionData = JSON.parse(stored) as StoredSessionData;
+          sessionData.timestamp = Date.now(); // Update timestamp
+          localStorage.setItem(AUTO_REJOIN_STORAGE_KEY, JSON.stringify(sessionData));
+          console.log('💾 [ResilientStudio] Updated auto-rejoin timestamp');
+        } catch (error) {
+          console.error('❌ [ResilientStudio] Failed to update localStorage:', error);
+        }
+      }
+
+      // Stop all local streams (camera, screen, media, additional sources)
+      if (multiStreamManagerRef.current) {
+        console.log('⏹️ [ResilientStudio] Stopping MultiStreamManager streams');
+        multiStreamManagerRef.current.stopAllStreams();
+      }
+
+      // Stop all additional source publishers
+      if (additionalSourcePublishersRef.current.size > 0) {
+        console.log(`⏹️ [ResilientStudio] Stopping ${additionalSourcePublishersRef.current.size} additional source publishers`);
+        additionalSourcePublishersRef.current.forEach((publisher, sourceId) => {
+          console.log(`🛑 [ResilientStudio] Stopping additional source: ${sourceId}`);
+          publisher.stopPublishing(true);
+        });
+        additionalSourcePublishersRef.current.clear();
+      }
+
+      // Notify backend about cleanup (best effort - may not complete before unload)
+      if (socket && sessionId) {
+        socket.emit('browser-close', { sessionId, userId: currentUserIdRef.current });
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [socket, sessionId]);
+
   const value: ResilientStudioContextValue = {
     connectionState,
     connectionQuality,
     isReconnecting,
     reconnectAttempt,
+    isAutoRejoining,
+    connectionMetrics,
+    maxRetries,
+    connectionManager: connectionManagerRef.current,
     participants,
     localStream,
     isCameraOn,
@@ -1278,6 +2483,14 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     manualReconnect,
     startMediaAudioStream,
     stopMediaAudioStream,
+    startAdditionalSource,
+    stopAdditionalSource,
+    remoteAdditionalSources,
+    globalAudioSettings,
+    updateSourceVolume,
+    toggleSourceMute,
+    updateParticipantVolume,
+    toggleParticipantMute,
   };
 
   return <ResilientStudioContext.Provider value={value}>{children}</ResilientStudioContext.Provider>;
