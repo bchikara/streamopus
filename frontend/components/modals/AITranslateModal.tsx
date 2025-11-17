@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Globe, Volume2, ChevronDown, Check } from 'lucide-react';
 import { useMutation } from '@apollo/client/react';
 import { TRANSLATE_AUDIO_TRACK } from '@/lib/graphql/aiTranslate';
-import { useProject } from '@/contexts/ProjectContext';
+import { useToast } from '@/contexts/ToastContext';
 
 interface AITranslateModalProps {
   isOpen: boolean;
@@ -85,7 +85,7 @@ export default function AITranslateModal({
   const voiceDropdownRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
 
-  const { showToast } = useProject();
+  const { showToast } = useToast();
   const [translateAudioTrack] = useMutation(TRANSLATE_AUDIO_TRACK);
 
   // Close dropdowns on outside click

@@ -147,8 +147,10 @@ export default function SignInPage() {
             console.error('Google Sign-In button div not found');
           }
 
-          // Also show the One Tap prompt
-          (window as any).google.accounts.id.prompt();
+          // Only show One Tap prompt if still on signin page
+          if (window.location.pathname === '/signin') {
+            (window as any).google.accounts.id.prompt();
+          }
         } catch (error) {
           console.error('Error initializing Google Sign-In:', error);
         }

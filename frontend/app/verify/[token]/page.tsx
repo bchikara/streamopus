@@ -23,7 +23,7 @@ export default function VerifyTokenPage() {
 
         const { data } = await verifyEmailMutation({
           variables: { token }
-        });
+        }) as any;
 
         if (data?.verifyEmail?.success) {
           // Check if user was already verified (by checking the message or a specific field)

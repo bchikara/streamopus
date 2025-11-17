@@ -17,6 +17,7 @@ import CreateSessionModal from '@/components/CreateSessionModal';
 import MinimalMediaPlayer from '@/components/player/MinimalMediaPlayer';
 import TranscriptViewer from '@/components/transcript/TranscriptViewer';
 import AudioWaveform from '@/components/audio/AudioWaveform';
+import StaticWaveform from '@/components/audio/StaticWaveform';
 import { useProject } from '@/contexts/ProjectContext';
 import { GET_PROJECT, UPDATE_PROJECT, DELETE_PROJECT, GET_PROJECTS, DELETE_RECORDING, UPDATE_RECORDING, MOVE_RECORDING, GET_QUEUE_POSITIONS } from '@/lib/graphql/projects';
 import { GENERATE_TRANSCRIPT } from '@/lib/graphql/recordings';
@@ -168,8 +169,10 @@ export default function ProjectDetailPage() {
   const [editedRecordingName, setEditedRecordingName] = useState('');
   const [recordingShareModalOpen, setRecordingShareModalOpen] = useState(false);
   const [selectedRecordingForShare, setSelectedRecordingForShare] = useState<{ id: string; name: string } | null>(null);
+  const [selectedTrackIds, setSelectedTrackIds] = useState<Record<string, string>>({});
   const nameInputRef = useRef<HTMLInputElement>(null);
   const updateTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const playerRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const projectId = params.id as string;
 
@@ -780,13 +783,23 @@ export default function ProjectDetailPage() {
 
     try {
       const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const response = await fetch(`${API_BASE_URL}/api/upload/download/${track.id}`, {
+
+      // Authentication happens automatically via cookies (credentials: 'include')
+      // Backend auth middleware checks req.cookies.accessToken first
+      const response = await fetch(`${API_BASE_URL}/api/stream/track/${track.id}`, {
         method: 'GET',
-        credentials: 'include',
+        credentials: 'include', // ✅ Send cookies automatically
       });
 
       if (!response.ok) {
-        throw new Error('Download failed');
+        if (response.status === 401) {
+          showToast('error', 'Session expired. Please log in again.');
+        } else if (response.status === 403) {
+          showToast('error', 'Access denied to this track.');
+        } else {
+          showToast('error', 'Failed to download track. Please try again.');
+        }
+        return;
       }
 
       const blob = await response.blob();
@@ -1190,12 +1203,23 @@ export default function ProjectDetailPage() {
                     {recordings.map((recording: any) => (
                   <div key={recording.id} className="space-y-4">
                     {/* Player - Much Smaller Width */}
-                    <div className="max-w-md">
-                      <MinimalMediaPlayer
-                        trackId={recording.tracks?.[0]?.id || ''}
-                        type={(recording.tracks?.[0]?.type === 'video' ? 'video' : 'audio') as 'video' | 'audio'}
-                        recordingId={recording.id}
-                      />
+                    <div
+                      ref={(el) => { playerRefs.current[recording.id] = el; }}
+                      className="max-w-md">
+                      {(() => {
+                        // Get selected track or default to first track
+                        const selectedTrackId = selectedTrackIds[recording.id] || recording.tracks?.[0]?.id || '';
+                        const currentTrack = recording.tracks?.find((t: any) => t.id === selectedTrackId) || recording.tracks?.[0];
+
+                        return (
+                          <MinimalMediaPlayer
+                            key={selectedTrackId} // Re-mount when track changes
+                            trackId={selectedTrackId}
+                            type={(currentTrack?.type === 'video' ? 'video' : 'audio') as 'video' | 'audio'}
+                            recordingId={recording.id}
+                          />
+                        );
+                      })()}
                     </div>
 
                     {/* Title, Info & Actions Row Below Player */}
@@ -1352,12 +1376,8 @@ export default function ProjectDetailPage() {
                         <div className="space-y-2">
                           {recording.tracks
                             .filter((track: any) => {
-                              // Filter out hidden tracks (e.g., video tracks for playback only)
-                              if (track.hidden !== undefined) {
-                                return !track.hidden;
-                              }
-                              // For old tracks: hide video tracks, show audio tracks
-                              return track.type !== 'video';
+                              // Only filter out tracks explicitly marked as hidden
+                              return track.hidden !== true;
                             })
                             .map((track: any, index: number) => (
                             <div
@@ -1527,6 +1547,35 @@ export default function ProjectDetailPage() {
                                   </button>
                                 )}
 
+                                {/* Play Button */}
+                                <button
+                                  onClick={() => {
+                                    setSelectedTrackIds(prev => ({
+                                      ...prev,
+                                      [recording.id]: track.id
+                                    }));
+                                    // Scroll to this recording's player
+                                    playerRefs.current[recording.id]?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'start'
+                                    });
+                                  }}
+                                  disabled={track.status !== 'ready'}
+                                  className={`p-2 rounded-lg transition-all ${
+                                    selectedTrackIds[recording.id] === track.id
+                                      ? 'text-opus-purple-400 bg-opus-purple-500/10'
+                                      : track.status === 'ready'
+                                      ? 'text-gray-400 hover:text-white hover:bg-white/10'
+                                      : 'text-gray-600 cursor-not-allowed opacity-50'
+                                  }`}
+                                  title={track.status === 'ready' ? 'Play track' : 'Track not ready for playback'}
+                                >
+                                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                  </svg>
+                                </button>
+
                                 {/* Download Button */}
                                 <button
                                   onClick={(e) => handleDownloadTrack(track, e)}
@@ -1549,7 +1598,7 @@ export default function ProjectDetailPage() {
                       </div>
                     )}
                     </div>
-                  ))}
+                    ))}
                 </div>
                 )}
               </>

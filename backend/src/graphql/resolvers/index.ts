@@ -5,6 +5,8 @@ import { transcriptResolvers } from './transcriptResolvers';
 import { backgroundResolvers } from './backgroundResolvers';
 import { uploadResolvers } from './uploadResolvers';
 import { aiVoiceResolvers } from '../../resolvers/aiVoiceResolvers';
+import chunkResolvers from './chunkResolvers';
+import multipartUploadResolvers from './multipartUploadResolvers';
 
 // Combine all resolvers into a single object
 export const resolvers = {
@@ -16,6 +18,8 @@ export const resolvers = {
     ...transcriptResolvers.Query,
     ...backgroundResolvers.Query,
     ...aiVoiceResolvers.Query,
+    ...chunkResolvers.Query,
+    ...multipartUploadResolvers.Query, // R2 multipart upload queries
   },
   Mutation: {
     ...userResolvers.Mutation,
@@ -25,6 +29,8 @@ export const resolvers = {
     ...backgroundResolvers.Mutation,
     ...uploadResolvers.Mutation, // File upload mutations
     ...aiVoiceResolvers.Mutation,
+    ...chunkResolvers.Mutation,
+    ...multipartUploadResolvers.Mutation, // R2 multipart upload mutations
   },
   Project: projectResolvers.Project,
   Session: sessionResolvers.Session,

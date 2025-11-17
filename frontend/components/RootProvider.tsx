@@ -10,6 +10,7 @@ import { ProjectProvider } from '@/contexts/ProjectContext';
 import { SocketProvider } from '@/contexts/SocketContext';
 import { MediaSettingsProvider } from '@/contexts/MediaSettingsContext';
 import { ChatProvider } from '@/contexts/ChatContext';
+import { RecordingProvider } from '@/contexts/RecordingContext';
 import { ApolloClientProvider } from '@/lib/apollo/apollo-provider';
 import ClientHydrator from './ClientHydrator';
 
@@ -30,6 +31,7 @@ interface RootProviderProps {
  * - ProjectProvider (for project/recording/edit management)
  * - SocketProvider (for WebSocket real-time updates)
  * - MediaSettingsProvider (for media device and background settings)
+ * - RecordingProvider (for recording state and upload queue)
  * - ClientHydrator (for preventing hydration mismatches)
  */
 export default function RootProvider({ children }: RootProviderProps) {
@@ -44,9 +46,11 @@ export default function RootProvider({ children }: RootProviderProps) {
                   <ProjectProvider>
                     <SocketProvider>
                       <MediaSettingsProvider>
-                        <ChatProvider>
-                          {children}
-                        </ChatProvider>
+                        <RecordingProvider>
+                          <ChatProvider>
+                            {children}
+                          </ChatProvider>
+                        </RecordingProvider>
                       </MediaSettingsProvider>
                     </SocketProvider>
                   </ProjectProvider>

@@ -22,10 +22,12 @@ export const protect = async (
 ) => {
   try {
     let token: string | undefined;
+    let tokenSource: string = 'none';
 
     // Check for token in HTTP-only cookie first
     if (req.cookies && req.cookies.accessToken) {
       token = req.cookies.accessToken;
+      tokenSource = 'cookie';
     }
     // Fall back to Authorization header for backwards compatibility
     else if (
@@ -33,14 +35,24 @@ export const protect = async (
       req.headers.authorization.startsWith('Bearer')
     ) {
       token = req.headers.authorization.split(' ')[1];
+      tokenSource = 'bearer';
     }
 
     if (!token) {
+      console.log('🔒 [Auth] No token found:', {
+        path: req.path,
+        cookies: Object.keys(req.cookies || {}),
+        hasAuthHeader: !!req.headers.authorization,
+        origin: req.headers.origin,
+      });
+
       return res.status(401).json({
         success: false,
         message: 'Not authorized. Please sign in.',
       });
     }
+
+    console.log('🔑 [Auth] Token found:', { source: tokenSource, path: req.path });
 
     try {
       // Verify token

@@ -176,13 +176,16 @@ export function useMediaDevices() {
           streamRef.current.getTracks().forEach((track) => track.stop());
         }
 
+        // Video constraints following WebRTC best practices
+        // Use 'ideal' to request 720p but allow camera to choose closest supported resolution
+        // This approach is more flexible than Discord (which forces 16:9 and causes cropping issues)
         const constraints: MediaStreamConstraints = {
           video: videoEnabled
             ? {
                 deviceId: state.selectedCamera ? { exact: state.selectedCamera } : undefined,
-                width: { ideal: 3840 }, // 4K
-                height: { ideal: 2160 },
-                frameRate: { ideal: 60, max: 60 },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 30 },
               }
             : false,
           audio: audioEnabled

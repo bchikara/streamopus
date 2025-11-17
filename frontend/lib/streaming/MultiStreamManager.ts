@@ -15,6 +15,7 @@
 
 import { WebRTCStreamManager, StreamConfig } from './WebRTCStreamManager';
 import { WebRTCReconnectionManager } from './WebRTCReconnectionManager';
+import { publishingGuard } from './PublishingGuard';
 
 export type StreamType = 'camera' | 'media' | 'screen';
 
@@ -38,9 +39,11 @@ export interface MultiStreamConfig {
 export class MultiStreamManager {
   private streams: Map<StreamType, WebRTCReconnectionManager> = new Map();
   private config: MultiStreamConfig | null = null;
+  private cameraStreamConfig: StreamConfig | null = null; // Store config for deferred publishing
 
   /**
    * Start camera stream (video + mic)
+   * Only establishes WebRTC connection if camera OR mic is enabled
    */
   async startCameraStream(config: MultiStreamConfig): Promise<void> {
     this.config = config;
@@ -58,23 +61,56 @@ export class MultiStreamManager {
       cameraEnabled: config.cameraEnabled,
       micEnabled: config.micEnabled,
       backgroundEffect: config.backgroundEffect,
+      alwaysRequestBothTracks: true, // Google Meet/Discord pattern
     };
 
-    // Create reconnection manager for camera stream
-    const manager = new WebRTCReconnectionManager();
+    // Store config for later use
+    this.cameraStreamConfig = streamConfig;
 
-    // Set up callbacks
-    manager.onStateChange((state) => {
-      console.log(`📹 [MultiStream] Camera stream state: ${state}`);
-    });
+    // Check if we have any tracks to publish
+    const hasTracks = config.cameraEnabled || config.micEnabled;
 
-    // Start publishing
-    await manager.startPublishing(streamConfig);
+    if (!hasTracks) {
+      console.warn('⚠️ [MultiStream] No tracks enabled - deferring WebRTC connection');
+      console.log('📝 [MultiStream] Config stored - will connect when camera/mic is enabled');
+      // Don't create manager or start publishing yet
+      // User can still join the session via Socket.IO
+      return;
+    }
 
-    // Store manager
-    this.streams.set('camera', manager);
+    console.log('📡 [MultiStream] Using Google Meet pattern - requesting both video+audio tracks');
 
-    console.log('✅ [MultiStream] Camera stream started');
+    // ✅ Guard: Check if we can publish (prevents duplicate WHIP publishers)
+    const streamPath = `studio_${config.sessionId}_${config.userId}_camera`;
+    if (!publishingGuard.canPublish(streamPath)) {
+      console.warn(`⚠️ [MultiStream] Cannot start camera stream - duplicate publisher detected for ${streamPath}`);
+      throw new Error(`Camera publisher already exists for ${streamPath}`);
+    }
+
+    try {
+      // Create reconnection manager for camera stream
+      const manager = new WebRTCReconnectionManager();
+
+      // Set up callbacks
+      manager.onStateChange((state) => {
+        console.log(`📹 [MultiStream] Camera stream state: ${state}`);
+      });
+
+      // Start publishing (has at least one track, but both will be requested)
+      await manager.startPublishing(streamConfig);
+
+      // ✅ Register publisher after successful start
+      publishingGuard.registerPublisher(streamPath, `${config.userId}-camera`);
+
+      // Store manager
+      this.streams.set('camera', manager);
+
+      console.log('✅ [MultiStream] Camera stream started');
+    } catch (error) {
+      // Release guard on failure
+      publishingGuard.unregisterPublisher(streamPath);
+      throw error;
+    }
   }
 
   /**
@@ -87,32 +123,48 @@ export class MultiStreamManager {
 
     console.log('🎵 [MultiStream] Starting media audio stream...');
 
-    // Create stream config for media audio
-    const streamConfig: StreamConfig = {
-      sessionId: this.config.sessionId,
-      userId: this.config.userId,
-      userName: this.config.userName,
-      streamType: 'media', // Add suffix to path
-      cameraEnabled: false,
-      micEnabled: false,
-      mediaAudioTrack: audioTrack, // Pass the audio track directly
-    };
+    // ✅ Guard: Check if we can publish
+    const streamPath = `studio_${this.config.sessionId}_${this.config.userId}_media`;
+    if (!publishingGuard.canPublish(streamPath)) {
+      console.warn(`⚠️ [MultiStream] Cannot start media stream - duplicate publisher detected for ${streamPath}`);
+      throw new Error(`Media publisher already exists for ${streamPath}`);
+    }
 
-    // Create reconnection manager for media stream
-    const manager = new WebRTCReconnectionManager();
+    try {
+      // Create stream config for media audio
+      const streamConfig: StreamConfig = {
+        sessionId: this.config.sessionId,
+        userId: this.config.userId,
+        userName: this.config.userName,
+        streamType: 'media', // Add suffix to path
+        cameraEnabled: false,
+        micEnabled: false,
+        mediaAudioTrack: audioTrack, // Pass the audio track directly
+      };
 
-    // Set up callbacks
-    manager.onStateChange((state) => {
-      console.log(`🎵 [MultiStream] Media stream state: ${state}`);
-    });
+      // Create reconnection manager for media stream
+      const manager = new WebRTCReconnectionManager();
 
-    // Start publishing
-    await manager.startPublishing(streamConfig);
+      // Set up callbacks
+      manager.onStateChange((state) => {
+        console.log(`🎵 [MultiStream] Media stream state: ${state}`);
+      });
 
-    // Store manager
-    this.streams.set('media', manager);
+      // Start publishing
+      await manager.startPublishing(streamConfig);
 
-    console.log('✅ [MultiStream] Media audio stream started');
+      // ✅ Register publisher after successful start
+      publishingGuard.registerPublisher(streamPath, `${this.config.userId}-media`);
+
+      // Store manager
+      this.streams.set('media', manager);
+
+      console.log('✅ [MultiStream] Media audio stream started');
+    } catch (error) {
+      // Release guard on failure
+      publishingGuard.unregisterPublisher(streamPath);
+      throw error;
+    }
   }
 
   /**
@@ -140,33 +192,49 @@ export class MultiStreamManager {
       audioEnabled: audioTracks.length > 0 ? audioTracks[0].enabled : false,
     });
 
-    // Create stream config for screen share
-    const streamConfig: StreamConfig = {
-      sessionId: this.config.sessionId,
-      userId: this.config.userId,
-      userName: this.config.userName,
-      streamType: 'screen', // Add suffix to path
-      cameraEnabled: false,
-      micEnabled: false,
-      screenVideoTrack: videoTrack,
-      screenAudioTrack: audioTracks.length > 0 ? audioTracks[0] : undefined,
-    };
+    // ✅ Guard: Check if we can publish
+    const streamPath = `studio_${this.config.sessionId}_${this.config.userId}_screen`;
+    if (!publishingGuard.canPublish(streamPath)) {
+      console.warn(`⚠️ [MultiStream] Cannot start screen stream - duplicate publisher detected for ${streamPath}`);
+      throw new Error(`Screen publisher already exists for ${streamPath}`);
+    }
 
-    // Create reconnection manager for screen stream
-    const manager = new WebRTCReconnectionManager();
+    try {
+      // Create stream config for screen share
+      const streamConfig: StreamConfig = {
+        sessionId: this.config.sessionId,
+        userId: this.config.userId,
+        userName: this.config.userName,
+        streamType: 'screen', // Add suffix to path
+        cameraEnabled: false,
+        micEnabled: false,
+        screenVideoTrack: videoTrack,
+        screenAudioTrack: audioTracks.length > 0 ? audioTracks[0] : undefined,
+      };
 
-    // Set up callbacks
-    manager.onStateChange((state) => {
-      console.log(`🖥️ [MultiStream] Screen stream state: ${state}`);
-    });
+      // Create reconnection manager for screen stream
+      const manager = new WebRTCReconnectionManager();
 
-    // Start publishing
-    await manager.startPublishing(streamConfig);
+      // Set up callbacks
+      manager.onStateChange((state) => {
+        console.log(`🖥️ [MultiStream] Screen stream state: ${state}`);
+      });
 
-    // Store manager
-    this.streams.set('screen', manager);
+      // Start publishing
+      await manager.startPublishing(streamConfig);
 
-    console.log('✅ [MultiStream] Screen share stream started');
+      // ✅ Register publisher after successful start
+      publishingGuard.registerPublisher(streamPath, `${this.config.userId}-screen`);
+
+      // Store manager
+      this.streams.set('screen', manager);
+
+      console.log('✅ [MultiStream] Screen share stream started');
+    } catch (error) {
+      // Release guard on failure
+      publishingGuard.unregisterPublisher(streamPath);
+      throw error;
+    }
   }
 
   /**
@@ -178,6 +246,14 @@ export class MultiStreamManager {
       console.log('🖥️ [MultiStream] Stopping screen share stream...');
       manager.stopPublishing(true);
       this.streams.delete('screen');
+
+      // ✅ Unregister publishing guard
+      if (this.config) {
+        const streamPath = `studio_${this.config.sessionId}_${this.config.userId}_screen`;
+        publishingGuard.unregisterPublisher(streamPath);
+        console.log(`🔓 [MultiStream] Unregistered screen publisher for ${streamPath}`);
+      }
+
       console.log('✅ [MultiStream] Screen share stream stopped');
     }
   }
@@ -191,6 +267,14 @@ export class MultiStreamManager {
       console.log('🎵 [MultiStream] Stopping media audio stream...');
       manager.stopPublishing(true);
       this.streams.delete('media');
+
+      // ✅ Unregister publishing guard
+      if (this.config) {
+        const streamPath = `studio_${this.config.sessionId}_${this.config.userId}_media`;
+        publishingGuard.unregisterPublisher(streamPath);
+        console.log(`🔓 [MultiStream] Unregistered media publisher for ${streamPath}`);
+      }
+
       console.log('✅ [MultiStream] Media audio stream stopped');
     }
   }
@@ -204,6 +288,14 @@ export class MultiStreamManager {
       console.log('📹 [MultiStream] Stopping camera stream...');
       manager.stopPublishing(true);
       this.streams.delete('camera');
+
+      // ✅ Unregister publishing guard
+      if (this.config) {
+        const streamPath = `studio_${this.config.sessionId}_${this.config.userId}_camera`;
+        publishingGuard.unregisterPublisher(streamPath);
+        console.log(`🔓 [MultiStream] Unregistered camera publisher for ${streamPath}`);
+      }
+
       console.log('✅ [MultiStream] Camera stream stopped');
     }
   }
@@ -216,6 +308,13 @@ export class MultiStreamManager {
     this.streams.forEach((manager, type) => {
       console.log(`⏹️ [MultiStream] Stopping ${type} stream...`);
       manager.stopPublishing(true);
+
+      // ✅ Unregister publishing guard for each stream
+      if (this.config) {
+        const streamPath = `studio_${this.config.sessionId}_${this.config.userId}_${type}`;
+        publishingGuard.unregisterPublisher(streamPath);
+        console.log(`🔓 [MultiStream] Unregistered ${type} publisher for ${streamPath}`);
+      }
     });
     this.streams.clear();
     this.config = null;
@@ -224,21 +323,109 @@ export class MultiStreamManager {
 
   /**
    * Toggle camera
+   * Uses Google Meet/Discord pattern: always request both video+audio on first track
    */
-  toggleCamera(enabled: boolean): void {
+  async toggleCamera(enabled: boolean): Promise<void> {
     const manager = this.streams.get('camera');
+
     if (manager) {
-      manager.toggleCamera(enabled);
+      // Manager exists, just toggle the camera track
+      await manager.toggleCamera(enabled);
+    } else if (enabled && this.cameraStreamConfig) {
+      // No manager yet (deferred publishing), but user is enabling camera
+      // Use Google Meet/Discord pattern: request BOTH video and audio
+      console.log('📡 [MultiStream] First track enabled - using Google Meet pattern (request both tracks)...');
+
+      // Update config: enable camera, use alwaysRequestBothTracks flag
+      this.cameraStreamConfig.cameraEnabled = true;
+      this.cameraStreamConfig.alwaysRequestBothTracks = true;
+      // Note: micEnabled stays as-is (false), but track will be requested and disabled
+
+      // Create and start manager
+      const newManager = new WebRTCReconnectionManager();
+      newManager.onStateChange((state) => {
+        console.log(`📹 [MultiStream] Camera stream state: ${state}`);
+      });
+
+      // Store manager immediately so getCameraStream() can access it
+      this.streams.set('camera', newManager);
+
+      // Start publishing in background - don't block on WebRTC connection
+      // The local stream will be available immediately after getUserMedia
+      newManager.startPublishing(this.cameraStreamConfig).catch((err) => {
+        console.error('❌ [MultiStream] Failed to start publishing:', err);
+        // Remove manager on failure
+        this.streams.delete('camera');
+      });
+
+      // Wait briefly for getUserMedia to complete and stream to be available
+      // This is much faster than waiting for full WebRTC connection (~100ms vs 2-3s)
+      for (let i = 0; i < 20; i++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        if (newManager.getLocalStream()) {
+          console.log('✅ [MultiStream] Local stream ready for preview');
+          break;
+        }
+      }
+
+      console.log('✅ [MultiStream] Publisher starting (WebRTC establishing in background)');
+    } else if (this.cameraStreamConfig) {
+      // Just update the config for future use
+      this.cameraStreamConfig.cameraEnabled = enabled;
     }
   }
 
   /**
    * Toggle microphone
+   * Uses Google Meet/Discord pattern: always request both video+audio on first track
    */
-  toggleMicrophone(enabled: boolean): void {
+  async toggleMicrophone(enabled: boolean): Promise<void> {
     const manager = this.streams.get('camera');
+
     if (manager) {
-      manager.toggleMicrophone(enabled);
+      // Manager exists, just toggle the microphone track
+      await manager.toggleMicrophone(enabled);
+    } else if (enabled && this.cameraStreamConfig) {
+      // No manager yet (deferred publishing), but user is enabling mic
+      // Use Google Meet/Discord pattern: request BOTH video and audio
+      console.log('📡 [MultiStream] First track enabled - using Google Meet pattern (request both tracks)...');
+
+      // Update config: enable mic, use alwaysRequestBothTracks flag
+      this.cameraStreamConfig.micEnabled = true;
+      this.cameraStreamConfig.alwaysRequestBothTracks = true;
+      // Note: cameraEnabled stays as-is (false), but track will be requested and disabled
+
+      // Create and start manager
+      const newManager = new WebRTCReconnectionManager();
+      newManager.onStateChange((state) => {
+        console.log(`📹 [MultiStream] Camera stream state: ${state}`);
+      });
+
+      // Store manager immediately so getCameraStream() can access it
+      this.streams.set('camera', newManager);
+
+      // Start publishing in background - don't block on WebRTC connection
+      // The local stream will be available immediately after getUserMedia
+      newManager.startPublishing(this.cameraStreamConfig).catch((err) => {
+        console.error('❌ [MultiStream] Failed to start publishing:', err);
+        // Remove manager on failure
+        this.streams.delete('camera');
+      });
+
+      // Wait briefly for getUserMedia to complete and stream to be available
+      // This is much faster than waiting for full WebRTC connection (~100ms vs 2-3s)
+      for (let i = 0; i < 20; i++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        if (newManager.getLocalStream()) {
+          console.log('✅ [MultiStream] Local stream ready for preview');
+          break;
+        }
+      }
+
+      console.log('✅ [MultiStream] Publisher starting (WebRTC establishing in background)');
+    } else if (this.cameraStreamConfig) {
+      // Just update the config for future use
+      this.cameraStreamConfig.micEnabled = enabled;
     }
   }
 

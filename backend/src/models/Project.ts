@@ -29,17 +29,56 @@ export interface ITranscript {
   generatedAt: Date;           // When transcript was created
 }
 
+export interface IProcessingMetadata {
+  chunkIds: string[];              // Chunk IDs for retry support
+  participantId: string;           // Participant who created the recording
+  streamTypes: string[];           // Stream types recorded (camera, screen, audio)
+  totalSize?: number;              // Total size in bytes
+  lastAttempt?: Date;              // Last processing attempt timestamp
+  attemptCount?: number;           // Number of processing attempts
+  errorMessage?: string;           // Last error message if failed
+}
+
+export interface IRecordingParticipant {
+  participantId: mongoose.Types.ObjectId;
+  participantName: string;
+  role: 'host' | 'producer' | 'guest';
+  tracks: mongoose.Types.ObjectId[]; // References to Track collection
+  recordingStart: Date;
+  recordingEnd?: Date;
+}
+
 export interface IRecording extends Document {
   projectId: mongoose.Types.ObjectId;
+  sessionId?: mongoose.Types.ObjectId; // Link to Session
+  tempRecordingId?: string; // Frontend's temporary recording ID (for correlation with chunks)
   name: string;
   duration: number;
   thumbnail?: string;
   videoUrl?: string; // Store video file path for playback
+
+  // PHASE 3: Multi-participant support
+  participants: IRecordingParticipant[]; // Multiple participants
+  trackIds: mongoose.Types.ObjectId[]; // All tracks (denormalized for quick queries)
+
+  // DEPRECATED: Legacy embedded tracks (kept for backward compatibility)
   tracks: ITrack[];
+
   transcriptId?: mongoose.Types.ObjectId; // Reference to Transcript document
   transcript?: ITranscript; // Deprecated: kept for backward compatibility
   transcriptStatus?: 'pending' | 'queued' | 'processing' | 'completed' | 'error';
   status: 'processing' | 'ready' | 'error';
+
+  // DEPRECATED: Old processing metadata (kept for backward compatibility)
+  processingMetadata?: IProcessingMetadata;
+
+  // Processing job reference
+  processingJobId?: mongoose.Types.ObjectId;
+
+  // Recording timestamps
+  recordingStartedAt?: Date;
+  recordingEndedAt?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -102,6 +141,35 @@ const TrackSchema = new Schema<ITrack>({
   voiceId: { type: String }, // For translation tracks
 });
 
+// Recording Participant Schema
+const RecordingParticipantSchema = new Schema({
+  participantId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Participant',
+    required: true,
+  },
+  participantName: {
+    type: String,
+    required: true,
+  },
+  role: {
+    type: String,
+    enum: ['host', 'producer', 'guest'],
+    required: true,
+  },
+  tracks: [{
+    type: Schema.Types.ObjectId,
+    ref: 'Track',
+  }],
+  recordingStart: {
+    type: Date,
+    required: true,
+  },
+  recordingEnd: {
+    type: Date,
+  },
+});
+
 // Recording Schema
 const RecordingSchema = new Schema<IRecording>(
   {
@@ -110,6 +178,16 @@ const RecordingSchema = new Schema<IRecording>(
       ref: 'Project',
       required: true,
       index: true,
+    },
+    sessionId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Session',
+      index: true,
+    },
+    tempRecordingId: {
+      type: String,
+      required: false,
+      index: true, // Index for correlation with chunks
     },
     name: {
       type: String,
@@ -126,7 +204,20 @@ const RecordingSchema = new Schema<IRecording>(
     videoUrl: {
       type: String,
     },
-    tracks: [TrackSchema],
+    // PHASE 3: Multi-participant support
+    participants: {
+      type: [RecordingParticipantSchema],
+      default: [],
+    },
+    trackIds: [{
+      type: Schema.Types.ObjectId,
+      ref: 'Track',
+    }],
+    // DEPRECATED: Legacy embedded tracks
+    tracks: {
+      type: [TrackSchema],
+      default: [],
+    },
     transcriptId: {
       type: Schema.Types.ObjectId,
       ref: 'Transcript',
@@ -143,6 +234,21 @@ const RecordingSchema = new Schema<IRecording>(
       type: String,
       enum: ['processing', 'ready', 'error'],
       default: 'processing',
+    },
+    // DEPRECATED: Old processing metadata
+    processingMetadata: {
+      type: Schema.Types.Mixed,
+      default: undefined,
+    },
+    processingJobId: {
+      type: Schema.Types.ObjectId,
+      ref: 'ProcessingJob',
+    },
+    recordingStartedAt: {
+      type: Date,
+    },
+    recordingEndedAt: {
+      type: Date,
     },
   },
   {

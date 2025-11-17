@@ -101,12 +101,12 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
   if (!isOpen) return null;
 
   return (
-    <div className="absolute inset-0 z-0 flex items-center justify-center">
+    <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
       {/* Dark Overlay Background */}
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm pointer-events-none" />
 
       {/* Teleprompter Container - Centered Overlay */}
-      <div className="relative z-10 w-full h-full max-w-5xl max-h-[80vh] flex flex-col">
+      <div className="relative z-10 w-full h-full max-w-5xl max-h-[80vh] flex flex-col pointer-events-auto">
         {/* Close Button - Top Right */}
         <div className="absolute -top-2 -right-2 z-20">
           <button

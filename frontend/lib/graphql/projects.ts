@@ -37,6 +37,7 @@ export const RECORDING_FRAGMENT = gql`
       hidden
       targetLanguage
       voiceId
+      waveformData
     }
     transcript {
       language
@@ -121,6 +122,15 @@ export const GET_PROJECT = gql`
       session {
         ...SessionFields
       }
+    }
+  }
+`;
+
+export const GET_PROJECT_BY_SESSION = gql`
+  ${PROJECT_FRAGMENT}
+  query GetProjectBySession($sessionId: ID!) {
+    projectBySession(sessionId: $sessionId) {
+      ...ProjectFields
     }
   }
 `;

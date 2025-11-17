@@ -51,10 +51,17 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
   };
 
   // Fetch voice options
-  const { data: voiceData, loading: voicesLoading } = useQuery(GET_VOICE_OPTIONS);
+  const { data: voiceData, loading: voicesLoading } = useQuery<{ voiceOptions: VoiceOption[] }>(GET_VOICE_OPTIONS);
 
   // Generate AI voice mutation
-  const [generateVoice] = useMutation(GENERATE_AI_VOICE);
+  const [generateVoice] = useMutation<{
+    generateAIVoice: {
+      success: boolean;
+      audioUrl: string;
+      duration?: number;
+      message?: string;
+    };
+  }>(GENERATE_AI_VOICE);
 
   // Upload file mutation (to save as recording)
   const [uploadFile] = useMutation(UPLOAD_FILE, {
@@ -156,7 +163,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       clearInterval(progressInterval);
       setGenerationProgress(100);
 
-      if (data.generateAIVoice.success) {
+      if (data?.generateAIVoice.success) {
         const audioUrl = data.generateAIVoice.audioUrl;
         setGeneratedAudioUrl(audioUrl);
 
@@ -198,7 +205,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
           showToast('success', 'Voice generated! (Recording save pending)');
         }
       } else {
-        showToast('error', data.generateAIVoice.message);
+        showToast('error', data?.generateAIVoice.message || 'Voice generation failed');
         setStep('voice-selection');
       }
     } catch (error: any) {

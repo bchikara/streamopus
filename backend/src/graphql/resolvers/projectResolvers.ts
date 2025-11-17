@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { Project, Recording, Edit, Export } from '../../models/Project';
+import { Track } from '../../models/Track';
 import { Transcript } from '../../models/Transcript';
 import Session from '../../models/Session';
 import { GraphQLContext } from '../context';
@@ -68,6 +69,15 @@ interface TranslateAudioInput {
   recordingId: string;
   targetLanguage: string;
   voiceId: string;
+}
+
+// ✅ PHASE 2: Simplified input - queries Chunk collection instead of passing chunk data
+interface CreateStudioRecordingInput {
+  sessionId: string;
+  projectId: string;
+  name: string;
+  duration: number;
+  participantId: string;
 }
 
 const projectResolvers = {
@@ -140,6 +150,52 @@ const projectResolvers = {
       // Update lastViewedAt
       project.lastViewedAt = new Date();
       await project.save();
+
+      return project;
+    },
+
+    projectBySession: async (
+      _: any,
+      { sessionId }: { sessionId: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.user) {
+        throw new GraphQLError('Authentication required', {
+          extensions: { code: 'UNAUTHENTICATED' },
+        });
+      }
+
+      // ✅ FIX: Use findOneAndUpdate with upsert to prevent race condition
+      // If multiple participants join simultaneously, only ONE project will be created
+      const project = await Project.findOneAndUpdate(
+        {
+          sessionId: sessionId,
+          userId: context.user.userId,
+        },
+        {
+          $setOnInsert: {
+            // These fields only set if creating new document
+            userId: context.user.userId,
+            sessionId: sessionId,
+            name: 'Untitled Studio Recording',
+            description: '',
+            recordings: [],
+            edits: [],
+            exports: [],
+          },
+        },
+        {
+          upsert: true, // Create if doesn't exist
+          new: true, // Return the updated/created document
+          setDefaultsOnInsert: true, // Set default values for new document
+        }
+      )
+        .populate('recordings')
+        .populate('edits')
+        .populate('exports')
+        .populate('sessionId');
+
+      console.log(`[ProjectBySession] ${project.isNew ? 'Created' : 'Found'} project for session ${sessionId}:`, project._id);
 
       return project;
     },
@@ -431,6 +487,333 @@ const projectResolvers = {
         message: 'Share link removed successfully',
         project,
       };
+    },
+
+    retryRecordingProcessing: async (
+      _: any,
+      { recordingId }: { recordingId: string },
+      context: GraphQLContext
+    ) => {
+      try {
+        console.log('\n🔄 Retry recording processing request:', recordingId);
+
+        if (!context.user) {
+          throw new GraphQLError('Authentication required', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        // Find recording and verify ownership
+        const recording = await Recording.findById(recordingId);
+        if (!recording) {
+          throw new GraphQLError('Recording not found', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        const project = await Project.findOne({
+          _id: recording.projectId,
+          userId: context.user.userId,
+        });
+
+        if (!project) {
+          throw new GraphQLError('Unauthorized', {
+            extensions: { code: 'FORBIDDEN' },
+          });
+        }
+
+        // Only retry if in error state
+        if (recording.status !== 'error') {
+          throw new GraphQLError('Recording is not in error state', {
+            extensions: {
+              code: 'BAD_REQUEST',
+              currentStatus: recording.status,
+            },
+          });
+        }
+
+        console.log('✅ Resetting status and retrying...');
+
+        // Check if we have processing metadata for retry
+        if (!recording.processingMetadata || !recording.processingMetadata.chunkIds) {
+          throw new GraphQLError('Cannot retry: Missing processing metadata. Recording may be from older version.', {
+            extensions: { code: 'BAD_REQUEST' },
+          });
+        }
+
+        const metadata = recording.processingMetadata;
+
+        // Update processing metadata for retry
+        recording.status = 'processing';
+        recording.processingMetadata = {
+          ...metadata,
+          lastAttempt: new Date(),
+          attemptCount: (metadata.attemptCount || 0) + 1,
+          errorMessage: undefined, // Clear previous error
+        };
+        await recording.save();
+
+        // ✅ PHASE 2: Re-queue processing job (simplified signature)
+        const { addRecordingProcessingJob } = await import('../../queues/recordingProcessingQueue');
+        await addRecordingProcessingJob(
+          String(recording._id),
+          String(recording.projectId)
+        );
+
+        console.log('✅ Processing job re-queued successfully');
+        console.log(`   Attempt: ${recording.processingMetadata.attemptCount}`);
+        console.log(`   Chunks: ${metadata.chunkIds.length}`);
+
+        return {
+          success: true,
+          message: `Processing retry initiated (Attempt ${recording.processingMetadata.attemptCount}).`,
+          recording,
+        };
+      } catch (error: any) {
+        console.error('❌ Failed to retry:', error);
+        throw new GraphQLError(error.message || 'Failed to retry processing', {
+          extensions: {
+            code: 'INTERNAL_SERVER_ERROR',
+            originalError: error,
+          },
+        });
+      }
+    },
+
+    // ✅ PHASE 2: Updated createStudioRecording - queries Chunk collection instead of accepting chunkIds
+    createStudioRecording: async (
+      _: any,
+      { input }: { input: CreateStudioRecordingInput },
+      context: GraphQLContext
+    ) => {
+      try {
+        console.log('\n╔═══════════════════════════════════════════════════════════╗');
+        console.log('║   🎬 CREATE STUDIO RECORDING (PHASE 2 - GraphQL)         ║');
+        console.log('╚═══════════════════════════════════════════════════════════╝');
+
+        if (!context.user) {
+          throw new GraphQLError('Authentication required', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        console.log('📋 Recording details:', {
+          sessionId: input.sessionId,
+          projectId: input.projectId,
+          name: input.name,
+          duration: `${Math.floor(input.duration / 1000)}s`,
+          participantId: input.participantId,
+        });
+
+        // Verify project exists and belongs to user
+        const project = await Project.findOne({
+          _id: input.projectId,
+          userId: context.user.userId,
+        });
+
+        if (!project) {
+          throw new GraphQLError('Project not found or unauthorized', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        console.log('✅ Project found:', project.name);
+
+        // Verify session exists (optional - can be null for direct recordings)
+        if (input.sessionId) {
+          const session = await Session.findById(input.sessionId);
+          if (!session) {
+            console.warn('⚠️  Session not found, continuing anyway');
+          } else {
+            console.log('✅ Session found:', session.name);
+          }
+        }
+
+        // ✅ PHASE 2: Query Chunk collection to validate chunks exist
+        const { Chunk } = await import('../../models/Chunk');
+
+        // Calculate time range for this recording
+        // Add 5-minute buffer before start to catch any clock skew
+        const recordingStartTime = new Date(Date.now() - input.duration - 5 * 60 * 1000);
+        const recordingEndTime = new Date();
+
+        console.log(`📋 Looking for chunks created between ${recordingStartTime.toISOString()} and ${recordingEndTime.toISOString()}`);
+
+        // Query function
+        const queryChunks = async () => {
+          return await Chunk.find({
+            participantId: input.participantId,
+            sessionId: input.sessionId, // CRITICAL: Only from THIS session
+            recordingId: null, // Only find chunks not yet linked to a recording
+            uploadStatus: 'completed',
+            createdAt: {
+              $gte: recordingStartTime, // Created after recording start (with buffer)
+              $lte: recordingEndTime,    // Created before now
+            },
+          }).sort({ chunkIndex: 1 });
+        };
+
+        // First attempt
+        let chunks = await queryChunks();
+
+        // ✅ RACE CONDITION FIX: If no chunks found, wait for chunk documents to be created
+        if (chunks.length === 0) {
+          console.log('⏳ No chunks found on first attempt. Waiting 3s for chunk documents to be created...');
+
+          // Wait 3 seconds for async chunk creation to complete
+          await new Promise(resolve => setTimeout(resolve, 3000));
+
+          // Retry query
+          chunks = await queryChunks();
+
+          if (chunks.length === 0) {
+            console.log('❌ Still no chunks found after retry');
+            throw new GraphQLError('No chunks found for this recording. Please ensure chunks are uploaded before creating the recording.', {
+              extensions: { code: 'BAD_USER_INPUT' },
+            });
+          }
+
+          console.log(`✅ Found ${chunks.length} chunks after waiting`);
+        } else {
+          console.log(`✅ Found ${chunks.length} chunks in Chunk collection (created recently)`);
+        }
+
+        // Create Recording document (simplified - no processingMetadata)
+        console.log('💾 Creating recording in MongoDB...');
+        const recording = new Recording({
+          projectId: project._id,
+          sessionId: input.sessionId || null,
+          name: input.name,
+          duration: Math.floor(input.duration / 1000), // Convert ms to seconds
+          status: 'processing', // Will be 'ready' after processing
+          transcriptStatus: 'pending',
+          tracks: [], // Deprecated - kept for backward compatibility
+          trackIds: [], // Will be populated by processing job
+          participants: [], // Will be populated by processing job
+          recordingStartedAt: new Date(Date.now() - input.duration), // Approximate
+          recordingEndedAt: new Date(),
+        });
+
+        await recording.save();
+        console.log('✅ Recording created:', recording._id);
+
+        // ✅ Link ONLY recent chunks from THIS session to recording
+        const linkResult = await Chunk.updateMany(
+          {
+            participantId: input.participantId,
+            sessionId: input.sessionId, // CRITICAL: Only from THIS session
+            recordingId: null,
+            createdAt: {
+              $gte: recordingStartTime,
+              $lte: recordingEndTime,
+            },
+          },
+          { recordingId: recording._id }
+        );
+        console.log(`✅ Linked ${linkResult.modifiedCount} chunks to recording (prevented ${chunks.length - linkResult.modifiedCount} old chunks from being linked)`);
+
+        // Add recording to project's recordings array
+        project.recordings.push(recording._id as any);
+        await project.save();
+        console.log('✅ Recording linked to project');
+
+        // ✅ PHASE 2: Queue processing job (simplified - only recordingId and projectId)
+        console.log('📋 Queuing processing job...');
+        const { addRecordingProcessingJob } = await import('../../queues/recordingProcessingQueue');
+        await addRecordingProcessingJob(
+          String(recording._id),
+          input.projectId
+        );
+
+        console.log('✅ Processing job queued successfully');
+
+        console.log('\n╔═══════════════════════════════════════════════════════════╗');
+        console.log('║   ✅ STUDIO RECORDING CREATED                            ║');
+        console.log('╚═══════════════════════════════════════════════════════════╝\n');
+
+        return {
+          success: true,
+          message: 'Recording created successfully. Processing will begin shortly.',
+          recording,
+        };
+      } catch (error: any) {
+        console.error('\n╔═══════════════════════════════════════════════════════════╗');
+        console.error('║   ❌ FAILED TO CREATE STUDIO RECORDING                   ║');
+        console.error('╚═══════════════════════════════════════════════════════════╝');
+        console.error('Error details:', error);
+
+        throw new GraphQLError(error.message || 'Failed to create recording', {
+          extensions: {
+            code: 'INTERNAL_SERVER_ERROR',
+            originalError: error,
+          },
+        });
+      }
+    },
+
+    // ✅ PHASE 3: Queue-based finalization (Production approach)
+    finalizeRecording: async (
+      _: any,
+      { input }: { input: any },
+      context: GraphQLContext
+    ) => {
+      try {
+        if (!context.user) {
+          throw new GraphQLError('Authentication required', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        console.log('\n╔═══════════════════════════════════════════════════════════╗');
+        console.log('║   🎬 QUEUE RECORDING FINALIZATION                        ║');
+        console.log('╚═══════════════════════════════════════════════════════════╝');
+        console.log(`Temp Recording ID: ${input.tempRecordingId}`);
+        console.log(`Session ID: ${input.sessionId}`);
+        console.log(`Duration: ${input.duration}ms`);
+        console.log(`Expected Chunks: ${input.expectedChunkCount || 'unknown'}`);
+
+        // Verify project access
+        const { Project } = await import('../../models/Project');
+        const project = await Project.findOne({
+          _id: input.projectId,
+          userId: context.user.userId,
+        });
+
+        if (!project) {
+          throw new GraphQLError('Project not found or access denied', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        // Add to finalization queue
+        const { addFinalizeRecordingJob } = await import('../../queues/finalizeRecordingQueue');
+        await addFinalizeRecordingJob({
+          tempRecordingId: input.tempRecordingId,
+          sessionId: input.sessionId,
+          projectId: input.projectId,
+          participantId: input.participantId,
+          duration: input.duration,
+          name: input.name,
+          expectedChunkCount: input.expectedChunkCount,
+        });
+
+        console.log('✅ Recording finalization queued successfully\n');
+
+        return {
+          success: true,
+          message: 'Recording finalization queued. You will be notified when processing completes.',
+          tempRecordingId: input.tempRecordingId,
+        };
+      } catch (error: any) {
+        console.error('❌ Failed to queue recording finalization:', error);
+
+        throw new GraphQLError(error.message || 'Failed to queue recording finalization', {
+          extensions: {
+            code: 'INTERNAL_SERVER_ERROR',
+            originalError: error,
+          },
+        });
+      }
     },
 
     uploadFile: async (
@@ -821,6 +1204,26 @@ const projectResolvers = {
 
       // 4. Cancel any queued/active waveform generation jobs
       await QueueManagementService.cancelWaveformJobs(id);
+
+      // 4.5. Invalidate waveform caches for all tracks
+      console.log('🗑️  Invalidating waveform caches...');
+      const { WaveformCache } = await import('../../services/waveformCache');
+
+      // Invalidate cache for embedded tracks (uploads)
+      for (const track of recording.tracks) {
+        if (track.id) {
+          await WaveformCache.invalidate(track.id);
+        }
+      }
+
+      // Invalidate cache for Track collection (studio recordings)
+      const { Track } = await import('../../models/Track');
+      const studioTracks = await Track.find({ recordingId: id });
+      for (const track of studioTracks) {
+        await WaveformCache.invalidate(String(track._id));
+      }
+
+      console.log(`   ✅ Invalidated waveform caches for ${recording.tracks.length + studioTracks.length} tracks`);
 
       // 5. Delete associated data
       console.log('🗑️  Deleting associated data...');
@@ -1359,6 +1762,42 @@ const projectResolvers = {
     id: (parent: any) => String(parent._id),
     projectId: (parent: any) => String(parent.projectId),
     transcriptId: (parent: any) => parent.transcriptId ? String(parent.transcriptId) : null,
+    // Fetch tracks from Track collection
+    tracks: async (parent: any) => {
+      try {
+        // If trackIds exists, fetch from Track collection (Phase 2)
+        if (parent.trackIds && parent.trackIds.length > 0) {
+          const tracks = await Track.find({ recordingId: parent._id, status: { $ne: 'error' } })
+            .sort({ displayOrder: 1, createdAt: 1 })
+            .lean();
+
+          // Map Track documents to GraphQL Track type
+          return tracks.map((track: any) => ({
+            id: String(track._id),
+            name: track.sourceName || track.sourceType,
+            type: track.type, // 'audio' or 'video'
+            url: track.url, // Backend proxy URL: /api/stream/track/:id
+            duration: track.duration,
+            speakerName: track.sourceName,
+            waveformData: track.waveformData || [], // ✅ Include waveform data
+            status: track.status,
+            hidden: track.hidden || false,
+            targetLanguage: track.targetLanguage || null,
+            voiceId: track.voiceId || null,
+          }));
+        }
+
+        // Backward compatibility: return embedded tracks if they exist (Phase 1)
+        if (parent.tracks && Array.isArray(parent.tracks)) {
+          return parent.tracks;
+        }
+
+        return [];
+      } catch (error) {
+        console.error('Error fetching tracks:', error);
+        return [];
+      }
+    },
     // Optionally populate transcript from separate collection
     transcript: async (parent: any) => {
       // Return embedded transcript if it exists (backward compatibility)

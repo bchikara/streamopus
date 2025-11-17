@@ -7,6 +7,8 @@ interface TimelineProps {
   currentTime: number;
   tracks: any[];
   onSeek: (time: number) => void;
+  zoom?: number;
+  selectedTracks?: string[];
 }
 
 export default function Timeline({
@@ -14,6 +16,8 @@ export default function Timeline({
   currentTime,
   tracks,
   onSeek,
+  zoom,
+  selectedTracks,
 }: TimelineProps) {
   return (
     <div className="w-full h-32 bg-gray-900 border-t border-white/10 p-4">

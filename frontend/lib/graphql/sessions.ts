@@ -13,6 +13,7 @@ export const SESSION_FRAGMENT = gql`
   fragment SessionFields on Session {
     id
     userId
+    projectId
     name
     date
     startTime
@@ -69,6 +70,21 @@ export const CREATE_SESSION = gql`
     }
   }
 `;
+
+// Note: CreateSessionInput now supports projectId field
+// Example usage:
+// createSession({
+//   variables: {
+//     input: {
+//       name: "My Session",
+//       date: "2025-11-14",
+//       startTime: "10:00",
+//       endTime: "11:00",
+//       timezone: "America/New_York",
+//       projectId: "675432109876543210987654", // Optional: link to project
+//     }
+//   }
+// })
 
 export const UPDATE_SESSION = gql`
   ${SESSION_FRAGMENT}

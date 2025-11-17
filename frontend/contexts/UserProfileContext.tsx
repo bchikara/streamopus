@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useQuery, useMutation } from '@apollo/client/react';
+import { usePathname } from 'next/navigation';
 import { GET_ME, UPDATE_PROFILE, DELETE_ACCOUNT } from '@/lib/graphql/auth';
 
 interface SocialLinks {
@@ -72,9 +73,17 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
+  const pathname = usePathname();
 
-  // Query to get current user
-  const { data, loading, error, refetch } = useQuery(GET_ME);
+  // Check if we should query based on current route
+  const protectedRoutes = ['/dashboard', '/studio', '/editor', '/settings', '/profile'];
+  const shouldQuery = protectedRoutes.some(route => pathname?.startsWith(route));
+
+  // Query to get current user - only on protected pages
+  const { data, loading, error, refetch } = useQuery(GET_ME, {
+    fetchPolicy: 'cache-and-network',
+    skip: !shouldQuery, // Skip query on public pages like /signin, /signup
+  });
 
   // Mutations
   const [updateProfileMutation] = useMutation(UPDATE_PROFILE);

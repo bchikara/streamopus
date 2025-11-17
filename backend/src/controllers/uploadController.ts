@@ -78,6 +78,7 @@ export class UploadController {
         const audioFileName = `${recordingName.replace(/\.[^/.]+$/, '')}.mp3`;
 
         // Create video track (ready immediately, for playback)
+        // ✅ FIXED: No longer hidden - users can see and select video track
         tracks.push({
           id: videoTrackId,
           name: result.file.originalName,
@@ -85,7 +86,6 @@ export class UploadController {
           url: result.file.path,
           duration: 0,
           status: 'ready',
-          hidden: true, // Hide from tracks list UI
         });
 
         // Create audio track (processing, for editing)
@@ -284,6 +284,7 @@ export class UploadController {
             const audioFileName = `${result.file.originalName.replace(/\.[^/.]+$/, '')}.mp3`;
 
             // Create video track (ready immediately, for playback)
+            // ✅ FIXED: No longer hidden - users can see and select video track
             tracks.push({
               id: videoTrackId,
               name: result.file.originalName,
@@ -291,7 +292,6 @@ export class UploadController {
               url: result.file.path,
               duration: 0,
               status: 'ready',
-              hidden: true, // Hide from tracks list UI
             });
 
             // Create audio track (processing, for editing)

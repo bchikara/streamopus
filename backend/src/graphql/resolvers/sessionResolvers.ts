@@ -22,6 +22,7 @@ interface CreateSessionInput {
   preRecordedContent?: boolean;
   audienceRegistration?: boolean;
   liveStreamDestinations?: boolean;
+  projectId?: string;
 }
 
 interface UpdateSessionInput {
@@ -321,6 +322,7 @@ export const sessionResolvers = {
           preRecordedContent,
           audienceRegistration,
           liveStreamDestinations,
+          projectId,
         } = input;
 
         // Validate required fields
@@ -329,6 +331,13 @@ export const sessionResolvers = {
             'Please provide all required fields (name, date, startTime, endTime)',
             { extensions: { code: 'BAD_USER_INPUT' } }
           );
+        }
+
+        // Validate projectId if provided
+        if (projectId && !mongoose.Types.ObjectId.isValid(projectId)) {
+          throw new GraphQLError('Invalid project ID', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          });
         }
 
         // Validate date format
@@ -373,6 +382,7 @@ export const sessionResolvers = {
         // Create session
         const session = await Session.create({
           userId: context.user.userId,
+          projectId: projectId ? new mongoose.Types.ObjectId(projectId) : undefined,
           name,
           date: sessionDate,
           startTime,
@@ -385,6 +395,27 @@ export const sessionResolvers = {
           liveStreamDestinations: liveStreamDestinations || false,
           status: 'scheduled',
         });
+
+        // If projectId provided, update the project's sessionId reference
+        if (projectId) {
+          // Check if project already has a session linked
+          const project = await Project.findById(projectId);
+          if (project) {
+            if (project.sessionId && String(project.sessionId) !== String(session._id)) {
+              console.warn(`⚠️  Project ${projectId} already linked to session ${project.sessionId}. Unlinking previous session...`);
+              // Optional: Unlink the old session's projectId
+              await Session.findByIdAndUpdate(project.sessionId, {
+                $unset: { projectId: 1 }
+              });
+            }
+
+            // Update project's sessionId reference
+            await Project.findByIdAndUpdate(projectId, {
+              sessionId: session._id,
+            });
+            console.log(`✅ Linked project ${projectId} to session ${session._id}`);
+          }
+        }
 
         return {
           id: String(session._id),
@@ -695,6 +726,226 @@ export const sessionResolvers = {
         });
       }
     },
+
+    // @desc    Start recording for a session
+    // @access  Private
+    startSessionRecording: async (_: any, { sessionId }: { sessionId: string }, context: Context) => {
+      try {
+        if (!context.user) {
+          throw new GraphQLError('Not authenticated', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+          throw new GraphQLError('Invalid session ID', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          });
+        }
+
+        const session = await Session.findById(sessionId);
+
+        if (!session) {
+          throw new GraphQLError('Session not found', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        // Update recording state
+        session.recordingActive = true;
+        session.recordingStartTime = new Date();
+
+        // Ensure session has started
+        if (!session.startedAt) {
+          session.startedAt = new Date();
+          session.status = 'active';
+        }
+
+        await session.save();
+
+        console.log(`🔴 [Recording] Started for session ${sessionId} at ${session.recordingStartTime}`);
+
+        return {
+          id: String(session._id),
+          userId: session.userId.toString(),
+          name: session.name,
+          date: session.date.toISOString(),
+          startTime: session.startTime,
+          endTime: session.endTime,
+          timezone: session.timezone,
+          description: session.description,
+          invitees: session.invitees,
+          preRecordedContent: session.preRecordedContent,
+          audienceRegistration: session.audienceRegistration,
+          liveStreamDestinations: session.liveStreamDestinations,
+          status: session.status,
+          startedAt: session.startedAt?.toISOString(),
+          endedAt: session.endedAt?.toISOString(),
+          recordingActive: session.recordingActive,
+          recordingStartTime: session.recordingStartTime?.toISOString(),
+          recordingEndTime: session.recordingEndTime?.toISOString(),
+          participantEvents: session.participantEvents || [],
+          createdAt: session.createdAt?.toISOString(),
+          updatedAt: session.updatedAt?.toISOString(),
+        };
+      } catch (error: any) {
+        console.error('Start recording error:', error);
+        if (error instanceof GraphQLError) throw error;
+        throw new GraphQLError('Failed to start recording', {
+          extensions: { code: 'INTERNAL_SERVER_ERROR' },
+        });
+      }
+    },
+
+    // @desc    Stop recording for a session
+    // @access  Private
+    stopSessionRecording: async (_: any, { sessionId }: { sessionId: string }, context: Context) => {
+      try {
+        if (!context.user) {
+          throw new GraphQLError('Not authenticated', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+          throw new GraphQLError('Invalid session ID', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          });
+        }
+
+        const session = await Session.findById(sessionId);
+
+        if (!session) {
+          throw new GraphQLError('Session not found', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        // Update recording state
+        session.recordingActive = false;
+        session.recordingEndTime = new Date();
+
+        await session.save();
+
+        console.log(`⏹️  [Recording] Stopped for session ${sessionId} at ${session.recordingEndTime}`);
+
+        return {
+          id: String(session._id),
+          userId: session.userId.toString(),
+          name: session.name,
+          date: session.date.toISOString(),
+          startTime: session.startTime,
+          endTime: session.endTime,
+          timezone: session.timezone,
+          description: session.description,
+          invitees: session.invitees,
+          preRecordedContent: session.preRecordedContent,
+          audienceRegistration: session.audienceRegistration,
+          liveStreamDestinations: session.liveStreamDestinations,
+          status: session.status,
+          startedAt: session.startedAt?.toISOString(),
+          endedAt: session.endedAt?.toISOString(),
+          recordingActive: session.recordingActive,
+          recordingStartTime: session.recordingStartTime?.toISOString(),
+          recordingEndTime: session.recordingEndTime?.toISOString(),
+          participantEvents: session.participantEvents || [],
+          createdAt: session.createdAt?.toISOString(),
+          updatedAt: session.updatedAt?.toISOString(),
+        };
+      } catch (error: any) {
+        console.error('Stop recording error:', error);
+        if (error instanceof GraphQLError) throw error;
+        throw new GraphQLError('Failed to stop recording', {
+          extensions: { code: 'INTERNAL_SERVER_ERROR' },
+        });
+      }
+    },
+
+    // @desc    Track participant event (join/leave/reconnect/disconnect)
+    // @access  Private
+    trackParticipantEvent: async (
+      _: any,
+      { sessionId, participantId, event }: { sessionId: string; participantId: string; event: string },
+      context: Context
+    ) => {
+      try {
+        if (!context.user) {
+          throw new GraphQLError('Not authenticated', {
+            extensions: { code: 'UNAUTHENTICATED' },
+          });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+          throw new GraphQLError('Invalid session ID', {
+            extensions: { code: 'BAD_USER_INPUT' },
+          });
+        }
+
+        const session = await Session.findById(sessionId);
+
+        if (!session) {
+          throw new GraphQLError('Session not found', {
+            extensions: { code: 'NOT_FOUND' },
+          });
+        }
+
+        // Calculate session offset
+        const now = new Date();
+        const sessionStartTime = session.startedAt || now;
+        const sessionOffset = now.getTime() - sessionStartTime.getTime();
+
+        // Add participant event
+        if (!session.participantEvents) {
+          session.participantEvents = [];
+        }
+
+        session.participantEvents.push({
+          participantId,
+          event: event as 'joined' | 'left' | 'reconnected' | 'disconnected',
+          timestamp: now,
+          sessionOffset,
+        });
+
+        await session.save();
+
+        console.log(`👤 [Participant] ${event} - ${participantId} at offset ${sessionOffset}ms`);
+
+        return {
+          id: String(session._id),
+          userId: session.userId.toString(),
+          name: session.name,
+          date: session.date.toISOString(),
+          startTime: session.startTime,
+          endTime: session.endTime,
+          timezone: session.timezone,
+          description: session.description,
+          invitees: session.invitees,
+          preRecordedContent: session.preRecordedContent,
+          audienceRegistration: session.audienceRegistration,
+          liveStreamDestinations: session.liveStreamDestinations,
+          status: session.status,
+          startedAt: session.startedAt?.toISOString(),
+          endedAt: session.endedAt?.toISOString(),
+          recordingActive: session.recordingActive,
+          recordingStartTime: session.recordingStartTime?.toISOString(),
+          recordingEndTime: session.recordingEndTime?.toISOString(),
+          participantEvents: session.participantEvents.map(evt => ({
+            participantId: evt.participantId,
+            event: evt.event,
+            timestamp: evt.timestamp.toISOString(),
+            sessionOffset: evt.sessionOffset,
+          })),
+          createdAt: session.createdAt?.toISOString(),
+          updatedAt: session.updatedAt?.toISOString(),
+        };
+      } catch (error: any) {
+        console.error('Track participant event error:', error);
+        if (error instanceof GraphQLError) throw error;
+        throw new GraphQLError('Failed to track participant event', {
+          extensions: { code: 'INTERNAL_SERVER_ERROR' },
+        });
+      }
+    },
   },
 
   Session: {
@@ -703,6 +954,20 @@ export const sessionResolvers = {
     projectId: (parent: any) => parent.projectId ? String(parent.projectId._id || parent.projectId) : null,
     project: (parent: any) => parent.projectId || null,
     date: (parent: any) => parent.date?.toISOString ? parent.date.toISOString() : parent.date,
+    startedAt: (parent: any) => parent.startedAt?.toISOString ? parent.startedAt.toISOString() : parent.startedAt,
+    endedAt: (parent: any) => parent.endedAt?.toISOString ? parent.endedAt.toISOString() : parent.endedAt,
+    recordingActive: (parent: any) => parent.recordingActive || false,
+    recordingStartTime: (parent: any) => parent.recordingStartTime?.toISOString ? parent.recordingStartTime.toISOString() : parent.recordingStartTime,
+    recordingEndTime: (parent: any) => parent.recordingEndTime?.toISOString ? parent.recordingEndTime.toISOString() : parent.recordingEndTime,
+    participantEvents: (parent: any) => {
+      if (!parent.participantEvents) return [];
+      return parent.participantEvents.map((evt: any) => ({
+        participantId: evt.participantId,
+        event: evt.event,
+        timestamp: evt.timestamp?.toISOString ? evt.timestamp.toISOString() : evt.timestamp,
+        sessionOffset: evt.sessionOffset,
+      }));
+    },
     // Note: script is now stored separately in UserSessionScript model, accessed via sessionScript query
     script: () => null, // Deprecated: use sessionScript(id) query instead
     createdAt: (parent: any) => parent.createdAt?.toISOString ? parent.createdAt.toISOString() : parent.createdAt,

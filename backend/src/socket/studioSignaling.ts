@@ -2,6 +2,7 @@ import { Server, Socket } from 'socket.io';
 import SessionStateService from '../services/SessionStateService';
 import Participant from '../models/Participant';
 import ChatMessage from '../models/ChatMessage';
+import Session from '../models/Session';
 import mongoose from 'mongoose';
 import { fetchLinkPreview, extractUrls } from '../services/linkPreviewService';
 
@@ -144,6 +145,153 @@ export function initializeStudioSignaling(io: Server) {
         pendingJoinRequests.delete(sessionId);
       } catch (error) {
         console.error(`❌ [Studio] Error ending session:`, error);
+      }
+    });
+
+    // ✅ NEW: Host starts recording for all participants
+    socket.on('start-recording', async (data: {
+      sessionId: string;
+      recordingId: string;
+      recommendedQuality: {
+        videoQuality: string;
+        audioQuality: string;
+      };
+    }) => {
+      const { sessionId, recordingId, recommendedQuality } = data;
+
+      try {
+        // Verify host permission
+        const participant = await SessionStateService.getParticipantBySocket(socket.id);
+        if (!participant || participant.role !== 'host') {
+          console.warn(`⚠️ [Recording] Unauthorized recording start attempt by ${socket.id}`);
+          return;
+        }
+
+        // Update session in MongoDB
+        const session = await Session.findById(sessionId);
+        if (!session) {
+          console.error(`❌ [Recording] Session not found: ${sessionId}`);
+          return;
+        }
+
+        // ✅ CRITICAL: Check if already recording (race condition protection)
+        if (session.recordingActive) {
+          console.warn(`⚠️ [Recording] Session ${sessionId} is already recording, ignoring duplicate start`);
+          // Send acknowledgment to requester that recording is already active
+          socket.emit('recording-already-active', {
+            sessionId,
+            recordingStartTime: session.recordingStartTime?.getTime()
+          });
+          return;
+        }
+
+        session.recordingActive = true;
+        session.recordingStartTime = new Date();
+        session.activeRecordingId = recordingId; // ✅ FIX #14: Save for late joiners
+        session.recordingQuality = recommendedQuality; // ✅ FIX #14: Save for late joiners
+        await session.save();
+
+        // Broadcast to all participants in the session
+        const broadcastData = {
+          sessionId,
+          recordingStartTime: session.recordingStartTime.getTime(),
+          sessionStartTime: session.startedAt?.getTime() || session.recordingStartTime.getTime(),
+          recommendedQuality,
+          recordingId,
+        };
+
+        io.to(`studio:${sessionId}`).emit('recording-started', broadcastData);
+
+        console.log(`🔴 [Recording] Started for session ${sessionId} by ${participant.name}:`, {
+          recordingStartTime: broadcastData.recordingStartTime,
+          sessionStartTime: broadcastData.sessionStartTime,
+          participantsNotified: (await io.in(`studio:${sessionId}`).fetchSockets()).length,
+        });
+      } catch (error) {
+        console.error(`❌ [Recording] Error starting recording:`, error);
+      }
+    });
+
+    // ✅ NEW: Host stops recording for all participants
+    socket.on('stop-recording', async (data: {
+      sessionId: string;
+      recordingId: string;
+    }) => {
+      const { sessionId, recordingId } = data;
+
+      try {
+        // Verify host permission
+        const participant = await SessionStateService.getParticipantBySocket(socket.id);
+        if (!participant || participant.role !== 'host') {
+          console.warn(`⚠️ [Recording] Unauthorized recording stop attempt by ${socket.id}`);
+          return;
+        }
+
+        // Update session in MongoDB
+        const session = await Session.findById(sessionId);
+        if (!session) {
+          console.error(`❌ [Recording] Session not found: ${sessionId}`);
+          return;
+        }
+
+        session.recordingActive = false;
+        session.recordingEndTime = new Date();
+        session.activeRecordingId = undefined; // ✅ FIX #14: Clear on stop
+        session.recordingQuality = undefined; // ✅ FIX #14: Clear on stop
+        await session.save();
+
+        // Broadcast to all participants in the session
+        const broadcastData = {
+          sessionId,
+          recordingEndTime: session.recordingEndTime.getTime(),
+          recordingId,
+        };
+
+        io.to(`studio:${sessionId}`).emit('recording-stopped', broadcastData);
+
+        console.log(`⏹️ [Recording] Stopped for session ${sessionId} by ${participant.name}:`, {
+          recordingEndTime: broadcastData.recordingEndTime,
+          participantsNotified: (await io.in(`studio:${sessionId}`).fetchSockets()).length,
+        });
+      } catch (error) {
+        console.error(`❌ [Recording] Error stopping recording:`, error);
+      }
+    });
+
+    // ✅ FIX #2: Query recording state (for socket reconnect)
+    socket.on('query-recording-state', async (data: { sessionId: string }) => {
+      const { sessionId } = data;
+
+      console.log(`🎥 [Recording] Query recording state for session: ${sessionId}`);
+
+      try {
+        const session = await Session.findById(sessionId);
+
+        if (!session) {
+          console.warn(`⚠️  [Recording] Session not found: ${sessionId}`);
+          return;
+        }
+
+        // Send recording-state-sync event with current state
+        socket.emit('recording-state-sync', {
+          sessionId,
+          recordingInProgress: session.recordingActive || false,
+          recordingStartTime: session.recordingStartTime?.getTime() || null,
+          sessionStartTime: session.startedAt?.getTime() || Date.now(),
+          recordingId: session.recordingActive ? session.activeRecordingId : null, // ✅ FIX #14 (Scenario 3): Use saved recordingId
+          participantJoinTime: Date.now(),
+          recommendedQuality: session.recordingQuality || {
+            videoQuality: '1080p' as const,
+            audioQuality: 'high' as const,
+          },
+        });
+
+        console.log(`✅ [Recording] Sent recording state sync:`, {
+          sessionId,
+          recordingActive: session.recordingActive,
+        });
+      } catch (error) {
+        console.error(`❌ [Recording] Error querying recording state:`, error);
       }
     });
 
@@ -532,6 +680,24 @@ export function initializeStudioSignaling(io: Server) {
         // Frontend will create new WHEP players for this participant
         socket.to(`studio:${sessionId}`).emit('participant-joined', joinedEvent);
 
+        // ✅ FIX #14 (Scenario 5): Check if recording is active and send state to rejoining participant
+        const session = await Session.findById(sessionId);
+        if (session && session.recordingActive && session.activeRecordingId) {
+          console.log(`🔴 [Recording] Sending active recording state to rejoining participant ${userName}`);
+
+          // Send recording-started event (same as initial broadcast)
+          // This allows participant to join ongoing recording with correct recordingId
+          socket.emit('recording-started', {
+            sessionId,
+            recordingStartTime: session.recordingStartTime?.getTime(),
+            sessionStartTime: session.startedAt?.getTime() || session.recordingStartTime?.getTime(),
+            recordingId: session.activeRecordingId, // ✅ Use saved recordingId, not new one
+            recommendedQuality: session.recordingQuality || { videoQuality: '1080p', audioQuality: 'high' },
+          });
+
+          console.log(`✅ [Recording] Rejoining participant ${userName} will use recordingId: ${session.activeRecordingId}`);
+        }
+
         console.log(`✅ [Studio] ${userName} joined. Total active: ${activeParticipants.length}`);
       } catch (error) {
         console.error(`❌ [Studio] Error joining session:`, error);
@@ -624,6 +790,70 @@ export function initializeStudioSignaling(io: Server) {
             role: participant.role,
             reason,
           });
+
+          // ✅ FIX #14 (Scenario 6): Check if host disconnected during recording
+          if (participant.role === 'host') {
+            const session = await Session.findById(sessionId);
+            if (session && session.recordingActive && session.activeRecordingId) {
+              console.warn(`⚠️ [Recording] Host disconnected during recording, attempting host migration...`);
+
+              // Find remaining participants to promote
+              const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
+              const participantsExceptHost = activeParticipants.filter(p => p.socketId !== socket.id);
+
+              if (participantsExceptHost.length > 0) {
+                // Promote first remaining participant to host
+                const newHost = participantsExceptHost[0];
+
+                // Only proceed if socketId exists
+                if (!newHost.socketId) {
+                  console.error(`❌ [Recording] Cannot promote participant - socketId is undefined`);
+                } else {
+                  console.log(`👑 [Recording] Promoting participant ${newHost.name} to host for finalization`);
+
+                  // Update participant role to host
+                  await SessionStateService.updateParticipantBySocket(newHost.socketId, { role: 'host' });
+
+                  // Notify new host they should finalize the recording
+                  io.to(newHost.socketId).emit('promoted-to-host', {
+                    sessionId,
+                    reason: 'host-disconnected',
+                    shouldFinalizeRecording: true,
+                    recordingId: session.activeRecordingId,
+                    message: 'Original host disconnected. You are now the host and should finalize the recording.',
+                  });
+
+                  console.log(`✅ [Recording] Host migrated to ${newHost.name}, they will finalize recording`);
+                }
+              } else {
+                // No participants left - auto-finalize recording
+                console.warn(`⚠️ [Recording] No participants left, auto-finalizing recording`);
+
+                // ✅ FIX #14 (Scenario 6): Save recordingId BEFORE clearing
+                const recordingIdToFinalize = session.activeRecordingId;
+
+                session.recordingActive = false;
+                session.recordingEndTime = new Date();
+                session.activeRecordingId = undefined;
+                session.recordingQuality = undefined;
+                await session.save();
+
+                // Queue finalization job (no expected chunk count for distributed recording)
+                const { finalizeRecordingQueue } = await import('../queues/finalizeRecordingQueue');
+                await finalizeRecordingQueue.add({
+                  tempRecordingId: recordingIdToFinalize, // ✅ Use saved value, not undefined
+                  sessionId: sessionId,
+                  projectId: session.projectId?.toString(),
+                  participantId: participant.userId?.toString() || 'unknown',
+                  duration: Date.now() - (session.recordingStartTime?.getTime() || Date.now()),
+                  name: session.name || 'Recording',
+                  expectedChunkCount: undefined, // Distributed recording - use chunk stabilization
+                });
+
+                console.log(`✅ [Recording] Auto-finalization queued for abandoned recording (recordingId: ${recordingIdToFinalize})`);
+              }
+            }
+          }
 
           // Store screen share and additional source state BEFORE clearing
           const hadScreenShare = participant.isScreenSharing;
@@ -764,37 +994,9 @@ export function initializeStudioSignaling(io: Server) {
       }
     });
 
-    // Recording started (host only)
-    socket.on('start-recording', async ({ sessionId }: { sessionId: string }) => {
-      try {
-        const requester = await SessionStateService.getParticipantBySocket(socket.id);
-        if (!requester || requester.role !== 'host') {
-          console.log(`⚠️ [Studio] Unauthorized recording start by ${socket.id}`);
-          return;
-        }
-
-        console.log(`🎬 [Studio] Recording started in session: ${sessionId}`);
-        io.to(`studio:${sessionId}`).emit('recording-started', { sessionId });
-      } catch (error) {
-        console.error(`❌ [Studio] Error starting recording:`, error);
-      }
-    });
-
-    // Recording stopped (host only)
-    socket.on('stop-recording', async ({ sessionId }: { sessionId: string }) => {
-      try {
-        const requester = await SessionStateService.getParticipantBySocket(socket.id);
-        if (!requester || requester.role !== 'host') {
-          console.log(`⚠️ [Studio] Unauthorized recording stop by ${socket.id}`);
-          return;
-        }
-
-        console.log(`⏹️ [Studio] Recording stopped in session: ${sessionId}`);
-        io.to(`studio:${sessionId}`).emit('recording-stopped', { sessionId });
-      } catch (error) {
-        console.error(`❌ [Studio] Error stopping recording:`, error);
-      }
-    });
+    // ✅ REMOVED DUPLICATE HANDLERS - Using handlers at lines 152-255 instead
+    // These duplicate handlers were overriding the correct ones and causing
+    // participants to not receive proper recording metadata
 
     // Camera state changed
     socket.on('camera-state-changed', async ({ sessionId, isCameraOn }: {
@@ -1632,8 +1834,26 @@ async function handleLeaveStudio(
       return;
     }
 
-    // Check if session should be cleaned up
-    await SessionStateService.cleanupIfEmpty(sessionId);
+    // ✅ FIX: Check if session is now empty and trigger upload for "after" mode
+    if (activeParticipants.length === 0) {
+      console.log(`🧹 [Studio] Session ${sessionId} is now empty, scheduling auto-end...`);
+
+      // Wait 10 minutes before ending session (allows people to rejoin)
+      setTimeout(async () => {
+        const stillActive = await SessionStateService.getActiveParticipants(sessionId);
+
+        if (stillActive.length === 0) {
+          console.log(`🧹 [Studio] Auto-ending empty session ${sessionId}`);
+          await SessionStateService.updateSessionStatus(sessionId, 'ended');
+
+          // ✅ CRITICAL: Emit session-ended event to trigger upload for "after" mode
+          io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
+          console.log(`📡 [Studio] Emitted session-ended for auto-cleanup`);
+        } else {
+          console.log(`✅ [Studio] Session ${sessionId} has ${stillActive.length} participant(s) again, keeping active`);
+        }
+      }, 10 * 60 * 1000); // 10 minutes
+    }
   } catch (error) {
     console.error(`❌ [Studio] Error handling leave:`, error);
   }

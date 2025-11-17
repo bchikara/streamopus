@@ -25,7 +25,7 @@ export default function MoveToProjectModal({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch all projects
-  const { data } = useQuery(GET_PROJECTS, {
+  const { data } = useQuery<{ projects: any[] }>(GET_PROJECTS, {
     fetchPolicy: 'cache-and-network',
   });
 

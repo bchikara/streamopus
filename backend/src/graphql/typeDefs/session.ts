@@ -15,9 +15,23 @@ export const sessionTypeDefs = gql`
     producer
   }
 
+  enum ParticipantEventType {
+    joined
+    left
+    reconnected
+    disconnected
+  }
+
   type Invitee {
     email: String!
     role: InviteeRole!
+  }
+
+  type ParticipantEvent {
+    participantId: String!
+    event: ParticipantEventType!
+    timestamp: String!
+    sessionOffset: Int!
   }
 
   type Session {
@@ -37,6 +51,12 @@ export const sessionTypeDefs = gql`
     audienceRegistration: Boolean!
     liveStreamDestinations: Boolean!
     status: SessionStatus!
+    startedAt: String
+    endedAt: String
+    recordingActive: Boolean!
+    recordingStartTime: String
+    recordingEndTime: String
+    participantEvents: [ParticipantEvent!]!
     script: String
     createdAt: String!
     updatedAt: String!
@@ -58,6 +78,7 @@ export const sessionTypeDefs = gql`
     preRecordedContent: Boolean
     audienceRegistration: Boolean
     liveStreamDestinations: Boolean
+    projectId: ID
   }
 
   input UpdateSessionInput {
@@ -101,5 +122,8 @@ export const sessionTypeDefs = gql`
     deleteSession(id: ID!): InviteResponse!
     sendInvite(input: SendInviteInput!): InviteResponse!
     updateSessionScript(id: ID!, content: String!): String
+    startSessionRecording(sessionId: ID!): Session!
+    stopSessionRecording(sessionId: ID!): Session!
+    trackParticipantEvent(sessionId: ID!, participantId: String!, event: ParticipantEventType!): Session!
   }
 `;

@@ -6,10 +6,12 @@ import { useLazyQuery, useMutation } from '@apollo/client/react';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
+import { useRecording } from '@/contexts/RecordingContext';
 import VideoPlayer from '@/components/studio/VideoPlayer';
 import VideoGrid from '@/components/studio/VideoGrid';
 import InvitePeopleModal from '@/components/studio/modals/InvitePeopleModal';
-import StudioSettingsPanel from '@/components/studio/modals/StudioSettingsPanel';
+import CleanStudioSettingsPanel from '@/components/studio/modals/CleanStudioSettingsPanel';
+import AllSettingsModal from '@/components/studio/modals/AllSettingsModal';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
 import { BrandSidebar, TextSidebar, MediaSidebar } from '@/components/studio/sidebars';
 import EndSessionModal from '@/components/studio/modals/EndSessionModal';
@@ -18,6 +20,12 @@ import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { FloatingEmojiContainer } from '@/components/studio/FloatingEmoji';
 import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
+import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
+import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
+import ConnectionIndicator from '@/components/studio/ConnectionIndicator';
+import RecordingIndicator from '@/components/studio/RecordingIndicator';
+import { RecordingSettingsModal } from '@/components/studio/modals/RecordingSettingsModal';
+import { useDistributedRecording } from '@/hooks/useDistributedRecording';
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { GET_SESSION_SCRIPT, UPDATE_SESSION_SCRIPT } from '@/lib/graphql/sessions';
@@ -49,6 +57,7 @@ import {
   Facebook,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Pin,
   Play,
   Zap,
@@ -102,7 +111,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const {
     participants,
     localStream,
-    isRecording,
     isCameraOn,
     isMicOn,
     hasRaisedHand,
@@ -113,11 +121,31 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     toggleMic,
     toggleRaiseHand,
     sendReaction,
-    startRecording,
-    stopRecording,
     startScreenShare: contextStartScreenShare,
     stopScreenShare: contextStopScreenShare,
+    isAutoRejoining, // ✅ NEW: Check if auto-rejoin is in progress
+    isReconnecting, // Discord-style reconnection state
+    reconnectAttempt, // Current retry attempt
+    maxRetries, // Max retry attempts
+    connectionState, // Connection state (idle, connecting, connected, etc.)
+    connectionQuality, // Connection quality (excellent, good, fair, poor)
+    connectionMetrics, // Detailed connection metrics (RTT, packet loss, etc.)
   } = useResilientStudio();
+
+  // Recording context (separate from streaming context)
+  const {
+    isRecording,
+    startRecording,
+    stopRecording,
+    pauseRecording,
+    resumeRecording,
+    addSourceToRecording,  // ✅ NEW: For mid-recording source addition
+    recordingState,  // ✅ NEW: To check if currently recording
+    currentRecording,  // ✅ NEW: For getting recordingId to broadcast
+    qualitySettings,  // ✅ NEW: For broadcasting quality settings
+    endSession,
+    startSession: startRecordingSession,  // Renamed to avoid conflict with component state
+  } = useRecording();
 
   const [isJoined, setIsJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,12 +158,21 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showInvitePeople, setShowInvitePeople] = useState(false);
   const [showStudioSettings, setShowStudioSettings] = useState(false);
+  const [showAllSettings, setShowAllSettings] = useState(false);
+  const [showRecordingSettings, setShowRecordingSettings] = useState(false);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
   const [showInviteCard, setShowInviteCard] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<'people'>('people');
   const [showRightSidebar, setShowRightSidebar] = useState(false);
   const [showChatSidebar, setShowChatSidebar] = useState(false);
+
+  // Distributed recording hook - connects WebSocket signaling to MediaRecorder
+  const { settings: recordingSettings, updateSettings: updateRecordingSettings } = useDistributedRecording();
+
+  // End session dropdown state (for host)
+  const [showEndDropdown, setShowEndDropdown] = useState(false);
+  const endDropdownRef = useRef<HTMLDivElement>(null);
 
   // Element sidebar states
   const [showBrandSidebar, setShowBrandSidebar] = useState(false);
@@ -410,6 +447,18 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       // Start streaming to MediaMTX via context
       await contextStartScreenShare(stream);
 
+      // ✅ NEW: If currently recording, add screen share to active recording
+      if (recordingState === 'recording') {
+        try {
+          await addSourceToRecording('screen', stream);
+          console.log('✅ [ScreenShare] Added screen share to active recording');
+          showToast('info', 'Screen share added to recording', 3000);
+        } catch (error) {
+          console.error('❌ [ScreenShare] Failed to add to recording:', error);
+          showToast('warning', 'Screen visible but not recording', 3000);
+        }
+      }
+
       // Notify backend and other participants
       if (socket) {
         socket.emit('screen-share-started', {
@@ -503,12 +552,16 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // Join studio on mount with config from setup
   useEffect(() => {
     // Don't do anything if already joined/joining or while user data is loading
-    if (hasJoinedRef.current || isJoiningRef.current || userLoading || !user) {
+    // ✅ Wait for socket to be connected before joining
+    // ✅ Don't auto-join if auto-rejoin is already handling it
+    if (hasJoinedRef.current || isJoiningRef.current || userLoading || !user || !isConnected || isAutoRejoining) {
       console.log('⏸️ [Host] Skipping autoJoin:', {
         hasJoined: hasJoinedRef.current,
         isJoining: isJoiningRef.current,
         userLoading,
-        hasUser: !!user
+        hasUser: !!user,
+        isConnected,
+        isAutoRejoining // ✅ NEW: Prevent duplicate join when auto-rejoin is active
       });
       return;
     }
@@ -537,12 +590,27 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         );
         console.log('✅ [Host] joinSession completed');
 
+        // 🔧 FIX: Initialize RecordingContext session
+        try {
+          console.log('📹 [Host] Initializing RecordingContext session...');
+          // Use sessionId as projectId (will auto-create project if needed)
+          await startRecordingSession(sessionId, sessionId);
+          console.log('✅ [Host] RecordingContext session initialized');
+        } catch (err: any) {
+          console.error('❌ [Host] Failed to initialize recording session:', err);
+          // Don't fail the entire join if recording init fails
+        }
+
         hasJoinedRef.current = true;
         setIsJoined(true);
         console.log('✅ [Host] Set isJoined to true');
 
         // Clear config after use
         sessionStorage.removeItem('studio_setup_config');
+
+        // ✅ Clear auto-rejoin data since we just manually joined
+        // This prevents auto-rejoin from triggering again
+        localStorage.removeItem('opus_studio_last_session');
 
         console.log('✅ [Host] Join complete!');
       } catch (err: any) {
@@ -553,9 +621,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     };
 
     autoJoin();
-    // Only depend on user and userLoading - use refs to prevent re-runs
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, userLoading]);
+  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, sessionId, role]); // ✅ Added isAutoRejoining to prevent duplicate joins
 
   // Listen for join requests from guests
   useEffect(() => {
@@ -827,6 +893,83 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     router.push('/dashboard');
   };
 
+  // Recording controls
+  const handleStartRecording = async () => {
+    try {
+      console.log('🔴 [Host] Starting recording for session:', sessionId);
+
+      // Prepare streams for recording
+      const streams: any = {};
+
+      // Add local camera stream if available
+      if (localStream) {
+        streams.camera = localStream;
+      }
+
+      // Add screen share stream if active
+      if (contextIsScreenSharing && localScreenStream) {
+        streams.screen = localScreenStream;
+      }
+
+      // Create audio-only stream from localStream if available
+      if (localStream) {
+        const audioTracks = localStream.getAudioTracks();
+        if (audioTracks.length > 0) {
+          streams.audio = new MediaStream(audioTracks);
+        }
+      }
+
+      // Start recording locally (creates recording with ID)
+      const recording = await startRecording(streams);
+
+      // ✅ Emit to server to broadcast to all participants (distributed recording)
+      // Use returned recording object to avoid React state timing issues
+      if (socket && recording) {
+        socket.emit('start-recording', {
+          sessionId,
+          recordingId: recording.id,  // ✅ Use returned object, not state
+          recommendedQuality: {
+            videoQuality: qualitySettings.videoQuality,
+            audioQuality: qualitySettings.audioQuality,
+          },
+        });
+        console.log('[Host] 📡 Broadcast recording start to all participants with ID:', recording.id);
+      }
+
+      showToast('Recording started', 'success');
+    } catch (err: any) {
+      console.error('❌ [Host] Failed to start recording:', err);
+      showToast(err.message || 'Failed to start recording', 'error');
+    }
+  };
+
+  const handleStopRecording = async () => {
+    try {
+      console.log('⏹️ [Host] Stopping recording');
+
+      // Get recording ID before stopping (will be cleared after stop)
+      const recordingId = currentRecording?.id;
+
+      // ✅ FIX #13: Host stops recording with finalization (shouldFinalize=true)
+      // This ensures ONLY the host calls backend finalization, not participants
+      await stopRecording(true);
+
+      // ✅ Emit to server to broadcast to all participants (distributed recording)
+      if (socket && recordingId) {
+        socket.emit('stop-recording', {
+          sessionId,
+          recordingId,
+        });
+        console.log('[Host] 📡 Broadcast recording stop to all participants');
+      }
+
+      showToast('Recording stopped', 'success');
+    } catch (err: any) {
+      console.error('❌ [Host] Failed to stop recording:', err);
+      showToast(err.message || 'Failed to stop recording', 'error');
+    }
+  };
+
   // Handle browser refresh/close
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -878,6 +1021,20 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
   }, [showScriptMenu]);
+
+  // Click outside to close end session dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (endDropdownRef.current && !endDropdownRef.current.contains(event.target as Node)) {
+        setShowEndDropdown(false);
+      }
+    };
+
+    if (showEndDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showEndDropdown]);
 
   if (error) {
     return (
@@ -940,6 +1097,27 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     <div className="flex h-screen bg-opus-dark-900 relative overflow-hidden">
       {/* Media Audio Receiver - Plays media audio streams in background */}
       <MediaAudioReceiver />
+
+      {/* ✅ AUDIO ARCHITECTURE: Participant Audio Controls (hidden audio elements) */}
+      {/* Remote participants' camera streams (mic audio) - NOT local user */}
+      {Array.from(participants.values()).map((p: any) => (
+        <ParticipantAudioControl
+          key={`audio-camera-${p.socketId || p.userId}`}
+          sourceId={`${p.socketId || p.userId}-camera`}
+          stream={p.stream}
+        />
+      ))}
+
+      {/* Remote participants' screen share streams (screen audio) - NOT local user */}
+      {Array.from(participants.values())
+        .filter((p: any) => p.isScreenSharing && p.screenStream)
+        .map((p: any) => (
+          <ParticipantAudioControl
+            key={`audio-screen-${p.socketId || p.userId}`}
+            sourceId={`${p.socketId || p.userId}-screen`}
+            stream={p.screenStream}
+          />
+        ))}
 
       {/* Background Glow Effects */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -1021,19 +1199,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           </div>
         )}
 
-        {/* Screen Sharing Banner - Shows when user is presenting */}
-        {isScreenSharing && (
-          <div className="h-12 bg-gradient-to-r from-opus-purple-600 to-opus-gold-500 flex items-center justify-center gap-3 relative z-20">
-            <Monitor className="w-5 h-5 text-white" />
-            <span className="text-white font-semibold">You're presenting</span>
-            <button
-              onClick={stopScreenShare}
-              className="ml-4 px-4 py-1.5 bg-white/20 hover:bg-white/30 text-white text-sm font-medium rounded-lg transition-all"
-            >
-              Stop sharing
-            </button>
-          </div>
-        )}
 
         {/* 1. Top Navbar - Fixed height */}
         <div className="h-20 bg-opus-dark-900/50 backdrop-blur-xl border-b border-white/5 relative z-10">
@@ -1204,6 +1369,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     isCameraOn,
                     isMicOn,
                     hasRaisedHand,
+                    // ✅ DISCORD PATTERN: Show 'connecting' state until stream is ready
+                    connectionState: localStream ? 'connected' : 'connecting',
                   },
                   // Add invite card as second participant if shown and no real participants (host only)
                   ...(isHost && showInviteCard && participants.size === 0 ? [{
@@ -1222,12 +1389,14 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     isCameraOn: p.isCameraOn,
                     isMicOn: p.isMicOn,
                     hasRaisedHand: p.hasRaisedHand || false,
-                    connectionState: p.connectionState || 'connected',
+                    // ✅ DISCORD PATTERN: Show 'connecting' if no stream yet, use actual state if stream exists
+                    connectionState: p.stream ? (p.connectionState || 'connected') : 'connecting',
                     reconnectingSince: p.reconnectingSince,
                   })),
                   // Screen share tiles (separate from camera feeds)
+                  // ✅ DISCORD PATTERN: Show tile immediately when isScreenSharing=true, even if stream not ready yet
                   ...Array.from(participants.values())
-                    .filter((p: any) => p.screenStream != null)
+                    .filter((p: any) => p.isScreenSharing === true)
                     .map((p: any) => {
                       // Check if screen share has audio tracks AND they're enabled
                       const audioTracks = p.screenStream?.getAudioTracks() || [];
@@ -1236,12 +1405,12 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                       return {
                         id: `${p.socketId || p.userId}-screen`,
                         name: `${p.userName || 'Guest'}'s Screen`,
-                        stream: p.screenStream,
+                        stream: p.screenStream, // May be null initially (will show loading state)
                         screenStream: p.screenStream, // Mark as screen share
                         isCameraOn: true, // Screen is always "on" when streaming
                         isMicOn: hasScreenAudio, // Dynamically detect if screen share includes audio and is enabled
                         hasRaisedHand: false,
-                        connectionState: p.connectionState || 'connected',
+                        connectionState: p.screenStream ? (p.connectionState || 'connected') : 'connecting', // Show connecting until stream arrives
                         isScreenShareTile: true, // Special flag
                         originalParticipantId: p.socketId || p.userId,
                       };
@@ -1467,6 +1636,17 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                         </div>
                       )}
 
+                      {/* Connecting Overlay - Discord Pattern: Show loading state instead of "no stream" error */}
+                      {participant.connectionState === 'connecting' && (
+                        <div className="absolute inset-0 bg-[#0A0A0A]/95 backdrop-blur-sm flex items-center justify-center z-10 rounded-2xl">
+                          <div className="text-center">
+                            <div className="w-12 h-12 border-3 border-gray-600 border-t-gray-300 rounded-full animate-spin mx-auto mb-3"></div>
+                            <div className="text-gray-300 text-base font-medium mb-1">Connecting...</div>
+                            <div className="text-gray-500 text-sm">{participant.name}</div>
+                          </div>
+                        </div>
+                      )}
+
                       {/* Reconnecting Overlay - Full Screen */}
                       {participant.connectionState === 'reconnecting' && (
                         <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-10 rounded-2xl">
@@ -1477,17 +1657,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                         </div>
                       )}
 
-                      {/* Screen Share Indicator - Top Left - Always show for screen share tiles */}
-                      {isScreenShareTile && (
-                        <div className="absolute top-3 left-3 px-3 py-1.5 bg-gradient-to-r from-opus-purple-600 to-opus-purple-700 backdrop-blur-sm rounded-lg flex items-center gap-2 shadow-lg">
-                          <Monitor className="w-4 h-4 text-white" />
-                          <span className="text-white text-sm font-medium">Screen Share</span>
-                        </div>
-                      )}
-
-                      {/* Raised Hand Icon - Top Left (offset if screen sharing) */}
+                      {/* Raised Hand Icon - Top Left */}
                       {participant.hasRaisedHand && (
-                        <div className={`absolute ${isScreenShareTile ? 'top-14' : 'top-3'} left-3 px-3 py-1.5 bg-[#FF6600] backdrop-blur-sm rounded-lg flex items-center gap-2 shadow-lg animate-pulse`}>
+                        <div className="absolute top-3 left-3 px-3 py-1.5 bg-[#FF6600] backdrop-blur-sm rounded-lg flex items-center gap-2 shadow-lg animate-pulse">
                           <Hand className="w-5 h-5 text-white" />
                         </div>
                       )}
@@ -1687,7 +1859,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               {/* Record Button - Host only */}
               {isHost && (
                 <button
-                  onClick={isRecording ? stopRecording : startRecording}
+                  onClick={isRecording ? handleStopRecording : handleStartRecording}
                   className={`px-6 py-3 rounded-full font-semibold text-white text-sm flex items-center gap-2 transition-all ${
                     isRecording
                       ? 'bg-red-600 hover:bg-red-700 animate-pulse'
@@ -1958,19 +2130,103 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 )}
               </div>
 
-              {/* Leave/End Session */}
-              <button
-                onClick={() => {
-                  if (confirm('Are you sure you want to leave the studio?')) {
-                    leaveSession();
-                    router.push('/dashboard');
-                  }
-                }}
-                className="w-12 h-12 rounded-full bg-red-600 hover:bg-red-700 flex items-center justify-center text-white transition-all"
-                title="Leave session"
-              >
-                <PhoneOff className="w-5 h-5" />
-              </button>
+              {/* Connection Quality Indicator */}
+              <div className="px-3 border-l border-white/10">
+                <ConnectionIndicator
+                  quality={connectionQuality as any}
+                  state={connectionState as any}
+                  rtt={connectionMetrics?.rtt || 0}
+                  packetLoss={connectionMetrics?.packetLoss || 0}
+                  bitrate={connectionMetrics?.bitrate || 0}
+                  showDetails={false}
+                  showLabel={false}
+                  size="md"
+                />
+              </div>
+
+              {/* Leave/End Session Dropdown (Host only) */}
+              {isHost && (
+                <div className="relative" ref={endDropdownRef}>
+                  <button
+                    onClick={() => setShowEndDropdown(!showEndDropdown)}
+                    className="flex items-center gap-1 px-3 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white transition-all"
+                    title="End session options"
+                  >
+                    <PhoneOff className="w-5 h-5" />
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+
+                  {/* Dropdown Menu */}
+                  {showEndDropdown && (
+                    <div className="absolute bottom-full right-0 mb-2 w-48 bg-[#1a1d2e]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden animate-slide-up z-50">
+                      {/* Leave Option */}
+                      <button
+                        onClick={async () => {
+                          setShowEndDropdown(false);
+                          if (confirm('Leave the session? Others can continue without you.')) {
+                            leaveSession();
+                            router.push('/dashboard');
+                          }
+                        }}
+                        className="w-full px-4 py-3 text-left text-white hover:bg-white/10 transition-all flex items-center gap-3 border-b border-white/10"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <div>
+                          <div className="font-medium text-sm">Leave</div>
+                          <div className="text-xs text-gray-400">Session continues</div>
+                        </div>
+                      </button>
+
+                      {/* End for All Option */}
+                      <button
+                        onClick={async () => {
+                          setShowEndDropdown(false);
+                          if (confirm('End session for everyone? This cannot be undone.')) {
+                            try {
+                              console.log('🔚 [Host] Ending session for all');
+                              // End recording session
+                              await endSession();
+                              // Notify all participants via socket
+                              socket?.emit('end-session', sessionId);
+                              // Leave studio
+                              leaveSession();
+                              router.push('/dashboard');
+                              showToast('Session ended for all participants', 'success');
+                            } catch (err) {
+                              console.error('Failed to end session:', err);
+                              showToast('Failed to end session', 'error');
+                            }
+                          }
+                        }}
+                        className="w-full px-4 py-3 text-left text-red-400 hover:bg-red-500/10 transition-all flex items-center gap-3"
+                      >
+                        <PhoneOff className="w-4 h-4" />
+                        <div>
+                          <div className="font-medium text-sm">End for All</div>
+                          <div className="text-xs text-red-400/70">Ends for everyone</div>
+                        </div>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Leave Button (Guest only) */}
+              {!isHost && (
+                <button
+                  onClick={() => {
+                    if (confirm('Leave the session?')) {
+                      leaveSession();
+                      router.push('/dashboard');
+                    }
+                  }}
+                  className="flex items-center gap-2 px-4 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white transition-all"
+                  title="Leave session"
+                >
+                  <PhoneOff className="w-5 h-5" />
+                  <span className="font-medium text-sm">Leave</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -2183,9 +2439,20 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       )}
 
       {showStudioSettings && (
-        <StudioSettingsPanel
+        <CleanStudioSettingsPanel
           isOpen={showStudioSettings}
           onClose={() => setShowStudioSettings(false)}
+          onOpenAllSettings={() => {
+            setShowStudioSettings(false);
+            setShowAllSettings(true);
+          }}
+        />
+      )}
+
+      {showAllSettings && (
+        <AllSettingsModal
+          isOpen={showAllSettings}
+          onClose={() => setShowAllSettings(false)}
         />
       )}
 
@@ -2241,6 +2508,27 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onConfirm={handleEndSession}
         participantCount={participants.size}
       />
+
+      {/* Discord-Style Reconnecting Overlay */}
+      <ReconnectingOverlay
+        isVisible={isReconnecting}
+        attempt={reconnectAttempt}
+        maxAttempts={maxRetries}
+        reason="Connection lost. Attempting to reconnect..."
+      />
+
+      {/* Recording Indicator */}
+      <RecordingIndicator />
+
+      {/* Recording Settings Modal */}
+      {showRecordingSettings && (
+        <RecordingSettingsModal
+          isOpen={showRecordingSettings}
+          onClose={() => setShowRecordingSettings(false)}
+          currentSettings={recordingSettings}
+          onSave={updateRecordingSettings}
+        />
+      )}
     </div>
   );
 }

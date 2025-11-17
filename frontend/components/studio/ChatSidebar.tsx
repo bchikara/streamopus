@@ -5,6 +5,7 @@ import { X, Send, Loader2, Link as LinkIcon, MessageCircle } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion';
 import { Socket } from 'socket.io-client';
 import { useChatContext } from '@/contexts/ChatContext';
+import { useToast } from '@/contexts/ToastContext';
 
 export interface ChatMessage {
   id: string;
@@ -51,6 +52,7 @@ export default function ChatSidebar({
   socket,
 }: ChatSidebarProps) {
   const { sessionMessages, setSessionMessages, appendMessage, prependMessages, updateMessage } = useChatContext();
+  const { showToast } = useToast();
 
   // Get messages for current session from context
   const messages = sessionMessages[sessionId] || [];
@@ -311,7 +313,7 @@ export default function ChatSidebar({
     // Handle errors
     const handleChatError = (data: { error: string }) => {
       console.error('❌ [Chat] Error:', data.error);
-      // TODO: Show error toast to user
+      showToast('error', data.error || 'Failed to send message. Please try again.');
     };
 
     // Register event listeners
@@ -343,7 +345,7 @@ export default function ChatSidebar({
         clearTimeout(scrollTimeoutRef.current);
       }
     };
-  }, [socket, currentUserId, isLoadingMore, sessionId, appendMessage, prependMessages, setSessionMessages, updateMessage, sessionMessages, messages.length]);
+  }, [socket, currentUserId, isLoadingMore, sessionId, appendMessage, prependMessages, setSessionMessages, updateMessage, sessionMessages, messages.length, showToast]);
 
   // Handle scroll to load more messages
   const handleScroll = () => {
@@ -495,7 +497,7 @@ export default function ChatSidebar({
         <div
           ref={messagesContainerRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto overflow-x-hidden p-4 touch-pan-y"
+          className="flex-1 overflow-y-auto overflow-x-hidden py-0 px-2 touch-pan-y"
           style={{
             WebkitOverflowScrolling: 'touch',
             minHeight: 0
@@ -563,7 +565,7 @@ export default function ChatSidebar({
               )}
 
               {/* Messages in group */}
-              <div className={`flex flex-col gap-1 w-full ${group.userId === currentUserId ? 'items-end justify-end pr-2' : 'items-start justify-start pl-2'}`}>
+              <div className={`flex flex-col gap-1 w-full ${group.userId === currentUserId ? 'items-end justify-end' : 'items-start justify-start'}`}>
                 {group.messages.map((msg, msgIndex) => {
                   const isLastInGroup = msgIndex === group.messages.length - 1;
                   const isFirstInGroup = msgIndex === 0;

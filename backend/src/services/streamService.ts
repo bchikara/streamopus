@@ -1,6 +1,22 @@
 import { Request, Response } from 'express';
 import { storageService, FileInfo } from './storageService';
 import { Recording } from '../models/Project';
+import { Track } from '../models/Track';
+import { S3Client, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { Readable } from 'stream';
+
+// Initialize S3 client for R2
+const s3Client = new S3Client({
+  region: 'us-east-1',
+  endpoint: process.env.R2_ENDPOINT,
+  credentials: {
+    accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
+  },
+  forcePathStyle: true,
+});
+
+const BUCKET_NAME = process.env.R2_BUCKET_NAME || 'opus';
 
 export interface RangeHeader {
   start: number;
@@ -45,46 +61,87 @@ export class StreamService {
   /**
    * Validate user access to track
    * Check if user owns the project containing this recording/track
+   * Handles both Track collection documents and embedded Recording tracks
    */
-  async validateAccess(userId: string, trackId: string): Promise<{ authorized: boolean; filePath?: string }> {
+  async validateAccess(userId: string, trackId: string): Promise<{
+    authorized: boolean;
+    track?: any;
+    s3Key?: string;
+  }> {
     try {
       console.log('🔍 Validating access for:', { userId, trackId });
 
-      // Find recording that contains this track
-      const recording = await Recording.findOne({
-        'tracks.id': trackId
-      }).populate('projectId');
+      // Try finding track in Track collection first (studio recordings)
+      let track: any = null;
+      let recording: any = null;
 
-      console.log('📝 Recording found:', recording ? {
-        id: recording._id,
-        name: recording.name,
-        tracks: recording.tracks.map((t: any) => ({ id: t.id, url: t.url, type: t.type }))
-      } : 'null');
+      try {
+        track = await Track.findById(trackId).lean();
+      } catch (error: any) {
+        // If trackId is not a valid ObjectId (e.g., UUID from R2 uploads), skip this step
+        if (error.name === 'CastError') {
+          console.log('🔍 TrackId is not ObjectId format (likely UUID), skipping Track collection search');
+        } else {
+          throw error; // Re-throw if it's not a cast error
+        }
+      }
 
-      if (!recording) {
-        console.log('❌ No recording found with trackId:', trackId);
+      if (track) {
+        console.log('📝 Track found in Track collection:', {
+          id: track._id,
+          recordingId: track.recordingId,
+          s3Key: track.s3Key,
+          type: track.type,
+          format: track.format,
+        });
+
+        // Find recording to get project info
+        recording = await Recording.findById(track.recordingId).populate('projectId');
+      } else {
+        // Track not found in Track collection
+        // Try finding embedded track in Recording documents (R2 uploads)
+        console.log('🔍 Track not in Track collection, searching Recording tracks...');
+
+        recording = await Recording.findOne({ 'tracks.id': trackId }).populate('projectId').lean();
+
+        if (recording) {
+          // Find the embedded track
+          track = recording.tracks?.find((t: any) => t.id === trackId);
+
+          if (track) {
+            console.log('📝 Track found embedded in Recording:', {
+              id: track.id,
+              recordingId: recording._id,
+              url: track.url,
+              type: track.type,
+              name: track.name,
+            });
+
+            // For embedded tracks, the 'url' field is the R2 key
+            track.s3Key = track.url;
+            track.format = track.url?.split('.').pop() || 'mov';
+          }
+        }
+      }
+
+      if (!track || !recording) {
+        console.log('❌ No track found with ID:', trackId);
         return { authorized: false };
       }
 
       // Check if user owns the project
-      const project = recording.projectId as any;
+      const project = recording.projectId;
       if (!project || project.userId.toString() !== userId) {
         console.log('❌ User does not own project:', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
 
-      // Get track file path
-      const track = recording.tracks.find((t: any) => t.id === trackId);
-      if (!track || !track.url) {
-        console.log('❌ Track not found or has no URL:', { track });
-        return { authorized: false };
-      }
-
-      console.log('✅ Access granted. File path:', track.url);
+      console.log('✅ Access granted. S3 key:', track.s3Key);
 
       return {
         authorized: true,
-        filePath: track.url
+        track,
+        s3Key: track.s3Key,
       };
     } catch (error) {
       console.error('Error validating access:', error);
@@ -93,39 +150,161 @@ export class StreamService {
   }
 
   /**
-   * Stream file with range support
+   * Get file info from R2
+   */
+  async getR2FileInfo(s3Key: string): Promise<FileInfo> {
+    try {
+      const command = new HeadObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: s3Key,
+      });
+
+      const response = await s3Client.send(command);
+
+      return {
+        size: response.ContentLength || 0,
+        mimeType: response.ContentType || 'application/octet-stream',
+        exists: true,
+      };
+    } catch (error) {
+      console.error('Error getting R2 file info:', error);
+      return {
+        size: 0,
+        mimeType: 'application/octet-stream',
+        exists: false,
+      };
+    }
+  }
+
+  /**
+   * Create read stream from R2 with range support
+   */
+  async createR2ReadStream(s3Key: string, start?: number, end?: number): Promise<Readable> {
+    const command = new GetObjectCommand({
+      Bucket: BUCKET_NAME,
+      Key: s3Key,
+      Range: start !== undefined && end !== undefined ? `bytes=${start}-${end}` : undefined,
+    });
+
+    const response = await s3Client.send(command);
+
+    if (!response.Body) {
+      throw new Error('No response body from R2');
+    }
+
+    return response.Body as Readable;
+  }
+
+  /**
+   * Stream file with range support from R2
    * Supports both full file and chunked streaming
    */
   async streamFile(req: Request, res: Response, options: StreamOptions): Promise<void> {
     const { userId, trackId, range } = options;
 
     // 1. Validate access
-    const { authorized, filePath } = await this.validateAccess(userId, trackId);
+    const { authorized, track, s3Key } = await this.validateAccess(userId, trackId);
 
-    if (!authorized || !filePath) {
+    if (!authorized || !s3Key || !track) {
       res.status(403).json({ error: 'Access denied' });
       return;
     }
 
-    // 2. Get file info
-    const fileInfo: FileInfo = await storageService.getFileInfo(filePath);
+    // 2. Get file info from R2
+    const fileInfo: FileInfo = await this.getR2FileInfo(s3Key);
 
     if (!fileInfo.exists) {
-      res.status(404).json({ error: 'File not found' });
+      res.status(404).json({ error: 'File not found in R2' });
       return;
     }
 
+    // Use track's format to determine MIME type
+    const mimeType = this.getMimeTypeFromTrack(track);
+
     // 3. Handle range requests (chunked streaming)
     if (range) {
-      await this.handleRangeRequest(res, filePath, range, fileInfo);
+      await this.handleR2RangeRequest(res, s3Key, range, fileInfo, mimeType);
     } else {
       // Full file request (fallback for older browsers)
-      await this.handleFullFileRequest(res, filePath, fileInfo);
+      await this.handleR2FullFileRequest(res, s3Key, fileInfo, mimeType);
     }
   }
 
   /**
-   * Handle HTTP range request for chunked streaming
+   * Get MIME type from Track document
+   */
+  private getMimeTypeFromTrack(track: any): string {
+    const format = track.format?.toLowerCase();
+    const type = track.type;
+
+    const mimeTypes: Record<string, string> = {
+      // Audio
+      'mp3': 'audio/mpeg',
+      'wav': 'audio/wav',
+      'm4a': 'audio/mp4',
+      'aac': 'audio/aac',
+      'ogg': 'audio/ogg',
+      'flac': 'audio/flac',
+      // Video
+      'mp4': 'video/mp4',
+      'mov': 'video/quicktime',
+      'webm': 'video/webm',
+    };
+
+    return mimeTypes[format] || (type === 'video' ? 'video/mp4' : 'audio/mpeg');
+  }
+
+  /**
+   * Handle HTTP range request for chunked streaming from R2
+   */
+  private async handleR2RangeRequest(
+    res: Response,
+    s3Key: string,
+    rangeHeader: string,
+    fileInfo: FileInfo,
+    mimeType: string
+  ): Promise<void> {
+    const range = this.parseRange(rangeHeader, fileInfo.size);
+
+    if (!range) {
+      res.status(416).send('Range Not Satisfiable');
+      return;
+    }
+
+    const { start, end } = range;
+    const chunkSize = end - start + 1;
+
+    // Set headers for partial content
+    res.status(206); // 206 Partial Content
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${fileInfo.size}`);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Length', chunkSize);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=3600'); // Cache for 1 hour
+    // Note: CORS headers set by global middleware - don't override here
+
+    try {
+      // Stream the chunk from R2
+      const stream = await this.createR2ReadStream(s3Key, start, end);
+
+      stream.on('error', (error) => {
+        console.error('R2 stream error:', error);
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'Error streaming from R2' });
+        }
+      });
+
+      stream.pipe(res);
+    } catch (error) {
+      console.error('Error creating R2 stream:', error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Error streaming from R2' });
+      }
+    }
+  }
+
+  /**
+   * Handle HTTP range request for chunked streaming from local files (legacy)
    */
   private async handleRangeRequest(
     res: Response,
@@ -165,7 +344,42 @@ export class StreamService {
   }
 
   /**
-   * Handle full file request (no range)
+   * Handle full file request from R2 (no range)
+   */
+  private async handleR2FullFileRequest(
+    res: Response,
+    s3Key: string,
+    fileInfo: FileInfo,
+    mimeType: string
+  ): Promise<void> {
+    res.status(200);
+    res.setHeader('Content-Length', fileInfo.size);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Accept-Ranges', 'bytes'); // Tell browser range requests are supported
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    // Note: CORS headers set by global middleware - don't override here
+
+    try {
+      const stream = await this.createR2ReadStream(s3Key);
+
+      stream.on('error', (error) => {
+        console.error('R2 stream error:', error);
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'Error streaming from R2' });
+        }
+      });
+
+      stream.pipe(res);
+    } catch (error) {
+      console.error('Error creating R2 stream:', error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Error streaming from R2' });
+      }
+    }
+  }
+
+  /**
+   * Handle full file request from local files (no range) - legacy
    */
   private async handleFullFileRequest(
     res: Response,
@@ -262,17 +476,17 @@ export class StreamService {
   }
 
   /**
-   * Get file metadata without streaming
+   * Get file metadata without streaming from R2
    * Useful for getting duration, size, etc.
    */
   async getFileMetadata(userId: string, trackId: string): Promise<FileInfo | null> {
-    const { authorized, filePath } = await this.validateAccess(userId, trackId);
+    const { authorized, s3Key } = await this.validateAccess(userId, trackId);
 
-    if (!authorized || !filePath) {
+    if (!authorized || !s3Key) {
       return null;
     }
 
-    return storageService.getFileInfo(filePath);
+    return this.getR2FileInfo(s3Key);
   }
 }
 

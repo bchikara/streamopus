@@ -1,110 +1,88 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useRef, useMemo } from 'react';
+import { downsampleWaveform } from '@/lib/recording/WaveformGenerator';
 
 interface StaticWaveformProps {
-  waveformData: number[]; // Array of amplitude values (0-1)
-  currentTime?: number; // Current playback time in seconds
-  duration?: number; // Total duration in seconds
+  waveformData: number[];
+  currentTime?: number;
+  duration?: number;
   height?: number;
   barColor?: string;
   progressColor?: string;
-  backgroundColor?: string;
   className?: string;
-  onSeek?: (time: number) => void; // Callback when user clicks to seek
+  onSeek?: (time: number) => void;
+  maxBars?: number; // Maximum number of bars to display (default: 500)
 }
 
 export default function StaticWaveform({
   waveformData,
   currentTime = 0,
   duration = 0,
-  height = 64,
+  height = 48,
   barColor = 'rgba(168, 85, 247, 0.3)',
   progressColor = 'rgba(168, 85, 247, 0.8)',
-  backgroundColor = 'transparent',
   className = '',
   onSeek,
+  maxBars = 500,
 }: StaticWaveformProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Draw the waveform
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container || !waveformData || waveformData.length === 0) return;
+  if (!waveformData || waveformData.length === 0) {
+    return null;
+  }
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  // Downsample if needed and normalize the data to 0-1 range
+  const normalizedData = useMemo(() => {
+    // Downsample to maxBars if we have more samples than needed
+    const sampledData = waveformData.length > maxBars
+      ? downsampleWaveform(waveformData, maxBars)
+      : waveformData;
 
-    // Set canvas size to match container (use device pixel ratio for sharp rendering)
-    const dpr = window.devicePixelRatio || 1;
-    const width = container.offsetWidth;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.scale(dpr, dpr);
+    // Normalize to 0-1 range
+    const max = Math.max(...sampledData);
+    return max > 0 ? sampledData.map(value => value / max) : sampledData;
+  }, [waveformData, maxBars]);
 
-    // Clear canvas
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(0, 0, width, height);
-
-    // Calculate bar width (no gaps for smooth appearance)
-    const barCount = waveformData.length;
-    const barWidth = width / barCount;
-
-    // Calculate progress position
-    const progressRatio = duration > 0 ? currentTime / duration : 0;
-    const progressX = width * progressRatio;
-
-    // Draw symmetric waveform bars (mirrored top and bottom)
-    const centerY = height / 2;
-
-    for (let i = 0; i < barCount; i++) {
-      const amplitude = waveformData[i];
-
-      // Minimum height for visibility, scale each half to 45% of canvas height
-      const minBarHeight = 1;
-      const halfBarHeight = Math.max(minBarHeight, amplitude * (height / 2) * 0.9);
-
-      const x = i * barWidth;
-
-      // Use progress color for bars before current time, regular color after
-      ctx.fillStyle = x <= progressX ? progressColor : barColor;
-
-      // Draw top half (above center)
-      ctx.fillRect(x, centerY - halfBarHeight, Math.ceil(barWidth), halfBarHeight);
-
-      // Draw bottom half (below center, mirrored)
-      ctx.fillRect(x, centerY, Math.ceil(barWidth), halfBarHeight);
-    }
-  }, [waveformData, currentTime, duration, height, barColor, progressColor, backgroundColor]);
+  // Calculate progress percentage
+  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   // Handle click to seek
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!onSeek || !containerRef.current || !duration) return;
+    if (!onSeek || !containerRef.current || duration === 0) return;
 
     const rect = containerRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
-    const clickRatio = x / rect.width;
-    const seekTime = clickRatio * duration;
-
+    const percent = x / rect.width;
+    const seekTime = percent * duration;
     onSeek(seekTime);
   };
 
   return (
     <div
       ref={containerRef}
-      className={`w-full relative ${onSeek ? 'cursor-pointer' : ''} ${className}`}
-      style={{ height }}
+      className={'flex items-center cursor-pointer relative w-full overflow-hidden ' + className}
+      style={{ height: height + 'px' }}
       onClick={handleClick}
     >
-      <canvas
-        ref={canvasRef}
-        className="w-full h-full"
-        style={{ height }}
-      />
+      {normalizedData.map((value, index) => {
+        const barPercent = (index / normalizedData.length) * 100;
+        const isPlayed = barPercent < progressPercent;
+
+        return (
+          <div
+            key={index}
+            className="transition-all"
+            style={{
+              flex: '1 1 0%',
+              minWidth: 0,
+              height: Math.max(value * 100, 5) + '%',
+              backgroundColor: isPlayed ? progressColor : barColor,
+              borderRadius: '1px',
+            }}
+          />
+        );
+      })}
     </div>
   );
 }

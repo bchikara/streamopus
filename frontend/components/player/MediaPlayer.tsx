@@ -186,7 +186,7 @@ export default function MediaPlayer({
   };
 
   // Handle media errors
-  const handleError = (e: Event) => {
+  const handleError = (e: React.SyntheticEvent<HTMLVideoElement | HTMLAudioElement, Event>) => {
     console.error('Media error:', e);
     if (mediaRef.current) {
       const error = mediaRef.current.error;

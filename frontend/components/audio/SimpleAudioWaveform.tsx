@@ -76,7 +76,7 @@ export default function SimpleAudioWaveform({
       const draw = () => {
         if (!ctx || !analyser || !dataArray) return;
 
-        analyser.getByteFrequencyData(dataArray);
+        analyser.getByteFrequencyData(dataArray as any);
 
         // Clear canvas
         ctx.fillStyle = 'transparent';

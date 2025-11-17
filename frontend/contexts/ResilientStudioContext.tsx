@@ -15,6 +15,7 @@ import React, { createContext, useContext, useEffect, useState, ReactNode, useCa
 import { useRouter } from 'next/navigation';
 import { useSocket } from './SocketContext';
 import { useMediaSettings } from './MediaSettingsContext';
+import { useRecording } from './RecordingContext';
 import { MultiStreamManager } from '@/lib/streaming/MultiStreamManager';
 import { WebRTCPlayerWithReconnection, WebRTCReconnectionManager } from '@/lib/streaming/WebRTCReconnectionManager';
 import type { StudioRole, LayoutType, ConnectionState, ConnectionQuality, ParticipantConnectionState } from '@/types/studio';
@@ -74,6 +75,7 @@ interface ResilientStudioContextValue {
   // Participants
   participants: Map<string, ResilientParticipant>;
   localStream: MediaStream | null;
+  localScreenStream: MediaStream | null; // 🔧 FIX: Local screen share stream for recording
 
   // Media state
   isCameraOn: boolean;
@@ -148,8 +150,17 @@ interface ResilientStudioProviderProps {
 }
 
 export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = ({ children }) => {
+  const router = useRouter();
   const { socket, isConnected } = useSocket();
   const { settings: mediaSettings } = useMediaSettings();
+  const {
+    currentSession: recordingCurrentSession,  // ✅ FIX: For checking if recording session is initialized
+    startSession: recordingStartSession,  // ✅ FIX: For initializing recording session
+    startRecording: recordingStartRecording,
+    stopRecording: recordingStopRecording,
+    endSession: endRecordingSession,  // ✅ NEW: For triggering upload on leave
+    replaceRecorderStream  // ✅ FIX #3: For replacing stream after WebRTC reconnection
+  } = useRecording();
 
   // Streaming managers
   const multiStreamManagerRef = useRef<MultiStreamManager | null>(null);
@@ -169,6 +180,7 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [participants, setParticipants] = useState<Map<string, ResilientParticipant>>(new Map());
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null); // 🔧 FIX: Track local screen share stream
 
   // Connection state
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
@@ -423,6 +435,21 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
         console.log('✅ [ResilientStudio] Phase 1 complete - User appears CONNECTED (~100ms)');
 
         // ═══════════════════════════════════════════════════════════
+        // PHASE 1.5: INITIALIZE RECORDING SESSION
+        // ✅ FIX: Initialize recording session for ALL participants (not just host)
+        // This ensures participants can receive and process 'recording-started' events
+        // ═══════════════════════════════════════════════════════════
+
+        try {
+          console.log('🎬 [ResilientStudio] Initializing recording session for participant');
+          await recordingStartSession(sessionId);
+          console.log('✅ [ResilientStudio] Recording session initialized - ready to receive recording events');
+        } catch (error) {
+          console.error('⚠️ [ResilientStudio] Failed to initialize recording session:', error);
+          // Don't throw - recording is optional, let user join anyway
+        }
+
+        // ═══════════════════════════════════════════════════════════
         // PHASE 2: BACKGROUND WEBRTC MEDIA (~1-2s)
         // Discord Pattern: Establish media in background, don't block UI
         // ═══════════════════════════════════════════════════════════
@@ -480,8 +507,17 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
   /**
    * Leave session (explicit leave - cannot rejoin without approval)
    */
-  const leaveSession = useCallback(() => {
+  const leaveSession = useCallback(async () => {
     console.log('👋 [ResilientStudio] Leaving session');
+
+    // ✅ FIX: End recording session to trigger upload for "after" mode
+    // This ensures chunks are uploaded even when user leaves before host ends session
+    try {
+      await endRecordingSession();
+      console.log('✅ [ResilientStudio] Recording session ended (upload triggered for "after" mode)');
+    } catch (error) {
+      console.error('❌ [ResilientStudio] Error ending recording session:', error);
+    }
 
     // Stop all streams (camera + media)
     if (multiStreamManagerRef.current) {
@@ -516,7 +552,7 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     sessionIdRef.current = null; // ✅ FIX: Clear ref as well
     setIsRecording(false);
     setConnectionState('disconnected');
-  }, [socket, sessionId, localStream]);
+  }, [socket, sessionId, localStream, endRecordingSession]);
 
   /**
    * Toggle camera
@@ -644,6 +680,8 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       // Start streaming the screen to MediaMTX
       await multiStreamManagerRef.current.startScreenStream(screenStream);
 
+      // 🔧 FIX: Store local screen stream for recording
+      setLocalScreenStream(screenStream);
       setIsScreenSharing(true);
       console.log('✅ [ResilientStudio] Screen share started successfully');
 
@@ -669,6 +707,9 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
 
     console.log('🛑 [ResilientStudio] Stopping screen share stream...');
     multiStreamManagerRef.current.stopScreenStream();
+
+    // 🔧 FIX: Clear local screen stream
+    setLocalScreenStream(null);
     setIsScreenSharing(false);
     console.log('✅ [ResilientStudio] Screen share stopped');
 
@@ -964,6 +1005,27 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       // Set up callbacks
       manager.onStateChange((state) => {
         console.log(`📹 [ResilientStudio] Source ${sourceName} state: ${state}`);
+      });
+
+      // ✅ FIX #3: Handle stream replacement after reconnection
+      manager.onStreamReplaced((newStream) => {
+        console.log(`🔄 [ResilientStudio] Source ${sourceName} stream replaced after reconnection`);
+
+        // Determine stream type for recorder
+        let recorderStreamType: 'camera' | 'screen' | 'audio';
+        if (sourceType === 'screen') {
+          recorderStreamType = 'screen';
+        } else if (sourceType === 'audio') {
+          recorderStreamType = 'audio';
+        } else {
+          recorderStreamType = 'camera';
+        }
+
+        // Notify recording context to replace the stream in the recorder
+        if (replaceRecorderStream) {
+          replaceRecorderStream(recorderStreamType, newStream);
+          console.log(`✅ [ResilientStudio] Notified recording context to replace ${recorderStreamType} stream`);
+        }
       });
 
       // Start publishing
@@ -1744,8 +1806,278 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     };
 
     // Handle recording events
-    const handleRecordingStarted = () => setIsRecording(true);
-    const handleRecordingStopped = () => setIsRecording(false);
+    const handleRecordingStarted = async (data: {
+      sessionId: string;
+      recordingStartTime: number;
+      sessionStartTime: number;
+      recommendedQuality: any;
+      recordingId: string;
+    }) => {
+      console.log('[ResilientStudio] Recording started broadcast received:', data);
+
+      // ✅ CRITICAL: Check if already recording to prevent duplicate start
+      if (isRecording) {
+        console.warn('[ResilientStudio] Already recording, ignoring duplicate start event');
+        return;
+      }
+
+      // 🔍 DEBUG: Log current stream state
+      console.log('[ResilientStudio] 🔍 Current stream state:', {
+        hasLocalStream: !!localStream,
+        localStreamTracks: localStream ? localStream.getTracks().length : 0,
+        hasLocalScreenStream: !!localScreenStream,
+        localScreenStreamTracks: localScreenStream ? localScreenStream.getTracks().length : 0,
+        isScreenSharing,
+        isRecording,
+        hasMultiStreamManager: !!multiStreamManagerRef.current,
+      });
+
+      setIsRecording(true);
+
+      // Auto-start recording for this participant
+      try {
+        // Collect available streams
+        const streams: any = {};
+
+        // ✅ FIX: Get stream from manager directly instead of state
+        // State might not be updated yet due to async WebRTC initialization
+        let actualLocalStream = localStream;
+        if (!actualLocalStream && multiStreamManagerRef.current) {
+          const managerStream = multiStreamManagerRef.current.getCameraStream();
+          if (managerStream) {
+            actualLocalStream = new MediaStream(managerStream.getTracks());
+            console.log('[ResilientStudio] 🔧 Got stream from manager (state not updated yet)');
+          }
+        }
+
+        // Add local camera stream if available
+        if (actualLocalStream) {
+          streams.camera = actualLocalStream;
+          console.log('[ResilientStudio] Adding camera stream to recording');
+        }
+
+        // Add screen share stream if active
+        if (localScreenStream && isScreenSharing) {
+          streams.screen = localScreenStream;
+          console.log('[ResilientStudio] Adding screen share stream to recording');
+        }
+
+        // Create audio-only stream from actualLocalStream if available
+        if (actualLocalStream) {
+          const audioTracks = actualLocalStream.getAudioTracks();
+          if (audioTracks.length > 0) {
+            streams.audio = new MediaStream(audioTracks);
+            console.log('[ResilientStudio] Adding audio stream to recording');
+          }
+        }
+
+        // Only start recording if we have at least one stream
+        if (Object.keys(streams).length > 0) {
+          console.log('[ResilientStudio] Starting distributed recording with streams:', Object.keys(streams));
+          console.log('[ResilientStudio] Using shared recordingId:', data.recordingId);
+          console.log('[ResilientStudio] Using shared quality settings:', data.recommendedQuality);
+
+          // ✅ FIX: Ensure recording session is initialized before starting recording
+          // If session not initialized yet (race condition), initialize it now
+          if (!recordingCurrentSession) {
+            console.log('[ResilientStudio] 🔧 Recording session not initialized yet, initializing now...');
+            try {
+              await recordingStartSession(data.sessionId);
+              console.log('[ResilientStudio] ✅ Recording session initialized');
+            } catch (sessionErr: any) {
+              console.error('[ResilientStudio] ❌ Failed to initialize recording session:', sessionErr);
+              throw sessionErr; // Can't record without session
+            }
+          }
+
+          // ✅ Pass recordingId and quality settings from broadcast so all participants use the same settings
+          // ✅ FIX #8 (PROPER ARCHITECTURE): RecordingContext automatically detects distributed recording
+          // When sharedRecordingId is provided, upload timing is AUTOMATICALLY set to 'during' (no manual override needed)
+          await recordingStartRecording(streams, data.recordingId, data.recommendedQuality);
+          console.log('[ResilientStudio] ✅ Distributed recording started (upload timing auto-detected)');
+        } else {
+          console.warn('[ResilientStudio] ⚠️  No streams available for recording');
+          console.warn('[ResilientStudio] 📹 Recording started by host, but you have no camera or microphone enabled.');
+          console.warn('[ResilientStudio] 💡 You will not be recorded. Enable your camera/mic if you want to participate.');
+        }
+      } catch (err: any) {
+        console.error('[ResilientStudio] ❌ Failed to start distributed recording:', err);
+      }
+    };
+
+    const handleRecordingStopped = async (data: {
+      sessionId: string;
+      recordingEndTime: number;
+      recordingId: string;
+      reason?: string;
+    }) => {
+      console.log('[ResilientStudio] Recording stopped broadcast received:', data);
+      setIsRecording(false);
+
+      // Show notification if host disconnected
+      if (data.reason === 'host-disconnected') {
+        console.warn('[ResilientStudio] ⚠️  Recording stopped because host disconnected');
+        // User will see the notification via toast in the UI
+      }
+
+      // Auto-stop recording for this participant
+      try {
+        console.log('[ResilientStudio] Stopping distributed recording');
+        await recordingStopRecording();
+        console.log('[ResilientStudio] ✅ Distributed recording stopped');
+      } catch (err: any) {
+        console.error('[ResilientStudio] ❌ Failed to stop distributed recording:', err);
+      }
+    };
+
+    // ✅ FIX #14 (Scenario 6): Handle promotion to host when original host crashes
+    const handlePromotedToHost = async (data: {
+      sessionId: string;
+      shouldFinalizeRecording: boolean;
+      recordingId: string;
+      message: string;
+    }) => {
+      console.log('[ResilientStudio] 🎖️  Promoted to host:', data);
+      console.log('[ResilientStudio] 📣 Message:', data.message);
+
+      // Update role to host
+      setRole('host');
+
+      // If recording is active and should finalize, stop and finalize
+      if (isRecording && data.shouldFinalizeRecording && data.recordingId) {
+        try {
+          console.log('[ResilientStudio] 🔴 Stopping and finalizing recording as new host...');
+
+          // Stop recording with finalization (shouldFinalize=true)
+          await recordingStopRecording(true);
+
+          setIsRecording(false);
+          console.log('[ResilientStudio] ✅ Recording stopped and finalized successfully');
+        } catch (err: any) {
+          console.error('[ResilientStudio] ❌ Failed to finalize recording as new host:', err);
+        }
+      }
+
+      // Show notification to user
+      console.log('[ResilientStudio] ✅ You are now the host of this session');
+    };
+
+    // Handle session ended by host (End for All)
+    const handleSessionEnded = async (data: { sessionId: string }) => {
+      console.log('[ResilientStudio] 🔚 Session ended by host:', data);
+
+      // Stop recording if active
+      if (isRecording) {
+        try {
+          console.log('[ResilientStudio] Stopping recording due to session end');
+          await recordingStopRecording();
+          setIsRecording(false);
+        } catch (err) {
+          console.error('[ResilientStudio] Error stopping recording:', err);
+        }
+      }
+
+      // Clean up and leave session
+      try {
+        // Stop all streams (camera + media)
+        if (multiStreamManagerRef.current) {
+          multiStreamManagerRef.current.stopAllStreams();
+          multiStreamManagerRef.current = null;
+        }
+
+        // Stop all remote players
+        playerManagersRef.current.forEach((player) => {
+          player.stopPlaying();
+        });
+        playerManagersRef.current.clear();
+
+        // Stop additional sources
+        additionalSourcePublishersRef.current.forEach((publisher) => {
+          publisher.stopPublishing();
+        });
+        additionalSourcePublishersRef.current.clear();
+
+        // Clear state
+        setParticipants(new Map());
+        setSessionId(null);
+        sessionIdRef.current = null;
+
+        // Emit leave event to server
+        if (socket) {
+          socket.emit('leave-session', { sessionId: data.sessionId });
+        }
+
+        console.log('[ResilientStudio] ✅ Session ended cleanup complete');
+
+        // Redirect to dashboard
+        router.push('/dashboard');
+
+        // Show notification (will be visible on dashboard)
+        setTimeout(() => {
+          alert('Host has ended the session for everyone');
+        }, 500);
+      } catch (err) {
+        console.error('[ResilientStudio] Error during session end cleanup:', err);
+      }
+    };
+
+    // Handle recording state sync (for late joiners)
+    const handleRecordingStateSync = async (data: {
+      sessionId: string;
+      recordingInProgress: boolean;
+      recordingStartTime: number;
+      sessionStartTime: number;
+      recordingId: string;
+      participantJoinTime: number;
+      recommendedQuality: any;
+    }) => {
+      console.log('[ResilientStudio] Recording state sync received (late joiner):', data);
+
+      if (data.recordingInProgress) {
+        setIsRecording(true);
+
+        // Auto-start recording for late joiner
+        try {
+          // Collect available streams
+          const streams: any = {};
+
+          // Add local camera stream if available
+          if (localStream) {
+            streams.camera = localStream;
+            console.log('[ResilientStudio] [Late Joiner] Adding camera stream to recording');
+          }
+
+          // Add screen share stream if active
+          if (localScreenStream && isScreenSharing) {
+            streams.screen = localScreenStream;
+            console.log('[ResilientStudio] [Late Joiner] Adding screen share stream to recording');
+          }
+
+          // Create audio-only stream from localStream if available
+          if (localStream) {
+            const audioTracks = localStream.getAudioTracks();
+            if (audioTracks.length > 0) {
+              streams.audio = new MediaStream(audioTracks);
+              console.log('[ResilientStudio] [Late Joiner] Adding audio stream to recording');
+            }
+          }
+
+          // Only start recording if we have at least one stream
+          if (Object.keys(streams).length > 0) {
+            console.log('[ResilientStudio] [Late Joiner] Starting distributed recording with streams:', Object.keys(streams));
+            console.log('[ResilientStudio] [Late Joiner] Using recordingId:', data.recordingId); // ✅ FIX #14 (Scenario 3)
+            await recordingStartRecording(streams, data.recordingId, data.recommendedQuality); // ✅ FIX #14 (Scenario 3): Pass recordingId
+            console.log('[ResilientStudio] [Late Joiner] ✅ Distributed recording started');
+          } else {
+            console.warn('[ResilientStudio] [Late Joiner] ⚠️  No streams available for recording');
+            console.warn('[ResilientStudio] [Late Joiner] 📹 Recording is in progress, but you have no camera or microphone enabled.');
+            console.warn('[ResilientStudio] [Late Joiner] 💡 You will not be recorded. Enable your camera/mic if you want to participate.');
+          }
+        } catch (err: any) {
+          console.error('[ResilientStudio] [Late Joiner] ❌ Failed to start distributed recording:', err);
+        }
+      }
+    };
 
     // Handle layout changes
     const handleLayoutChanged = (data: { layout: LayoutType }) => setLayout(data.layout);
@@ -2169,6 +2501,9 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     socket.on('participant-raise-hand-changed', handleRaiseHandChanged);
     socket.on('recording-started', handleRecordingStarted);
     socket.on('recording-stopped', handleRecordingStopped);
+    socket.on('promoted-to-host', handlePromotedToHost); // ✅ FIX #14: Host migration
+    socket.on('recording-state-sync', handleRecordingStateSync);
+    socket.on('session-ended', handleSessionEnded);
     socket.on('layout-changed', handleLayoutChanged);
     socket.on('media-stream-started', handleMediaStreamStarted);
     socket.on('media-stream-stopped', handleMediaStreamStopped);
@@ -2195,6 +2530,9 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
       socket.off('participant-raise-hand-changed', handleRaiseHandChanged);
       socket.off('recording-started', handleRecordingStarted);
       socket.off('recording-stopped', handleRecordingStopped);
+      socket.off('promoted-to-host', handlePromotedToHost); // ✅ FIX #14: Host migration cleanup
+      socket.off('recording-state-sync', handleRecordingStateSync);
+      socket.off('session-ended', handleSessionEnded);
       socket.off('layout-changed', handleLayoutChanged);
       socket.off('media-stream-started', handleMediaStreamStarted);
       socket.off('media-stream-stopped', handleMediaStreamStopped);
@@ -2242,6 +2580,10 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
           });
 
           console.log('✅ [ResilientStudio] Re-join request sent after socket reconnect - this prevents 20s timeout!');
+
+          // ✅ FIX #2: Query server for current recording state after reconnect
+          console.log('🎥 [ResilientStudio] Querying server for recording state after reconnect...');
+          socket.emit('query-recording-state', { sessionId });
         } catch (error) {
           console.error('❌ [ResilientStudio] Error re-joining after socket reconnect:', error);
         }
@@ -2295,6 +2637,10 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
             );
 
             console.log('✅ [ResilientStudio] Auto-rejoin successful');
+
+            // ✅ FIX #14 (Scenario 3): Query recording state after rejoin
+            console.log('🎥 [ResilientStudio] Querying recording state after auto-rejoin...');
+            socket?.emit('query-recording-state', { sessionId: sessionData.sessionId });
           } catch (error) {
             console.error('❌ [ResilientStudio] Auto-rejoin failed:', error);
             // Clear localStorage on failure
@@ -2356,6 +2702,10 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
             );
 
             console.log('✅ [ResilientStudio] Auto-rejoin after network restore successful');
+
+            // ✅ FIX #14 (Scenario 3): Query recording state after rejoin
+            console.log('🎥 [ResilientStudio] Querying recording state after network restore...');
+            socket?.emit('query-recording-state', { sessionId: sessionData.sessionId });
           } catch (error) {
             console.error('❌ [ResilientStudio] Auto-rejoin after network restore failed:', error);
             localStorage.removeItem(AUTO_REJOIN_STORAGE_KEY);
@@ -2460,6 +2810,7 @@ export const ResilientStudioProvider: React.FC<ResilientStudioProviderProps> = (
     connectionManager: connectionManagerRef.current,
     participants,
     localStream,
+    localScreenStream, // 🔧 FIX: Expose local screen stream for recording
     isCameraOn,
     isMicOn,
     isScreenSharing,

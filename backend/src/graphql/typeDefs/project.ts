@@ -157,6 +157,32 @@ export const projectTypeDefs = gql`
     thumbnail: String
   }
 
+  # ✅ PHASE 2: Simplified input - queries Chunk collection instead of passing chunk data
+  input CreateStudioRecordingInput {
+    sessionId: ID!
+    projectId: ID!
+    name: String!
+    duration: Float!
+    participantId: String!
+  }
+
+  # ✅ PHASE 3: Queue-based finalization input
+  input FinalizeRecordingInput {
+    tempRecordingId: String! # Frontend's temporary ID (rec_timestamp_random)
+    sessionId: ID!
+    projectId: ID!
+    participantId: String!
+    duration: Float! # milliseconds
+    name: String!
+    expectedChunkCount: Int # Optional hint from frontend
+  }
+
+  type FinalizeRecordingPayload {
+    success: Boolean!
+    message: String!
+    tempRecordingId: String!
+  }
+
   input UploadFileInput {
     projectId: ID!
     name: String
@@ -248,6 +274,7 @@ export const projectTypeDefs = gql`
   extend type Query {
     projects(sortBy: SortBy): [Project!]!
     project(id: ID!): Project
+    projectBySession(sessionId: ID!): Project
     recording(id: ID!): Recording
     edit(id: ID!): Edit
     projectExports(projectId: ID!): [Export!]!
@@ -261,6 +288,9 @@ export const projectTypeDefs = gql`
     generateShareLink(id: ID!): ProjectPayload!
     removeShareLink(id: ID!): ProjectPayload!
 
+    createStudioRecording(input: CreateStudioRecordingInput!): RecordingPayload!
+    finalizeRecording(input: FinalizeRecordingInput!): FinalizeRecordingPayload!
+    retryRecordingProcessing(recordingId: ID!): RecordingPayload!
     uploadFile(input: UploadFileInput!): RecordingPayload!
     updateRecording(id: ID!, input: UpdateRecordingInput!): RecordingPayload!
     moveRecording(recordingId: ID!, targetProjectId: ID!): RecordingPayload!

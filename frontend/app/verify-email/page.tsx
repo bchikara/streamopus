@@ -40,7 +40,7 @@ export default function VerifyEmailPage() {
     try {
       const { data } = await resendVerificationMutation({
         variables: { email }
-      });
+      }) as any;
 
       if (data?.resendVerification?.success) {
         showToast('success', 'Verification email sent! Please check your inbox.');

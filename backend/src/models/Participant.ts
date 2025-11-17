@@ -24,6 +24,31 @@ export interface IParticipant extends Document {
   isScreenSharing: boolean;
   isHandRaised: boolean;
 
+  // Additional sources (external cameras, audio devices, etc.)
+  additionalSources?: Array<{
+    sourceId: string;
+    sourceName: string;
+    sourceType: 'video' | 'audio';
+  }>;
+
+  // Audio sources with individual mixing settings
+  // Each audio source (camera, screen, HDMI, media) has its own volume/mute settings
+  // sourceId format: 'userId-sourceType' or 'userId-sourceType-index' for multiple of same type
+  audioSources?: Array<{
+    sourceId: string; // e.g., 'user123-camera', 'user123-screen', 'user123-hdmi-1'
+    sourceType: 'camera' | 'screen' | 'hdmi' | 'media' | 'system-audio' | 'browser';
+    sourceName: string; // Display name for UI
+    volume: number; // 0-100
+    muted: boolean;
+    createdAt: Date;
+  }>;
+
+  // Legacy: Keep for backward compatibility, will be deprecated
+  audioMixingSettings?: {
+    volume: number; // 0-100
+    muted: boolean;
+  };
+
   // Metadata
   joinedAt: Date;
   leftAt?: Date;
@@ -114,6 +139,64 @@ const ParticipantSchema = new Schema<IParticipant>(
     isHandRaised: {
       type: Boolean,
       default: false,
+    },
+    additionalSources: [{
+      sourceId: {
+        type: String,
+        required: true,
+      },
+      sourceName: {
+        type: String,
+        required: true,
+      },
+      sourceType: {
+        type: String,
+        enum: ['video', 'audio'],
+        required: true,
+      },
+    }],
+    audioSources: [{
+      sourceId: {
+        type: String,
+        required: true,
+      },
+      sourceType: {
+        type: String,
+        enum: ['camera', 'screen', 'hdmi', 'media', 'system-audio', 'browser'],
+        required: true,
+      },
+      sourceName: {
+        type: String,
+        required: true,
+      },
+      volume: {
+        type: Number,
+        default: 100,
+        min: 0,
+        max: 100,
+        required: true,
+      },
+      muted: {
+        type: Boolean,
+        default: false,
+        required: true,
+      },
+      createdAt: {
+        type: Date,
+        default: Date.now,
+      },
+    }],
+    audioMixingSettings: {
+      volume: {
+        type: Number,
+        default: 100,
+        min: 0,
+        max: 100,
+      },
+      muted: {
+        type: Boolean,
+        default: false,
+      },
     },
     joinedAt: {
       type: Date,

@@ -72,7 +72,7 @@ export default function SetupPage({ params }: SetupPageProps) {
       sessionData: sessionData?.session,
       user: user,
       userId: user?.id,
-      userIdAlt: user?._id,
+      userIdAlt: (user as any)?._id,
       sessionUserId: sessionData?.session?.userId,
     });
 
@@ -81,7 +81,7 @@ export default function SetupPage({ params }: SetupPageProps) {
       console.log(`🔗 [Setup] Using role from invite link: ${inviteRole}`);
       setUserRole(inviteRole);
       if (user) {
-        setUserName(user.name || user.username || '');
+        setUserName(user.name || (user as any).username || '');
       } else {
         setUserName(''); // Guest without login - they'll enter name manually
       }
@@ -103,10 +103,10 @@ export default function SetupPage({ params }: SetupPageProps) {
     }
 
     const session = sessionData.session;
-    const defaultName = user.name || user.username || '';
+    const defaultName = user.name || (user as any).username || '';
 
     // Check if user is the creator (host)
-    if (session.userId === user.id || session.userId === user._id) {
+    if (session.userId === user.id || session.userId === (user as any)._id) {
       console.log('User is HOST - session creator');
       setUserRole('host');
       setUserName(defaultName);
@@ -259,7 +259,7 @@ export default function SetupPage({ params }: SetupPageProps) {
       </div>
 
       {/* Header */}
-      <div className="h-16 bg-opus-dark-900/50 backdrop-blur-xl border-b border-white/5 relative z-10">
+      <div className="h-14 bg-opus-dark-900/50 backdrop-blur-xl border-b border-white/5 relative z-10">
         <div className="h-full px-6 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
@@ -328,27 +328,27 @@ export default function SetupPage({ params }: SetupPageProps) {
       </div>
 
       {/* Main Content - Centered */}
-      <div className="flex-1 flex items-center justify-center px-8 py-8 relative z-10">
+      <div className="flex-1 flex items-center justify-center px-8 py-4 relative z-10">
         <div className="max-w-5xl w-full">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
             {/* Left Column - User Info & Controls */}
-            <div className="space-y-5">
+            <div className="space-y-3">
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5 }}
               >
-                <p className="text-sm text-gray-400 mb-1">
+                <p className="text-sm text-gray-400 mb-0.5">
                   You're about to join as a {userRole}
                   {!stream && ' and will not be recorded'}
                 </p>
-                <h2 className="text-3xl font-bold text-white mb-2">
+                <h2 className="text-2xl font-bold text-white mb-1">
                   Let's get you inside
                 </h2>
               </motion.div>
 
               {/* User Name Input & Role */}
-              <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-4">
+              <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-3">
                 <div className="flex items-center justify-between">
                   <input
                     type="text"
@@ -365,11 +365,11 @@ export default function SetupPage({ params }: SetupPageProps) {
               </div>
 
               {/* Headphones Toggle */}
-              <div className="space-y-3">
-                <div className="flex gap-3">
+              <div className="space-y-2">
+                <div className="flex gap-2">
                   <button
                     onClick={() => handleHeadphonesToggle(false)}
-                    className={`flex-1 px-6 py-4 rounded-xl text-sm font-semibold transition-all ${
+                    className={`flex-1 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
                       !usingHeadphones
                         ? 'bg-opus-purple-600 text-white shadow-lg shadow-opus-purple-600/30 border-2 border-opus-purple-500'
                         : 'bg-opus-dark-800 border-2 border-white/10 text-gray-300 hover:bg-opus-dark-700'
@@ -379,7 +379,7 @@ export default function SetupPage({ params }: SetupPageProps) {
                   </button>
                   <button
                     onClick={() => handleHeadphonesToggle(true)}
-                    className={`flex-1 px-6 py-4 rounded-xl text-sm font-semibold transition-all ${
+                    className={`flex-1 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
                       usingHeadphones
                         ? 'bg-opus-purple-600 text-white shadow-lg shadow-opus-purple-600/30 border-2 border-opus-purple-500'
                         : 'bg-opus-dark-800 border-2 border-white/10 text-gray-300 hover:bg-opus-dark-700'
@@ -398,21 +398,21 @@ export default function SetupPage({ params }: SetupPageProps) {
                 <button
                   onClick={handleJoinStudio}
                   disabled={isJoining}
-                  className="w-full py-4 bg-opus-purple-600 hover:bg-opus-purple-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white rounded-xl font-semibold text-lg transition-all disabled:opacity-50 shadow-lg shadow-opus-purple-600/30"
+                  className="w-full py-3 bg-opus-purple-600 hover:bg-opus-purple-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white rounded-xl font-semibold text-base transition-all disabled:opacity-50 shadow-lg shadow-opus-purple-600/30"
                 >
                   {isJoining ? 'Joining...' : 'Continue'}
                 </button>
               ) : (
                 <button
                   onClick={handleAllowAccess}
-                  className="w-full py-4 bg-opus-purple-600 hover:bg-opus-purple-700 text-white rounded-xl font-semibold text-lg transition-all shadow-lg shadow-opus-purple-600/30"
+                  className="w-full py-3 bg-opus-purple-600 hover:bg-opus-purple-700 text-white rounded-xl font-semibold text-base transition-all shadow-lg shadow-opus-purple-600/30"
                 >
                   Allow Access
                 </button>
               )}
 
               {/* Role info - no toggle for guests */}
-              <div className="text-center text-sm">
+              <div className="text-center text-xs">
                 <span className="text-gray-500">
                   {userRole === 'host'
                     ? 'You are the host of this session'
@@ -424,7 +424,7 @@ export default function SetupPage({ params }: SetupPageProps) {
             </div>
 
             {/* Right Column - Video Preview & Device Settings */}
-            <div className="space-y-4">
+            <div className="space-y-3">
               <VideoPreview
                 stream={stream}
                 cameraEnabled={cameraEnabled}
@@ -435,7 +435,7 @@ export default function SetupPage({ params }: SetupPageProps) {
               />
 
               {/* Device Selectors Container */}
-              <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-4 space-y-3">
+              <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-3 space-y-2">
                 <DeviceSelector
                   type="camera"
                   devices={cameras}

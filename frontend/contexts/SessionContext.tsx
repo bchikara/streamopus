@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
 import { useQuery, useMutation } from '@apollo/client/react';
+import { usePathname } from 'next/navigation';
 import {
   GET_MY_SESSIONS,
   CREATE_SESSION,
@@ -119,10 +120,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'live' | 'completed' | 'cancelled'>('all');
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'status'>('date');
   const [projectIdForSession, setProjectIdForSession] = useState<string | null>(null);
+  const pathname = usePathname();
 
-  // Query to get user's sessions
+  // Check if we should query based on current route
+  const protectedRoutes = ['/dashboard', '/studio', '/editor', '/settings', '/profile'];
+  const shouldQuery = protectedRoutes.some(route => pathname?.startsWith(route));
+
+  // Query to get user's sessions - only on protected pages
   const { data, loading, error, refetch } = useQuery(GET_MY_SESSIONS, {
-    fetchPolicy: 'network-only', // Always fetch fresh data from the server
+    fetchPolicy: 'cache-and-network',
+    skip: !shouldQuery, // Skip query on public pages like /signin, /signup
   });
 
   // Mutations

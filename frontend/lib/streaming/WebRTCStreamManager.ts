@@ -60,6 +60,7 @@ export class WebRTCStreamManager {
   private isAborting = false; // Flag to track if we're aborting the connection
   private whipResourceUrl: string | null = null; // Store WHIP session URL for renegotiation
   private onConnectionFailedCallback: (() => void) | null = null; // Callback for connection failures
+  private connectionId: string = ''; // Unique ID for this publisher connection (prevents conflicts)
 
   // MediaMTX WebRTC endpoint - Use backend proxy to avoid CORS issues
   private readonly MEDIAMTX_WEBRTC_URL = process.env.NEXT_PUBLIC_MEDIAMTX_URL || '/api/mediamtx';
@@ -358,6 +359,16 @@ export class WebRTCStreamManager {
       throw new Error('No stream to publish');
     }
 
+    // Generate unique connection ID if not already set
+    // Used for backend tracking, but NOT included in stream path
+    // (stream path must be predictable for WHEP players to find it)
+    if (!this.connectionId) {
+      this.connectionId = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      console.log(`🆔 [WebRTC] Generated connection ID: ${this.connectionId}`);
+    }
+
+    // Stream path format (must be predictable for WHEP players)
+    // Format: studio_{sessionId}_{userId}_{streamType}
     const streamPath = `studio_${this.config!.sessionId}_${this.config!.userId}_${this.config!.streamType}`;
     const whipUrl = `${this.MEDIAMTX_WEBRTC_URL}/${streamPath}/whip`;
 
@@ -518,7 +529,7 @@ export class WebRTCStreamManager {
 
     // Check if we were aborted during ICE gathering (cleanup was called)
     if (this.isAborting) {
-      console.log('⚠️ [WebRTC] Connection aborted during ICE gathering - stopping');
+      console.log('⏹️ [WebRTC] Connection aborted during ICE gathering - stopping gracefully');
       throw new Error('Connection aborted');
     }
 
@@ -906,7 +917,7 @@ export class WebRTCPlayer {
 
     // Check if we were aborted during ICE gathering (cleanup was called)
     if (this.isAborting) {
-      console.log('⚠️ [WebRTC Player] Connection aborted during ICE gathering - stopping');
+      console.log('⏹️ [WebRTC Player] Connection aborted during ICE gathering - stopping gracefully');
       throw new Error('Connection aborted');
     }
 

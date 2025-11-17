@@ -1,5 +1,32 @@
 import { gql } from '@apollo/client';
 
+export const CREATE_STUDIO_RECORDING = gql`
+  mutation CreateStudioRecording($input: CreateStudioRecordingInput!) {
+    createStudioRecording(input: $input) {
+      success
+      message
+      recording {
+        id
+        projectId
+        name
+        duration
+        status
+        createdAt
+      }
+    }
+  }
+`;
+
+export const FINALIZE_RECORDING = gql`
+  mutation FinalizeRecording($input: FinalizeRecordingInput!) {
+    finalizeRecording(input: $input) {
+      success
+      message
+      tempRecordingId
+    }
+  }
+`;
+
 export const GET_RECORDING = gql`
   query GetRecording($id: ID!) {
     recording(id: $id) {
@@ -23,6 +50,7 @@ export const GET_RECORDING = gql`
         status
         speakerName
         hidden
+        waveformData
       }
     }
   }

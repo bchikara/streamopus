@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useToast } from '@/contexts/ToastContext';
 import { useMutation } from '@apollo/client/react';
 import { UPLOAD_AUDIO_FILE, UPLOAD_VIDEO_FILE } from '@/lib/graphql/uploads';
+import { ChunkUploader, type UploadProgress } from '@/lib/upload/ChunkUploader';
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -12,17 +13,26 @@ interface UploadModalProps {
   projectId: string;
 }
 
+// Direct upload threshold - files larger than this use multipart upload
+const DIRECT_UPLOAD_THRESHOLD = 10 * 1024 * 1024; // 10MB
+
 export default function UploadModal({ isOpen, onClose, projectId }: UploadModalProps) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [speakerCount, setSpeakerCount] = useState(1);
   const [speakerName, setSpeakerName] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [isChunkedUpload, setIsChunkedUpload] = useState(false);
+  const [showResumeDialog, setShowResumeDialog] = useState(false);
+  const [resumeState, setResumeState] = useState<any>(null);
+  const [resumeCallbacks, setResumeCallbacks] = useState<{ resume: () => void; startFresh: () => void } | null>(null);
+  const chunkUploaderRef = useRef<ChunkUploader | null>(null);
 
   const [uploadAudioFile, { loading: uploadingAudio }] = useMutation(UPLOAD_AUDIO_FILE);
   const [uploadVideoFile, { loading: uploadingVideo }] = useMutation(UPLOAD_VIDEO_FILE);
 
-  const isUploading = uploadingAudio || uploadingVideo;
+  const isUploading = uploadingAudio || uploadingVideo || isChunkedUpload;
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -34,10 +44,10 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
         return;
       }
 
-      // Validate file size (max 2GB)
-      const maxSize = 2 * 1024 * 1024 * 1024; // 2GB
+      // Validate file size (max 5GB - multipart upload handles large files)
+      const maxSize = 5 * 1024 * 1024 * 1024; // 5GB
       if (file.size > maxSize) {
-        showToast('error', 'File size must be less than 2GB');
+        showToast('error', 'File size must be less than 5GB');
         return;
       }
 
@@ -57,9 +67,9 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
         return;
       }
 
-      const maxSize = 2 * 1024 * 1024 * 1024;
+      const maxSize = 5 * 1024 * 1024 * 1024; // 5GB
       if (file.size > maxSize) {
-        showToast('error', 'File size must be less than 2GB');
+        showToast('error', 'File size must be less than 5GB');
         return;
       }
 
@@ -83,8 +93,57 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
       return;
     }
 
+    // Check if file size exceeds direct upload threshold
+    if (selectedFile.size > DIRECT_UPLOAD_THRESHOLD) {
+      console.log(`File size (${(selectedFile.size / 1024 / 1024).toFixed(2)}MB) exceeds 10MB threshold. Using chunked multipart upload to R2.`);
+
+      try {
+        setIsChunkedUpload(true);
+        setUploadProgress(0);
+
+        // Use ChunkUploader for large files (multipart upload to R2)
+        const uploader = new ChunkUploader({
+          file: selectedFile,
+          projectId,
+          onProgress: (progress: UploadProgress) => {
+            setUploadProgress(progress.progress);
+            console.log(`Upload progress: ${progress.progress}%`);
+          },
+          onComplete: (result) => {
+            console.log('Upload complete:', result);
+            showToast('success', 'File uploaded successfully to R2');
+            setIsChunkedUpload(false);
+            handleClose();
+            window.location.reload();
+          },
+          onError: (error) => {
+            console.error('Chunked upload error:', error);
+            showToast('error', error.message || 'Failed to upload file');
+            setIsChunkedUpload(false);
+          },
+          onResumePrompt: (savedState, resume, startFresh) => {
+            // Show resume dialog to user (Google Drive style)
+            setResumeState(savedState);
+            setResumeCallbacks({ resume, startFresh });
+            setShowResumeDialog(true);
+          },
+        });
+
+        chunkUploaderRef.current = uploader;
+        await uploader.start();
+      } catch (error: any) {
+        console.error('Chunked upload error:', error);
+        showToast('error', error.message || 'Failed to upload file');
+        setIsChunkedUpload(false);
+      }
+      return;
+    }
+
+    // Small files: use direct GraphQL upload (< 10MB)
     try {
       const isVideo = selectedFile.type.startsWith('video');
+
+      console.log(`File size (${(selectedFile.size / 1024 / 1024).toFixed(2)}MB) < 10MB. Using direct GraphQL upload to R2.`);
 
       // Use appropriate GraphQL mutation based on file type
       if (isVideo) {
@@ -105,21 +164,39 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
         });
       }
 
-      showToast('success', 'File uploaded successfully');
+      showToast('success', 'File uploaded successfully to R2');
       handleClose();
 
       // Trigger refetch of project data
       window.location.reload();
     } catch (error: any) {
       console.error('Upload error:', error);
+
+      // Check if error indicates file is too large
+      if (error.message?.includes('exceeds 10MB') || error.graphQLErrors?.[0]?.extensions?.code === 'FILE_TOO_LARGE') {
+        console.log('File too large error received, falling back to chunked upload');
+
+        // Retry with chunked upload
+        handleUpload(); // This will trigger the chunked upload path
+        return;
+      }
+
       showToast('error', error.message || 'Failed to upload file');
     }
   };
 
   const handleClose = () => {
+    // Cancel chunked upload if in progress
+    if (chunkUploaderRef.current && isChunkedUpload) {
+      chunkUploaderRef.current.cancel();
+      chunkUploaderRef.current = null;
+    }
+
     setSelectedFile(null);
     setSpeakerCount(1);
     setSpeakerName('');
+    setUploadProgress(0);
+    setIsChunkedUpload(false);
     onClose();
   };
 
@@ -132,6 +209,7 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
   };
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <>
@@ -228,8 +306,26 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
                 className="hidden"
               />
 
+              {/* Upload Progress Bar for Chunked Uploads */}
+              {isChunkedUpload && (
+                <div className="mb-6">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm text-gray-400">Uploading to R2 Cloud Storage</span>
+                    <span className="text-sm font-semibold text-opus-purple-400">{uploadProgress}%</span>
+                  </div>
+                  <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+                    <motion.div
+                      className="h-full bg-gradient-to-r from-opus-purple-500 to-opus-gold-500"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${uploadProgress}%` }}
+                      transition={{ duration: 0.3 }}
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Speaker Configuration */}
-              {selectedFile && (
+              {selectedFile && !isChunkedUpload && (
                 <div className="space-y-6 mb-6">
                   {/* Speaker Count */}
                   <div>
@@ -295,14 +391,16 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
                   {isUploading ? (
                     <>
                       <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span className="font-semibold">Uploading...</span>
+                      <span className="font-semibold">
+                        {isChunkedUpload ? `Uploading... ${uploadProgress}%` : 'Uploading...'}
+                      </span>
                     </>
                   ) : (
                     <>
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                       </svg>
-                      <span className="font-semibold">Upload</span>
+                      <span className="font-semibold">Upload to R2</span>
                     </>
                   )}
                 </button>
@@ -312,5 +410,82 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
         </>
       )}
     </AnimatePresence>
+
+    {/* Resume Upload Dialog (Google Drive style) */}
+    <AnimatePresence>
+      {showResumeDialog && resumeState && resumeCallbacks && (
+        <>
+          {/* Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60]"
+          />
+
+          {/* Dialog */}
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              transition={{ type: 'spring', duration: 0.3 }}
+              className="glass-card rounded-2xl border border-white/20 p-6 max-w-md w-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-4 mb-6">
+                <div className="w-12 h-12 rounded-xl bg-opus-purple-500/20 flex items-center justify-center flex-shrink-0">
+                  <svg className="w-6 h-6 text-opus-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                  </svg>
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-xl font-bold text-white mb-2">Resume Upload?</h3>
+                  <p className="text-gray-400 text-sm leading-relaxed">
+                    Found incomplete upload for <span className="text-white font-medium">{resumeState.fileName}</span>
+                  </p>
+                  <div className="mt-3 space-y-1">
+                    <p className="text-sm text-gray-500">
+                      Progress: <span className="text-opus-purple-400 font-medium">
+                        {Math.round((resumeState.uploadedBytes / resumeState.fileSize) * 100)}%
+                      </span>
+                    </p>
+                    <p className="text-sm text-gray-500">
+                      Size: <span className="text-white">{formatFileSize(resumeState.fileSize)}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => {
+                    setShowResumeDialog(false);
+                    resumeCallbacks.startFresh();
+                    setResumeCallbacks(null);
+                    setResumeState(null);
+                  }}
+                  className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl font-medium transition-all"
+                >
+                  Start Fresh
+                </button>
+                <button
+                  onClick={() => {
+                    setShowResumeDialog(false);
+                    resumeCallbacks.resume();
+                    setResumeCallbacks(null);
+                    setResumeState(null);
+                  }}
+                  className="flex-1 px-4 py-3 bg-gradient-to-r from-opus-purple-600 to-opus-gold-500 text-white rounded-xl font-semibold hover:shadow-lg hover:shadow-opus-purple-500/50 transition-all"
+                >
+                  Resume Upload
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        </>
+      )}
+    </AnimatePresence>
+    </>
   );
 }

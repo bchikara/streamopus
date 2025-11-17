@@ -7,13 +7,13 @@ import Link from 'next/link';
 export default function AboutPage() {
   const teamMembers = [
     {
-      name: 'Vipul',
+      name: 'Team',
       role: 'Founder & CEO',
       bio: 'Passionate about democratizing content creation and empowering creators worldwide.',
-      image: '/team/vipul.jpg', // You can replace with actual image
+      image: '/team/founder.jpg', // Replace with actual image
       linkedin: '#',
       twitter: '#',
-      email: 'vipul@opus.com'
+      email: 'hello@streamopus.com'
     },
     // Add more team members here
   ];

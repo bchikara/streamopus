@@ -1,10 +1,9 @@
 import { GraphQLError } from 'graphql';
 import { GraphQLUpload } from 'graphql-upload-ts';
-import { createWriteStream } from 'fs';
-import { mkdir } from 'fs/promises';
-import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
+import path from 'path';
 import { GraphQLContext } from '../context';
+import { r2DirectUploadService } from '../../services/r2DirectUploadService';
 
 interface UploadFile {
   filename: string;
@@ -13,11 +12,8 @@ interface UploadFile {
   createReadStream: () => NodeJS.ReadableStream;
 }
 
-// Upload directories
-const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
-const AUDIO_DIR = path.join(UPLOADS_DIR, 'audio');
-const VIDEO_DIR = path.join(UPLOADS_DIR, 'video');
-const IMAGE_DIR = path.join(UPLOADS_DIR, 'images');
+// File size threshold for multipart upload (10MB)
+const MULTIPART_THRESHOLD = 10 * 1024 * 1024;
 
 // File type validation
 const ALLOWED_FILE_TYPES = {
@@ -46,31 +42,9 @@ function getFileType(filename: string, mimetype: string): 'image' | 'audio' | 'v
   return null;
 }
 
-/**
- * Get upload directory based on file type
- */
-function getUploadDir(fileType: 'image' | 'audio' | 'video'): string {
-  switch (fileType) {
-    case 'image':
-      return IMAGE_DIR;
-    case 'audio':
-      return AUDIO_DIR;
-    case 'video':
-      return VIDEO_DIR;
-  }
-}
 
 /**
- * Ensure upload directories exist
- */
-async function ensureUploadDirectories(): Promise<void> {
-  await mkdir(AUDIO_DIR, { recursive: true });
-  await mkdir(VIDEO_DIR, { recursive: true });
-  await mkdir(IMAGE_DIR, { recursive: true });
-}
-
-/**
- * Upload a single file
+ * Upload a single file to R2
  */
 async function uploadSingleFile(
   file: Promise<UploadFile>,
@@ -103,61 +77,74 @@ async function uploadSingleFile(
       });
     }
 
-    // Ensure upload directories exist
-    await ensureUploadDirectories();
-
-    // Get upload directory
-    const uploadDir = getUploadDir(fileType);
-
-    // Generate unique filename
-    const ext = path.extname(filename);
-    const uniqueId = uuidv4();
-    const uniqueFilename = `${fileType}_${uniqueId}${ext}`;
-    const filePath = path.join(uploadDir, uniqueFilename);
-
-    // Save file to disk with streaming
+    // Calculate file size by streaming through
     let fileSize = 0;
-    await new Promise<void>((resolve, reject) => {
-      const stream = createReadStream();
-      const writeStream = createWriteStream(filePath);
+    const stream = createReadStream();
+    const chunks: Buffer[] = [];
 
+    await new Promise<void>((resolve, reject) => {
       stream.on('data', (chunk: Buffer) => {
         fileSize += chunk.length;
+        chunks.push(chunk);
 
         // Check file size limit
         if (fileSize > FILE_SIZE_LIMITS[fileType]) {
           if (typeof (stream as any).destroy === 'function') {
             (stream as any).destroy();
           }
-          writeStream.destroy();
           reject(new Error(`File size exceeds ${FILE_SIZE_LIMITS[fileType] / (1024 * 1024)}MB limit for ${fileType} files`));
         }
       });
 
-      stream.pipe(writeStream);
-
-      writeStream.on('finish', () => resolve());
-      writeStream.on('error', reject);
+      stream.on('end', () => resolve());
       stream.on('error', reject);
     });
 
-    // Generate URL and relative path
-    const relativePath = path.relative(UPLOADS_DIR, filePath);
-    const url = `/uploads/${relativePath.replace(/\\/g, '/')}`;
+    console.log(`📤 [R2 Upload] File size: ${(fileSize / 1024 / 1024).toFixed(2)}MB`);
 
+    // Check if file should use multipart upload
+    if (fileSize > MULTIPART_THRESHOLD) {
+      throw new GraphQLError(
+        `File size (${(fileSize / 1024 / 1024).toFixed(2)}MB) exceeds 10MB. Please use multipart upload for large files.`,
+        {
+          extensions: {
+            code: 'FILE_TOO_LARGE',
+            useMultipartUpload: true,
+            fileSize,
+          },
+        }
+      );
+    }
+
+    // Create readable stream from chunks
+    const { Readable } = await import('stream');
+    const uploadStream = Readable.from(chunks);
+
+    // Upload to R2
+    const uploadResult = await r2DirectUploadService.uploadFile({
+      fileName: filename,
+      fileType,
+      mimeType: mimetype,
+      stream: uploadStream,
+      fileSize,
+    });
+
+    const uniqueId = uuidv4();
     const result = {
       id: uniqueId,
-      filename: uniqueFilename,
+      filename: uploadResult.key.split('/').pop() || filename,
       originalName: name || filename,
-      url,
-      path: relativePath.replace(/\\/g, '/'),
+      url: uploadResult.url,
+      path: uploadResult.key, // R2 key is the path
       size: fileSize,
       type: fileType,
       mimeType: mimetype,
       createdAt: new Date().toISOString(),
     };
 
-    console.log(`✅ File uploaded via GraphQL: ${result.originalName} (${result.type}, ${(result.size / 1024 / 1024).toFixed(2)}MB)`);
+    console.log(`✅ File uploaded to R2: ${result.originalName} (${result.type}, ${(result.size / 1024 / 1024).toFixed(2)}MB)`);
+    console.log(`   R2 Key: ${uploadResult.key}`);
+    console.log(`   R2 URL: ${uploadResult.url}`);
 
     return result;
   } catch (error: any) {
@@ -194,11 +181,12 @@ export const uploadResolvers = {
         console.log('║   🎬 VIDEO UPLOAD STARTED                                 ║');
         console.log('╚═══════════════════════════════════════════════════════════╝');
 
-        // Upload file to disk
+        // Upload file to R2
         const uploadResult = await uploadSingleFile(file, context, 'video', projectId, name);
 
         console.log('📋 Upload result:', {
           filename: uploadResult.filename,
+          r2Key: uploadResult.path,
           url: uploadResult.url,
           size: `${(uploadResult.size / 1024 / 1024).toFixed(2)}MB`
         });
@@ -235,10 +223,10 @@ export const uploadResolvers = {
               id: videoTrackId,
               name: uploadResult.filename,
               type: 'video',
-              url: uploadResult.path,
+              url: uploadResult.path, // R2 key
               duration: 0,
               status: 'ready',
-              hidden: true, // Hide from tracks list UI
+              // ✅ FIXED: No longer hidden - users can see and select video track
             },
             {
               id: audioTrackId,
@@ -251,7 +239,7 @@ export const uploadResolvers = {
           ];
 
           console.log('📝 Creating recording in database...');
-          console.log('   Video track:', { id: videoTrackId, hidden: true });
+          console.log('   Video track:', { id: videoTrackId, r2Key: uploadResult.path });
           console.log('   Audio track:', { id: audioTrackId, status: 'processing' });
 
           // Create recording
@@ -259,7 +247,7 @@ export const uploadResolvers = {
             projectId,
             name: recordingName,
             duration: 0,
-            videoUrl: uploadResult.path,
+            videoUrl: uploadResult.path, // R2 key
             tracks,
             status: 'ready',
           });
@@ -279,11 +267,10 @@ export const uploadResolvers = {
           console.log('✅ Recording added to project');
 
           // Queue audio extraction job
-          const videoFilePath = path.join(process.cwd(), 'uploads', uploadResult.path);
-
+          // Pass R2 key - audio extraction service will need to download from R2
           await audioExtractionQueue.add({
             recordingId: String(recording._id),
-            videoFilePath,
+            videoFilePath: uploadResult.path, // R2 key (will be handled by extraction service)
             recordingName,
             trackId: audioTrackId,
           });
@@ -291,7 +278,7 @@ export const uploadResolvers = {
           console.log('🎬 Audio extraction job queued:', {
             recordingId: String(recording._id),
             trackId: audioTrackId,
-            videoFilePath
+            r2Key: uploadResult.path
           });
 
           console.log('\n╔═══════════════════════════════════════════════════════════╗');
@@ -333,11 +320,12 @@ export const uploadResolvers = {
         console.log('║   🎵 AUDIO UPLOAD STARTED                                 ║');
         console.log('╚═══════════════════════════════════════════════════════════╝');
 
-        // Upload file to disk
+        // Upload file to R2
         const uploadResult = await uploadSingleFile(file, context, 'audio', projectId, name);
 
         console.log('📋 Upload result:', {
           filename: uploadResult.filename,
+          r2Key: uploadResult.path,
           url: uploadResult.url,
           size: `${(uploadResult.size / 1024 / 1024).toFixed(2)}MB`
         });
@@ -373,7 +361,7 @@ export const uploadResolvers = {
               id: audioTrackId,
               name: 'Speaker 1', // Default speaker name
               type: 'audio',
-              url: uploadResult.path,
+              url: uploadResult.path, // R2 key
               duration: 0, // Will be updated by waveform service
               speakerName: 'Speaker 1',
               status: 'ready',
@@ -381,7 +369,7 @@ export const uploadResolvers = {
           ];
 
           console.log('📝 Creating recording in database...');
-          console.log('   Audio track:', { id: audioTrackId, name: 'Speaker 1' });
+          console.log('   Audio track:', { id: audioTrackId, name: 'Speaker 1', r2Key: uploadResult.path });
 
           // Create recording
           const recording = new Recording({
@@ -407,13 +395,13 @@ export const uploadResolvers = {
           console.log('✅ Recording added to project');
 
           // Queue waveform generation
-          const audioFilePath = path.join(process.cwd(), 'uploads', uploadResult.path);
+          // Pass R2 key - waveform service will need to download from R2
           const io = getIO();
 
           const job = await waveformQueue.add({
             recordingId: String(recording._id),
             trackId: audioTrackId,
-            audioFilePath,
+            audioFilePath: uploadResult.path, // R2 key (will be handled by waveform service)
           });
 
           // Get queue position
@@ -424,6 +412,7 @@ export const uploadResolvers = {
             recordingId: String(recording._id),
             trackId: audioTrackId,
             jobId: job.id,
+            r2Key: uploadResult.path,
             queuePosition: queuePosition > 0 ? queuePosition : 'processing',
           });
 

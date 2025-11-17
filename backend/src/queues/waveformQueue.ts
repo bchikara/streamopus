@@ -1,8 +1,12 @@
 import Queue from 'bull';
 import path from 'path';
+import mongoose from 'mongoose';
 import { Recording } from '../models/Project';
+import { Track } from '../models/Track';
 import { WaveformService } from '../services/waveformService';
+import { WaveformCache } from '../services/waveformCache';
 import { getIO } from '../services/socketService';
+import { R2FileManager } from '../services/r2FileManager';
 
 export interface WaveformJob {
   recordingId: string;
@@ -25,6 +29,9 @@ waveformQueue.process(async (job) => {
   console.log(`🎵 Starting waveform generation job for recording ${recordingId}, track ${trackId}`);
 
   const io = getIO();
+  let localAudioPath: string | null = null;
+  let extractedAudioPath: string | null = null; // For video audio extraction cleanup
+  let downloadedFromR2Path: string | null = null; // Track R2 downloaded file for cleanup
 
   try {
     // Emit initial progress
@@ -35,10 +42,153 @@ waveformQueue.process(async (job) => {
       status: 'Starting waveform generation...',
     });
 
-    // Generate waveform data
-    const waveformData = await WaveformService.generateWaveform(audioFilePath);
+    // Check if audioFilePath is an R2 key (starts with "uploads/" or "processed/")
+    const isR2Key = audioFilePath.startsWith('uploads/') || audioFilePath.startsWith('processed/');
 
-    console.log(`✅ Waveform generated for recording ${recordingId}:`, waveformData.length, 'points');
+    if (isR2Key) {
+      console.log(`📥 Downloading from R2: ${audioFilePath}`);
+      io.emit('waveform-progress', {
+        recordingId,
+        trackId,
+        progress: 10,
+        status: 'Downloading from cloud storage...',
+      });
+
+      // Download from R2 to temp location
+      downloadedFromR2Path = await R2FileManager.downloadFromR2(audioFilePath);
+      localAudioPath = downloadedFromR2Path;
+      console.log(`✅ Downloaded to: ${localAudioPath}`);
+
+      io.emit('waveform-progress', {
+        recordingId,
+        trackId,
+        progress: 30,
+        status: 'Preparing file...',
+      });
+    } else {
+      // Local file path (backward compatibility)
+      localAudioPath = audioFilePath;
+    }
+
+    // ✅ CHECK IF FILE IS VIDEO - Extract audio if needed
+    const isVideoFile = localAudioPath.match(/\.(webm|mp4|mkv|mov|avi)$/i);
+
+    if (isVideoFile) {
+      console.log(`🎬 Video file detected - extracting audio: ${localAudioPath}`);
+      io.emit('waveform-progress', {
+        recordingId,
+        trackId,
+        progress: 40,
+        status: 'Extracting audio from video...',
+      });
+
+      try {
+        const { spawn } = await import('child_process');
+        const fs = await import('fs');
+        const os = await import('os');
+        const pathModule = await import('path');
+
+        // Create temp file for extracted audio
+        extractedAudioPath = pathModule.join(
+          os.tmpdir(),
+          `waveform-audio-${trackId}-${Date.now()}.wav`
+        );
+
+        console.log(`📂 Extracting audio to: ${extractedAudioPath}`);
+
+        // Ensure localAudioPath is not null
+        if (!localAudioPath) {
+          throw new Error('Local audio path is null');
+        }
+
+        // Extract audio using FFmpeg
+        await new Promise<void>((resolve, reject) => {
+          const ffmpeg: any = spawn('ffmpeg', [
+            '-i', localAudioPath!,
+            '-vn', // No video
+            '-acodec', 'pcm_s16le', // PCM 16-bit
+            '-ar', '44100', // 44.1kHz sample rate
+            '-ac', '2', // Stereo
+            '-y', // Overwrite output file
+            extractedAudioPath!
+          ]);
+
+          let stderr = '';
+
+          ffmpeg.stderr.on('data', (data: Buffer) => {
+            stderr += data.toString();
+          });
+
+          ffmpeg.on('close', (code: number) => {
+            if (code === 0) {
+              console.log(`✅ Audio extracted successfully`);
+              resolve();
+            } else {
+              reject(new Error(`FFmpeg exited with code ${code}: ${stderr}`));
+            }
+          });
+
+          ffmpeg.on('error', (err: Error) => {
+            reject(new Error(`FFmpeg error: ${err.message}`));
+          });
+        });
+
+        // Use extracted audio for waveform generation
+        localAudioPath = extractedAudioPath;
+
+        io.emit('waveform-progress', {
+          recordingId,
+          trackId,
+          progress: 60,
+          status: 'Generating waveform from audio...',
+        });
+      } catch (error: any) {
+        console.error(`❌ Failed to extract audio from video:`, error);
+
+        // Clean up extracted audio if it exists
+        if (extractedAudioPath) {
+          try {
+            const fs = await import('fs');
+            if (fs.existsSync(extractedAudioPath)) {
+              fs.unlinkSync(extractedAudioPath);
+            }
+          } catch (cleanupError) {
+            console.error('Failed to cleanup extracted audio:', cleanupError);
+          }
+        }
+
+        throw new Error(`Audio extraction failed: ${error.message}`);
+      }
+    }
+
+    // ✅ CHECK CACHE FIRST - 1000x faster on cache hit (< 1ms vs 10s)
+    console.log(`🔍 Checking waveform cache for track ${trackId}...`);
+    const cachedWaveform = await WaveformCache.get(trackId);
+
+    let waveformData: number[];
+
+    if (cachedWaveform) {
+      console.log(`⚡ Cache HIT! Using cached waveform for track ${trackId}`);
+      waveformData = cachedWaveform;
+
+      // Skip to 90% progress since we're using cache
+      io.emit('waveform-progress', {
+        recordingId,
+        trackId,
+        progress: 90,
+        status: 'Using cached waveform data...',
+      });
+    } else {
+      console.log(`⚠️  Cache MISS - Generating fresh waveform for track ${trackId}`);
+
+      // Generate waveform data
+      waveformData = await WaveformService.generateWaveform(localAudioPath);
+
+      console.log(`✅ Waveform generated for recording ${recordingId}:`, waveformData.length, 'points');
+
+      // ✅ CACHE THE GENERATED WAVEFORM (24 hour TTL)
+      await WaveformCache.set(trackId, waveformData);
+    }
 
     // Emit progress
     io.emit('waveform-progress', {
@@ -48,34 +198,97 @@ waveformQueue.process(async (job) => {
       status: 'Saving waveform data...',
     });
 
-    // Update the recording in database
-    const recording = await Recording.findById(recordingId);
-    if (recording) {
-      const track = recording.tracks.find((t: any) => t.id === trackId);
-      if (track) {
-        track.waveformData = waveformData;
-        await recording.save();
+    // Update waveform data in database
+    // ✅ Handle both cases:
+    // 1. Embedded tracks (Recording.tracks) - for uploads
+    // 2. Track collection - for studio recordings
+    let waveformSaved = false;
 
-        console.log(`✅ Waveform data saved to track ${trackId}`);
+    // Try finding track in Track collection first (studio recordings)
+    if (mongoose.Types.ObjectId.isValid(trackId)) {
+      const trackDoc = await Track.findById(trackId);
+      if (trackDoc) {
+        trackDoc.waveformData = waveformData;
+        await trackDoc.save();
 
-        // Send WebSocket event to notify client
-        io.emit('waveform-complete', {
-          recordingId,
-          trackId,
-          waveformData,
-        });
-
-        console.log(`📡 Waveform complete event sent for recording ${recordingId}`);
-      } else {
-        throw new Error(`Track ${trackId} not found in recording ${recordingId}`);
+        console.log(`✅ Waveform data saved to Track collection (${trackId})`);
+        waveformSaved = true;
       }
-    } else {
-      throw new Error(`Recording ${recordingId} not found`);
+    }
+
+    // If not found in Track collection, try Recording.tracks (uploads)
+    if (!waveformSaved) {
+      const recording = await Recording.findById(recordingId);
+      if (recording) {
+        const track = recording.tracks.find((t: any) => t.id === trackId);
+        if (track) {
+          track.waveformData = waveformData;
+          await recording.save();
+
+          console.log(`✅ Waveform data saved to Recording.tracks (${trackId})`);
+          waveformSaved = true;
+        }
+      }
+    }
+
+    if (!waveformSaved) {
+      throw new Error(`Track ${trackId} not found in either Track collection or Recording.tracks`);
+    }
+
+    // Send WebSocket event to notify client
+    io.emit('waveform-complete', {
+      recordingId,
+      trackId,
+      waveformData,
+    });
+
+    console.log(`📡 Waveform complete event sent for recording ${recordingId}`);
+
+    // Clean up temp files
+    // 1. Clean up extracted audio from video
+    if (extractedAudioPath) {
+      try {
+        const fs = await import('fs');
+        if (fs.existsSync(extractedAudioPath)) {
+          fs.unlinkSync(extractedAudioPath);
+          console.log(`🗑️  Cleaned up extracted audio: ${extractedAudioPath}`);
+        }
+      } catch (cleanupError) {
+        console.error('Failed to cleanup extracted audio:', cleanupError);
+      }
+    }
+
+    // 2. Clean up R2 downloaded file (original video or audio file)
+    if (downloadedFromR2Path) {
+      await R2FileManager.deleteTempFile(downloadedFromR2Path);
     }
 
     return { success: true, waveformDataLength: waveformData.length };
   } catch (error: any) {
     console.error(`❌ Waveform generation failed for recording ${recordingId}:`, error);
+
+    // Clean up temp files even on error
+    // 1. Clean up extracted audio from video
+    if (extractedAudioPath) {
+      try {
+        const fs = await import('fs');
+        if (fs.existsSync(extractedAudioPath)) {
+          fs.unlinkSync(extractedAudioPath);
+          console.log(`🗑️  Cleaned up extracted audio after error: ${extractedAudioPath}`);
+        }
+      } catch (cleanupError) {
+        console.error('Failed to cleanup extracted audio:', cleanupError);
+      }
+    }
+
+    // 2. Clean up R2 downloaded file (original video or audio file)
+    if (downloadedFromR2Path) {
+      try {
+        await R2FileManager.deleteTempFile(downloadedFromR2Path);
+      } catch (cleanupError) {
+        console.error('Failed to cleanup R2 temp file:', cleanupError);
+      }
+    }
 
     // Send WebSocket event for error
     io.emit('waveform-error', {

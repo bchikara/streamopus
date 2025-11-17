@@ -1,5 +1,8 @@
-import express, { Application, Request, Response } from 'express';
+// Load environment variables FIRST - before any other imports!
 import dotenv from 'dotenv';
+dotenv.config();
+
+import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import http from 'http';
@@ -16,6 +19,7 @@ import streamRoutes from './routes/streamRoutes';
 import uploadRoutes from './routes/uploadRoutes';
 import transcriptionRoutes from './routes/transcriptionRoutes';
 import mediamtxProxyRoutes from './routes/mediamtxProxyRoutes';
+import waveformChunkRoutes from './routes/waveformChunkRoutes';
 import { errorHandler, notFound } from './middleware/errorHandler';
 import { requestLogger, requestId, securityHeaders } from './middleware/logger';
 import { setupGraphQLServer } from './graphql/server';
@@ -24,9 +28,10 @@ import './queues/audioExtractionQueue'; // Initialize the queue
 import './queues/transcriptionQueue'; // Initialize the transcription queue
 import './queues/audioTranslationQueue'; // Initialize the translation queue
 import './queues/waveformQueue'; // Initialize the waveform generation queue
-
-// Load environment variables
-dotenv.config();
+import './queues/chunkUploadQueue'; // ✅ Initialize the chunk upload tracking queue
+import './queues/finalizeRecordingQueue'; // ✅ Initialize the recording finalization queue
+import './queues/recordingProcessingQueue'; // Initialize the recording processing queue
+import { serverAdapter as bullBoardAdapter } from './config/bullBoard'; // Bull Board monitoring
 
 // Initialize express
 const app: Application = express();
@@ -140,6 +145,12 @@ async function startServer() {
   // MediaMTX Proxy Routes (NEW - proxy WHIP/WHEP to avoid Mixed Content on HTTPS)
   app.use('/api/mediamtx', mediamtxProxyRoutes);
 
+  // Waveform Chunk Routes (NEW - real-time waveform generation during recording)
+  app.use('/api/waveform-chunks', waveformChunkRoutes);
+
+  // Bull Board - Queue monitoring dashboard
+  app.use('/admin/queues', bullBoardAdapter.getRouter());
+
   // 404 Handler - must be after all routes
   app.use(notFound);
 
@@ -207,6 +218,9 @@ startServer().then((server) => {
     console.log('  GET  /api/stream/health             - Streaming service health');
     console.log('  GET  /api/stream/track/:trackId     - Stream audio/video (chunked)');
     console.log('  GET  /api/stream/track/:trackId/metadata - Get file metadata');
+    console.log('');
+    console.log('  📊 Queue Monitoring');
+    console.log(`  GET  ${protocol}://localhost:${PORT}/admin/queues - Bull Board dashboard`);
     console.log('');
   });
 }).catch((error) => {

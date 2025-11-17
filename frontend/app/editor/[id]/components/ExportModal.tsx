@@ -7,14 +7,18 @@ import { motion, AnimatePresence } from 'framer-motion';
 interface ExportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  recordingName: string;
-  onExport: (format: string, quality: string) => void;
+  recordingName?: string;
+  recording?: any;
+  selectedTracks?: string[];
+  onExport?: (format: string, quality: string) => void;
 }
 
 export default function ExportModal({
   isOpen,
   onClose,
   recordingName,
+  recording,
+  selectedTracks,
   onExport,
 }: ExportModalProps) {
   const [format, setFormat] = useState('mp4');
@@ -22,6 +26,7 @@ export default function ExportModal({
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExport = async () => {
+    if (!onExport) return;
     setIsExporting(true);
     try {
       await onExport(format, quality);

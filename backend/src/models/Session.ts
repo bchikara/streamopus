@@ -22,6 +22,24 @@ export interface ISession extends Document {
   startedAt?: Date; // When session actually became active
   endedAt?: Date;
 
+  // Recording state (for distributed recording)
+  recordingActive: boolean;
+  recordingStartTime?: Date; // When recording was started
+  recordingEndTime?: Date;
+  activeRecordingId?: string; // ✅ FIX #14: tempRecordingId of currently active recording
+  recordingQuality?: { // ✅ FIX #14: Quality settings for late joiners
+    videoQuality: string;
+    audioQuality: string;
+  };
+
+  // Participant event tracking (for distributed recording sync)
+  participantEvents: Array<{
+    participantId: string;
+    event: 'joined' | 'left' | 'reconnected' | 'disconnected';
+    timestamp: Date; // Absolute timestamp
+    sessionOffset: number; // Milliseconds from session start
+  }>;
+
   // Session settings
   settings: {
     waitingRoomEnabled: boolean;
@@ -130,6 +148,45 @@ const SessionSchema = new Schema<ISession>(
     endedAt: {
       type: Date,
     },
+    recordingActive: {
+      type: Boolean,
+      default: false,
+    },
+    recordingStartTime: {
+      type: Date,
+    },
+    recordingEndTime: {
+      type: Date,
+    },
+    activeRecordingId: {
+      type: String,
+    },
+    recordingQuality: {
+      videoQuality: String,
+      audioQuality: String,
+    },
+    participantEvents: [
+      {
+        participantId: {
+          type: String,
+          required: true,
+        },
+        event: {
+          type: String,
+          enum: ['joined', 'left', 'reconnected', 'disconnected'],
+          required: true,
+        },
+        timestamp: {
+          type: Date,
+          required: true,
+          default: Date.now,
+        },
+        sessionOffset: {
+          type: Number,
+          required: true,
+        },
+      },
+    ],
     settings: {
       waitingRoomEnabled: {
         type: Boolean,

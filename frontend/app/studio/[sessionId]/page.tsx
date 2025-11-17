@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useQuery } from '@apollo/client/react';
 import { GET_SESSION } from '@/lib/graphql/sessions';
+import { useRecording } from '@/contexts/RecordingContext';
 
 // Import different view components
 import HostView from '@/components/studio/views/HostView';
@@ -38,6 +39,7 @@ export default function StudioPage({ params }: StudioPageProps) {
   const inviteRole = searchParams.get('role') as 'guest' | 'producer' | null; // Role from invite link
   const { user, loading: userLoading } = useUserProfile();
   const [userRole, setUserRole] = useState<'host' | 'producer' | 'guest' | null>(null);
+  const { startSession } = useRecording();
   // const [addParticipant] = useMutation(ADD_PARTICIPANT_TO_SESSION); // TODO: Implement when backend ready
 
   // Fetch session details to determine user's role
@@ -70,16 +72,16 @@ export default function StudioPage({ params }: StudioPageProps) {
       const session = sessionData.session;
 
       // Determine which role to pass to setup
-      let roleForSetup = inviteRole;
+      let roleForSetup: 'guest' | 'producer' | 'host' | null = inviteRole;
 
       // Check if user is the host
-      if (session.userId === user.id || session.userId === user._id) {
+      if (session.userId === user.id || session.userId === (user as any)._id) {
         roleForSetup = 'host';
       }
       // Check if user is already a participant
       else {
         const participant = session.participants?.find(
-          (p: any) => p.userId === user.id || p.userId === user._id
+          (p: any) => p.userId === user.id || p.userId === (user as any)._id
         );
         if (participant) {
           roleForSetup = participant.role as 'guest' | 'producer' | 'host';
@@ -100,7 +102,7 @@ export default function StudioPage({ params }: StudioPageProps) {
     const session = sessionData.session;
 
     // Check if user is the host (creator)
-    if (session.userId === user.id || session.userId === user._id) {
+    if (session.userId === user.id || session.userId === (user as any)._id) {
       console.log('👑 [Studio] User is HOST (creator)');
       setUserRole('host');
       return;
@@ -108,7 +110,7 @@ export default function StudioPage({ params }: StudioPageProps) {
 
     // Check if user is already a participant
     const participant = session.participants?.find(
-      (p: any) => p.userId === user.id || p.userId === user._id
+      (p: any) => p.userId === user.id || p.userId === (user as any)._id
     );
 
     if (participant) {
@@ -128,6 +130,14 @@ export default function StudioPage({ params }: StudioPageProps) {
     console.log('👤 [Studio] User joining as guest (waiting for approval)');
     setUserRole('guest');
   }, [user, sessionData, inviteRole, sessionId, router, fromSetup]);
+
+  // Start recording session when user joins studio
+  useEffect(() => {
+    if (sessionId && userRole && fromSetup) {
+      console.log('🎬 [Studio] Starting recording session:', sessionId);
+      startSession(sessionId);
+    }
+  }, [sessionId, userRole, fromSetup, startSession]);
 
   // Require authentication
   if (userLoading || sessionLoading) {

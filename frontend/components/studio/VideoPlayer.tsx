@@ -8,14 +8,18 @@ interface VideoPlayerProps {
   stream: MediaStream | null;
   mirrored?: boolean;
   className?: string;
-  muted?: boolean; // Allow control over muting - defaults to true for local video
+  muted?: boolean; // DEPRECATED: VideoPlayer now always mutes audio (kept for backward compatibility)
+  volume?: number; // DEPRECATED: Audio handled by ParticipantAudioControl (kept for backward compatibility)
+  volumeMuted?: boolean; // DEPRECATED: Audio handled by ParticipantAudioControl (kept for backward compatibility)
 }
 
 export default function VideoPlayer({
   stream,
   mirrored = false, // Default to false - only local video should be mirrored
   className = '',
-  muted = true, // Default to true for backward compatibility (local preview)
+  muted = true, // DEPRECATED: Not used anymore, kept for backward compatibility
+  volume = 100, // DEPRECATED: Not used anymore, kept for backward compatibility
+  volumeMuted = false, // DEPRECATED: Not used anymore, kept for backward compatibility
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -48,6 +52,15 @@ export default function VideoPlayer({
         // DEBUG: Log stream track details
         const videoTracks = stream.getVideoTracks();
         const videoTrack = videoTracks[0];
+
+        // Early exit if no video tracks or track is ended
+        if (!videoTrack || videoTrack.readyState === 'ended') {
+          if (videoTrack?.readyState === 'ended') {
+            console.warn('⚠️ [VideoPlayer] Video track is ENDED/STOPPED! Skipping stream setup.');
+          }
+          return; // Don't try to play streams without valid tracks
+        }
+
         const settings = videoTrack?.getSettings();
         console.log('📹 [VideoPlayer] Setting stream on video element', {
           streamId: stream.id,
@@ -59,11 +72,6 @@ export default function VideoPlayer({
           trackHeight: settings?.height,
           frameRate: settings?.frameRate,
         });
-
-        // ERROR: Check if track is stopped/ended
-        if (videoTrack?.readyState === 'ended') {
-          console.error('❌ [VideoPlayer] Video track is ENDED/STOPPED! Stream cannot be used.');
-        }
 
         video.srcObject = stream;
 
@@ -79,34 +87,17 @@ export default function VideoPlayer({
       }
     }
 
-    // Set audio properties based on muted prop
-    if (stream && !muted) {
-      video.muted = false;
-      video.volume = 1.0;
+    // ✅ FIX: VideoPlayer should NEVER play audio - ParticipantAudioControl handles all audio playback
+    // This prevents double audio (VideoPlayer + ParticipantAudioControl both playing)
+    // VideoPlayer is only for VIDEO display, audio is handled separately for mixing
+    video.muted = true;
 
-      // Force play to ensure audio works
-      if (video.paused) {
-        video.play().catch((error) => {
-          console.error('📹 [VideoPlayer] Error playing video for audio:', error);
-        });
-      }
-
-      console.log('🔊 [VideoPlayer] Audio enabled for remote participant', {
-        streamId: stream.id,
-        videoMuted: video.muted,
-        volume: video.volume,
-        paused: video.paused,
-        audioTracks: stream.getAudioTracks().length,
-        audioTrackEnabled: stream.getAudioTracks()[0]?.enabled,
-        audioTrackReadyState: stream.getAudioTracks()[0]?.readyState,
-      });
-    } else if (stream && muted) {
-      video.muted = true;
-      console.log('🔇 [VideoPlayer] Audio muted for local participant', {
-        streamId: stream.id,
-      });
-    }
-  }, [stream, muted]);
+    console.log('🔇 [VideoPlayer] Video element muted (audio handled by ParticipantAudioControl)', {
+      streamId: stream.id,
+      videoTracks: stream.getVideoTracks().length,
+      audioTracks: stream.getAudioTracks().length,
+    });
+  }, [stream]); // ✅ Only depend on stream, not muted/volume/volumeMuted since we always mute
 
   // Apply effects when stream or effect changes
   useEffect(() => {
@@ -228,7 +219,10 @@ export default function VideoPlayer({
       <canvas
         ref={canvasRef}
         className={className}
-        style={{ transform: mirrored ? 'scaleX(-1)' : 'none' }}
+        style={{
+          transform: mirrored ? 'scaleX(-1)' : 'none',
+          pointerEvents: 'none', // Let hover events pass through to parent
+        }}
       />
     </>
   );

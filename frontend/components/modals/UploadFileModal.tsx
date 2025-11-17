@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { X, Video } from 'lucide-react';
-import { useMutation } from '@apollo/client';
+import { useMutation } from '@apollo/client/react';
 import { UPLOAD_AUDIO_FILE, UPLOAD_VIDEO_FILE } from '@/lib/graphql/uploads';
 
 interface UploadFileModalProps {

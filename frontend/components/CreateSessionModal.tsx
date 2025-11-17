@@ -145,7 +145,7 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
                   </button>
                 ))}
               </div>
-            ) : config.requiresAgreement ? (
+            ) : (config as any).requiresAgreement ? (
               <div className="mb-6">
                 <label className="flex items-start gap-3 cursor-pointer group">
                   <div className="relative flex items-center justify-center mt-1">
@@ -179,11 +179,11 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
               </button>
               <button
                 onClick={() => {
-                  if (config.requiresAgreement && !isAgreed) return;
+                  if ((config as any).requiresAgreement && !isAgreed) return;
                   onConnect();
                   onClose();
                 }}
-                disabled={config.requiresAgreement && !isAgreed}
+                disabled={(config as any).requiresAgreement && !isAgreed}
                 className="flex-1 px-6 py-3 rounded-xl bg-gradient-to-r from-opus-purple-600 to-purple-700 text-white font-semibold hover:from-opus-purple-500 hover:to-purple-600 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Continue

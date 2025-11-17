@@ -1,43 +1,87 @@
 'use client';
 
 import { useState } from 'react';
-import { X, Settings, Zap, Plus, Trash2, Link2, Facebook } from 'lucide-react';
+import { X, Settings, Zap, Plus, Trash2, Link2, Facebook, Twitch, Youtube, Radio } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 
 interface LiveStreamPanelProps {
   isOpen: boolean;
   onClose: () => void;
   userName?: string;
+  sessionId?: string;
 }
 
 interface Destination {
   id: string;
-  platform: 'youtube' | 'facebook' | 'custom';
+  platform: 'youtube' | 'facebook' | 'twitch' | 'custom';
   name: string;
-  status: 'connected' | 'unmet-preconditions' | 'disabled';
+  rtmpUrl: string;
+  streamKey: string;
+  status: 'idle' | 'connecting' | 'live' | 'error';
   enabled: boolean;
 }
 
-export default function LiveStreamPanel({ isOpen, onClose, userName = 'User' }: LiveStreamPanelProps) {
+export default function LiveStreamPanel({ isOpen, onClose, userName = 'User', sessionId }: LiveStreamPanelProps) {
   const [liveStreamToSocial, setLiveStreamToSocial] = useState(false);
   const [goLiveOnRiverside, setGoLiveOnRiverside] = useState(true);
-  const [destinations, setDestinations] = useState<Destination[]>([
-    {
-      id: '1',
-      platform: 'youtube',
-      name: 'Bhupesh Chikara',
-      status: 'unmet-preconditions',
-      enabled: false,
-    },
-    {
-      id: '2',
-      platform: 'facebook',
-      name: 'Vipul Chikara',
-      status: 'connected',
-      enabled: false,
-    },
-  ]);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newDestination, setNewDestination] = useState({
+    platform: 'youtube' as 'youtube' | 'facebook' | 'twitch' | 'custom',
+    name: '',
+    rtmpUrl: '',
+    streamKey: '',
+  });
 
   if (!isOpen) return null;
+
+  const platformPresets = {
+    youtube: {
+      name: 'YouTube Live',
+      rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2',
+      icon: Youtube,
+      color: 'bg-red-600',
+    },
+    twitch: {
+      name: 'Twitch',
+      rtmpUrl: 'rtmp://live.twitch.tv/app',
+      icon: Twitch,
+      color: 'bg-purple-600',
+    },
+    facebook: {
+      name: 'Facebook Live',
+      rtmpUrl: 'rtmps://live-api-s.facebook.com:443/rtmp',
+      icon: Facebook,
+      color: 'bg-blue-600',
+    },
+    custom: {
+      name: 'Custom RTMP',
+      rtmpUrl: '',
+      icon: Radio,
+      color: 'bg-gray-600',
+    },
+  };
+
+  const handleAddDestination = () => {
+    const preset = platformPresets[newDestination.platform];
+    const destination: Destination = {
+      id: Date.now().toString(),
+      platform: newDestination.platform,
+      name: newDestination.name || preset.name,
+      rtmpUrl: newDestination.rtmpUrl || preset.rtmpUrl,
+      streamKey: newDestination.streamKey,
+      status: 'idle',
+      enabled: false,
+    };
+    setDestinations([...destinations, destination]);
+    setShowAddModal(false);
+    setNewDestination({
+      platform: 'youtube',
+      name: '',
+      rtmpUrl: '',
+      streamKey: '',
+    });
+  };
 
   const toggleDestination = (id: string) => {
     setDestinations(destinations.map(d =>

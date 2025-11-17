@@ -204,8 +204,8 @@ export default function VideoPreview({
 
   return (
     <div className="relative w-full">
-      {/* Video Preview */}
-      <div className="relative aspect-video bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl overflow-hidden shadow-2xl border border-white/10">
+      {/* Video Preview - Dynamic aspect ratio based on camera */}
+      <div className="relative w-full min-h-[280px] flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl overflow-hidden shadow-2xl border border-white/10">
         {/* Hidden video element for source */}
         <video
           ref={videoRef}
@@ -214,10 +214,10 @@ export default function VideoPreview({
           muted
           className="hidden"
         />
-        {/* Canvas for effect rendering */}
+        {/* Canvas for effect rendering - object-contain preserves camera's native aspect ratio */}
         <canvas
           ref={canvasRef}
-          className={`w-full h-full object-cover scale-x-[-1] ${!cameraEnabled || !stream ? 'hidden' : ''}`}
+          className={`w-full h-full object-contain scale-x-[-1] ${!cameraEnabled || !stream ? 'hidden' : ''}`}
         />
         {(!cameraEnabled || !stream) && (
           <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center">

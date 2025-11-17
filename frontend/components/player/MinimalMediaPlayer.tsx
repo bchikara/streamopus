@@ -571,7 +571,7 @@ export default function MinimalMediaPlayer({
 
         {/* Audio Player with Waveform */}
         {type === 'audio' && (
-          <div className={`relative ${height} flex flex-col`} onClick={handleVideoClick}>
+          <div className={`relative w-full ${height} flex flex-col`} onClick={handleVideoClick}>
             {/* Hidden audio element */}
             <audio
               ref={audioRef}

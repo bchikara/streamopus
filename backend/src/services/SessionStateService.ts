@@ -278,6 +278,26 @@ export class SessionStateService {
     // Mark as disconnected (not left - they can rejoin)
     participant.status = 'disconnected';
     participant.socketId = undefined;
+
+    // ✅ FIX: Clear screen sharing and additional sources on disconnect
+    // When a user closes the page/refreshes:
+    // 1. Browser destroys all MediaStreams
+    // 2. WebRTC WHIP connections to MediaMTX are terminated
+    // 3. Streams no longer exist on MediaMTX
+    // Therefore, we must clear this state to prevent rejoining users from trying to play non-existent streams
+    const hadScreenShare = participant.isScreenSharing;
+    const additionalSourceCount = participant.additionalSources?.length || 0;
+
+    participant.isScreenSharing = false;
+    participant.additionalSources = [];
+
+    if (hadScreenShare) {
+      console.log(`🖥️ [SessionState] Cleared screen sharing state for ${participant.name}`);
+    }
+    if (additionalSourceCount > 0) {
+      console.log(`📹 [SessionState] Cleared ${additionalSourceCount} additional sources for ${participant.name}`);
+    }
+
     await participant.save();
 
     // Update session participants array

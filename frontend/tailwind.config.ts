@@ -50,6 +50,8 @@ const config: Config = {
         'slide-out-right': 'slideOutRight 0.3s ease-in',
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'shimmer': 'shimmer 2s linear infinite',
+        'scan': 'scan 3s linear infinite',
+        'gradient-xy': 'gradient-xy 3s ease infinite',
       },
       keyframes: {
         fadeIn: {
@@ -73,8 +75,22 @@ const config: Config = {
           '100%': { transform: 'translateX(100%)', opacity: '0' },
         },
         shimmer: {
-          '0%': { backgroundPosition: '-1000px 0' },
-          '100%': { backgroundPosition: '1000px 0' },
+          '0%': { backgroundPosition: '200% 0' },
+          '100%': { backgroundPosition: '-200% 0' },
+        },
+        scan: {
+          '0%': { transform: 'translateY(-100%)' },
+          '100%': { transform: 'translateY(100%)' },
+        },
+        'gradient-xy': {
+          '0%, 100%': {
+            'background-size': '400% 400%',
+            'background-position': 'left center',
+          },
+          '50%': {
+            'background-size': '200% 200%',
+            'background-position': 'right center',
+          },
         },
       },
     },

@@ -46,6 +46,7 @@ export class WebRTCReconnectionManager {
   private onStateChangeCallback: ((state: ConnectionState) => void) | null = null;
   private onQualityChangeCallback: ((quality: ConnectionQuality) => void) | null = null;
   private onReconnectingCallback: ((attempt: number, maxAttempts: number) => void) | null = null;
+  private onStreamReplacedCallback: ((newStream: MediaStream) => void) | null = null; // ✅ FIX #3
 
   // Connection monitoring
   private monitoringInterval: NodeJS.Timeout | null = null;
@@ -55,6 +56,12 @@ export class WebRTCReconnectionManager {
   constructor(config?: Partial<ReconnectionConfig>) {
     this.streamManager = new WebRTCStreamManager();
     this.config = { ...DEFAULT_RECONNECTION_CONFIG, ...config };
+
+    // Register connection failure callback for immediate reconnection
+    this.streamManager.onConnectionFailed(() => {
+      console.warn('⚠️ [Reconnection] Connection failure detected via peer connection state change');
+      this.handleConnectionFailure();
+    });
   }
 
   /**
@@ -73,6 +80,9 @@ export class WebRTCReconnectionManager {
       throw new Error('Stream config not set');
     }
 
+    // Track if this is a reconnection (not the initial connection)
+    const isReconnection = this.reconnectionAttempts > 0;
+
     try {
       this.updateConnectionState('connecting');
       console.log('🔄 [Reconnection] Attempting to connect...');
@@ -84,10 +94,27 @@ export class WebRTCReconnectionManager {
       this.updateConnectionState('connected');
       console.log('✅ [Reconnection] Connected successfully');
 
+      // ✅ FIX #3: Notify about stream replacement after reconnection
+      if (isReconnection && this.onStreamReplacedCallback) {
+        const newStream = this.streamManager.getLocalStream();
+        if (newStream) {
+          console.log('🎥 [Reconnection] Notifying about stream replacement after reconnection');
+          this.onStreamReplacedCallback(newStream);
+        }
+      }
+
       // Start monitoring connection quality
       this.startMonitoring();
     } catch (error) {
       console.error('❌ [Reconnection] Connection failed:', error);
+
+      // Don't retry if connection was intentionally aborted (user left, component unmounted, etc.)
+      if (error instanceof Error && error.message === 'Connection aborted') {
+        console.log('⏹️ [Reconnection] Connection aborted - not retrying');
+        this.updateConnectionState('disconnected');
+        return;
+      }
+
       this.handleConnectionFailure();
     }
   }
@@ -96,6 +123,12 @@ export class WebRTCReconnectionManager {
    * Handle connection failure and attempt reconnection
    */
   private handleConnectionFailure(): void {
+    // Guard: Don't trigger multiple concurrent reconnection attempts
+    if (this.connectionState === 'reconnecting') {
+      console.log('⏳ [Reconnection] Already reconnecting, skipping duplicate trigger');
+      return;
+    }
+
     this.stopMonitoring();
 
     if (this.reconnectionAttempts >= this.config.maxRetries) {
@@ -205,8 +238,8 @@ export class WebRTCReconnectionManager {
   /**
    * Toggle camera
    */
-  toggleCamera(enabled: boolean): void {
-    this.streamManager.toggleCamera(enabled);
+  async toggleCamera(enabled: boolean): Promise<void> {
+    await this.streamManager.toggleCamera(enabled);
     if (this.streamConfig) {
       this.streamConfig.cameraEnabled = enabled;
     }
@@ -215,8 +248,8 @@ export class WebRTCReconnectionManager {
   /**
    * Toggle microphone
    */
-  toggleMicrophone(enabled: boolean): void {
-    this.streamManager.toggleMicrophone(enabled);
+  async toggleMicrophone(enabled: boolean): Promise<void> {
+    await this.streamManager.toggleMicrophone(enabled);
     if (this.streamConfig) {
       this.streamConfig.micEnabled = enabled;
     }
@@ -265,6 +298,14 @@ export class WebRTCReconnectionManager {
   }
 
   /**
+   * ✅ FIX #3: Set callback for stream replacement after reconnection
+   * This allows the recording system to update the MediaRecorder with the new stream
+   */
+  onStreamReplaced(callback: (newStream: MediaStream) => void): void {
+    this.onStreamReplacedCallback = callback;
+  }
+
+  /**
    * Manually trigger reconnection
    */
   async reconnect(): Promise<void> {
@@ -301,6 +342,12 @@ export class WebRTCPlayerWithReconnection {
         this.onStreamCallback(stream);
       }
     });
+
+    // Register connection failure callback for immediate reconnection
+    this.player.onConnectionFailed(() => {
+      console.warn('⚠️ [Player Reconnection] Connection failure detected via peer connection state change');
+      this.handleConnectionFailure();
+    });
   }
 
   /**
@@ -334,6 +381,12 @@ export class WebRTCPlayerWithReconnection {
    * Handle connection failure
    */
   private handleConnectionFailure(): void {
+    // Guard: Don't trigger multiple concurrent reconnection attempts
+    if (this.connectionState === 'reconnecting') {
+      console.log('⏳ [Player Reconnection] Already reconnecting, skipping duplicate trigger');
+      return;
+    }
+
     if (this.reconnectionAttempts >= this.config.maxRetries) {
       console.error('❌ [Player Reconnection] Max reconnection attempts reached');
       this.updateConnectionState('failed');

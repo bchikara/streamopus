@@ -23,10 +23,10 @@ export function FloatingEmojiContainer({ emojis, onEmojiComplete }: FloatingEmoj
   return (
     <AnimatePresence mode="popLayout">
       {emojis.map((emoji, index) => {
-        // Generate random trajectory for each emoji - Much slower upward motion
+        // Generate random trajectory for each emoji - Very slow, gentle upward motion
         const randomStartX = (Math.random() - 0.5) * 60; // Wider random horizontal start
-        const randomEndX = randomStartX + (Math.random() - 0.5) * 100; // More horizontal spread
-        const randomDuration = 12 + Math.random() * 4; // 12-16 seconds - very slow, graceful
+        const randomEndX = randomStartX + (Math.random() - 0.5) * 80; // Gentle horizontal spread
+        const randomDuration = 10 + Math.random() * 3; // 10-13 seconds - very slow, gentle speed
 
         return (
           <motion.div
@@ -39,9 +39,9 @@ export function FloatingEmojiContainer({ emojis, onEmojiComplete }: FloatingEmoj
             }}
             animate={{
               x: randomEndX,
-              y: -350, // Float up 350px - reduced distance for slower feel
+              y: -180, // Float up only 180px - slower feel with less distance
               scale: [0, 1.3, 1.1], // Pop in, maintain size
-              opacity: [0, 1, 1, 0.8, 0], // Fade in, stay visible longer, then fade out
+              opacity: [0, 1, 1, 1, 1, 0.8, 0], // Fade in quickly, stay fully visible even longer, then fade out
             }}
             exit={{
               opacity: 0,
@@ -49,20 +49,20 @@ export function FloatingEmojiContainer({ emojis, onEmojiComplete }: FloatingEmoj
             }}
             transition={{
               duration: randomDuration,
-              ease: [0.25, 0.1, 0.25, 1], // Custom ease for smooth motion
+              ease: "linear", // Linear for constant, predictable speed
               opacity: {
-                times: [0, 0.1, 0.5, 0.85, 1], // Quick fade in, stay, then fade out
+                times: [0, 0.05, 0.2, 0.5, 0.75, 0.92, 1], // Quick fade in, stay fully visible for most of animation, gradual fade out
                 ease: "easeInOut",
               },
               scale: {
-                times: [0, 0.15, 1], // Pop in quickly, maintain
+                times: [0, 0.1, 1], // Pop in quickly, maintain
                 ease: "easeOut",
               },
               y: {
-                ease: [0.33, 0.0, 0.2, 1], // Smooth upward motion
+                ease: "linear", // Constant, very slow upward speed
               },
               x: {
-                ease: "easeOut", // Smooth horizontal drift
+                ease: "linear", // Constant horizontal drift
               },
             }}
             onAnimationComplete={() => {
