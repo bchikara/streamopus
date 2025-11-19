@@ -37,7 +37,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await authApi.signin({ email, password });
 
       if (response.success && response.data) {
-        // Token is now set as HTTP-only cookie by backend
+        // Store token in localStorage (Discord approach) for immediate availability
+        if (response.data.accessToken) {
+          localStorage.setItem('token', response.data.accessToken);
+          // Dispatch custom event to notify contexts in same tab
+          window.dispatchEvent(new Event('auth-token-changed'));
+        }
+        // Backend also sets HTTP-only cookies as fallback
         dispatch(setUser(response.data.user));
         dispatch(setLoading(false));
         return { success: true };
@@ -84,7 +90,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await api.post('/api/oauth/google', { credential });
 
       if (response.success && response.data) {
-        // Token is now set as HTTP-only cookie by backend
+        // Store token in localStorage (Discord approach) for immediate availability
+        if (response.data.accessToken) {
+          localStorage.setItem('token', response.data.accessToken);
+          // Dispatch custom event to notify contexts in same tab
+          window.dispatchEvent(new Event('auth-token-changed'));
+        }
+        // Backend also sets HTTP-only cookies as fallback
         dispatch(setUser(response.data.user));
         dispatch(setLoading(false));
         return { success: true };
@@ -207,6 +219,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Clear localStorage
     localStorage.removeItem('token');
     localStorage.clear();
+
+    // Dispatch custom event to notify contexts
+    window.dispatchEvent(new Event('auth-token-changed'));
 
     console.log('💾 LocalStorage cleared');
 

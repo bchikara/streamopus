@@ -1,8 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { useQuery, useMutation } from '@apollo/client/react';
-import { usePathname } from 'next/navigation';
 import {
   GET_MY_SESSIONS,
   CREATE_SESSION,
@@ -120,16 +119,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'live' | 'completed' | 'cancelled'>('all');
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'status'>('date');
   const [projectIdForSession, setProjectIdForSession] = useState<string | null>(null);
-  const pathname = usePathname();
 
-  // Check if we should query based on current route
-  const protectedRoutes = ['/dashboard', '/studio', '/editor', '/settings', '/profile'];
-  const shouldQuery = protectedRoutes.some(route => pathname?.startsWith(route));
+  // Check if token exists before running query (Discord approach)
+  // Use state to make it reactive
+  const [hasToken, setHasToken] = React.useState(false);
 
-  // Query to get user's sessions - only on protected pages
+  React.useEffect(() => {
+    const checkToken = () => {
+      if (typeof window === 'undefined') return false;
+      const localToken = localStorage.getItem('token');
+      const cookies = document.cookie.split(';');
+      const accessTokenCookie = cookies.find(c => c.trim().startsWith('accessToken='));
+      const hasTokenValue = !!(localToken || accessTokenCookie);
+      console.log('🔑 SessionContext hasToken check:', { localToken: !!localToken, cookie: !!accessTokenCookie, hasToken: hasTokenValue });
+      return hasTokenValue;
+    };
+
+    // Check immediately
+    setHasToken(checkToken());
+
+    // Re-check when storage changes (cross-tab)
+    const handleStorageChange = () => setHasToken(checkToken());
+    window.addEventListener('storage', handleStorageChange);
+
+    // Re-check when custom auth event fires (same-tab)
+    window.addEventListener('auth-token-changed', handleStorageChange);
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('auth-token-changed', handleStorageChange);
+    };
+  }, []);
+
+  // Query to get user's sessions (skip if no token available)
   const { data, loading, error, refetch } = useQuery(GET_MY_SESSIONS, {
     fetchPolicy: 'cache-and-network',
-    skip: !shouldQuery, // Skip query on public pages like /signin, /signup
+    skip: !hasToken, // Don't run query if no token exists
   });
 
   // Mutations

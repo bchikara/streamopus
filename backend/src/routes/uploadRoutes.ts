@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { uploadController } from '../controllers/uploadController';
-import { upload } from '../services/uploadService';
+import { chunkUploadController } from '../controllers/chunkUploadController';
+import { upload, chunkUpload } from '../services/uploadService';
 import { protect } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -48,6 +49,15 @@ router.get(
   '/download/:trackId',
   protect,
   uploadController.downloadTrack.bind(uploadController)
+);
+
+// Upload recording chunk (requires auth)
+// ✅ Use chunkUpload (memory storage) instead of upload (disk storage)
+router.post(
+  '/chunk',
+  protect,
+  chunkUpload.single('file'),
+  chunkUploadController.uploadChunk.bind(chunkUploadController)
 );
 
 export default router;

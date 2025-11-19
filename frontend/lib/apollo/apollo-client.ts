@@ -57,7 +57,7 @@ const errorLink = onError(({ graphQLErrors, networkError, operation }) => {
 
           // Always redirect on protected routes, immediately
           if (isProtectedRoute) {
-            window.location.replace('/login?expired=true');
+            window.location.replace('/signin?expired=true');
           } else {
             // On public pages, just reset the flag
             isHandlingLogout = false;

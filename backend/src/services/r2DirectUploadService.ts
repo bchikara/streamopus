@@ -27,6 +27,7 @@ export interface DirectUploadParams {
   mimeType: string;
   stream: Readable;
   fileSize: number;
+  customKey?: string; // ✅ NEW: Allow custom key for chunk uploads
 }
 
 /**
@@ -43,19 +44,25 @@ export class R2DirectUploadService {
     url: string;
     size: number;
   }> {
-    const { fileName, fileType, mimeType, stream, fileSize } = params;
+    const { fileName, fileType, mimeType, stream, fileSize, customKey } = params;
 
     try {
-      // Generate unique key for R2
-      const ext = fileName.split('.').pop() || '';
-      const uniqueId = uuidv4();
-      const key = `uploads/${fileType}/${fileType}_${uniqueId}.${ext}`;
+      // Use custom key if provided (for chunk uploads), otherwise generate unique key
+      let key: string;
+      if (customKey) {
+        key = customKey;
+      } else {
+        const ext = fileName.split('.').pop() || '';
+        const uniqueId = uuidv4();
+        key = `uploads/${fileType}/${fileType}_${uniqueId}.${ext}`;
+      }
 
       console.log('[R2DirectUpload] Uploading file:', {
         fileName,
         fileType,
         fileSize,
         key,
+        customKey: customKey ? 'yes' : 'no',
       });
 
       // Convert stream to buffer

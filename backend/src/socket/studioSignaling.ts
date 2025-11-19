@@ -839,11 +839,11 @@ export function initializeStudioSignaling(io: Server) {
                 await session.save();
 
                 // Queue finalization job (no expected chunk count for distributed recording)
-                const { finalizeRecordingQueue } = await import('../queues/finalizeRecordingQueue');
-                await finalizeRecordingQueue.add({
+                const { addFinalizeRecordingJob } = await import('../queues/finalizeRecordingQueue');
+                await addFinalizeRecordingJob({
                   tempRecordingId: recordingIdToFinalize, // ✅ Use saved value, not undefined
                   sessionId: sessionId,
-                  projectId: session.projectId?.toString(),
+                  projectId: session.projectId?.toString() || '',
                   participantId: participant.userId?.toString() || 'unknown',
                   duration: Date.now() - (session.recordingStartTime?.getTime() || Date.now()),
                   name: session.name || 'Recording',

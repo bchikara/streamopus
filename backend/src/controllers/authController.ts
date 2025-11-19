@@ -147,18 +147,20 @@ export const verifyEmail = async (req: Request, res: Response) => {
     const refreshToken = generateRefreshToken(user);
 
     // Set both tokens as HTTP-only cookies
+    // ✅ Use sameSite: 'none' in development for cross-origin support (frontend:3000 -> backend:8000)
+    // This requires secure: true even in development
     res.cookie('accessToken', accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/',
     });
 
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       path: '/',
     });
@@ -247,18 +249,20 @@ export const signin = async (req: Request, res: Response) => {
     const refreshToken = generateRefreshToken(user);
 
     // Set both tokens as HTTP-only cookies
+    // ✅ Use sameSite: 'none' in development for cross-origin support (frontend:3000 -> backend:8000)
+    // This requires secure: true even in development
     res.cookie('accessToken', accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/',
     });
 
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       path: '/',
     });
@@ -267,6 +271,7 @@ export const signin = async (req: Request, res: Response) => {
       success: true,
       message: 'Sign in successful!',
       data: {
+        accessToken, // Return token for localStorage (Discord approach)
         user: {
           id: user._id,
           name: user.name,
@@ -472,8 +477,20 @@ export const resetPassword = async (req: Request, res: Response) => {
 export const logout = async (req: Request, res: Response) => {
   try {
     // Clear both access and refresh token cookies
-    res.clearCookie('accessToken');
-    res.clearCookie('refreshToken');
+    // ✅ IMPORTANT: Must use SAME options as when setting cookies (path, secure, sameSite)
+    // Otherwise browser won't clear them properly
+    res.clearCookie('accessToken', {
+      httpOnly: true,
+      secure: true,
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
+      path: '/',
+    });
+    res.clearCookie('refreshToken', {
+      httpOnly: true,
+      secure: true,
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
+      path: '/',
+    });
 
     res.status(200).json({
       success: true,

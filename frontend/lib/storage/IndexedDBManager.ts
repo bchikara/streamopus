@@ -605,6 +605,159 @@ export class IndexedDBManager {
     });
   }
 
+  // ============================================================================
+  // QUOTA MANAGEMENT METHODS
+  // ============================================================================
+
+  /**
+   * ✅ FIX #4.4: Check available storage quota
+   * Returns current usage and available storage
+   */
+  async checkStorageQuota(): Promise<{
+    usage: number;
+    quota: number;
+    available: number;
+    percentUsed: number;
+  }> {
+    if (!navigator.storage || !navigator.storage.estimate) {
+      console.warn('[IndexedDB] Storage API not available');
+      return { usage: 0, quota: 0, available: 0, percentUsed: 0 };
+    }
+
+    const estimate = await navigator.storage.estimate();
+    const usage = estimate.usage || 0;
+    const quota = estimate.quota || 0;
+    const available = quota - usage;
+    const percentUsed = quota > 0 ? (usage / quota) * 100 : 0;
+
+    return { usage, quota, available, percentUsed };
+  }
+
+  /**
+   * ✅ FIX #4.4: Clean up uploaded chunks to free space
+   * Deletes chunks that have been successfully uploaded
+   * Keeps only pending/uploading/failed chunks
+   */
+  async cleanupUploadedChunks(recordingId?: string): Promise<{
+    deletedCount: number;
+    freedBytes: number;
+  }> {
+    const db = await this.ensureDB();
+
+    return new Promise(async (resolve, reject) => {
+      try {
+        // Get chunks to delete (only completed/uploaded chunks)
+        const transaction = db.transaction([CHUNKS_STORE], 'readonly');
+        const store = transaction.objectStore(CHUNKS_STORE);
+
+        let request: IDBRequest;
+        if (recordingId) {
+          // Get chunks for specific recording
+          const index = store.index('recordingId');
+          request = index.getAll(recordingId);
+        } else {
+          // Get all chunks
+          request = store.getAll();
+        }
+
+        request.onsuccess = async () => {
+          const allChunks = request.result as StoredChunk[];
+
+          // Filter to only uploaded chunks
+          const uploadedChunks = allChunks.filter(c => c.uploadStatus === 'completed');
+
+          let deletedCount = 0;
+          let freedBytes = 0;
+
+          // Delete uploaded chunks
+          const deleteTransaction = db.transaction([CHUNKS_STORE], 'readwrite');
+          const deleteStore = deleteTransaction.objectStore(CHUNKS_STORE);
+
+          for (const chunk of uploadedChunks) {
+            freedBytes += chunk.blob.size;
+            deleteStore.delete(chunk.id);
+            deletedCount++;
+          }
+
+          deleteTransaction.oncomplete = () => {
+            console.log('[IndexedDB] Cleanup complete:', {
+              deletedCount,
+              freedMB: (freedBytes / 1024 / 1024).toFixed(2)
+            });
+            resolve({ deletedCount, freedBytes });
+          };
+
+          deleteTransaction.onerror = () => {
+            console.error('[IndexedDB] Cleanup failed:', deleteTransaction.error);
+            reject(deleteTransaction.error);
+          };
+        };
+
+        request.onerror = () => {
+          console.error('[IndexedDB] Failed to get chunks for cleanup:', request.error);
+          reject(request.error);
+        };
+      } catch (error) {
+        console.error('[IndexedDB] Cleanup error:', error);
+        reject(error);
+      }
+    });
+  }
+
+  /**
+   * ✅ FIX #4.4: Monitor quota during recording
+   * Checks quota every 10 seconds and calls callbacks when limits reached
+   */
+  async monitorQuotaDuringRecording(
+    onLowStorage: (percentUsed: number) => void,
+    onQuotaExceeded: () => void
+  ): Promise<() => void> {
+    const checkInterval = setInterval(async () => {
+      try {
+        const quota = await this.checkStorageQuota();
+
+        // Warning at 80% usage
+        if (quota.percentUsed >= 80 && quota.percentUsed < 90) {
+          console.warn(`[IndexedDB] ⚠️ Storage quota at ${quota.percentUsed.toFixed(1)}% - consider pausing recording`);
+          onLowStorage(quota.percentUsed);
+        }
+
+        // Critical at 90% usage
+        if (quota.percentUsed >= 90) {
+          console.error(`[IndexedDB] ❌ Storage quota critical at ${quota.percentUsed.toFixed(1)}%`);
+
+          // Try to free space by cleaning up uploaded chunks
+          const freed = await this.cleanupUploadedChunks();
+
+          if (freed.freedBytes > 0) {
+            console.log(`[IndexedDB] ✅ Freed ${(freed.freedBytes / 1024 / 1024).toFixed(2)} MB by cleaning ${freed.deletedCount} uploaded chunks`);
+
+            // Re-check quota after cleanup
+            const newQuota = await this.checkStorageQuota();
+
+            // If still critical after cleanup, must stop recording
+            if (newQuota.percentUsed >= 90) {
+              console.error('[IndexedDB] ❌ Storage still critical after cleanup - must stop recording');
+              onQuotaExceeded();
+            }
+          } else {
+            // No space can be freed - must stop recording
+            console.error('[IndexedDB] ❌ No uploaded chunks to clean - must stop recording');
+            onQuotaExceeded();
+          }
+        }
+      } catch (error) {
+        console.error('[IndexedDB] Error checking quota:', error);
+      }
+    }, 10000); // Check every 10 seconds
+
+    // Return cleanup function to stop monitoring
+    return () => {
+      clearInterval(checkInterval);
+      console.log('[IndexedDB] Stopped quota monitoring');
+    };
+  }
+
   /**
    * Close database
    */

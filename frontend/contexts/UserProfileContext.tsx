@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useQuery, useMutation } from '@apollo/client/react';
-import { usePathname } from 'next/navigation';
 import { GET_ME, UPDATE_PROFILE, DELETE_ACCOUNT } from '@/lib/graphql/auth';
 
 interface SocialLinks {
@@ -73,16 +72,42 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
-  const pathname = usePathname();
 
-  // Check if we should query based on current route
-  const protectedRoutes = ['/dashboard', '/studio', '/editor', '/settings', '/profile'];
-  const shouldQuery = protectedRoutes.some(route => pathname?.startsWith(route));
+  // Check if token exists before running query (Discord approach)
+  // Use state to make it reactive
+  const [hasToken, setHasToken] = React.useState(false);
 
-  // Query to get current user - only on protected pages
+  React.useEffect(() => {
+    const checkToken = () => {
+      if (typeof window === 'undefined') return false;
+      const localToken = localStorage.getItem('token');
+      const cookies = document.cookie.split(';');
+      const accessTokenCookie = cookies.find(c => c.trim().startsWith('accessToken='));
+      const hasTokenValue = !!(localToken || accessTokenCookie);
+      console.log('🔑 UserProfileContext hasToken check:', { localToken: !!localToken, cookie: !!accessTokenCookie, hasToken: hasTokenValue });
+      return hasTokenValue;
+    };
+
+    // Check immediately
+    setHasToken(checkToken());
+
+    // Re-check when storage changes (cross-tab)
+    const handleStorageChange = () => setHasToken(checkToken());
+    window.addEventListener('storage', handleStorageChange);
+
+    // Re-check when custom auth event fires (same-tab)
+    window.addEventListener('auth-token-changed', handleStorageChange);
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('auth-token-changed', handleStorageChange);
+    };
+  }, []);
+
+  // Query to get current user (skip if no token available)
   const { data, loading, error, refetch } = useQuery(GET_ME, {
     fetchPolicy: 'cache-and-network',
-    skip: !shouldQuery, // Skip query on public pages like /signin, /signup
+    skip: !hasToken, // Don't run query if no token exists
   });
 
   // Mutations

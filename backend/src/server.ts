@@ -136,7 +136,7 @@ async function startServer() {
   // Streaming API Routes (NEW - blob-based chunked streaming)
   app.use('/api/stream', streamRoutes);
 
-  // Upload API Routes (NEW - file upload for images, audio, video)
+  // Upload API Routes (NEW - file upload for images, audio, video, and recording chunks)
   app.use('/api/upload', uploadRoutes);
 
   // Transcription API Routes (NEW - progress updates from Whisper service)

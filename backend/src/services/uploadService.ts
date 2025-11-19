@@ -104,13 +104,24 @@ const fileFilter = (req: any, file: Express.Multer.File, cb: multer.FileFilterCa
 };
 
 /**
- * Multer upload configuration
+ * Multer upload configuration (disk storage for regular uploads)
  */
 export const upload = multer({
   storage,
   fileFilter,
   limits: {
     fileSize: Math.max(...Object.values(FILE_SIZE_LIMITS)), // Use largest limit
+  },
+});
+
+/**
+ * Multer memory storage for chunk uploads (no disk storage needed)
+ * Chunks are uploaded directly to R2, so we keep them in memory
+ */
+export const chunkUpload = multer({
+  storage: multer.memoryStorage(), // Store in memory as Buffer
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB per chunk
   },
 });
 

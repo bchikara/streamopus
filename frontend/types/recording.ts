@@ -2,7 +2,7 @@
 export type RecordingQuality = '4k' | '1080p' | '720p' | '480p';
 
 // Upload timing preference
-export type UploadPreference = 'during' | 'after' | 'manual';
+export type UploadPreference = 'during';
 
 // Quality configurations
 export interface QualityConfig {
@@ -58,18 +58,8 @@ export const QUALITY_PRESETS: Record<RecordingQuality, QualityConfig> = {
 export const UPLOAD_PREFERENCES = {
   during: {
     label: 'During Stream',
-    description: 'Upload chunks while recording (requires good internet)',
+    description: 'Upload chunks while recording (real-time distributed recording)',
     icon: '📡'
-  },
-  after: {
-    label: 'After Stream',
-    description: 'Upload all chunks after recording ends (recommended)',
-    icon: '⏱️'
-  },
-  manual: {
-    label: 'Manual Upload',
-    description: 'Upload later from /uploads page (for slow internet)',
-    icon: '📥'
   }
 } as const;
 
@@ -83,6 +73,6 @@ export interface RecordingSettings {
 // Default settings
 export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
   quality: '1080p',
-  uploadPreference: 'after',
+  uploadPreference: 'during',
   streamQuality: '720p'
 };

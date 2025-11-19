@@ -13,6 +13,9 @@
  * - Automatic quality adaptation
  */
 
+import { StatsCollector, ConnectionStats } from './StatsCollector';
+import { AdaptiveQualityManager, QualityTier, QualityProfile } from './AdaptiveQualityManager';
+
 export interface StreamConfig {
   sessionId: string;
   userId: string;
@@ -62,8 +65,186 @@ export class WebRTCStreamManager {
   private onConnectionFailedCallback: (() => void) | null = null; // Callback for connection failures
   private connectionId: string = ''; // Unique ID for this publisher connection (prevents conflicts)
 
+  // ✅ ROBUSTNESS: Adaptive quality components
+  private statsCollector: StatsCollector;
+  private qualityManager: AdaptiveQualityManager;
+  private currentQualityTier: QualityTier = 'HD';
+
   // MediaMTX WebRTC endpoint - Use backend proxy to avoid CORS issues
   private readonly MEDIAMTX_WEBRTC_URL = process.env.NEXT_PUBLIC_MEDIAMTX_URL || '/api/mediamtx';
+
+  constructor() {
+    // Generate unique connection ID
+    this.connectionId = `conn_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    // Initialize stats collector
+    this.statsCollector = new StatsCollector({
+      interval: 1000, // Collect every second
+      historySize: 30, // Keep 30 seconds of history
+      onStatsUpdate: (stats: ConnectionStats) => {
+        this.handleStatsUpdate(stats);
+      },
+      onQualityChange: (oldQuality: string, newQuality: string) => {
+        console.log(`[WebRTC] Connection quality changed: ${oldQuality} → ${newQuality}`);
+      }
+    });
+
+    // Initialize adaptive quality manager
+    this.qualityManager = new AdaptiveQualityManager({
+      enabled: true,
+      minQuality: 'audio-only',
+      maxQuality: 'HD',
+      onQualityChange: (adjustment) => {
+        console.log(`[WebRTC] 🔄 Quality adjustment: ${adjustment.from} → ${adjustment.to}`);
+        console.log(`[WebRTC] Reason: ${adjustment.reason}`);
+        this.applyQualityChange(adjustment.to);
+      }
+    });
+
+    console.log(`[WebRTC] Manager initialized with adaptive quality (ID: ${this.connectionId})`);
+  }
+
+  /**
+   * ✅ ROBUSTNESS: Handle stats update from collector
+   * Feeds stats to quality manager for adaptive quality decisions
+   */
+  private handleStatsUpdate(stats: ConnectionStats): void {
+    // Process stats with quality manager
+    const newTier = this.qualityManager.processStats(stats);
+
+    // Quality manager already calls applyQualityChange via callback
+    // if adjustment is needed, so nothing else to do here
+  }
+
+  /**
+   * ✅ ROBUSTNESS: Apply quality change to active connection
+   * Adjusts video encoding parameters based on target quality tier
+   */
+  private async applyQualityChange(tier: QualityTier): Promise<void> {
+    if (!this.peerConnection) {
+      console.warn('[WebRTC] Cannot apply quality change - no peer connection');
+      return;
+    }
+
+    const profile = this.qualityManager.getProfile(tier);
+    this.currentQualityTier = tier;
+
+    console.log(`[WebRTC] 🎯 Applying quality: ${tier}`, profile);
+
+    // Handle audio-only mode (disable video)
+    if (tier === 'audio-only') {
+      const videoTrack = this.processedStream?.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.enabled = false;
+        console.log('[WebRTC] 🔇 Disabled video track (audio-only mode)');
+      }
+      return;
+    }
+
+    // Re-enable video if coming back from audio-only
+    const videoTrack = this.processedStream?.getVideoTracks()[0];
+    if (videoTrack && !videoTrack.enabled) {
+      videoTrack.enabled = true;
+      console.log('[WebRTC] 📹 Re-enabled video track');
+    }
+
+    // Adjust video encoding parameters
+    await this.adjustVideoEncoding(profile);
+  }
+
+  /**
+   * ✅ ROBUSTNESS: Adjust video encoding parameters (bitrate, resolution, FPS)
+   * Modifies RTP sender parameters AND video track constraints to match target quality profile
+   */
+  private async adjustVideoEncoding(profile: QualityProfile): Promise<void> {
+    if (!this.peerConnection) {
+      console.warn('[WebRTC] Cannot adjust encoding - no peer connection');
+      return;
+    }
+
+    const senders = this.peerConnection.getSenders();
+    const videoSender = senders.find(s => s.track?.kind === 'video');
+
+    if (!videoSender || !videoSender.track) {
+      console.warn('[WebRTC] No video sender or track found');
+      return;
+    }
+
+    try {
+      // Step 1: Apply constraints to the video track (changes resolution at source)
+      // This is what Discord/Zoom do - adjust the track constraints dynamically
+      console.log(`[WebRTC] Applying track constraints: ${profile.width}x${profile.height} @ ${profile.framerate}fps`);
+
+      await videoSender.track.applyConstraints({
+        width: { ideal: profile.width, max: profile.width },
+        height: { ideal: profile.height, max: profile.height },
+        frameRate: { ideal: profile.framerate, max: profile.framerate }
+      });
+
+      console.log(`[WebRTC] ✅ Track constraints applied successfully`);
+
+      // Step 2: Update RTP sender encoding parameters (bitrate limits)
+      const params = videoSender.getParameters();
+      if (!params.encodings || params.encodings.length === 0) {
+        params.encodings = [{}];
+      }
+
+      params.encodings[0].maxBitrate = profile.videoBitrate;
+      params.encodings[0].maxFramerate = profile.framerate;
+
+      await videoSender.setParameters(params);
+
+      console.log(`[WebRTC] ✅ Video quality adjusted successfully:`, {
+        tier: profile.tier,
+        resolution: `${profile.width}x${profile.height}`,
+        fps: profile.framerate,
+        bitrate: `${Math.round(profile.videoBitrate / 1000)}kbps`
+      });
+    } catch (error) {
+      console.error('[WebRTC] Failed to adjust video encoding:', error);
+      // Fallback: At least try to adjust bitrate even if resolution change fails
+      try {
+        const params = videoSender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) {
+          params.encodings = [{}];
+        }
+        params.encodings[0].maxBitrate = profile.videoBitrate;
+        params.encodings[0].maxFramerate = profile.framerate;
+        await videoSender.setParameters(params);
+        console.log('[WebRTC] ⚠️ Fallback: Only bitrate/FPS adjusted (resolution change failed)');
+      } catch (fallbackError) {
+        console.error('[WebRTC] Fallback adjustment also failed:', fallbackError);
+      }
+    }
+  }
+
+  /**
+   * ✅ ROBUSTNESS FIX: Fetch with timeout to prevent infinite hangs
+   * Discord does this - prevents app freeze if MediaMTX is slow/down
+   */
+  private async fetchWithTimeout(
+    url: string,
+    options: RequestInit,
+    timeoutMs: number = 10000
+  ): Promise<Response> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return response;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error(`Request timeout after ${timeoutMs}ms`);
+      }
+      throw error;
+    }
+  }
 
   /**
    * Start publishing stream to MediaMTX via WHIP
@@ -541,14 +722,14 @@ export class WebRTCStreamManager {
     const candidateCount = this.peerConnection.localDescription.sdp.split('a=candidate:').length - 1 || 0;
     console.log(`📡 [WebRTC] Sending offer to MediaMTX with ${candidateCount} ICE candidates`);
 
-    // Send offer to MediaMTX via WHIP
-    const response = await fetch(whipUrl, {
+    // Send offer to MediaMTX via WHIP (✅ with 10s timeout)
+    const response = await this.fetchWithTimeout(whipUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/sdp',
       },
       body: this.peerConnection.localDescription.sdp,
-    });
+    }, 10000);
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -573,6 +754,12 @@ export class WebRTCStreamManager {
     await this.waitForConnection();
 
     console.log('✅ [WebRTC] Publisher connected to MediaMTX');
+
+    // ✅ ROBUSTNESS: Start collecting stats for adaptive quality
+    if (this.peerConnection) {
+      console.log('[WebRTC] Starting stats collection for adaptive quality');
+      this.statsCollector.start(this.peerConnection);
+    }
   }
 
   /**
@@ -606,14 +793,14 @@ export class WebRTCStreamManager {
 
       console.log('📤 [WebRTC] Sending renegotiation offer via PATCH');
 
-      // Send offer to MediaMTX via PATCH (for renegotiation)
-      const response = await fetch(this.whipResourceUrl, {
+      // Send offer to MediaMTX via PATCH (✅ with 10s timeout)
+      const response = await this.fetchWithTimeout(this.whipResourceUrl, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/sdp',
         },
         body: this.peerConnection.localDescription.sdp,
-      });
+      }, 10000);
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -702,6 +889,9 @@ export class WebRTCStreamManager {
 
     // Set abort flag to signal any ongoing connection attempts to stop
     this.isAborting = true;
+
+    // Stop stats collection
+    this.statsCollector.stop();
 
     // Stop animation frame
     if (this.animationFrameId !== null) {
@@ -835,12 +1025,40 @@ export class WebRTCPlayer {
   private streamPath: string;
   private onStreamCallback: ((stream: MediaStream) => void) | null = null;
   private onConnectionFailedCallback: (() => void) | null = null; // Callback for connection failures
+  private isAborting = false; // Flag to track if we're aborting the connection
 
   // MediaMTX WebRTC endpoint - Use backend proxy to avoid CORS issues
   private readonly MEDIAMTX_WEBRTC_URL = process.env.NEXT_PUBLIC_MEDIAMTX_URL || '/api/mediamtx';
 
   constructor(streamPath: string) {
     this.streamPath = streamPath;
+  }
+
+  /**
+   * ✅ ROBUSTNESS FIX: Fetch with timeout to prevent infinite hangs
+   */
+  private async fetchWithTimeout(
+    url: string,
+    options: RequestInit,
+    timeoutMs: number = 10000
+  ): Promise<Response> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return response;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error(`Request timeout after ${timeoutMs}ms`);
+      }
+      throw error;
+    }
   }
 
   /**
@@ -929,15 +1147,15 @@ export class WebRTCPlayer {
     const candidateCount = this.peerConnection.localDescription.sdp.split('a=candidate:').length - 1 || 0;
     console.log(`📡 [WebRTC Player] Sending offer to MediaMTX with ${candidateCount} ICE candidates`);
 
-    // Send offer to MediaMTX via WHEP
+    // Send offer to MediaMTX via WHEP (✅ with 10s timeout)
     console.log('📤 [WebRTC Player] Sending WHEP offer to MediaMTX...');
-    const response = await fetch(whepUrl, {
+    const response = await this.fetchWithTimeout(whepUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/sdp',
       },
       body: this.peerConnection.localDescription.sdp,
-    });
+    }, 10000);
 
     console.log(`📥 [WebRTC Player] WHEP response status: ${response.status}`);
 

@@ -30,6 +30,13 @@ type UploadStatusCallback = (stats: UploadStats) => void;
 type UploadProgressCallback = (chunkId: string, progress: number) => void;
 type RecordingCompleteCallback = (recordingId: string) => void;
 
+// ✅ NEW: Recording upload state tracking
+interface RecordingUploadState {
+  recordingId: string;
+  expectedChunkCount: number | null; // null until recording stops
+  isStopped: boolean; // true when recording has stopped (no more chunks coming)
+}
+
 export class UploadQueueManager {
   private uploadQueue: string[] = []; // Chunk IDs waiting to upload
   private activeUploads: Map<string, AbortController> = new Map();
@@ -40,6 +47,7 @@ export class UploadQueueManager {
   private statusCallbacks: Set<UploadStatusCallback> = new Set();
   private progressCallbacks: Set<UploadProgressCallback> = new Set();
   private recordingCompleteCallbacks: Set<RecordingCompleteCallback> = new Set();
+  private recordingStates: Map<string, RecordingUploadState> = new Map(); // ✅ Track recording upload state
   private stats: UploadStats = {
     queued: 0,
     uploading: 0,
@@ -89,21 +97,22 @@ export class UploadQueueManager {
       uploadedSize: 0,
     };
 
-    // Clear old pending/failed/uploading chunks from IndexedDB
-    // (Keep completed chunks for history)
+    // Clear old pending/failed/uploading chunks from PREVIOUS sessions only
+    // (Keep chunks from current session for page refresh recovery)
     try {
       const pendingChunks = await indexedDBManager.getChunksByStatus('pending');
       const failedChunks = await indexedDBManager.getChunksByStatus('failed');
       const uploadingChunks = await indexedDBManager.getChunksByStatus('uploading');
 
+      // ✅ FIX: Only delete chunks from OTHER sessions, not current session
       const oldChunks = [...pendingChunks, ...failedChunks, ...uploadingChunks].filter(
         (chunk: any) => chunk.sessionId !== sessionId
       );
 
-      console.log(`[UploadQueue] Clearing ${oldChunks.length} old chunks from previous sessions`);
+      console.log(`[UploadQueue] Clearing ${oldChunks.length} old chunks from previous sessions (keeping ${pendingChunks.length + failedChunks.length + uploadingChunks.length - oldChunks.length} chunks from current session)`);
       await Promise.all(oldChunks.map((chunk) => indexedDBManager.deleteChunk(chunk.id)));
 
-      // ✅ FIX #7: Load pending chunks from current session (page refresh recovery)
+      // ✅ FIX: Load pending chunks from current session (page refresh recovery)
       await this.loadPendingChunks();
       console.log('[UploadQueue] ✅ Loaded pending chunks for session:', sessionId);
     } catch (error) {
@@ -116,6 +125,7 @@ export class UploadQueueManager {
   /**
    * Load pending chunks from IndexedDB (for session recovery)
    * ⚠️ Only loads chunk IDs, not blobs (to avoid memory exhaustion)
+   * ✅ Only loads chunks from the current session
    */
   private async loadPendingChunks(): Promise<void> {
     try {
@@ -123,10 +133,15 @@ export class UploadQueueManager {
       const failedChunks = await indexedDBManager.getChunksByStatus('failed');
       const completedChunks = await indexedDBManager.getChunksByStatus('completed');
 
+      // ✅ FIX: Filter to only include chunks from current session
+      const currentSessionPending = pendingChunks.filter((c) => c.sessionId === this.currentSessionId);
+      const currentSessionFailed = failedChunks.filter((c) => c.sessionId === this.currentSessionId);
+      const currentSessionCompleted = completedChunks.filter((c) => c.sessionId === this.currentSessionId);
+
       // ✅ OPTIMIZATION: Only load chunk IDs in batches to avoid memory exhaustion
       // Chunks are loaded from IndexedDB on-demand during upload
-      const pendingIds = pendingChunks.map((c) => c.id);
-      const failedIds = failedChunks.map((c) => c.id);
+      const pendingIds = currentSessionPending.map((c) => c.id);
+      const failedIds = currentSessionFailed.map((c) => c.id);
 
       // Add to queue in batches to respect MAX_QUEUE_SIZE
       const allIds = [...failedIds, ...pendingIds];
@@ -135,16 +150,17 @@ export class UploadQueueManager {
       this.uploadQueue = allIds.slice(0, batchSize);
 
       // Calculate stats
-      const allChunks = [...pendingChunks, ...failedChunks, ...completedChunks];
+      const allChunks = [...currentSessionPending, ...currentSessionFailed, ...currentSessionCompleted];
       this.stats.queued = allIds.length; // Total pending, not just queued
-      this.stats.completed = completedChunks.length;
+      this.stats.completed = currentSessionCompleted.length;
       this.stats.totalSize = allChunks.reduce((sum, chunk) => sum + chunk.blob.size, 0);
-      this.stats.uploadedSize = completedChunks.reduce((sum, chunk) => sum + chunk.blob.size, 0);
+      this.stats.uploadedSize = currentSessionCompleted.reduce((sum, chunk) => sum + chunk.blob.size, 0);
 
-      console.log('[UploadQueue] Loaded pending chunks in batches:', {
-        pending: pendingChunks.length,
-        failed: failedChunks.length,
-        completed: completedChunks.length,
+      console.log('[UploadQueue] Loaded pending chunks for current session:', {
+        sessionId: this.currentSessionId,
+        pending: currentSessionPending.length,
+        failed: currentSessionFailed.length,
+        completed: currentSessionCompleted.length,
         queuedNow: this.uploadQueue.length,
         totalPending: allIds.length,
         totalSize: this.stats.totalSize,
@@ -263,6 +279,15 @@ export class UploadQueueManager {
       await this.waitForQueueSpace();
     }
 
+    // ✅ FIX: Extract chunkIndex from chunkId
+    // chunkId format: participantId_streamType_INDEX_timestamp
+    // Example: 68f3d45dab478f5aeae8e2c6_camera_1_1763432009229
+    const chunkIndexFromId = parseInt(chunkId.split('_')[2]) || 0;
+    console.log('🔍 [UploadQueue] Extracted chunkIndex from ID:', {
+      chunkId,
+      extractedIndex: chunkIndexFromId
+    });
+
     // Save to IndexedDB first for persistence (in case of page refresh)
     try {
       console.log('💾 [UploadQueue] Saving chunk to IndexedDB...');
@@ -274,9 +299,12 @@ export class UploadQueueManager {
         participantId: metadata.participantId,
         streamType: metadata.streamType as any,
         uploaded: false,
+        chunkIndex: chunkIndexFromId,  // ✅ FIX: Include chunkIndex!
+        sourceStartOffset: metadata.sourceStartOffset,  // ✅ Also include for completeness
       }, metadata.sessionId, metadata.recordingId);  // NEW: Pass recordingId
       console.log('✅ [UploadQueue] Chunk saved to IndexedDB:', {
         chunkId,
+        chunkIndex: chunkIndexFromId,
         recordingId: metadata.recordingId
       });
     } catch (error) {
@@ -286,6 +314,16 @@ export class UploadQueueManager {
 
     // Store metadata for later use during upload
     this.chunkMetadata.set(chunkId, metadata);
+
+    // ✅ NEW: Initialize recording state if first chunk for this recording
+    if (metadata.recordingId && !this.recordingStates.has(metadata.recordingId)) {
+      this.recordingStates.set(metadata.recordingId, {
+        recordingId: metadata.recordingId,
+        expectedChunkCount: null,
+        isStopped: false,
+      });
+      console.log('[UploadQueue] Initialized recording state:', metadata.recordingId);
+    }
 
     this.uploadQueue.push(chunkId);
     this.stats.queued++;
@@ -313,6 +351,7 @@ export class UploadQueueManager {
 
   /**
    * Process upload queue
+   * ✅ AUDIO-FIRST PRIORITY: Audio chunks upload before video for faster transcription
    */
   private async processQueue(): Promise<void> {
     if (this.isPaused) {
@@ -325,7 +364,9 @@ export class UploadQueueManager {
       this.activeUploads.size < MAX_CONCURRENT_UPLOADS &&
       this.uploadQueue.length > 0
     ) {
-      const chunkId = this.uploadQueue.shift();
+      // ✅ AUDIO-FIRST: Sort queue by priority before selecting next chunk
+      // Priority: audio (3) > camera (2) > screen (1)
+      const chunkId = this.selectNextChunkByPriority();
       if (!chunkId) break;
 
       this.stats.queued--;
@@ -333,6 +374,48 @@ export class UploadQueueManager {
     }
 
     this.notifyStatusChange();
+  }
+
+  /**
+   * ✅ NEW: Select next chunk based on priority (audio-first strategy)
+   * Riverside.fm uploads audio first for faster transcription
+   */
+  private selectNextChunkByPriority(): string | undefined {
+    if (this.uploadQueue.length === 0) {
+      return undefined;
+    }
+
+    // Get stream type for each chunk
+    const chunksWithPriority = this.uploadQueue.map(chunkId => {
+      const metadata = this.chunkMetadata.get(chunkId);
+      const streamType = metadata?.streamType || 'unknown';
+
+      // Priority: audio (highest) > camera > screen (lowest)
+      let priority = 0;
+      if (streamType === 'audio') priority = 3;
+      else if (streamType === 'camera') priority = 2;
+      else if (streamType === 'screen') priority = 1;
+
+      return { chunkId, priority, streamType };
+    });
+
+    // Sort by priority (highest first)
+    chunksWithPriority.sort((a, b) => b.priority - a.priority);
+
+    // Select highest priority chunk
+    const selected = chunksWithPriority[0];
+
+    if (selected.priority === 3) {
+      console.log('[UploadQueue] 🎵 Selected audio chunk (priority upload):', selected.chunkId);
+    }
+
+    // Remove from queue
+    const index = this.uploadQueue.indexOf(selected.chunkId);
+    if (index > -1) {
+      this.uploadQueue.splice(index, 1);
+    }
+
+    return selected.chunkId;
   }
 
   /**
@@ -505,7 +588,12 @@ export class UploadQueueManager {
     formData.append('recordingId', chunk.recordingId || '');
     formData.append('sessionId', chunk.sessionId || '');
     formData.append('sourceId', `${chunk.streamType}-1`);  // Default sourceId
-    formData.append('chunkIndex', (chunk as any).chunkIndex?.toString() || '0');
+
+    // ✅ FIX: Use chunk.chunkIndex directly (it's a stored field, not optional)
+    const chunkIndexValue = chunk.chunkIndex !== undefined ? chunk.chunkIndex : 0;
+    console.log('[UploadQueue] Chunk index for', chunk.id, ':', chunkIndexValue, 'from chunk:', chunk.chunkIndex);
+    formData.append('chunkIndex', chunkIndexValue.toString());
+
     formData.append('duration', chunk.duration?.toString() || '10000');  // Default 10s
     formData.append('sourceStartOffset', metadata.sourceStartOffset?.toString() || '0'); // Source start offset for sync
 
@@ -559,6 +647,21 @@ export class UploadQueueManager {
       });
 
       xhr.open('POST', this.uploadUrl);
+
+      // ✅ CRITICAL: Enable credentials (cookies) for cross-origin requests
+      // This is required for the backend's protect middleware to work
+      xhr.withCredentials = true;
+
+      // ✅ CRITICAL: Also send Authorization header from localStorage (like Apollo Client)
+      // This ensures auth works even if cookies are blocked by sameSite policy
+      // (e.g., old cookies with sameSite: 'lax' on cross-origin POST requests)
+      if (typeof window !== 'undefined') {
+        const token = localStorage.getItem('token');
+        if (token) {
+          xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        }
+      }
+
       xhr.send(formData);
     });
   }
@@ -692,6 +795,7 @@ export class UploadQueueManager {
 
   /**
    * Check if all chunks for a recording are completed and notify
+   * ✅ UPDATED: Only complete if recording is stopped AND all expected chunks uploaded
    */
   private async checkRecordingCompletion(completedChunk: StoredChunk): Promise<void> {
     try {
@@ -701,29 +805,102 @@ export class UploadQueueManager {
         return;
       }
 
+      // ✅ CRITICAL: Check if recording is stopped
+      const recordingState = this.recordingStates.get(recordingId);
+      if (!recordingState) {
+        console.log('[UploadQueue] No recording state found, skipping completion check:', recordingId);
+        return;
+      }
+
+      if (!recordingState.isStopped) {
+        console.log('[UploadQueue] ⏸️ Recording not stopped yet, cannot determine completion:', recordingId);
+        return;
+      }
+
+      // ✅ CRITICAL: Need expected chunk count
+      const expectedCount = recordingState.expectedChunkCount;
+      if (expectedCount === null) {
+        console.log('[UploadQueue] ⚠️ Expected chunk count not set for recording:', recordingId);
+        return;
+      }
+
       // Get all chunks for this recording
       const recordingChunks = await indexedDBManager.getRecordingChunks(recordingId);
+      const completedChunks = recordingChunks.filter(c => c.uploadStatus === 'completed');
 
-      // Check if all chunks are completed
-      const allCompleted = recordingChunks.every(chunk => chunk.uploadStatus === 'completed');
-      const hasChunks = recordingChunks.length > 0;
+      console.log('[UploadQueue] 📊 Completion check:', {
+        recordingId,
+        completedCount: completedChunks.length,
+        expectedCount,
+        percentage: ((completedChunks.length / expectedCount) * 100).toFixed(2) + '%'
+      });
 
-      if (hasChunks && allCompleted) {
-        console.log('[UploadQueue] ✅ All chunks completed for recording:', recordingId, {
-          totalChunks: recordingChunks.length
+      // ✅ CRITICAL: Only complete when ALL expected chunks are uploaded
+      if (completedChunks.length >= expectedCount) {
+        console.log('[UploadQueue] ✅ All chunks uploaded!', {
+          recordingId,
+          totalChunks: expectedCount
         });
 
         // Notify that this recording is fully uploaded
         this.notifyRecordingComplete(recordingId);
       } else {
-        console.log('[UploadQueue] Recording upload in progress:', recordingId, {
-          completed: recordingChunks.filter(c => c.uploadStatus === 'completed').length,
-          total: recordingChunks.length
+        console.log('[UploadQueue] ⏳ Still uploading...', {
+          recordingId,
+          remaining: expectedCount - completedChunks.length
         });
       }
     } catch (error) {
       console.error('[UploadQueue] Failed to check recording completion:', error);
     }
+  }
+
+  /**
+   * ✅ NEW: Mark recording as stopped (no more chunks will arrive)
+   * CRITICAL: Must be called when recording stops with accurate chunk count
+   * This prevents premature upload completion notifications
+   */
+  markRecordingStopped(recordingId: string, expectedChunkCount: number): void {
+    const recordingState = this.recordingStates.get(recordingId);
+
+    if (!recordingState) {
+      console.warn('[UploadQueue] Recording state not found, creating new state:', recordingId);
+      this.recordingStates.set(recordingId, {
+        recordingId,
+        expectedChunkCount,
+        isStopped: true,
+      });
+      return;
+    }
+
+    console.log('[UploadQueue] 🛑 Recording stopped:', {
+      recordingId,
+      expectedChunkCount,
+      previousExpectedCount: recordingState.expectedChunkCount,
+      wasStopped: recordingState.isStopped
+    });
+
+    // Mark as stopped
+    recordingState.isStopped = true;
+    recordingState.expectedChunkCount = expectedChunkCount;
+
+    // Check if already complete (all chunks might already be uploaded)
+    indexedDBManager.getRecordingChunks(recordingId).then(chunks => {
+      const completedCount = chunks.filter(c => c.uploadStatus === 'completed').length;
+      console.log('[UploadQueue] Current upload status:', {
+        recordingId,
+        completedCount,
+        expectedCount: expectedChunkCount,
+        percentage: ((completedCount / expectedChunkCount) * 100).toFixed(2) + '%'
+      });
+
+      // Trigger completion check if all chunks are already uploaded
+      if (completedCount >= expectedChunkCount && chunks.length > 0) {
+        this.checkRecordingCompletion(chunks[0]);
+      }
+    }).catch(error => {
+      console.error('[UploadQueue] Failed to check current upload status:', error);
+    });
   }
 
   /**
@@ -823,47 +1000,89 @@ export class UploadQueueManager {
    * Wait for all chunks of a specific recording to be uploaded
    * Returns a promise that resolves when all expected chunks are completed
    *
-   * This is the PROPER way to handle finalization:
-   * - Don't finalize until uploads are complete
+   * ✅ FIX: No hardcoded timeout - waits indefinitely with progress updates (Riverside.fm pattern)
+   * - Shows warning after 5 minutes if upload taking longer than expected
+   * - Allows optional manual abort via callback
    * - No backend retries needed
    * - Works for both "during" and "after" upload modes
    */
-  async waitForRecordingUploads(recordingId: string, expectedChunkCount: number, timeout = 180000): Promise<void> {
+  async waitForRecordingUploads(
+    recordingId: string,
+    expectedChunkCount: number
+  ): Promise<{ success: boolean; uploadedCount: number }> {
     console.log('[UploadQueue] Waiting for recording uploads to complete:', {
       recordingId,
-      expectedChunkCount,
-      timeoutSeconds: timeout / 1000
+      expectedChunkCount
     });
 
     return new Promise(async (resolve, reject) => {
-      let timeoutId: NodeJS.Timeout | null = null;
+      let progressInterval: NodeJS.Timeout | null = null;
+      let warningTimeout: NodeJS.Timeout | null = null;
       let unsubscribe: (() => void) | null = null;
 
       // Cleanup function
       const cleanup = () => {
-        if (timeoutId) clearTimeout(timeoutId);
+        if (progressInterval) clearInterval(progressInterval);
+        if (warningTimeout) clearTimeout(warningTimeout);
         if (unsubscribe) unsubscribe();
       };
 
-      // Set up timeout
-      timeoutId = setTimeout(async () => {
-        cleanup();
+      // ✅ NEW: Progress check every 2 seconds (no timeout)
+      progressInterval = setInterval(async () => {
+        try {
+          const recordingChunks = await indexedDBManager.getRecordingChunks(recordingId);
+          const completedChunks = recordingChunks.filter(c => c.uploadStatus === 'completed');
+          const failedChunks = recordingChunks.filter(c => c.uploadStatus === 'failed');
 
-        // Get current state for debugging
-        const recordingChunks = await indexedDBManager.getRecordingChunks(recordingId);
-        const completedCount = recordingChunks.filter(c => c.uploadStatus === 'completed').length;
+          console.log('[UploadQueue] Upload progress:', {
+            recordingId,
+            completed: completedChunks.length,
+            expected: expectedChunkCount,
+            failed: failedChunks.length,
+            percentage: ((completedChunks.length / expectedChunkCount) * 100).toFixed(1) + '%'
+          });
 
-        console.warn('[UploadQueue] ⏱️ Timeout waiting for recording uploads:', {
-          recordingId,
-          completed: completedCount,
-          expected: expectedChunkCount,
-          timeoutSeconds: timeout / 1000
-        });
+          // ✅ Success: All chunks uploaded
+          if (completedChunks.length >= expectedChunkCount) {
+            cleanup();
+            console.log('[UploadQueue] ✅ All chunks uploaded successfully!');
+            resolve({ success: true, uploadedCount: completedChunks.length });
+          }
 
-        reject(new Error(`Timeout waiting for recording ${recordingId} uploads (${completedCount}/${expectedChunkCount} chunks completed)`));
-      }, timeout);
+          // ⚠️ Warning: Chunks failed after all retries
+          if (failedChunks.length > 0) {
+            console.warn(`[UploadQueue] ⚠️ ${failedChunks.length} chunks failed upload - check connection`);
+            // Continue waiting - user might retry manually
+          }
+        } catch (error) {
+          console.error('[UploadQueue] Error checking upload progress:', error);
+        }
+      }, 2000); // Check every 2 seconds
 
-      // Check if already completed
+      // ✅ NEW: Warning timeout after 5 minutes (not a hard timeout, just a warning)
+      warningTimeout = setTimeout(async () => {
+        console.warn('[UploadQueue] ⚠️ Upload taking longer than expected (>5 minutes) - slow connection detected');
+
+        // Get current state for warning
+        try {
+          const recordingChunks = await indexedDBManager.getRecordingChunks(recordingId);
+          const completedCount = recordingChunks.filter(c => c.uploadStatus === 'completed').length;
+
+          console.warn('[UploadQueue] Current upload state:', {
+            completed: completedCount,
+            expected: expectedChunkCount,
+            remaining: expectedChunkCount - completedCount,
+            timeElapsed: '5 minutes'
+          });
+        } catch (error) {
+          console.error('[UploadQueue] Error getting upload state for warning:', error);
+        }
+
+        // Don't abort - just warn and continue waiting
+        // User can manually abort via UI if needed
+      }, 300000); // 5 minutes
+
+      // ✅ Check if already completed (before setting up intervals)
       const checkInitialCompletion = async () => {
         try {
           const recordingChunks = await indexedDBManager.getRecordingChunks(recordingId);
@@ -885,7 +1104,7 @@ export class UploadQueueManager {
           if (completedChunks.length >= expectedChunkCount) {
             cleanup();
             console.log('[UploadQueue] ✅ Recording already fully uploaded:', recordingId);
-            resolve();
+            resolve({ success: true, uploadedCount: completedChunks.length });
             return true;
           }
 
@@ -898,12 +1117,12 @@ export class UploadQueueManager {
         }
       };
 
-      // Subscribe to recording completion events
+      // ✅ Subscribe to recording completion events (as backup to progress interval)
       unsubscribe = this.onRecordingComplete((completedRecordingId) => {
         if (completedRecordingId === recordingId) {
           cleanup();
           console.log('[UploadQueue] ✅ Recording upload completed via callback:', recordingId);
-          resolve();
+          resolve({ success: true, uploadedCount: expectedChunkCount });
         }
       });
 
@@ -914,8 +1133,8 @@ export class UploadQueueManager {
         return;
       }
 
-      // Otherwise, wait for the callback (promise will resolve when callback fires)
-      console.log('[UploadQueue] ⏳ Waiting for upload completion callback for recording:', recordingId);
+      // Otherwise, wait for progress interval to detect completion (promise will resolve when all chunks uploaded)
+      console.log('[UploadQueue] ⏳ Waiting for upload completion for recording:', recordingId);
     });
   }
 

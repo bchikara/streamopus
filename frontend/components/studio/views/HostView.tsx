@@ -25,9 +25,14 @@ import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import ConnectionIndicator from '@/components/studio/ConnectionIndicator';
 import RecordingIndicator from '@/components/studio/RecordingIndicator';
 import { RecordingSettingsModal } from '@/components/studio/modals/RecordingSettingsModal';
+import { RecordingAnalyticsModal } from '@/components/studio/modals/RecordingAnalyticsModal';
+import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
+import { RecordingUploadSidebar } from '@/components/studio/RecordingUploadSidebar';
+import { RecordingErrorHandler, RecordingError } from '@/lib/errors/RecordingErrorHandler';
 import { useDistributedRecording } from '@/hooks/useDistributedRecording';
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
+import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { GET_SESSION_SCRIPT, UPDATE_SESSION_SCRIPT } from '@/lib/graphql/sessions';
 import '../../../app/studio/script-editor.css';
 import {
@@ -160,6 +165,15 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showStudioSettings, setShowStudioSettings] = useState(false);
   const [showAllSettings, setShowAllSettings] = useState(false);
   const [showRecordingSettings, setShowRecordingSettings] = useState(false);
+  const [showRecordingAnalytics, setShowRecordingAnalytics] = useState(false);
+  const [showErrorRecovery, setShowErrorRecovery] = useState(false);
+  const [currentError, setCurrentError] = useState<RecordingError | null>(null);
+  const [errorRetryAction, setErrorRetryAction] = useState<(() => void) | null>(null);
+  const [completedRecordingData, setCompletedRecordingData] = useState<{
+    recordingId: string;
+    startTime: number;
+    endTime: number;
+  } | null>(null);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
   const [showInviteCard, setShowInviteCard] = useState(true);
@@ -172,6 +186,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   // End session dropdown state (for host)
   const [showEndDropdown, setShowEndDropdown] = useState(false);
+
+  // ✅ FIX #4.8: Track recording transition state to prevent rapid button clicks
+  const [isRecordingTransitioning, setIsRecordingTransitioning] = useState(false);
   const endDropdownRef = useRef<HTMLDivElement>(null);
 
   // Element sidebar states
@@ -444,13 +461,15 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         stopScreenShare();
       });
 
-      // Start streaming to MediaMTX via context
-      await contextStartScreenShare(stream);
+      // ✅ FIX #4.6: Start streaming to MediaMTX via context and use returned stream
+      // This prevents race condition with React state updates
+      const screenStreamFromContext = await contextStartScreenShare(stream);
 
       // ✅ NEW: If currently recording, add screen share to active recording
       if (recordingState === 'recording') {
         try {
-          await addSourceToRecording('screen', stream);
+          // ✅ FIX #4.6: Use returned stream (not state) to avoid race condition
+          await addSourceToRecording('screen', screenStreamFromContext);
           console.log('✅ [ScreenShare] Added screen share to active recording');
           showToast('info', 'Screen share added to recording', 3000);
         } catch (error) {
@@ -549,19 +568,64 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     }
   }, [participants.size]);
 
+  // ✅ FIX #15: Detect stuck join state and redirect to setup
+  useEffect(() => {
+    if (isJoined || hasJoinedRef.current || isAutoRejoining || userLoading || !user || !isConnected) {
+      return; // Don't monitor if already joined or not ready
+    }
+
+    // Start monitoring after 10 seconds
+    const stuckDetectionTimeout = setTimeout(() => {
+      // Check if we're stuck in "skipped" state due to stale ConnectionStateManager
+      if (
+        !hasJoinedRef.current &&
+        !isJoiningRef.current &&
+        (connectionStateManager.isJoining() || connectionStateManager.isInSession(sessionId))
+      ) {
+        console.warn('⚠️ [Host] Detected stale join state - clearing and redirecting to setup');
+        console.warn('⚠️ [Host] State:', {
+          globalJoining: connectionStateManager.isJoining(),
+          inSession: connectionStateManager.isInSession(sessionId),
+          hasJoined: hasJoinedRef.current,
+          isJoining: isJoiningRef.current
+        });
+
+        // Clear stale state
+        connectionStateManager.leave().catch(console.error);
+
+        // Redirect to setup page
+        router.push(`/studio/setup/${sessionId}`);
+      }
+    }, 10000); // 10 second timeout
+
+    return () => clearTimeout(stuckDetectionTimeout);
+  }, [sessionId, isJoined, user, userLoading, isConnected, isAutoRejoining, router]);
+
   // Join studio on mount with config from setup
   useEffect(() => {
     // Don't do anything if already joined/joining or while user data is loading
     // ✅ Wait for socket to be connected before joining
     // ✅ Don't auto-join if auto-rejoin is already handling it
-    if (hasJoinedRef.current || isJoiningRef.current || userLoading || !user || !isConnected || isAutoRejoining) {
+    // ✅ WEBRTC FIX: Check ConnectionStateManager for global join state
+    if (
+      hasJoinedRef.current ||
+      isJoiningRef.current ||
+      userLoading ||
+      !user ||
+      !isConnected ||
+      isAutoRejoining ||
+      connectionStateManager.isJoining() || // ← NEW: Global join check
+      connectionStateManager.isInSession(sessionId) // ← NEW: Already in session check
+    ) {
       console.log('⏸️ [Host] Skipping autoJoin:', {
         hasJoined: hasJoinedRef.current,
         isJoining: isJoiningRef.current,
         userLoading,
         hasUser: !!user,
         isConnected,
-        isAutoRejoining // ✅ NEW: Prevent duplicate join when auto-rejoin is active
+        isAutoRejoining, // ✅ NEW: Prevent duplicate join when auto-rejoin is active
+        globalJoining: connectionStateManager.isJoining(), // ✅ WEBRTC FIX
+        inSession: connectionStateManager.isInSession(sessionId) // ✅ WEBRTC FIX
       });
       return;
     }
@@ -580,29 +644,49 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
         console.log('📋 [Host] Config from setup:', { config, userName });
 
-        // Join session with config (using MediaMTX)
+        // ✅ FIX: Add timeout wrapper to prevent infinite hang
+        const joinWithTimeout = async <T,>(promise: Promise<T>, timeoutMs: number, name: string): Promise<T> => {
+          return Promise.race([
+            promise,
+            new Promise<T>((_, reject) =>
+              setTimeout(() => reject(new Error(`${name} timed out after ${timeoutMs}ms`)), timeoutMs)
+            )
+          ]);
+        };
+
+        // Join session with config (using MediaMTX) - 30 second timeout
         console.log(`🎬 [${role}] Calling joinSession...`);
-        await joinSession(
-          sessionId,
-          user.id || user._id || 'test-user',
-          userName,
-          role
+        await joinWithTimeout(
+          joinSession(
+            sessionId,
+            user.id || user._id || 'test-user',
+            userName,
+            role
+          ),
+          30000,
+          'joinSession'
         );
         console.log('✅ [Host] joinSession completed');
 
-        // 🔧 FIX: Initialize RecordingContext session
+        // 🔧 FIX: Initialize RecordingContext session - 15 second timeout
         try {
           console.log('📹 [Host] Initializing RecordingContext session...');
           // Use sessionId as projectId (will auto-create project if needed)
-          await startRecordingSession(sessionId, sessionId);
+          await joinWithTimeout(
+            startRecordingSession(sessionId, sessionId),
+            15000,
+            'startRecordingSession'
+          );
           console.log('✅ [Host] RecordingContext session initialized');
         } catch (err: any) {
           console.error('❌ [Host] Failed to initialize recording session:', err);
-          // Don't fail the entire join if recording init fails
+          // Don't fail the entire join if recording init fails - continue anyway
+          console.log('⚠️ [Host] Continuing to join studio despite recording init failure');
         }
 
         hasJoinedRef.current = true;
         setIsJoined(true);
+        isJoiningRef.current = false; // ✅ FIX: Reset joining flag after successful join
         console.log('✅ [Host] Set isJoined to true');
 
         // Clear config after use
@@ -615,13 +699,24 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         console.log('✅ [Host] Join complete!');
       } catch (err: any) {
         console.error('❌ [Host] Failed to join studio:', err);
-        setError(err.message || 'Failed to join studio');
         isJoiningRef.current = false;
+
+        // ✅ FIX #15: Redirect to setup page on join failure (instead of showing stuck error state)
+        console.log('🔄 [Host] Redirecting to setup page due to join failure...');
+        showToast('Failed to join studio. Redirecting to setup...', 'error');
+
+        // Clear stale ConnectionStateManager state
+        connectionStateManager.leave().catch(console.error);
+
+        // Redirect after short delay to show toast
+        setTimeout(() => {
+          router.push(`/studio/setup/${sessionId}`);
+        }, 1500);
       }
     };
 
     autoJoin();
-  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, sessionId, role]); // ✅ Added isAutoRejoining to prevent duplicate joins
+  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, sessionId, role, router, showToast]); // ✅ Added router and showToast for redirect on failure
 
   // Listen for join requests from guests
   useEffect(() => {
@@ -893,31 +988,81 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     router.push('/dashboard');
   };
 
+  // ✅ PHASE 2 ENHANCEMENT #4: Enhanced error handling helper
+  const showEnhancedError = (error: Error | string, context: string, retryAction?: () => void) => {
+    const enhancedError = RecordingErrorHandler.handleError(error, context);
+    const toastMessage = RecordingErrorHandler.formatForToast(enhancedError);
+
+    // Show toast for quick feedback
+    const toastType = enhancedError.severity === 'warning' ? 'warning' : 'error';
+    showToast(toastMessage.message, toastType);
+
+    // Set error for detailed modal
+    setCurrentError(enhancedError);
+    setErrorRetryAction(() => retryAction || null);
+    setShowErrorRecovery(true);
+
+    console.error(`[${context}]`, enhancedError);
+  };
+
   // Recording controls
   const handleStartRecording = async () => {
+    // ✅ FIX #4.8: Prevent rapid clicks
+    setIsRecordingTransitioning(true);
+
     try {
       console.log('🔴 [Host] Starting recording for session:', sessionId);
 
-      // Prepare streams for recording
+      // ✅ FIX: Prepare streams for recording (handle camera/mic off scenarios)
       const streams: any = {};
 
-      // Add local camera stream if available
-      if (localStream) {
-        streams.camera = localStream;
+      // Add local camera stream ONLY if camera is actually enabled
+      // Check both: stream exists AND video track exists AND is enabled
+      if (localStream && isCameraOn) {
+        const videoTrack = localStream.getVideoTracks()[0];
+        if (videoTrack && videoTrack.enabled) {
+          streams.camera = localStream;
+          console.log('[Host] 📹 Adding camera stream to recording (camera ON)');
+        } else {
+          console.log('[Host] ⚠️ Camera stream exists but video track disabled, skipping');
+        }
+      } else {
+        console.log('[Host] ℹ️ Camera OFF - not recording video');
       }
 
       // Add screen share stream if active
       if (contextIsScreenSharing && localScreenStream) {
         streams.screen = localScreenStream;
+        console.log('[Host] 🖥️ Adding screen share stream to recording');
       }
 
-      // Create audio-only stream from localStream if available
-      if (localStream) {
+      // ✅ FIX: Create audio-only stream ONLY if mic is actually enabled
+      // Check both: stream exists AND audio track exists AND is enabled
+      if (localStream && isMicOn) {
         const audioTracks = localStream.getAudioTracks();
-        if (audioTracks.length > 0) {
-          streams.audio = new MediaStream(audioTracks);
+        const audioTrack = audioTracks[0];
+        if (audioTrack && audioTrack.enabled) {
+          streams.audio = new MediaStream([audioTrack]);
+          console.log('[Host] 🎤 Adding audio stream to recording (mic ON)');
+        } else {
+          console.log('[Host] ⚠️ Audio track exists but disabled, skipping');
         }
+      } else {
+        console.log('[Host] ℹ️ Mic OFF - not recording audio');
       }
+
+      // ✅ FIX: Validate that we have at least one stream to record
+      const hasStreams = Object.keys(streams).length > 0;
+      if (!hasStreams) {
+        throw new Error('Cannot start recording: Please enable camera or microphone first');
+      }
+
+      console.log('[Host] 📊 Streams prepared for recording:', {
+        camera: !!streams.camera,
+        screen: !!streams.screen,
+        audio: !!streams.audio,
+        totalStreams: Object.keys(streams).length
+      });
 
       // Start recording locally (creates recording with ID)
       const recording = await startRecording(streams);
@@ -939,20 +1084,37 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       showToast('Recording started', 'success');
     } catch (err: any) {
       console.error('❌ [Host] Failed to start recording:', err);
-      showToast(err.message || 'Failed to start recording', 'error');
+      // ✅ PHASE 2 ENHANCEMENT #4: Enhanced error with recovery suggestions
+      showEnhancedError(err, 'Start Recording', () => handleStartRecording());
+    } finally {
+      // ✅ FIX #4.8: Re-enable buttons after transition
+      setIsRecordingTransitioning(false);
     }
   };
 
   const handleStopRecording = async () => {
+    // ✅ FIX #4.8: Prevent rapid clicks
+    setIsRecordingTransitioning(true);
+
     try {
       console.log('⏹️ [Host] Stopping recording');
 
-      // Get recording ID before stopping (will be cleared after stop)
+      // Get recording data before stopping (will be cleared after stop)
       const recordingId = currentRecording?.id;
+      const recordingStartTime = currentRecording?.createdAt || Date.now();
 
       // ✅ FIX #13: Host stops recording with finalization (shouldFinalize=true)
       // This ensures ONLY the host calls backend finalization, not participants
       await stopRecording(true);
+
+      // ✅ PHASE 2 ENHANCEMENT #3: Save recording data for analytics
+      if (recordingId) {
+        setCompletedRecordingData({
+          recordingId,
+          startTime: recordingStartTime,
+          endTime: Date.now(),
+        });
+      }
 
       // ✅ Emit to server to broadcast to all participants (distributed recording)
       if (socket && recordingId) {
@@ -966,7 +1128,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       showToast('Recording stopped', 'success');
     } catch (err: any) {
       console.error('❌ [Host] Failed to stop recording:', err);
-      showToast(err.message || 'Failed to stop recording', 'error');
+      // ✅ PHASE 2 ENHANCEMENT #4: Enhanced error with recovery suggestions
+      showEnhancedError(err, 'Stop Recording', () => handleStopRecording());
+    } finally {
+      // ✅ FIX #4.8: Re-enable buttons after transition
+      setIsRecordingTransitioning(false);
     }
   };
 
@@ -982,6 +1148,24 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [participants.size]);
+
+  // ✅ PHASE 2 ENHANCEMENT #3: Show analytics modal when recording uploads complete
+  useEffect(() => {
+    const { uploadQueueManager } = require('@/lib/upload/UploadQueueManager');
+
+    const handleRecordingComplete = (completedRecordingId: string) => {
+      console.log('[Host] Recording upload complete:', completedRecordingId);
+
+      // Show analytics if this is the completed recording
+      if (completedRecordingData && completedRecordingData.recordingId === completedRecordingId) {
+        showToast('All uploads complete! View your recording analytics.', 'success');
+        setShowRecordingAnalytics(true);
+      }
+    };
+
+    const unsubscribe = uploadQueueManager.onRecordingComplete(handleRecordingComplete);
+    return () => unsubscribe();
+  }, [completedRecordingData]);
 
   // Cleanup on unmount only
   useEffect(() => {
@@ -1105,6 +1289,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           key={`audio-camera-${p.socketId || p.userId}`}
           sourceId={`${p.socketId || p.userId}-camera`}
           stream={p.stream}
+          isMicOn={p.isMicOn} // ✅ Pass participant's mic state for mute-by-default behavior
         />
       ))}
 
@@ -1369,8 +1554,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     isCameraOn,
                     isMicOn,
                     hasRaisedHand,
-                    // ✅ DISCORD PATTERN: Show 'connecting' state until stream is ready
-                    connectionState: localStream ? 'connected' : 'connecting',
+                    // ✅ FIX: Don't show 'connecting' when user intentionally turned off camera/mic
+                    // Only show 'connecting' when trying to get stream (camera or mic is on but no stream yet)
+                    connectionState: (!isCameraOn && !isMicOn) ? 'connected' : (localStream ? 'connected' : 'connecting'),
                   },
                   // Add invite card as second participant if shown and no real participants (host only)
                   ...(isHost && showInviteCard && participants.size === 0 ? [{
@@ -1379,6 +1565,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     stream: null,
                     isCameraOn: false,
                     isMicOn: false,
+                    connectionState: 'connected', // Invite card is not a real participant, just UI
                   }] : []),
                   // Real remote participants
                   ...Array.from(participants.values()).map((p: any) => ({
@@ -1389,8 +1576,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     isCameraOn: p.isCameraOn,
                     isMicOn: p.isMicOn,
                     hasRaisedHand: p.hasRaisedHand || false,
-                    // ✅ DISCORD PATTERN: Show 'connecting' if no stream yet, use actual state if stream exists
-                    connectionState: p.stream ? (p.connectionState || 'connected') : 'connecting',
+                    // ✅ FIX: Use participant's actual connectionState from context (set when stream arrives)
+                    // Don't override it based on stream existence - context manages state properly
+                    connectionState: p.connectionState || 'connecting',
                     reconnectingSince: p.reconnectingSince,
                   })),
                   // Screen share tiles (separate from camera feeds)
@@ -1410,7 +1598,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                         isCameraOn: true, // Screen is always "on" when streaming
                         isMicOn: hasScreenAudio, // Dynamically detect if screen share includes audio and is enabled
                         hasRaisedHand: false,
-                        connectionState: p.screenStream ? (p.connectionState || 'connected') : 'connecting', // Show connecting until stream arrives
+                        // ✅ FIX: For screen share, show 'connecting' until stream arrives
+                        connectionState: p.screenStream ? 'connected' : 'connecting',
                         isScreenShareTile: true, // Special flag
                         originalParticipantId: p.socketId || p.userId,
                       };
@@ -1429,6 +1618,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                       isCameraOn: true,
                       isMicOn: hasScreenAudio, // Dynamically detect if screen share includes audio and is enabled
                       hasRaisedHand: false,
+                      connectionState: 'connected', // Local screen is always connected (we have the stream)
                       isScreenShareTile: true,
                       originalParticipantId: 'local',
                     }];
@@ -1627,8 +1817,10 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                             </div>
                             <p className="text-white font-medium">{participant.name}</p>
                             <p className="text-gray-400 text-sm mt-1">
-                              {isLocal ?
-                                (!hasStream ? 'No stream - check console (F12)' : 'Camera off') :
+                              {/* ✅ FIX: Only show "No stream" error if camera is ON but no stream
+                                  If camera is intentionally OFF, just say "Camera off" */}
+                              {isLocal && participant.isCameraOn && !hasStream ?
+                                'No stream - check console (F12)' :
                                 'Camera off'
                               }
                             </p>
@@ -1860,15 +2052,28 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               {isHost && (
                 <button
                   onClick={isRecording ? handleStopRecording : handleStartRecording}
+                  disabled={isRecordingTransitioning}
                   className={`px-6 py-3 rounded-full font-semibold text-white text-sm flex items-center gap-2 transition-all ${
-                    isRecording
+                    isRecordingTransitioning
+                      ? 'bg-gray-600 cursor-not-allowed opacity-50'
+                      : isRecording
                       ? 'bg-red-600 hover:bg-red-700 animate-pulse'
                       : 'bg-red-600 hover:bg-red-700'
                   }`}
-                  title={isRecording ? 'Stop Recording' : 'Start Recording'}
+                  title={
+                    isRecordingTransitioning
+                      ? 'Processing...'
+                      : isRecording
+                      ? 'Stop Recording'
+                      : 'Start Recording'
+                  }
                 >
-                  <div className={`w-2 h-2 rounded-full bg-white`}></div>
-                  {isRecording ? 'Recording' : 'Record'}
+                  <div className={`w-2 h-2 rounded-full bg-white ${isRecordingTransitioning ? 'animate-spin' : ''}`}></div>
+                  {isRecordingTransitioning
+                    ? 'Processing...'
+                    : isRecording
+                    ? 'Recording'
+                    : 'Record'}
                 </button>
               )}
 
@@ -2527,6 +2732,41 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           onClose={() => setShowRecordingSettings(false)}
           currentSettings={recordingSettings}
           onSave={updateRecordingSettings}
+        />
+      )}
+
+      {/* Recording Upload Sidebar - Shows upload progress during and after recording */}
+      {(isRecording || currentRecording) && currentRecording && (
+        <RecordingUploadSidebar
+          recordingId={currentRecording.id}
+          participants={participants}
+          isRecording={isRecording}
+        />
+      )}
+
+      {/* Recording Analytics Modal - Shows quality report after recording completes */}
+      {showRecordingAnalytics && completedRecordingData && (
+        <RecordingAnalyticsModal
+          isOpen={showRecordingAnalytics}
+          onClose={() => setShowRecordingAnalytics(false)}
+          recordingId={completedRecordingData.recordingId}
+          participants={participants}
+          recordingStartTime={completedRecordingData.startTime}
+          recordingEndTime={completedRecordingData.endTime}
+        />
+      )}
+
+      {/* Error Recovery Modal - Shows enhanced error messages with recovery suggestions */}
+      {showErrorRecovery && currentError && (
+        <ErrorRecoveryModal
+          isOpen={showErrorRecovery}
+          onClose={() => {
+            setShowErrorRecovery(false);
+            setCurrentError(null);
+            setErrorRetryAction(null);
+          }}
+          error={currentError}
+          onRetry={errorRetryAction || undefined}
         />
       )}
     </div>

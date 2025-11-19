@@ -25,6 +25,8 @@ export default function VideoPlayer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const backgroundImageRef = useRef<HTMLImageElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const retryCountRef = useRef<number>(0); // ✅ FIX: Use ref to persist retry count across effect re-runs
+  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null); // ✅ FIX: Track timeout for cleanup
   const { settings: mediaSettings } = useMediaSettings();
 
   // Get current effect from MediaSettings - default to blur:0 (no blur) like VideoPreview
@@ -45,6 +47,13 @@ export default function VideoPlayer({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+
+    // ✅ FIX: Reset retry count when stream changes
+    retryCountRef.current = 0;
+    if (retryTimeoutRef.current) {
+      clearTimeout(retryTimeoutRef.current);
+      retryTimeoutRef.current = null;
+    }
 
     if (stream) {
       // Only set srcObject if it's different to avoid interrupting playback
@@ -73,12 +82,45 @@ export default function VideoPlayer({
           frameRate: settings?.frameRate,
         });
 
+        // ⚠️ DEBUG: Check if track has valid dimensions
+        if (settings && (settings.width === 0 || settings.height === 0 || !settings.width || !settings.height)) {
+          console.warn('⚠️ [VideoPlayer] Video track has invalid dimensions!', {
+            width: settings.width,
+            height: settings.height,
+            trackId: videoTrack.id,
+            label: videoTrack.label
+          });
+          console.warn('⚠️ [VideoPlayer] This may indicate a problem with the WebRTC connection or track generation');
+        }
+
         video.srcObject = stream;
 
+        // Force load and play the video
+        // Sometimes video elements need explicit load() call for WebRTC streams
+        video.load();
+
         // Ensure video plays immediately after setting stream
-        video.play().catch((error) => {
-          console.error('📹 [VideoPlayer] Error playing video:', error);
-        });
+        // Use a small delay to let the stream initialize
+        const playVideo = async () => {
+          try {
+            await video.play();
+            console.log('✅ [VideoPlayer] Video playing successfully');
+          } catch (error) {
+            console.error('📹 [VideoPlayer] Error playing video:', error);
+            // Retry after 100ms if autoplay was blocked
+            setTimeout(async () => {
+              try {
+                await video.play();
+                console.log('✅ [VideoPlayer] Video playing on retry');
+              } catch (retryError) {
+                console.error('📹 [VideoPlayer] Retry failed:', retryError);
+              }
+            }, 100);
+          }
+        };
+
+        // Start playing (with small delay for stream to be ready)
+        setTimeout(playVideo, 50);
       }
     } else {
       if (video.srcObject !== null) {
@@ -113,6 +155,27 @@ export default function VideoPlayer({
       return;
     }
 
+    // ✅ FIX: Check if stream has valid video tracks before attempting to render
+    const videoTracks = stream.getVideoTracks();
+    const hasValidVideoTrack = videoTracks.length > 0 && videoTracks.some(t => t.readyState === 'live');
+
+    if (!hasValidVideoTrack) {
+      // No valid video tracks - clear canvas and exit silently
+      if (cleanupRef.current) {
+        cleanupRef.current();
+        cleanupRef.current = null;
+      }
+      // Clear canvas
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      console.log('ℹ️ [VideoPlayer] No valid video tracks in stream, skipping render');
+      return;
+    }
+
+    const MAX_RETRIES = 30; // Max 3 seconds of retries (30 * 100ms)
+
     const handleLoadedData = async () => {
       if (!canvas || !video) {
         console.log('❌ [VideoPlayer] Missing canvas or video element');
@@ -121,10 +184,33 @@ export default function VideoPlayer({
 
       // Wait for video to have dimensions
       if (video.videoWidth === 0 || video.videoHeight === 0) {
-        console.log('⏳ [VideoPlayer] Waiting for video dimensions... readyState:', video.readyState);
-        setTimeout(handleLoadedData, 100);
+        retryCountRef.current++; // ✅ FIX: Use ref instead of local variable
+
+        if (retryCountRef.current > MAX_RETRIES) {
+          console.error('❌ [VideoPlayer] Failed to get video dimensions after', MAX_RETRIES, 'retries');
+          console.error('❌ [VideoPlayer] Debug info:', {
+            readyState: video.readyState,
+            paused: video.paused,
+            ended: video.ended,
+            srcObject: video.srcObject,
+            videoTracks: stream?.getVideoTracks().map(t => ({
+              id: t.id,
+              readyState: t.readyState,
+              enabled: t.enabled,
+              settings: t.getSettings()
+            }))
+          });
+          retryCountRef.current = 0; // ✅ FIX: Reset on failure
+          return;
+        }
+
+        console.log(`⏳ [VideoPlayer] Waiting for video dimensions... readyState: ${video.readyState} (retry ${retryCountRef.current}/${MAX_RETRIES})`);
+        retryTimeoutRef.current = setTimeout(handleLoadedData, 100); // ✅ FIX: Store timeout for cleanup
         return;
       }
+
+      // Reset retry count on success
+      retryCountRef.current = 0; // ✅ FIX: Use ref
 
       console.log('✅ [VideoPlayer] Video ready:', {
         videoWidth: video.videoWidth,
@@ -198,6 +284,11 @@ export default function VideoPlayer({
       video.removeEventListener('loadedmetadata', handleLoadedData);
       video.removeEventListener('canplay', handleLoadedData);
       video.removeEventListener('playing', handleLoadedData);
+      // ✅ FIX: Clear retry timeout on cleanup
+      if (retryTimeoutRef.current) {
+        clearTimeout(retryTimeoutRef.current);
+        retryTimeoutRef.current = null;
+      }
       if (cleanupRef.current) {
         cleanupRef.current();
         cleanupRef.current = null;

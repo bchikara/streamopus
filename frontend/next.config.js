@@ -6,6 +6,12 @@ const nextConfig = {
   images: {
     domains: ['localhost'],
   },
+  // Increase body size limit for Server Actions (default is 1MB)
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '10mb',
+    },
+  },
   webpack: (config, { isServer }) => {
     // Only copy files on client-side builds
     if (!isServer) {

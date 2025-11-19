@@ -30,11 +30,18 @@ class PublishingGuard {
    * Check if we can publish to this path
    * Returns false if there's an active publisher
    */
-  canPublish(streamPath: string, allowOverride = false): boolean {
+  canPublish(streamPath: string, publisherId: string = 'unknown'): boolean {
     const existing = this.activePublishers.get(streamPath);
 
     if (!existing) {
       console.log(`[PublishingGuard] ✅ Can publish to ${streamPath} (no existing publisher)`);
+      return true;
+    }
+
+    // ✅ WEBRTC FIX: Check if same publisher (idempotent - allow same publisher to update)
+    if (existing.publisherId === publisherId) {
+      console.log(`[PublishingGuard] ✅ Same publisher (${publisherId}), updating timestamp`);
+      existing.timestamp = Date.now();
       return true;
     }
 
@@ -47,10 +54,18 @@ class PublishingGuard {
       return true;
     }
 
-    // Allow override for React remounts (less than 5 seconds old)
-    // Increased from 3s to 5s to handle auto-rejoin + HostView auto-join race conditions
+    // ✅ WEBRTC FIX: Block rapid duplicates (< 2s) to prevent race conditions
+    // This fixes "self-view disappears" bug from concurrent join attempts
+    if (age < 2000) {
+      console.warn(`[PublishingGuard] ❌ BLOCKING duplicate publisher for ${streamPath} (${age}ms old) - too soon!`);
+      console.warn(`[PublishingGuard]    Existing: ${existing.publisherId}, New: ${publisherId}`);
+      return false; // ← Block instead of allowing override
+    }
+
+    // ✅ WEBRTC FIX: Allow override for stale connections (2-5s window)
+    // Old connection likely dead, allow new one to take over
     if (age < 5000) {
-      console.warn(`[PublishingGuard] ⚠️ Recent publisher for ${streamPath} (${age}ms old), allowing override for remount`);
+      console.warn(`[PublishingGuard] ⚠️ Stale publisher for ${streamPath} (${age}ms old), allowing override`);
       this.activePublishers.delete(streamPath);
       return true;
     }

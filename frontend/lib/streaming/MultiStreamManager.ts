@@ -16,6 +16,7 @@
 import { WebRTCStreamManager, StreamConfig } from './WebRTCStreamManager';
 import { WebRTCReconnectionManager } from './WebRTCReconnectionManager';
 import { publishingGuard } from './PublishingGuard';
+import { StreamHealthMonitor } from '../recording/StreamHealthMonitor';
 
 export type StreamType = 'camera' | 'media' | 'screen';
 
@@ -40,6 +41,45 @@ export class MultiStreamManager {
   private streams: Map<StreamType, WebRTCReconnectionManager> = new Map();
   private config: MultiStreamConfig | null = null;
   private cameraStreamConfig: StreamConfig | null = null; // Store config for deferred publishing
+
+  // ✅ Stream health monitoring and recording protection
+  private healthMonitor: StreamHealthMonitor;
+  private isRecording = false;
+
+  constructor() {
+    // Initialize health monitor
+    this.healthMonitor = new StreamHealthMonitor({
+      checkInterval: 1000,
+      onIssueDetected: (issue) => {
+        console.error('[MultiStream] Stream health issue:', issue);
+        if (issue.severity === 'critical') {
+          console.error('[MultiStream] CRITICAL ISSUE:', {
+            code: issue.code,
+            message: issue.message,
+            streamType: issue.streamType,
+            isRecording: this.isRecording
+          });
+        }
+      },
+      onHealthChange: (health) => {
+        // ✅ FIXED: Only log health changes when there are issues (reduce console spam)
+        if (!health.isHealthy) {
+          console.warn('[MultiStream] Health changed:', {
+            streamType: health.streamType,
+            isHealthy: health.isHealthy,
+            activeTracks: health.activeTracks,
+            totalTracks: health.totalTracks,
+            issues: health.issues
+          });
+        }
+      }
+    });
+
+    // ✅ Listen for recording state changes from RecordingContext
+    window.addEventListener('recording-state-change', ((event: CustomEvent) => {
+      this.setRecordingState(event.detail.recording);
+    }) as EventListener);
+  }
 
   /**
    * Start camera stream (video + mic)
@@ -104,6 +144,17 @@ export class MultiStreamManager {
 
       // Store manager
       this.streams.set('camera', manager);
+
+      // ✅ Register stream with health monitor
+      const localStream = manager.getLocalStream();
+      if (localStream) {
+        this.healthMonitor.registerStream(localStream, 'camera');
+
+        // Verify stream is healthy before proceeding
+        if (!this.healthMonitor.areAllStreamsHealthy()) {
+          console.warn('⚠️ [MultiStream] Camera stream failed health check');
+        }
+      }
 
       console.log('✅ [MultiStream] Camera stream started');
     } catch (error) {
@@ -285,7 +336,23 @@ export class MultiStreamManager {
   stopCameraStream(): void {
     const manager = this.streams.get('camera');
     if (manager) {
-      console.log('📹 [MultiStream] Stopping camera stream...');
+      console.log('📹 [MultiStream] Stopping camera stream...', {
+        isRecording: this.isRecording
+      });
+
+      // ✅ CRITICAL: Don't stop tracks during recording - prevents 0:00 duration bug
+      if (this.isRecording) {
+        console.warn('⚠️ [MultiStream] Cannot stop camera stream during recording!');
+        console.warn('⚠️ Recording is active. Skipping stream stop to prevent 0:00 duration.');
+        return;
+      }
+
+      // ✅ Unregister from health monitor first
+      const localStream = manager.getLocalStream();
+      if (localStream) {
+        this.healthMonitor.unregisterStream(localStream.id);
+      }
+
       manager.stopPublishing(true);
       this.streams.delete('camera');
 
@@ -304,9 +371,25 @@ export class MultiStreamManager {
    * Stop all streams
    */
   stopAllStreams(): void {
-    console.log('⏹️ [MultiStream] Stopping all streams...');
+    console.log('⏹️ [MultiStream] Stopping all streams...', {
+      isRecording: this.isRecording
+    });
+
+    // ⚠️ Warning if stopping during recording
+    if (this.isRecording) {
+      console.warn('⚠️ [MultiStream] Stopping all streams during active recording!');
+      console.warn('⚠️ This may cause recording issues. Consider calling setRecordingState(false) first.');
+    }
+
     this.streams.forEach((manager, type) => {
       console.log(`⏹️ [MultiStream] Stopping ${type} stream...`);
+
+      // Unregister from health monitor
+      const localStream = manager.getLocalStream();
+      if (localStream) {
+        this.healthMonitor.unregisterStream(localStream.id);
+      }
+
       manager.stopPublishing(true);
 
       // ✅ Unregister publishing guard for each stream
@@ -457,5 +540,90 @@ export class MultiStreamManager {
    */
   getActiveStreamTypes(): StreamType[] {
     return Array.from(this.streams.keys());
+  }
+
+  /**
+   * Set recording state
+   * CRITICAL: This prevents stream cleanup during active recording
+   */
+  setRecordingState(recording: boolean): void {
+    console.log('[MultiStream] 🎬 Recording state changed:', {
+      previous: this.isRecording,
+      current: recording
+    });
+
+    this.isRecording = recording;
+
+    // Notify health monitor
+    this.healthMonitor.setRecordingState(recording);
+
+    if (recording) {
+      // Double-check all streams are healthy when starting recording
+      const summary = this.healthMonitor.getSummary();
+      console.log('[MultiStream] Stream health summary:', summary);
+
+      if (summary.healthyStreams < summary.totalStreams) {
+        console.error('[MultiStream] ⚠️ Not all streams are healthy!');
+      }
+    }
+  }
+
+  /**
+   * Set up stream replacement callbacks for when WebRTC reconnection occurs
+   * This ensures UI components get notified when streams are replaced after reconnection
+   */
+  onCameraStreamReplaced(callback: (newStream: MediaStream) => void): void {
+    const manager = this.streams.get('camera');
+    if (manager) {
+      console.log('[MultiStream] Setting up camera stream replacement callback');
+      manager.onStreamReplaced((newStream) => {
+        console.log('🔄 [MultiStream] Camera stream replaced after reconnection:', {
+          streamId: newStream.id,
+          videoTracks: newStream.getVideoTracks().length,
+          audioTracks: newStream.getAudioTracks().length,
+        });
+        callback(newStream);
+      });
+    } else {
+      console.warn('[MultiStream] Cannot set camera stream callback - manager not initialized yet');
+    }
+  }
+
+  /**
+   * Set up screen share stream replacement callback
+   */
+  onScreenStreamReplaced(callback: (newStream: MediaStream) => void): void {
+    const manager = this.streams.get('screen');
+    if (manager) {
+      console.log('[MultiStream] Setting up screen stream replacement callback');
+      manager.onStreamReplaced((newStream) => {
+        console.log('🔄 [MultiStream] Screen stream replaced after reconnection:', {
+          streamId: newStream.id,
+          videoTracks: newStream.getVideoTracks().length,
+          audioTracks: newStream.getAudioTracks().length,
+        });
+        callback(newStream);
+      });
+    } else {
+      console.warn('[MultiStream] Cannot set screen stream callback - manager not initialized yet');
+    }
+  }
+
+  /**
+   * Cleanup on destroy
+   */
+  destroy(): void {
+    console.log('[MultiStream] Destroying...');
+
+    // Must not be recording when destroying
+    if (this.isRecording) {
+      console.error('[MultiStream] ⚠️ Attempting to destroy while recording!');
+    }
+
+    // Destroy health monitor
+    this.healthMonitor.destroy();
+
+    // Stop all streams
+    this.stopAllStreams();
   }
 }

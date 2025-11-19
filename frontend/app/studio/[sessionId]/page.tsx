@@ -63,9 +63,12 @@ export default function StudioPage({ params }: StudioPageProps) {
     }
   }, [user, userLoading, inviteRole, sessionId, router]);
 
+  // ✅ FIX: Track if we've already handled the setup redirect to prevent redirect loops on refresh
+  const [hasHandledSetupRedirect, setHasHandledSetupRedirect] = useState(false);
+
   // Redirect to setup if not coming from setup page (like Google Meet)
   useEffect(() => {
-    if (!user || !sessionData?.session) return;
+    if (!user || !sessionData?.session || hasHandledSetupRedirect) return;
 
     // If not coming from setup, redirect there
     if (!fromSetup) {
@@ -94,9 +97,13 @@ export default function StudioPage({ params }: StudioPageProps) {
       // Redirect to setup page (like Google Meet)
       console.log('🔄 [Studio] Not from setup - redirecting to setup page');
       const setupUrl = `/studio/setup/${sessionId}${roleForSetup ? `?role=${roleForSetup}` : ''}`;
+      setHasHandledSetupRedirect(true);
       router.push(setupUrl);
       return;
     }
+
+    // Mark as handled to prevent re-running on state changes
+    setHasHandledSetupRedirect(true);
 
     // Coming from setup - determine role and render appropriate view
     const session = sessionData.session;

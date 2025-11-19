@@ -73,7 +73,7 @@ export function useDistributedRecording() {
     };
 
     updateQualitySettings(qualitySettings);
-    setUploadTiming(settings.uploadPreference === 'manual' ? 'after' : settings.uploadPreference);
+    setUploadTiming('during'); // Always upload during recording (real-time distributed recording)
     setIsInitialized(true);
   }, []); // Only run once on mount
 
@@ -95,7 +95,7 @@ export function useDistributedRecording() {
     };
 
     updateQualitySettings(qualitySettings);
-    setUploadTiming(newSettings.uploadPreference === 'manual' ? 'after' : newSettings.uploadPreference);
+    setUploadTiming('during'); // Always upload during recording (real-time distributed recording)
   };
 
   /**

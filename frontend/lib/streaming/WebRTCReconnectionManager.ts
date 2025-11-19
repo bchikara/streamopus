@@ -365,6 +365,13 @@ export class WebRTCPlayerWithReconnection {
       this.updateConnectionState('connecting');
       console.log(`🔄 [Player Reconnection] Attempting to connect to ${this.streamPath}...`);
 
+      // ✅ FIX: Stop old connection first to ensure clean state
+      // This prevents reusing the same MediaStream object which causes React to not detect changes
+      if (this.reconnectionAttempts > 0) {
+        console.log('🔄 [Player Reconnection] Stopping old connection before reconnecting...');
+        this.player.stopPlaying();
+      }
+
       await this.player.startPlaying();
 
       // Connection successful

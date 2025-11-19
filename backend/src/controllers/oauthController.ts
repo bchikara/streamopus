@@ -68,17 +68,20 @@ export const googleAuth = async (req: Request, res: Response) => {
     const refreshToken = generateRefreshToken(user);
 
     // Set both tokens as HTTP-only cookies
+    // ✅ Use sameSite: 'none' in development for cross-origin support (frontend:3000 -> backend:8000)
+    // This requires secure: true even in development
     res.cookie('accessToken', accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      path: '/',
     });
 
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
     });
 
@@ -86,6 +89,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       success: true,
       message: 'Google authentication successful!',
       data: {
+        accessToken, // Return token for localStorage (Discord approach)
         user: {
           id: user._id,
           name: user.name,
@@ -206,18 +210,22 @@ export const githubAuth = async (req: Request, res: Response) => {
     const jwtRefreshToken = generateRefreshToken(user);
 
     // Set both tokens as HTTP-only cookies
+    // ✅ Use sameSite: 'none' in development for cross-origin support (frontend:3000 -> backend:8000)
+    // This requires secure: true even in development
     res.cookie('accessToken', jwtAccessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      path: '/',
     });
 
     res.cookie('refreshToken', jwtRefreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      secure: true, // Required for sameSite: 'none', works with HTTPS in dev
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'none',
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      path: '/',
     });
 
     res.status(200).json({

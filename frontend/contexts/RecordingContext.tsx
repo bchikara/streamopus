@@ -10,6 +10,9 @@ import { GET_PROJECT_BY_SESSION, GET_PROJECT, GET_PROJECTS, CREATE_PROJECT } fro
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSocket } from '@/contexts/SocketContext';
+import { RecordingStateMachine, RecordingState as SMState, RecordingEvent, createRecordingStateMachine } from '@/lib/recording/RecordingStateMachine';
+import { RecordingStateReset } from '@/lib/recording/RecordingStateReset';
+import { crashRecoveryManager, RecoveryState } from '@/lib/recording/CrashRecoveryManager';
 
 // Recording quality settings
 export interface RecordingQualitySettings {
@@ -24,7 +27,7 @@ export interface RecordingQualitySettings {
 export type RecordingState = 'idle' | 'recording' | 'paused' | 'stopped';
 
 // Upload timing preference
-export type UploadTiming = 'during' | 'after';
+export type UploadTiming = 'during';
 
 // Recording mode
 export type RecordingMode = 'audio-video' | 'audio-only';
@@ -323,6 +326,12 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
   // ✅ FIX #13: Ref to stopRecording function to avoid circular dependency in socket listener
   const stopRecordingRef = useRef<((shouldFinalize?: boolean) => Promise<void>) | null>(null);
 
+  // ✅ PHASE 2: State machine for atomic transitions and race condition prevention
+  const stateMachineRef = useRef<RecordingStateMachine | null>(null);
+
+  // ✅ FIX #4.4: Quota monitoring cleanup ref
+  const quotaMonitoringCleanupRef = useRef<(() => void) | null>(null);
+
   // Derived state
   const isRecording = recordingState === 'recording';
 
@@ -334,6 +343,42 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
   useEffect(() => {
     currentSessionRef.current = currentSession;
   }, [currentSession]);
+
+  // ✅ PHASE 2: Initialize state machine and crash recovery on mount
+  useEffect(() => {
+    // Initialize state machine
+    stateMachineRef.current = createRecordingStateMachine((from, to, event) => {
+      console.log('[RecordingContext] 🎬 State transition:', { from, to, event });
+
+      // Sync UI state with state machine
+      if (to === SMState.RECORDING) {
+        setRecordingState('recording');
+      } else if (to === SMState.PAUSED) {
+        setRecordingState('paused');
+      } else if (to === SMState.STOPPED) {
+        setRecordingState('stopped');
+      } else if (to === SMState.IDLE || to === SMState.READY) {
+        setRecordingState('idle');
+      }
+    });
+
+    // Check for crash recovery
+    const recoveryState = crashRecoveryManager.checkForRecovery();
+    if (recoveryState) {
+      console.log('[RecordingContext] 🔄 Recovery detected:', recoveryState);
+      showToast('warning', `Found unfinished recording: "${recoveryState.title}". Would you like to resume?`);
+      // TODO: Show recovery UI prompt to user
+    }
+
+    return () => {
+      // Cleanup state machine on unmount
+      if (stateMachineRef.current) {
+        console.log('[RecordingContext] Cleaning up state machine...');
+        // Reset to IDLE before destroying to prevent stuck states
+        stateMachineRef.current.destroy();
+      }
+    };
+  }, [showToast]);
 
   // Initialize upload queue and IndexedDB on mount
   useEffect(() => {
@@ -362,9 +407,10 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
         console.log('[RecordingContext] IndexedDB initialized');
 
         // Initialize upload queue
-        const uploadUrl = '/api/upload/chunk';
+        const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+        const uploadUrl = `${API_BASE_URL}/api/upload/chunk`;
         await uploadQueueRef.current.init(uploadUrl);
-        console.log('[RecordingContext] Upload queue initialized');
+        console.log('[RecordingContext] Upload queue initialized with URL:', uploadUrl);
       } catch (err) {
         console.error('[RecordingContext] Failed to initialize storage:', err);
       }
@@ -480,6 +526,12 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
 
     console.log('[RecordingContext] Starting session:', sessionId);
 
+    // ✅ FIX: Auto-recovery from ERROR state
+    if (stateMachineRef.current && stateMachineRef.current.is(SMState.ERROR)) {
+      console.warn('[RecordingContext] State machine stuck in ERROR, resetting...');
+      await stateMachineRef.current.reset();
+    }
+
     try {
       // Ensure project exists (check existing project first to prevent duplicates on reload)
       let finalProjectId: string | null = projectId || null;
@@ -569,31 +621,8 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
       setRecordingState('stopped');
     }
 
-    // If timing is "after session", trigger uploads now
-    if (uploadTiming === 'after') {
-      console.log('[RecordingContext] 🚀 Triggering upload of all recordings (timing=after)');
-      const recordings = await indexedDBManager.getSessionRecordings(currentSession.id);
-
-      for (const recording of recordings) {
-        if (recording.status === 'stopped') {
-          console.log('[RecordingContext] Uploading recording:', recording.id);
-
-          // ✅ NEW: Use batch upload method (handles MAX_QUEUE_SIZE properly)
-          // This uploads in batches of 25 to avoid memory exhaustion
-          await uploadQueueRef.current.uploadRecording(recording.id);
-
-          // Update recording status
-          await indexedDBManager.updateRecording({
-            ...recording,
-            status: 'uploading'
-          });
-
-          console.log('[RecordingContext] ✅ Recording queued for upload:', recording.id);
-        }
-      }
-
-      console.log('[RecordingContext] ✅ All recordings queued for upload');
-    }
+    // All chunks are uploaded during recording (real-time distributed recording)
+    // No need to trigger uploads here
 
     // Mark session as ended
     const endedSession = {
@@ -697,14 +726,8 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
         currentChunkCount: recording.chunkIds.length,
       });
 
-      // Save chunk with recording linkage to IndexedDB
-      console.log('💾 [RecordingContext] Saving chunk to IndexedDB...');
-      await indexedDBManager.saveChunk(
-        chunk,
-        session.id,
-        recording.id  // NEW: Link to recording
-      );
-      console.log('✅ [RecordingContext] Chunk saved to IndexedDB');
+      // ✅ REMOVED: Don't save chunk here - it will be saved in addChunk() with properly extracted chunkIndex
+      // The chunk MUST be saved only once to avoid conflicts between chunk.chunkIndex and extracted index from ID
 
       // Update recording with chunk ID and size
       // ✅ CRITICAL FIX: Read from ref to prevent race condition when multiple chunks arrive simultaneously
@@ -740,51 +763,42 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
         };
       });
 
-      // ✅ FIX #8: Use effectiveUploadTimingRef instead of uploadTiming state
-      // This ensures distributed recordings use 'during' even if user's local preference is 'after'
-      const currentUploadTiming = effectiveUploadTimingRef.current;
+      // Always upload chunks during recording (real-time distributed recording)
+      // Calculate session-based timing
+      const chunkStartTime = chunk.timestamp;
+      const sessionStartTime = session.startTime;
+      const participantJoinTime = session.participantJoinTime;
+      const sessionOffset = chunkStartTime - sessionStartTime;
+      const participantOffset = chunkStartTime - participantJoinTime;
 
-      // If timing is "during", upload immediately
-      if (currentUploadTiming === 'during') {
-        // Calculate session-based timing
-        const chunkStartTime = chunk.timestamp;
-        const sessionStartTime = session.startTime;
-        const participantJoinTime = session.participantJoinTime;
-        const sessionOffset = chunkStartTime - sessionStartTime;
-        const participantOffset = chunkStartTime - participantJoinTime;
+      console.log('📤 [RecordingContext] Starting chunk upload...', {
+        chunkId: chunk.id,
+      });
 
-        console.log('📤 [RecordingContext] Starting chunk upload...', {
-          chunkId: chunk.id,
-          uploadTiming: currentUploadTiming,  // ✅ FIX #8: Show effective upload timing
-        });
-
-        console.log('🔄 [RecordingContext] Calling uploadQueue.addChunk...');
-        await uploadQueueRef.current.addChunk(
-          chunk.id,
-          chunk.blob,
-          {
-            participantId: chunk.participantId,
-            streamType: chunk.streamType,
-            timestamp: chunk.timestamp,
-            sessionId: session.id,
-            recordingId: recording.id,
-            sourceStartOffset: chunk.sourceStartOffset, // When source started relative to recording
-            // Session-based timing (for distributed recording sync)
-            sessionStartTime,
-            chunkStartTime,
-            participantJoinTime,
-            sessionOffset,
-            participantOffset,
-          }
-        );
-        console.log('✅ [RecordingContext] Chunk queued for upload (timing=during):', {
-          chunkId: chunk.id,
+      console.log('🔄 [RecordingContext] Calling uploadQueue.addChunk...');
+      await uploadQueueRef.current.addChunk(
+        chunk.id,
+        chunk.blob,
+        {
+          participantId: chunk.participantId,
+          streamType: chunk.streamType,
+          timestamp: chunk.timestamp,
+          sessionId: session.id,
+          recordingId: recording.id,
+          sourceStartOffset: chunk.sourceStartOffset, // When source started relative to recording
+          // Session-based timing (for distributed recording sync)
+          sessionStartTime,
+          chunkStartTime,
+          participantJoinTime,
           sessionOffset,
           participantOffset,
-        });
-      } else {
-        console.log('💾 [RecordingContext] Chunk saved for later upload (timing=after):', chunk.id);
-      }
+        }
+      );
+      console.log('✅ [RecordingContext] Chunk queued for upload:', {
+        chunkId: chunk.id,
+        sessionOffset,
+        participantOffset,
+      });
     } catch (error) {
       console.error('❌ [RecordingContext] Failed to handle chunk:', {
         error,
@@ -819,9 +833,28 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
 
     const session = currentSessionRef.current;
 
-    // ✅ CRITICAL: Prevent double-start
+    // ✅ FIX: Auto-recovery from ERROR or STOPPED state before starting
+    if (stateMachineRef.current) {
+      const currentState = stateMachineRef.current.getState();
+
+      if (currentState === SMState.ERROR || currentState === SMState.STOPPED) {
+        console.warn('[RecordingContext] State machine in', currentState, '- resetting to IDLE before start...');
+        await stateMachineRef.current.reset();
+      }
+    }
+
+    // ✅ CRITICAL: Prevent double-start (check state machine, not just React state)
+    if (stateMachineRef.current &&
+        (stateMachineRef.current.is(SMState.RECORDING) || stateMachineRef.current.is(SMState.PAUSED))) {
+      console.warn('[RecordingContext] Recording already in progress (state machine check), ignoring start request', {
+        stateMachineState: stateMachineRef.current.getState(),
+        reactState: recordingState
+      });
+      return;
+    }
+
     if (recordingState === 'recording' || recordingState === 'paused') {
-      console.warn('[RecordingContext] Recording already in progress, ignoring start request');
+      console.warn('[RecordingContext] Recording already in progress (react state check), ignoring start request');
       return;
     }
 
@@ -875,7 +908,16 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
         : 'Solo recording - respecting user preference'
     });
 
+    // ✅ PHASE 2: Use state machine for atomic transitions
+    const sm = stateMachineRef.current;
+    if (!sm) {
+      throw new Error('State machine not initialized');
+    }
+
     try {
+      // Transition: idle → initializing
+      await sm.transition(RecordingEvent.INITIALIZE);
+
       console.log('[RecordingContext] Starting recording...', {
         sessionId: session.id,
         mode: recordingMode,
@@ -923,10 +965,35 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
       currentRecordingRef.current = recording;
       setCurrentRecording(recording);
       setLastCompletedRecording(null);  // Clear previous recording
-      setRecordingState('recording');
       recordingStartTimeRef.current = Date.now();
 
       console.log('[RecordingContext] Recording entity created:', recording.id);
+
+      // ✅ PHASE 2: Start crash recovery persistence
+      crashRecoveryManager.startPersisting({
+        recordingId: recording.id,
+        sessionId: session.id,
+        recordingState: 'recording',
+        startTime: recording.startTime,
+        pausedTime: 0,
+        chunkIds: [],
+        totalSize: 0,
+        title: recording.name || uniqueTitle,
+        lastUpdated: Date.now(),
+        projectId: recording.projectId
+      });
+
+      // Transition: initializing → ready
+      await sm.transition(RecordingEvent.READY);
+
+      // ✅ CRITICAL: Protect streams from cleanup during recording
+      console.log('[RecordingContext] 🛡️ Protecting streams from cleanup');
+      window.dispatchEvent(new CustomEvent('recording-state-change', {
+        detail: { recording: true }
+      }));
+
+      // Transition: ready → recording
+      await sm.transition(RecordingEvent.START);
 
       // Create MediaRecorders based on recording mode and available streams
       const recorders: LocalRecorder[] = [];
@@ -1024,6 +1091,36 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
         startTime: recording.startTime,
       });
 
+      // ✅ FIX #4.4: Start quota monitoring during recording
+      try {
+        const stopQuotaMonitoring = await indexedDBManager.monitorQuotaDuringRecording(
+          (percentUsed) => {
+            // Low storage warning (80-90%)
+            console.warn(`[RecordingContext] ⚠️ Storage ${percentUsed.toFixed(0)}% full - recording may stop soon`);
+            showToast('warning', `Storage ${percentUsed.toFixed(0)}% full - recording may stop soon`);
+          },
+          async () => {
+            // Quota exceeded (>90%) - must stop recording
+            console.error('[RecordingContext] ❌ Storage quota exceeded - stopping recording');
+            showToast('error', 'Storage full - recording stopped');
+
+            try {
+              await stopRecording(false); // Don't finalize (incomplete recording)
+            } catch (error) {
+              console.error('[RecordingContext] Error stopping recording due to quota:', error);
+            }
+          }
+        );
+
+        // Store cleanup function in ref so we can call it when recording stops
+        quotaMonitoringCleanupRef.current = stopQuotaMonitoring;
+
+        console.log('[RecordingContext] ✅ Quota monitoring started');
+      } catch (error) {
+        console.error('[RecordingContext] Failed to start quota monitoring:', error);
+        // Continue anyway - recording can still work
+      }
+
       // ✅ REMOVED: Socket emit moved to UI layer (HostView) to prevent participants from emitting
       // Socket communication should only happen from host's UI, not from shared recording context
 
@@ -1031,8 +1128,27 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
       return recording;
     } catch (error) {
       console.error('[RecordingContext] Failed to start recording:', error);
+
+      // ✅ PHASE 2: Transition to ERROR state
+      if (sm) {
+        try {
+          await sm.transition(RecordingEvent.ERROR);
+        } catch (smError) {
+          console.error('[RecordingContext] State machine error transition failed:', smError);
+        }
+      }
+
+      // ✅ PHASE 2: Stop crash recovery persistence
+      crashRecoveryManager.stopPersisting();
+
       setRecordingState('idle');
       setCurrentRecording(null);
+
+      // ✅ CRITICAL: Unprotect streams on error
+      console.log('[RecordingContext] 🔓 Unprotecting streams (error occurred)');
+      window.dispatchEvent(new CustomEvent('recording-state-change', {
+        detail: { recording: false }
+      }));
 
       // Cleanup any started recorders
       recordersRef.current.forEach((recorder) => recorder.stop());
@@ -1057,7 +1173,15 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
 
     const recording = currentRecordingRef.current;
 
+    // ✅ PHASE 2: Get state machine
+    const sm = stateMachineRef.current;
+
     try {
+      // Transition: recording/paused → stopping
+      if (sm) {
+        await sm.transition(RecordingEvent.STOP);
+      }
+
       const recordingDuration = Date.now() - recording.startTime;
       console.log('⏹️ [RecordingContext] Stopping recording:', {
         recordingId: recording.id,
@@ -1090,63 +1214,73 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
       });
       recordersRef.current.clear();
 
+      // ✅ FIX #4.4: Stop quota monitoring
+      if (quotaMonitoringCleanupRef.current) {
+        console.log('[RecordingContext] Stopping quota monitoring');
+        quotaMonitoringCleanupRef.current();
+        quotaMonitoringCleanupRef.current = null;
+      }
+
+      // ✅ CRITICAL: Unprotect streams after recording stops
+      console.log('[RecordingContext] 🔓 Unprotecting streams');
+      window.dispatchEvent(new CustomEvent('recording-state-change', {
+        detail: { recording: false }
+      }));
+
       // ✅ REMOVED: Socket emit moved to UI layer (HostView) to prevent participants from emitting
       // Socket communication should only happen from host's UI, not from shared recording context
 
       // Finalize recording with GUARANTEED endTime
       const endTime = Date.now();
       // ✅ CRITICAL: Read from REF (not state) to get latest chunkIds after promise resolution
-      // ✅ FIX #8: Use effectiveUploadTimingRef for status determination
-      const currentUploadTiming = effectiveUploadTimingRef.current;
       const finalRecording: Recording = {
         ...currentRecordingRef.current, // ✅ Use ref for up-to-date chunk count
         endTime: endTime,  // CRITICAL: Always set endTime to stop timer
-        status: currentUploadTiming === 'during' ? 'uploading' : 'stopped'
+        status: 'uploading' // Always uploading during recording (real-time distributed recording)
       };
 
       await indexedDBManager.updateRecording(finalRecording);
-      setRecordingState('stopped');
 
-      // ✅ DEBUG: Log upload timing mode to diagnose missing wait logic
-      console.log('[RecordingContext] 🔍 Upload timing check:', {
-        currentUploadTiming,
-        effectiveUploadTimingRef: effectiveUploadTimingRef.current,
-        uploadTiming,
-        willWaitForUploads: currentUploadTiming === 'during',
-        finalChunkCount: finalRecording.chunkIds.length
-      });
+      // ✅ PHASE 2: Transition to final stopped state
+      if (sm) {
+        await sm.transition(RecordingEvent.STOP); // stopping → stopped
+      }
+
+      // ✅ PHASE 2: Stop crash recovery persistence (recording successfully stopped)
+      crashRecoveryManager.stopPersisting();
 
       // ✅ INDUSTRY STANDARD: Wait for uploads to complete before finalizing
       // This eliminates backend retries and ensures chunks exist when backend queries
-      // ✅ FIX #8: Use effectiveUploadTimingRef instead of uploadTiming state
-      if (currentUploadTiming === 'during') {
-        try {
-          console.log('[RecordingContext] ⏳ Waiting for uploads to complete before finalizing...');
-          console.log('[RecordingContext] Upload timing mode: "during" - finalizing after uploads');
+      try {
+        console.log('[RecordingContext] ⏳ Waiting for uploads to complete before finalizing...');
 
-          // Wait for all local chunks to upload (3-minute timeout for slow internet)
-          await uploadQueueRef.current.waitForRecordingUploads(
-            finalRecording.id,
-            finalRecording.chunkIds.length,
-            180000 // 3 minutes
-          );
+        // ✅ CRITICAL: Tell upload manager "no more chunks coming"
+        console.log('[RecordingContext] 🛑 Marking recording as stopped with chunk count:', finalRecording.chunkIds.length);
+        uploadQueueRef.current.markRecordingStopped(
+          finalRecording.id,
+          finalRecording.chunkIds.length
+        );
 
-          console.log('[RecordingContext] ✅ All local uploads complete! Proceeding with finalization...');
-        } catch (error) {
-          console.error('[RecordingContext] ⏱️ Upload timeout or error:', error);
-          // Continue with finalization anyway - backend will retry if needed
-          showToast('warning', 'Some chunks still uploading. Recording will finalize when uploads complete.');
-        }
-      } else {
-        console.log('[RecordingContext] Upload timing mode: "after" - skipping upload wait');
-        console.log('[RecordingContext] 💾 Recording saved locally. Use manual upload to finalize.');
+        // ✅ FIX: Wait indefinitely for uploads (no timeout) - matches Riverside.fm pattern
+        const result = await uploadQueueRef.current.waitForRecordingUploads(
+          finalRecording.id,
+          finalRecording.chunkIds.length
+        );
+
+        console.log('[RecordingContext] ✅ All local uploads complete!', {
+          success: result.success,
+          uploadedCount: result.uploadedCount,
+          expectedCount: finalRecording.chunkIds.length
+        });
+      } catch (error) {
+        console.error('[RecordingContext] ❌ Upload error:', error);
+        // Show error but continue with finalization - backend will check for missing chunks
+        showToast('warning', 'Some chunks failed to upload. Recording may be incomplete.');
       }
 
-      // ✅ ONLY finalize if upload timing is "during" AND shouldFinalize is true
-      // For "after" mode, user will manually trigger upload and finalization later
-      // ✅ FIX #8: Use effectiveUploadTimingRef instead of uploadTiming state
+      // ✅ ONLY finalize if shouldFinalize is true
       // ✅ FIX #13: Check shouldFinalize - prevents duplicate finalization from participants in distributed recording
-      if (currentUploadTiming === 'during' && shouldFinalize) {
+      if (shouldFinalize) {
         // CRITICAL: Create Recording in backend MongoDB via GraphQL
         // Try BOTH directions: session.projectId AND project where project.sessionId === session.id
         // ✅ FIX #9: Use currentSessionRef.current instead of currentSession state to avoid stale closure
@@ -1238,7 +1372,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
         // ✅ FIX #13: Participant in distributed recording - skip finalization (only host finalizes)
         console.log('[RecordingContext] 🚫 Skipping finalization (shouldFinalize=false) - participant in distributed recording');
         console.log('[RecordingContext] 💾 Recording stopped locally. Host will finalize for all participants.');
-      } // End of uploadTiming === 'during' && shouldFinalize check
+      }
 
       // CRITICAL: Set lastCompletedRecording BEFORE clearing currentRecording
       // This preserves the data for UI display
@@ -1269,6 +1403,25 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
       });
     } catch (error) {
       console.error('[RecordingContext] Failed to stop recording:', error);
+
+      // ✅ PHASE 2: Transition to ERROR state
+      if (sm) {
+        try {
+          await sm.transition(RecordingEvent.ERROR);
+        } catch (smError) {
+          console.error('[RecordingContext] State machine error transition failed:', smError);
+        }
+      }
+
+      // ✅ PHASE 2: Stop crash recovery persistence
+      crashRecoveryManager.stopPersisting();
+
+      // ✅ CRITICAL: Always unprotect streams on error
+      console.log('[RecordingContext] 🔓 Unprotecting streams (error occurred)');
+      window.dispatchEvent(new CustomEvent('recording-state-change', {
+        detail: { recording: false }
+      }));
+
       throw error;
     }
   }, [socket]); // ✅ FIX #8: Removed uploadTiming - using effectiveUploadTimingRef instead
@@ -1277,8 +1430,8 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
   stopRecordingRef.current = stopRecording;
 
   /**
-   * Upload and finalize a recording (for 'after' upload timing mode)
-   * This method is called when user manually triggers upload after recording stops
+   * Upload and finalize a recording (for manual retry scenarios)
+   * This method is called when user manually triggers upload/retry after failed upload
    *
    * Flow:
    * 1. Resume upload queue (chunks already in IndexedDB from recording)
@@ -1310,18 +1463,20 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
 
       showToast('info', 'Uploading recording chunks...');
 
-      // Wait for all chunks to upload (3-minute timeout)
+      // ✅ FIX: Wait indefinitely for uploads (no timeout) - matches Riverside.fm pattern
       try {
         console.log('[RecordingContext] ⏳ Waiting for', recording.chunkIds.length, 'chunks to upload...');
-        await uploadQueueRef.current.waitForRecordingUploads(
+        const result = await uploadQueueRef.current.waitForRecordingUploads(
           recordingId,
-          recording.chunkIds.length,
-          180000 // 3 minutes
+          recording.chunkIds.length
         );
-        console.log('[RecordingContext] ✅ All chunks uploaded!');
+        console.log('[RecordingContext] ✅ All chunks uploaded!', {
+          success: result.success,
+          uploadedCount: result.uploadedCount
+        });
       } catch (error) {
-        console.error('[RecordingContext] ⏱️ Upload timeout or error:', error);
-        showToast('error', 'Upload timeout. Some chunks may still be uploading.');
+        console.error('[RecordingContext] ❌ Upload error:', error);
+        showToast('error', 'Upload failed. Some chunks may not have uploaded.');
         throw error;
       }
 
@@ -1744,7 +1899,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode}) {
     resumeRecording,
     addSourceToRecording, // ✅ NEW: Add source mid-recording
     replaceRecorderStream, // ✅ FIX #3: Replace stream after WebRTC reconnection
-    uploadAndFinalizeRecording, // For 'after' upload mode
+    uploadAndFinalizeRecording, // For manual upload retry scenarios
 
     // Settings
     updateQualitySettings,
