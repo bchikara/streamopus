@@ -90,3 +90,7 @@ dump.rdb
 
 # Misc
 lerc/
+
+
+# Demo videos (too large for git)
+demo/
