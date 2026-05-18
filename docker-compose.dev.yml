@@ -1,0 +1,32 @@
+# Local-dev infrastructure for StreamOpus.
+# Boot with: docker compose -f docker-compose.dev.yml up -d
+# See docs/local-dev.md for the full runbook.
+version: '3.8'
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: opus-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  redis:
+    image: redis:7-alpine
+    container_name: opus-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --save "" --appendonly no
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: opus-livekit
+    command: --dev --bind 0.0.0.0
+    ports:
+      - "7880:7880"      # signaling (WebSocket)
+      - "7881:7881"      # TCP fallback
+      - "7882:7882/udp"  # ICE/UDP media
+
+volumes:
+  mongo-data:
