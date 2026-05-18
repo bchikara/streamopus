@@ -1,10 +1,11 @@
 import { Server as HTTPServer } from 'http';
 import { Server, Socket } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
+import { Redis } from 'ioredis';
+import { verifyAccessToken } from '../utils/jwt';
+import { logger } from '../utils/logger';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
-import { StreamRelayService } from './StreamRelayService';
-
 let io: Server;
-let streamRelay: StreamRelayService;
 
 export function initializeSocket(httpServer: HTTPServer): Server {
   io = new Server(httpServer, {
@@ -14,47 +15,64 @@ export function initializeSocket(httpServer: HTTPServer): Server {
     },
   });
 
+  io.use((socket: Socket, next) => {
+    try {
+      const cookie = socket.request.headers.cookie || '';
+      const cookieMatch = cookie.match(/(?:^|;\s*)accessToken=([^;]+)/);
+      const token = cookieMatch?.[1] || (socket.handshake.auth?.token as string | undefined);
+
+      if (!token) return next(new Error('Authentication required'));
+
+      const decoded = verifyAccessToken(token);
+      (socket as any).userId = decoded.userId;
+      (socket as any).userEmail = decoded.email;
+      next();
+    } catch {
+      next(new Error('Invalid or expired token'));
+    }
+  });
+
   io.on('connection', (socket: Socket) => {
-    console.log(`🔌 Client connected: ${socket.id}`);
+    logger.debug('Socket connected', { socketId: socket.id, userId: (socket as any).userId });
 
     socket.on('disconnect', () => {
-      console.log(`🔌 Client disconnected: ${socket.id}`);
+      logger.debug('Socket disconnected', { socketId: socket.id });
     });
 
-    // Allow clients to join room for their user
     socket.on('join-user-room', (userId: string) => {
+      if ((socket as any).userId !== userId) return;
       socket.join(`user:${userId}`);
-      console.log(`👤 Socket ${socket.id} joined room: user:${userId}`);
     });
 
-    // Listen for transcript-progress from transcription service and broadcast to all clients
+    // Whisper service emits transcript-progress to this socket; relay to the owning user's room.
     socket.on('transcript-progress', (data: any) => {
-      console.log(`📡 [BACKEND] Received transcript-progress from ${socket.id}:`, {
-        recordingId: data.recordingId,
-        progress: data.progress,
-        status: data.status,
-        fullData: data
-      });
-      // Broadcast to all connected clients (including frontend)
-      io.emit('transcript-progress', data);
-      console.log(`📤 [BACKEND] Broadcasted transcript-progress to all clients`);
+      const targetUserId = data.userId || (socket as any).userId;
+      if (targetUserId) {
+        io.to(`user:${targetUserId}`).emit('transcript-progress', data);
+      } else {
+        io.emit('transcript-progress', data);
+      }
     });
   });
 
-  // Initialize studio WebRTC signaling
+  try {
+    const redisHost = process.env.REDIS_HOST || 'localhost';
+    const redisPort = parseInt(process.env.REDIS_PORT || '6379');
+    const pubClient = new Redis({ host: redisHost, port: redisPort });
+    const subClient = pubClient.duplicate();
+    io.adapter(createAdapter(pubClient, subClient));
+    logger.info('Socket.io Redis adapter enabled');
+  } catch (err) {
+    logger.warn('Socket.io Redis adapter unavailable, using in-memory adapter', err as Error);
+  }
+
   initializeStudioSignaling(io);
 
-  // Initialize RTMP stream relay service
-  streamRelay = new StreamRelayService(io);
-  console.log('✅ Stream relay service initialized');
-
-  console.log('✅ Socket.io initialized');
+  logger.info('Socket.io initialized');
   return io;
 }
 
 export function getIO(): Server {
-  if (!io) {
-    throw new Error('Socket.io not initialized');
-  }
+  if (!io) throw new Error('Socket.io not initialized');
   return io;
 }

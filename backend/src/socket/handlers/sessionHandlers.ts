@@ -1,0 +1,51 @@
+import { Server, Socket } from 'socket.io';
+import { logger } from '../../utils/logger';
+import SessionStateService from '../../services/SessionStateService';
+import { pendingJoinRequests } from './sharedState';
+
+export function registerSessionHandlers(io: Server, socket: Socket): void {
+  socket.on('check-session-state', async (data: { sessionId: string; userId: string }) => {
+    const { sessionId, userId } = data;
+    try {
+      const { session } = await SessionStateService.getSessionWithParticipants(sessionId);
+      const rejoinStatus = await SessionStateService.canUserRejoin(sessionId, userId);
+      socket.emit('session-state', {
+        sessionId,
+        state: { status: session.status, startedAt: session.startedAt, endedAt: session.endedAt },
+        canRejoin: rejoinStatus.canRejoin,
+        reason: rejoinStatus.reason,
+        participant: rejoinStatus.participant,
+      });
+    } catch (error) {
+      logger.error('Error checking session state', { sessionId, error: (error as Error).message });
+      socket.emit('session-state', { sessionId, state: { status: 'scheduled' }, canRejoin: true });
+    }
+  });
+
+  socket.on('start-session', async (sessionId: string) => {
+    try {
+      const participant = await SessionStateService.getParticipantBySocket(socket.id);
+      if (!participant || participant.role !== 'host') return;
+      await SessionStateService.updateSessionStatus(sessionId, 'active');
+      io.to(`studio:${sessionId}`).emit('session-started', { sessionId });
+    } catch (error) {
+      logger.error('Error starting session', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('end-session', async (sessionId: string) => {
+    try {
+      const participant = await SessionStateService.getParticipantBySocket(socket.id);
+      if (!participant || participant.role !== 'host') return;
+      await SessionStateService.updateSessionStatus(sessionId, 'ended');
+      io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
+      const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
+      for (const p of activeParticipants) {
+        await SessionStateService.updateParticipantStatus((p._id as any).toString(), 'left');
+      }
+      pendingJoinRequests.delete(sessionId);
+    } catch (error) {
+      logger.error('Error ending session', { sessionId, error: (error as Error).message });
+    }
+  });
+}

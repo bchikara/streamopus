@@ -1,0 +1,45 @@
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import type { Request } from 'express';
+
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+function emailOrIpKey(req: Request): string {
+  const email = typeof req.body?.email === 'string' ? req.body.email.toLowerCase() : null;
+  return email ?? ipKeyGenerator(req.ip ?? 'unknown');
+}
+
+export const signinLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: emailOrIpKey,
+  message: { success: false, error: 'Too many sign-in attempts. Try again later.' },
+});
+
+export const signupLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many signup attempts from this IP. Try again later.' },
+});
+
+export const passwordResetLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: emailOrIpKey,
+  message: { success: false, error: 'Too many password reset attempts. Try again later.' },
+});
+
+export const emailVerificationLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: emailOrIpKey,
+  message: { success: false, error: 'Too many verification emails requested. Try again later.' },
+});

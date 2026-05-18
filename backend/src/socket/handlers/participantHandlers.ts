@@ -1,0 +1,335 @@
+import { Server, Socket } from 'socket.io';
+import { logger } from '../../utils/logger';
+import SessionStateService from '../../services/SessionStateService';
+import Participant from '../../models/Participant';
+import Session from '../../models/Session';
+import {
+  socketToParticipant,
+  pendingJoinRequests,
+  disconnectTimeouts,
+  RECONNECTION_TIMEOUT,
+  handleLeaveStudio,
+} from './sharedState';
+
+interface JoinStudioData {
+  studioId: string;
+  userId: string;
+  userName: string;
+  role: 'host' | 'producer' | 'guest';
+  email?: string;
+  deviceInfo?: { cameraId?: string; micId?: string; browser?: string; os?: string; userAgent?: string };
+  isMicOn?: boolean;
+  isCameraOn?: boolean;
+  isScreenSharing?: boolean;
+}
+
+interface SignalData {
+  to: string;
+  from: string;
+  signal: unknown;
+  type: 'offer' | 'answer' | 'ice-candidate';
+}
+
+export function registerParticipantHandlers(io: Server, socket: Socket): void {
+  socket.on('request-join-studio', async (data: {
+    sessionId: string; userId: string; userName: string; role: 'guest' | 'producer';
+  }) => {
+    const { sessionId, userId, userName, role } = data;
+    try {
+      const existing = await Participant.findOne({ sessionId, userId, approvedAt: { $exists: true } });
+      if (existing) { socket.emit('join-approved', { sessionId }); return; }
+
+      const { session } = await SessionStateService.getSessionWithParticipants(sessionId);
+      const isActive = session.status === 'active' || session.status === 'waiting';
+
+      if (!pendingJoinRequests.has(sessionId)) pendingJoinRequests.set(sessionId, []);
+      const requests = pendingJoinRequests.get(sessionId)!;
+
+      const existingIdx = requests.findIndex(r => r.userId === userId);
+      if (existingIdx !== -1) {
+        const [old] = requests.splice(existingIdx, 1);
+        const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
+        const host = activeParticipants.find(p => p.role === 'host' && p.socketId);
+        if (host?.socketId) io.to(host.socketId).emit('join-request-removed', { socketId: old.socketId });
+      }
+
+      requests.push({ socketId: socket.id, userId, userName, role, timestamp: Date.now() });
+
+      socket.emit('session-state', {
+        sessionId,
+        state: { status: session.status, startedAt: session.startedAt, endedAt: session.endedAt },
+        isSessionActive: isActive,
+      });
+
+      if (isActive) {
+        const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
+        const host = activeParticipants.find(p => p.role === 'host' && p.socketId);
+        if (host?.socketId) {
+          io.to(host.socketId).emit('join-request', { socketId: socket.id, userId, userName, role });
+        }
+      }
+    } catch (error) {
+      logger.error('Error handling join request', { sessionId, error: (error as Error).message });
+      socket.emit('join-rejected', { sessionId, reason: 'Session error' });
+    }
+  });
+
+  socket.on('approve-join-request', async ({ sessionId, socketId }: { sessionId: string; socketId: string }) => {
+    try {
+      const host = await SessionStateService.getParticipantBySocket(socket.id);
+      if (!host || host.role !== 'host') return;
+
+      const requests = pendingJoinRequests.get(sessionId);
+      const idx = requests?.findIndex(r => r.socketId === socketId);
+      if (idx === undefined || idx === -1) return;
+
+      const [request] = requests!.splice(idx, 1);
+
+      let participant = await Participant.findOne({ sessionId, userId: request.userId, status: { $ne: 'left' } });
+      if (participant) {
+        participant.status = 'connected';
+        participant.approvedAt = new Date();
+        await participant.save();
+      } else {
+        await Participant.create({
+          sessionId, userId: request.userId, name: request.userName, role: request.role,
+          status: 'connected', approvedAt: new Date(), joinedAt: new Date(),
+          isCameraOn: true, isMicOn: true, isScreenSharing: false, isHandRaised: false,
+          connectionQuality: 'good',
+          permissions: { canShareScreen: true, canChat: true, canUnmuteSelf: true, canEnableVideo: true },
+        });
+      }
+
+      io.to(socketId).emit('join-approved', { sessionId });
+    } catch (error) {
+      logger.error('Error approving join request', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('reject-join-request', async ({ sessionId, socketId }: { sessionId: string; socketId: string }) => {
+    try {
+      const host = await SessionStateService.getParticipantBySocket(socket.id);
+      if (!host || host.role !== 'host') return;
+
+      const requests = pendingJoinRequests.get(sessionId);
+      const idx = requests?.findIndex(r => r.socketId === socketId);
+      if (idx !== undefined && idx !== -1) requests!.splice(idx, 1);
+
+      io.to(socketId).emit('join-rejected', { sessionId });
+    } catch (error) {
+      logger.error('Error rejecting join request', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('join-studio', async (data: JoinStudioData) => {
+    const { studioId: sessionId, userId, userName, role, email, deviceInfo } = data;
+    try {
+      // Cancel any pending reconnection timeout for this user
+      for (const [oldSocketId, timeout] of disconnectTimeouts.entries()) {
+        if (timeout.participantId) {
+          const oldParticipant = await Participant.findById(timeout.participantId);
+          if (oldParticipant?.userId?.toString() === userId) {
+            clearTimeout(timeout.timeoutId);
+            disconnectTimeouts.delete(oldSocketId);
+            break;
+          }
+        }
+      }
+
+      socket.join(`studio:${sessionId}`);
+
+      const participant = await SessionStateService.addParticipant(sessionId, userId, {
+        name: userName, email, role, socketId: socket.id, deviceInfo,
+        isMicOn: data.isMicOn, isCameraOn: data.isCameraOn, isScreenSharing: data.isScreenSharing,
+      });
+
+      socketToParticipant.set(socket.id, (participant._id as any).toString());
+
+      if (role === 'host') {
+        const allParticipants = await SessionStateService.getActiveParticipants(sessionId);
+        const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
+        for (const p of allParticipants) {
+          if (p.socketId && !connectedSocketIds.has(p.socketId)) {
+            await SessionStateService.updateParticipantStatus((p._id as any).toString(), 'left');
+          }
+        }
+
+        await SessionStateService.updateSessionStatus(sessionId, 'active');
+        io.to(`studio:${sessionId}`).emit('session-started', { sessionId });
+
+        const pending = pendingJoinRequests.get(sessionId);
+        if (pending?.length) {
+          pending.forEach(req => {
+            socket.emit('join-request', { socketId: req.socketId, userId: req.userId, userName: req.userName, role: req.role });
+          });
+        }
+      }
+
+      const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
+      const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
+
+      const existingParticipants = activeParticipants
+        .filter(p => p.socketId && p.socketId !== socket.id && p.userId?.toString() !== userId && connectedSocketIds.has(p.socketId!))
+        .map(p => ({
+          socketId: p.socketId!,
+          participantId: (p._id as any).toString(),
+          userId: p.userId?.toString() || '',
+          userName: p.name,
+          role: p.role,
+          isCameraOn: p.isCameraOn,
+          isMicOn: p.isMicOn,
+          isScreenSharing: p.isScreenSharing,
+          additionalSources: p.additionalSources || [],
+          joinedAt: p.joinedAt.getTime(),
+        }));
+
+      socket.emit('existing-participants', existingParticipants);
+
+      socket.to(`studio:${sessionId}`).emit('participant-joined', {
+        socketId: socket.id,
+        participantId: (participant._id as any).toString(),
+        userId,
+        userName,
+        role,
+        isCameraOn: participant.isCameraOn,
+        isMicOn: participant.isMicOn,
+        joinedAt: participant.joinedAt.getTime(),
+      });
+
+      const session = await Session.findById(sessionId);
+      if (session?.recordingActive && session.activeRecordingId) {
+        socket.emit('recording-started', {
+          sessionId,
+          recordingStartTime: session.recordingStartTime?.getTime(),
+          sessionStartTime: session.startedAt?.getTime() || session.recordingStartTime?.getTime(),
+          recordingId: session.activeRecordingId,
+          recommendedQuality: session.recordingQuality || { videoQuality: '1080p', audioQuality: 'high' },
+        });
+      }
+
+      logger.debug('Participant joined studio', { sessionId, userId, role });
+    } catch (error) {
+      logger.error('Error joining studio', { sessionId, error: (error as Error).message });
+      socket.emit('join-error', { sessionId, error: 'Failed to join session' });
+    }
+  });
+
+  socket.on('signal', (data: SignalData) => {
+    socket.to(data.to).emit('signal', { from: socket.id, signal: data.signal, type: data.type });
+  });
+
+  socket.on('browser-close', async (data: { sessionId: string; userId?: string }) => {
+    try {
+      const timeout = disconnectTimeouts.get(socket.id);
+      if (timeout) { clearTimeout(timeout.timeoutId); disconnectTimeouts.delete(socket.id); }
+      await handleLeaveStudio(socket, data.sessionId, io, true);
+    } catch (error) {
+      logger.error('Error handling browser-close', { error: (error as Error).message });
+    }
+  });
+
+  socket.on('leave-studio', async (sessionId: string) => {
+    await handleLeaveStudio(socket, sessionId, io, true);
+  });
+
+  socket.on('disconnect', async (reason) => {
+    logger.debug('Studio participant disconnected', { socketId: socket.id, reason });
+    try {
+      pendingJoinRequests.forEach(async (requests, sessionId) => {
+        const idx = requests.findIndex(r => r.socketId === socket.id);
+        if (idx !== -1) {
+          const [request] = requests.splice(idx, 1);
+          const active = await SessionStateService.getActiveParticipants(sessionId);
+          const host = active.find(p => p.role === 'host' && p.socketId);
+          if (host?.socketId) io.to(host.socketId).emit('join-request-removed', { socketId: request.socketId });
+        }
+      });
+
+      const participant = await SessionStateService.getParticipantBySocket(socket.id);
+      if (!participant || disconnectTimeouts.has(socket.id)) return;
+
+      const sessionId = (participant.sessionId as any).toString();
+      const userId = participant.userId?.toString();
+      const participantId = (participant._id as any).toString();
+
+      if (participant.role === 'host') {
+        const session = await Session.findById(sessionId);
+        if (session?.recordingActive && session.activeRecordingId) {
+          const others = (await SessionStateService.getActiveParticipants(sessionId)).filter(p => p.socketId !== socket.id);
+          if (others.length > 0 && others[0].socketId) {
+            await SessionStateService.updateParticipantBySocket(others[0].socketId!, { role: 'host' });
+            io.to(others[0].socketId!).emit('promoted-to-host', {
+              sessionId,
+              reason: 'host-disconnected',
+              shouldFinalizeRecording: true,
+              recordingId: session.activeRecordingId,
+              message: 'Original host disconnected. You are now the host.',
+            });
+          } else {
+            const recordingId = session.activeRecordingId;
+            session.recordingActive = false;
+            session.recordingEndTime = new Date();
+            session.activeRecordingId = undefined;
+            session.recordingQuality = undefined;
+            await session.save();
+
+            const { addFinalizeRecordingJob } = await import('../../queues/finalizeRecordingQueue');
+            await addFinalizeRecordingJob({
+              tempRecordingId: recordingId,
+              sessionId,
+              projectId: session.projectId?.toString() || '',
+              participantId: participant.userId?.toString() || 'unknown',
+              duration: Date.now() - (session.recordingStartTime?.getTime() || Date.now()),
+              name: session.name || 'Recording',
+              expectedChunkCount: undefined,
+            });
+          }
+        }
+      }
+
+      const hadScreenShare = participant.isScreenSharing;
+      const additionalSourcesCopy = participant.additionalSources ? [...participant.additionalSources] : [];
+
+      await SessionStateService.handleDisconnect(socket.id);
+      socketToParticipant.delete(socket.id);
+
+      if (hadScreenShare) {
+        io.to(`studio:${sessionId}`).emit('participant-screen-share-stopped', {
+          socketId: socket.id, participantId, userId, userName: participant.name,
+        });
+      }
+
+      additionalSourcesCopy.forEach((source: any) => {
+        io.to(`studio:${sessionId}`).emit('additional-source-removed', {
+          socketId: socket.id, participantId, userId, sourceId: source.sourceId,
+        });
+      });
+
+      io.to(`studio:${sessionId}`).emit('participant-reconnecting', {
+        socketId: socket.id, userId, userName: participant.name,
+      });
+
+      const timeoutId = setTimeout(async () => {
+        try {
+          const current = await Participant.findById(participantId);
+          if (!current || current.status === 'connected') { disconnectTimeouts.delete(socket.id); return; }
+
+          await SessionStateService.removeParticipantAfterTimeout(participantId);
+          io.to(`studio:${sessionId}`).emit('participant-timeout-removed', {
+            socketId: socket.id,
+            userId: userId || current.userId?.toString() || 'unknown',
+            participantId,
+          });
+        } catch (error) {
+          logger.error('Error removing participant after timeout', { participantId, error: (error as Error).message });
+        } finally {
+          disconnectTimeouts.delete(socket.id);
+        }
+      }, RECONNECTION_TIMEOUT);
+
+      disconnectTimeouts.set(socket.id, { participantId, socketId: socket.id, timeoutId });
+    } catch (error) {
+      logger.error('Error handling disconnect', { socketId: socket.id, error: (error as Error).message });
+    }
+  });
+}

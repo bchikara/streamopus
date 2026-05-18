@@ -1,0 +1,278 @@
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { v4 as uuidv4 } from 'uuid';
+import { Readable } from 'stream';
+import path from 'path';
+import fs from 'fs/promises';
+import { createWriteStream } from 'fs';
+import { pipeline } from 'stream/promises';
+import { MultipartUpload } from '../models/MultipartUpload';
+import type { DirectUploadParams, InitiateUploadParams } from '../types/services';
+
+export type { DirectUploadParams, InitiateUploadParams } from '../types/services';
+
+const s3 = new S3Client({
+  region: 'auto',
+  endpoint: process.env.R2_ENDPOINT,
+  credentials: {
+    accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
+  },
+  forcePathStyle: true,
+});
+
+const BUCKET = process.env.R2_BUCKET_NAME || 'opus';
+
+function publicUrl(key: string): string {
+  return `https://${BUCKET}.r2.cloudflarestorage.com/${key}`;
+}
+
+// ─── Direct (small-file) upload ──────────────────────────────────────────────
+
+export async function uploadDirect(params: DirectUploadParams): Promise<{ success: boolean; key: string; url: string; size: number }> {
+  const { fileName, fileType, mimeType, stream, fileSize, customKey } = params;
+
+  let key: string;
+  if (customKey) {
+    key = customKey;
+  } else {
+    const ext = fileName.split('.').pop() || '';
+    key = `uploads/${fileType}/${fileType}_${uuidv4()}.${ext}`;
+  }
+
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const buffer = Buffer.concat(chunks);
+
+  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer, ContentType: mimeType, ContentLength: fileSize }));
+
+  return { success: true, key, url: publicUrl(key), size: fileSize };
+}
+
+export async function getPresignedDownloadUrl(key: string, expiresIn = 3600): Promise<string> {
+  // Cast both args to any to bypass @smithy/types version conflict between root and backend node_modules
+  return (getSignedUrl as any)(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn });
+}
+
+export async function deleteObject(key: string): Promise<boolean> {
+  try {
+    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ─── Multipart upload ─────────────────────────────────────────────────────────
+
+export async function initiateMultipartUpload(params: InitiateUploadParams) {
+  const { userId, projectId, fileName, fileSize, fileType, mimeType, totalParts } = params;
+  const ext = fileName.split('.').pop();
+  const key = `uploads/${fileType}/${fileType}_${uuidv4()}.${ext}`;
+
+  const response = await s3.send(new CreateMultipartUploadCommand({ Bucket: BUCKET, Key: key, ContentType: mimeType }));
+  if (!response.UploadId) throw new Error('Failed to get upload ID from R2');
+
+  const upload = new MultipartUpload({
+    userId, projectId, uploadId: response.UploadId, key: response.Key!,
+    bucket: BUCKET, fileName, fileSize, fileType, mimeType,
+    totalParts, completedParts: [], status: 'uploading',
+  });
+  await upload.save();
+
+  return { success: true, uploadId: response.UploadId, key: response.Key!, mongoId: String(upload._id), totalParts };
+}
+
+export async function getPresignedPartUrl(uploadId: string, partNumber: number): Promise<{ url: string; partNumber: number; expiresIn: number }> {
+  const upload = await MultipartUpload.findOne({ uploadId });
+  if (!upload) throw new Error('Upload not found');
+
+  const url = await (getSignedUrl as any)(
+    s3,
+    new UploadPartCommand({ Bucket: BUCKET, Key: upload.key, UploadId: uploadId, PartNumber: partNumber }),
+    { expiresIn: 3600 }
+  );
+  return { url, partNumber, expiresIn: 3600 };
+}
+
+export async function completeUploadPart(uploadId: string, partNumber: number, ETag: string, size: number) {
+  const upload = await MultipartUpload.findOne({ uploadId });
+  if (!upload) throw new Error('Upload not found');
+
+  const alreadyDone = upload.completedParts.find((p) => p.partNumber === partNumber);
+  if (alreadyDone) return { success: true, progress: upload.getProgress() };
+
+  upload.completedParts.push({ partNumber, ETag, size, uploadedAt: new Date() });
+  await upload.save();
+
+  return {
+    success: true,
+    partNumber,
+    completedParts: upload.completedParts.length,
+    totalParts: upload.totalParts,
+    progress: upload.getProgress(),
+    uploadedSize: upload.getUploadedSize(),
+    fileSize: upload.fileSize,
+  };
+}
+
+export async function finalizeMultipartUpload(uploadId: string) {
+  const upload = await MultipartUpload.findOne({ uploadId });
+  if (!upload) throw new Error('Upload not found');
+  if (!upload.isComplete()) throw new Error(`Upload incomplete: ${upload.completedParts.length}/${upload.totalParts} parts uploaded`);
+
+  const parts = upload.completedParts
+    .sort((a, b) => a.partNumber - b.partNumber)
+    .map((p) => ({ PartNumber: p.partNumber, ETag: p.ETag }));
+
+  const response = await s3.send(new CompleteMultipartUploadCommand({
+    Bucket: BUCKET, Key: upload.key, UploadId: uploadId, MultipartUpload: { Parts: parts },
+  }));
+
+  upload.status = 'completed';
+  upload.completedAt = new Date();
+  await upload.save();
+
+  return {
+    success: true,
+    key: upload.key,
+    bucket: BUCKET,
+    url: publicUrl(upload.key),
+    fileName: upload.fileName,
+    fileSize: upload.fileSize,
+    fileType: upload.fileType,
+  };
+}
+
+export async function abortMultipartUpload(uploadId: string) {
+  const upload = await MultipartUpload.findOne({ uploadId });
+  if (!upload) throw new Error('Upload not found');
+
+  await s3.send(new AbortMultipartUploadCommand({ Bucket: BUCKET, Key: upload.key, UploadId: uploadId }));
+  upload.status = 'aborted';
+  await upload.save();
+
+  return { success: true };
+}
+
+export async function getUploadStatus(uploadId: string) {
+  const upload = await MultipartUpload.findOne({ uploadId });
+  if (!upload) throw new Error('Upload not found');
+
+  return {
+    success: true,
+    status: upload.status,
+    progress: upload.getProgress(),
+    completedParts: upload.completedParts.length,
+    totalParts: upload.totalParts,
+    uploadedSize: upload.getUploadedSize(),
+    fileSize: upload.fileSize,
+    fileName: upload.fileName,
+    error: upload.error,
+  };
+}
+
+export async function cleanupStaleUploads() {
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const staleUploads = await MultipartUpload.find({ status: { $in: ['pending', 'uploading'] }, createdAt: { $lt: oneDayAgo } });
+
+  for (const upload of staleUploads) {
+    try { await abortMultipartUpload(upload.uploadId); } catch { /* best-effort */ }
+  }
+
+  return { success: true, cleaned: staleUploads.length };
+}
+
+// ─── File manager (download/upload temp files, used by queues) ────────────────
+
+const TEMP_DIR = path.join(process.cwd(), 'temp');
+
+const MIME_TYPES: Record<string, string> = {
+  '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.avi': 'video/x-msvideo', '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg', '.flac': 'audio/flac',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp',
+};
+
+async function ensureTempDir() {
+  await fs.mkdir(TEMP_DIR, { recursive: true });
+}
+
+export async function downloadFromR2(r2Key: string): Promise<string> {
+  await ensureTempDir();
+  const ext = path.extname(r2Key);
+  const localPath = path.join(TEMP_DIR, `${uuidv4()}${ext}`);
+
+  const response = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: r2Key }));
+  if (!response.Body) throw new Error('Empty response from R2');
+
+  await pipeline(response.Body as any, createWriteStream(localPath));
+  return localPath;
+}
+
+export async function uploadFileToR2(localPath: string, fileType: 'video' | 'audio' | 'image'): Promise<{ key: string; url: string }> {
+  const fileBuffer = await fs.readFile(localPath);
+  const ext = path.extname(localPath);
+  const key = `uploads/${fileType}/${fileType}_${uuidv4()}${ext}`;
+  const mimeType = MIME_TYPES[ext.toLowerCase()] || 'application/octet-stream';
+
+  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: fileBuffer, ContentType: mimeType, ContentLength: fileBuffer.length }));
+  return { key, url: publicUrl(key) };
+}
+
+export async function deleteTempFile(localPath: string): Promise<void> {
+  try { await fs.unlink(localPath); } catch { /* non-critical */ }
+}
+
+async function cleanupOldTempFiles() {
+  try {
+    await ensureTempDir();
+    const files = await fs.readdir(TEMP_DIR);
+    const now = Date.now();
+    const oneHour = 60 * 60 * 1000;
+    for (const file of files) {
+      const filePath = path.join(TEMP_DIR, file);
+      const stats = await fs.stat(filePath);
+      if (stats.isFile() && now - stats.mtimeMs > oneHour) await fs.unlink(filePath);
+    }
+  } catch { /* non-critical */ }
+}
+
+cleanupOldTempFiles();
+setInterval(cleanupOldTempFiles, 60 * 60 * 1000);
+
+// ─── Legacy class shims (keep old call sites working) ────────────────────────
+
+export const r2DirectUploadService = {
+  uploadFile: uploadDirect,
+  getPresignedDownloadUrl,
+  deleteFile: deleteObject,
+  getPublicUrl: publicUrl,
+};
+
+export const r2MultipartService = {
+  initiateUpload: initiateMultipartUpload,
+  getPresignedUploadUrl: ({ uploadId, partNumber }: { uploadId: string; partNumber: number }) => getPresignedPartUrl(uploadId, partNumber),
+  completePart: ({ uploadId, partNumber, ETag, size }: { uploadId: string; partNumber: number; ETag: string; size: number }) =>
+    completeUploadPart(uploadId, partNumber, ETag, size),
+  finalizeUpload: ({ uploadId }: { uploadId: string }) => finalizeMultipartUpload(uploadId),
+  abortUpload: abortMultipartUpload,
+  getUploadStatus,
+  cleanupStaleUploads,
+};
+
+export const R2FileManager = {
+  downloadFromR2,
+  uploadToR2: uploadFileToR2,
+  deleteTempFile,
+  cleanupOldTempFiles,
+};

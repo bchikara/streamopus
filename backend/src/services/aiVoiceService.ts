@@ -1,14 +1,8 @@
 import { generateFreeTTSVoice } from './freeTTSService';
+import { logger } from '../utils/logger';
+import type { VoiceOption, GenerateVoiceInput, GenerateVoiceResult } from '../types/services';
 
-export interface VoiceOption {
-  id: string;
-  name: string;
-  gender: 'male' | 'female' | 'neutral';
-  provider: 'free';
-  voiceId: string;
-  description: string;
-  previewUrl?: string;
-}
+export type { VoiceOption, GenerateVoiceInput, GenerateVoiceResult } from '../types/services';
 
 // All 20 free voices using VCTK multi-speaker TTS
 export const VOICE_OPTIONS: VoiceOption[] = [
@@ -176,22 +170,6 @@ export const VOICE_OPTIONS: VoiceOption[] = [
   },
 ];
 
-export interface GenerateVoiceInput {
-  text: string;
-  voiceId: string;
-  projectId: string;
-  speed?: number; // 0.25 to 4.0
-  format?: 'mp3' | 'opus' | 'aac' | 'flac';
-}
-
-export interface GenerateVoiceResult {
-  success: boolean;
-  message: string;
-  audioUrl?: string;
-  duration?: number;
-  voiceName?: string;
-  fileSize?: number;
-}
 
 /**
  * Generate AI voice from text using your free TTS service
@@ -211,7 +189,7 @@ export async function generateAIVoice(
       };
     }
 
-    console.log(`Generating voice with ${voiceOption.name} using free TTS service...`);
+    logger.debug('Generating voice with ${voiceOption.name} using free TTS service...');
 
     // Use your free TTS service
     const result = await generateFreeTTSVoice({
@@ -241,7 +219,7 @@ export async function generateAIVoice(
       };
     }
   } catch (error: any) {
-    console.error('Error generating AI voice:', error);
+    logger.error('Error generating AI voice:', error as Error);
     return {
       success: false,
       message: error.message || 'Failed to generate voice',

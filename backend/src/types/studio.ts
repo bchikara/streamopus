@@ -1,4 +1,4 @@
-export type StudioRole = 'host' | 'guest';
+export type StudioRole = 'host' | 'producer' | 'guest';
 
 export type LayoutType =
   | 'grid-2x2'
@@ -36,8 +36,8 @@ export interface StudioSession {
 export interface RecordingSettings {
   mode: 'individual' | 'composite';
   quality: '720p' | '1080p' | '4K';
-  audioBitrate: number; // kbps
-  videoBitrate: number; // kbps
+  audioBitrate: number;
+  videoBitrate: number;
 }
 
 export interface StreamingSettings {

@@ -1,41 +1,41 @@
 import { userResolvers } from './userResolvers';
+import { oauthResolvers } from './oauthResolvers';
 import { sessionResolvers } from './sessionResolvers';
 import projectResolvers from './projectResolvers';
+import { recordingResolvers } from './recordingResolvers';
+import { editExportResolvers } from './editExportResolvers';
 import { transcriptResolvers } from './transcriptResolvers';
 import { backgroundResolvers } from './backgroundResolvers';
 import { uploadResolvers } from './uploadResolvers';
-import { aiVoiceResolvers } from '../../resolvers/aiVoiceResolvers';
 import chunkResolvers from './chunkResolvers';
 import multipartUploadResolvers from './multipartUploadResolvers';
 
-// Combine all resolvers into a single object
 export const resolvers = {
-  Upload: uploadResolvers.Upload, // GraphQL Upload scalar
+  Upload: uploadResolvers.Upload,
   Query: {
     ...userResolvers.Query,
     ...sessionResolvers.Query,
     ...projectResolvers.Query,
+    ...recordingResolvers.Query,
+    ...editExportResolvers.Query,
     ...transcriptResolvers.Query,
-    ...backgroundResolvers.Query,
-    ...aiVoiceResolvers.Query,
     ...chunkResolvers.Query,
-    ...multipartUploadResolvers.Query, // R2 multipart upload queries
+    ...multipartUploadResolvers.Query,
   },
   Mutation: {
     ...userResolvers.Mutation,
+    ...oauthResolvers.Mutation,
     ...sessionResolvers.Mutation,
     ...projectResolvers.Mutation,
-    ...transcriptResolvers.Mutation,
-    ...backgroundResolvers.Mutation,
-    ...uploadResolvers.Mutation, // File upload mutations
-    ...aiVoiceResolvers.Mutation,
+    ...recordingResolvers.Mutation,
+    ...editExportResolvers.Mutation,
+    ...multipartUploadResolvers.Mutation,
     ...chunkResolvers.Mutation,
-    ...multipartUploadResolvers.Mutation, // R2 multipart upload mutations
   },
   Project: projectResolvers.Project,
   Session: sessionResolvers.Session,
-  Recording: projectResolvers.Recording,
-  Edit: projectResolvers.Edit,
-  Export: projectResolvers.Export,
+  Recording: recordingResolvers.Recording,
+  Edit: editExportResolvers.Edit,
+  Export: editExportResolvers.Export,
   Background: backgroundResolvers.Background,
 };

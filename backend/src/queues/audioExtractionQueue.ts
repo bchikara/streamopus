@@ -1,266 +1,154 @@
 import Queue from 'bull';
+import path from 'path';
+
 import { AudioExtractionService } from '../services/audioExtractionService';
+import { WaveformService } from '../services/waveformService';
+import { R2FileManager } from '../services/r2Service';
 import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
-import path from 'path';
 import { getIO } from '../services/socketService';
-import { WaveformService } from '../services/waveformService';
-import { R2FileManager } from '../services/r2FileManager';
+import { logger } from '../utils/logger';
+import type { AudioExtractionJob } from '../types/jobs';
 
-export interface AudioExtractionJob {
-  recordingId: string;
-  videoFilePath: string;
-  recordingName: string;
-  trackId: string;
-}
+export type { AudioExtractionJob } from '../types/jobs';
 
-// Create Bull queue for audio extraction
+const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
+const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
+
 export const audioExtractionQueue = new Queue<AudioExtractionJob>('audio-extraction', {
-  redis: {
-    host: process.env.REDIS_HOST || 'localhost',
-    port: parseInt(process.env.REDIS_PORT || '6379'),
-  },
+  redis: { host: REDIS_HOST, port: REDIS_PORT },
 });
 
-// Process audio extraction jobs
+function emitToUser(io: ReturnType<typeof getIO>, userId: string | undefined, event: string, data: unknown): void {
+  if (userId) {
+    io.to(`user:${userId}`).emit(event, data);
+  } else {
+    io.emit(event, data);
+  }
+}
+
 audioExtractionQueue.process(async (job) => {
-  const { recordingId, videoFilePath, recordingName, trackId } = job.data;
+  const { recordingId, videoFilePath, recordingName, trackId, userId } = job.data;
 
-  console.log('\n╔═══════════════════════════════════════════════════════════╗');
-  console.log('║   🎵 AUDIO EXTRACTION JOB STARTED                         ║');
-  console.log('╚═══════════════════════════════════════════════════════════╝');
-  console.log(`Job ID: ${job.id}`);
-  console.log(`Recording ID: ${recordingId}`);
-  console.log(`Track ID: ${trackId}`);
-  console.log(`Recording Name: ${recordingName}`);
-  console.log(`Video File Path: ${videoFilePath}`);
+  logger.info('Audio extraction started', { jobId: job.id, recordingId, trackId });
 
-  // Get IO instance for progress updates
   const io = getIO();
   let localVideoPath: string | null = null;
   let localAudioPath: string | null = null;
+  const isR2Key = videoFilePath.startsWith('uploads/');
 
   try {
-    // Emit initial progress
-    io.emit('audio-extraction-progress', {
-      recordingId,
-      trackId,
-      progress: 0,
-      status: 'Starting audio extraction...',
-    });
-
-    // Check if videoFilePath is an R2 key (starts with "uploads/")
-    const isR2Key = videoFilePath.startsWith('uploads/');
+    emitToUser(io, userId, 'audio-extraction-progress', { recordingId, trackId, progress: 0, status: 'Starting audio extraction' });
 
     if (isR2Key) {
-      console.log(`📥 Downloading video from R2: ${videoFilePath}`);
-      io.emit('audio-extraction-progress', {
-        recordingId,
-        trackId,
-        progress: 5,
-        status: 'Downloading video from cloud storage...',
-      });
-
-      // Download from R2 to temp location
+      emitToUser(io, userId, 'audio-extraction-progress', { recordingId, trackId, progress: 5, status: 'Downloading video from storage' });
       localVideoPath = await R2FileManager.downloadFromR2(videoFilePath);
-      console.log(`✅ Video downloaded to: ${localVideoPath}`);
-
-      io.emit('audio-extraction-progress', {
-        recordingId,
-        trackId,
-        progress: 15,
-        status: 'Extracting audio from video...',
-      });
     } else {
-      // Local file path (backward compatibility)
       localVideoPath = videoFilePath;
     }
 
-    // Extract audio from video with progress callback
     localAudioPath = await AudioExtractionService.extractAudioFromVideo(
       localVideoPath,
       recordingName,
       (progress) => {
-        // Scale progress from 15% to 70% (audio extraction phase)
-        const scaledProgress = 15 + Math.round(progress * 0.55);
-        // Emit progress updates via WebSocket
-        io.emit('audio-extraction-progress', {
-          recordingId,
-          trackId,
-          progress: scaledProgress,
-          status: `Extracting audio: ${progress}%`,
-        });
+        const scaled = 15 + Math.round(progress * 0.55);
+        emitToUser(io, userId, 'audio-extraction-progress', { recordingId, trackId, progress: scaled, status: `Extracting audio: ${progress}%` });
       }
     );
 
-    console.log(`✅ Audio extraction completed: ${localAudioPath}`);
-
-    // Get audio duration
     const audioDuration = await AudioExtractionService.getAudioDuration(localAudioPath);
     const audioFileName = path.basename(localAudioPath);
 
-    // Upload extracted audio to R2
     let audioR2Key: string;
     let audioUrl: string;
 
     if (isR2Key) {
-      console.log(`📤 Uploading extracted audio to R2...`);
-      io.emit('audio-extraction-progress', {
-        recordingId,
-        trackId,
-        progress: 75,
-        status: 'Uploading audio to cloud storage...',
-      });
-
+      emitToUser(io, userId, 'audio-extraction-progress', { recordingId, trackId, progress: 75, status: 'Uploading audio to storage' });
       const uploadResult = await R2FileManager.uploadToR2(localAudioPath, 'audio');
       audioR2Key = uploadResult.key;
       audioUrl = uploadResult.url;
-
-      console.log(`✅ Audio uploaded to R2: ${audioR2Key}`);
     } else {
-      // Backward compatibility: use relative path
       audioR2Key = path.relative(process.cwd(), localAudioPath);
       audioUrl = audioR2Key;
     }
 
-    // Generate waveform data
     let waveformData: number[] | undefined;
     try {
-      io.emit('audio-extraction-progress', {
-        recordingId,
-        trackId,
-        progress: 85,
-        status: 'Generating waveform...',
-      });
+      emitToUser(io, userId, 'audio-extraction-progress', { recordingId, trackId, progress: 85, status: 'Generating waveform' });
       waveformData = await WaveformService.generateWaveform(localAudioPath);
-      console.log(`✅ Waveform generated for recording ${recordingId}`);
-    } catch (error) {
-      console.error(`⚠️  Failed to generate waveform for recording ${recordingId}:`, error);
-      // Continue without waveform if generation fails
+    } catch (err) {
+      logger.warn('Waveform generation failed — continuing without waveform', { recordingId, error: (err as Error).message });
     }
 
-    // Update Track document in database
     const track = await Track.findById(trackId);
-    if (track) {
-      track.s3Key = audioR2Key; // R2 key or relative path
-      track.url = audioUrl; // ✅ Set actual URL instead of 'pending-extraction'
-      track.duration = audioDuration;
-      track.sourceName = audioFileName;
-      track.status = 'ready';
-      track.waveformData = waveformData;
-      await track.save();
+    if (!track) {
+      logger.warn('Track not found after audio extraction', { trackId });
+      return { success: false };
+    }
 
-      console.log(`✅ Track updated to ready status:`, {
-        trackId,
-        s3Key: audioR2Key,
+    track.s3Key = audioR2Key;
+    track.url = audioUrl;
+    track.duration = audioDuration;
+    track.sourceName = audioFileName;
+    track.status = 'ready';
+    track.waveformData = waveformData;
+    await track.save();
+
+    const videoTrack = await Track.findOne({ recordingId, type: 'video' });
+    if (videoTrack && videoTrack.duration === 0) {
+      videoTrack.duration = audioDuration;
+      await videoTrack.save();
+    }
+
+    const recording = await Recording.findById(recordingId);
+    if (recording) {
+      recording.duration = audioDuration;
+      await recording.save();
+    }
+
+    emitToUser(io, userId, 'audio-extraction-complete', {
+      recordingId,
+      trackId: String(track._id),
+      track: {
+        id: String(track._id),
+        name: audioFileName,
+        type: 'audio',
+        url: audioR2Key,
         duration: audioDuration,
-        waveformSamples: waveformData?.length || 0,
-      });
+        status: 'ready',
+        waveformData,
+      },
+    });
 
-      // Update video track duration (same duration as audio)
-      const videoTrack = await Track.findOne({
-        recordingId: recordingId,
-        type: 'video',
-      });
-
-      if (videoTrack && videoTrack.duration === 0) {
-        videoTrack.duration = audioDuration;
-        await videoTrack.save();
-        console.log(`✅ Video track duration updated to ${audioDuration}s`);
-      }
-
-      // Update recording duration
-      const recording = await Recording.findById(recordingId);
-      if (recording) {
-        recording.duration = audioDuration;
-        await recording.save();
-        console.log(`✅ Recording duration updated to ${audioDuration}s`);
-      }
-
-      // Send WebSocket event to notify client
-      io.emit('audio-extraction-complete', {
-        recordingId,
-        trackId: String(track._id),
-        track: {
-          id: String(track._id),
-          name: audioFileName,
-          type: 'audio',
-          url: audioR2Key,
-          duration: audioDuration,
-          status: 'ready',
-          waveformData,
-        },
-      });
-
-      console.log(`📡 WebSocket event sent for recording ${recordingId}`);
-    } else {
-      console.error(`⚠️  Track not found with ID: ${trackId}`);
-    }
-
-    // Clean up temp files if we downloaded from R2
-    if (isR2Key) {
-      if (localVideoPath) {
-        await R2FileManager.deleteTempFile(localVideoPath);
-      }
-      if (localAudioPath) {
-        await R2FileManager.deleteTempFile(localAudioPath);
-      }
-    }
-
+    logger.info('Audio extraction complete', { jobId: job.id, recordingId, trackId });
     return { success: true, audioFilePath: audioR2Key };
-  } catch (error: any) {
-    console.error(`❌ Audio extraction failed for recording ${recordingId}:`, error);
+  } catch (error) {
+    logger.error('Audio extraction failed', { jobId: job.id, recordingId, trackId, error: (error as Error).message });
 
-    // Clean up temp files even on error
-    const isR2Key = videoFilePath.startsWith('uploads/');
-    if (isR2Key) {
-      if (localVideoPath) {
-        await R2FileManager.deleteTempFile(localVideoPath);
-      }
-      if (localAudioPath) {
-        await R2FileManager.deleteTempFile(localAudioPath);
-      }
-    }
-
-    // Update track status to error
     const track = await Track.findById(trackId);
     if (track) {
       track.status = 'error';
       await track.save();
-
-      // Send WebSocket event for error
-      const io = getIO();
-      io.emit('audio-extraction-error', {
-        recordingId,
-        trackId: String(track._id),
-        error: error.message,
-      });
+      emitToUser(io, userId, 'audio-extraction-error', { recordingId, trackId: String(track._id), error: (error as Error).message });
     }
 
     throw error;
+  } finally {
+    if (isR2Key) {
+      if (localVideoPath) await R2FileManager.deleteTempFile(localVideoPath);
+      if (localAudioPath) await R2FileManager.deleteTempFile(localAudioPath);
+    }
   }
 });
 
-// Log queue events
 audioExtractionQueue.on('completed', (job) => {
-  console.log(`✅ Job ${job.id} completed`);
+  logger.debug('Audio extraction job completed', { jobId: job.id });
 });
 
 audioExtractionQueue.on('failed', (job, err) => {
-  console.error('\n╔═══════════════════════════════════════════════════════════╗');
-  console.error('║   ❌ AUDIO EXTRACTION JOB FAILED                          ║');
-  console.error('╚═══════════════════════════════════════════════════════════╝');
-  console.error(`Job ID: ${job?.id}`);
-  console.error(`Recording ID: ${job?.data?.recordingId}`);
-  console.error(`Track ID: ${job?.data?.trackId}`);
-  console.error(`Video File Path: ${job?.data?.videoFilePath}`);
-  console.error(`Error message: ${err.message}`);
-  console.error(`Error stack:`, err.stack);
-  console.error('═══════════════════════════════════════════════════════════\n');
+  logger.error('Audio extraction job failed', { jobId: job?.id, recordingId: job?.data?.recordingId, error: err.message });
 });
 
 audioExtractionQueue.on('error', (error) => {
-  console.error('❌ Queue error:', error);
+  logger.error('Audio extraction queue error', error);
 });
-
-console.log('✅ Audio extraction queue initialized');

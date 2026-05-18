@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
+import { logger } from '../utils/logger';
 
 /**
  * @desc    Get user profile
@@ -56,7 +57,7 @@ export const getProfile = async (
       },
     } as ApiResponse);
   } catch (error: any) {
-    console.error('Get profile error:', error);
+    logger.error('Get profile error', error as Error);
     res.status(500).json({
       success: false,
       message: 'Failed to fetch profile',
@@ -157,7 +158,7 @@ export const updateProfile = async (
       },
     } as ApiResponse);
   } catch (error: any) {
-    console.error('Update profile error:', error);
+    logger.error('Update profile error', error as Error);
     res.status(500).json({
       success: false,
       message: 'Failed to update profile',
@@ -199,7 +200,7 @@ export const deleteAccount = async (
       message: 'Account deleted successfully',
     } as ApiResponse);
   } catch (error: any) {
-    console.error('Delete account error:', error);
+    logger.error('Delete account error', error as Error);
     res.status(500).json({
       success: false,
       message: 'Failed to delete account',

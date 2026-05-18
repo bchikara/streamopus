@@ -1,6 +1,7 @@
 import { ApolloServer } from '@apollo/server';
 import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
+import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { Application } from 'express';
 import bodyParser from 'body-parser';
@@ -10,6 +11,7 @@ import { graphqlUploadExpress } from 'graphql-upload-ts';
 import { typeDefs } from './typeDefs';
 import { resolvers } from './resolvers';
 import { createContext, GraphQLContext } from './context';
+import { logger } from '../utils/logger';
 
 export async function setupGraphQLServer(app: Application, httpServer: http.Server) {
   // Create executable schema
@@ -22,16 +24,11 @@ export async function setupGraphQLServer(app: Application, httpServer: http.Serv
   const server = new ApolloServer<GraphQLContext>({
     schema,
     plugins: [
-      // Proper shutdown for the HTTP server
       ApolloServerPluginDrainHttpServer({ httpServer }),
-
-      // Apollo Studio sandbox in development
+      // Disable the sandbox entirely in production — no GraphQL explorer exposed
       process.env.NODE_ENV === 'production'
-        ? ApolloServerPluginLandingPageLocalDefault({ footer: false })
-        : ApolloServerPluginLandingPageLocalDefault({
-            embed: true,
-            includeCookies: true,
-          }),
+        ? ApolloServerPluginLandingPageDisabled()
+        : ApolloServerPluginLandingPageLocalDefault({ embed: true, includeCookies: true }),
     ],
     formatError: (formattedError, error) => {
       // Don't give the specific errors to the client in production
@@ -68,17 +65,17 @@ export async function setupGraphQLServer(app: Application, httpServer: http.Serv
       // Allow localhost with any port (HTTP or HTTPS)
       const isLocalhost = origin && (origin.startsWith('http://localhost:') || origin.startsWith('https://localhost:'));
 
-      // Allow local network IPs (192.168.x.x, 10.x.x.x, 172.16-31.x.x) - HTTP or HTTPS
-      const isLocalNetwork = origin && (
-        origin.match(/^https?:\/\/192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$/) ||
-        origin.match(/^https?:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?$/) ||
-        origin.match(/^https?:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}(:\d+)?$/)
+      // Allow local network IPs only in development
+      const isLocalNetwork = process.env.NODE_ENV !== 'production' && origin != null && (
+        origin.match(/^https?:\/\/192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$/) != null ||
+        origin.match(/^https?:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?$/) != null ||
+        origin.match(/^https?:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}(:\d+)?$/) != null
       );
 
       if (!origin || allowedOrigins.includes(origin) || isLocalhost || isLocalNetwork) {
         callback(null, true);
       } else {
-        console.warn(`⚠️ [GraphQL CORS] Blocked origin: ${origin}`);
+        logger.warn('GraphQL CORS blocked origin', { origin });
         callback(new Error('Not allowed by CORS'));
       }
     },
@@ -97,7 +94,7 @@ export async function setupGraphQLServer(app: Application, httpServer: http.Serv
     bodyParser.json({ limit: '50mb' }),
     async (req, res) => {
       try {
-        console.log('📥 GraphQL request received:', {
+        logger.debug('GraphQL request received', {
           hasQuery: !!req.body.query,
           hasVariables: !!req.body.variables,
           operationName: req.body.operationName,
@@ -121,17 +118,13 @@ export async function setupGraphQLServer(app: Application, httpServer: http.Serv
         // Send response
         res.status(200).json(response.body.singleResult);
       } catch (error) {
-        console.error('GraphQL execution error:', error);
+        logger.error('GraphQL execution error:', error as Error);
         res.status(500).json({ errors: [{ message: 'Internal server error' }] });
       }
     }
   );
 
-  console.log('');
-  console.log('  🚀 GraphQL');
-  console.log('  POST /graphql                       - GraphQL endpoint');
-  console.log('  GET  /graphql                       - GraphQL Playground');
-  console.log('');
+  logger.info('GraphQL server ready', { endpoint: '/graphql' });
 
   return server;
 }

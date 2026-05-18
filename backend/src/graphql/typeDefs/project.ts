@@ -157,7 +157,6 @@ export const projectTypeDefs = gql`
     thumbnail: String
   }
 
-  # ✅ PHASE 2: Simplified input - queries Chunk collection instead of passing chunk data
   input CreateStudioRecordingInput {
     sessionId: ID!
     projectId: ID!
@@ -166,7 +165,6 @@ export const projectTypeDefs = gql`
     participantId: String!
   }
 
-  # ✅ PHASE 3: Queue-based finalization input
   input FinalizeRecordingInput {
     tempRecordingId: String! # Frontend's temporary ID (rec_timestamp_random)
     sessionId: ID!

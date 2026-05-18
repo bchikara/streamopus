@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { streamService } from '../services/streamService';
+import { logger } from '../utils/logger';
 
 /**
  * Streaming Controller - Handles HTTP requests for file streaming
@@ -17,7 +18,7 @@ export class StreamController {
       const { trackId } = req.params;
       const rangeHeader = req.headers.range;
       // User ID should be set by auth middleware
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({ error: 'Unauthorized' });
@@ -36,7 +37,7 @@ export class StreamController {
         range: rangeHeader
       });
     } catch (error) {
-      console.error('Error in streamTrack:', error);
+      logger.error('Error in streamTrack', error as Error);
       if (!res.headersSent) {
         res.status(500).json({ error: 'Internal server error' });
       }
@@ -52,7 +53,7 @@ export class StreamController {
   async getTrackMetadata(req: Request, res: Response): Promise<void> {
     try {
       const { trackId } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({ error: 'Unauthorized' });
@@ -77,7 +78,7 @@ export class StreamController {
         exists: metadata.exists
       });
     } catch (error) {
-      console.error('Error in getTrackMetadata:', error);
+      logger.error('Error in getTrackMetadata', error as Error);
       res.status(500).json({ error: 'Internal server error' });
     }
   }
@@ -94,7 +95,7 @@ export class StreamController {
       const rangeHeader = req.headers.range;
 
       // User ID should be set by auth middleware
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({ error: 'Unauthorized' });
@@ -113,7 +114,7 @@ export class StreamController {
         range: rangeHeader
       });
     } catch (error) {
-      console.error('Error in streamRecordingVideo:', error);
+      logger.error('Error in streamRecordingVideo', error as Error);
       if (!res.headersSent) {
         res.status(500).json({ error: 'Internal server error' });
       }

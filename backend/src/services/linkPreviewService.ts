@@ -1,15 +1,10 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 import Redis from 'ioredis';
+import { logger } from '../utils/logger';
+import type { LinkPreviewData } from '../types/services';
 
-export interface LinkPreviewData {
-  url: string;
-  title?: string;
-  description?: string;
-  image?: string;
-  siteName?: string;
-  favicon?: string;
-}
+export type { LinkPreviewData } from '../types/services';
 
 // Create Redis client using same config as Bull queues
 const redis = new Redis({
@@ -34,12 +29,12 @@ let redisAvailable = false;
 
 redis.on('ready', () => {
   redisAvailable = true;
-  console.log('✅ [LinkPreview] Redis connected');
+  logger.debug('[LinkPreview] Redis connected');
 });
 
 redis.on('error', (err) => {
   redisAvailable = false;
-  console.warn('⚠️ [LinkPreview] Redis error, using memory cache:', err.message);
+  logger.warn('[LinkPreview] Redis error, using memory cache:', { value: err.message });
 });
 
 /**
@@ -53,12 +48,10 @@ async function getCachedPreview(url: string): Promise<LinkPreviewData | null> {
     try {
       const cached = await redis.get(`${CACHE_KEY_PREFIX}${url}`);
       if (cached) {
-        console.log(`🎯 [LinkPreview] Redis Cache HIT for: ${url}`);
         return JSON.parse(cached);
       }
-      // No cache in Redis, continue to memory cache
     } catch (error) {
-      console.warn('⚠️ [LinkPreview] Redis get failed, falling back to memory');
+      logger.warn('[LinkPreview] Redis get failed, using memory cache');
     }
   }
 
@@ -72,7 +65,6 @@ async function getCachedPreview(url: string): Promise<LinkPreviewData | null> {
     return null;
   }
 
-  console.log(`🎯 [LinkPreview] Memory Cache HIT for: ${url}`);
   return cached.data;
 }
 
@@ -91,7 +83,7 @@ async function cachePreview(url: string, data: LinkPreviewData | null): Promise<
       );
       return; // Success, no need for memory cache
     } catch (error) {
-      console.warn('⚠️ [LinkPreview] Redis set failed, using memory cache');
+      logger.warn('[LinkPreview] Redis set failed, using memory cache');
     }
   }
 
@@ -117,7 +109,7 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreviewData | n
     // Validate URL
     const urlObj = new URL(url);
     if (!['http:', 'https:'].includes(urlObj.protocol)) {
-      console.log(`⚠️ [LinkPreview] Invalid protocol: ${urlObj.protocol}`);
+      logger.debug(`[LinkPreview] Invalid protocol: ${urlObj.protocol}`);
       return null;
     }
 
@@ -200,14 +192,14 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreviewData | n
       preview.description = preview.description.substring(0, 497) + '...';
     }
 
-    console.log(`✅ [LinkPreview] Fetched preview for: ${url}`);
+    logger.debug(`[LinkPreview] Fetched preview for: ${url}`);
 
     // Cache the successful result
     cachePreview(url, preview);
 
     return preview;
   } catch (error: any) {
-    console.error(`❌ [LinkPreview] Failed to fetch preview for ${url}:`, error.message);
+    logger.error(`LinkPreview fetch failed for ${url}`, { error: error.message });
 
     // Cache the failure (null) to prevent retrying immediately
     cachePreview(url, null);

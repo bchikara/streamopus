@@ -1,6 +1,8 @@
 import { GraphQLError } from 'graphql';
+import mongoose from 'mongoose';
 import { Chunk } from '../../models/Chunk';
 import { GraphQLContext } from '../context';
+import { logger } from '../../utils/logger';
 
 interface CreateChunkInput {
   chunkId: string;
@@ -39,7 +41,7 @@ const chunkResolvers = {
         }
         return chunk;
       } catch (error) {
-        console.error('Error fetching chunk:', error);
+        logger.error('Error fetching chunk:', error as Error);
         throw error;
       }
     },
@@ -52,7 +54,7 @@ const chunkResolvers = {
         }).sort({ chunkIndex: 1 });
         return chunks;
       } catch (error) {
-        console.error('Error fetching chunks by recording:', error);
+        logger.error('Error fetching chunks by recording:', error as Error);
         throw error;
       }
     },
@@ -69,7 +71,7 @@ const chunkResolvers = {
         }).sort({ chunkIndex: 1 });
         return chunks;
       } catch (error) {
-        console.error('Error fetching chunks by source:', error);
+        logger.error('Error fetching chunks by source:', error as Error);
         throw error;
       }
     },
@@ -84,7 +86,7 @@ const chunkResolvers = {
         });
         return chunks;
       } catch (error) {
-        console.error('Error fetching unprocessed chunks:', error);
+        logger.error('Error fetching unprocessed chunks:', error as Error);
         throw error;
       }
     },
@@ -97,7 +99,7 @@ const chunkResolvers = {
         });
         return chunks;
       } catch (error) {
-        console.error('Error fetching chunks for cleanup:', error);
+        logger.error('Error fetching chunks for cleanup:', error as Error);
         throw error;
       }
     },
@@ -106,20 +108,12 @@ const chunkResolvers = {
   Mutation: {
     createChunk: async (_: any, { input }: { input: CreateChunkInput }, context: GraphQLContext) => {
       try {
-        console.log('[ChunkResolver] Creating chunk:', {
-          chunkId: input.chunkId,
-          recordingId: input.recordingId,
-          sourceId: input.sourceId,
-          size: input.size,
-          sourceStartOffset: input.sourceStartOffset || 0,
-          sessionOffset: input.sessionOffset,
-          participantOffset: input.participantOffset,
-        });
+        logger.debug('ChunkResolver creating chunk', { chunkId: input.chunkId, recordingId: input.recordingId, sourceId: input.sourceId });
 
         // Check if chunk already exists (prevent duplicates)
         const existing = await Chunk.findOne({ s3Key: input.s3Key });
         if (existing) {
-          console.log('[ChunkResolver] Chunk already exists:', existing._id);
+          logger.debug('ChunkResolver chunk already exists', { id: existing._id });
           return {
             success: true,
             message: 'Chunk already exists',
@@ -159,7 +153,7 @@ const chunkResolvers = {
 
         await chunk.save();
 
-        console.log('[ChunkResolver] ✅ Chunk created:', chunk._id);
+        logger.debug('ChunkResolver chunk created', { id: chunk._id });
 
         // Add to chunk upload queue for tracking
         try {
@@ -173,9 +167,9 @@ const chunkResolvers = {
             chunkIndex: input.chunkIndex,
             streamType: input.streamType,
           });
-          console.log('[ChunkResolver] ✅ Chunk tracking job queued');
+          logger.debug('[ChunkResolver] Chunk tracking job queued');
         } catch (queueError) {
-          console.error('[ChunkResolver] Failed to queue chunk tracking:', queueError);
+          logger.warn('ChunkResolver failed to queue chunk tracking', { error: (queueError as Error).message });
           // Don't fail the mutation if queue fails - chunk is already saved
         }
 
@@ -185,7 +179,7 @@ const chunkResolvers = {
           chunk,
         };
       } catch (error) {
-        console.error('[ChunkResolver] Failed to create chunk:', error);
+        logger.error('[ChunkResolver] Failed to create chunk:', error as Error);
         throw new GraphQLError('Failed to create chunk', {
           extensions: {
             code: 'INTERNAL_SERVER_ERROR',
@@ -208,7 +202,7 @@ const chunkResolvers = {
           });
         }
 
-        await chunk.markAsProcessed(trackId as any);
+        await chunk.markAsProcessed(new mongoose.Types.ObjectId(trackId));
 
         return {
           success: true,
@@ -216,7 +210,7 @@ const chunkResolvers = {
           chunk,
         };
       } catch (error) {
-        console.error('[ChunkResolver] Failed to mark chunk as processed:', error);
+        logger.error('[ChunkResolver] Failed to mark chunk as processed:', error as Error);
         throw error;
       }
     },
@@ -238,7 +232,7 @@ const chunkResolvers = {
           chunk,
         };
       } catch (error) {
-        console.error('[ChunkResolver] Failed to delete chunk:', error);
+        logger.error('[ChunkResolver] Failed to delete chunk:', error as Error);
         throw error;
       }
     },

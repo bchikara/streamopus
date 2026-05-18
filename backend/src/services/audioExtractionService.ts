@@ -2,6 +2,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import path from 'path';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
+import { logger } from '../utils/logger';
 
 export class AudioExtractionService {
   /**
@@ -30,9 +31,9 @@ export class AudioExtractionService {
         const audioFileName = `${baseFileName}.mp3`;
         const outputPath = path.join(audioDir, audioFileName);
 
-        console.log('🎵 Extracting audio from video...');
-        console.log('   Input:', videoPath);
-        console.log('   Output:', outputPath);
+        logger.debug('Extracting audio from video...');
+        // videoPath logged in caller
+        // outputPath logged in caller
 
         // Extract audio with same quality as video
         ffmpeg(videoPath)
@@ -42,12 +43,12 @@ export class AudioExtractionService {
           .audioChannels(2) // Stereo
           .audioFrequency(48000) // 48kHz sample rate (high quality)
           .on('start', (commandLine) => {
-            console.log('   FFmpeg command:', commandLine);
+            logger.debug('FFmpeg command', { commandLine });
           })
           .on('progress', (progress) => {
             if (progress.percent) {
               const percent = Math.round(progress.percent);
-              console.log(`   Progress: ${percent}%`);
+              logger.debug('Progress: ${percent}%');
 
               // Call progress callback if provided
               if (onProgress) {
@@ -56,18 +57,18 @@ export class AudioExtractionService {
             }
           })
           .on('end', () => {
-            console.log('✅ Audio extraction completed');
-            console.log('   Audio file:', outputPath);
+            logger.debug('Audio extraction completed');
+            logger.debug('Audio extracted', { outputPath });
             resolve(outputPath);
           })
           .on('error', (err, stdout, stderr) => {
-            console.error('❌ Audio extraction failed:', err.message);
-            console.error('   FFmpeg stderr:', stderr);
+            logger.error('Audio extraction failed:', { error: err.message });
+            logger.error('FFmpeg stderr output', { stderr });
             reject(new Error(`Audio extraction failed: ${err.message}`));
           })
           .save(outputPath);
       } catch (error) {
-        console.error('❌ Audio extraction error:', error);
+        logger.error('Audio extraction error:', error as Error);
         reject(error);
       }
     });
@@ -82,7 +83,7 @@ export class AudioExtractionService {
     return new Promise((resolve, reject) => {
       ffmpeg.ffprobe(audioPath, (err, metadata) => {
         if (err) {
-          console.error('❌ Failed to get audio duration:', err);
+          logger.error('Failed to get audio duration:', err as Error);
           reject(err);
           return;
         }
@@ -101,10 +102,10 @@ export class AudioExtractionService {
     return new Promise((resolve) => {
       ffmpeg.getAvailableFormats((err) => {
         if (err) {
-          console.error('⚠️  FFmpeg not available:', err.message);
+          logger.error('FFmpeg not available:', { error: err.message });
           resolve(false);
         } else {
-          console.log('✅ FFmpeg is available');
+          logger.debug('FFmpeg is available');
           resolve(true);
         }
       });

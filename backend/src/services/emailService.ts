@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { logger } from '../utils/logger';
 
 interface EmailOptions {
   to: string;
@@ -29,10 +30,10 @@ export const sendEmail = async ({ to, subject, html }: EmailOptions) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log('✅ Email sent:', info.messageId);
+    logger.debug('Email sent', { messageId: info.messageId });
     return { success: true, messageId: info.messageId };
   } catch (error) {
-    console.error('❌ Email send error:', error);
+    logger.error('Email send error:', error as Error);
     throw new Error('Failed to send email');
   }
 };

@@ -1,22 +1,13 @@
 import axios from 'axios';
 import path from 'path';
 import fs from 'fs';
+import { logger } from '../utils/logger';
+
+import type { TranscriptWord, Transcript } from '../types/services';
+
+export type { TranscriptWord, Transcript } from '../types/services';
 
 const TRANSCRIPTION_API_URL = process.env.TRANSCRIPTION_API_URL || 'http://localhost:5002';
-
-export interface TranscriptWord {
-  start: number;
-  end: number;
-  text: string;
-  confidence?: number;
-}
-
-export interface Transcript {
-  language: string;
-  words: TranscriptWord[];
-  fullText: string;
-  duration: number;
-}
 
 export class TranscriptionService {
   /**
@@ -37,10 +28,7 @@ export class TranscriptionService {
         throw new Error(`Audio file not found: ${audioPath}`);
       }
 
-      console.log(`🎤 Sending transcription request to Whisper service...`);
-      console.log(`   Audio file: ${audioPath}`);
-      console.log(`   Language: ${language || 'auto-detect'}`);
-      console.log(`   Recording ID: ${recordingId || 'N/A'}`);
+      logger.debug('Sending transcription request to Whisper service', { audioPath, language: language || 'auto-detect', recordingId });
 
       // Call Whisper transcription service
       const response = await axios.post(
@@ -61,15 +49,15 @@ export class TranscriptionService {
 
       const transcript = response.data.transcript;
 
-      console.log(`✅ Transcription completed successfully!`);
-      console.log(`   Language: ${transcript.language}`);
-      console.log(`   Words: ${transcript.words.length}`);
-      console.log(`   Duration: ${transcript.duration}s`);
-      console.log(`   Text preview: ${transcript.fullText.substring(0, 100)}...`);
+      logger.debug('Transcription completed successfully!');
+      logger.debug('Language: ${transcript.language}');
+      logger.debug('Words: ${transcript.words.length}');
+      logger.debug('Duration: ${transcript.duration}s');
+      logger.debug('Text preview: ${transcript.fullText.substring(0, 100)}...');
 
       return transcript;
     } catch (error: any) {
-      console.error(`❌ Transcription error:`, error.message);
+      logger.error('Transcription error', { error: error.message });
 
       // Check if Whisper service is running
       if (error.code === 'ECONNREFUSED') {
@@ -102,7 +90,7 @@ export class TranscriptionService {
       });
       return response.data.status === 'healthy';
     } catch (error) {
-      console.error('Transcription service health check failed:', error);
+      logger.error('Transcription service health check failed:', error as Error);
       return false;
     }
   }
@@ -116,7 +104,7 @@ export class TranscriptionService {
       const response = await axios.get(`${TRANSCRIPTION_API_URL}/models`);
       return response.data;
     } catch (error) {
-      console.error('Failed to get available models:', error);
+      logger.error('Failed to get available models:', error as Error);
       return null;
     }
   }

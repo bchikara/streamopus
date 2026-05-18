@@ -1,6 +1,7 @@
 import ffmpeg from 'fluent-ffmpeg';
 import path from 'path';
 import fs from 'fs/promises';
+import { logger } from '../utils/logger';
 
 export class WaveformService {
   /**
@@ -11,8 +12,8 @@ export class WaveformService {
    */
   static async generateWaveform(audioFilePath: string, samples: number = 500): Promise<number[]> {
     try {
-      console.log('🎵 Generating waveform for:', audioFilePath);
-      console.log('   Samples:', samples);
+      logger.debug('Generating waveform', { audioFilePath });
+      logger.debug('Waveform samples config', { samples });
 
       // Create a temporary file for the raw audio data
       const tempDir = path.join(process.cwd(), 'temp');
@@ -65,12 +66,12 @@ export class WaveformService {
       // Clean up temp file
       await fs.unlink(tempFile).catch(() => {});
 
-      console.log('✅ Waveform generated:', waveformData.length, 'data points');
-      console.log('   Sample values:', waveformData.slice(0, 10).map(v => v.toFixed(3)));
+      logger.debug('Waveform generated', { dataPoints: waveformData.length });
+      logger.debug('Waveform sample values', { preview: waveformData.slice(0, 10).map((v: number) => v.toFixed(3)) });
 
       return waveformData;
     } catch (error) {
-      console.error('❌ Error generating waveform:', error);
+      logger.error('Error generating waveform:', error as Error);
       throw error;
     }
   }
