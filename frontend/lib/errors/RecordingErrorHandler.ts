@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * Recording Error Handler
  * Provides user-friendly error messages with actionable recovery suggestions
@@ -354,7 +355,7 @@ export function handleRecordingError(
   }
 
   // Log to console with full details
-  console.error(`[RecordingError] ${title}:`, {
+  logger.error(`[RecordingError] ${title}:`, {
     message: enhancedError.message,
     technical: enhancedError.technicalDetails,
     suggestions: enhancedError.recoverySuggestions,

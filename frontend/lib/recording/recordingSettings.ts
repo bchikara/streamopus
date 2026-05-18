@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * Recording Settings Persistence
  *
@@ -15,9 +16,8 @@ const STORAGE_KEY = 'opus_recording_settings';
 export function saveRecordingSettings(settings: RecordingSettings): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    console.log('[RecordingSettings] Settings saved:', settings);
   } catch (error) {
-    console.error('[RecordingSettings] Failed to save settings:', error);
+    logger.error('[RecordingSettings] Failed to save settings:', error);
   }
 }
 
@@ -30,14 +30,12 @@ export function loadRecordingSettings(): RecordingSettings {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const settings = JSON.parse(stored) as RecordingSettings;
-      console.log('[RecordingSettings] Settings loaded:', settings);
       return settings;
     }
   } catch (error) {
-    console.error('[RecordingSettings] Failed to load settings:', error);
+    logger.error('[RecordingSettings] Failed to load settings:', error);
   }
 
-  console.log('[RecordingSettings] Using default settings');
   return DEFAULT_RECORDING_SETTINGS;
 }
 
@@ -47,8 +45,7 @@ export function loadRecordingSettings(): RecordingSettings {
 export function clearRecordingSettings(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
-    console.log('[RecordingSettings] Settings cleared');
   } catch (error) {
-    console.error('[RecordingSettings] Failed to clear settings:', error);
+    logger.error('[RecordingSettings] Failed to clear settings:', error);
   }
 }

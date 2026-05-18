@@ -1,13 +1,11 @@
-// API Response Types
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   message?: string;
   data?: T;
-  errors?: any[];
+  errors?: Array<{ field?: string; message: string }>;
   error?: string;
 }
 
-// User Profile Types
 export interface UserProfileData {
   name?: string;
   bio?: string;
@@ -20,7 +18,6 @@ export interface UserProfileData {
   facebook?: string;
 }
 
-// Auth Types
 export interface SignupData {
   name: string;
   email: string;
@@ -34,11 +31,20 @@ export interface SigninData {
   password: string;
 }
 
+export interface AuthTokenPayload {
+  accessToken: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    picture?: string;
+    provider?: string;
+    emailVerified: boolean;
+  };
+}
+
 export interface AuthResponse {
   success: boolean;
   message?: string;
-  data?: {
-    accessToken: string;
-    user: any;
-  };
+  data?: AuthTokenPayload;
 }

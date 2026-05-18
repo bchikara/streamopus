@@ -1,10 +1,9 @@
-// Recording quality presets
+// ─── Quality presets ─────────────────────────────────────────────────────────
+
 export type RecordingQuality = '4k' | '1080p' | '720p' | '480p';
 
-// Upload timing preference
 export type UploadPreference = 'during';
 
-// Quality configurations
 export interface QualityConfig {
   label: string;
   width: number;
@@ -20,59 +19,149 @@ export const QUALITY_PRESETS: Record<RecordingQuality, QualityConfig> = {
     label: '4K Ultra HD',
     width: 3840,
     height: 2160,
-    videoBitsPerSecond: 20000000, // 20 Mbps
-    audioBitsPerSecond: 320000, // 320 kbps
+    videoBitsPerSecond: 20000000,
+    audioBitsPerSecond: 320000,
     frameRate: 30,
-    description: 'Best quality, largest file size (~2.5 GB/hour)'
+    description: 'Best quality, largest file size (~2.5 GB/hour)',
   },
   '1080p': {
     label: '1080p Full HD',
     width: 1920,
     height: 1080,
-    videoBitsPerSecond: 8000000, // 8 Mbps
-    audioBitsPerSecond: 192000, // 192 kbps
+    videoBitsPerSecond: 8000000,
+    audioBitsPerSecond: 192000,
     frameRate: 30,
-    description: 'High quality, balanced file size (~1 GB/hour)'
+    description: 'High quality, balanced file size (~1 GB/hour)',
   },
   '720p': {
     label: '720p HD',
     width: 1280,
     height: 720,
-    videoBitsPerSecond: 5000000, // 5 Mbps
-    audioBitsPerSecond: 128000, // 128 kbps
+    videoBitsPerSecond: 5000000,
+    audioBitsPerSecond: 128000,
     frameRate: 30,
-    description: 'Good quality, smaller file size (~600 MB/hour)'
+    description: 'Good quality, smaller file size (~600 MB/hour)',
   },
   '480p': {
     label: '480p SD',
     width: 854,
     height: 480,
-    videoBitsPerSecond: 2500000, // 2.5 Mbps
-    audioBitsPerSecond: 96000, // 96 kbps
+    videoBitsPerSecond: 2500000,
+    audioBitsPerSecond: 96000,
     frameRate: 30,
-    description: 'Lower quality, smallest file size (~300 MB/hour)'
-  }
+    description: 'Lower quality, smallest file size (~300 MB/hour)',
+  },
 };
 
-// Upload preference descriptions
 export const UPLOAD_PREFERENCES = {
   during: {
     label: 'During Stream',
     description: 'Upload chunks while recording (real-time distributed recording)',
-    icon: '📡'
-  }
+    icon: '📡',
+  },
 } as const;
 
-// User recording settings
 export interface RecordingSettings {
   quality: RecordingQuality;
   uploadPreference: UploadPreference;
-  streamQuality: '1080p' | '720p' | '480p'; // Separate streaming quality
+  streamQuality: '1080p' | '720p' | '480p';
 }
 
-// Default settings
 export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
   quality: '1080p',
   uploadPreference: 'during',
-  streamQuality: '720p'
+  streamQuality: '720p',
 };
+
+// ─── Recording session types ──────────────────────────────────────────────────
+
+export type StreamType = 'camera' | 'screen' | 'audio';
+
+export type RecordingStatus =
+  | 'recording'
+  | 'paused'
+  | 'stopped'
+  | 'uploading'
+  | 'completed'
+  | 'failed';
+
+export interface RecordingChunk {
+  id?: string;
+  chunkIndex: number;
+  blob?: Blob;
+  timestamp: number;
+  duration: number;
+  size: number;
+  mimeType: string;
+  participantId: string;
+  streamType: StreamType;
+}
+
+export interface Recording {
+  id: string;
+  title: string;
+  sessionId: string;
+  participantId: string;
+  status: RecordingStatus;
+  startTime: number;
+  endTime?: number;
+  pausedTime?: number;
+  duration: number;
+  totalSize: number;
+  chunkCount: number;
+  uploadedChunks: number;
+  quality: string;
+  streamType: StreamType;
+  chunkIds?: string[];
+  uploadProgress?: number;
+}
+
+export interface RecordingQualitySettings {
+  videoQuality: string;
+  streamingQuality: string;
+  audioQuality: string;
+  noiseReduction: boolean;
+  autoVolume: boolean;
+}
+
+export interface RecordingSession {
+  id: string;
+  sessionId: string;
+  startTime: number;
+  endTime?: number;
+  recordingIds: string[];
+}
+
+export type RecordingMode = 'local' | 'distributed' | 'audio-video' | 'audio-only';
+
+// ─── Upload types ─────────────────────────────────────────────────────────────
+
+export interface UploadStats {
+  queued: number;
+  uploading: number;
+  completed: number;
+  failed: number;
+  uploadSpeed: number;
+  uploadedSize: number;
+  totalSize: number;
+  paused?: boolean;
+}
+
+export type ChunkUploadStatus = 'pending' | 'uploading' | 'completed' | 'failed';
+
+export interface ChunkDetail {
+  id: string;
+  status: ChunkUploadStatus;
+  uploadStatus?: ChunkUploadStatus;
+  progress: number;
+  uploadProgress?: number;
+  size: number;
+  uploadedSize: number;
+  error?: string;
+  uploadError?: string;
+  retryCount: number;
+  recordingId?: string;
+  participantId?: string;
+  chunkIndex?: number;
+  sessionId?: string;
+}

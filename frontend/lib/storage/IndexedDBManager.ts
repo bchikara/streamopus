@@ -1,14 +1,15 @@
-import { RecordingChunk, Recording } from '@/contexts/RecordingContext';
+import { logger } from '@/lib/logger';
+import type { RecordingChunk, Recording } from '@/types/recording';
 
 const DB_NAME = 'OpusRecordingDB';
-const DB_VERSION = 2; // Incremented for schema change
+const DB_VERSION = 2;
 const CHUNKS_STORE = 'chunks';
 const RECORDINGS_STORE = 'recordings';
 const SESSIONS_STORE = 'sessions';
 
 export interface StoredChunk extends RecordingChunk {
-  recordingId: string; // NEW: Link to recording
-  sessionId: string; // NEW: Link to session
+  recordingId: string;
+  sessionId: string;
   uploadStatus: 'pending' | 'uploading' | 'completed' | 'failed';
   uploadProgress: number;
   uploadError?: string;
@@ -24,50 +25,39 @@ export interface StoredSession {
   title: string;
   startTime: number;
   endTime?: number;
-  recordingIds: string[]; // NEW: Track recordings in session
+  recordingIds: string[];
   totalSize: number;
   chunkCount: number;
   uploadedCount: number;
   status: 'active' | 'ended' | 'uploading' | 'completed';
-  projectId?: string; // NEW: Associated project
+  projectId?: string;
 }
 
 export class IndexedDBManager {
   private db: IDBDatabase | null = null;
   private dbPromise: Promise<IDBDatabase> | null = null;
 
-  /**
-   * Delete old database (for version upgrade from v1 to v2)
-   */
   async deleteOldDatabase(): Promise<void> {
     return new Promise((resolve, reject) => {
-      console.log('[IndexedDB] Deleting old database for upgrade...');
       const deleteRequest = indexedDB.deleteDatabase(DB_NAME);
 
       deleteRequest.onsuccess = () => {
-        console.log('[IndexedDB] Old database deleted successfully');
         this.db = null;
         this.dbPromise = null;
         resolve();
       };
 
       deleteRequest.onerror = () => {
-        console.error('[IndexedDB] Failed to delete old database:', deleteRequest.error);
+        logger.error('[IndexedDB] Failed to delete old database:', deleteRequest.error);
         reject(deleteRequest.error);
       };
     });
   }
 
-  /**
-   * Initialize database
-   */
   async init(): Promise<void> {
-    if (this.db) {
-      return; // Already initialized
-    }
-
+    if (this.db) return;
     if (this.dbPromise) {
-      await this.dbPromise; // Wait for existing initialization
+      await this.dbPromise;
       return;
     }
 
@@ -75,20 +65,18 @@ export class IndexedDBManager {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to open database:', request.error);
+        logger.error('[IndexedDB] Failed to open database:', request.error);
         reject(request.error);
       };
 
       request.onsuccess = () => {
         this.db = request.result;
-        console.log('[IndexedDB] Database opened successfully');
         resolve(this.db);
       };
 
       request.onupgradeneeded = (event) => {
         const db = (event.target as IDBOpenDBRequest).result;
         const oldVersion = event.oldVersion;
-        console.log('[IndexedDB] Upgrading database from version', oldVersion, 'to', DB_VERSION);
 
         // Create chunks store
         if (!db.objectStoreNames.contains(CHUNKS_STORE)) {
@@ -97,14 +85,12 @@ export class IndexedDBManager {
           chunksStore.createIndex('recordingId', 'recordingId', { unique: false });
           chunksStore.createIndex('uploadStatus', 'uploadStatus', { unique: false });
           chunksStore.createIndex('timestamp', 'timestamp', { unique: false });
-          console.log('[IndexedDB] Created chunks store');
         } else if (oldVersion < 2) {
           // Add recordingId index to existing chunks store
           const transaction = (event.target as IDBOpenDBRequest).transaction;
           const chunksStore = transaction?.objectStore(CHUNKS_STORE);
           if (chunksStore && !chunksStore.indexNames.contains('recordingId')) {
             chunksStore.createIndex('recordingId', 'recordingId', { unique: false });
-            console.log('[IndexedDB] Added recordingId index to chunks store');
           }
         }
 
@@ -115,13 +101,11 @@ export class IndexedDBManager {
           recordingsStore.createIndex('projectId', 'projectId', { unique: false });
           recordingsStore.createIndex('status', 'status', { unique: false });
           recordingsStore.createIndex('startTime', 'startTime', { unique: false });
-          console.log('[IndexedDB] Created recordings store');
         }
 
         // Create sessions store
         if (!db.objectStoreNames.contains(SESSIONS_STORE)) {
           db.createObjectStore(SESSIONS_STORE, { keyPath: 'id' });
-          console.log('[IndexedDB] Created sessions store');
         }
       };
     });
@@ -129,9 +113,6 @@ export class IndexedDBManager {
     await this.dbPromise;
   }
 
-  /**
-   * Ensure database is initialized
-   */
   private async ensureDB(): Promise<IDBDatabase> {
     if (!this.db) {
       await this.init();
@@ -142,9 +123,6 @@ export class IndexedDBManager {
     return this.db;
   }
 
-  /**
-   * Save chunk to IndexedDB
-   */
   async saveChunk(chunk: RecordingChunk, sessionId: string, recordingId: string): Promise<void> {
     const db = await this.ensureDB();
 
@@ -163,20 +141,16 @@ export class IndexedDBManager {
       const request = store.put(storedChunk);
 
       request.onsuccess = () => {
-        console.log('[IndexedDB] Chunk saved:', chunk.id, 'for recording:', recordingId);
         resolve();
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to save chunk:', request.error);
+        logger.error('[IndexedDB] Failed to save chunk:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get chunk by ID
-   */
   async getChunk(chunkId: string): Promise<StoredChunk | null> {
     const db = await this.ensureDB();
 
@@ -190,15 +164,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get chunk:', request.error);
+        logger.error('[IndexedDB] Failed to get chunk:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get all chunks for a session
-   */
   async getSessionChunks(sessionId: string): Promise<StoredChunk[]> {
     const db = await this.ensureDB();
 
@@ -213,15 +184,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get session chunks:', request.error);
+        logger.error('[IndexedDB] Failed to get session chunks:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get chunks by upload status
-   */
   async getChunksByStatus(status: StoredChunk['uploadStatus']): Promise<StoredChunk[]> {
     const db = await this.ensureDB();
 
@@ -236,15 +204,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get chunks by status:', request.error);
+        logger.error('[IndexedDB] Failed to get chunks by status:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Update chunk upload status
-   */
   async updateChunkStatus(
     chunkId: string,
     status: StoredChunk['uploadStatus'],
@@ -272,20 +237,16 @@ export class IndexedDBManager {
       const request = store.put(updatedChunk);
 
       request.onsuccess = () => {
-        console.log('[IndexedDB] Chunk status updated:', { chunkId, status, progress });
         resolve();
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to update chunk status:', request.error);
+        logger.error('[IndexedDB] Failed to update chunk status:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Delete chunk
-   */
   async deleteChunk(chunkId: string): Promise<void> {
     const db = await this.ensureDB();
 
@@ -295,30 +256,22 @@ export class IndexedDBManager {
       const request = store.delete(chunkId);
 
       request.onsuccess = () => {
-        console.log('[IndexedDB] Chunk deleted:', chunkId);
         resolve();
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to delete chunk:', request.error);
+        logger.error('[IndexedDB] Failed to delete chunk:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Delete all chunks for a session
-   */
   async deleteSessionChunks(sessionId: string): Promise<void> {
     const chunks = await this.getSessionChunks(sessionId);
-    const deletePromises = chunks.map((chunk) => this.deleteChunk(chunk.id));
+    const deletePromises = chunks.map((chunk) => this.deleteChunk(chunk.id!));
     await Promise.all(deletePromises);
-    console.log('[IndexedDB] Deleted all chunks for session:', sessionId);
   }
 
-  /**
-   * Get chunks by recording ID
-   */
   async getRecordingChunks(recordingId: string): Promise<StoredChunk[]> {
     const db = await this.ensureDB();
 
@@ -333,19 +286,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get recording chunks:', request.error);
+        logger.error('[IndexedDB] Failed to get recording chunks:', request.error);
         reject(request.error);
       };
     });
   }
 
-  // ============================================================================
-  // RECORDING METHODS
-  // ============================================================================
-
-  /**
-   * Save recording to IndexedDB
-   */
   async saveRecording(recording: StoredRecording): Promise<void> {
     const db = await this.ensureDB();
 
@@ -355,20 +301,16 @@ export class IndexedDBManager {
       const request = store.put(recording);
 
       request.onsuccess = () => {
-        console.log('[IndexedDB] Recording saved:', recording.id);
         resolve();
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to save recording:', request.error);
+        logger.error('[IndexedDB] Failed to save recording:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get recording by ID
-   */
   async getRecording(recordingId: string): Promise<StoredRecording | null> {
     const db = await this.ensureDB();
 
@@ -382,15 +324,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get recording:', request.error);
+        logger.error('[IndexedDB] Failed to get recording:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get all recordings for a session
-   */
   async getSessionRecordings(sessionId: string): Promise<StoredRecording[]> {
     const db = await this.ensureDB();
 
@@ -405,15 +344,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get session recordings:', request.error);
+        logger.error('[IndexedDB] Failed to get session recordings:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get recordings by status
-   */
   async getRecordingsByStatus(status: Recording['status']): Promise<StoredRecording[]> {
     const db = await this.ensureDB();
 
@@ -428,15 +364,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get recordings by status:', request.error);
+        logger.error('[IndexedDB] Failed to get recordings by status:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get all recordings
-   */
   async getAllRecordings(): Promise<StoredRecording[]> {
     const db = await this.ensureDB();
 
@@ -450,28 +383,21 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get all recordings:', request.error);
+        logger.error('[IndexedDB] Failed to get all recordings:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Update recording
-   */
   async updateRecording(recording: StoredRecording): Promise<void> {
     await this.saveRecording(recording);
   }
 
-  /**
-   * Delete recording (and its chunks)
-   */
   async deleteRecording(recordingId: string): Promise<void> {
     const db = await this.ensureDB();
 
-    // Delete all chunks for this recording
     const chunks = await this.getRecordingChunks(recordingId);
-    await Promise.all(chunks.map((chunk) => this.deleteChunk(chunk.id)));
+    await Promise.all(chunks.map((chunk) => this.deleteChunk(chunk.id!)));
 
     // Delete the recording
     return new Promise((resolve, reject) => {
@@ -480,24 +406,16 @@ export class IndexedDBManager {
       const request = store.delete(recordingId);
 
       request.onsuccess = () => {
-        console.log('[IndexedDB] Recording deleted:', recordingId);
         resolve();
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to delete recording:', request.error);
+        logger.error('[IndexedDB] Failed to delete recording:', request.error);
         reject(request.error);
       };
     });
   }
 
-  // ============================================================================
-  // SESSION METHODS
-  // ============================================================================
-
-  /**
-   * Save session
-   */
   async saveSession(session: StoredSession): Promise<void> {
     const db = await this.ensureDB();
 
@@ -507,20 +425,16 @@ export class IndexedDBManager {
       const request = store.put(session);
 
       request.onsuccess = () => {
-        console.log('[IndexedDB] Session saved:', session.id);
         resolve();
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to save session:', request.error);
+        logger.error('[IndexedDB] Failed to save session:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get session
-   */
   async getSession(sessionId: string): Promise<StoredSession | null> {
     const db = await this.ensureDB();
 
@@ -534,15 +448,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get session:', request.error);
+        logger.error('[IndexedDB] Failed to get session:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get all sessions
-   */
   async getAllSessions(): Promise<StoredSession[]> {
     const db = await this.ensureDB();
 
@@ -556,15 +467,12 @@ export class IndexedDBManager {
       };
 
       request.onerror = () => {
-        console.error('[IndexedDB] Failed to get all sessions:', request.error);
+        logger.error('[IndexedDB] Failed to get all sessions:', request.error);
         reject(request.error);
       };
     });
   }
 
-  /**
-   * Get storage usage estimate
-   */
   async getStorageEstimate(): Promise<{ usage: number; quota: number }> {
     if ('storage' in navigator && 'estimate' in navigator.storage) {
       const estimate = await navigator.storage.estimate();
@@ -576,9 +484,6 @@ export class IndexedDBManager {
     return { usage: 0, quota: 0 };
   }
 
-  /**
-   * Clear all data
-   */
   async clearAll(): Promise<void> {
     const db = await this.ensureDB();
 
@@ -594,25 +499,16 @@ export class IndexedDBManager {
       sessionsStore.clear();
 
       transaction.oncomplete = () => {
-        console.log('[IndexedDB] All data cleared');
         resolve();
       };
 
       transaction.onerror = () => {
-        console.error('[IndexedDB] Failed to clear data:', transaction.error);
+        logger.error('[IndexedDB] Failed to clear data:', transaction.error);
         reject(transaction.error);
       };
     });
   }
 
-  // ============================================================================
-  // QUOTA MANAGEMENT METHODS
-  // ============================================================================
-
-  /**
-   * ✅ FIX #4.4: Check available storage quota
-   * Returns current usage and available storage
-   */
   async checkStorageQuota(): Promise<{
     usage: number;
     quota: number;
@@ -620,7 +516,6 @@ export class IndexedDBManager {
     percentUsed: number;
   }> {
     if (!navigator.storage || !navigator.storage.estimate) {
-      console.warn('[IndexedDB] Storage API not available');
       return { usage: 0, quota: 0, available: 0, percentUsed: 0 };
     }
 
@@ -633,11 +528,6 @@ export class IndexedDBManager {
     return { usage, quota, available, percentUsed };
   }
 
-  /**
-   * ✅ FIX #4.4: Clean up uploaded chunks to free space
-   * Deletes chunks that have been successfully uploaded
-   * Keeps only pending/uploading/failed chunks
-   */
   async cleanupUploadedChunks(recordingId?: string): Promise<{
     deletedCount: number;
     freedBytes: number;
@@ -662,52 +552,41 @@ export class IndexedDBManager {
 
         request.onsuccess = async () => {
           const allChunks = request.result as StoredChunk[];
-
-          // Filter to only uploaded chunks
-          const uploadedChunks = allChunks.filter(c => c.uploadStatus === 'completed');
+          const uploadedChunks = allChunks.filter((c) => c.uploadStatus === 'completed');
 
           let deletedCount = 0;
           let freedBytes = 0;
 
-          // Delete uploaded chunks
           const deleteTransaction = db.transaction([CHUNKS_STORE], 'readwrite');
           const deleteStore = deleteTransaction.objectStore(CHUNKS_STORE);
 
           for (const chunk of uploadedChunks) {
-            freedBytes += chunk.blob.size;
-            deleteStore.delete(chunk.id);
+            freedBytes += chunk.blob?.size ?? 0;
+            deleteStore.delete(chunk.id!);
             deletedCount++;
           }
 
           deleteTransaction.oncomplete = () => {
-            console.log('[IndexedDB] Cleanup complete:', {
-              deletedCount,
-              freedMB: (freedBytes / 1024 / 1024).toFixed(2)
-            });
             resolve({ deletedCount, freedBytes });
           };
 
           deleteTransaction.onerror = () => {
-            console.error('[IndexedDB] Cleanup failed:', deleteTransaction.error);
+            logger.error('[IndexedDB] Cleanup failed:', deleteTransaction.error);
             reject(deleteTransaction.error);
           };
         };
 
         request.onerror = () => {
-          console.error('[IndexedDB] Failed to get chunks for cleanup:', request.error);
+          logger.error('[IndexedDB] Failed to get chunks for cleanup:', request.error);
           reject(request.error);
         };
       } catch (error) {
-        console.error('[IndexedDB] Cleanup error:', error);
+        logger.error('[IndexedDB] Cleanup error:', error);
         reject(error);
       }
     });
   }
 
-  /**
-   * ✅ FIX #4.4: Monitor quota during recording
-   * Checks quota every 10 seconds and calls callbacks when limits reached
-   */
   async monitorQuotaDuringRecording(
     onLowStorage: (percentUsed: number) => void,
     onQuotaExceeded: () => void
@@ -716,60 +595,43 @@ export class IndexedDBManager {
       try {
         const quota = await this.checkStorageQuota();
 
-        // Warning at 80% usage
         if (quota.percentUsed >= 80 && quota.percentUsed < 90) {
-          console.warn(`[IndexedDB] ⚠️ Storage quota at ${quota.percentUsed.toFixed(1)}% - consider pausing recording`);
           onLowStorage(quota.percentUsed);
         }
 
-        // Critical at 90% usage
         if (quota.percentUsed >= 90) {
-          console.error(`[IndexedDB] ❌ Storage quota critical at ${quota.percentUsed.toFixed(1)}%`);
-
-          // Try to free space by cleaning up uploaded chunks
+          logger.error(`[IndexedDB] Storage quota critical at ${quota.percentUsed.toFixed(1)}%`);
           const freed = await this.cleanupUploadedChunks();
 
           if (freed.freedBytes > 0) {
-            console.log(`[IndexedDB] ✅ Freed ${(freed.freedBytes / 1024 / 1024).toFixed(2)} MB by cleaning ${freed.deletedCount} uploaded chunks`);
-
-            // Re-check quota after cleanup
             const newQuota = await this.checkStorageQuota();
-
-            // If still critical after cleanup, must stop recording
             if (newQuota.percentUsed >= 90) {
-              console.error('[IndexedDB] ❌ Storage still critical after cleanup - must stop recording');
+              logger.error('[IndexedDB] Storage still critical after cleanup');
               onQuotaExceeded();
             }
           } else {
-            // No space can be freed - must stop recording
-            console.error('[IndexedDB] ❌ No uploaded chunks to clean - must stop recording');
+            logger.error('[IndexedDB] No uploaded chunks to clean - stopping recording');
             onQuotaExceeded();
           }
         }
       } catch (error) {
-        console.error('[IndexedDB] Error checking quota:', error);
+        logger.error('[IndexedDB] Error checking quota:', error);
       }
-    }, 10000); // Check every 10 seconds
+    }, 10000);
 
-    // Return cleanup function to stop monitoring
     return () => {
       clearInterval(checkInterval);
-      console.log('[IndexedDB] Stopped quota monitoring');
     };
   }
 
-  /**
-   * Close database
-   */
   close(): void {
     if (this.db) {
       this.db.close();
       this.db = null;
       this.dbPromise = null;
-      console.log('[IndexedDB] Database closed');
     }
   }
 }
 
 // Singleton instance
-export const indexedDBManager = new IndexedDBManager();
+export const indexedDBManager = new IndexedDBManager();

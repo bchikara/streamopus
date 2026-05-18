@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 // Video effects processing using MediaPipe SelfieSegmentation
 // MediaPipe is loaded dynamically from local files
 
@@ -55,7 +56,6 @@ async function loadMediaPipeScript(): Promise<void> {
     // Load from local public folder instead of CDN
     script.src = '/mediapipe/selfie_segmentation/selfie_segmentation.js';
     script.onload = () => {
-      console.log('✅ MediaPipe script loaded from local files');
       scriptLoaded = true;
       resolve();
     };
@@ -83,7 +83,6 @@ async function initializeSelfieSegmentation() {
   isInitializing = true;
 
   try {
-    console.log('🚀 Initializing MediaPipe SelfieSegmentation...');
 
     // Load script first
     await loadMediaPipeScript();
@@ -94,7 +93,6 @@ async function initializeSelfieSegmentation() {
 
     const SelfieSegmentationClass = (window as any).SelfieSegmentation;
 
-    console.log('📦 Creating SelfieSegmentation instance...');
 
     // Try using CDN first for better compatibility, fallback to local files
     const USE_CDN = true; // Set to false to use local files
@@ -104,24 +102,20 @@ async function initializeSelfieSegmentation() {
         if (USE_CDN) {
           // Use CDN for better compatibility and up-to-date files
           const url = `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/${file}`;
-          console.log('📥 Loading file from CDN:', file);
           return url;
         } else {
           // Point to local files in public folder
           const url = `/mediapipe/selfie_segmentation/${file}`;
-          console.log('📥 Loading file from local:', file);
           return url;
         }
       }
     });
 
-    console.log('⚙️ Setting up results handler...');
     // Set up results handler BEFORE calling setOptions
     segmenter.onResults((results: any) => {
       lastResults = results;
     });
 
-    console.log('🎛️ Setting options...');
     // Now set options - this triggers WASM loading
     // Using modelSelection: 1 (landscape 256x144) for better performance and lower memory usage
     await segmenter.setOptions({
@@ -132,13 +126,12 @@ async function initializeSelfieSegmentation() {
     // Give WASM a moment to fully initialize to prevent memory access errors
     await new Promise(resolve => setTimeout(resolve, 100));
 
-    console.log('✅ MediaPipe SelfieSegmentation initialized successfully');
     isInitializing = false;
     return segmenter;
   } catch (error) {
     isInitializing = false;
     segmenter = null;
-    console.error('❌ Failed to initialize MediaPipe SelfieSegmentation:', error);
+    logger.error('❌ Failed to initialize MediaPipe SelfieSegmentation:', error);
     return null;
   }
 }
@@ -150,7 +143,6 @@ export async function loadSegmentationModel() {
 
 // Reset MediaPipe state (useful for recovery from errors)
 export function resetMediaPipe() {
-  console.log('🔄 Resetting MediaPipe state...');
   segmenter = null;
   isInitializing = false;
   lastResults = null;
@@ -175,7 +167,6 @@ async function getSegmentationMask(
     // If too many failures, disable MediaPipe and log once
     if (consecutiveFailures >= MAX_FAILURES) {
       if (!mediaPipeDisabled) {
-        console.warn('⚠️ MediaPipe disabled after repeated failures. Video will display without effects.');
         mediaPipeDisabled = true;
       }
       return null;
@@ -207,9 +198,8 @@ async function getSegmentationMask(
       consecutiveFailures++;
       // Only log first few errors to avoid console spam
       if (consecutiveFailures <= 3) {
-        console.error('MediaPipe send error:', sendError.message);
+        logger.error('MediaPipe send error:', sendError.message);
         if (consecutiveFailures === 1) {
-          console.warn('💡 Tip: This error may occur if video effects are applied before the video is fully ready. Effects will be disabled after multiple failures.');
         }
       }
       // Reset segmenter on error
@@ -261,7 +251,7 @@ async function getSegmentationMask(
 
     return { maskData, maskW, maskH };
   } catch (error) {
-    console.error('MediaPipe segmentation error:', error);
+    logger.error('MediaPipe segmentation error:', error);
     return null;
   }
 }
@@ -388,7 +378,7 @@ export async function applyBlurEffect(
     ctx.putImageData(output, 0, 0);
 
   } catch (err) {
-    console.error('⚠️ Blur effect error:', err);
+    logger.error('⚠️ Blur effect error:', err);
     ctx.drawImage(video, 0, 0, W, H);
   }
 }
@@ -510,7 +500,7 @@ export async function applyVirtualBackground(
     ctx.putImageData(output, 0, 0);
 
   } catch (err) {
-    console.error('⚠️ Background effect error:', err);
+    logger.error('⚠️ Background effect error:', err);
     ctx.drawImage(video, 0, 0, W, H);
   }
 }
@@ -569,14 +559,14 @@ export function startEffectRendering(
       const shouldApplyBackground = effect.type === 'background' && backgroundImage;
 
       if (shouldApplyBlur) {
-        await applyBlurEffect(video, canvas, parseInt(effect.value));
+        await applyBlurEffect(video, canvas, parseInt(effect.value ?? '0'));
       } else if (shouldApplyBackground) {
-        await applyVirtualBackground(video, canvas, backgroundImage);
+        await applyVirtualBackground(video, canvas, backgroundImage!);
       } else {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       }
     } catch (error) {
-      console.error('❌ Effect rendering error:', error);
+      logger.error('❌ Effect rendering error:', error);
       const ctx = canvas.getContext('2d', { willReadFrequently: false, alpha: false });
       if (ctx && video.readyState >= 2 && video.videoWidth > 0) {
         if (canvas.width === 0 || canvas.height === 0) {
@@ -586,7 +576,7 @@ export function startEffectRendering(
         try {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         } catch (drawError) {
-          console.error('Failed to draw fallback video:', drawError);
+          logger.error('Failed to draw fallback video:', drawError);
         }
       }
     } finally {
@@ -603,4 +593,4 @@ export function startEffectRendering(
       cancelAnimationFrame(animationFrameId);
     }
   };
-}
+}

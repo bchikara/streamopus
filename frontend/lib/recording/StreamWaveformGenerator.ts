@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * Stream-based Real-time Waveform Generator
  *
@@ -38,7 +39,6 @@ export class StreamWaveformGenerator {
    */
   async start(stream: MediaStream): Promise<void> {
     try {
-      console.log('[StreamWaveformGenerator] Starting...');
 
       // Create audio context
       this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -52,13 +52,12 @@ export class StreamWaveformGenerator {
       this.source = this.audioContext.createMediaStreamSource(stream);
       this.source.connect(this.analyser);
 
-      console.log(`[StreamWaveformGenerator] ✅ Connected to stream (sample rate: ${this.audioContext.sampleRate}Hz)`);
 
       // Start sampling
       this.isRecording = true;
       this.startSampling();
     } catch (error) {
-      console.error('[StreamWaveformGenerator] Failed to start:', error);
+      logger.error('[StreamWaveformGenerator] Failed to start:', error);
       throw error;
     }
   }
@@ -85,11 +84,9 @@ export class StreamWaveformGenerator {
 
       // Log every 10th sample to avoid spam
       if (this.samples.length % 10 === 0) {
-        console.log(`[StreamWaveformGenerator] Captured ${this.samples.length} samples, latest RMS: ${rms.toFixed(4)}`);
       }
     }, intervalMs);
 
-    console.log(`[StreamWaveformGenerator] Started sampling at ${this.samplesPerSecond} samples/second`);
   }
 
   /**
@@ -112,7 +109,6 @@ export class StreamWaveformGenerator {
    */
   getChunkWaveform(chunkIndex: number): WaveformChunk | null {
     if (!this.isRecording) {
-      console.warn('[StreamWaveformGenerator] Not recording, cannot get chunk waveform');
       return null;
     }
 
@@ -126,11 +122,9 @@ export class StreamWaveformGenerator {
 
     // Handle case where we don't have enough samples yet (recording just started)
     if (chunkSamples.length === 0) {
-      console.warn(`[StreamWaveformGenerator] No samples available for chunk ${chunkIndex} yet`);
       return null;
     }
 
-    console.log(`[StreamWaveformGenerator] Generated chunk ${chunkIndex}: ${chunkSamples.length} samples (expected ~${expectedSamplesPerChunk})`);
 
     return {
       samples: chunkSamples,
@@ -157,7 +151,6 @@ export class StreamWaveformGenerator {
    * Stop recording and sampling
    */
   stop(): void {
-    console.log('[StreamWaveformGenerator] Stopping...');
 
     this.isRecording = false;
 
@@ -166,7 +159,6 @@ export class StreamWaveformGenerator {
       this.samplingInterval = null;
     }
 
-    console.log(`[StreamWaveformGenerator] Stopped. Total samples: ${this.samples.length}`);
   }
 
   /**
@@ -175,7 +167,6 @@ export class StreamWaveformGenerator {
   reset(): void {
     this.stop();
     this.samples = [];
-    console.log('[StreamWaveformGenerator] Reset');
   }
 
   /**
@@ -200,7 +191,6 @@ export class StreamWaveformGenerator {
     }
 
     this.samples = [];
-    console.log('[StreamWaveformGenerator] Destroyed');
   }
 }
 

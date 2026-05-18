@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * ChunkUploader - Handles multipart upload to Cloudflare R2
  *
@@ -101,11 +102,6 @@ export class ChunkUploader {
       });
     }
 
-    console.log(`[ChunkUploader] Initialized ${totalChunks} chunks for file:`, {
-      fileName: this.file.name,
-      fileSize: this.file.size,
-      chunkSize: this.chunkSize,
-    });
   }
 
   /**
@@ -120,7 +116,6 @@ export class ChunkUploader {
       // Always start fresh - clear any saved state
       const savedState = this.loadState();
       if (savedState) {
-        console.log('[ChunkUploader] Clearing saved state, starting fresh');
         this.clearState();
       }
 
@@ -128,7 +123,7 @@ export class ChunkUploader {
       await this.initiateUpload();
       this.uploadNextChunks();
     } catch (error) {
-      console.error('[ChunkUploader] Failed to start upload:', error);
+      logger.error('[ChunkUploader] Failed to start upload:', error);
       this.handleError(error as Error);
     }
   }
@@ -137,7 +132,6 @@ export class ChunkUploader {
    * Pause the upload
    */
   pause(): void {
-    console.log('[ChunkUploader] Pausing upload');
     this.isPaused = true;
     this.saveState();
     this.emitProgress();
@@ -147,7 +141,6 @@ export class ChunkUploader {
    * Resume the upload
    */
   resume(): void {
-    console.log('[ChunkUploader] Resuming upload');
     this.isPaused = false;
     this.uploadNextChunks();
   }
@@ -156,7 +149,6 @@ export class ChunkUploader {
    * Cancel the upload
    */
   async cancel(): Promise<void> {
-    console.log('[ChunkUploader] Cancelling upload');
     this.isCancelled = true;
     this.isPaused = true;
 
@@ -164,7 +156,7 @@ export class ChunkUploader {
       try {
         await this.abortUpload();
       } catch (error) {
-        console.error('[ChunkUploader] Failed to abort upload:', error);
+        logger.error('[ChunkUploader] Failed to abort upload:', error);
       }
     }
 
@@ -179,12 +171,6 @@ export class ChunkUploader {
     const fileType = this.getFileType();
     const totalParts = this.chunks.length;
 
-    console.log('[ChunkUploader] Initiating multipart upload:', {
-      fileName: this.file.name,
-      fileSize: this.file.size,
-      fileType,
-      totalParts,
-    });
 
     const response = await fetch(getGraphQLUrl(), {
       method: 'POST',
@@ -230,10 +216,6 @@ export class ChunkUploader {
     this.uploadId = data.uploadId;
     this.mongoId = data.mongoId;
 
-    console.log('[ChunkUploader] Upload initiated:', {
-      uploadId: this.uploadId,
-      mongoId: this.mongoId,
-    });
 
     this.saveState();
   }
@@ -282,11 +264,6 @@ export class ChunkUploader {
       const end = Math.min(start + this.chunkSize, this.file.size);
       const chunkBlob = this.file.slice(start, end);
 
-      console.log(`[ChunkUploader] Uploading chunk ${chunk.partNumber}:`, {
-        start,
-        end,
-        size: chunkBlob.size,
-      });
 
       // Upload chunk to R2 via presigned URL
       const xhr = new XMLHttpRequest();
@@ -336,7 +313,6 @@ export class ChunkUploader {
       this.completedChunks++;
       this.activeUploads--;
 
-      console.log(`[ChunkUploader] ✅ Chunk ${chunk.partNumber} completed (${this.completedChunks}/${this.chunks.length})`);
 
       this.saveState();
       this.emitProgress();
@@ -344,13 +320,12 @@ export class ChunkUploader {
       // Upload next chunk
       this.uploadNextChunks();
     } catch (error) {
-      console.error(`[ChunkUploader] ❌ Chunk ${chunk.partNumber} failed:`, error);
+      logger.error(`[ChunkUploader] ❌ Chunk ${chunk.partNumber} failed:`, error);
 
       this.activeUploads--;
 
       // Check if upload was not found (stale localStorage)
       if ((error as Error).message === 'UPLOAD_NOT_FOUND') {
-        console.log('[ChunkUploader] 🔄 Restarting upload with fresh state...');
 
         // Reset all state
         this.uploadId = null;
@@ -368,7 +343,6 @@ export class ChunkUploader {
       // Retry with exponential backoff
       if (retryCount < MAX_RETRIES) {
         const delay = RETRY_DELAY_BASE * Math.pow(2, retryCount);
-        console.log(`[ChunkUploader] Retrying chunk ${chunk.partNumber} in ${delay}ms (attempt ${retryCount + 1}/${MAX_RETRIES})`);
 
         setTimeout(() => {
           this.uploadChunk(chunk, retryCount + 1);
@@ -416,7 +390,6 @@ export class ChunkUploader {
 
       // Check if upload doesn't exist (stale localStorage)
       if (errorMsg.includes('not found') || errorMsg.includes('NOT_FOUND')) {
-        console.warn('[ChunkUploader] Upload not found in backend, clearing stale state');
         this.clearState();
         throw new Error('UPLOAD_NOT_FOUND');
       }
@@ -480,7 +453,6 @@ export class ChunkUploader {
    * Finalize multipart upload
    */
   private async finalizeUpload(): Promise<void> {
-    console.log('[ChunkUploader] Finalizing upload...');
 
     try {
       const response = await fetch(getGraphQLUrl(), {
@@ -520,7 +492,6 @@ export class ChunkUploader {
         throw new Error(data.message);
       }
 
-      console.log('[ChunkUploader] ✅ Upload finalized:', data);
 
       this.clearState();
 
@@ -533,7 +504,7 @@ export class ChunkUploader {
 
       this.emitProgress();
     } catch (error) {
-      console.error('[ChunkUploader] Failed to finalize upload:', error);
+      logger.error('[ChunkUploader] Failed to finalize upload:', error);
       this.handleError(error as Error);
     }
   }
@@ -569,7 +540,6 @@ export class ChunkUploader {
       throw new Error(result.errors[0].message);
     }
 
-    console.log('[ChunkUploader] Upload aborted');
   }
 
   /**
@@ -691,9 +661,9 @@ export class ChunkUploader {
    * Handle upload error
    */
   private handleError(error: Error): void {
-    console.error('[ChunkUploader] Upload error:', error);
+    logger.error('[ChunkUploader] Upload error:', error);
     if (this.onError) {
       this.onError(error);
     }
   }
-}
+}

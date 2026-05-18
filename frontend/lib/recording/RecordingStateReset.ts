@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * Recording State Reset Utility
  *
@@ -11,7 +12,6 @@ export class RecordingStateReset {
    * WARNING: This will delete ALL local recording data!
    */
   static async emergencyReset(): Promise<void> {
-    console.warn('[RecordingStateReset] 🚨 EMERGENCY RESET INITIATED');
 
     try {
       // 1. Clear localStorage
@@ -25,7 +25,6 @@ export class RecordingStateReset {
 
       keysToRemove.forEach(key => {
         localStorage.removeItem(key);
-        console.log(`[RecordingStateReset] Cleared localStorage: ${key}`);
       });
 
       // 2. Clear IndexedDB
@@ -33,30 +32,27 @@ export class RecordingStateReset {
         const deleteRequest = indexedDB.deleteDatabase('OpusRecordingDB');
 
         deleteRequest.onsuccess = () => {
-          console.log('[RecordingStateReset] ✅ IndexedDB deleted successfully');
           resolve();
         };
 
         deleteRequest.onerror = () => {
-          console.error('[RecordingStateReset] ❌ Failed to delete IndexedDB:', deleteRequest.error);
+          logger.error('[RecordingStateReset] ❌ Failed to delete IndexedDB:', deleteRequest.error);
           reject(deleteRequest.error);
         };
 
         deleteRequest.onblocked = () => {
-          console.warn('[RecordingStateReset] ⚠️ IndexedDB deletion blocked - close all tabs and try again');
         };
       });
 
       // 3. Clear session storage
       sessionStorage.clear();
 
-      console.log('[RecordingStateReset] ✅ Emergency reset complete - please refresh the page');
 
       // Show user message
       alert('Recording state has been reset. Please refresh the page to continue.');
 
     } catch (error) {
-      console.error('[RecordingStateReset] ❌ Emergency reset failed:', error);
+      logger.error('[RecordingStateReset] ❌ Emergency reset failed:', error);
       throw error;
     }
   }
@@ -66,17 +62,15 @@ export class RecordingStateReset {
    * Preserves other recordings in IndexedDB
    */
   static async softReset(sessionId?: string): Promise<void> {
-    console.log('[RecordingStateReset] Soft reset initiated');
 
     try {
       // Clear active session markers
       localStorage.removeItem('activeSessionId');
       localStorage.removeItem('activeRecordingId');
 
-      console.log('[RecordingStateReset] ✅ Soft reset complete');
 
     } catch (error) {
-      console.error('[RecordingStateReset] Soft reset failed:', error);
+      logger.error('[RecordingStateReset] Soft reset failed:', error);
       throw error;
     }
   }
@@ -126,5 +120,4 @@ export class RecordingStateReset {
 // Expose globally for emergency use in console
 if (typeof window !== 'undefined') {
   (window as any).RecordingStateReset = RecordingStateReset;
-  console.log('[RecordingStateReset] 🛠️  Emergency reset available: RecordingStateReset.emergencyReset()');
 }

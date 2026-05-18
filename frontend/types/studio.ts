@@ -1,4 +1,4 @@
-export type StudioRole = 'host' | 'guest' | 'audience';
+export type StudioRole = 'host' | 'producer' | 'guest' | 'audience';
 
 export type LayoutType =
   | 'grid-2x2'
@@ -7,22 +7,20 @@ export type LayoutType =
   | 'sidebar'
   | 'pip';
 
-// Connection states
 export type ConnectionState =
-  | 'connecting'    // Initial connection attempt
-  | 'connected'     // Successfully connected
-  | 'reconnecting'  // Lost connection, attempting to reconnect
-  | 'disconnected'  // Disconnected (temporary)
-  | 'timeout'       // Reconnection timeout expired
-  | 'removed';      // Removed from session
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'timeout'
+  | 'removed';
 
 export type ConnectionQuality = 'excellent' | 'good' | 'poor' | 'disconnected';
 
-// Participant connection state
 export type ParticipantConnectionState =
-  | 'connected'     // Online and active
-  | 'reconnecting'  // Temporarily disconnected
-  | 'removed';      // Removed after timeout or intentional leave
+  | 'connected'
+  | 'reconnecting'
+  | 'removed';
 
 export interface Participant {
   socketId: string;
@@ -30,8 +28,8 @@ export interface Participant {
   userName: string;
   role: StudioRole;
   stream: MediaStream | null;
-  screenStream: MediaStream | null; // Screen share stream
-  isScreenSharing: boolean; // Is this participant sharing screen?
+  screenStream: MediaStream | null;
+  isScreenSharing: boolean;
   isCameraOn: boolean;
   isMicOn: boolean;
   isHandRaised: boolean;
@@ -47,22 +45,12 @@ export interface StudioSettings {
 export interface WebRTCSignal {
   from: string;
   to?: string;
-  signal: any;
+  signal: RTCSessionDescriptionInit | RTCIceCandidateInit;
   type: 'offer' | 'answer' | 'ice-candidate';
 }
 
-// Chat message types
-export interface ChatMessage {
-  id: string;
-  sessionId: string;
-  userId: string;
-  userName: string;
-  message: string;
-  timestamp: number;
-  isSystemMessage?: boolean;
-}
+export type { ChatMessage } from './chat';
 
-// Screen share state
 export type ScreenShareState = 'idle' | 'requesting' | 'active' | 'stopping';
 
 export interface ScreenShareInfo {

@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * Network Speed Detector
  *
@@ -33,7 +34,6 @@ export class NetworkSpeedDetector {
    * Detect network speed and return recommendations
    */
   async detect(): Promise<NetworkSpeedResult> {
-    console.log('[NetworkSpeedDetector] Starting network speed detection...');
 
     // Try to get quick estimates from Network Information API first
     const navigatorConnection = this.getNavigatorConnection();
@@ -66,7 +66,6 @@ export class NetworkSpeedDetector {
       effectiveType: navigatorConnection?.effectiveType
     };
 
-    console.log('[NetworkSpeedDetector] Detection complete:', result);
 
     return result;
   }
@@ -97,7 +96,6 @@ export class NetworkSpeedDetector {
       });
 
       if (!response.ok) {
-        console.warn('[NetworkSpeedDetector] Download test failed');
         return 0;
       }
 
@@ -109,15 +107,10 @@ export class NetworkSpeedDetector {
       const speedBps = (fileSizeBytes * 8) / durationSeconds; // bits per second
       const speedMbps = speedBps / (1024 * 1024); // megabits per second
 
-      console.log('[NetworkSpeedDetector] Download speed:', {
-        size: fileSizeBytes,
-        duration: durationSeconds,
-        speedMbps: speedMbps.toFixed(2)
-      });
 
       return Math.max(0, speedMbps);
     } catch (error) {
-      console.error('[NetworkSpeedDetector] Download speed test failed:', error);
+      logger.error('[NetworkSpeedDetector] Download speed test failed:', error);
       return 0;
     }
   }
@@ -143,7 +136,6 @@ export class NetworkSpeedDetector {
       }).catch(() => null);
 
       if (!response || !response.ok) {
-        console.warn('[NetworkSpeedDetector] Upload test endpoint not available, estimating...');
         // Estimate upload as 70% of download (typical for most connections)
         return 0;
       }
@@ -154,15 +146,9 @@ export class NetworkSpeedDetector {
       const speedBps = (fileSizeBytes * 8) / durationSeconds;
       const speedMbps = speedBps / (1024 * 1024);
 
-      console.log('[NetworkSpeedDetector] Upload speed:', {
-        size: fileSizeBytes,
-        duration: durationSeconds,
-        speedMbps: speedMbps.toFixed(2)
-      });
 
       return Math.max(0, speedMbps);
     } catch (error) {
-      console.warn('[NetworkSpeedDetector] Upload speed test failed:', error);
       return 0;
     }
   }
@@ -182,11 +168,10 @@ export class NetworkSpeedDetector {
       const endTime = performance.now();
       const latency = endTime - startTime;
 
-      console.log('[NetworkSpeedDetector] Latency:', latency.toFixed(2), 'ms');
 
       return latency;
     } catch (error) {
-      console.error('[NetworkSpeedDetector] Latency test failed:', error);
+      logger.error('[NetworkSpeedDetector] Latency test failed:', error);
       return 999; // High latency fallback
     }
   }

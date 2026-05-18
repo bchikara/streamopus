@@ -1,11 +1,13 @@
+import { logger } from '@/lib/logger';
 import type {
   ApiResponse,
+  AuthTokenPayload,
   UserProfileData,
   SignupData,
   SigninData,
 } from './types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { API_BASE_URL } from '@/lib/api-config';
 
 class ApiClient {
   private baseUrl: string;
@@ -45,7 +47,7 @@ class ApiClient {
 
       return data;
     } catch (error: any) {
-      console.error('API request error:', error);
+      logger.error('API request error:', error);
       return {
         success: false,
         message: error.message || 'Network error',
@@ -82,7 +84,7 @@ export const api = new ApiClient(API_BASE_URL);
 export const authApi = {
   signup: (data: SignupData) => api.post('/api/auth/signup', data),
 
-  signin: (data: SigninData) => api.post('/api/auth/signin', data),
+  signin: (data: SigninData) => api.post<AuthTokenPayload>('/api/auth/signin', data),
 
   verifyEmail: (token: string) =>
     api.get(`/api/auth/verify-email?token=${token}`),
@@ -119,4 +121,4 @@ export const userApi = {
 };
 
 // Re-export types for convenience
-export type { ApiResponse, UserProfileData, SignupData, SigninData } from './types';
+export type { ApiResponse, AuthTokenPayload, UserProfileData, SignupData, SigninData } from './types';

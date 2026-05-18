@@ -91,3 +91,43 @@ export interface CanvasSettings {
   showRulers: boolean;
   backgroundColor: string;
 }
+
+export interface CanvasContextType {
+  blocks: VideoBlock[];
+  selectedBlockId: string | null;
+  addBlock: (block: Omit<VideoBlock, 'id' | 'zIndex'>) => void;
+  updateBlock: (id: string, updates: Partial<VideoBlock>) => void;
+  deleteBlock: (id: string) => void;
+  selectBlock: (id: string | null) => void;
+  bringToFront: (id: string) => void;
+  sendToBack: (id: string) => void;
+  duplicateBlock: (id: string) => void;
+  toggleVisibility: (id: string) => void;
+  toggleLock: (id: string) => void;
+  changeShape: (id: string, shape: VideoShape) => void;
+  clearCanvas: () => void;
+
+  frames: Frame[];
+  activeFrameId: string | null;
+  editingFrameId: string | null;
+  createFrame: (name: string) => void;
+  switchFrame: (frameId: string) => void;
+  editFrame: (frameId: string) => void;
+  deleteFrame: (frameId: string) => void;
+  renameFrame: (frameId: string, newName: string) => void;
+  duplicateFrame: (frameId: string) => void;
+  updateCurrentFrame: () => void;
+
+  saveLayout: () => void;
+  loadLayout: () => void;
+
+  snapToGrid: boolean;
+  setSnapToGrid: (snap: boolean) => void;
+  snapToBlocks: boolean;
+  setSnapToBlocks: (snap: boolean) => void;
+  snapThreshold: number;
+  gridSize: number;
+  setGridSize: (size: number) => void;
+  showGrid: boolean;
+  setShowGrid: (show: boolean) => void;
+}

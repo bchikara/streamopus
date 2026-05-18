@@ -20,7 +20,7 @@ export interface VideoTilePosition {
   left?: string;
   right?: string;
   bottom?: string;
-  rounded?: 'md' | 'lg' | 'xl' | '2xl' | 'full';
+  rounded?: 'none' | 'md' | 'lg' | 'xl' | '2xl' | 'full';
   zIndex?: number;
 }
 
@@ -193,7 +193,6 @@ export const LAYOUT_CONFIGS: LayoutConfig[] = [
 export function getLayoutConfig(layoutId: LayoutType): LayoutConfig {
   const config = LAYOUT_CONFIGS.find((layout) => layout.id === layoutId);
   if (!config) {
-    console.warn(`Layout "${layoutId}" not found, falling back to fullscreen`);
     return LAYOUT_CONFIGS[0]; // Fallback to fullscreen
   }
   return config;

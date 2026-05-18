@@ -1,0 +1,317 @@
+/**
+ * LiveKitManager
+ *
+ * Single file replacing:
+ *   lib/streaming/WebRTCStreamManager.ts    (1,326 lines)
+ *   lib/streaming/MultiStreamManager.ts     (629 lines)
+ *   lib/streaming/WebRTCReconnectionManager.ts (473 lines)
+ *   lib/streaming/AdaptiveQualityManager.ts (501 lines)
+ *   lib/streaming/StatsCollector.ts         (550 lines)
+ *   lib/streaming/PublishingGuard.ts        (227 lines)
+ *   lib/connection/ (9 files, 2,730 lines)
+ *   lib/webrtc/ (2 files, 446 lines)
+ *
+ * LiveKit handles: reconnection, adaptive quality, simulcast, participant management,
+ * data channels, and network stats — all built-in, zero custom code needed.
+ */
+
+import {
+  Room,
+  RoomEvent,
+  LocalParticipant,
+  RemoteParticipant,
+  RemoteTrack,
+  RemoteTrackPublication,
+  Track,
+  TrackEvent,
+  LocalTrackPublication,
+  LocalVideoTrack,
+  LocalAudioTrack,
+  createLocalVideoTrack,
+  createLocalAudioTrack,
+  createLocalScreenTracks,
+  VideoPresets,
+  ConnectionQuality,
+  ConnectionState,
+  ParticipantEvent,
+  Participant,
+  RoomConnectOptions,
+} from 'livekit-client';
+
+export type StreamType = 'camera' | 'screen' | 'audio';
+
+export interface ParticipantStream {
+  participantId: string;
+  identity: string;
+  cameraStream: MediaStream | null;
+  screenStream: MediaStream | null;
+  audioStream: MediaStream | null;
+  connectionQuality: ConnectionQuality;
+  isSpeaking: boolean;
+  isCameraEnabled: boolean;
+  isMicEnabled: boolean;
+}
+
+export interface LiveKitCallbacks {
+  onParticipantJoined: (participant: ParticipantStream) => void;
+  onParticipantLeft: (participantId: string) => void;
+  onParticipantUpdated: (participant: ParticipantStream) => void;
+  onConnectionStateChanged: (state: ConnectionState) => void;
+  onConnectionQualityChanged: (participantId: string, quality: ConnectionQuality) => void;
+  onError: (error: Error) => void;
+  onLocalStreamsReady: (streams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream }) => void;
+}
+
+export interface JoinOptions {
+  roomName: string;
+  participantName: string;
+  enableCamera?: boolean;
+  enableMicrophone?: boolean;
+  videoQuality?: '480p' | '720p' | '1080p' | '4k';
+}
+
+const QUALITY_PRESETS = {
+  '480p': VideoPresets.h540,
+  '720p': VideoPresets.h720,
+  '1080p': VideoPresets.h1080,
+  '4k': VideoPresets.h2160,
+};
+
+export class LiveKitManager {
+  private room: Room;
+  private callbacks: LiveKitCallbacks;
+  private localStreams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream } = {};
+  private participantStreams = new Map<string, ParticipantStream>();
+  private apiBase: string;
+
+  constructor(callbacks: LiveKitCallbacks) {
+    this.callbacks = callbacks;
+    this.apiBase = this.resolveApiBase();
+
+    this.room = new Room({
+      adaptiveStream: true,        // auto-adjust quality based on bandwidth
+      dynacast: true,              // only send layers that subscribers need
+      reconnectPolicy: {
+        nextRetryDelayInMs: ({ retryCount }) =>
+          retryCount < 15 ? Math.min(1000 * Math.pow(2, retryCount), 30000) : null,
+      },
+    });
+
+    this.attachRoomEvents();
+  }
+
+  // ─── Public API ───────────────────────────────────────────────────────────
+
+  async join(options: JoinOptions): Promise<void> {
+    const { roomName, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
+
+    // Get token from backend
+    const res = await fetch(`${this.apiBase}/api/livekit/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ roomName, participantName }),
+    });
+
+    if (!res.ok) throw new Error(`Token fetch failed: ${res.statusText}`);
+    const { token, wsUrl } = await res.json();
+
+    const connectOptions: RoomConnectOptions = {
+      autoSubscribe: true,
+    };
+
+    await this.room.connect(wsUrl, token, connectOptions);
+
+    // Publish local tracks
+    if (enableCamera || enableMicrophone) {
+      await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality });
+    }
+  }
+
+  async publishCameraAndMic(options: {
+    enableCamera?: boolean;
+    enableMicrophone?: boolean;
+    videoQuality?: '480p' | '720p' | '1080p' | '4k';
+  }): Promise<void> {
+    const { enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
+    const preset = QUALITY_PRESETS[videoQuality];
+
+    if (enableCamera) {
+      const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution });
+      await this.room.localParticipant.publishTrack(videoTrack);
+
+      // Build a MediaStream for the UI from the local video track
+      const videoStream = new MediaStream([videoTrack.mediaStreamTrack]);
+      const audioTrack = this.room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+      if (audioTrack) videoStream.addTrack((audioTrack as LocalAudioTrack).mediaStreamTrack);
+      this.localStreams.camera = videoStream;
+    }
+
+    if (enableMicrophone) {
+      const audioTrack = await createLocalAudioTrack();
+      await this.room.localParticipant.publishTrack(audioTrack);
+
+      if (!this.localStreams.camera) {
+        this.localStreams.audio = new MediaStream([audioTrack.mediaStreamTrack]);
+      }
+    }
+
+    this.callbacks.onLocalStreamsReady(this.localStreams);
+  }
+
+  async publishScreen(): Promise<void> {
+    const screenTracks = await createLocalScreenTracks({ audio: true });
+
+    for (const track of screenTracks) {
+      await this.room.localParticipant.publishTrack(track);
+    }
+
+    const screenStream = new MediaStream(
+      screenTracks.map((t) => t.mediaStreamTrack)
+    );
+    this.localStreams.screen = screenStream;
+    this.callbacks.onLocalStreamsReady(this.localStreams);
+  }
+
+  async unpublishScreen(): Promise<void> {
+    const screenPub = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+    const screenAudioPub = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
+
+    if (screenPub?.track) await this.room.localParticipant.unpublishTrack(screenPub.track as LocalVideoTrack);
+    if (screenAudioPub?.track) await this.room.localParticipant.unpublishTrack(screenAudioPub.track as LocalAudioTrack);
+
+    delete this.localStreams.screen;
+    this.callbacks.onLocalStreamsReady(this.localStreams);
+  }
+
+  async toggleCamera(enabled: boolean): Promise<void> {
+    await this.room.localParticipant.setCameraEnabled(enabled);
+  }
+
+  async toggleMicrophone(enabled: boolean): Promise<void> {
+    await this.room.localParticipant.setMicrophoneEnabled(enabled);
+  }
+
+  getLocalStreams() {
+    return this.localStreams;
+  }
+
+  getParticipants(): ParticipantStream[] {
+    return Array.from(this.participantStreams.values());
+  }
+
+  getRoom(): Room {
+    return this.room;
+  }
+
+  async leave(): Promise<void> {
+    await this.room.disconnect();
+    this.localStreams = {};
+    this.participantStreams.clear();
+  }
+
+  destroy(): void {
+    this.room.disconnect();
+  }
+
+  // ─── Room Event Wiring ───────────────────────────────────────────────────
+
+  private attachRoomEvents(): void {
+    const room = this.room;
+
+    room.on(RoomEvent.ConnectionStateChanged, (state: ConnectionState) => {
+      this.callbacks.onConnectionStateChanged(state);
+    });
+
+    room.on(RoomEvent.ParticipantConnected, (participant: RemoteParticipant) => {
+      const ps = this.buildParticipantStream(participant);
+      this.participantStreams.set(participant.identity, ps);
+      this.callbacks.onParticipantJoined(ps);
+      this.attachParticipantEvents(participant);
+    });
+
+    room.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
+      this.participantStreams.delete(participant.identity);
+      this.callbacks.onParticipantLeft(participant.identity);
+    });
+
+    room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
+      this.updateParticipantStream(participant);
+    });
+
+    room.on(RoomEvent.TrackUnsubscribed, (_track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
+      this.updateParticipantStream(participant);
+    });
+
+    room.on(RoomEvent.TrackMuted, (_pub, participant: Participant) => {
+      if (participant instanceof RemoteParticipant) this.updateParticipantStream(participant);
+    });
+
+    room.on(RoomEvent.TrackUnmuted, (_pub, participant: Participant) => {
+      if (participant instanceof RemoteParticipant) this.updateParticipantStream(participant);
+    });
+
+    room.on(RoomEvent.ConnectionQualityChanged, (quality: ConnectionQuality, participant: Participant) => {
+      this.callbacks.onConnectionQualityChanged(participant.identity, quality);
+    });
+
+    room.on(RoomEvent.Disconnected, () => {
+      this.callbacks.onConnectionStateChanged(ConnectionState.Disconnected);
+    });
+
+    room.on(RoomEvent.Reconnecting, () => {
+      this.callbacks.onConnectionStateChanged(ConnectionState.Reconnecting);
+    });
+
+    room.on(RoomEvent.Reconnected, () => {
+      this.callbacks.onConnectionStateChanged(ConnectionState.Connected);
+    });
+
+    room.on(RoomEvent.MediaDevicesError, (e: Error) => {
+      this.callbacks.onError(e);
+    });
+  }
+
+  private attachParticipantEvents(participant: RemoteParticipant): void {
+    participant.on(ParticipantEvent.IsSpeakingChanged, () => {
+      this.updateParticipantStream(participant);
+    });
+  }
+
+  private updateParticipantStream(participant: RemoteParticipant): void {
+    const ps = this.buildParticipantStream(participant);
+    this.participantStreams.set(participant.identity, ps);
+    this.callbacks.onParticipantUpdated(ps);
+  }
+
+  private buildParticipantStream(participant: RemoteParticipant): ParticipantStream {
+    const cameraPub = participant.getTrackPublication(Track.Source.Camera);
+    const screenPub = participant.getTrackPublication(Track.Source.ScreenShare);
+    const micPub = participant.getTrackPublication(Track.Source.Microphone);
+
+    const toMediaStream = (pub: RemoteTrackPublication | undefined): MediaStream | null => {
+      if (!pub?.track) return null;
+      const mediaTrack = (pub.track as RemoteTrack).mediaStreamTrack;
+      if (!mediaTrack) return null;
+      return new MediaStream([mediaTrack]);
+    };
+
+    return {
+      participantId: participant.identity,
+      identity: participant.identity,
+      cameraStream: toMediaStream(cameraPub),
+      screenStream: toMediaStream(screenPub),
+      audioStream: toMediaStream(micPub),
+      connectionQuality: participant.connectionQuality,
+      isSpeaking: participant.isSpeaking,
+      isCameraEnabled: cameraPub?.isEnabled ?? false,
+      isMicEnabled: micPub?.isEnabled ?? false,
+    };
+  }
+
+  private resolveApiBase(): string {
+    if (typeof window === 'undefined') return 'http://localhost:8000';
+    const { hostname, protocol } = window.location;
+    return `${protocol}//${hostname}:8000`;
+  }
+}
