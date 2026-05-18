@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -82,7 +84,7 @@ export default function LoginPage() {
             );
           }
         } catch (error) {
-          console.error('Error initializing Google Sign-In:', error);
+          logger.error('Error initializing Google Sign-In:', error);
         }
       } else {
         // If Google library not loaded yet, try again
@@ -106,7 +108,7 @@ export default function LoginPage() {
         initializeGoogle();
       };
       script.onerror = (error) => {
-        console.error('Failed to load Google Sign-In script:', error);
+        logger.error('Failed to load Google Sign-In script:', error);
       };
       document.body.appendChild(script);
     }

@@ -1,29 +1,16 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Loader2, Link as LinkIcon, MessageCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Socket } from 'socket.io-client';
 import { useChatContext } from '@/contexts/ChatContext';
 import { useToast } from '@/contexts/ToastContext';
+import type { ChatMessage } from '@/types/chat';
 
-export interface ChatMessage {
-  id: string;
-  userId: string;
-  userName: string;
-  message: string;
-  timestamp: number;
-  type: 'text' | 'emoji' | 'sticker' | 'link';
-  linkPreview?: {
-    url: string;
-    title?: string;
-    description?: string;
-    image?: string;
-    siteName?: string;
-  };
-  emojiUrl?: string; // For animated emojis
-  stickerUrl?: string; // For animated stickers
-}
+export type { ChatMessage } from '@/types/chat';
 
 interface MessageGroup {
   userId: string;
@@ -177,7 +164,6 @@ export default function ChatSidebar({
 
     // Skip auto-scroll if this was a pagination update
     if (isPaginationUpdateRef.current) {
-      console.log('📜 [Chat] Skipping auto-scroll for pagination update');
       isPaginationUpdateRef.current = false;
       previousMessageCountRef.current = messages.length;
       return;
@@ -205,7 +191,6 @@ export default function ChatSidebar({
   // Load initial messages when sidebar opens
   useEffect(() => {
     if (isOpen && socket && isInitialLoad) {
-      console.log('📬 [Chat] Loading initial messages...');
       loadMessages();
       // Don't set isInitialLoad to false here - let the handler do it after messages load
     }
@@ -228,7 +213,6 @@ export default function ChatSidebar({
 
     // Handle received messages
     const handleMessageReceived = (data: any) => {
-      console.log('📨 [Chat] Message received:', data);
       appendMessage(sessionId, {
         id: data.id,
         userId: data.userId,
@@ -244,7 +228,6 @@ export default function ChatSidebar({
 
     // Handle loaded messages (pagination)
     const handleMessagesLoaded = (data: { messages: any[]; hasMore: boolean }) => {
-      console.log(`📬 [Chat] Loaded ${data.messages.length} messages, hasMore: ${data.hasMore}`);
 
       if (isLoadingMore) {
         // Mark this as a pagination update to prevent auto-scroll
@@ -303,7 +286,6 @@ export default function ChatSidebar({
         siteName?: string;
       };
     }) => {
-      console.log(`🔗 [Chat] Link preview received for message: ${data.messageId}`);
       updateMessage(sessionId, data.messageId, {
         linkPreview: data.linkPreview,
         type: 'link',
@@ -312,7 +294,7 @@ export default function ChatSidebar({
 
     // Handle errors
     const handleChatError = (data: { error: string }) => {
-      console.error('❌ [Chat] Error:', data.error);
+      logger.error('❌ [Chat] Error:', data.error);
       showToast('error', data.error || 'Failed to send message. Please try again.');
     };
 

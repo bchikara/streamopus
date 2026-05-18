@@ -1,14 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { useQuery, useMutation } from '@apollo/client/react';
-import {
-  GET_MY_SESSIONS,
-  CREATE_SESSION,
-  UPDATE_SESSION,
-  DELETE_SESSION,
-  SEND_INVITE,
-} from '@/lib/graphql/sessions';
+import { logger } from '@/lib/logger';
+
+import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { useMutation } from '@apollo/client/react';
 import { CREATE_PROJECT, GET_PROJECTS } from '@/lib/graphql/projects';
 
 interface Invitee {
@@ -71,23 +66,19 @@ interface SendInviteInput {
 }
 
 interface SessionContextType {
-  // Sessions data
   sessions: Session[];
   loading: boolean;
   error: any;
 
-  // Current session (for editing or viewing)
   currentSession: Session | null;
   setCurrentSession: (session: Session | null) => void;
 
-  // Actions
   createSession: (input: CreateSessionInput, existingProjectId?: string) => Promise<Session>;
   updateSession: (id: string, input: UpdateSessionInput) => Promise<Session>;
   deleteSession: (id: string) => Promise<void>;
   sendInvite: (input: SendInviteInput) => Promise<void>;
   refetchSessions: () => Promise<void>;
 
-  // Modal states
   createSessionModalOpen: boolean;
   setCreateSessionModalOpen: (open: boolean) => void;
 
@@ -97,11 +88,9 @@ interface SessionContextType {
   sessionDetailsModalOpen: boolean;
   setSessionDetailsModalOpen: (open: boolean) => void;
 
-  // Project ID for linking session
   projectIdForSession: string | null;
   setProjectIdForSession: (id: string | null) => void;
 
-  // Filter/Sort
   statusFilter: 'all' | 'scheduled' | 'live' | 'completed' | 'cancelled';
   setStatusFilter: (filter: 'all' | 'scheduled' | 'live' | 'completed' | 'cancelled') => void;
 
@@ -111,7 +100,37 @@ interface SessionContextType {
 
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
+function apiBase(): string {
+  if (typeof window === 'undefined') return 'http://localhost:8000';
+  const { hostname, protocol } = window.location;
+  return `${protocol}//${hostname}:8000`;
+}
+
+function authHeaders(): HeadersInit {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function apiFetch(path: string, init?: RequestInit): Promise<any> {
+  const res = await fetch(`${apiBase()}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: { ...authHeaders(), ...(init?.headers ?? {}) },
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(body || res.statusText);
+  }
+  return res.json();
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<any>(null);
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
   const [createSessionModalOpen, setCreateSessionModalOpen] = useState(false);
   const [editSessionModalOpen, setEditSessionModalOpen] = useState(false);
@@ -120,165 +139,109 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'status'>('date');
   const [projectIdForSession, setProjectIdForSession] = useState<string | null>(null);
 
-  // Check if token exists before running query (Discord approach)
-  // Use state to make it reactive
-  const [hasToken, setHasToken] = React.useState(false);
-
-  React.useEffect(() => {
-    const checkToken = () => {
-      if (typeof window === 'undefined') return false;
-      const localToken = localStorage.getItem('token');
-      const cookies = document.cookie.split(';');
-      const accessTokenCookie = cookies.find(c => c.trim().startsWith('accessToken='));
-      const hasTokenValue = !!(localToken || accessTokenCookie);
-      console.log('🔑 SessionContext hasToken check:', { localToken: !!localToken, cookie: !!accessTokenCookie, hasToken: hasTokenValue });
-      return hasTokenValue;
-    };
-
-    // Check immediately
-    setHasToken(checkToken());
-
-    // Re-check when storage changes (cross-tab)
-    const handleStorageChange = () => setHasToken(checkToken());
-    window.addEventListener('storage', handleStorageChange);
-
-    // Re-check when custom auth event fires (same-tab)
-    window.addEventListener('auth-token-changed', handleStorageChange);
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('auth-token-changed', handleStorageChange);
-    };
-  }, []);
-
-  // Query to get user's sessions (skip if no token available)
-  const { data, loading, error, refetch } = useQuery(GET_MY_SESSIONS, {
-    fetchPolicy: 'cache-and-network',
-    skip: !hasToken, // Don't run query if no token exists
+  // Project creation still uses GraphQL (correct — project data is nested)
+  const [createProjectMutation] = useMutation(CREATE_PROJECT, {
+    refetchQueries: [{ query: GET_PROJECTS }],
+    awaitRefetchQueries: true,
   });
 
-  // Mutations
-  const [createSessionMutation] = useMutation(CREATE_SESSION);
-  const [updateSessionMutation] = useMutation(UPDATE_SESSION);
-  const [deleteSessionMutation] = useMutation(DELETE_SESSION);
-  const [sendInviteMutation] = useMutation(SEND_INVITE);
-  const [createProjectMutation] = useMutation(CREATE_PROJECT);
+  const refetchSessions = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await apiFetch('/api/sessions');
+      setSessions(data.sessions ?? data ?? []);
+      setError(null);
+    } catch (err) {
+      logger.error('Failed to fetch sessions:', err);
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const sessions = data?.mySessions || [];
+  // Fetch sessions on mount if authenticated
+  React.useEffect(() => {
+    const hasToken =
+      (typeof window !== 'undefined' && !!localStorage.getItem('token')) ||
+      document.cookie.includes('accessToken=');
+    if (hasToken) refetchSessions();
+  }, [refetchSessions]);
 
   const createSession = async (input: CreateSessionInput, existingProjectId?: string): Promise<Session> => {
     try {
-      // First, create the session
-      const { data: sessionData } = await createSessionMutation({
-        variables: { input },
+      const session: Session = await apiFetch('/api/sessions', {
+        method: 'POST',
+        body: JSON.stringify(input),
       });
 
-      const sessionId = sessionData?.createSession?.id;
+      const sessionId = session.id;
 
       if (existingProjectId) {
-        // Link to existing project
-        if (sessionId) {
-          await updateSessionMutation({
-            variables: {
-              id: sessionId,
-              input: { projectId: existingProjectId },
-            },
-            refetchQueries: [{ query: GET_MY_SESSIONS }, { query: GET_PROJECTS }],
-            awaitRefetchQueries: true,
-          });
-        }
+        await apiFetch(`/api/sessions/${sessionId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ projectId: existingProjectId }),
+        });
       } else {
-        // Create a new project linked to the session
         const { data: projectData } = await createProjectMutation({
           variables: {
             input: {
               name: input.name,
               description: input.description,
-              sessionId: sessionId,
+              sessionId,
             },
           },
         });
 
-        const projectId = projectData?.createProject?.id;
-
-        // Update the session to link back to the project
-        if (sessionId && projectId) {
-          await updateSessionMutation({
-            variables: {
-              id: sessionId,
-              input: { projectId },
-            },
-            refetchQueries: [{ query: GET_MY_SESSIONS }, { query: GET_PROJECTS }],
-            awaitRefetchQueries: true,
+        const projectId = (projectData as { createProject?: { id?: string } })?.createProject?.id;
+        if (projectId) {
+          await apiFetch(`/api/sessions/${sessionId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ projectId }),
           });
         }
       }
 
-      return sessionData?.createSession;
+      await refetchSessions();
+      return session;
     } catch (err) {
-      console.error('Failed to create session:', err);
+      logger.error('Failed to create session:', err);
       throw err;
     }
   };
 
   const updateSession = async (id: string, input: UpdateSessionInput): Promise<Session> => {
     try {
-      console.log('🔄 Updating session with id:', id, 'input:', input);
-      const result = await updateSessionMutation({
-        variables: { id, input },
-        refetchQueries: [{ query: GET_MY_SESSIONS }],
-        awaitRefetchQueries: true, // Wait for refetch to complete
+      const session: Session = await apiFetch(`/api/sessions/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
       });
-
-      console.log('📦 Full mutation result:', result);
-
-      if (result.errors && result.errors.length > 0) {
-        console.error('❌ GraphQL errors:', result.errors);
-        throw new Error(result.errors[0].message);
-      }
-
-      if (!result.data?.updateSession) {
-        console.error('❌ No data returned from updateSession mutation', result);
-        throw new Error('No data returned from updateSession mutation');
-      }
-
-      console.log('✅ Session updated successfully:', result.data.updateSession);
-      return result.data.updateSession;
+      await refetchSessions();
+      return session;
     } catch (err) {
-      console.error('Failed to update session:', err);
+      logger.error('Failed to update session:', err);
       throw err;
     }
   };
 
   const deleteSession = async (id: string): Promise<void> => {
     try {
-      await deleteSessionMutation({
-        variables: { id },
-        refetchQueries: [{ query: GET_MY_SESSIONS }],
-        awaitRefetchQueries: true, // Wait for refetch to complete
-      });
+      await apiFetch(`/api/sessions/${id}`, { method: 'DELETE' });
+      setSessions((prev) => prev.filter((s) => s.id !== id));
     } catch (err) {
-      console.error('Failed to delete session:', err);
+      logger.error('Failed to delete session:', err);
       throw err;
     }
   };
 
   const sendInvite = async (input: SendInviteInput): Promise<void> => {
     try {
-      await sendInviteMutation({
-        variables: { input },
+      await apiFetch('/api/invite/send', {
+        method: 'POST',
+        body: JSON.stringify(input),
       });
     } catch (err) {
-      console.error('Failed to send invite:', err);
+      logger.error('Failed to send invite:', err);
       throw err;
-    }
-  };
-
-  const refetchSessions = async () => {
-    try {
-      await refetch();
-    } catch (err) {
-      console.error('Failed to refetch sessions:', err);
     }
   };
 

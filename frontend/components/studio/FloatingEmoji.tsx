@@ -17,7 +17,6 @@ interface FloatingEmojiContainerProps {
 export function FloatingEmojiContainer({ emojis, onEmojiComplete }: FloatingEmojiContainerProps) {
   // Debug: Log when emojis change
   React.useEffect(() => {
-    console.log('🎨 [FloatingEmoji] Emoji count:', emojis.length, emojis.map(e => e.emoji));
   }, [emojis]);
 
   return (

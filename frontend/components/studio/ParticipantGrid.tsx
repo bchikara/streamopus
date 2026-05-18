@@ -1,0 +1,193 @@
+'use client';
+
+import { useState } from 'react';
+import VideoGrid from '@/components/studio/VideoGrid';
+import { VideoTile } from '@/components/studio/VideoTile';
+import { HiddenAudioPlayer } from '@/components/studio/HiddenAudioPlayer';
+import { InviteCard } from '@/components/studio/InviteCard';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+
+interface ParticipantGridProps {
+  participants: Map<string, any>;
+  localStream: MediaStream | null;
+  localScreenStream: MediaStream | null;
+  user: any;
+  isHost: boolean;
+  isScreenSharing: boolean;
+  isCameraOn: boolean;
+  isMicOn: boolean;
+  hasRaisedHand: boolean;
+  showInviteCard: boolean;
+  participantReactions: Map<string, Array<{ id: string; emoji: string; timestamp: number }>>;
+  onReactionComplete: (participantId: string, reactionId: string) => void;
+  onHideInviteCard: () => void;
+  // Invite card props
+  sessionId: string;
+  selectedInviteRole: 'guest' | 'producer' | 'host';
+  onRoleChange: (role: 'guest' | 'producer' | 'host') => void;
+  copiedLink: boolean;
+  onCopyLink: () => void;
+}
+
+export function ParticipantGrid({
+  participants, localStream, localScreenStream, user, isHost,
+  isScreenSharing, isCameraOn, isMicOn, hasRaisedHand, showInviteCard,
+  participantReactions, onReactionComplete, onHideInviteCard,
+  sessionId, selectedInviteRole, onRoleChange, copiedLink, onCopyLink,
+}: ParticipantGridProps) {
+  const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
+  const [carouselPage, setCarouselPage] = useState(0);
+
+  const hasScreenAudio = (stream: MediaStream | null) => {
+    const tracks = stream?.getAudioTracks() || [];
+    return tracks.length > 0 && tracks[0]?.enabled !== false;
+  };
+
+  const togglePin = (id: string) => {
+    setPinnedParticipantId(prev => prev === id ? null : id);
+    setCarouselPage(0);
+  };
+
+  const allParticipants = [
+    {
+      id: 'local',
+      name: user?.name || 'Host',
+      stream: localStream,
+      isCameraOn,
+      isMicOn,
+      hasRaisedHand,
+      connectionState: (!isCameraOn && !isMicOn) ? 'connected' : (localStream ? 'connected' : 'connecting'),
+    },
+    ...(isHost && showInviteCard && participants.size === 0 ? [{
+      id: 'invite-card',
+      name: 'Invite People',
+      stream: null,
+      isCameraOn: false,
+      isMicOn: false,
+      connectionState: 'connected',
+    }] : []),
+    ...Array.from(participants.values()).map((p: any) => ({
+      id: p.socketId || p.userId || 'unknown',
+      name: p.userName || 'Guest',
+      stream: p.stream,
+      screenStream: null,
+      isCameraOn: p.isCameraOn,
+      isMicOn: p.isMicOn,
+      hasRaisedHand: p.hasRaisedHand || false,
+      connectionState: p.connectionState || 'connecting',
+      reconnectingSince: p.reconnectingSince,
+    })),
+    ...Array.from(participants.values())
+      .filter((p: any) => p.isScreenSharing === true)
+      .map((p: any) => ({
+        id: `${p.socketId || p.userId}-screen`,
+        name: `${p.userName || 'Guest'}'s Screen`,
+        stream: p.screenStream,
+        screenStream: p.screenStream,
+        isCameraOn: true,
+        isMicOn: hasScreenAudio(p.screenStream),
+        hasRaisedHand: false,
+        connectionState: p.screenStream ? 'connected' : 'connecting',
+        isScreenShareTile: true,
+        originalParticipantId: p.socketId || p.userId,
+      })),
+    ...(isScreenSharing && localScreenStream ? [{
+      id: 'local-screen',
+      name: 'Your Screen',
+      stream: localScreenStream,
+      screenStream: localScreenStream,
+      isCameraOn: true,
+      isMicOn: hasScreenAudio(localScreenStream),
+      hasRaisedHand: false,
+      connectionState: 'connected',
+      isScreenShareTile: true,
+      originalParticipantId: 'local',
+    }] : []),
+  ];
+
+  const inviteCardProps = {
+    sessionId,
+    onClose: onHideInviteCard,
+    selectedRole: selectedInviteRole,
+    onRoleChange,
+    copiedLink,
+    onCopy: onCopyLink,
+  };
+
+  const renderTile = (participant: any, index: number) => (
+    <VideoTile
+      participant={participant}
+      index={index}
+      pinnedParticipantId={pinnedParticipantId}
+      reactions={participantReactions.get(participant.id) || []}
+      onTogglePin={togglePin}
+      onReactionComplete={onReactionComplete}
+      inviteCardProps={participant.id === 'invite-card' ? inviteCardProps : undefined}
+    />
+  );
+
+  const pinnedParticipant = pinnedParticipantId ? allParticipants.find(p => p.id === pinnedParticipantId) : null;
+  const otherParticipants = pinnedParticipant ? allParticipants.filter(p => p.id !== pinnedParticipantId) : allParticipants;
+
+  if (!pinnedParticipant) {
+    return <VideoGrid participants={allParticipants} renderVideoTile={renderTile} />;
+  }
+
+  const MAX_PER_PAGE = 9;
+  const totalPages = 1 + Math.ceil(otherParticipants.length / MAX_PER_PAGE);
+
+  let content;
+  if (carouselPage === 0) {
+    content = <div className="w-full h-full">{renderTile(pinnedParticipant, 0)}</div>;
+  } else {
+    const startIndex = (carouselPage - 1) * MAX_PER_PAGE;
+    const visible = otherParticipants.slice(startIndex, startIndex + MAX_PER_PAGE);
+    content = (
+      <div className="grid gap-4 w-full h-full grid-cols-3 grid-rows-3" style={{ gridAutoRows: '1fr' }}>
+        {visible.map((p, i) => (
+          <div key={p.id} className="w-full h-full min-h-0">{renderTile(p, startIndex + i)}</div>
+        ))}
+      </div>
+    );
+  }
+
+  const visibleIds = new Set<string>();
+  if (carouselPage === 0) {
+    visibleIds.add(pinnedParticipant.id);
+  } else {
+    const startIndex = (carouselPage - 1) * MAX_PER_PAGE;
+    otherParticipants.slice(startIndex, startIndex + MAX_PER_PAGE).forEach(p => visibleIds.add(p.id));
+  }
+  const nonVisibleRemote = allParticipants.filter(p =>
+    !visibleIds.has(p.id) && p.id !== 'local' && !p.id.includes('local-') && p.stream != null
+  );
+
+  return (
+    <>
+      <div className="relative w-full h-full flex items-center gap-4">
+        {totalPages > 1 && (
+          <button
+            onClick={() => setCarouselPage(prev => Math.max(0, prev - 1))}
+            disabled={carouselPage === 0}
+            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+        )}
+        <div className="flex-1 h-full">{content}</div>
+        {totalPages > 1 && (
+          <button
+            onClick={() => setCarouselPage(prev => Math.min(totalPages - 1, prev + 1))}
+            disabled={carouselPage === totalPages - 1}
+            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+          >
+            <ChevronRight className="w-6 h-6" />
+          </button>
+        )}
+      </div>
+      {nonVisibleRemote.map(p => (
+        <HiddenAudioPlayer key={`audio-${p.id}`} stream={p.stream} />
+      ))}
+    </>
+  );
+}

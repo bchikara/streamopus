@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState, useEffect } from 'react';
 import {
   Circle,
@@ -130,7 +132,7 @@ export function RecordingControlPanel({ onOpenSettings }: RecordingControlPanelP
 
       await startRecording(streams);
     } catch (error) {
-      console.error('Failed to start recording:', error);
+      logger.error('Failed to start recording:', error);
       alert(error instanceof Error ? error.message : 'Failed to start recording');
     } finally {
       setIsStarting(false);
@@ -142,7 +144,7 @@ export function RecordingControlPanel({ onOpenSettings }: RecordingControlPanelP
     try {
       await stopRecording();
     } catch (error) {
-      console.error('Failed to stop recording:', error);
+      logger.error('Failed to stop recording:', error);
       alert('Failed to stop recording');
     }
   };

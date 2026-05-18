@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -144,7 +146,7 @@ export default function SignInPage() {
               }
             );
           } else {
-            console.error('Google Sign-In button div not found');
+            logger.error('Google Sign-In button div not found');
           }
 
           // Only show One Tap prompt if still on signin page
@@ -152,7 +154,7 @@ export default function SignInPage() {
             (window as any).google.accounts.id.prompt();
           }
         } catch (error) {
-          console.error('Error initializing Google Sign-In:', error);
+          logger.error('Error initializing Google Sign-In:', error);
         }
       } else {
         // If Google library not loaded yet, try again
@@ -176,7 +178,7 @@ export default function SignInPage() {
         initializeGoogle();
       };
       script.onerror = (error) => {
-        console.error('Failed to load Google Sign-In script:', error);
+        logger.error('Failed to load Google Sign-In script:', error);
       };
       document.body.appendChild(script);
     }

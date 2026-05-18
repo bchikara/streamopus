@@ -1,9 +1,13 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { useRef, useEffect, useState } from 'react';
 import { FileText, Copy, Check, Languages, Loader2 } from 'lucide-react';
-import { useQuery, useMutation } from '@apollo/client/react';
-import { GET_TRANSCRIPT, SAVE_TRANSLATION } from '@/lib/graphql/transcripts';
+import { useQuery } from '@apollo/client/react';
+import { GET_TRANSCRIPT } from '@/lib/graphql/transcripts';
+
 
 interface TranscriptWord {
   start: number;
@@ -91,8 +95,20 @@ export default function TranscriptViewer({
     fetchPolicy: 'cache-and-network', // Always check for updates
   });
 
-  // Mutation to save translation
-  const [saveTranslation] = useMutation(SAVE_TRANSLATION);
+  const saveTranslation = async (recordingId: string, targetLanguage: string, translatedText: string) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const response = await fetch(`${API_BASE_URL}/api/transcripts/${recordingId}/translations`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ recordingId, targetLanguage, translatedText }),
+    });
+    if (!response.ok) throw new Error('Failed to save translation');
+    return response.json();
+  };
 
   // Use either fetched transcript or legacy transcript from WebSocket
   const transcript = data?.transcript || legacyTranscript;
@@ -121,7 +137,7 @@ export default function TranscriptViewer({
   const activeWordIndex = getActiveWordIndex();
 
   // Get current words based on selected language
-  const displayWords = selectedLanguage === 'original' ? transcript?.words || [] : translatedWords;
+  const displayWords: TranscriptWord[] = selectedLanguage === 'original' ? (transcript?.words || []) : translatedWords;
 
   // Auto-scroll to active word
   useEffect(() => {
@@ -181,7 +197,7 @@ export default function TranscriptViewer({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
-      console.error('Failed to copy transcript:', error);
+      logger.error('Failed to copy transcript:', error);
     }
   };
 
@@ -200,10 +216,9 @@ export default function TranscriptViewer({
     );
 
     if (existingTranslation) {
-      console.log(`✅ Using cached translation for ${langCode}`);
       // Split the saved translation back into words with same timing
       const translatedText = existingTranslation.fullText;
-      const translatedWordsArray = translatedText.split(/\s+/).filter(word => word.length > 0);
+      const translatedWordsArray = translatedText.split(/\s+/).filter((word: string) => word.length > 0);
 
       const newTranslatedWords: TranscriptWord[] = transcript.words.map((originalWord: any, index: number) => ({
         start: originalWord.start,
@@ -220,8 +235,6 @@ export default function TranscriptViewer({
     setIsTranslating(true);
 
     try {
-      console.log('🌐 Starting translation to:', langCode);
-      console.log('📝 Text to translate:', transcript.fullText.substring(0, 100) + '...');
 
       const response = await fetch('http://localhost:8000/graphql', {
         method: 'POST',
@@ -245,14 +258,11 @@ export default function TranscriptViewer({
       });
 
       const result = await response.json();
-      console.log('📥 Translation response:', result);
 
       if (result.data?.translateTranscript?.translatedText) {
         const translatedText = result.data.translateTranscript.translatedText;
-        const translatedWordsArray = translatedText.split(/\s+/).filter(word => word.length > 0);
+        const translatedWordsArray = translatedText.split(/\s+/).filter((word: string) => word.length > 0);
 
-        console.log('📊 Original words count:', transcript.words.length);
-        console.log('📊 Translated words count:', translatedWordsArray.length);
 
         // Map translated words to original word timings
         const newTranslatedWords: TranscriptWord[] = transcript.words.map((originalWord: any, index: number) => ({
@@ -262,34 +272,23 @@ export default function TranscriptViewer({
           confidence: originalWord.confidence,
         }));
 
-        console.log('✅ Setting translated words:', newTranslatedWords.slice(0, 5));
         setTranslatedWords(newTranslatedWords);
 
         // Save translation to database
-        console.log('💾 Saving translation to database...');
         try {
-          await saveTranslation({
-            variables: {
-              input: {
-                recordingId: transcript.recordingId || recordingId,
-                targetLanguage: langCode,
-                translatedText,
-              },
-            },
-          });
-          console.log('✅ Translation saved to database');
+          await saveTranslation(transcript.recordingId || recordingId, langCode, translatedText);
 
           // Refetch to update cache
           await refetch();
         } catch (saveError) {
-          console.error('❌ Failed to save translation:', saveError);
+          logger.error('❌ Failed to save translation:', saveError);
           // Continue anyway - user can still use the translation
         }
       } else {
-        console.error('❌ No translated text in response');
+        logger.error('❌ No translated text in response');
       }
     } catch (error) {
-      console.error('❌ Translation error:', error);
+      logger.error('❌ Translation error:', error);
     } finally {
       setIsTranslating(false);
     }
@@ -344,7 +343,7 @@ export default function TranscriptViewer({
   }
 
   if (error) {
-    console.error('Transcript fetch error:', error);
+    logger.error('Transcript fetch error:', error);
   }
 
   // Show error state if transcript generation failed

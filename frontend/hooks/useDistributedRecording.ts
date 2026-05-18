@@ -17,8 +17,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
-import { useRecording, RecordingQualitySettings } from '@/contexts/RecordingContext';
-import { RecordingSettings, QUALITY_PRESETS } from '@/types/recording';
+import { useRecording } from '@/contexts/RecordingContext';
+import { RecordingSettings, RecordingQualitySettings, QUALITY_PRESETS } from '@/types/recording';
 import { loadRecordingSettings, saveRecordingSettings } from '@/lib/recording/recordingSettings';
 import { useToast } from '@/contexts/ToastContext'; // 🔧 FIX: Import toast for error notifications
 
@@ -61,7 +61,6 @@ export function useDistributedRecording() {
    * Initialize recording settings on mount
    */
   useEffect(() => {
-    console.log('[useDistributedRecording] Initializing with settings:', settings);
 
     // Map simplified settings to RecordingContext quality settings
     const qualitySettings: RecordingQualitySettings = {
@@ -81,7 +80,6 @@ export function useDistributedRecording() {
    * Handle setting changes from modal
    */
   const handleSettingsChange = (newSettings: RecordingSettings) => {
-    console.log('[useDistributedRecording] Settings updated:', newSettings);
     setSettings(newSettings);
     saveRecordingSettings(newSettings);
 

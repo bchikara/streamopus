@@ -78,7 +78,7 @@ export default function ProfilePage() {
   };
 
   const handleAvatarClick = () => {
-    // TODO: Implement avatar upload
+    
     showToast('info', 'Avatar upload coming soon!');
   };
 

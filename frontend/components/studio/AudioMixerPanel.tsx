@@ -34,21 +34,12 @@ export default function AudioMixerPanel({
   const userNameFromQuery = searchParams?.get('userName');
   const userIdFromQuery = searchParams?.get('userId');
 
-  // Create a combined list: local user (host) + remote participants + screen shares + additional sources
   const allParticipants = [];
 
-  // Add local user (host/current user) first if we have session
   if (sessionId) {
     const userName = localUserName || userNameFromQuery || 'You';
     const userId = localUserId || userIdFromQuery || 'local';
 
-    console.log('🎛️ [AudioMixerPanel] Local user setup:', {
-      localUserId,
-      userIdFromQuery,
-      finalUserId: userId,
-      sessionId,
-      WARNING: userId === 'local' ? '⚠️ Using fallback "local" ID - may cause mismatch!' : '✅ Using real userId'
-    });
 
     allParticipants.push({
       userId: userId,
@@ -60,7 +51,6 @@ export default function AudioMixerPanel({
     });
   }
 
-  // Add remote participants
   participants.forEach((participant) => {
     allParticipants.push({
       ...participant,
@@ -68,9 +58,8 @@ export default function AudioMixerPanel({
     });
   });
 
-  // Add screen shares (with audio)
   screenShares.forEach((screenShare) => {
-    if (screenShare.isMicOn) { // Only show if has audio
+    if (screenShare.isMicOn) {
       allParticipants.push({
         userId: screenShare.userId,
         userName: `${screenShare.name} (Screen Audio)`,
@@ -82,9 +71,8 @@ export default function AudioMixerPanel({
     }
   });
 
-  // Add additional sources (HDMI, external devices) with audio
   additionalSources.forEach((source) => {
-    if (source.isMicOn) { // Only show if has audio
+    if (source.isMicOn) {
       allParticipants.push({
         userId: source.userId,
         userName: `${source.name} (Audio)`,
@@ -98,23 +86,12 @@ export default function AudioMixerPanel({
 
   return (
     <div className="space-y-3">
-      {/* Participant Audio Cards */}
       {allParticipants.map((participant) => {
-        // ✅ FIX: Construct sourceId correctly - don't append -camera if userId already has -screen
-        // Settings are stored as 'userId-camera' or 'userId-screen'
         const sourceId = participant.userId.includes('-screen') || participant.userId.includes('-camera')
-          ? participant.userId // Already has suffix (e.g., 'userId-screen')
-          : `${participant.userId}-camera`; // Add -camera suffix for regular participants
+          ? participant.userId
+          : `${participant.userId}-camera`;
         const settings = globalAudioSettings.get(sourceId) || { volume: 100, muted: false };
 
-        console.log('🎛️ [AudioMixerPanel] Participant settings:', {
-          userId: participant.userId,
-          sourceId,
-          hasExistingSuffix: participant.userId.includes('-screen') || participant.userId.includes('-camera'),
-          settings,
-          foundInMap: globalAudioSettings.has(sourceId),
-          allKeys: Array.from(globalAudioSettings.keys()),
-        });
 
         return (
           <AudioChannel
@@ -128,7 +105,6 @@ export default function AudioMixerPanel({
         );
       })}
 
-      {/* Empty state */}
       {allParticipants.length === 0 && (
         <div className="text-center py-8 px-4">
           <div className="w-16 h-16 mx-auto mb-3 bg-white/5 rounded-full flex items-center justify-center">
@@ -141,7 +117,6 @@ export default function AudioMixerPanel({
   );
 }
 
-// Individual channel component - Card style like before
 function AudioChannel({
   participant,
   volume,
@@ -158,31 +133,22 @@ function AudioChannel({
   const [localVolume, setLocalVolume] = useState(volume);
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Sync with global volume changes
   useEffect(() => {
     setLocalVolume(volume);
   }, [volume]);
 
-  // Get audio level from participant stream
   const audioLevel = useAudioLevel(participant.cameraStream, participant.isMicOn && !muted);
 
-  // Debounced volume update with proper cleanup
   const handleVolumeChange = (newVolume: number) => {
     setLocalVolume(newVolume);
-
-    // Clear previous timeout
     if (debounceTimeoutRef.current) {
       clearTimeout(debounceTimeoutRef.current);
     }
-
-    // Set new timeout - increased to 300ms to reduce spam
     debounceTimeoutRef.current = setTimeout(() => {
-      // Broadcast volume change to all participants (including for local user)
       onVolumeChange(newVolume);
     }, 300);
   };
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (debounceTimeoutRef.current) {
@@ -191,7 +157,6 @@ function AudioChannel({
     };
   }, []);
 
-  // Calculate visual audio level based on volume setting
   const visualLevel = participant.isMicOn && !muted ? (audioLevel * localVolume) / 100 : 0;
 
   return (

@@ -1,51 +1,11 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { VideoBlock, CanvasState, VideoShape, Frame } from '@/types/canvas';
+import { VideoBlock, CanvasState, VideoShape, Frame, CanvasContextType } from '@/types/canvas';
 
-interface CanvasContextType {
-  // Blocks
-  blocks: VideoBlock[];
-  selectedBlockId: string | null;
-  addBlock: (block: Omit<VideoBlock, 'id' | 'zIndex'>) => void;
-  updateBlock: (id: string, updates: Partial<VideoBlock>) => void;
-  deleteBlock: (id: string) => void;
-  selectBlock: (id: string | null) => void;
-  bringToFront: (id: string) => void;
-  sendToBack: (id: string) => void;
-  duplicateBlock: (id: string) => void;
-  toggleVisibility: (id: string) => void;
-  toggleLock: (id: string) => void;
-  changeShape: (id: string, shape: VideoShape) => void;
-  clearCanvas: () => void;
-
-  // Frames
-  frames: Frame[];
-  activeFrameId: string | null; // Which frame is LIVE/streaming
-  editingFrameId: string | null; // Which frame is currently loaded for editing
-  createFrame: (name: string) => void;
-  switchFrame: (frameId: string) => void; // Activate frame as LIVE
-  editFrame: (frameId: string) => void; // Load frame for editing without activating
-  deleteFrame: (frameId: string) => void;
-  renameFrame: (frameId: string, newName: string) => void;
-  duplicateFrame: (frameId: string) => void;
-  updateCurrentFrame: () => void; // Save current blocks to active frame
-
-  // Legacy (keeping for backward compatibility)
-  saveLayout: () => void;
-  loadLayout: () => void;
-
-  // Settings
-  snapToGrid: boolean;
-  setSnapToGrid: (snap: boolean) => void;
-  snapToBlocks: boolean;
-  setSnapToBlocks: (snap: boolean) => void;
-  snapThreshold: number;
-  gridSize: number;
-  setGridSize: (size: number) => void;
-  showGrid: boolean;
-  setShowGrid: (show: boolean) => void;
-}
+export type { CanvasContextType } from '@/types/canvas';
 
 const CanvasContext = createContext<CanvasContextType | undefined>(undefined);
 
@@ -99,7 +59,7 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
           setBlocks([]);
         }
       } catch (e) {
-        console.error('Failed to load frames:', e);
+        logger.error('Failed to load frames:', e);
         const defaultFrame = createDefaultFrame();
         setFrames([defaultFrame]);
         setActiveFrameId(defaultFrame.id);
@@ -133,7 +93,6 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
 
   const addBlock = useCallback((block: Omit<VideoBlock, 'id' | 'zIndex'>) => {
     const newBlock: VideoBlock = {
-      type: 'video', // Default type
       ...block,
       id: `block-${Date.now()}-${Math.random()}`,
       zIndex: blocks.length + 1,
@@ -224,7 +183,6 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
     };
 
     setFrames(prev => [...prev, newFrame]);
-    console.log('✅ Frame created:', newFrame.name);
   }, [frames.length]);
 
   const switchFrame = useCallback((frameId: string) => {
@@ -254,7 +212,6 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
       setActiveFrameId(frameId);
       setEditingFrameId(frameId); // Also set as editing frame
       setSelectedBlockId(null);
-      console.log('✅ Switched to LIVE frame:', targetFrame.name);
     }
   }, [editingFrameId, blocks, frames]);
 
@@ -276,13 +233,11 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
       setBlocks(targetFrame.blocks || []);
       setEditingFrameId(frameId); // Update which frame we're editing
       setSelectedBlockId(null);
-      console.log('✅ Editing frame:', targetFrame.name, '(LIVE frame:', frames.find(f => f.id === activeFrameId)?.name || 'none', ')');
     }
   }, [editingFrameId, blocks, frames, activeFrameId]);
 
   const deleteFrame = useCallback((frameId: string) => {
     if (frames.length <= 1) {
-      console.warn('⚠️ Cannot delete the last frame');
       return;
     }
 
@@ -299,7 +254,6 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
     }
 
     setFrames(prev => prev.filter(f => f.id !== frameId));
-    console.log('✅ Frame deleted:', frameToDelete.name);
   }, [frames, activeFrameId]);
 
   const renameFrame = useCallback((frameId: string, newName: string) => {
@@ -310,7 +264,6 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
           : f
       )
     );
-    console.log('✅ Frame renamed to:', newName);
   }, []);
 
   const duplicateFrame = useCallback((frameId: string) => {
@@ -330,7 +283,6 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
     };
 
     setFrames(prev => [...prev, duplicatedFrame]);
-    console.log('✅ Frame duplicated:', duplicatedFrame.name);
   }, [frames]);
 
   const updateCurrentFrame = useCallback(() => {
@@ -348,7 +300,6 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
   // Legacy save/load functions (for backward compatibility)
   const saveLayout = useCallback(() => {
     updateCurrentFrame();
-    console.log('✅ Layout saved to current frame');
   }, [updateCurrentFrame]);
 
   const loadLayout = useCallback(() => {
@@ -361,10 +312,9 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
           const activeFrame = data.frames.find((f: Frame) => f.isActive) || data.frames[0];
           setActiveFrameId(activeFrame.id);
           setBlocks(activeFrame.blocks || []);
-          console.log('✅ Frames loaded successfully');
         }
       } catch (e) {
-        console.error('Failed to load frames:', e);
+        logger.error('Failed to load frames:', e);
       }
     }
   }, []);

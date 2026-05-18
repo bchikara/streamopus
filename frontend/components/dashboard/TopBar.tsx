@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -150,7 +152,7 @@ export default function TopBar() {
                           // Use replace to prevent back button from going to dashboard
                           window.location.replace('/login');
                         } catch (error) {
-                          console.error('Logout error:', error);
+                          logger.error('Logout error:', error);
                           // Even if logout fails, clear state and redirect
                           window.location.replace('/login');
                         }

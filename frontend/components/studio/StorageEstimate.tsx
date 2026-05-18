@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import { HardDrive, AlertTriangle, TrendingUp, Clock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -97,7 +99,7 @@ export default function StorageEstimate({
           availableSpace: available,
         }));
       } catch (error) {
-        console.error('Failed to estimate storage:', error);
+        logger.error('Failed to estimate storage:', error);
       }
     }
   };

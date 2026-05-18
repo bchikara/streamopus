@@ -67,12 +67,12 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
 
       {/* Side Panel - Slide from right with glassy effect */}
       <div
-        className={`fixed right-0 top-0 bottom-0 w-full max-w-md bg-[#1a1d2e]/80 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
+        className={`fixed right-0 top-0 bottom-0 w-full max-w-md bg-opus-dark-900/80 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
         {/* Header */}
-        <div className="sticky top-0 bg-[#1a1d2e]/90 backdrop-blur-xl border-b border-white/10 p-5 flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-opus-dark-900/90 backdrop-blur-xl border-b border-white/10 p-5 flex items-center justify-between z-10">
           <div className="flex items-center gap-3">
             <Settings2 className="w-5 h-5 text-white" />
             <h2 className="text-lg font-bold text-white">Studio Settings</h2>
@@ -104,7 +104,7 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
                 className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   recordingType === 'audio-video'
                     ? 'bg-white/15 text-white border border-white/20'
-                    : 'bg-[#2a2d45] text-gray-400 border border-transparent hover:bg-white/10'
+                    : 'bg-white/5 text-gray-400 border border-transparent hover:bg-white/10'
                 }`}
               >
                 Audio & Video
@@ -114,7 +114,7 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
                 className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   recordingType === 'audio-only'
                     ? 'bg-white/15 text-white border border-white/20'
-                    : 'bg-[#2a2d45] text-gray-400 border border-transparent hover:bg-white/10'
+                    : 'bg-white/5 text-gray-400 border border-transparent hover:bg-white/10'
                 }`}
               >
                 Audio only
@@ -220,12 +220,12 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
               <div className="pl-1">
                 <UploadControls
                   stats={uploadStats}
-                  onPause={() => console.log('Pause uploads')}
-                  onResume={() => console.log('Resume uploads')}
-                  onRetryFailed={() => console.log('Retry failed')}
-                  onClearCompleted={() => console.log('Clear completed')}
                   uploadSchedule={uploadSchedule}
                   onScheduleChange={setUploadSchedule}
+                  onPause={() => {}}
+                  onResume={() => {}}
+                  onRetryFailed={() => {}}
+                  onClearCompleted={() => {}}
                 />
               </div>
             )}
@@ -260,7 +260,7 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
                     <select
                       value={transcriptLanguage}
                       onChange={(e) => setTranscriptLanguage(e.target.value)}
-                      className="w-full bg-[#2a2d45] text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-purple-500 transition-colors appearance-none cursor-pointer text-sm"
+                      className="w-full bg-white/5 text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-purple-500 transition-colors appearance-none cursor-pointer text-sm"
                     >
                       <option value="english">English</option>
                       <option value="spanish">Spanish</option>
@@ -278,7 +278,7 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
                   <button
                     onClick={() => setNoiseReduction(!noiseReduction)}
                     className={`relative w-14 h-7 rounded-full transition-colors ${
-                      noiseReduction ? 'bg-[#8b5cf6]' : 'bg-gray-600'
+                      noiseReduction ? 'bg-opus-purple-600' : 'bg-gray-600'
                     }`}
                   >
                     <div
@@ -293,7 +293,7 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
           </div>
 
           {/* All Settings Button */}
-          <button className="w-full bg-[#2a2d45] hover:bg-white/10 border border-white/10 text-white px-5 py-3 rounded-xl transition-all flex items-center justify-center gap-2 mt-2 text-sm font-medium">
+          <button className="w-full bg-white/5 hover:bg-white/10 border border-white/10 text-white px-5 py-3 rounded-xl transition-all flex items-center justify-center gap-2 mt-2 text-sm font-medium">
             <Settings2 className="w-4 h-4" />
             <span>All settings</span>
           </button>

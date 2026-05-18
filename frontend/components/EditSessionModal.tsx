@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -186,7 +188,6 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
   const handleUpdateSession = async () => {
     // Prevent double submission
     if (isUpdating) {
-      console.log('⚠️ Update already in progress, ignoring duplicate call');
       return;
     }
 
@@ -232,7 +233,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
       onClose();
       if (onSuccess) onSuccess();
     } catch (error) {
-      console.error('Session update error:', error);
+      logger.error('Session update error:', error);
       showToast('error', 'Failed to update session');
     } finally {
       setIsUpdating(false);
@@ -251,7 +252,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[9998]"
+            className="fixed inset-0 bg-black/60 backdrop-blur-md z-[9998]"
           />
 
           {/* Modal */}
@@ -260,9 +261,12 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 100 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed right-0 top-0 h-full w-full max-w-md bg-gray-900 shadow-2xl z-[9999] overflow-y-auto"
+            className="fixed right-0 top-0 h-full w-full max-w-md backdrop-blur-2xl bg-gradient-to-br from-opus-dark-900/95 via-[#1a1d2e]/90 to-opus-dark-900/95 border-l border-white/10 shadow-2xl z-[9999] overflow-y-auto"
           >
-            <div className="p-6">
+            {/* Glassy overlay */}
+            <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
+
+            <div className="relative p-6">
                 {/* Header */}
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-2xl font-bold text-white">Edit session</h2>

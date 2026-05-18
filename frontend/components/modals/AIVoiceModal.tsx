@@ -1,11 +1,16 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMutation, useQuery } from '@apollo/client/react';
-import { GET_VOICE_OPTIONS, GENERATE_AI_VOICE, GENERATE_VOICE_PREVIEW } from '@/lib/graphql/aiVoice';
-import { UPLOAD_FILE, GET_PROJECT } from '@/lib/graphql/projects';
 import { useToast } from '@/contexts/ToastContext';
+
+const getAuthHeaders = (): Record<string, string> => {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
 
 interface AIVoiceModalProps {
   isOpen: boolean;
@@ -50,25 +55,42 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
     'sarah': 'data:audio/wav;base64,...',
   };
 
-  // Fetch voice options
-  const { data: voiceData, loading: voicesLoading } = useQuery<{ voiceOptions: VoiceOption[] }>(GET_VOICE_OPTIONS);
+  const [voiceOptions, setVoiceOptions] = useState<VoiceOption[]>([]);
+  const [voicesLoading, setVoicesLoading] = useState(false);
 
-  // Generate AI voice mutation
-  const [generateVoice] = useMutation<{
-    generateAIVoice: {
-      success: boolean;
-      audioUrl: string;
-      duration?: number;
-      message?: string;
-    };
-  }>(GENERATE_AI_VOICE);
+  // Fetch voice options via REST
+  useEffect(() => {
+    if (!isOpen) return;
+    setVoicesLoading(true);
+    fetch(`${API_BASE_URL}/api/voices`, { credentials: 'include', headers: getAuthHeaders() })
+      .then((r) => r.ok ? r.json() : { voices: [] })
+      .then((data) => setVoiceOptions(data.voices || []))
+      .catch(() => {})
+      .finally(() => setVoicesLoading(false));
+  }, [isOpen]);
 
-  // Upload file mutation (to save as recording)
-  const [uploadFile] = useMutation(UPLOAD_FILE, {
-    refetchQueries: [{ query: GET_PROJECT, variables: { id: projectId } }],
-  });
+  const generateVoice = async (input: any) => {
+    const response = await fetch(`${API_BASE_URL}/api/voices/generate`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(input),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Voice generation failed');
+    return { data: { generateAIVoice: data } };
+  };
 
-  const voiceOptions: VoiceOption[] = voiceData?.voiceOptions || [];
+  const uploadFile = async (input: any) => {
+    const response = await fetch(`${API_BASE_URL}/api/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) throw new Error('Failed to save recording');
+    return response.json();
+  };
 
   // Filter voices by gender
   const filteredVoices = selectedGender === 'all'
@@ -149,15 +171,11 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       const voiceName = selectedVoiceData?.name || 'AI Voice';
 
       const { data } = await generateVoice({
-        variables: {
-          input: {
-            text: text.trim(),
-            voiceId: selectedVoice,
-            projectId: projectId,
-            speed: speed,
-            format: 'mp3',
-          },
-        },
+        text: text.trim(),
+        voiceId: selectedVoice,
+        projectId: projectId,
+        speed: speed,
+        format: 'mp3',
       });
 
       clearInterval(progressInterval);
@@ -169,24 +187,19 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
 
         // Save as recording in the project
         try {
-          // Create recording with correct parameters for uploadFile mutation
           const fileName = `AI-Voice-${voiceName}-${Date.now()}.mp3`;
           const recordingName = `${voiceName} - "${text.substring(0, 50)}${text.length > 50 ? '...' : ''}"`;
           const duration = data.generateAIVoice.duration || 0;
 
           await uploadFile({
-            variables: {
-              input: {
-                projectId: projectId,
-                name: recordingName,
-                fileName: fileName,
-                fileUrl: audioUrl,
-                fileType: 'audio/mpeg',
-                duration: duration,
-                speakerCount: 1,
-                speakerName: voiceName,
-              },
-            },
+            projectId: projectId,
+            name: recordingName,
+            fileName: fileName,
+            fileUrl: audioUrl,
+            fileType: 'audio/mpeg',
+            duration: duration,
+            speakerCount: 1,
+            speakerName: voiceName,
           });
 
           showToast('success', 'AI Voice added to recordings!');
@@ -201,7 +214,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
             onClose();
           }, 1500);
         } catch (uploadError) {
-          console.error('Error saving recording:', uploadError);
+          logger.error('Error saving recording:', uploadError);
           showToast('success', 'Voice generated! (Recording save pending)');
         }
       } else {
@@ -210,7 +223,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       }
     } catch (error: any) {
       clearInterval(progressInterval);
-      console.error('Error generating voice:', error);
+      logger.error('Error generating voice:', error);
       showToast('error', 'Failed to generate voice');
       setStep('voice-selection');
     } finally {
@@ -245,7 +258,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
     if (audioRef.current) {
       audioRef.current.src = previewUrl;
       audioRef.current.play().catch((error) => {
-        console.error('Error playing preview:', error);
+        logger.error('Error playing preview:', error);
         showToast('error', 'Failed to play preview');
         setPlayingPreview('');
       });

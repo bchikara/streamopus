@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import { useState, useEffect } from 'react';
 import { X, Wifi, Loader2, Sparkles } from 'lucide-react';
 import {
@@ -53,7 +55,7 @@ export function RecordingSettingsModal({
       setNetworkSpeed(result);
       setShowSuggestions(true);
     } catch (error) {
-      console.error('[RecordingSettings] Network detection failed:', error);
+      logger.error('[RecordingSettings] Network detection failed:', error);
     } finally {
       setIsDetectingNetwork(false);
     }

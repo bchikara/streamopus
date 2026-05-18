@@ -40,13 +40,6 @@ export default function VideoPlayer({
   const trackId = displayTrack?.id || '';
   const mediaType = displayTrack?.type || 'audio';
 
-  console.log('📺 VideoPlayer info:', {
-    recordingId: recording?.id,
-    videoTrack: videoTrack ? { id: videoTrack.id, url: videoTrack.url } : null,
-    audioTrack: audioTrack ? { id: audioTrack.id, url: audioTrack.url } : null,
-    displayTrack: displayTrack ? { id: displayTrack.id, type: displayTrack.type } : null,
-    allTracks: recording?.tracks?.map((t: any) => ({ id: t.id, type: t.type, hidden: t.hidden }))
-  });
 
   return (
     <div className="w-full h-full">

@@ -1,0 +1,299 @@
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useRecording } from '@/contexts/RecordingContext';
+import { useSocket } from '@/contexts/SocketContext';
+import { useToast } from '@/contexts/ToastContext';
+import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
+import { RecordingErrorHandler, RecordingError } from '@/lib/errors/RecordingErrorHandler';
+import { logger } from '@/lib/logger';
+import { useDistributedRecording } from '@/hooks/useDistributedRecording';
+
+export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer') {
+  const router = useRouter();
+  const { user, loading: userLoading } = useUserProfile();
+  const { socket, isConnected } = useSocket();
+  const { showToast } = useToast();
+
+  const {
+    participants, localStream, isCameraOn, isMicOn, hasRaisedHand, isScreenSharing,
+    joinSession, leaveSession, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
+    startScreenShare, stopScreenShare, isAutoRejoining, isReconnecting, reconnectAttempt,
+    maxRetries, connectionState, connectionQuality, connectionMetrics,
+  } = useResilientStudio();
+
+  const {
+    isRecording, startRecording, stopRecording, recordingState, currentRecording,
+    qualitySettings, getRecordingDuration, startSession: startRecordingSession,
+  } = useRecording();
+
+  const [recordingDuration, setRecordingDuration] = useState(0);
+  const [isJoined, setIsJoined] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasJoinedRef = useRef(false);
+  const isJoiningRef = useRef(false);
+  const leaveStudioRef = useRef(leaveSession);
+
+  const [isRecordingTransitioning, setIsRecordingTransitioning] = useState(false);
+  const [completedRecordingData, setCompletedRecordingData] = useState<{
+    recordingId: string;
+    startTime: number;
+    endTime: number;
+  } | null>(null);
+
+  const [joinRequests, setJoinRequests] = useState<Array<{
+    socketId: string;
+    userId: string;
+    userName: string;
+    role: string;
+  }>>([]);
+
+  const [showRecordingSettings, setShowRecordingSettings] = useState(false);
+  const [showRecordingAnalytics, setShowRecordingAnalytics] = useState(false);
+  const [showErrorRecovery, setShowErrorRecovery] = useState(false);
+  const [currentError, setCurrentError] = useState<RecordingError | null>(null);
+  const [errorRetryAction, setErrorRetryAction] = useState<(() => void) | null>(null);
+
+  const { settings: recordingSettings, updateSettings: updateRecordingSettings } = useDistributedRecording();
+
+  useEffect(() => {
+    leaveStudioRef.current = leaveSession;
+  }, [leaveSession]);
+
+  useEffect(() => {
+    if (recordingState === 'recording') {
+      setRecordingDuration(getRecordingDuration());
+      const interval = setInterval(() => setRecordingDuration(getRecordingDuration()), 1000);
+      return () => clearInterval(interval);
+    } else if (recordingState === 'paused') {
+      setRecordingDuration(getRecordingDuration());
+    } else {
+      setRecordingDuration(0);
+    }
+  }, [recordingState, getRecordingDuration]);
+
+  useEffect(() => {
+    if (
+      hasJoinedRef.current || isJoiningRef.current || userLoading || !user || !isConnected ||
+      isAutoRejoining || connectionStateManager.isJoining() || connectionStateManager.isInSession(sessionId)
+    ) return;
+
+    isJoiningRef.current = true;
+
+    const autoJoin = async () => {
+      try {
+        const configStr = sessionStorage.getItem('studio_setup_config');
+        const config = configStr ? JSON.parse(configStr) : null;
+        const userName = config?.userName || user.name || (user as any).username || 'Host';
+
+        const withTimeout = <T,>(promise: Promise<T>, ms: number, name: string): Promise<T> =>
+          Promise.race([
+            promise,
+            new Promise<T>((_, reject) =>
+              setTimeout(() => reject(new Error(`${name} timed out after ${ms}ms`)), ms)
+            ),
+          ]);
+
+        await withTimeout(
+          joinSession(sessionId, user.id || (user as any)._id || 'test-user', userName, role),
+          30000,
+          'joinSession'
+        );
+
+        try {
+          await withTimeout(Promise.resolve(startRecordingSession(sessionId)), 15000, 'startRecordingSession');
+        } catch (err: any) {
+          logger.error('[Host] Failed to initialize recording session:', err);
+        }
+
+        hasJoinedRef.current = true;
+        setIsJoined(true);
+        isJoiningRef.current = false;
+        sessionStorage.removeItem('studio_setup_config');
+        localStorage.removeItem('opus_studio_last_session');
+      } catch (err: any) {
+        logger.error('[Host] Failed to join studio:', err);
+        isJoiningRef.current = false;
+        showToast('error', 'Failed to join studio. Redirecting to setup...');
+        connectionStateManager.leave().catch(e => logger.error('Leave error', e));
+        setTimeout(() => router.push(`/studio/setup/${sessionId}`), 1500);
+      }
+    };
+
+    autoJoin();
+  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, sessionId, role, router, showToast]);
+
+  // Detect stuck join state (stale ConnectionStateManager) and redirect to setup
+  useEffect(() => {
+    if (isJoined || hasJoinedRef.current || isAutoRejoining || userLoading || !user || !isConnected) return;
+
+    const timeout = setTimeout(() => {
+      if (
+        !hasJoinedRef.current && !isJoiningRef.current &&
+        (connectionStateManager.isJoining() || connectionStateManager.isInSession(sessionId))
+      ) {
+        connectionStateManager.leave().catch(e => logger.error('Leave error', e));
+        router.push(`/studio/setup/${sessionId}`);
+      }
+    }, 10000);
+
+    return () => clearTimeout(timeout);
+  }, [sessionId, isJoined, user, userLoading, isConnected, isAutoRejoining, router]);
+
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleJoinRequest = (data: any) => setJoinRequests(prev => [...prev, data]);
+    const handleJoinRequestRemoved = (data: { socketId: string }) =>
+      setJoinRequests(prev => prev.filter(r => r.socketId !== data.socketId));
+
+    socket.on('join-request', handleJoinRequest);
+    socket.on('join-request-removed', handleJoinRequestRemoved);
+    return () => {
+      socket.off('join-request', handleJoinRequest);
+      socket.off('join-request-removed', handleJoinRequestRemoved);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    if (!socket || !user) return;
+
+    const handleTimeoutRemoval = (data: { socketId: string; userId: string }) => {
+      if (!data.userId) return;
+      if (data.userId === user?.id || data.userId === (user as any)?._id) {
+        showToast('error', 'Connection lost - You were removed from the session', 5000);
+        setTimeout(async () => {
+          try {
+            await router.push('/dashboard');
+          } catch {
+            window.location.href = '/dashboard';
+          }
+        }, 2000);
+      }
+    };
+
+    socket.on('participant-timeout-removed', handleTimeoutRemoval);
+    return () => { socket.off('participant-timeout-removed', handleTimeoutRemoval); };
+  }, [socket, user, router, showToast]);
+
+  useEffect(() => {
+    const { uploadQueueManager } = require('@/lib/upload/UploadQueueManager');
+    const unsubscribe = uploadQueueManager.onRecordingComplete((completedRecordingId: string) => {
+      if (completedRecordingData?.recordingId === completedRecordingId) {
+        showToast('success', 'All uploads complete! View your recording analytics.');
+        setShowRecordingAnalytics(true);
+      }
+    });
+    return () => unsubscribe();
+  }, [completedRecordingData]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (participants.size > 0) {
+        e.preventDefault();
+        e.returnValue = 'If you leave, the session will end for all participants. Are you sure?';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [participants.size]);
+
+  const handleApproveJoinRequest = (socketId: string) => {
+    socket?.emit('approve-join-request', { sessionId, socketId });
+    setJoinRequests(prev => prev.filter(r => r.socketId !== socketId));
+  };
+
+  const handleRejectJoinRequest = (socketId: string) => {
+    socket?.emit('reject-join-request', { sessionId, socketId });
+    setJoinRequests(prev => prev.filter(r => r.socketId !== socketId));
+  };
+
+  const handleEndSession = () => {
+    socket?.emit('end-session', sessionId);
+    leaveStudioRef.current();
+    router.push('/dashboard');
+  };
+
+  const showEnhancedError = (error: Error | string, context: string, retryAction?: () => void) => {
+    const enhancedError = RecordingErrorHandler.handleError(error, context);
+    const toastMessage = RecordingErrorHandler.formatForToast(enhancedError);
+    showToast(enhancedError.severity === 'warning' ? 'warning' as any : 'error', toastMessage.message);
+    setCurrentError(enhancedError);
+    setErrorRetryAction(() => retryAction || null);
+    setShowErrorRecovery(true);
+    logger.error(`[${context}]`, enhancedError);
+  };
+
+  const handleStartRecording = async () => {
+    setIsRecordingTransitioning(true);
+    try {
+      const streams: any = {};
+
+      if (localStream && isCameraOn) {
+        const videoTrack = localStream.getVideoTracks()[0];
+        if (videoTrack?.enabled) streams.camera = localStream;
+      }
+
+      if (localStream && isMicOn) {
+        const audioTrack = localStream.getAudioTracks()[0];
+        if (audioTrack?.enabled) streams.audio = new MediaStream([audioTrack]);
+      }
+
+      if (Object.keys(streams).length === 0) {
+        throw new Error('Cannot start recording: Please enable camera or microphone first');
+      }
+
+      await startRecording(streams);
+
+      socket?.emit('start-recording', {
+        sessionId,
+        recordingId: currentRecording?.id || `rec-${Date.now()}`,
+        recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
+      });
+    } catch (err: any) {
+      logger.error('[Host] Failed to start recording:', err);
+      showEnhancedError(err, 'Start Recording', () => handleStartRecording());
+    } finally {
+      setIsRecordingTransitioning(false);
+    }
+  };
+
+  const handleStopRecording = async () => {
+    setIsRecordingTransitioning(true);
+    try {
+      const recordingId = currentRecording?.id;
+      const recordingStartTime = currentRecording?.startTime || Date.now();
+
+      await stopRecording();
+
+      if (recordingId) {
+        setCompletedRecordingData({ recordingId, startTime: recordingStartTime, endTime: Date.now() });
+        socket?.emit('stop-recording', { sessionId, recordingId });
+      }
+    } catch (err: any) {
+      logger.error('[Host] Failed to stop recording:', err);
+      showEnhancedError(err, 'Stop Recording', () => handleStopRecording());
+    } finally {
+      setIsRecordingTransitioning(false);
+    }
+  };
+
+  return {
+    user, userLoading, isJoined, error, joinRequests,
+    isRecording, recordingDuration, isRecordingTransitioning, currentRecording,
+    qualitySettings, recordingState, recordingSettings, updateRecordingSettings, completedRecordingData,
+    handleStartRecording, handleStopRecording, handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
+    participants, localStream, isCameraOn, isMicOn, hasRaisedHand,
+    contextIsScreenSharing: isScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
+    contextStartScreenShare: startScreenShare, contextStopScreenShare: stopScreenShare,
+    isAutoRejoining, isReconnecting, reconnectAttempt, maxRetries,
+    connectionState, connectionQuality, connectionMetrics,
+    socket, showToast,
+    showRecordingSettings, setShowRecordingSettings,
+    showRecordingAnalytics, setShowRecordingAnalytics,
+    showErrorRecovery, setShowErrorRecovery,
+    currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
+    leaveSession,
+  };
+}

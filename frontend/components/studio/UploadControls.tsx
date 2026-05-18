@@ -2,17 +2,9 @@
 
 import { Upload, Pause, Play, Wifi, WifiOff, Clock, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import type { UploadStats } from '@/types/recording';
 
-export interface UploadStats {
-  queued: number;
-  uploading: number;
-  completed: number;
-  failed: number;
-  uploadSpeed: number; // bytes/second
-  paused: boolean;
-  totalSize: number; // bytes
-  uploadedSize: number; // bytes
-}
+export type { UploadStats } from '@/types/recording';
 
 interface UploadControlsProps {
   stats: UploadStats;

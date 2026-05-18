@@ -32,7 +32,6 @@ export default function WaitingRoom({ userName, sessionId, onApproved, sessionSt
 
       // After 10 minutes (600 seconds), timeout
       if (elapsed >= 600) {
-        console.log('⏱️ [WaitingRoom] 10-minute timeout reached');
         onTimeout?.();
       }
     }, 1000);

@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 import React, { useEffect, useState } from 'react';
 import { uploadQueueManager, UploadStats } from '@/lib/upload/UploadQueueManager';
 import { indexedDBManager, StoredChunk } from '@/lib/storage/IndexedDBManager';
@@ -82,7 +83,7 @@ export const RecordingUploadSidebar: React.FC<RecordingUploadSidebarProps> = ({
       setParticipantProgress(progressMap);
       setAllComplete(totalComplete === totalParticipants && totalParticipants > 0);
     } catch (error) {
-      console.error('[RecordingUploadSidebar] Failed to calculate progress:', error);
+      logger.error('[RecordingUploadSidebar] Failed to calculate progress:', error);
     }
   };
 

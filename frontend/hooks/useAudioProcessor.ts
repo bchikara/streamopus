@@ -113,13 +113,6 @@ export function useAudioProcessor(
     if (audioTracks.length === 0) return;
 
     // Log audio source details (helpful for HDMI/external sources)
-    console.log('[Audio Processor] Initializing for tracks:', audioTracks.map((track, i) => ({
-      index: i,
-      label: track.label || 'Unknown',
-      kind: track.kind,
-      readyState: track.readyState,
-      enabled: track.enabled
-    })));
 
     // Create audio context and nodes
     // Works with ANY audio source: microphone, HDMI, USB audio, virtual audio devices, etc.
@@ -256,9 +249,7 @@ export function useAudioProcessor(
         resumeAttemptedRef.current = true;
         try {
           await audioContext.resume();
-          console.log('Audio processor context resumed successfully');
         } catch (err) {
-          console.warn('Failed to resume audio processor context:', err);
           resumeAttemptedRef.current = false;
         }
       }

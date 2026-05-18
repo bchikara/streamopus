@@ -1,31 +1,12 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import type { VideoEffect, MediaSettings } from '@/types/media';
 
-export interface VideoEffect {
-  type: 'blur' | 'background';
-  value: string | null; // blur amount or image URL
-}
-
-export interface MediaSettings {
-  // Device selections
-  selectedCamera: string | null;
-  selectedMicrophone: string | null;
-  selectedSpeaker: string | null;
-
-  // Device states
-  cameraEnabled: boolean;
-  microphoneEnabled: boolean;
-
-  // Audio settings
-  usingHeadphones: boolean;
-
-  // Background effect (same format as VideoPreview uses)
-  videoEffect: VideoEffect | null;
-
-  // Video quality preferences
-  videoQuality: '720p' | '1080p' | '4k';
-}
+// Re-export so existing importers that pull from MediaSettingsContext continue to work
+export type { VideoEffect, MediaSettings } from '@/types/media';
 
 interface MediaSettingsContextValue {
   settings: MediaSettings;
@@ -75,10 +56,9 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
       if (savedSettings) {
         try {
           const parsed = JSON.parse(savedSettings);
-          console.log('📦 [MediaSettings] Loaded settings from localStorage:', parsed);
           setSettings({ ...defaultSettings, ...parsed });
         } catch (error) {
-          console.error('❌ [MediaSettings] Failed to parse saved settings:', error);
+          logger.error('❌ [MediaSettings] Failed to parse saved settings:', error);
         }
       }
       setIsHydrated(true);
@@ -88,13 +68,11 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
   // Save settings to localStorage whenever they change
   useEffect(() => {
     if (isHydrated && typeof window !== 'undefined') {
-      console.log('💾 [MediaSettings] Saving settings to localStorage:', settings);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     }
   }, [settings, isHydrated]);
 
   const updateSettings = (newSettings: Partial<MediaSettings>) => {
-    console.log('🔄 [MediaSettings] Updating settings:', newSettings);
     setSettings((prev) => ({
       ...prev,
       ...newSettings,
@@ -102,7 +80,6 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
   };
 
   const resetSettings = () => {
-    console.log('🔄 [MediaSettings] Resetting settings to defaults');
     setSettings(defaultSettings);
     if (typeof window !== 'undefined') {
       localStorage.removeItem(STORAGE_KEY);
@@ -120,4 +97,4 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
       {children}
     </MediaSettingsContext.Provider>
   );
-};
+};

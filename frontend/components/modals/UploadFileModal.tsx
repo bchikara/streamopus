@@ -1,9 +1,9 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
 import React, { useState, useRef } from 'react';
 import { X, Video } from 'lucide-react';
-import { useMutation } from '@apollo/client/react';
-import { UPLOAD_AUDIO_FILE, UPLOAD_VIDEO_FILE } from '@/lib/graphql/uploads';
+
 
 interface UploadFileModalProps {
   isOpen: boolean;
@@ -38,10 +38,7 @@ export default function UploadFileModal({
   const [speakerName, setSpeakerName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [uploadAudioFile, { loading: uploadingAudio }] = useMutation(UPLOAD_AUDIO_FILE);
-  const [uploadVideoFile, { loading: uploadingVideo }] = useMutation(UPLOAD_VIDEO_FILE);
-
-  const isUploading = uploadingAudio || uploadingVideo;
+  const [isUploading, setIsUploading] = useState(false);
 
   if (!isOpen) return null;
 
@@ -95,35 +92,32 @@ export default function UploadFileModal({
       return;
     }
 
+    setIsUploading(true);
     try {
-      // Use appropriate GraphQL mutation based on file type
-      if (fileType === 'audio') {
-        await uploadAudioFile({
-          variables: {
-            file: uploadedFile.file,
-            projectId,
-            name: uploadedFile.file.name,
-          },
-        });
-      } else {
-        await uploadVideoFile({
-          variables: {
-            file: uploadedFile.file,
-            projectId,
-            name: uploadedFile.file.name,
-          },
-        });
+      const formData = new FormData();
+      formData.append('file', uploadedFile.file);
+      formData.append('projectId', projectId);
+      formData.append('name', uploadedFile.file.name);
+
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const response = await fetch(`${API_BASE_URL}/api/upload`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ message: 'Upload failed' }));
+        throw new Error(err.message || 'Upload failed');
       }
 
-      // Success!
-      if (onUploadComplete) {
-        onUploadComplete();
-      }
-
-      // Reset and close
+      if (onUploadComplete) onUploadComplete();
       handleClose();
     } catch (error: any) {
       alert(error.message || 'Failed to upload file');
+    } finally {
+      setIsUploading(false);
     }
   };
 

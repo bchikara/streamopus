@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import { useState, useEffect } from 'react';
 import { X, Video, Mic, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -68,7 +70,7 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
         if (audios.length > 0) setSelectedAudioDeviceId(audios[0].deviceId);
       }
     } catch (error) {
-      console.error('Error enumerating devices:', error);
+      logger.error('Error enumerating devices:', error);
     }
   };
 

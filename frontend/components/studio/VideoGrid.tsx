@@ -57,12 +57,6 @@ export default function VideoGrid({ participants, renderVideoTile }: VideoGridPr
     setCurrentPage((prev) => Math.min(totalPages - 1, prev + 1));
   };
 
-  console.log('🎬 [VideoGrid] Rendering:', {
-    totalParticipants,
-    visibleCount: visibleParticipants.length,
-    currentPage,
-    totalPages,
-  });
 
   return (
     <div className="relative w-full h-full flex items-center gap-4">

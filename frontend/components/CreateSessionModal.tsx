@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -405,7 +407,6 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
   const handleSubmit = async () => {
     // Prevent double submission
     if (isCreating) {
-      console.log('⚠️ Creation already in progress, ignoring duplicate call');
       return;
     }
 
@@ -450,7 +451,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
       onClose();
       if (onSuccess) onSuccess();
     } catch (error) {
-      console.error('Session creation error:', error);
+      logger.error('Session creation error:', error);
       showToast('error', 'Failed to create session');
     } finally {
       setIsCreating(false);

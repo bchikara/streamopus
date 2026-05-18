@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef, useEffect, useState } from 'react';
-import { Rnd } from 'react-rnd';
+import { Rnd as RndBase } from 'react-rnd';
+const Rnd = RndBase as any;
 import { useCanvas } from '@/contexts/CanvasContext';
 import { VideoBlock } from '@/types/canvas';
 import { Eye, EyeOff, Lock, Unlock, Copy, Trash2, Circle, Square, RectangleHorizontal, Hexagon, Star, Diamond, Triangle, Clock } from 'lucide-react';
@@ -227,7 +228,7 @@ export default function DraggableVideoBlock({ block }: Props) {
         selectBlock(block.id);
         bringToFront(block.id);
       }}
-      onDrag={(e, d) => {
+      onDrag={(e: any, d: any) => {
         let x = d.x;
         let y = d.y;
 
@@ -246,7 +247,7 @@ export default function DraggableVideoBlock({ block }: Props) {
 
         updateBlock(block.id, { x, y });
       }}
-      onResizeStop={(e, direction, ref, delta, position) => {
+      onResizeStop={(e: any, direction: any, ref: any, delta: any, position: any) => {
         updateBlock(block.id, {
           width: parseInt(ref.style.width),
           height: parseInt(ref.style.height),

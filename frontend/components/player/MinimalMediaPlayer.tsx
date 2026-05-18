@@ -1,11 +1,13 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { useRef, useState, useEffect } from 'react';
 import { Play, Settings, X, Check } from 'lucide-react';
 import SimpleAudioWaveform from '@/components/audio/SimpleAudioWaveform';
 import StaticWaveform from '@/components/audio/StaticWaveform';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 interface AudioTrack {
   id: string;
@@ -103,7 +105,7 @@ export default function MinimalMediaPlayer({
         }
       }
     } catch (error) {
-      console.error('Playback error:', error);
+      logger.error('Playback error:', error);
     }
   };
 
@@ -187,7 +189,6 @@ export default function MinimalMediaPlayer({
 
   // Change audio track
   const changeAudioTrack = (trackId: string) => {
-    console.log('🎵 Switching to audio track:', trackId);
 
     const wasPlaying = isPlaying;
     const currentTimeVal = currentTime;
@@ -205,17 +206,15 @@ export default function MinimalMediaPlayer({
     // Get new audio element
     const newAudio = audioRefs.current.get(trackId);
     if (newAudio) {
-      console.log('✅ Audio element found, syncing...');
       newAudio.currentTime = currentTimeVal;
       newAudio.playbackRate = playbackSpeed;
       newAudio.volume = 1;
 
       if (wasPlaying) {
-        console.log('▶️  Resuming playback...');
-        newAudio.play().catch(e => console.error('Audio play failed:', e));
+        newAudio.play().catch(e => logger.error('Audio play failed:', e));
       }
     } else {
-      console.error('❌ Audio element not found for track:', trackId);
+      logger.error('❌ Audio element not found for track:', trackId);
     }
   };
 
@@ -267,11 +266,9 @@ export default function MinimalMediaPlayer({
             waveformData: t.waveformData,
           }));
 
-        console.log('🎵 Available audio tracks:', availableAudioTracks.length, availableAudioTracks);
-        console.log('📋 All tracks from API:', tracks);
         setAudioTracks(availableAudioTracks);
       } catch (error) {
-        console.error('Error fetching audio tracks:', error);
+        logger.error('Error fetching audio tracks:', error);
       }
     };
 
@@ -284,13 +281,10 @@ export default function MinimalMediaPlayer({
       return;
     }
 
-    console.log('📥 Loading audio track:', track.name, 'ID:', track.id);
     setLoadingTracks(prev => new Set(prev).add(track.id));
 
     try {
       const fetchUrl = `${API_BASE_URL}/api/stream/track/${track.id}`;
-      console.log('   Fetch URL:', fetchUrl);
-      console.log('   API_BASE_URL:', API_BASE_URL);
 
       const response = await fetch(fetchUrl, {
         method: 'GET',
@@ -298,9 +292,9 @@ export default function MinimalMediaPlayer({
       });
 
       if (!response.ok) {
-        console.error('❌ Failed to fetch audio track:', track.id, 'Status:', response.status);
+        logger.error(`❌ Failed to fetch audio track: ${track.id} Status: ${response.status}`);
         const errorText = await response.text();
-        console.error('   Error response:', errorText);
+        logger.error(`   Error response: ${errorText}`);
         setLoadingTracks(prev => {
           const newSet = new Set(prev);
           newSet.delete(track.id);
@@ -314,7 +308,7 @@ export default function MinimalMediaPlayer({
 
       // Check if blob is valid
       if (blob.size === 0) {
-        console.error('❌ Empty blob received for track:', track.id);
+        logger.error('❌ Empty blob received for track:', track.id);
         setLoadingTracks(prev => {
           const newSet = new Set(prev);
           newSet.delete(track.id);
@@ -326,15 +320,10 @@ export default function MinimalMediaPlayer({
 
       const blobUrl = URL.createObjectURL(blob);
 
-      console.log('✅ Audio blob loaded:', track.name);
-      console.log('   Size:', (blob.size / 1024).toFixed(2), 'KB');
-      console.log('   Type:', blob.type || '(no MIME type)');
-      console.log('   Blob URL:', blobUrl);
 
       // Create and store audio element
       const audio = new Audio();
       audio.src = blobUrl;
-      console.log('   Setting audio.src to:', audio.src);
       audio.preload = 'metadata'; // Load metadata only, not full audio
       audio.volume = 0; // Start muted
       audio.playbackRate = playbackSpeed;
@@ -342,7 +331,6 @@ export default function MinimalMediaPlayer({
 
       // Wait for audio to be ready
       audio.onloadeddata = () => {
-        console.log('✅ Audio element ready:', track.name, 'Duration:', audio.duration, 's');
         setLoadingTracks(prev => {
           const newSet = new Set(prev);
           newSet.delete(track.id);
@@ -352,12 +340,12 @@ export default function MinimalMediaPlayer({
       };
 
       audio.onerror = (e) => {
-        console.error('❌ Audio element error:', track.name);
-        console.error('   Track ID:', track.id);
-        console.error('   Audio src:', audio.src);
-        console.error('   Error event:', e);
-        console.error('   Error code:', audio.error?.code);
-        console.error('   Error message:', audio.error?.message);
+        logger.error('❌ Audio element error:', track.name);
+        logger.error('   Track ID:', track.id);
+        logger.error('   Audio src:', audio.src);
+        logger.error('   Error event:', e);
+        logger.error('   Error code:', audio.error?.code);
+        logger.error('   Error message:', audio.error?.message);
         setLoadingTracks(prev => {
           const newSet = new Set(prev);
           newSet.delete(track.id);
@@ -369,7 +357,7 @@ export default function MinimalMediaPlayer({
       audioRefs.current.set(track.id, audio);
       audioBlobUrls.current.set(track.id, blobUrl); // Store blob URL
     } catch (error) {
-      console.error('❌ Error loading audio track:', track.name, error);
+      logger.error(`❌ Error loading audio track: ${track.name}`, error);
       setLoadingTracks(prev => {
         const newSet = new Set(prev);
         newSet.delete(track.id);
@@ -420,10 +408,9 @@ export default function MinimalMediaPlayer({
 
         if (track?.waveformData) {
           setPrimaryWaveformData(track.waveformData);
-          console.log('🎵 Primary track waveform data loaded:', track.waveformData.length, 'points');
         }
       } catch (error) {
-        console.error('Error fetching track metadata:', error);
+        logger.error('Error fetching track metadata:', error);
       }
     };
 
@@ -451,7 +438,7 @@ export default function MinimalMediaPlayer({
         });
 
         if (!response.ok) {
-          console.error(`Failed to fetch ${type}:`, response.statusText);
+          logger.error(`Failed to fetch ${type}:`, response.statusText);
           setIsLoading(false);
           return;
         }
@@ -482,7 +469,7 @@ export default function MinimalMediaPlayer({
           }, 100);
         }
       } catch (error) {
-        console.error(`Error fetching ${type} stream:`, error);
+        logger.error(`Error fetching ${type} stream:`, error);
         setIsLoading(false);
       }
     };

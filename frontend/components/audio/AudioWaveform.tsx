@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useEffect, useRef, useState } from 'react';
 
 interface AudioWaveformProps {
@@ -90,7 +92,7 @@ export default function AudioWaveform({
         setIsLoading(false);
         audioContext.close();
       } catch (err) {
-        console.error('Error generating waveform:', err);
+        logger.error('Error generating waveform:', err);
         setError('Failed to generate waveform');
         setIsLoading(false);
       }

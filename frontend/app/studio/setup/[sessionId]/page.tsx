@@ -1,5 +1,6 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
 import React, { use, useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -10,8 +11,6 @@ import { useMediaDevices } from '@/hooks/useMediaDevices';
 import VideoPreview from '@/components/studio/VideoPreview';
 import DeviceSelector from '@/components/studio/DeviceSelector';
 import PermissionModal from '@/components/studio/PermissionModal';
-import { useQuery } from '@apollo/client/react';
-import { GET_SESSION } from '@/lib/graphql/sessions';
 
 interface SetupPageProps {
   params: Promise<{
@@ -34,12 +33,24 @@ export default function SetupPage({ params }: SetupPageProps) {
   const [userName, setUserName] = useState('');
   const [userRole, setUserRole] = useState<'host' | 'producer' | 'guest'>('guest');
   const [showHelpDropdown, setShowHelpDropdown] = useState(false);
+  const [sessionData, setSessionData] = useState<{ session: any } | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(!!sessionId);
 
-  // Fetch session from backend to determine role
-  const { data: sessionData, loading: sessionLoading } = useQuery<{ session: any }>(GET_SESSION, {
-    variables: { id: sessionId },
-    skip: !sessionId,
-  });
+  // Fetch session from backend via REST
+  useEffect(() => {
+    if (!sessionId) return;
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data?.session) setSessionData({ session: data.session });
+      })
+      .catch(() => {})
+      .finally(() => setSessionLoading(false));
+  }, [sessionId]);
 
   // Media devices hook
   const {
@@ -65,63 +76,34 @@ export default function SetupPage({ params }: SetupPageProps) {
 
   // Auto-detect role from URL parameter or backend session data and pre-fill user name
   useEffect(() => {
-    console.log('Role Detection Debug:', {
-      inviteRole,
-      hasSessionData: !!sessionData?.session,
-      hasUser: !!user,
-      sessionData: sessionData?.session,
-      user: user,
-      userId: user?.id,
-      userIdAlt: (user as any)?._id,
-      sessionUserId: sessionData?.session?.userId,
-    });
 
     // Priority 1: If there's an invite role in the URL, use it (for invite links)
     if (inviteRole) {
-      console.log(`🔗 [Setup] Using role from invite link: ${inviteRole}`);
       setUserRole(inviteRole);
-      if (user) {
-        setUserName(user.name || (user as any).username || '');
-      } else {
-        setUserName(''); // Guest without login - they'll enter name manually
-      }
+      setUserName(user ? user.name || '' : '');
       return;
     }
 
-    if (!sessionData?.session) {
-      // No session data yet - wait for it
-      console.log('No session data - waiting...');
-      return;
-    }
+    if (!sessionData?.session) return;
 
     if (!user) {
-      // Not logged in and no invite role - default to guest
-      console.log('No user and no invite role - defaulting to guest');
       setUserRole('guest');
       setUserName('');
       return;
     }
 
     const session = sessionData.session;
-    const defaultName = user.name || (user as any).username || '';
+    const defaultName = user.name || '';
 
-    // Check if user is the creator (host)
-    if (session.userId === user.id || session.userId === (user as any)._id) {
-      console.log('User is HOST - session creator');
+    if (session.userId === user.id) {
       setUserRole('host');
       setUserName(defaultName);
-    }
-    // Check if user is invited as producer
-    else if (session.invitees?.some((inv: any) => inv.email === user.email && inv.role === 'producer')) {
-      console.log('User is PRODUCER - invited');
+    } else if (session.invitees?.some((inv: { email: string; role: string }) => inv.email === user.email && inv.role === 'producer')) {
       setUserRole('producer');
       setUserName(defaultName);
-    }
-    // Otherwise guest - but still pre-fill their name if logged in
-    else {
-      console.log('User is GUEST - no matching criteria');
+    } else {
       setUserRole('guest');
-      setUserName(defaultName); // Pre-fill name for logged-in guests too!
+      setUserName(defaultName);
     }
   }, [sessionData, user, inviteRole]);
 
@@ -197,14 +179,6 @@ export default function SetupPage({ params }: SetupPageProps) {
 
     sessionStorage.setItem('studio_setup_config', JSON.stringify(setupConfig));
 
-    console.log('✅ [Setup] Saved settings to context:', {
-      userName,
-      userRole,
-      selectedCamera,
-      selectedMicrophone,
-      cameraEnabled,
-      microphoneEnabled,
-    });
 
     // Navigate to studio with fromSetup flag
     setTimeout(() => {

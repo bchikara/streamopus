@@ -1,9 +1,13 @@
 'use client';
 
+import { Circle, Pause } from 'lucide-react';
+
 interface ControlBarProps {
   isMicOn: boolean;
   isCameraOn: boolean;
   isRecording?: boolean;
+  recordingState?: 'idle' | 'recording' | 'paused';
+  recordingDuration?: number; // in milliseconds
   isHost?: boolean;
   onToggleMic: () => void;
   onToggleCamera: () => void;
@@ -17,6 +21,8 @@ export default function ControlBar({
   isMicOn,
   isCameraOn,
   isRecording = false,
+  recordingState = 'idle',
+  recordingDuration = 0,
   isHost = false,
   onToggleMic,
   onToggleCamera,
@@ -25,6 +31,18 @@ export default function ControlBar({
   onLeave,
   className = '',
 }: ControlBarProps) {
+  // Format duration as MM:SS or HH:MM:SS
+  const formatDuration = (ms: number) => {
+    const seconds = Math.floor(ms / 1000);
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+
+    if (hours > 0) {
+      return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    return `${minutes}:${secs.toString().padStart(2, '0')}`;
+  };
   return (
     <div className={`flex items-center justify-center space-x-4 ${className}`}>
       {/* Mic Button */}
@@ -72,18 +90,53 @@ export default function ControlBar({
         )}
       </button>
 
-      {/* Recording Button (Host only) */}
+      {/* Recording Button (Host only) - Now with timer */}
       {isHost && onStartRecording && onStopRecording && (
         <button
           onClick={isRecording ? onStopRecording : onStartRecording}
-          className={`px-8 py-4 rounded-full font-semibold transition-colors ${
-            isRecording
-              ? 'bg-red-600 hover:bg-red-700 text-white'
-              : 'bg-blue-600 hover:bg-blue-700 text-white'
+          className={`px-8 py-4 rounded-full font-semibold transition-all flex items-center gap-3 ${
+            recordingState === 'paused'
+              ? 'bg-yellow-600 hover:bg-yellow-700 text-white'
+              : isRecording
+              ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-600/30'
+              : 'bg-gradient-to-r from-opus-purple-600 to-opus-gold-500 hover:from-opus-purple-700 hover:to-opus-gold-600 text-white shadow-lg shadow-opus-purple-600/20'
           }`}
           title={isRecording ? 'Stop recording' : 'Start recording'}
         >
-          {isRecording ? '⏹ Stop Recording' : '🎬 Start Recording'}
+          {/* Recording Status Icon */}
+          {isRecording && (
+            <div className="relative flex items-center justify-center">
+              <Circle className={`w-3 h-3 fill-current ${
+                recordingState === 'paused' ? 'text-yellow-200' : 'text-red-200'
+              }`} />
+              {recordingState === 'recording' && (
+                <>
+                  <span className="absolute inset-0 rounded-full bg-white opacity-75 animate-ping"></span>
+                  <span className="absolute inset-0 rounded-full bg-white opacity-50 animate-pulse"></span>
+                </>
+              )}
+              {recordingState === 'paused' && (
+                <Pause className="absolute w-2.5 h-2.5 text-yellow-900" />
+              )}
+            </div>
+          )}
+
+          {/* Button Text */}
+          <span className="font-bold">
+            {recordingState === 'paused'
+              ? 'Paused'
+              : isRecording
+              ? 'Recording'
+              : 'Start Recording'
+            }
+          </span>
+
+          {/* Timer Display */}
+          {isRecording && (
+            <span className="font-mono text-base font-semibold px-2 py-0.5 bg-white/20 rounded">
+              {formatDuration(recordingDuration)}
+            </span>
+          )}
         </button>
       )}
 

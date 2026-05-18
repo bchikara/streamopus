@@ -109,7 +109,6 @@ export default function MultipartUploadModal({
         setProgress(uploadProgress);
       },
       onComplete: (result) => {
-        console.log('[MultipartUploadModal] Upload completed:', result);
         if (onUploadComplete) {
           onUploadComplete(result.recordingId);
         }

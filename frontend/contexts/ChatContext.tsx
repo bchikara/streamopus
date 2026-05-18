@@ -1,7 +1,9 @@
 'use client';
 
 import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { ChatMessage } from '../components/studio/ChatSidebar';
+import type { ChatMessage } from '@/types/chat';
+
+export type { ChatMessage } from '@/types/chat';
 
 interface ChatContextType {
   sessionMessages: { [sessionId: string]: ChatMessage[] };

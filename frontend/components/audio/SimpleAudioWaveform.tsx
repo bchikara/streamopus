@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useEffect, useRef } from 'react';
 
 interface SimpleAudioWaveformProps {
@@ -107,7 +109,7 @@ export default function SimpleAudioWaveform({
         }
       };
     } catch (error) {
-      console.error('Error setting up audio visualization:', error);
+      logger.error('Error setting up audio visualization:', error);
 
       // Draw static placeholder waveform
       ctx.fillStyle = barColor;

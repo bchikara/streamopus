@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState, useRef, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -37,7 +39,7 @@ export default function EditorPage() {
   useEffect(() => {
     if (error) {
       showToast('error', 'Failed to load recording');
-      console.error('Recording fetch error:', error);
+      logger.error('Recording fetch error:', error);
     }
   }, [error]);
 
@@ -64,7 +66,7 @@ export default function EditorPage() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      // TODO: Implement save logic
+      
       await new Promise(resolve => setTimeout(resolve, 1000));
       showToast('success', 'Changes saved successfully');
     } catch (error) {

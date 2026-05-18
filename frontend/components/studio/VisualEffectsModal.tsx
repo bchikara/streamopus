@@ -1,10 +1,16 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Upload, Plus } from 'lucide-react';
-import { useQuery, useMutation } from '@apollo/client/react';
-import { GET_USER_BACKGROUNDS, UPLOAD_BACKGROUND, DELETE_BACKGROUND } from '@/lib/graphql/backgrounds';
+import { useCallback } from 'react';
+
+
+function authHeaders(): HeadersInit {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import { startEffectRendering } from '@/lib/videoEffects';
 import { useToast } from '@/contexts/ToastContext';
 
@@ -70,28 +76,33 @@ export default function VisualEffectsModal({
   const [customBackgrounds, setCustomBackgrounds] = useState<{ id: string; url: string; name: string }[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
-  // Fetch user's saved backgrounds
-  const { data: backgroundsData, refetch: refetchBackgrounds, loading: loadingBackgrounds, error: backgroundsError } = useQuery(GET_USER_BACKGROUNDS, {
-    fetchPolicy: 'cache-and-network',
-    skip: !isOpen, // Only fetch when modal is open
-  });
+  const [loadingBackgrounds, setLoadingBackgrounds] = useState(false);
 
-  // Mutations
-  const [uploadBackgroundMutation] = useMutation(UPLOAD_BACKGROUND);
-  const [deleteBackgroundMutation] = useMutation(DELETE_BACKGROUND);
+  const fetchBackgrounds = useCallback(async () => {
+    setLoadingBackgrounds(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/backgrounds`, {
+        credentials: 'include',
+        headers: authHeaders(),
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      const bgs = (json.data || []).map((bg: any) => ({
+        ...bg,
+        url: bg.url.startsWith('http') ? bg.url : `${API_BASE_URL}${bg.url}`,
+      }));
+      customBackgroundsRef.current = bgs;
+      setCustomBackgrounds(bgs);
+    } catch {
+      // non-fatal
+    } finally {
+      setLoadingBackgrounds(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (backgroundsData?.userBackgrounds) {
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      // Convert relative URLs to absolute URLs
-      const backgroundsWithAbsoluteUrls = backgroundsData.userBackgrounds.map((bg: any) => ({
-        ...bg,
-        url: bg.url.startsWith('http') ? bg.url : `${API_BASE_URL}${bg.url}`
-      }));
-      customBackgroundsRef.current = backgroundsWithAbsoluteUrls;
-      setCustomBackgrounds(backgroundsWithAbsoluteUrls);
-    }
-  }, [backgroundsData]);
+    if (isOpen) fetchBackgrounds();
+  }, [isOpen, fetchBackgrounds]);
 
   // Setup video preview
   useEffect(() => {
@@ -232,28 +243,26 @@ export default function VisualEffectsModal({
     if (!file) return;
 
     setIsUploading(true);
-
     try {
-      // Upload using GraphQL mutation with file upload
-      const { data } = await uploadBackgroundMutation({
-        variables: {
-          file,
-          name: file.name,
-        },
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('name', file.name);
+
+      const res = await fetch(`${API_BASE_URL}/api/backgrounds`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(),
+        body: formData,
       });
 
-      if (data?.uploadBackground) {
-        // Refetch backgrounds to get the updated list
-        await refetchBackgrounds();
+      if (!res.ok) throw new Error('Upload failed');
 
-        // Select the new background
-        handleBackgroundSelect(data.uploadBackground.id);
-
-        showToast('success', 'Background uploaded successfully');
-      }
+      const json = await res.json();
+      await fetchBackgrounds();
+      handleBackgroundSelect(json.data._id || json.data.id);
+      showToast('success', 'Background uploaded successfully');
     } catch (error: any) {
       showToast('error', error.message || 'Failed to upload background');
-      // Fallback: Use local URL temporarily
       const newBackground = {
         id: `temp-${Date.now()}`,
         url: URL.createObjectURL(file),
@@ -268,20 +277,15 @@ export default function VisualEffectsModal({
 
   const handleDeleteBackground = async (backgroundId: string) => {
     try {
-      // Delete using GraphQL mutation
-      await deleteBackgroundMutation({
-        variables: { id: backgroundId },
+      await fetch(`${API_BASE_URL}/api/backgrounds/${backgroundId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: authHeaders(),
       });
-
-      // Refetch backgrounds to get the updated list
-      await refetchBackgrounds();
-
-      // If deleted background was selected, remove it
-      if (selectedBackground === backgroundId) {
-        handleRemoveBackground();
-      }
-
-    } catch (error) {
+      await fetchBackgrounds();
+      if (selectedBackground === backgroundId) handleRemoveBackground();
+    } catch {
+      // non-fatal
     }
   };
 

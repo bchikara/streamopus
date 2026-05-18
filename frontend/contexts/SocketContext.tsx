@@ -1,110 +1,41 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { io, Socket } from 'socket.io-client';
+import type {
+  AudioExtractionCompleteEvent,
+  AudioExtractionErrorEvent,
+  AudioExtractionProgressEvent,
+  TranscriptCompleteEvent,
+  TranscriptErrorEvent,
+  TranscriptProgressEvent,
+  TranslationCompleteEvent,
+  TranslationErrorEvent,
+  TranslationProgressEvent,
+  QueuePositionUpdateEvent,
+  TranscriptionCancelledEvent,
+  TranslationCancelledEvent,
+} from '@/types/socket';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+// Re-export so consumers can import event types from either location
+export type {
+  AudioExtractionCompleteEvent,
+  AudioExtractionErrorEvent,
+  AudioExtractionProgressEvent,
+  TranscriptCompleteEvent,
+  TranscriptErrorEvent,
+  TranscriptProgressEvent,
+  TranslationCompleteEvent,
+  TranslationErrorEvent,
+  TranslationProgressEvent,
+  QueuePositionUpdateEvent,
+  TranscriptionCancelledEvent,
+  TranslationCancelledEvent,
+} from '@/types/socket';
 
-interface AudioExtractionCompleteEvent {
-  recordingId: string;
-  trackId: string;
-  track: {
-    id: string;
-    name: string;
-    type: string;
-    url: string;
-    duration: number;
-    status: string;
-  };
-}
-
-interface AudioExtractionErrorEvent {
-  recordingId: string;
-  trackId: string;
-  error: string;
-}
-
-interface TranscriptCompleteEvent {
-  recordingId: string;
-  transcript: {
-    language: string;
-    words: Array<{
-      start: number;
-      end: number;
-      text: string;
-      confidence?: number;
-    }>;
-    fullText: string;
-    duration: number;
-    generatedAt: string;
-  };
-}
-
-interface TranscriptErrorEvent {
-  recordingId: string;
-  error: string;
-}
-
-interface AudioExtractionProgressEvent {
-  recordingId: string;
-  trackId: string;
-  progress: number;
-  status: string;
-}
-
-interface TranscriptProgressEvent {
-  recordingId: string;
-  progress: number;
-  status: string;
-}
-
-interface TranslationCompleteEvent {
-  recordingId: string;
-  trackId: string;
-  track: {
-    id: string;
-    name: string;
-    type: string;
-    url: string;
-    duration: number;
-    status: string;
-    hidden: boolean;
-  };
-}
-
-interface TranslationErrorEvent {
-  recordingId: string;
-  trackId: string;
-  error: string;
-}
-
-interface TranslationProgressEvent {
-  recordingId: string;
-  trackId: string;
-  progress: number;
-  status: string;
-}
-
-interface QueuePositionUpdateEvent {
-  recordingId: string;
-  trackId?: string;
-  position: number;
-  queueType: 'transcription' | 'translation';
-  status: string;
-}
-
-interface TranscriptionCancelledEvent {
-  recordingId: string;
-  message: string;
-  wasProcessing: boolean;
-}
-
-interface TranslationCancelledEvent {
-  recordingId: string;
-  trackId?: string;
-  message: string;
-  wasProcessing: boolean;
-}
 
 interface SocketContextValue {
   socket: Socket | null;
@@ -164,17 +95,15 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     });
 
     socketInstance.on('connect', () => {
-      console.log('🔌 Socket connected:', socketInstance.id);
       setIsConnected(true);
     });
 
     socketInstance.on('disconnect', () => {
-      console.log('🔌 Socket disconnected');
       setIsConnected(false);
     });
 
     socketInstance.on('connect_error', (error) => {
-      console.error('❌ Socket connection error:', error);
+      logger.error('❌ Socket connection error:', error);
       setIsConnected(false);
     });
 
@@ -243,15 +172,9 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
 
   const onTranscriptProgress = (callback: (data: TranscriptProgressEvent) => void) => {
     if (socket) {
-      console.log('📡 Setting up transcript-progress listener');
 
       // Wrapper to log the data before passing to callback
       const wrappedCallback = (data: TranscriptProgressEvent) => {
-        console.log('📊 [SOCKET CONTEXT] Received transcript-progress event:', {
-          recordingId: data.recordingId,
-          progress: data.progress,
-          status: data.status
-        });
         callback(data);
       };
 
@@ -261,7 +184,6 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
         socket.off('transcript-progress', wrappedCallback);
       };
     } else {
-      console.warn('⚠️ Socket not available for transcript-progress listener');
     }
     return () => {};
   };
@@ -301,42 +223,36 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
 
   const onQueuePositionUpdate = (callback: (data: QueuePositionUpdateEvent) => void) => {
     if (socket) {
-      console.log('📡 Setting up queue-position-update listener');
       socket.on('queue-position-update', callback);
       // Return cleanup function
       return () => {
         socket.off('queue-position-update', callback);
       };
     } else {
-      console.warn('⚠️ Socket not available for queue-position-update listener');
     }
     return () => {};
   };
 
   const onTranscriptionCancelled = (callback: (data: TranscriptionCancelledEvent) => void) => {
     if (socket) {
-      console.log('📡 Setting up transcription-cancelled listener');
       socket.on('transcription-cancelled', callback);
       // Return cleanup function
       return () => {
         socket.off('transcription-cancelled', callback);
       };
     } else {
-      console.warn('⚠️ Socket not available for transcription-cancelled listener');
     }
     return () => {};
   };
 
   const onTranslationCancelled = (callback: (data: TranslationCancelledEvent) => void) => {
     if (socket) {
-      console.log('📡 Setting up translation-cancelled listener');
       socket.on('translation-cancelled', callback);
       // Return cleanup function
       return () => {
         socket.off('translation-cancelled', callback);
       };
     } else {
-      console.warn('⚠️ Socket not available for translation-cancelled listener');
     }
     return () => {};
   };

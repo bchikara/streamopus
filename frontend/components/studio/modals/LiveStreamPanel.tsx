@@ -1,283 +1,478 @@
 'use client';
 
-import { useState } from 'react';
-import { X, Settings, Zap, Plus, Trash2, Link2, Facebook, Twitch, Youtube, Radio } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useCallback, useRef } from 'react';
+import {
+  X, Settings, Zap, Plus, Trash2, Radio, Wifi, WifiOff, Loader2, CheckCircle2, AlertCircle,
+} from 'lucide-react';
+
+// ─── Platform config ──────────────────────────────────────────────────────────
+
+type Platform = 'youtube' | 'twitch' | 'facebook' | 'instagram' | 'tiktok' | 'custom';
+
+const PLATFORMS: Record<Platform, { label: string; rtmpUrl: string; color: string; icon: React.FC<{ className?: string }> }> = {
+  youtube: {
+    label: 'YouTube Live',
+    rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2',
+    color: '#FF0000',
+    icon: ({ className }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+      </svg>
+    ),
+  },
+  twitch: {
+    label: 'Twitch',
+    rtmpUrl: 'rtmp://live.twitch.tv/app',
+    color: '#9146FF',
+    icon: ({ className }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z"/>
+      </svg>
+    ),
+  },
+  facebook: {
+    label: 'Facebook Live',
+    rtmpUrl: 'rtmps://live-api-s.facebook.com:443/rtmp',
+    color: '#1877F2',
+    icon: ({ className }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+      </svg>
+    ),
+  },
+  instagram: {
+    label: 'Instagram Live',
+    rtmpUrl: 'rtmps://live-upload.instagram.com:443/rtmp',
+    color: '#E1306C',
+    icon: ({ className }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/>
+      </svg>
+    ),
+  },
+  tiktok: {
+    label: 'TikTok Live',
+    rtmpUrl: 'rtmp://push.tiktokv.com/stream',
+    color: '#010101',
+    icon: ({ className }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/>
+      </svg>
+    ),
+  },
+  custom: {
+    label: 'Custom RTMP',
+    rtmpUrl: '',
+    color: '#6B7280',
+    icon: ({ className }) => <Radio className={className} />,
+  },
+};
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type StreamStatus = 'idle' | 'connecting' | 'live' | 'error';
+
+interface Destination {
+  id: string;
+  platform: Platform;
+  label: string;
+  rtmpUrl: string;
+  streamKey: string;
+  status: StreamStatus;
+  enabled: boolean;
+  error?: string;
+}
 
 interface LiveStreamPanelProps {
   isOpen: boolean;
   onClose: () => void;
-  userName?: string;
   sessionId?: string;
+  roomName?: string;
 }
 
-interface Destination {
-  id: string;
-  platform: 'youtube' | 'facebook' | 'twitch' | 'custom';
-  name: string;
-  rtmpUrl: string;
-  streamKey: string;
-  status: 'idle' | 'connecting' | 'live' | 'error';
-  enabled: boolean;
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function apiBase(): string {
+  if (typeof window === 'undefined') return 'http://localhost:8000';
+  return `${window.location.protocol}//${window.location.hostname}:8000`;
 }
 
-export default function LiveStreamPanel({ isOpen, onClose, userName = 'User', sessionId }: LiveStreamPanelProps) {
-  const [liveStreamToSocial, setLiveStreamToSocial] = useState(false);
-  const [goLiveOnRiverside, setGoLiveOnRiverside] = useState(true);
+function authHeaders(): HeadersInit {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function apiFetch(path: string, init?: RequestInit) {
+  const res = await fetch(`${apiBase()}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: { ...authHeaders(), ...(init?.headers ?? {}) },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error || res.statusText);
+  }
+  return res.json();
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }: LiveStreamPanelProps) {
   const [destinations, setDestinations] = useState<Destination[]>([]);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newDestination, setNewDestination] = useState({
-    platform: 'youtube' as 'youtube' | 'facebook' | 'twitch' | 'custom',
-    name: '',
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [globalError, setGlobalError] = useState<string | null>(null);
+
+  const [newDest, setNewDest] = useState({
+    platform: 'youtube' as Platform,
+    label: '',
     rtmpUrl: '',
     streamKey: '',
   });
 
+  // egressId is stored per-session (one composite egress covers all destinations)
+  const egressIdRef = useRef<string | null>(null);
+
+  const effectiveRoom = roomName || sessionId || 'default-room';
+
+  // ─── Add destination ───────────────────────────────────────────────────────
+  const handleAdd = () => {
+    if (!newDest.streamKey.trim() && newDest.platform !== 'custom') return;
+    const preset = PLATFORMS[newDest.platform];
+    const dest: Destination = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      platform: newDest.platform,
+      label: newDest.label || preset.label,
+      rtmpUrl: newDest.rtmpUrl || preset.rtmpUrl,
+      streamKey: newDest.streamKey,
+      status: 'idle',
+      enabled: true,
+    };
+    setDestinations(prev => [...prev, dest]);
+    setNewDest({ platform: 'youtube', label: '', rtmpUrl: '', streamKey: '' });
+    setShowAddForm(false);
+  };
+
+  const setDestStatus = useCallback((id: string, status: StreamStatus, error?: string) => {
+    setDestinations(prev => prev.map(d => d.id === id ? { ...d, status, error } : d));
+  }, []);
+
+  // ─── Go Live ───────────────────────────────────────────────────────────────
+  const handleGoLive = async () => {
+    const enabled = destinations.filter(d => d.enabled);
+    if (!enabled.length) {
+      setGlobalError('Enable at least one destination before going live.');
+      return;
+    }
+    setGlobalError(null);
+    setIsStreaming(true);
+    enabled.forEach(d => setDestStatus(d.id, 'connecting'));
+
+    try {
+      const data = await apiFetch('/api/livekit/egress/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          roomName: effectiveRoom,
+          destinations: enabled.map(d => ({ url: d.rtmpUrl, streamKey: d.streamKey })),
+        }),
+      });
+      egressIdRef.current = data.egressId;
+      enabled.forEach(d => setDestStatus(d.id, 'live'));
+    } catch (err: any) {
+      enabled.forEach(d => setDestStatus(d.id, 'error', err.message));
+      setGlobalError(err.message);
+      setIsStreaming(false);
+    }
+  };
+
+  // ─── Stop Live ─────────────────────────────────────────────────────────────
+  const handleStopLive = async () => {
+    if (!egressIdRef.current) return;
+    try {
+      await apiFetch('/api/livekit/egress/stop', {
+        method: 'POST',
+        body: JSON.stringify({ egressId: egressIdRef.current }),
+      });
+    } catch (err: any) {
+      setGlobalError(err.message);
+    } finally {
+      egressIdRef.current = null;
+      setIsStreaming(false);
+      setDestinations(prev => prev.map(d => ({ ...d, status: 'idle', error: undefined })));
+    }
+  };
+
+  // ─── Toggle single destination (while live — add/remove from egress) ───────
+  const handleToggle = async (id: string) => {
+    const dest = destinations.find(d => d.id === id);
+    if (!dest) return;
+
+    if (!isStreaming) {
+      setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: !d.enabled } : d));
+      return;
+    }
+
+    // While live: add or remove from running egress
+    if (!egressIdRef.current) return;
+    const fullUrl = dest.streamKey
+      ? `${dest.rtmpUrl.replace(/\/$/, '')}/${dest.streamKey}`
+      : dest.rtmpUrl;
+
+    try {
+      if (dest.enabled) {
+        // Disable — remove from egress
+        setDestStatus(id, 'connecting');
+        await apiFetch('/api/livekit/egress/update', {
+          method: 'POST',
+          body: JSON.stringify({ egressId: egressIdRef.current, removeUrls: [fullUrl] }),
+        });
+        setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: false, status: 'idle' } : d));
+      } else {
+        // Enable — add to egress
+        setDestStatus(id, 'connecting');
+        await apiFetch('/api/livekit/egress/update', {
+          method: 'POST',
+          body: JSON.stringify({ egressId: egressIdRef.current, addUrls: [fullUrl] }),
+        });
+        setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
+      }
+    } catch (err: any) {
+      setDestStatus(id, 'error', err.message);
+    }
+  };
+
+  const handleRemove = (id: string) => {
+    if (isStreaming) return; // Can't remove while live
+    setDestinations(prev => prev.filter(d => d.id !== id));
+  };
+
   if (!isOpen) return null;
 
-  const platformPresets = {
-    youtube: {
-      name: 'YouTube Live',
-      rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2',
-      icon: Youtube,
-      color: 'bg-red-600',
-    },
-    twitch: {
-      name: 'Twitch',
-      rtmpUrl: 'rtmp://live.twitch.tv/app',
-      icon: Twitch,
-      color: 'bg-purple-600',
-    },
-    facebook: {
-      name: 'Facebook Live',
-      rtmpUrl: 'rtmps://live-api-s.facebook.com:443/rtmp',
-      icon: Facebook,
-      color: 'bg-blue-600',
-    },
-    custom: {
-      name: 'Custom RTMP',
-      rtmpUrl: '',
-      icon: Radio,
-      color: 'bg-gray-600',
-    },
-  };
-
-  const handleAddDestination = () => {
-    const preset = platformPresets[newDestination.platform];
-    const destination: Destination = {
-      id: Date.now().toString(),
-      platform: newDestination.platform,
-      name: newDestination.name || preset.name,
-      rtmpUrl: newDestination.rtmpUrl || preset.rtmpUrl,
-      streamKey: newDestination.streamKey,
-      status: 'idle',
-      enabled: false,
-    };
-    setDestinations([...destinations, destination]);
-    setShowAddModal(false);
-    setNewDestination({
-      platform: 'youtube',
-      name: '',
-      rtmpUrl: '',
-      streamKey: '',
-    });
-  };
-
-  const toggleDestination = (id: string) => {
-    setDestinations(destinations.map(d =>
-      d.id === id ? { ...d, enabled: !d.enabled } : d
-    ));
-  };
-
-  const removeDestination = (id: string) => {
-    setDestinations(destinations.filter(d => d.id !== id));
-  };
+  const liveCount = destinations.filter(d => d.status === 'live').length;
+  const enabledCount = destinations.filter(d => d.enabled).length;
 
   return (
     <>
-      {/* Backdrop with blur */}
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-md z-40 transition-opacity duration-300"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40" onClick={onClose} />
 
-      {/* Panel - Slide from right with glassy effect */}
-      <div className={`fixed right-0 top-0 bottom-0 w-full max-w-lg bg-[#1a1d2e]/80 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
-        isOpen ? 'translate-x-0' : 'translate-x-full'
-      }`}>
+      <div className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-[#0f1117]/95 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 flex flex-col">
+
         {/* Header */}
-        <div className="sticky top-0 bg-[#1a1d2e]/90 backdrop-blur-xl border-b border-white/10 p-6 flex items-center justify-between z-10">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <h2 className="text-xl font-bold text-white">Live stream</h2>
+            <div className={`w-2.5 h-2.5 rounded-full ${isStreaming ? 'bg-red-500 animate-pulse' : 'bg-gray-500'}`} />
+            <h2 className="text-lg font-bold text-white">Live Stream</h2>
+            {isStreaming && (
+              <span className="px-2 py-0.5 bg-red-500/20 border border-red-500/40 rounded text-red-400 text-xs font-semibold">
+                LIVE · {liveCount} dest
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <button className="text-gray-400 hover:text-white transition-colors p-2">
-              <Settings className="w-5 h-5" />
-            </button>
-            <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-white transition-colors p-2"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10">
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-6">
-          {/* Live stream to social */}
-          <div className="space-y-3">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <h3 className="text-white font-medium">Live stream to social</h3>
-                  <div className="px-2 py-0.5 bg-green-500/20 border border-green-500/40 rounded text-green-400 text-xs font-semibold flex items-center gap-1">
-                    <Zap className="w-3 h-3" />
-                    PRO
-                  </div>
-                </div>
-                <p className="text-gray-400 text-sm">
-                  Connect destinations to start streaming to your social platforms.
-                </p>
-              </div>
-              <button
-                onClick={() => setLiveStreamToSocial(!liveStreamToSocial)}
-                className={`relative w-14 h-8 rounded-full transition-colors flex-shrink-0 ml-4 ${
-                  liveStreamToSocial ? 'bg-purple-600' : 'bg-gray-600'
-                }`}
-              >
-                <div
-                  className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-transform ${
-                    liveStreamToSocial ? 'right-1' : 'left-1'
-                  }`}
-                />
-              </button>
-            </div>
+        {/* Scrollable content */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
 
-            {/* Destinations */}
-            <div className="space-y-3 mt-4">
-              {destinations.map((dest) => (
-                <div
-                  key={dest.id}
-                  className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl p-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-                      dest.platform === 'youtube'
-                        ? 'bg-red-600 border-2 border-red-500'
-                        : 'bg-blue-600 border-2 border-blue-500'
-                    }`}>
-                      {dest.platform === 'youtube' ? (
-                        <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-                        </svg>
-                      ) : (
-                        <Facebook className="w-6 h-6 text-white" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <div className="text-white font-medium">{dest.name}</div>
-                      <div className={`text-sm ${
-                        dest.status === 'unmet-preconditions' ? 'text-red-400' : 'text-gray-400'
-                      }`}>
-                        {dest.status === 'unmet-preconditions' ? 'Unmet preconditions' : dest.platform === 'facebook' ? 'Facebook Profile' : 'YouTube Channel'}
-                      </div>
-                    </div>
+          {/* Global error */}
+          {globalError && (
+            <div className="flex items-start gap-3 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm">
+              <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+              <span>{globalError}</span>
+            </div>
+          )}
+
+          {/* Platform quick-add buttons */}
+          {!showAddForm && (
+            <div>
+              <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-3">Add destination</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(Object.entries(PLATFORMS) as [Platform, typeof PLATFORMS[Platform]][]).map(([key, p]) => {
+                  const Icon = p.icon;
+                  return (
                     <button
-                      onClick={() => removeDestination(dest.id)}
-                      className="text-gray-400 hover:text-red-400 transition-colors p-2"
+                      key={key}
+                      onClick={() => {
+                        setNewDest({ platform: key, label: p.label, rtmpUrl: p.rtmpUrl, streamKey: '' });
+                        setShowAddForm(true);
+                      }}
+                      disabled={isStreaming}
+                      className="flex flex-col items-center gap-2 p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      <Trash2 className="w-5 h-5" />
+                      <Icon className="w-6 h-6 text-white" />
+                      <span className="text-white text-xs font-medium truncate w-full text-center">{p.label}</span>
                     </button>
-                    <button
-                      onClick={() => toggleDestination(dest.id)}
-                      className={`relative w-14 h-8 rounded-full transition-colors ${
-                        dest.enabled ? 'bg-purple-600' : 'bg-gray-600'
-                      }`}
-                    >
-                      <div
-                        className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-transform ${
-                          dest.enabled ? 'right-1' : 'left-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-              ))}
-
-              {/* Add Destination Button */}
-              <button className="w-full bg-white/5 hover:bg-white/10 border border-white/10 text-white px-6 py-4 rounded-xl transition-all flex items-center justify-center gap-3">
-                <Plus className="w-5 h-5" />
-                <span className="font-medium">Add destination</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Divider */}
-          <div className="border-t border-white/10"></div>
-
-          {/* Go live on Riverside */}
-          <div className="space-y-4">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <h3 className="text-white font-medium mb-1">Go live on Riverside</h3>
-                <p className="text-gray-400 text-sm">
-                  Invite audience members to watch your session live on Riverside.
-                </p>
+                  );
+                })}
               </div>
-              <button
-                onClick={() => setGoLiveOnRiverside(!goLiveOnRiverside)}
-                className={`relative w-14 h-8 rounded-full transition-colors flex-shrink-0 ml-4 ${
-                  goLiveOnRiverside ? 'bg-purple-600' : 'bg-gray-600'
-                }`}
-              >
-                <div
-                  className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-transform ${
-                    goLiveOnRiverside ? 'right-1' : 'left-1'
-                  }`}
-                />
-              </button>
             </div>
+          )}
 
-            {/* Riverside Link Card */}
-            <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl p-4">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center">
-                  <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2L2 7v10c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-10-5z"/>
-                  </svg>
-                </div>
-                <div className="flex-1">
-                  <div className="text-white font-medium">Go live on Riverside</div>
-                  <div className="text-gray-400 text-sm">{userName}'s Stu...</div>
-                </div>
-              </div>
-
-              <div className="bg-[#2a2d3e] border border-white/10 rounded-lg p-3 flex items-center gap-3">
-                <input
-                  type="text"
-                  value="https://riverside.fm/studio/vipul..."
-                  readOnly
-                  className="flex-1 bg-transparent text-gray-300 text-sm outline-none font-mono"
-                />
-                <button className="text-gray-400 hover:text-white transition-colors">
-                  <Link2 className="w-5 h-5" />
+          {/* Add form */}
+          {showAddForm && (
+            <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-white font-semibold text-sm">{PLATFORMS[newDest.platform].label}</span>
+                <button onClick={() => setShowAddForm(false)} className="text-gray-400 hover:text-white p-1">
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </div>
 
-            {/* Upgrade Banner */}
-            <div className="bg-gradient-to-r from-purple-600/20 to-pink-600/20 border border-purple-500/30 rounded-xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Zap className="w-5 h-5 text-yellow-400" />
-                <span className="text-white font-medium">Need more streaming power?</span>
+              {/* Custom label */}
+              <input
+                type="text"
+                placeholder={`Name (e.g. ${PLATFORMS[newDest.platform].label})`}
+                value={newDest.label}
+                onChange={e => setNewDest(p => ({ ...p, label: e.target.value }))}
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50"
+              />
+
+              {/* Custom RTMP URL (only shown for custom) */}
+              {newDest.platform === 'custom' && (
+                <input
+                  type="text"
+                  placeholder="RTMP URL (e.g. rtmp://a.rtmp.youtube.com/live2)"
+                  value={newDest.rtmpUrl}
+                  onChange={e => setNewDest(p => ({ ...p, rtmpUrl: e.target.value }))}
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50 font-mono"
+                />
+              )}
+
+              {/* Stream key */}
+              <div>
+                <input
+                  type="password"
+                  placeholder="Stream key"
+                  value={newDest.streamKey}
+                  onChange={e => setNewDest(p => ({ ...p, streamKey: e.target.value }))}
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50 font-mono"
+                />
+                <p className="text-gray-500 text-xs mt-1">
+                  {newDest.platform === 'youtube' && 'Get your stream key from YouTube Studio → Go Live → Stream'}
+                  {newDest.platform === 'twitch' && 'Get your stream key from Twitch → Dashboard → Settings → Stream'}
+                  {newDest.platform === 'facebook' && 'Get your stream key from Facebook → Live Producer'}
+                  {newDest.platform === 'instagram' && 'Get your stream key from Instagram → Go Live → stream key'}
+                  {newDest.platform === 'tiktok' && 'Get your stream key from TikTok LIVE Studio'}
+                  {newDest.platform === 'custom' && 'Full RTMP URL and stream key from your platform'}
+                </p>
               </div>
-              <button className="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-black font-semibold rounded-lg transition-colors">
-                Upgrade
+
+              <button
+                onClick={handleAdd}
+                disabled={!newDest.streamKey.trim() && newDest.platform !== 'custom'}
+                className="w-full py-2 bg-[#FF6600] hover:bg-[#FF6600]/80 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors text-sm"
+              >
+                Add destination
               </button>
             </div>
-          </div>
+          )}
+
+          {/* Destination list */}
+          {destinations.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold">Destinations</p>
+              {destinations.map(dest => {
+                const platform = PLATFORMS[dest.platform];
+                const Icon = platform.icon;
+                return (
+                  <div
+                    key={dest.id}
+                    className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all ${
+                      dest.status === 'live'
+                        ? 'bg-red-500/10 border-red-500/30'
+                        : dest.status === 'error'
+                        ? 'bg-red-900/20 border-red-700/30'
+                        : 'bg-white/5 border-white/10'
+                    }`}
+                  >
+                    {/* Platform icon */}
+                    <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: platform.color + '33', border: `1px solid ${platform.color}55` }}>
+                      <Icon className="w-5 h-5 text-white" />
+                    </div>
+
+                    {/* Info */}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-white text-sm font-medium truncate">{dest.label}</div>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        {dest.status === 'idle' && <span className="text-gray-500 text-xs">Ready</span>}
+                        {dest.status === 'connecting' && (
+                          <span className="text-yellow-400 text-xs flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Connecting…</span>
+                        )}
+                        {dest.status === 'live' && (
+                          <span className="text-red-400 text-xs flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse inline-block" />LIVE</span>
+                        )}
+                        {dest.status === 'error' && (
+                          <span className="text-red-400 text-xs truncate">{dest.error || 'Error'}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Toggle */}
+                    <button
+                      onClick={() => handleToggle(dest.id)}
+                      disabled={dest.status === 'connecting'}
+                      className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
+                        dest.enabled ? 'bg-[#FF6600]' : 'bg-gray-600'
+                      }`}
+                    >
+                      <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${dest.enabled ? 'right-0.5' : 'left-0.5'}`} />
+                    </button>
+
+                    {/* Remove */}
+                    <button
+                      onClick={() => handleRemove(dest.id)}
+                      disabled={isStreaming}
+                      className="text-gray-500 hover:text-red-400 transition-colors p-1 disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Empty state */}
+          {destinations.length === 0 && !showAddForm && (
+            <div className="text-center py-12">
+              <Wifi className="w-10 h-10 text-gray-600 mx-auto mb-3" />
+              <p className="text-gray-400 text-sm font-medium">No destinations yet</p>
+              <p className="text-gray-600 text-xs mt-1">Pick a platform above to add a stream destination</p>
+            </div>
+          )}
         </div>
+
+        {/* Footer — Go Live button */}
+        {destinations.length > 0 && (
+          <div className="px-6 py-4 border-t border-white/10 flex-shrink-0 space-y-2">
+            {isStreaming ? (
+              <button
+                onClick={handleStopLive}
+                className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+              >
+                <WifiOff className="w-5 h-5" />
+                Stop Streaming
+              </button>
+            ) : (
+              <button
+                onClick={handleGoLive}
+                disabled={enabledCount === 0}
+                className="w-full py-3 bg-[#FF6600] hover:bg-[#FF6600]/80 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+              >
+                <Wifi className="w-5 h-5" />
+                Go Live {enabledCount > 0 ? `· ${enabledCount} destination${enabledCount > 1 ? 's' : ''}` : ''}
+              </button>
+            )}
+            <p className="text-center text-gray-600 text-xs">
+              Powered by LiveKit Egress · Low-latency composite stream
+            </p>
+          </div>
+        )}
       </div>
     </>
   );

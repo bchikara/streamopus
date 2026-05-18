@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import { useState, useEffect, useCallback, useRef } from 'react';
 
 export interface MediaDeviceInfo {
@@ -139,7 +141,7 @@ export function useMediaDevices() {
 
       return { cameras, microphones, speakers };
     } catch (error: any) {
-      console.error('Error enumerating devices:', error);
+      logger.error('Error enumerating devices:', error);
       setState((prev) => ({
         ...prev,
         error: 'Failed to enumerate media devices',
@@ -163,7 +165,6 @@ export function useMediaDevices() {
         },
       }));
     } catch (error) {
-      console.warn('Permissions API not supported, will request on stream creation');
     }
   }, []);
 
@@ -219,7 +220,7 @@ export function useMediaDevices() {
 
         return stream;
       } catch (error: any) {
-        console.error('Error requesting media stream:', error);
+        logger.error('Error requesting media stream:', error);
 
         let errorMessage = 'Failed to access camera/microphone';
         if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
@@ -277,37 +278,30 @@ export function useMediaDevices() {
   // Toggle camera
   const toggleCamera = useCallback(async () => {
     const newState = !state.cameraEnabled;
-    console.log('Toggle camera:', { current: state.cameraEnabled, new: newState });
 
     if (newState) {
       // Turning camera ON - need to get video track
       if (streamRef.current) {
         const videoTracks = streamRef.current.getVideoTracks();
-        console.log('Video tracks:', videoTracks.length, videoTracks[0]?.readyState, videoTracks[0]?.enabled);
 
         if (videoTracks.length > 0 && videoTracks[0].readyState === 'live') {
           // Track exists and is live, just enable it
-          console.log('Enabling existing track');
           videoTracks[0].enabled = true;
           setState((prev) => ({ ...prev, cameraEnabled: true }));
         } else {
           // Track doesn't exist or is ended, request new stream
-          console.log('Track ended or missing, requesting new stream');
           await requestMediaStream(true, state.microphoneEnabled);
         }
       } else {
         // No stream at all, request new stream
-        console.log('No stream, requesting new stream');
         await requestMediaStream(true, state.microphoneEnabled);
       }
     } else {
       // Turning camera OFF - just disable the track
-      console.log('Disabling camera track');
       if (streamRef.current) {
         const videoTrack = streamRef.current.getVideoTracks()[0];
         if (videoTrack) {
           videoTrack.enabled = false;
-          console.log('Track disabled:', videoTrack.enabled);
         }
       }
       setState((prev) => ({ ...prev, cameraEnabled: false }));
