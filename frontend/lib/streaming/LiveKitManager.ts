@@ -37,6 +37,11 @@ import {
   Participant,
   RoomConnectOptions,
 } from 'livekit-client';
+import {
+  BackgroundProcessor,
+  type BackgroundProcessorWrapper,
+  supportsBackgroundProcessors,
+} from '@livekit/track-processors';
 
 export type StreamType = 'camera' | 'screen' | 'audio';
 
@@ -77,12 +82,19 @@ const QUALITY_PRESETS = {
   '4k': VideoPresets.h2160,
 };
 
+export type BackgroundEffect =
+  | { type: 'none' }
+  | { type: 'blur'; radius?: number }
+  | { type: 'virtual'; imageUrl: string };
+
 export class LiveKitManager {
   private room: Room;
   private callbacks: LiveKitCallbacks;
   private localStreams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream } = {};
   private participantStreams = new Map<string, ParticipantStream>();
   private apiBase: string;
+  private backgroundProcessor: BackgroundProcessorWrapper | null = null;
+  private currentBackgroundEffect: BackgroundEffect = { type: 'none' };
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
@@ -138,6 +150,7 @@ export class LiveKitManager {
 
     if (enableCamera) {
       const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution });
+      await this.applyBackgroundProcessorIfNeeded(videoTrack);
       await this.room.localParticipant.publishTrack(videoTrack);
 
       // Build a MediaStream for the UI from the local video track
@@ -186,6 +199,68 @@ export class LiveKitManager {
 
   async toggleCamera(enabled: boolean): Promise<void> {
     await this.room.localParticipant.setCameraEnabled(enabled);
+    if (enabled) {
+      const cameraPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
+      if (cameraPub?.track) {
+        await this.applyBackgroundProcessorIfNeeded(cameraPub.track as LocalVideoTrack);
+      }
+    }
+  }
+
+  async setBackgroundEffect(effect: BackgroundEffect): Promise<void> {
+    if (!supportsBackgroundProcessors()) {
+      throw new Error('Background processors are not supported in this browser');
+    }
+    this.currentBackgroundEffect = effect;
+
+    const cameraPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
+    const videoTrack = cameraPub?.track as LocalVideoTrack | undefined;
+
+    if (effect.type === 'none') {
+      if (videoTrack && this.backgroundProcessor) {
+        await videoTrack.stopProcessor();
+      }
+      this.backgroundProcessor = null;
+      return;
+    }
+
+    if (!this.backgroundProcessor) {
+      this.backgroundProcessor = BackgroundProcessor(
+        effect.type === 'blur'
+          ? { mode: 'background-blur', blurRadius: effect.radius ?? 10 }
+          : { mode: 'virtual-background', imagePath: effect.imageUrl },
+      );
+      if (videoTrack) await videoTrack.setProcessor(this.backgroundProcessor);
+      return;
+    }
+
+    // Processor already exists — switchTo avoids reinitialization flicker
+    await this.backgroundProcessor.switchTo(
+      effect.type === 'blur'
+        ? { mode: 'background-blur', blurRadius: effect.radius ?? 10 }
+        : { mode: 'virtual-background', imagePath: effect.imageUrl },
+    );
+
+    if (videoTrack && !videoTrack.getProcessor()) {
+      await videoTrack.setProcessor(this.backgroundProcessor);
+    }
+  }
+
+  getBackgroundEffect(): BackgroundEffect {
+    return this.currentBackgroundEffect;
+  }
+
+  private async applyBackgroundProcessorIfNeeded(track: LocalVideoTrack): Promise<void> {
+    if (this.currentBackgroundEffect.type === 'none') return;
+    if (!supportsBackgroundProcessors()) return;
+    if (!this.backgroundProcessor) {
+      this.backgroundProcessor = BackgroundProcessor(
+        this.currentBackgroundEffect.type === 'blur'
+          ? { mode: 'background-blur', blurRadius: this.currentBackgroundEffect.radius ?? 10 }
+          : { mode: 'virtual-background', imagePath: this.currentBackgroundEffect.imageUrl },
+      );
+    }
+    await track.setProcessor(this.backgroundProcessor);
   }
 
   async toggleMicrophone(enabled: boolean): Promise<void> {

@@ -5,7 +5,6 @@ import { logger } from '@/lib/logger';
 import React, { useEffect, useRef, useState } from 'react';
 import { Video, VideoOff, Mic, MicOff } from 'lucide-react';
 import VisualEffectsModal from './VisualEffectsModal';
-import { startEffectRendering } from '@/lib/videoEffects';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 
 interface VideoPreviewProps {
@@ -89,80 +88,10 @@ export default function VideoPreview({
     }
   }, [stream]);
 
-  // Apply effects when stream or effect changes
-  useEffect(() => {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-
-    if (!video || !canvas || !stream || !cameraEnabled) {
-      // Clear canvas if no stream or camera disabled
-      if (canvas && cleanupRef.current) {
-        cleanupRef.current();
-        cleanupRef.current = null;
-      }
-      return;
-    }
-
-    const handleLoadedData = async () => {
-      if (!canvas || !video) return;
-
-      // Wait for video to have dimensions
-      if (video.videoWidth === 0 || video.videoHeight === 0) {
-        setTimeout(handleLoadedData, 100);
-        return;
-      }
-
-
-      // Cleanup previous rendering
-      if (cleanupRef.current) {
-        cleanupRef.current();
-      }
-
-      // Set canvas size to match video dimensions
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-
-      // Load background image if needed
-      let backgroundImage: HTMLImageElement | undefined;
-      if (currentEffect.type === 'background' && currentEffect.value) {
-        backgroundImage = new Image();
-        backgroundImage.crossOrigin = 'anonymous';
-        backgroundImage.src = currentEffect.value;
-        await new Promise((resolve, reject) => {
-          backgroundImage!.onload = resolve;
-          backgroundImage!.onerror = reject;
-        }).catch(() => {
-          logger.error('[VideoPreview] Failed to load background image');
-          backgroundImage = undefined;
-        });
-        backgroundImageRef.current = backgroundImage;
-      }
-
-      // Start rendering with effect
-      cleanupRef.current = startEffectRendering(
-        video,
-        canvas,
-        currentEffect,
-        backgroundImage
-      );
-    };
-
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      handleLoadedData();
-    } else {
-      video.addEventListener('loadeddata', handleLoadedData);
-      video.addEventListener('loadedmetadata', handleLoadedData);
-    }
-
-    return () => {
-      video.removeEventListener('loadeddata', handleLoadedData);
-      video.removeEventListener('loadedmetadata', handleLoadedData);
-      if (cleanupRef.current) {
-        cleanupRef.current();
-        cleanupRef.current = null;
-      }
-    };
-  }, [stream, cameraEnabled, currentEffect]);
+  // Effect preview is intentionally not rendered here. The selected effect is saved
+  // to MediaSettings and applied at the source by LiveKit's track processor when
+  // the user joins the session. Running MediaPipe in the preview was the cause of
+  // pixelated edges and lag, and the result wasn't what other participants saw.
 
   const handleApplyEffect = (effect: { type: 'blur' | 'background'; value: string | null }) => {
     setCurrentEffect(effect);
@@ -180,17 +109,11 @@ export default function VideoPreview({
     <div className="relative w-full">
       {/* Video Preview - Dynamic aspect ratio based on camera */}
       <div className="relative w-full min-h-[280px] flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl overflow-hidden shadow-2xl border border-white/10">
-        {/* Hidden video element for source */}
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className="hidden"
-        />
-        {/* Canvas for effect rendering - object-contain preserves camera's native aspect ratio */}
-        <canvas
-          ref={canvasRef}
           className={`w-full h-full object-contain scale-x-[-1] ${!cameraEnabled || !stream ? 'hidden' : ''}`}
         />
         {(!cameraEnabled || !stream) && (

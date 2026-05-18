@@ -13,10 +13,11 @@ import React, {
   ReactNode,
 } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
+import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
-import { LiveKitManager, type ParticipantStream } from '@/lib/streaming/LiveKitManager';
+import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings, StreamType } from '@/types/recording';
 
@@ -112,6 +113,9 @@ interface ResilientStudioContextValue {
   // Media audio (music/SFX playback in session)
   startMediaAudioStream: (audioElement: HTMLAudioElement) => Promise<void>;
   stopMediaAudioStream: () => void;
+
+  // Background processor (blur or virtual background applied to camera track at the source)
+  setBackgroundEffect: (effect: BackgroundEffect) => Promise<void>;
 }
 
 const defaultMetrics: ConnectionMetrics = { rtt: 0, packetLoss: 0, jitter: 0, bandwidth: 0, bitrate: 0 };
@@ -132,6 +136,7 @@ interface ProviderProps {
 
 export function ResilientStudioProvider({ children }: ProviderProps) {
   const { socket, isConnected } = useSocket();
+  const { settings: mediaSettings } = useMediaSettings();
   const { user } = useUserProfile();
   const { projectIdForSession } = useSession();
 
@@ -258,6 +263,22 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       });
 
       studioManagerRef.current = manager;
+
+      // Apply the user's saved background effect to the published camera track.
+      const savedEffect = mediaSettings.videoEffect;
+      if (savedEffect) {
+        const effect: BackgroundEffect =
+          savedEffect.type === 'blur'
+            ? { type: 'blur', radius: Number(savedEffect.value) || 10 }
+            : savedEffect.value
+              ? { type: 'virtual', imageUrl: savedEffect.value }
+              : { type: 'none' };
+        if (effect.type !== 'none') {
+          await manager.setBackgroundEffect(effect).catch((err) =>
+            logger.error('[ResilientStudio] applying saved background effect failed', err as Error),
+          );
+        }
+      }
     } catch (err) {
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setConnectionState('disconnected');
@@ -567,6 +588,20 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     }
   }, [audioStream]);
 
+  const setBackgroundEffect = useCallback(async (effect: BackgroundEffect) => {
+    const manager = studioManagerRef.current as LiveKitManager | null;
+    if (!manager) {
+      logger.warn('[ResilientStudio] setBackgroundEffect called before LiveKit connected');
+      return;
+    }
+    try {
+      await manager.setBackgroundEffect(effect);
+    } catch (err) {
+      logger.error('[ResilientStudio] setBackgroundEffect failed', err as Error);
+      throw err;
+    }
+  }, []);
+
   // ── Cleanup ───────────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -611,6 +646,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     toggleParticipantMute,
     startMediaAudioStream,
     stopMediaAudioStream,
+    setBackgroundEffect,
   };
 
   return (
