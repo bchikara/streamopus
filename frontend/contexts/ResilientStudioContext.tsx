@@ -17,19 +17,10 @@ import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
-import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
+import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
-import { resolveUserId } from '@/lib/auth/user';
 import { logger } from '@/lib/logger';
-import type { RecordingQualitySettings, StreamType } from '@/types/recording';
-import type {
-  ParticipantDescriptor,
-  ParticipantLeftPayload,
-  ParticipantMediaStatePayload,
-  RecordingStartedPayload,
-  ScreenShareStatePayload,
-  StudioRole,
-} from '@/types/studio-events';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 export type ConnectionQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'disconnected';
@@ -331,174 +322,20 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     setIsScreenSharing(false);
   }, []);
 
-  useEffect(() => {
-    if (!socket) return;
+  useStudioParticipantSync({ socket, setParticipants });
 
-    const mergeParticipant = (data: ParticipantDescriptor) => {
-      const key = data.userId || data.socketId;
-      if (!key) return;
-      setParticipants(prev => {
-        const next = new Map(prev);
-        const existing = next.get(key);
-        next.set(key, {
-          socketId: data.socketId || existing?.socketId || '',
-          userId: data.userId || existing?.userId || key,
-          userName: data.userName || existing?.userName || 'Guest',
-          role: (data.role as StudioRole) || existing?.role || 'guest',
-          stream: existing?.stream ?? null,
-          screenStream: existing?.screenStream ?? null,
-          isCameraOn: data.isCameraOn ?? existing?.isCameraOn ?? true,
-          isMicOn: data.isMicOn ?? existing?.isMicOn ?? true,
-          hasRaisedHand: existing?.hasRaisedHand ?? false,
-          isScreenSharing: data.isScreenSharing ?? existing?.isScreenSharing ?? false,
-          connectionState: existing?.connectionState || 'connecting',
-        });
-        return next;
-      });
-    };
-
-    const onParticipantJoined = (data: ParticipantDescriptor) => mergeParticipant(data);
-    const onExistingParticipants = (list: ParticipantDescriptor[]) => list.forEach(mergeParticipant);
-
-    const updateByUserId = (
-      data: ParticipantMediaStatePayload,
-      patch: Partial<StudioParticipant>,
-    ) => {
-      const key = data.userId || data.socketId;
-      if (!key) return;
-      setParticipants(prev => {
-        const next = new Map(prev);
-        const p = next.get(key);
-        if (p) next.set(key, { ...p, ...patch });
-        return next;
-      });
-    };
-
-    const onCameraChanged = (data: ParticipantMediaStatePayload) =>
-      updateByUserId(data, { isCameraOn: data.isCameraOn ?? false });
-    const onMicChanged = (data: ParticipantMediaStatePayload) =>
-      updateByUserId(data, { isMicOn: data.isMicOn ?? false });
-    const onHandRaised = (data: ParticipantMediaStatePayload) =>
-      updateByUserId(data, { hasRaisedHand: data.hasRaisedHand ?? false });
-
-    const onScreenShareStarted = (data: ScreenShareStatePayload) => {
-      const key = data.userId || data.socketId;
-      if (!key) return;
-      setParticipants(prev => {
-        const next = new Map(prev);
-        const p = next.get(key);
-        if (p) next.set(key, { ...p, isScreenSharing: true, screenStream: p.screenStream });
-        return next;
-      });
-    };
-
-    const onScreenShareStopped = (data: ScreenShareStatePayload) => {
-      const key = data.userId || data.socketId;
-      if (!key) return;
-      setParticipants(prev => {
-        const next = new Map(prev);
-        const p = next.get(key);
-        if (p) next.set(key, { ...p, isScreenSharing: false, screenStream: null });
-        return next;
-      });
-    };
-
-    const onRecordingStarted = async (data: RecordingStartedPayload) => {
-      setIsRecording(true);
-      const participantId = resolveUserId(user);
-      if (!participantId) {
-        logger.warn('[ResilientStudio] cannot start local recording — no user');
-        return;
-      }
-      if (!projectIdForSession) {
-        logger.warn('[ResilientStudio] cannot start local recording — no project linked');
-        return;
-      }
-      if (role === 'host') {
-        // Host's own recording is started by useHostSession before emitting start-recording
-        return;
-      }
-      const streams: Partial<Record<StreamType, MediaStream>> = {};
-      if (isCameraOn && localStream && localStream.getVideoTracks().some((t) => t.enabled)) {
-        // localStream already includes mic track from LiveKitManager, so this is camera+audio.
-        streams.camera = localStream;
-      } else if (isMicOn && localMicStream && localMicStream.getAudioTracks().some((t) => t.enabled)) {
-        // Audio-only recording when camera is off.
-        streams.audio = localMicStream;
-      }
-      if (localScreenStream) streams.screen = localScreenStream;
-      if (Object.keys(streams).length === 0) {
-        logger.warn('[ResilientStudio] no streams to record');
-        return;
-      }
-      const qualitySettings: RecordingQualitySettings = {
-        videoQuality: data.recommendedQuality?.videoQuality || '1080p',
-        streamingQuality: '720p',
-        audioQuality: data.recommendedQuality?.audioQuality || 'high',
-        noiseReduction: true,
-        autoVolume: true,
-      };
-      try {
-        await recordingOrchestrator.start({
-          recordingId: data.recordingId,
-          sessionId: data.sessionId,
-          projectId: projectIdForSession,
-          participantId,
-          streams,
-          qualitySettings,
-        });
-      } catch (err) {
-        logger.error('[ResilientStudio] guest recording start failed', err as Error);
-      }
-    };
-
-    const onRecordingStopped = () => {
-      setIsRecording(false);
-      if (role !== 'host') {
-        recordingOrchestrator.stop().catch((err) =>
-          logger.error('[ResilientStudio] guest recording stop failed', err as Error),
-        );
-      }
-    };
-
-    const onParticipantLeft = (data: ParticipantLeftPayload) => {
-      const key = data.userId || data.socketId;
-      if (!key) return;
-      // Only remove on permanent leaves. Temporary disconnects are tracked by the
-      // backend grace-period timer; LiveKit shows the participant as reconnecting
-      // until they really leave.
-      if (!data.isPermanent) return;
-      setParticipants((prev) => {
-        const next = new Map(prev);
-        next.delete(key);
-        return next;
-      });
-    };
-
-    socket.on('participant-joined', onParticipantJoined);
-    socket.on('existing-participants', onExistingParticipants);
-    socket.on('participant-left', onParticipantLeft);
-    socket.on('participant-camera-changed', onCameraChanged);
-    socket.on('participant-mic-changed', onMicChanged);
-    socket.on('participant-raise-hand-changed', onHandRaised);
-    socket.on('participant-screen-share-started', onScreenShareStarted);
-    socket.on('participant-screen-share-stopped', onScreenShareStopped);
-    socket.on('recording-started', onRecordingStarted);
-    socket.on('recording-stopped', onRecordingStopped);
-
-    return () => {
-      socket.off('participant-joined', onParticipantJoined);
-      socket.off('existing-participants', onExistingParticipants);
-      socket.off('participant-left', onParticipantLeft);
-      socket.off('participant-camera-changed', onCameraChanged);
-      socket.off('participant-mic-changed', onMicChanged);
-      socket.off('participant-raise-hand-changed', onHandRaised);
-      socket.off('participant-screen-share-started', onScreenShareStarted);
-      socket.off('participant-screen-share-stopped', onScreenShareStopped);
-      socket.off('recording-started', onRecordingStarted);
-      socket.off('recording-stopped', onRecordingStopped);
-    };
-  }, [socket]);
+  useGuestRecordingTrigger({
+    socket,
+    role,
+    user,
+    projectIdForSession,
+    isCameraOn,
+    isMicOn,
+    localStream,
+    localMicStream,
+    localScreenStream,
+    onRecordingStateChange: setIsRecording,
+  });
 
   useEffect(() => {
     if (!socket) return;
