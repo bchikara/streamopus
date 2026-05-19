@@ -117,8 +117,6 @@ export class LiveKitManager {
     this.attachRoomEvents();
   }
 
-  // ─── Public API ───────────────────────────────────────────────────────────
-
   async join(options: JoinOptions): Promise<void> {
     const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
 
@@ -332,8 +330,6 @@ export class LiveKitManager {
   destroy(): void {
     this.room.disconnect();
   }
-
-  // ─── Room Event Wiring ───────────────────────────────────────────────────
 
   private attachRoomEvents(): void {
     const room = this.room;

@@ -31,8 +31,6 @@ import type {
   StudioRole,
 } from '@/types/studio-events';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 export type ConnectionQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'disconnected';
 
@@ -65,21 +63,16 @@ export interface GlobalAudioSetting {
   muted: boolean;
 }
 
-// ─── Context interface ───────────────────────────────────────────────────────
-
 interface ResilientStudioContextValue {
-  // Session
   sessionId: string | null;
   role: 'host' | 'producer' | 'guest';
 
-  // Streams
   localStream: MediaStream | null;
   localMicStream: MediaStream | null;
   localScreenStream: MediaStream | null;
   screenStream: MediaStream | null;
   audioStream: MediaStream | null;
 
-  // Participant state
   participants: Map<string, StudioParticipant>;
   isCameraOn: boolean;
   isMicOn: boolean;
@@ -87,7 +80,6 @@ interface ResilientStudioContextValue {
   isScreenSharing: boolean;
   isRecording: boolean;
 
-  // Connection
   connectionState: ConnectionState;
   connectionQuality: ConnectionQuality;
   connectionMetrics: ConnectionMetrics;
@@ -109,7 +101,6 @@ interface ResilientStudioContextValue {
   ) => Promise<void>;
   leaveSession: () => void;
 
-  // Controls
   toggleCamera: () => void;
   toggleMic: () => void;
   toggleRaiseHand: () => void;
@@ -117,7 +108,6 @@ interface ResilientStudioContextValue {
   startScreenShare: () => Promise<void>;
   stopScreenShare: () => void;
 
-  // Audio mixer
   updateParticipantVolume: (sourceId: string, volume: number) => void;
   toggleParticipantMute: (sourceId: string) => void;
 
@@ -156,8 +146,6 @@ function mediaSettingsToEffect(
   return { type: 'none' };
 }
 
-// ─── Provider ────────────────────────────────────────────────────────────────
-
 interface ProviderProps {
   children: ReactNode;
 }
@@ -169,7 +157,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const { projectIdForSession } = useSession();
   const { showToast } = useToast();
 
-  // Session
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [role, setRole] = useState<'host' | 'producer' | 'guest'>('guest');
 
@@ -181,7 +168,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
 
-  // Participant state
   const [participants, setParticipants] = useState<Map<string, StudioParticipant>>(new Map());
   const [isCameraOn, setIsCameraOn] = useState(true);
   const [isMicOn, setIsMicOn] = useState(true);
@@ -189,7 +175,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
-  // Connection
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
   const [connectionQuality, setConnectionQuality] = useState<ConnectionQuality>('good');
   const [connectionMetrics, setConnectionMetrics] = useState<ConnectionMetrics>(defaultMetrics);
@@ -198,17 +183,13 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const maxRetries = 10;
 
-  // Audio settings
   const [globalAudioSettings, setGlobalAudioSettings] = useState<Map<string, GlobalAudioSetting>>(new Map());
 
-  // Refs
   const studioManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
 
   // LiveKit handles getUserMedia internally — local streams arrive via onLocalStreamsReady.
-
-  // ── Join session ──────────────────────────────────────────────────────────
 
   const joinSession = useCallback(async (
     sid: string,
@@ -335,8 +316,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     }
   }, [socket, isConnected]);
 
-  // ── Leave session ─────────────────────────────────────────────────────────
-
   const leaveSession = useCallback(() => {
     const manager = studioManagerRef.current;
     if (manager) {
@@ -351,8 +330,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     setConnectionState('disconnected');
     setIsScreenSharing(false);
   }, []);
-
-  // ── Socket participant events ─────────────────────────────────────────────
 
   useEffect(() => {
     if (!socket) return;
@@ -523,8 +500,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     };
   }, [socket]);
 
-  // ── Connection monitor ────────────────────────────────────────────────────
-
   useEffect(() => {
     if (!socket) return;
 
@@ -557,8 +532,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       socket.off('disconnect', onDisconnect);
     };
   }, [socket]);
-
-  // ── Controls ──────────────────────────────────────────────────────────────
 
   const toggleCamera = useCallback(() => {
     const manager = studioManagerRef.current;
@@ -612,8 +585,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
   }, [socket]);
 
-  // ── Audio mixer ───────────────────────────────────────────────────────────
-
   const updateParticipantVolume = useCallback((sourceId: string, volume: number) => {
     setGlobalAudioSettings(prev => {
       const next = new Map(prev);
@@ -631,8 +602,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       return next;
     });
   }, []);
-
-  // ── Media audio ───────────────────────────────────────────────────────────
 
   const startMediaAudioStream = useCallback(async (audioElement: HTMLAudioElement) => {
     try {
@@ -677,16 +646,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     );
   }, [mediaSettings.videoEffect]);
 
-  // ── Cleanup ───────────────────────────────────────────────────────────────
-
   useEffect(() => {
     return () => {
       leaveSession();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // ─────────────────────────────────────────────────────────────────────────
 
   const value: ResilientStudioContextValue = {
     sessionId,
