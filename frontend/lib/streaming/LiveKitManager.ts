@@ -140,6 +140,9 @@ export class LiveKitManager {
 
     if (enableCamera || enableMicrophone) {
       await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality });
+    } else {
+      // Still emit so the consumer can finalize isCameraOn/isMicOn UI state to false.
+      this.callbacks.onLocalStreamsReady(this.localStreams);
     }
   }
 
@@ -152,26 +155,46 @@ export class LiveKitManager {
     const preset = QUALITY_PRESETS[videoQuality];
 
     // Publish mic first so it can be added to the camera MediaStream below.
-    let audioMediaTrack: MediaStreamTrack | null = null;
     if (enableMicrophone) {
       const audioTrack = await createLocalAudioTrack();
       await this.room.localParticipant.publishTrack(audioTrack);
-      audioMediaTrack = audioTrack.mediaStreamTrack;
-      // Always expose audio as its own stream — used by audio-only recording paths.
-      this.localStreams.audio = new MediaStream([audioMediaTrack]);
     }
 
     if (enableCamera) {
       const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution });
       await this.applyBackgroundProcessorIfNeeded(videoTrack);
       await this.room.localParticipant.publishTrack(videoTrack);
-
-      const cameraStreamTracks: MediaStreamTrack[] = [videoTrack.mediaStreamTrack];
-      if (audioMediaTrack) cameraStreamTracks.push(audioMediaTrack);
-      this.localStreams.camera = new MediaStream(cameraStreamTracks);
     }
 
+    this.rebuildLocalStreamsFromPublications();
     this.callbacks.onLocalStreamsReady(this.localStreams);
+  }
+
+  /**
+   * Read current track publications and rebuild localStreams.camera / .audio.
+   * Called after publish, reconnect, and toggle — anywhere the underlying tracks
+   * may have changed. Preserves localStreams.screen (managed separately).
+   */
+  private rebuildLocalStreamsFromPublications(): void {
+    const camPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
+    const micPub = this.room.localParticipant.getTrackPublication(Track.Source.Microphone);
+
+    const videoMst = camPub?.track?.mediaStreamTrack;
+    const audioMst = micPub?.track?.mediaStreamTrack;
+
+    if (audioMst) {
+      this.localStreams.audio = new MediaStream([audioMst]);
+    } else {
+      delete this.localStreams.audio;
+    }
+
+    if (videoMst) {
+      const tracks: MediaStreamTrack[] = [videoMst];
+      if (audioMst) tracks.push(audioMst);
+      this.localStreams.camera = new MediaStream(tracks);
+    } else {
+      delete this.localStreams.camera;
+    }
   }
 
   async publishScreen(): Promise<void> {
@@ -222,6 +245,8 @@ export class LiveKitManager {
         await this.applyBackgroundProcessorIfNeeded(cameraPub.track as LocalVideoTrack);
       }
     }
+    this.rebuildLocalStreamsFromPublications();
+    this.callbacks.onLocalStreamsReady(this.localStreams);
   }
 
   async setBackgroundEffect(effect: BackgroundEffect): Promise<void> {
@@ -282,6 +307,8 @@ export class LiveKitManager {
 
   async toggleMicrophone(enabled: boolean): Promise<void> {
     await this.room.localParticipant.setMicrophoneEnabled(enabled);
+    this.rebuildLocalStreamsFromPublications();
+    this.callbacks.onLocalStreamsReady(this.localStreams);
   }
 
   getLocalStreams() {
@@ -357,6 +384,22 @@ export class LiveKitManager {
 
     room.on(RoomEvent.Reconnected, () => {
       this.callbacks.onConnectionStateChanged(ConnectionState.Connected);
+      // LiveKit re-publishes tracks on reconnect — refresh the MediaStream
+      // wrappers so the UI's self-view unfreezes.
+      this.rebuildLocalStreamsFromPublications();
+      this.callbacks.onLocalStreamsReady(this.localStreams);
+    });
+
+    // LocalTrackPublished fires after reconnect republish too (and on initial publish);
+    // catches any race where Reconnected fires before tracks are restored.
+    room.on(RoomEvent.LocalTrackPublished, () => {
+      this.rebuildLocalStreamsFromPublications();
+      this.callbacks.onLocalStreamsReady(this.localStreams);
+    });
+
+    room.on(RoomEvent.LocalTrackUnpublished, () => {
+      this.rebuildLocalStreamsFromPublications();
+      this.callbacks.onLocalStreamsReady(this.localStreams);
     });
 
     room.on(RoomEvent.MediaDevicesError, (e: Error) => {

@@ -16,6 +16,7 @@ import { useSocket } from '@/contexts/SocketContext';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
+import { useToast } from '@/contexts/ToastContext';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
 import { logger } from '@/lib/logger';
@@ -157,6 +158,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const { settings: mediaSettings } = useMediaSettings();
   const { user } = useUserProfile();
   const { projectIdForSession } = useSession();
+  const { showToast } = useToast();
 
   // Session
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -262,10 +264,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           // camera stream now includes the mic track (LiveKitManager publishes mic first
           // then builds the camera stream with both). Audio is always exposed separately.
           setLocalStream(streams.camera || streams.audio || null);
-          if (streams.audio) setLocalMicStream(streams.audio);
+          setLocalMicStream(streams.audio || null);
           if (streams.screen) setLocalScreenStream(streams.screen);
-          setIsCameraOn(camOn);
-          setIsMicOn(micOn);
+          // Derive flags from actual published tracks so they survive reconnect, toggle,
+          // and join-with-tracks-off correctly.
+          setIsCameraOn(!!streams.camera);
+          setIsMicOn(!!streams.audio);
         },
         onConnectionStateChanged: (state) => {
           if (state === 'connected') setConnectionState('connected');
@@ -278,7 +282,19 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           else if (quality === 'poor') setConnectionQuality('poor');
           else setConnectionQuality('fair');
         },
-        onError: (err) => logger.error('[ResilientStudio] LiveKit error', err),
+        onError: (err) => {
+          logger.error('[ResilientStudio] LiveKit error', err);
+          // Surface common media-permission errors to the user. Anything else stays
+          // a log entry — too noisy to toast every transient LiveKit hiccup.
+          const name = (err as Error & { name?: string }).name;
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+            showToast('error', 'Camera/microphone access was blocked. Check your browser site permissions and refresh.');
+          } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            showToast('error', 'No camera or microphone found. Connect a device and refresh.');
+          } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+            showToast('error', 'Camera or microphone is in use by another app. Close it and try again.');
+          }
+        },
         onLocalScreenShareEnded: () => {
           setLocalScreenStream(null);
           setIsScreenSharing(false);
