@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useScriptTeleprompter } from '@/hooks/useScriptTeleprompter';
 import { useScreenShare } from '@/hooks/useScreenShare';
-import { useRecording } from '@/contexts/RecordingContext';
+import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import InvitePeopleModal from '@/components/studio/modals/InvitePeopleModal';
 import CleanStudioSettingsPanel from '@/components/studio/modals/CleanStudioSettingsPanel';
 import AllSettingsModal from '@/components/studio/modals/AllSettingsModal';
@@ -44,7 +44,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     recordingSettings, updateRecordingSettings, completedRecordingData,
     handleStartRecording, handleStopRecording,
     handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
-    participants, localStream, isCameraOn, isMicOn, hasRaisedHand,
+    participants, localStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare, contextStopScreenShare,
     isReconnecting, reconnectAttempt, maxRetries,
@@ -55,8 +55,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     showErrorRecovery, setShowErrorRecovery,
     currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
   } = session;
-
-  const { addSourceToRecording } = useRecording();
 
   const script = useScriptTeleprompter(sessionId);
   const {
@@ -69,17 +67,12 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     applyFormat, increaseFontSize, decreaseFontSize,
   } = script;
 
-  const screenShare = useScreenShare(
-    sessionId,
+  const { showShareMenu, setShowShareMenu, startScreenShare, stopScreenShare } = useScreenShare({
+    socket,
     contextStartScreenShare,
     contextStopScreenShare,
-    socket,
-    recordingState,
-    addSourceToRecording,
-    user,
-    (message: string, type: string, duration?: number) => showToast(type as any, message, duration),
-  );
-  const { localScreenStream, showShareMenu, setShowShareMenu, startScreenShare, stopScreenShare } = screenShare;
+    showToast,
+  });
 
   const isScreenSharing = contextIsScreenSharing;
 
@@ -211,10 +204,14 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   const handleSelectSpeaker = async (deviceId: string) => {
     setSelectedSpeaker(deviceId);
-    const videoElements = document.querySelectorAll('video');
-    for (const video of videoElements) {
-      if (typeof (video as any).setSinkId === 'function') {
-        await (video as any).setSinkId(deviceId);
+    // HTMLMediaElement.setSinkId is not in the lib.dom standard signature yet
+    // but is supported in Chromium-based browsers since 2017.
+    type WithSinkId = HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
+    const videoElements = document.querySelectorAll<HTMLVideoElement>('video');
+    for (const video of Array.from(videoElements)) {
+      const sinkable = video as WithSinkId;
+      if (typeof sinkable.setSinkId === 'function') {
+        await sinkable.setSinkId(deviceId);
       }
     }
     setShowSpeakerMenu(false);
@@ -229,9 +226,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     }
   };
 
-  const showToastCompat = (message: string, type: string, duration?: number) => {
-    showToast(type as any, message, duration);
-  };
 
   const handleCopyInviteLink = () => {
     const link = `${window.location.origin}/studio/${sessionId}?role=${selectedInviteRole}`;
@@ -277,20 +271,20 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     <div className="flex h-screen bg-opus-dark-900 relative overflow-hidden">
       <MediaAudioReceiver />
 
-      {Array.from(participants.values()).map((p: any) => (
+      {Array.from(participants.values()).map((p) => (
         <ParticipantAudioControl
-          key={`audio-camera-${p.socketId || p.userId}`}
-          sourceId={`${p.socketId || p.userId}-camera`}
+          key={`audio-camera-${p.userId}`}
+          sourceId={`${p.userId}-camera`}
           stream={p.stream}
           isMicOn={p.isMicOn}
         />
       ))}
       {Array.from(participants.values())
-        .filter((p: any) => p.isScreenSharing && p.screenStream)
-        .map((p: any) => (
+        .filter((p) => p.isScreenSharing && p.screenStream)
+        .map((p) => (
           <ParticipantAudioControl
-            key={`audio-screen-${p.socketId || p.userId}`}
-            sourceId={`${p.socketId || p.userId}-screen`}
+            key={`audio-screen-${p.userId}`}
+            sourceId={`${p.userId}-screen`}
             stream={p.screenStream}
           />
         ))}
@@ -422,7 +416,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               setShowShareMenu={setShowShareMenu}
               onStartScreenShare={startScreenShare}
               onStopScreenShare={stopScreenShare}
-              onShowToast={showToastCompat}
+              onShowToast={showToast}
               connectionQuality={connectionQuality}
               connectionState={connectionState}
               connectionMetrics={connectionMetrics}
@@ -474,8 +468,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         isOpen={showChatSidebar}
         onClose={() => setShowChatSidebar(false)}
         sessionId={sessionId}
-        currentUserId={user?.id || (user as any)?._id || ''}
-        currentUserName={user?.name || 'User'}
+        currentUserId={resolveUserId(user) || ''}
+        currentUserName={resolveUserName(user, 'User')}
         socket={socket}
       />
 

@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
-import { useUserProfile } from '@/contexts/UserProfileContext';
+
 import { useRecording } from '@/contexts/RecordingContext';
+import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
-import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
-import { RecordingErrorHandler, RecordingError } from '@/lib/errors/RecordingErrorHandler';
-import { logger } from '@/lib/logger';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useDistributedRecording } from '@/hooks/useDistributedRecording';
+import { resolveUserId, resolveUserName } from '@/lib/auth/user';
+import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
+import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
+import { logger } from '@/lib/logger';
+
+import type { JoinRequestPayload, ParticipantTimeoutPayload } from '@/types/studio-events';
 
 export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer') {
   const router = useRouter();
@@ -17,7 +21,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const { showToast } = useToast();
 
   const {
-    participants, localStream, localMicStream, isCameraOn, isMicOn, hasRaisedHand, isScreenSharing,
+    participants, localStream, localMicStream, localScreenStream,
+    isCameraOn, isMicOn, hasRaisedHand, isScreenSharing,
     joinSession, leaveSession, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     startScreenShare, stopScreenShare, isAutoRejoining, isReconnecting, reconnectAttempt,
     maxRetries, connectionState, connectionQuality, connectionMetrics,
@@ -42,12 +47,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     endTime: number;
   } | null>(null);
 
-  const [joinRequests, setJoinRequests] = useState<Array<{
-    socketId: string;
-    userId: string;
-    userName: string;
-    role: string;
-  }>>([]);
+  const [joinRequests, setJoinRequests] = useState<JoinRequestPayload[]>([]);
 
   const [showRecordingSettings, setShowRecordingSettings] = useState(false);
   const [showRecordingAnalytics, setShowRecordingAnalytics] = useState(false);
@@ -84,8 +84,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     const autoJoin = async () => {
       try {
         const configStr = sessionStorage.getItem('studio_setup_config');
-        const config = configStr ? JSON.parse(configStr) : null;
-        const userName = config?.userName || user.name || (user as any).username || 'Host';
+        const config = configStr ? (JSON.parse(configStr) as { userName?: string }) : null;
+        const userName = config?.userName || resolveUserName(user, 'Host');
 
         const withTimeout = <T,>(promise: Promise<T>, ms: number, name: string): Promise<T> =>
           Promise.race([
@@ -96,15 +96,15 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
           ]);
 
         await withTimeout(
-          joinSession(sessionId, user.id || (user as any)._id || 'test-user', userName, role),
+          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role),
           30000,
           'joinSession'
         );
 
         try {
           await withTimeout(Promise.resolve(startRecordingSession(sessionId)), 15000, 'startRecordingSession');
-        } catch (err: any) {
-          logger.error('[Host] Failed to initialize recording session:', err);
+        } catch (err) {
+          logger.error('[Host] Failed to initialize recording session:', err as Error);
         }
 
         hasJoinedRef.current = true;
@@ -112,8 +112,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
         isJoiningRef.current = false;
         sessionStorage.removeItem('studio_setup_config');
         localStorage.removeItem('opus_studio_last_session');
-      } catch (err: any) {
-        logger.error('[Host] Failed to join studio:', err);
+      } catch (err) {
+        logger.error('[Host] Failed to join studio:', err as Error);
         isJoiningRef.current = false;
         showToast('error', 'Failed to join studio. Redirecting to setup...');
         connectionStateManager.leave().catch(e => logger.error('Leave error', e));
@@ -144,7 +144,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   useEffect(() => {
     if (!socket) return;
 
-    const handleJoinRequest = (data: any) => setJoinRequests(prev => [...prev, data]);
+    const handleJoinRequest = (data: JoinRequestPayload) =>
+      setJoinRequests(prev => [...prev, data]);
     const handleJoinRequestRemoved = (data: { socketId: string }) =>
       setJoinRequests(prev => prev.filter(r => r.socketId !== data.socketId));
 
@@ -159,9 +160,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   useEffect(() => {
     if (!socket || !user) return;
 
-    const handleTimeoutRemoval = (data: { socketId: string; userId: string }) => {
+    const handleTimeoutRemoval = (data: ParticipantTimeoutPayload) => {
       if (!data.userId) return;
-      if (data.userId === user?.id || data.userId === (user as any)?._id) {
+      if (data.userId === resolveUserId(user)) {
         showToast('error', 'Connection lost - You were removed from the session', 5000);
         setTimeout(async () => {
           try {
@@ -218,7 +219,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const showEnhancedError = (error: Error | string, context: string, retryAction?: () => void) => {
     const enhancedError = RecordingErrorHandler.handleError(error, context);
     const toastMessage = RecordingErrorHandler.formatForToast(enhancedError);
-    showToast(enhancedError.severity === 'warning' ? 'warning' as any : 'error', toastMessage.message);
+    showToast(enhancedError.severity === 'warning' ? 'warning' : 'error', toastMessage.message);
     setCurrentError(enhancedError);
     setErrorRetryAction(() => retryAction || null);
     setShowErrorRecovery(true);
@@ -250,9 +251,10 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
         recordingId,
         recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
       });
-    } catch (err: any) {
-      logger.error('[Host] Failed to start recording:', err);
-      showEnhancedError(err, 'Start Recording', () => handleStartRecording());
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error('[Host] Failed to start recording:', error);
+      showEnhancedError(error, 'Start Recording', () => handleStartRecording());
     } finally {
       setIsRecordingTransitioning(false);
     }
@@ -270,9 +272,10 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
         setCompletedRecordingData({ recordingId, startTime: recordingStartTime, endTime: Date.now() });
         socket?.emit('stop-recording', { sessionId, recordingId });
       }
-    } catch (err: any) {
-      logger.error('[Host] Failed to stop recording:', err);
-      showEnhancedError(err, 'Stop Recording', () => handleStopRecording());
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error('[Host] Failed to stop recording:', error);
+      showEnhancedError(error, 'Stop Recording', () => handleStopRecording());
     } finally {
       setIsRecordingTransitioning(false);
     }
@@ -283,7 +286,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     isRecording, recordingDuration, isRecordingTransitioning, currentRecording,
     qualitySettings, recordingState, recordingSettings, updateRecordingSettings, completedRecordingData,
     handleStartRecording, handleStopRecording, handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
-    participants, localStream, isCameraOn, isMicOn, hasRaisedHand,
+    participants, localStream, localMicStream, localScreenStream,
+    isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing: isScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare: startScreenShare, contextStopScreenShare: stopScreenShare,
     isAutoRejoining, isReconnecting, reconnectAttempt, maxRetries,

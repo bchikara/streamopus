@@ -1,156 +1,83 @@
-import { useEffect, useRef, useState } from 'react';
-import { logger } from '@/lib/logger';
+'use client';
 
-export function useScreenShare(
-  sessionId: string,
-  contextStartScreenShare: ((stream: MediaStream) => Promise<MediaStream>) | (() => Promise<void>),
-  contextStopScreenShare: () => void,
-  socket: any,
-  recordingState: string,
-  addSourceToRecording: ((...args: any[]) => any) | null | undefined,
-  user: any,
-  showToast: (message: string, type: string, duration?: number) => void,
-) {
-  const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
+import { useEffect, useState } from 'react';
+import type { Socket } from 'socket.io-client';
+
+import type { ScreenShareStatePayload } from '@/types/studio-events';
+
+interface UseScreenShareOptions {
+  socket: Socket | null;
+  contextStartScreenShare: () => Promise<void>;
+  contextStopScreenShare: () => void;
+  showToast: (type: 'success' | 'error' | 'info' | 'warning', message: string, duration?: number) => void;
+}
+
+/**
+ * Thin wrapper around ResilientStudioContext's screen-share controls. The
+ * context already publishes the screen track to LiveKit, broadcasts to other
+ * participants, and detects the browser-level stop button. This hook only
+ * adds: (1) a share-menu UI state, (2) toasts on local errors and remote events.
+ */
+export function useScreenShare({
+  socket,
+  contextStartScreenShare,
+  contextStopScreenShare,
+  showToast,
+}: UseScreenShareOptions) {
   const [showShareMenu, setShowShareMenu] = useState(false);
 
-  const startScreenShare = async () => {
+  const startScreenShare = async (): Promise<void> => {
     try {
-
-      // Request screen share with audio
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: true,
-      });
-
-
-      setLocalScreenStream(stream);
-
-      // Listen for when user clicks browser's stop sharing button
-      stream.getVideoTracks()[0].addEventListener('ended', () => {
-        stopScreenShare();
-      });
-
-      // Start streaming via context (may or may not accept a stream argument)
-      const result = await (contextStartScreenShare as any)(stream);
-      const screenStreamFromContext: MediaStream = (result instanceof MediaStream) ? result : stream;
-
-      // If currently recording, add screen share to active recording
-      if (recordingState === 'recording') {
-        try {
-          await addSourceToRecording?.('screen', screenStreamFromContext);
-          showToast('info', 'Screen share added to recording', 3000);
-        } catch (error) {
-          logger.error('❌ [ScreenShare] Failed to add to recording:', error);
-          showToast('warning', 'Screen visible but not recording', 3000);
-        }
-      }
-
-      // Notify backend and other participants
-      if (socket) {
-        socket.emit('screen-share-started', {
-          sessionId,
-          userId: user?.id || user?._id,
-          userName: user?.name || 'Host',
-        });
-      }
-
+      await contextStartScreenShare();
       showToast('success', 'Screen sharing started', 3000);
-    } catch (error: any) {
-      logger.error('❌ [ScreenShare] Failed to start screen share:', error);
-
-      if (error.name === 'NotAllowedError') {
+    } catch (err) {
+      const error = err as DOMException;
+      if (error?.name === 'NotAllowedError') {
         showToast('error', 'Screen share permission denied', 3000);
-      } else if (error.name === 'NotFoundError') {
-        showToast('error', 'No screen to share', 3000);
+      } else if (error?.name === 'NotFoundError') {
+        showToast('error', 'No screen available to share', 3000);
       } else {
         showToast('error', 'Failed to start screen sharing', 3000);
       }
     }
   };
 
-  const stopScreenShare = () => {
-
-    // Stop all tracks
-    if (localScreenStream) {
-      localScreenStream.getTracks().forEach(track => {
-        track.stop();
-      });
-      setLocalScreenStream(null);
-    }
-
-    // Stop streaming via context
+  const stopScreenShare = (): void => {
     contextStopScreenShare();
-
-    // Notify backend and other participants
-    if (socket) {
-      socket.emit('screen-share-stopped', {
-        sessionId,
-        userId: user?.id || user?._id,
-      });
-    }
-
     showToast('info', 'Screen sharing stopped', 3000);
   };
 
-  // Close share menu when clicking outside
   useEffect(() => {
     if (!showShareMenu) return;
-
     const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
-      // Check if click is outside the share menu
-      if (!target.closest('.share-menu-container')) {
-        setShowShareMenu(false);
-      }
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('.share-menu-container')) setShowShareMenu(false);
     };
-
     document.addEventListener('click', handleClickOutside);
     return () => document.removeEventListener('click', handleClickOutside);
   }, [showShareMenu]);
 
-  // Listen for screen share events from other participants
   useEffect(() => {
     if (!socket) return;
 
-    const handleScreenShareStarted = (data: {
-      socketId: string;
-      userId: string;
-      userName: string;
-    }) => {
-
-      // Don't show notification for own screen share
-      if (data.socketId !== socket.id) {
-        showToast('info', `${data.userName} started screen sharing`, 3000);
-      }
-
-      
+    const onStarted = (data: ScreenShareStatePayload) => {
+      if (data.socketId === socket.id) return;
+      showToast('info', `${data.userName || 'Someone'} started screen sharing`, 3000);
+    };
+    const onStopped = (data: ScreenShareStatePayload) => {
+      if (data.socketId === socket.id) return;
+      showToast('info', 'Screen sharing stopped', 3000);
     };
 
-    const handleScreenShareStopped = (data: {
-      socketId: string;
-      userId: string;
-    }) => {
-
-      // Don't show notification for own screen share
-      if (data.socketId !== socket.id) {
-        showToast('info', 'Screen sharing stopped', 3000);
-      }
-
-      
-    };
-
-    socket.on('participant-screen-share-started', handleScreenShareStarted);
-    socket.on('participant-screen-share-stopped', handleScreenShareStopped);
-
+    socket.on('participant-screen-share-started', onStarted);
+    socket.on('participant-screen-share-stopped', onStopped);
     return () => {
-      socket.off('participant-screen-share-started', handleScreenShareStarted);
-      socket.off('participant-screen-share-stopped', handleScreenShareStopped);
+      socket.off('participant-screen-share-started', onStarted);
+      socket.off('participant-screen-share-stopped', onStopped);
     };
   }, [socket, showToast]);
 
   return {
-    localScreenStream,
     showShareMenu,
     setShowShareMenu,
     startScreenShare,

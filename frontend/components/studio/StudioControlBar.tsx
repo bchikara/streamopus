@@ -2,8 +2,11 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { Socket } from 'socket.io-client';
+
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import ConnectionIndicator from '@/components/studio/ConnectionIndicator';
+import { ConnectionQuality, ConnectionState } from '@/lib/connection/types';
 import {
   Mic, MicOff, Video, Smile, Hand, FileText, PhoneOff,
   ArrowLeft, Play, Zap, Bold, Italic, Underline,
@@ -50,13 +53,13 @@ interface StudioControlBarProps {
   setShowShareMenu: (v: boolean) => void;
   onStartScreenShare: () => void;
   onStopScreenShare: () => void;
-  onShowToast: (message: string, type: string, duration?: number) => void;
+  onShowToast: (type: 'success' | 'error' | 'info' | 'warning', message: string, duration?: number) => void;
   // Connection
   connectionQuality: string;
   connectionState: string;
   connectionMetrics: { rtt: number; packetLoss: number; bitrate: number } | null;
   // Session end
-  socket: any;
+  socket: Socket | null;
   leaveSession: () => void;
 }
 
@@ -279,8 +282,8 @@ export function StudioControlBar({
 
         <div className="px-3 border-l border-white/10">
           <ConnectionIndicator
-            quality={connectionQuality as any}
-            state={connectionState as any}
+            quality={connectionQuality as ConnectionQuality}
+            state={connectionState as ConnectionState}
             rtt={connectionMetrics?.rtt || 0}
             packetLoss={connectionMetrics?.packetLoss || 0}
             bitrate={connectionMetrics?.bitrate || 0}
@@ -316,10 +319,10 @@ export function StudioControlBar({
 
 function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
   sessionId: string;
-  socket: any;
+  socket: Socket | null;
   leaveSession: () => void;
   router: ReturnType<typeof useRouter>;
-  showToast: (msg: string, type: string, duration?: number) => void;
+  showToast: (type: 'success' | 'error' | 'info' | 'warning', message: string, duration?: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -359,7 +362,7 @@ function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
                 socket?.emit('end-session', sessionId);
                 leaveSession();
                 router.push('/dashboard');
-                showToast('Session ended for all participants', 'success');
+                showToast('success', 'Session ended for all participants');
               }
             }}
             className="w-full px-4 py-3 text-left text-red-400 hover:bg-red-500/10 transition-all flex items-center gap-3"

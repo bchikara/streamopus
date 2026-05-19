@@ -19,8 +19,17 @@ import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
+import { resolveUserId } from '@/lib/auth/user';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings, StreamType } from '@/types/recording';
+import type {
+  ParticipantDescriptor,
+  ParticipantLeftPayload,
+  ParticipantMediaStatePayload,
+  RecordingStartedPayload,
+  ScreenShareStatePayload,
+  StudioRole,
+} from '@/types/studio-events';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -193,7 +202,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [globalAudioSettings, setGlobalAudioSettings] = useState<Map<string, GlobalAudioSetting>>(new Map());
 
   // Refs
-  const studioManagerRef = useRef<any>(null);
+  const studioManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
 
@@ -329,7 +338,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   // ── Leave session ─────────────────────────────────────────────────────────
 
   const leaveSession = useCallback(() => {
-    const manager = studioManagerRef.current as LiveKitManager | null;
+    const manager = studioManagerRef.current;
     if (manager) {
       manager.leave().catch((err) => logger.error('[ResilientStudio] LiveKit leave failed', err));
       studioManagerRef.current = null;
@@ -348,7 +357,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   useEffect(() => {
     if (!socket) return;
 
-    const mergeParticipant = (data: any) => {
+    const mergeParticipant = (data: ParticipantDescriptor) => {
       const key = data.userId || data.socketId;
       if (!key) return;
       setParticipants(prev => {
@@ -358,12 +367,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           socketId: data.socketId || existing?.socketId || '',
           userId: data.userId || existing?.userId || key,
           userName: data.userName || existing?.userName || 'Guest',
-          role: data.role || existing?.role || 'guest',
+          role: (data.role as StudioRole) || existing?.role || 'guest',
           stream: existing?.stream ?? null,
           screenStream: existing?.screenStream ?? null,
           isCameraOn: data.isCameraOn ?? existing?.isCameraOn ?? true,
           isMicOn: data.isMicOn ?? existing?.isMicOn ?? true,
-          hasRaisedHand: data.hasRaisedHand ?? existing?.hasRaisedHand ?? false,
+          hasRaisedHand: existing?.hasRaisedHand ?? false,
           isScreenSharing: data.isScreenSharing ?? existing?.isScreenSharing ?? false,
           connectionState: existing?.connectionState || 'connecting',
         });
@@ -371,10 +380,13 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       });
     };
 
-    const onParticipantJoined = (data: any) => mergeParticipant(data);
-    const onExistingParticipants = (list: any[]) => list.forEach(mergeParticipant);
+    const onParticipantJoined = (data: ParticipantDescriptor) => mergeParticipant(data);
+    const onExistingParticipants = (list: ParticipantDescriptor[]) => list.forEach(mergeParticipant);
 
-    const updateByUserId = (data: any, patch: Partial<StudioParticipant>) => {
+    const updateByUserId = (
+      data: ParticipantMediaStatePayload,
+      patch: Partial<StudioParticipant>,
+    ) => {
       const key = data.userId || data.socketId;
       if (!key) return;
       setParticipants(prev => {
@@ -385,11 +397,14 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       });
     };
 
-    const onCameraChanged = (data: any) => updateByUserId(data, { isCameraOn: data.isCameraOn });
-    const onMicChanged = (data: any) => updateByUserId(data, { isMicOn: data.isMicOn });
-    const onHandRaised = (data: any) => updateByUserId(data, { hasRaisedHand: data.hasRaisedHand });
+    const onCameraChanged = (data: ParticipantMediaStatePayload) =>
+      updateByUserId(data, { isCameraOn: data.isCameraOn ?? false });
+    const onMicChanged = (data: ParticipantMediaStatePayload) =>
+      updateByUserId(data, { isMicOn: data.isMicOn ?? false });
+    const onHandRaised = (data: ParticipantMediaStatePayload) =>
+      updateByUserId(data, { hasRaisedHand: data.hasRaisedHand ?? false });
 
-    const onScreenShareStarted = (data: any) => {
+    const onScreenShareStarted = (data: ScreenShareStatePayload) => {
       const key = data.userId || data.socketId;
       if (!key) return;
       setParticipants(prev => {
@@ -400,7 +415,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       });
     };
 
-    const onScreenShareStopped = (data: any) => {
+    const onScreenShareStopped = (data: ScreenShareStatePayload) => {
       const key = data.userId || data.socketId;
       if (!key) return;
       setParticipants(prev => {
@@ -411,13 +426,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       });
     };
 
-    const onRecordingStarted = async (data: {
-      recordingId: string;
-      sessionId: string;
-      recommendedQuality?: { videoQuality?: string; audioQuality?: string };
-    }) => {
+    const onRecordingStarted = async (data: RecordingStartedPayload) => {
       setIsRecording(true);
-      const participantId = user?.id || (user as unknown as { _id?: string })?._id;
+      const participantId = resolveUserId(user);
       if (!participantId) {
         logger.warn('[ResilientStudio] cannot start local recording — no user');
         return;
@@ -473,13 +484,13 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       }
     };
 
-    const onParticipantLeft = (data: any) => {
+    const onParticipantLeft = (data: ParticipantLeftPayload) => {
       const key = data.userId || data.socketId;
       if (!key) return;
-      // Only remove on permanent leaves — temporary disconnects are tracked by the
-      // backend's grace-period timer and the participant should remain visible
-      // (LiveKit will show them as reconnecting until they really leave).
-      if (data.isPermanent === false) return;
+      // Only remove on permanent leaves. Temporary disconnects are tracked by the
+      // backend grace-period timer; LiveKit shows the participant as reconnecting
+      // until they really leave.
+      if (!data.isPermanent) return;
       setParticipants((prev) => {
         const next = new Map(prev);
         next.delete(key);
@@ -550,7 +561,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   // ── Controls ──────────────────────────────────────────────────────────────
 
   const toggleCamera = useCallback(() => {
-    const manager = studioManagerRef.current as LiveKitManager | null;
+    const manager = studioManagerRef.current;
     if (!manager) return;
     const next = !isCameraOn;
     manager.toggleCamera(next).catch((err) => logger.error('[ResilientStudio] toggleCamera failed', err));
@@ -559,7 +570,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, [isCameraOn, socket]);
 
   const toggleMic = useCallback(() => {
-    const manager = studioManagerRef.current as LiveKitManager | null;
+    const manager = studioManagerRef.current;
     if (!manager) return;
     const next = !isMicOn;
     manager.toggleMicrophone(next).catch((err) => logger.error('[ResilientStudio] toggleMic failed', err));
@@ -580,7 +591,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, [socket]);
 
   const startScreenShare = useCallback(async () => {
-    const manager = studioManagerRef.current as LiveKitManager | null;
+    const manager = studioManagerRef.current;
     if (!manager) return;
     try {
       await manager.publishScreen();
@@ -592,7 +603,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, [socket]);
 
   const stopScreenShare = useCallback(() => {
-    const manager = studioManagerRef.current as LiveKitManager | null;
+    const manager = studioManagerRef.current;
     if (manager) {
       manager.unpublishScreen().catch((err) => logger.error('[ResilientStudio] unpublishScreen failed', err));
     }
@@ -642,7 +653,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, [audioStream]);
 
   const setBackgroundEffect = useCallback(async (effect: BackgroundEffect) => {
-    const manager = studioManagerRef.current as LiveKitManager | null;
+    const manager = studioManagerRef.current;
     if (!manager) {
       logger.warn('[ResilientStudio] setBackgroundEffect called before LiveKit connected');
       return;
@@ -658,7 +669,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   // Keep the live LiveKit track in sync with the user's saved background effect.
   // Picks up mid-call changes from any UI that writes to MediaSettings.videoEffect.
   useEffect(() => {
-    const manager = studioManagerRef.current as LiveKitManager | null;
+    const manager = studioManagerRef.current;
     if (!manager) return;
     const effect = mediaSettingsToEffect(mediaSettings.videoEffect);
     manager.setBackgroundEffect(effect).catch((err) =>
