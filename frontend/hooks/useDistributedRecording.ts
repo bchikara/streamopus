@@ -1,141 +1,60 @@
-/**
- * Distributed Recording Hook
- *
- * Connects WebSocket recording signals from ResilientStudioContext
- * to actual MediaRecorder control in RecordingContext.
- *
- * Architecture:
- * 1. Host clicks "Start Recording" → WebSocket signal to all participants
- * 2. Each participant's browser receives 'recording-started' signal
- * 3. This hook triggers RecordingContext.startRecording() with user's settings
- * 4. Each participant records THEIR streams locally with THEIR quality settings
- *
- * Following Riverside.fm pattern: distributed client-side recording
- */
-
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useEffect, useState } from 'react';
+
 import { useRecording } from '@/contexts/RecordingContext';
-import { RecordingSettings, RecordingQualitySettings, QUALITY_PRESETS } from '@/types/recording';
+import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { loadRecordingSettings, saveRecordingSettings } from '@/lib/recording/recordingSettings';
-import { useToast } from '@/contexts/ToastContext'; // 🔧 FIX: Import toast for error notifications
 
-export function useDistributedRecording() {
-  // WebSocket signaling (host-controlled)
-  const {
-    isRecording: hostIsRecording,
-    participants,
-    localStream,
-    isScreenSharing,
-    localScreenStream, // 🔧 FIX: Get local screen stream for recording
-  } = useResilientStudio();
+import { QUALITY_PRESETS } from '@/types/recording';
+import type { RecordingQualitySettings, RecordingSettings } from '@/types/recording';
 
-  // MediaRecorder control (local)
-  const {
-    startRecording,
-    stopRecording,
-    isRecording: localIsRecording,
-    updateQualitySettings,
-    setUploadTiming,
-  } = useRecording();
+const HIGH_AUDIO_QUALITY = 'high';
 
-  // Toast notifications (🔧 FIX: For user feedback on errors)
-  const { showToast } = useToast();
-
-  // User's settings (persisted in localStorage)
-  const [settings, setSettings] = useState<RecordingSettings>(loadRecordingSettings());
-  const [isInitialized, setIsInitialized] = useState(false);
-
-  // Refs to track recording state and avoid duplicate starts/stops
-  const isRecordingRef = useRef(false);
-  const settingsRef = useRef(settings);
-
-  // Update settings ref when settings change
-  useEffect(() => {
-    settingsRef.current = settings;
-  }, [settings]);
-
-  /**
-   * Initialize recording settings on mount
-   */
-  useEffect(() => {
-
-    // Map simplified settings to RecordingContext quality settings
-    const qualitySettings: RecordingQualitySettings = {
-      videoQuality: settings.quality,
-      streamingQuality: settings.streamQuality,
-      audioQuality: 'high', // Default to high quality audio
-      noiseReduction: true,
-      autoVolume: true,
-    };
-
-    updateQualitySettings(qualitySettings);
-    setUploadTiming('during'); // Always upload during recording (real-time distributed recording)
-    setIsInitialized(true);
-  }, []); // Only run once on mount
-
-  /**
-   * Handle setting changes from modal
-   */
-  const handleSettingsChange = (newSettings: RecordingSettings) => {
-    setSettings(newSettings);
-    saveRecordingSettings(newSettings);
-
-    // Update RecordingContext quality settings
-    const qualitySettings: RecordingQualitySettings = {
-      videoQuality: newSettings.quality,
-      streamingQuality: newSettings.streamQuality,
-      audioQuality: 'high',
-      noiseReduction: true,
-      autoVolume: true,
-    };
-
-    updateQualitySettings(qualitySettings);
-    setUploadTiming('during'); // Always upload during recording (real-time distributed recording)
+function toQualitySettings(s: RecordingSettings): RecordingQualitySettings {
+  return {
+    videoQuality: s.quality,
+    streamingQuality: s.streamQuality,
+    audioQuality: HIGH_AUDIO_QUALITY,
+    noiseReduction: true,
+    autoVolume: true,
   };
+}
 
-  /**
-   * ❌ DISABLED: Recording control now handled by ResilientStudioContext
-   *
-   * This hook previously connected WebSocket signal to MediaRecorder, but it was
-   * causing conflicts with the V3 distributed recording fix in ResilientStudioContext.
-   *
-   * The issue was that this hook would call startRecording() WITHOUT shared recording ID
-   * and quality settings, overwriting the proper call from ResilientStudioContext.
-   *
-   * Recording control flow now:
-   * 1. Host clicks "Start Recording" → HostView emits socket event with recording ID
-   * 2. Backend broadcasts to all participants with recording ID + quality
-   * 3. ResilientStudioContext receives broadcast → calls startRecording(streams, recordingId, quality)
-   *
-   * This hook is now ONLY used for settings management.
-   */
-  // useEffect(() => {
-  //   // DISABLED - See comment above
-  // }, [hostIsRecording, isInitialized, participants, localStream, isScreenSharing, localScreenStream, startRecording, stopRecording]);
+function estimateSize(quality: RecordingSettings['quality'], durationMinutes: number): string {
+  const config = QUALITY_PRESETS[quality];
+  const bytesPerSecond = (config.videoBitsPerSecond + config.audioBitsPerSecond) / 8;
+  const megabytes = (bytesPerSecond * durationMinutes * 60) / (1024 * 1024);
+  return megabytes > 1024
+    ? `~${(megabytes / 1024).toFixed(1)} GB`
+    : `~${megabytes.toFixed(0)} MB`;
+}
 
-  /**
-   * Get estimated file size based on quality and duration
-   */
-  const getEstimatedSize = (durationMinutes: number): string => {
-    const config = QUALITY_PRESETS[settings.quality];
-    const bytesPerSecond = (config.videoBitsPerSecond + config.audioBitsPerSecond) / 8;
-    const totalBytes = bytesPerSecond * durationMinutes * 60;
-    const megabytes = totalBytes / (1024 * 1024);
+/**
+ * Surfaces the user's persisted recording settings to UI panels and keeps the
+ * RecordingContext quality settings in sync. Recording lifecycle (start/stop on
+ * the wire) is owned by ResilientStudioContext + RecordingContext, not here.
+ */
+export function useDistributedRecording() {
+  const { isRecording: hostIsRecording } = useResilientStudio();
+  const { updateQualitySettings, setUploadTiming } = useRecording();
 
-    if (megabytes > 1024) {
-      return `~${(megabytes / 1024).toFixed(1)} GB`;
-    }
-    return `~${megabytes.toFixed(0)} MB`;
+  const [settings, setSettings] = useState<RecordingSettings>(loadRecordingSettings);
+
+  useEffect(() => {
+    updateQualitySettings(toQualitySettings(settings));
+    setUploadTiming('during');
+  }, [settings, updateQualitySettings, setUploadTiming]);
+
+  const updateSettings = (next: RecordingSettings): void => {
+    setSettings(next);
+    saveRecordingSettings(next);
   };
 
   return {
     settings,
-    updateSettings: handleSettingsChange,
+    updateSettings,
     isRecording: hostIsRecording,
-    localIsRecording: isRecordingRef.current,
-    getEstimatedSize,
+    getEstimatedSize: (durationMinutes: number) => estimateSize(settings.quality, durationMinutes),
   };
 }
