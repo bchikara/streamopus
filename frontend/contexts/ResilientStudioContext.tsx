@@ -129,6 +129,23 @@ export function useResilientStudio(): ResilientStudioContextValue {
   return ctx;
 }
 
+// Convert the MediaSettings.videoEffect shape (UI-facing) into the LiveKitManager
+// BackgroundEffect shape (track-processor-facing).
+function mediaSettingsToEffect(
+  saved: { type: 'blur' | 'background'; value: string | null } | null | undefined,
+): BackgroundEffect {
+  if (!saved) return { type: 'none' };
+  if (saved.type === 'blur') {
+    const radius = Number(saved.value);
+    if (!Number.isFinite(radius) || radius <= 0) return { type: 'none' };
+    return { type: 'blur', radius };
+  }
+  if (saved.type === 'background' && saved.value) {
+    return { type: 'virtual', imageUrl: saved.value };
+  }
+  return { type: 'none' };
+}
+
 // ─── Provider ────────────────────────────────────────────────────────────────
 
 interface ProviderProps {
@@ -280,19 +297,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       studioManagerRef.current = manager;
 
       // Apply the user's saved background effect to the published camera track.
-      const savedEffect = mediaSettings.videoEffect;
-      if (savedEffect) {
-        const effect: BackgroundEffect =
-          savedEffect.type === 'blur'
-            ? { type: 'blur', radius: Number(savedEffect.value) || 10 }
-            : savedEffect.value
-              ? { type: 'virtual', imageUrl: savedEffect.value }
-              : { type: 'none' };
-        if (effect.type !== 'none') {
-          await manager.setBackgroundEffect(effect).catch((err) =>
-            logger.error('[ResilientStudio] applying saved background effect failed', err as Error),
-          );
-        }
+      // (A useEffect below keeps the track in sync if the user changes the effect mid-call.)
+      const savedEffect = mediaSettingsToEffect(mediaSettings.videoEffect);
+      if (savedEffect.type !== 'none') {
+        await manager.setBackgroundEffect(savedEffect).catch((err) =>
+          logger.error('[ResilientStudio] applying saved background effect failed', err as Error),
+        );
       }
     } catch (err) {
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
@@ -628,6 +638,17 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       throw err;
     }
   }, []);
+
+  // Keep the live LiveKit track in sync with the user's saved background effect.
+  // Picks up mid-call changes from any UI that writes to MediaSettings.videoEffect.
+  useEffect(() => {
+    const manager = studioManagerRef.current as LiveKitManager | null;
+    if (!manager) return;
+    const effect = mediaSettingsToEffect(mediaSettings.videoEffect);
+    manager.setBackgroundEffect(effect).catch((err) =>
+      logger.error('[ResilientStudio] mid-call effect sync failed', err as Error),
+    );
+  }, [mediaSettings.videoEffect]);
 
   // ── Cleanup ───────────────────────────────────────────────────────────────
 
