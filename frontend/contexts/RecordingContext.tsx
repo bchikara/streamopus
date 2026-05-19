@@ -41,7 +41,7 @@ interface RecordingContextValue {
   recordingMode: RecordingMode;
   recordingTitle: string;
 
-  startRecording: (streams: RecordingStreams) => Promise<void>;
+  startRecording: (streams: RecordingStreams) => Promise<{ recordingId: string }>;
   stopRecording: () => Promise<void>;
   pauseRecording: () => void;
   resumeRecording: () => void;
@@ -174,6 +174,7 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
 
     setIsRecording(true);
     setRecordingState(RecordingState.RECORDING);
+    return { recordingId };
   }, [user, projectIdForSession, currentSession, qualitySettings, recordingTitle]);
 
   const stopRecording = useCallback(async () => {

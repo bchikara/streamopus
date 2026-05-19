@@ -75,7 +75,7 @@ export async function deleteObject(key: string): Promise<boolean> {
 // ─── Multipart upload ─────────────────────────────────────────────────────────
 
 export async function initiateMultipartUpload(params: InitiateUploadParams) {
-  const { userId, projectId, fileName, fileSize, fileType, mimeType, totalParts } = params;
+  const { userId, projectId, sessionId, recordingClientId, fileName, fileSize, fileType, mimeType, totalParts } = params;
   const ext = fileName.split('.').pop();
   const key = `uploads/${fileType}/${fileType}_${uuidv4()}.${ext}`;
 
@@ -83,7 +83,8 @@ export async function initiateMultipartUpload(params: InitiateUploadParams) {
   if (!response.UploadId) throw new Error('Failed to get upload ID from R2');
 
   const upload = new MultipartUpload({
-    userId, projectId, uploadId: response.UploadId, key: response.Key!,
+    userId, projectId, sessionId, recordingClientId,
+    uploadId: response.UploadId, key: response.Key!,
     bucket: BUCKET, fileName, fileSize, fileType, mimeType,
     totalParts, completedParts: [], status: 'uploading',
   });

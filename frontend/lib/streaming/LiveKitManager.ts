@@ -65,10 +65,15 @@ export interface LiveKitCallbacks {
   onConnectionQualityChanged: (participantId: string, quality: ConnectionQuality) => void;
   onError: (error: Error) => void;
   onLocalStreamsReady: (streams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream }) => void;
+  /** Fires when the screen-share track ends from outside our UI (browser "Stop sharing" button). */
+  onLocalScreenShareEnded?: () => void;
 }
 
 export interface JoinOptions {
   roomName: string;
+  /** Stable cross-refresh identifier (use userId). LiveKit room keys participants by this. */
+  identity: string;
+  /** Display name shown in UI. */
   participantName: string;
   enableCamera?: boolean;
   enableMicrophone?: boolean;
@@ -115,14 +120,13 @@ export class LiveKitManager {
   // ─── Public API ───────────────────────────────────────────────────────────
 
   async join(options: JoinOptions): Promise<void> {
-    const { roomName, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
+    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
 
-    // Get token from backend
     const res = await fetch(`${this.apiBase}/api/livekit/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ roomName, participantName }),
+      body: JSON.stringify({ roomName, identity, name: participantName }),
     });
 
     if (!res.ok) throw new Error(`Token fetch failed: ${res.statusText}`);
@@ -134,7 +138,6 @@ export class LiveKitManager {
 
     await this.room.connect(wsUrl, token, connectOptions);
 
-    // Publish local tracks
     if (enableCamera || enableMicrophone) {
       await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality });
     }
@@ -148,25 +151,24 @@ export class LiveKitManager {
     const { enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
     const preset = QUALITY_PRESETS[videoQuality];
 
+    // Publish mic first so it can be added to the camera MediaStream below.
+    let audioMediaTrack: MediaStreamTrack | null = null;
+    if (enableMicrophone) {
+      const audioTrack = await createLocalAudioTrack();
+      await this.room.localParticipant.publishTrack(audioTrack);
+      audioMediaTrack = audioTrack.mediaStreamTrack;
+      // Always expose audio as its own stream — used by audio-only recording paths.
+      this.localStreams.audio = new MediaStream([audioMediaTrack]);
+    }
+
     if (enableCamera) {
       const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution });
       await this.applyBackgroundProcessorIfNeeded(videoTrack);
       await this.room.localParticipant.publishTrack(videoTrack);
 
-      // Build a MediaStream for the UI from the local video track
-      const videoStream = new MediaStream([videoTrack.mediaStreamTrack]);
-      const audioTrack = this.room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
-      if (audioTrack) videoStream.addTrack((audioTrack as LocalAudioTrack).mediaStreamTrack);
-      this.localStreams.camera = videoStream;
-    }
-
-    if (enableMicrophone) {
-      const audioTrack = await createLocalAudioTrack();
-      await this.room.localParticipant.publishTrack(audioTrack);
-
-      if (!this.localStreams.camera) {
-        this.localStreams.audio = new MediaStream([audioTrack.mediaStreamTrack]);
-      }
+      const cameraStreamTracks: MediaStreamTrack[] = [videoTrack.mediaStreamTrack];
+      if (audioMediaTrack) cameraStreamTracks.push(audioMediaTrack);
+      this.localStreams.camera = new MediaStream(cameraStreamTracks);
     }
 
     this.callbacks.onLocalStreamsReady(this.localStreams);
@@ -184,6 +186,21 @@ export class LiveKitManager {
     );
     this.localStreams.screen = screenStream;
     this.callbacks.onLocalStreamsReady(this.localStreams);
+
+    // Detect when the user clicks the browser's "Stop sharing" UI (track ends externally).
+    const videoTrack = screenTracks.find((t) => t.kind === Track.Kind.Video);
+    if (videoTrack?.mediaStreamTrack) {
+      const mst = videoTrack.mediaStreamTrack;
+      const onExternalEnd = () => {
+        mst.removeEventListener('ended', onExternalEnd);
+        this.unpublishScreen().catch((err) => {
+          // Ignore — unpublish may race with disconnect on session end.
+          void err;
+        });
+        this.callbacks.onLocalScreenShareEnded?.();
+      };
+      mst.addEventListener('ended', onExternalEnd);
+    }
   }
 
   async unpublishScreen(): Promise<void> {

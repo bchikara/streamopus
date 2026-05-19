@@ -64,6 +64,7 @@ interface ResilientStudioContextValue {
 
   // Streams
   localStream: MediaStream | null;
+  localMicStream: MediaStream | null;
   localScreenStream: MediaStream | null;
   screenStream: MediaStream | null;
   audioStream: MediaStream | null;
@@ -144,8 +145,11 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [role, setRole] = useState<'host' | 'producer' | 'guest'>('guest');
 
-  // Streams
+  // Streams. localStream = camera+mic preview if camera on, else mic-only preview.
+  // localMicStream = audio-only stream, always set when mic is published. Used for
+  // recording audio-only when camera is off.
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [localMicStream, setLocalMicStream] = useState<MediaStream | null>(null);
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
 
@@ -202,12 +206,15 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     const micOn = config?.isMicOn ?? true;
 
     try {
+      // Participants map is keyed by userId (= LiveKit identity, passed in by us).
+      // Socket events also key by userId so the two sources merge cleanly.
       const upsertParticipant = (p: ParticipantStream) => {
         setParticipants((prev) => {
           const next = new Map(prev);
-          const existing = next.get(p.participantId);
-          next.set(p.participantId, {
-            socketId: p.participantId,
+          const key = p.identity;
+          const existing = next.get(key);
+          next.set(key, {
+            socketId: existing?.socketId ?? '',
             userId: p.identity,
             userName: existing?.userName || p.identity,
             role: existing?.role || 'guest',
@@ -235,8 +242,10 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           });
         },
         onLocalStreamsReady: (streams) => {
-          if (streams.camera) setLocalStream(streams.camera);
-          if (streams.audio) setLocalStream(streams.audio);
+          // camera stream now includes the mic track (LiveKitManager publishes mic first
+          // then builds the camera stream with both). Audio is always exposed separately.
+          setLocalStream(streams.camera || streams.audio || null);
+          if (streams.audio) setLocalMicStream(streams.audio);
           if (streams.screen) setLocalScreenStream(streams.screen);
           setIsCameraOn(camOn);
           setIsMicOn(micOn);
@@ -253,10 +262,16 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           else setConnectionQuality('fair');
         },
         onError: (err) => logger.error('[ResilientStudio] LiveKit error', err),
+        onLocalScreenShareEnded: () => {
+          setLocalScreenStream(null);
+          setIsScreenSharing(false);
+          socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
+        },
       });
 
       await manager.join({
         roomName: sid,
+        identity: userId,
         participantName: userName,
         enableCamera: camOn,
         enableMicrophone: micOn,
@@ -294,6 +309,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       studioManagerRef.current = null;
     }
     setLocalStream(null);
+    setLocalMicStream(null);
     setLocalScreenStream(null);
     setParticipants(new Map());
     setSessionId(null);
@@ -307,14 +323,16 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     if (!socket) return;
 
     const mergeParticipant = (data: any) => {
+      const key = data.userId || data.socketId;
+      if (!key) return;
       setParticipants(prev => {
         const next = new Map(prev);
-        const existing = next.get(data.socketId);
-        next.set(data.socketId, {
-          socketId: data.socketId,
-          userId: data.userId || data.socketId,
-          userName: data.userName || 'Guest',
-          role: data.role || 'guest',
+        const existing = next.get(key);
+        next.set(key, {
+          socketId: data.socketId || existing?.socketId || '',
+          userId: data.userId || existing?.userId || key,
+          userName: data.userName || existing?.userName || 'Guest',
+          role: data.role || existing?.role || 'guest',
           stream: existing?.stream ?? null,
           screenStream: existing?.screenStream ?? null,
           isCameraOn: data.isCameraOn ?? existing?.isCameraOn ?? true,
@@ -330,47 +348,39 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     const onParticipantJoined = (data: any) => mergeParticipant(data);
     const onExistingParticipants = (list: any[]) => list.forEach(mergeParticipant);
 
-    const onCameraChanged = ({ socketId, isCameraOn }: any) => {
+    const updateByUserId = (data: any, patch: Partial<StudioParticipant>) => {
+      const key = data.userId || data.socketId;
+      if (!key) return;
       setParticipants(prev => {
         const next = new Map(prev);
-        const p = next.get(socketId);
-        if (p) next.set(socketId, { ...p, isCameraOn });
+        const p = next.get(key);
+        if (p) next.set(key, { ...p, ...patch });
         return next;
       });
     };
 
-    const onMicChanged = ({ socketId, isMicOn }: any) => {
+    const onCameraChanged = (data: any) => updateByUserId(data, { isCameraOn: data.isCameraOn });
+    const onMicChanged = (data: any) => updateByUserId(data, { isMicOn: data.isMicOn });
+    const onHandRaised = (data: any) => updateByUserId(data, { hasRaisedHand: data.hasRaisedHand });
+
+    const onScreenShareStarted = (data: any) => {
+      const key = data.userId || data.socketId;
+      if (!key) return;
       setParticipants(prev => {
         const next = new Map(prev);
-        const p = next.get(socketId);
-        if (p) next.set(socketId, { ...p, isMicOn });
+        const p = next.get(key);
+        if (p) next.set(key, { ...p, isScreenSharing: true, screenStream: p.screenStream });
         return next;
       });
     };
 
-    const onHandRaised = ({ socketId, hasRaisedHand }: any) => {
+    const onScreenShareStopped = (data: any) => {
+      const key = data.userId || data.socketId;
+      if (!key) return;
       setParticipants(prev => {
         const next = new Map(prev);
-        const p = next.get(socketId);
-        if (p) next.set(socketId, { ...p, hasRaisedHand });
-        return next;
-      });
-    };
-
-    const onScreenShareStarted = ({ socketId, stream }: any) => {
-      setParticipants(prev => {
-        const next = new Map(prev);
-        const p = next.get(socketId);
-        if (p) next.set(socketId, { ...p, isScreenSharing: true, screenStream: stream || p.screenStream });
-        return next;
-      });
-    };
-
-    const onScreenShareStopped = ({ socketId }: any) => {
-      setParticipants(prev => {
-        const next = new Map(prev);
-        const p = next.get(socketId);
-        if (p) next.set(socketId, { ...p, isScreenSharing: false, screenStream: null });
+        const p = next.get(key);
+        if (p) next.set(key, { ...p, isScreenSharing: false, screenStream: null });
         return next;
       });
     };
@@ -395,11 +405,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
         return;
       }
       const streams: Partial<Record<StreamType, MediaStream>> = {};
-      if (localStream) {
-        const videoTrack = localStream.getVideoTracks()[0];
-        if (videoTrack?.enabled) streams.camera = localStream;
-        const audioTrack = localStream.getAudioTracks()[0];
-        if (audioTrack?.enabled) streams.audio = new MediaStream([audioTrack]);
+      if (isCameraOn && localStream && localStream.getVideoTracks().some((t) => t.enabled)) {
+        // localStream already includes mic track from LiveKitManager, so this is camera+audio.
+        streams.camera = localStream;
+      } else if (isMicOn && localMicStream && localMicStream.getAudioTracks().some((t) => t.enabled)) {
+        // Audio-only recording when camera is off.
+        streams.audio = localMicStream;
       }
       if (localScreenStream) streams.screen = localScreenStream;
       if (Object.keys(streams).length === 0) {
@@ -436,24 +447,40 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       }
     };
 
+    const onParticipantLeft = (data: any) => {
+      const key = data.userId || data.socketId;
+      if (!key) return;
+      // Only remove on permanent leaves — temporary disconnects are tracked by the
+      // backend's grace-period timer and the participant should remain visible
+      // (LiveKit will show them as reconnecting until they really leave).
+      if (data.isPermanent === false) return;
+      setParticipants((prev) => {
+        const next = new Map(prev);
+        next.delete(key);
+        return next;
+      });
+    };
+
     socket.on('participant-joined', onParticipantJoined);
     socket.on('existing-participants', onExistingParticipants);
+    socket.on('participant-left', onParticipantLeft);
     socket.on('participant-camera-changed', onCameraChanged);
     socket.on('participant-mic-changed', onMicChanged);
-    socket.on('participant-hand-raised', onHandRaised);
-    socket.on('screen-share-started', onScreenShareStarted);
-    socket.on('screen-share-stopped', onScreenShareStopped);
+    socket.on('participant-raise-hand-changed', onHandRaised);
+    socket.on('participant-screen-share-started', onScreenShareStarted);
+    socket.on('participant-screen-share-stopped', onScreenShareStopped);
     socket.on('recording-started', onRecordingStarted);
     socket.on('recording-stopped', onRecordingStopped);
 
     return () => {
       socket.off('participant-joined', onParticipantJoined);
       socket.off('existing-participants', onExistingParticipants);
+      socket.off('participant-left', onParticipantLeft);
       socket.off('participant-camera-changed', onCameraChanged);
       socket.off('participant-mic-changed', onMicChanged);
-      socket.off('participant-hand-raised', onHandRaised);
-      socket.off('screen-share-started', onScreenShareStarted);
-      socket.off('screen-share-stopped', onScreenShareStopped);
+      socket.off('participant-raise-hand-changed', onHandRaised);
+      socket.off('participant-screen-share-started', onScreenShareStarted);
+      socket.off('participant-screen-share-stopped', onScreenShareStopped);
       socket.off('recording-started', onRecordingStarted);
       socket.off('recording-stopped', onRecordingStopped);
     };
@@ -502,7 +529,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     const next = !isCameraOn;
     manager.toggleCamera(next).catch((err) => logger.error('[ResilientStudio] toggleCamera failed', err));
     setIsCameraOn(next);
-    socket?.emit('camera-toggle', { sessionId: sessionIdRef.current, isCameraOn: next });
+    socket?.emit('camera-state-changed', { sessionId: sessionIdRef.current, isCameraOn: next });
   }, [isCameraOn, socket]);
 
   const toggleMic = useCallback(() => {
@@ -511,13 +538,13 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     const next = !isMicOn;
     manager.toggleMicrophone(next).catch((err) => logger.error('[ResilientStudio] toggleMic failed', err));
     setIsMicOn(next);
-    socket?.emit('mic-toggle', { sessionId: sessionIdRef.current, isMicOn: next });
+    socket?.emit('mic-state-changed', { sessionId: sessionIdRef.current, isMicOn: next });
   }, [isMicOn, socket]);
 
   const toggleRaiseHand = useCallback(() => {
     setHasRaisedHand(prev => {
       const next = !prev;
-      socket?.emit('raise-hand', { sessionId: sessionIdRef.current, hasRaisedHand: next });
+      socket?.emit('raise-hand-changed', { sessionId: sessionIdRef.current, hasRaisedHand: next });
       return next;
     });
   }, [socket]);
@@ -532,7 +559,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     try {
       await manager.publishScreen();
       setIsScreenSharing(true);
-      socket?.emit('screen-share-start', { sessionId: sessionIdRef.current });
+      socket?.emit('screen-share-started', { sessionId: sessionIdRef.current });
     } catch (err) {
       logger.error('[ResilientStudio] Screen share failed:', err);
     }
@@ -545,7 +572,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     }
     setLocalScreenStream(null);
     setIsScreenSharing(false);
-    socket?.emit('screen-share-stop', { sessionId: sessionIdRef.current });
+    socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
   }, [socket]);
 
   // ── Audio mixer ───────────────────────────────────────────────────────────
@@ -617,6 +644,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     sessionId,
     role,
     localStream,
+    localMicStream,
     localScreenStream,
     screenStream: localScreenStream,
     audioStream,

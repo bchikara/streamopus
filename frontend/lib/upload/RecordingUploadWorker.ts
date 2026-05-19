@@ -11,6 +11,7 @@ export interface UploadMetadata {
   streamType: 'camera' | 'screen' | 'audio';
   recordingId: string;
   projectId: string;
+  sessionId: string;
 }
 
 export interface UploadProgressEvent {

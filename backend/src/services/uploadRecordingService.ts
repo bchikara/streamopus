@@ -93,6 +93,7 @@ async function createImageTrack(upload: any, recording: any, r2Key: string): Pro
 export async function createRecordingFromUpload(upload: any, r2Key: string): Promise<any> {
   const recording = new Recording({
     projectId: upload.projectId,
+    sessionId: upload.sessionId,
     name: upload.fileName,
     duration: 0,
     trackIds: [],

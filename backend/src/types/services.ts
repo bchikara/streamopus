@@ -80,6 +80,10 @@ export interface DirectUploadParams {
 export interface InitiateUploadParams {
   userId: string;
   projectId: string;
+  /** Studio session this upload belongs to (only set for recording uploads). */
+  sessionId?: string;
+  /** Client-generated recordingId; groups uploads from the same recording session across participants. */
+  recordingClientId?: string;
   fileName: string;
   fileSize: number;
   fileType: 'video' | 'audio' | 'image';

@@ -146,14 +146,22 @@ class RecordingOrchestratorImpl {
       streamType,
       recordingId: options.recordingId,
       projectId: options.projectId,
+      sessionId: options.sessionId,
     });
   }
 
   async stop(): Promise<void> {
-    const stopPromises = Array.from(this.active.values()).map(({ recorder }) =>
+    // Capture entries before clearing — recorder.stop() triggers onComplete which
+    // assigns workers into the same entry, and we don't want to lose those refs.
+    const entries = Array.from(this.active.values());
+    const stopPromises = entries.map(({ recorder }) =>
       recorder.stop().catch((err) => logger.error('[RecordingOrchestrator] recorder stop failed', err)),
     );
     await Promise.all(stopPromises);
+    // Recorders are done; uploads continue in their workers and resolve via onComplete.
+    // We keep entries in `active` until the worker reports completion, so getStats()
+    // and progress events still reflect in-flight uploads. Clearing happens in
+    // checkAllComplete or on abort()/next start().
   }
 
   abort(): void {
@@ -184,6 +192,12 @@ class RecordingOrchestratorImpl {
         logger.error('[RecordingOrchestrator] complete listener threw', err as Error);
       }
     });
+
+    // All streams uploaded — clear the map so the next recording starts clean.
+    this.active.clear();
+    this.currentRecordingId = null;
+    this.currentParticipantId = null;
+    this.emitProgress();
   }
 
   private emitProgress(): void {

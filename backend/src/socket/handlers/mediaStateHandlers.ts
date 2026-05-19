@@ -31,7 +31,10 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       if (!participant) return;
       await SessionStateService.updateMediaState((participant._id as any).toString(), { isCameraOn });
       io.to(`studio:${sessionId}`).emit('participant-camera-changed', {
-        socketId: socket.id, participantId: (participant._id as any).toString(), isCameraOn,
+        socketId: socket.id,
+        participantId: (participant._id as any).toString(),
+        userId: participant.userId?.toString(),
+        isCameraOn,
       });
     } catch (error) {
       logger.error('Error updating camera state', { sessionId, error: (error as Error).message });
@@ -44,7 +47,10 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       if (!participant) return;
       await SessionStateService.updateMediaState((participant._id as any).toString(), { isMicOn });
       io.to(`studio:${sessionId}`).emit('participant-mic-changed', {
-        socketId: socket.id, participantId: (participant._id as any).toString(), isMicOn,
+        socketId: socket.id,
+        participantId: (participant._id as any).toString(),
+        userId: participant.userId?.toString(),
+        isMicOn,
       });
     } catch (error) {
       logger.error('Error updating mic state', { sessionId, error: (error as Error).message });
@@ -56,7 +62,10 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant) return;
       io.to(`studio:${sessionId}`).emit('participant-raise-hand-changed', {
-        socketId: socket.id, participantId: (participant._id as any).toString(), hasRaisedHand,
+        socketId: socket.id,
+        participantId: (participant._id as any).toString(),
+        userId: participant.userId?.toString(),
+        hasRaisedHand,
       });
     } catch (error) {
       logger.error('Error updating raise-hand state', { sessionId, error: (error as Error).message });
@@ -68,8 +77,11 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant) return;
       io.to(`studio:${sessionId}`).emit('participant-reaction', {
-        socketId: socket.id, participantId: (participant._id as any).toString(),
-        userName: participant.name, emoji,
+        socketId: socket.id,
+        participantId: (participant._id as any).toString(),
+        userId: participant.userId?.toString(),
+        userName: participant.name,
+        emoji,
       });
     } catch (error) {
       logger.error('Error broadcasting reaction', { sessionId, error: (error as Error).message });

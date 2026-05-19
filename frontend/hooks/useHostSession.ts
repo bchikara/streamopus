@@ -17,7 +17,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const { showToast } = useToast();
 
   const {
-    participants, localStream, isCameraOn, isMicOn, hasRaisedHand, isScreenSharing,
+    participants, localStream, localMicStream, isCameraOn, isMicOn, hasRaisedHand, isScreenSharing,
     joinSession, leaveSession, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     startScreenShare, stopScreenShare, isAutoRejoining, isReconnecting, reconnectAttempt,
     maxRetries, connectionState, connectionQuality, connectionMetrics,
@@ -228,27 +228,26 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const handleStartRecording = async () => {
     setIsRecordingTransitioning(true);
     try {
-      const streams: any = {};
+      const streams: Record<string, MediaStream> = {};
 
-      if (localStream && isCameraOn) {
-        const videoTrack = localStream.getVideoTracks()[0];
-        if (videoTrack?.enabled) streams.camera = localStream;
-      }
-
-      if (localStream && isMicOn) {
-        const audioTrack = localStream.getAudioTracks()[0];
-        if (audioTrack?.enabled) streams.audio = new MediaStream([audioTrack]);
+      if (isCameraOn && localStream && localStream.getVideoTracks().some((t) => t.enabled)) {
+        // localStream from LiveKit already includes mic, so this is camera+audio.
+        streams.camera = localStream;
+      } else if (isMicOn && localMicStream && localMicStream.getAudioTracks().some((t) => t.enabled)) {
+        streams.audio = localMicStream;
       }
 
       if (Object.keys(streams).length === 0) {
         throw new Error('Cannot start recording: Please enable camera or microphone first');
       }
 
-      await startRecording(streams);
+      // startRecording returns the recordingId so we emit the same one to other participants.
+      const result = await startRecording(streams);
+      const recordingId = result?.recordingId || `rec-${Date.now()}`;
 
       socket?.emit('start-recording', {
         sessionId,
-        recordingId: currentRecording?.id || `rec-${Date.now()}`,
+        recordingId,
         recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
       });
     } catch (err: any) {

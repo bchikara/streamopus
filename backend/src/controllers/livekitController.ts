@@ -13,15 +13,24 @@ function livekitConfig() {
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
     const { AccessToken } = await import('livekit-server-sdk');
-    const { roomName, participantName } = req.body;
+    const { roomName, identity, participantName, name } = req.body;
 
-    if (!roomName || !participantName) {
-      res.status(400).json({ error: 'roomName and participantName are required' });
+    // identity = stable cross-refresh ID (userId). name = display label.
+    // Backwards-compatible: if only participantName was passed, treat it as identity.
+    const resolvedIdentity = identity || participantName;
+    const resolvedName = name || participantName || resolvedIdentity;
+
+    if (!roomName || !resolvedIdentity) {
+      res.status(400).json({ error: 'roomName and identity (or participantName) are required' });
       return;
     }
 
     const { apiKey, apiSecret, wsUrl } = livekitConfig();
-    const at = new AccessToken(apiKey, apiSecret, { identity: participantName, ttl: '6h' });
+    const at = new AccessToken(apiKey, apiSecret, {
+      identity: resolvedIdentity,
+      name: resolvedName,
+      ttl: '6h',
+    });
     at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
     const token = await at.toJwt();
 

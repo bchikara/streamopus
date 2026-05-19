@@ -47,7 +47,10 @@ async function runUpload(blob, metadata, apiOrigin) {
   const fileType = mimeType.startsWith('audio/') ? 'audio' : 'video';
   const fileName = `${metadata.participantId}_${metadata.streamType}_${metadata.recordingId}.webm`;
 
-  // Step 1: Initiate multipart upload
+  if (!metadata.projectId) {
+    throw new Error('upload metadata.projectId is required');
+  }
+
   const initData = await gql(graphqlUrl, `
     mutation InitiateMultipartUpload($input: InitiateMultipartUploadInput!) {
       initiateMultipartUpload(input: $input) {
@@ -56,7 +59,9 @@ async function runUpload(blob, metadata, apiOrigin) {
     }
   `, {
     input: {
-      projectId: metadata.projectId || 'default',
+      projectId: metadata.projectId,
+      sessionId: metadata.sessionId || null,
+      recordingClientId: metadata.recordingId || null,
       fileName,
       fileSize: blob.size,
       fileType,
