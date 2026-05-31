@@ -39,9 +39,9 @@ export const forgotPassword = async (req: Request, res: Response) => {
     }
 
     res.status(200).json({ success: true, message: 'Password reset link sent! Please check your email.' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Forgot password error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to process password reset request', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to process password reset request', error: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -70,9 +70,9 @@ export const resetPassword = async (req: Request, res: Response) => {
     await user.save();
 
     res.status(200).json({ success: true, message: 'Password reset successful! You can now sign in with your new password.' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Reset password error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to reset password', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to reset password', error: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -86,7 +86,7 @@ export const deleteAccount = async (req: Request, res: Response) => {
     res.clearCookie('accessToken');
     res.clearCookie('refreshToken');
     return res.status(200).json({ success: true, message: 'Account deleted successfully' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Delete account error', error as Error);
     return res.status(500).json({ success: false, message: 'Failed to delete account' });
   }

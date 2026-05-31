@@ -1,12 +1,11 @@
 import { GraphQLError } from 'graphql';
-import mongoose from 'mongoose';
-import Session from '../../models/Session';
+import mongoose, { Document } from 'mongoose';
+import Session, { ISession } from '../../models/Session';
+import { GraphQLContext } from '../context';
 
-interface Context {
-  user: any | null;
-}
+type ParticipantEvent = ISession['participantEvents'][number];
 
-function requireAuth(context: Context) {
+function requireAuth(context: GraphQLContext) {
   if (!context.user) {
     throw new GraphQLError('Not authenticated', { extensions: { code: 'UNAUTHENTICATED' } });
   }
@@ -18,7 +17,7 @@ function requireValidId(id: string) {
   }
 }
 
-function serializeSession(session: any) {
+function serializeSession(session: ISession) {
   return {
     id: String(session._id),
     userId: session.userId.toString(),
@@ -38,7 +37,7 @@ function serializeSession(session: any) {
     recordingActive: session.recordingActive || false,
     recordingStartTime: session.recordingStartTime?.toISOString?.() ?? session.recordingStartTime,
     recordingEndTime: session.recordingEndTime?.toISOString?.() ?? session.recordingEndTime,
-    participantEvents: (session.participantEvents || []).map((evt: any) => ({
+    participantEvents: (session.participantEvents || []).map((evt: ParticipantEvent) => ({
       participantId: evt.participantId,
       event: evt.event,
       timestamp: evt.timestamp?.toISOString?.() ?? evt.timestamp,
@@ -52,14 +51,14 @@ function serializeSession(session: any) {
 export const sessionResolvers = {
   Query: {
     // Used by studio pages (setup + live view) — correct GraphQL use
-    session: async (_: any, { id }: { id: string }, context: Context) => {
+    session: async (_: unknown, { id }: { id: string }, context: GraphQLContext) => {
       try {
         requireAuth(context);
         requireValidId(id);
         const session = await Session.findById(id);
         if (!session) throw new GraphQLError('Session not found', { extensions: { code: 'NOT_FOUND' } });
         return serializeSession(session);
-      } catch (error: any) {
+      } catch (error) {
         if (error instanceof GraphQLError) throw error;
         throw new GraphQLError('Failed to fetch session', { extensions: { code: 'INTERNAL_SERVER_ERROR' } });
       }
@@ -68,7 +67,7 @@ export const sessionResolvers = {
   },
 
   Mutation: {
-    startSessionRecording: async (_: any, { sessionId }: { sessionId: string }, context: Context) => {
+    startSessionRecording: async (_: unknown, { sessionId }: { sessionId: string }, context: GraphQLContext) => {
       try {
         requireAuth(context);
         requireValidId(sessionId);
@@ -79,13 +78,13 @@ export const sessionResolvers = {
         if (!session.startedAt) { session.startedAt = new Date(); session.status = 'active'; }
         await session.save();
         return serializeSession(session);
-      } catch (error: any) {
+      } catch (error) {
         if (error instanceof GraphQLError) throw error;
         throw new GraphQLError('Failed to start recording', { extensions: { code: 'INTERNAL_SERVER_ERROR' } });
       }
     },
 
-    stopSessionRecording: async (_: any, { sessionId }: { sessionId: string }, context: Context) => {
+    stopSessionRecording: async (_: unknown, { sessionId }: { sessionId: string }, context: GraphQLContext) => {
       try {
         requireAuth(context);
         requireValidId(sessionId);
@@ -95,16 +94,16 @@ export const sessionResolvers = {
         session.recordingEndTime = new Date();
         await session.save();
         return serializeSession(session);
-      } catch (error: any) {
+      } catch (error) {
         if (error instanceof GraphQLError) throw error;
         throw new GraphQLError('Failed to stop recording', { extensions: { code: 'INTERNAL_SERVER_ERROR' } });
       }
     },
 
     trackParticipantEvent: async (
-      _: any,
+      _: unknown,
       { sessionId, participantId, event }: { sessionId: string; participantId: string; event: string },
-      context: Context
+      context: GraphQLContext
     ) => {
       try {
         requireAuth(context);
@@ -122,7 +121,7 @@ export const sessionResolvers = {
         });
         await session.save();
         return serializeSession(session);
-      } catch (error: any) {
+      } catch (error) {
         if (error instanceof GraphQLError) throw error;
         throw new GraphQLError('Failed to track participant event', { extensions: { code: 'INTERNAL_SERVER_ERROR' } });
       }

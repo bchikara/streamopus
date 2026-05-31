@@ -5,6 +5,12 @@ import User from '../models/User';
 import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 
+interface GithubEmail {
+  email: string;
+  primary: boolean;
+  verified: boolean;
+}
+
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const ACCESS_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -70,9 +76,9 @@ export const googleAuth = async (req: Request, res: Response) => {
         },
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Google auth error', error as Error);
-    res.status(500).json({ success: false, message: 'Google authentication failed', error: error.message });
+    res.status(500).json({ success: false, message: 'Google authentication failed', error: (error as Error).message });
   }
 };
 
@@ -103,7 +109,7 @@ export const githubAuth = async (req: Request, res: Response) => {
       axios.get('https://api.github.com/user/emails', { headers: { Authorization: `Bearer ${accessToken}` } }),
     ]);
 
-    const primaryEmail = emailResponse.data.find((e: any) => e.primary && e.verified);
+    const primaryEmail = (emailResponse.data as GithubEmail[]).find((e) => e.primary && e.verified);
     if (!primaryEmail) {
       return res.status(400).json({ success: false, message: 'No verified email found in GitHub account' });
     }
@@ -141,9 +147,9 @@ export const githubAuth = async (req: Request, res: Response) => {
         },
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('GitHub auth error', error as Error);
-    res.status(500).json({ success: false, message: 'GitHub authentication failed', error: error.message });
+    res.status(500).json({ success: false, message: 'GitHub authentication failed', error: (error as Error).message });
   }
 };
 

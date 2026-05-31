@@ -56,12 +56,17 @@ export const getProfile = async (
         },
       },
     } as ApiResponse);
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Get profile error', error as Error);
     res.status(500).json({
       success: false,
       message: 'Failed to fetch profile',
-      errors: [{ field: 'general', message: error.message }],
+      errors: [
+        {
+          field: 'general',
+          message: error instanceof Error ? error.message : 'Unknown error',
+        },
+      ],
     } as ApiResponse);
   }
 };
@@ -157,12 +162,17 @@ export const updateProfile = async (
         },
       },
     } as ApiResponse);
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Update profile error', error as Error);
     res.status(500).json({
       success: false,
       message: 'Failed to update profile',
-      errors: [{ field: 'general', message: error.message }],
+      errors: [
+        {
+          field: 'general',
+          message: error instanceof Error ? error.message : 'Unknown error',
+        },
+      ],
     } as ApiResponse);
   }
 };
@@ -199,12 +209,17 @@ export const deleteAccount = async (
       success: true,
       message: 'Account deleted successfully',
     } as ApiResponse);
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Delete account error', error as Error);
     res.status(500).json({
       success: false,
       message: 'Failed to delete account',
-      errors: [{ field: 'general', message: error.message }],
+      errors: [
+        {
+          field: 'general',
+          message: error instanceof Error ? error.message : 'Unknown error',
+        },
+      ],
     } as ApiResponse);
   }
 };

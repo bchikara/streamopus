@@ -26,9 +26,9 @@ export const resendVerification = async (req: Request, res: Response) => {
     await sendVerificationEmail(user.email, user.name, verificationToken);
 
     res.status(200).json({ success: true, message: 'Verification email sent! Please check your inbox.' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Resend verification error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to resend verification email', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to resend verification email', error: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -38,9 +38,9 @@ export const logout = async (req: Request, res: Response) => {
     res.clearCookie('accessToken', { ...COOKIE_BASE, sameSite });
     res.clearCookie('refreshToken', { ...COOKIE_BASE, sameSite });
     res.status(200).json({ success: true, message: 'Logged out successfully' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Logout error', error as Error);
-    res.status(500).json({ success: false, message: 'Logout failed', error: error.message });
+    res.status(500).json({ success: false, message: 'Logout failed', error: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -67,8 +67,8 @@ export const getCurrentUser = async (req: Request, res: Response) => {
         },
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Get current user error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to get user information', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to get user information', error: error instanceof Error ? error.message : String(error) });
   }
 };

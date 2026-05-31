@@ -1,6 +1,6 @@
 import { GraphQLError } from 'graphql';
 import { GraphQLContext } from '../context';
-import { r2MultipartService } from '../../services/r2Service';
+import { r2MultipartService, InitiateUploadParams } from '../../services/r2Service';
 import { MultipartUpload } from '../../models/MultipartUpload';
 import { Track } from '../../models/Track';
 import { createRecordingFromUpload } from '../../services/uploadRecordingService';
@@ -50,7 +50,7 @@ const multipartUploadResolvers = {
   },
 
   Mutation: {
-    initiateMultipartUpload: async (_: unknown, { input }: { input: any }, context: GraphQLContext) => {
+    initiateMultipartUpload: async (_: unknown, { input }: { input: Omit<InitiateUploadParams, 'userId'> }, context: GraphQLContext) => {
       requireAuth(context);
       logger.debug('MultipartUpload initiating', { userId: context.user!.userId });
       return r2MultipartService.initiateUpload({ userId: context.user!.userId, ...input });
@@ -61,7 +61,7 @@ const multipartUploadResolvers = {
       return r2MultipartService.getPresignedUploadUrl({ uploadId, partNumber });
     },
 
-    completePart: async (_: unknown, { input }: { input: any }, context: GraphQLContext) => {
+    completePart: async (_: unknown, { input }: { input: { uploadId: string; partNumber: number; ETag: string; size: number } }, context: GraphQLContext) => {
       requireAuth(context);
       return r2MultipartService.completePart(input);
     },

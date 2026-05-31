@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { GraphQLError } from 'graphql';
-import { Project, Recording, Edit, Export } from '../../models/Project';
+import { Project, Recording, Edit, Export, IProject } from '../../models/Project';
 import { GraphQLContext } from '../context';
 import { logger } from '../../utils/logger';
 
@@ -15,6 +15,12 @@ interface UpdateProjectInput {
   description?: string;
   thumbnail?: string;
 }
+
+// Resolver parent: a hydrated Project document whose `sessionId` may be a
+// populated Session subdocument (carrying its own `_id`) rather than a raw ObjectId.
+type ProjectParent = Omit<IProject, 'sessionId'> & {
+  sessionId?: { _id?: unknown } | null;
+};
 
 function requireAuth(context: GraphQLContext): void {
   if (!context.user) {
@@ -147,16 +153,16 @@ const projectResolvers = {
   },
 
   Project: {
-    id: (parent: any) => String(parent._id),
-    userId: (parent: any) => String(parent.userId),
-    sessionId: (parent: any) => parent.sessionId ? String(parent.sessionId._id || parent.sessionId) : null,
-    session: (parent: any) => parent.sessionId || null,
-    recordingCount: (parent: any) => Recording.countDocuments({ projectId: parent._id }),
-    editCount: (parent: any) => Edit.countDocuments({ projectId: parent._id }),
-    exportCount: (parent: any) => Export.countDocuments({ projectId: parent._id }),
-    createdAt: (parent: any) => parent.createdAt?.toISOString() || new Date().toISOString(),
-    updatedAt: (parent: any) => parent.updatedAt?.toISOString() || new Date().toISOString(),
-    lastViewedAt: (parent: any) => parent.lastViewedAt ? parent.lastViewedAt.toISOString() : null,
+    id: (parent: ProjectParent) => String(parent._id),
+    userId: (parent: ProjectParent) => String(parent.userId),
+    sessionId: (parent: ProjectParent) => parent.sessionId ? String(parent.sessionId._id || parent.sessionId) : null,
+    session: (parent: ProjectParent) => parent.sessionId || null,
+    recordingCount: (parent: ProjectParent) => Recording.countDocuments({ projectId: parent._id }),
+    editCount: (parent: ProjectParent) => Edit.countDocuments({ projectId: parent._id }),
+    exportCount: (parent: ProjectParent) => Export.countDocuments({ projectId: parent._id }),
+    createdAt: (parent: ProjectParent) => parent.createdAt?.toISOString() || new Date().toISOString(),
+    updatedAt: (parent: ProjectParent) => parent.updatedAt?.toISOString() || new Date().toISOString(),
+    lastViewedAt: (parent: ProjectParent) => parent.lastViewedAt ? parent.lastViewedAt.toISOString() : null,
   },
 };
 

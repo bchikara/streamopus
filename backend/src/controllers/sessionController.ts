@@ -66,7 +66,11 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
 export const getSessions = async (req: Request, res: Response): Promise<void> => {
   try {
     const { status, startDate, endDate, limit = 50, page = 1 } = req.query;
-    const query: any = { userId: req.user?.userId };
+    const query: {
+      userId?: string;
+      status?: string;
+      date?: { $gte?: Date; $lte?: Date };
+    } = { userId: req.user?.userId };
 
     if (status && typeof status === 'string') {
       const validStatuses = ['scheduled', 'live', 'completed', 'cancelled'];

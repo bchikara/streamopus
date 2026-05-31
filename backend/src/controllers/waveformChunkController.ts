@@ -38,9 +38,9 @@ export const uploadWaveformChunk = async (req: Request, res: Response): Promise<
     logger.debug('Waveform chunk uploaded', { tempRecordingId, sourceId, sourceType, chunkIndex, samples: samples.length });
 
     res.json({ success: true, chunkId: chunk._id, samplesCount: samples.length });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Waveform chunk upload error', error as Error);
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -49,7 +49,8 @@ export const getWaveformChunks = async (req: Request, res: Response): Promise<vo
     const { recordingId } = req.params;
     const chunks = await WaveformChunk.find({ recordingId }).sort({ sourceType: 1, chunkIndex: 1 });
 
-    const grouped = chunks.reduce((acc: any, chunk) => {
+    type WaveformChunkSummary = { chunkIndex: number; samplesCount: number; timestamp: number };
+    const grouped = chunks.reduce((acc: Record<string, WaveformChunkSummary[]>, chunk) => {
       if (!acc[chunk.sourceType]) acc[chunk.sourceType] = [];
       acc[chunk.sourceType].push({
         chunkIndex: chunk.chunkIndex,
@@ -60,9 +61,9 @@ export const getWaveformChunks = async (req: Request, res: Response): Promise<vo
     }, {});
 
     res.json({ success: true, recordingId, totalChunks: chunks.length, bySource: grouped });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Waveform chunk fetch error', error as Error);
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: error instanceof Error ? error.message : String(error) });
   }
 };
 
@@ -72,8 +73,8 @@ export const deleteWaveformChunks = async (req: Request, res: Response): Promise
     const result = await WaveformChunk.deleteMany({ recordingId });
     logger.debug('Waveform chunks deleted', { recordingId, deletedCount: result.deletedCount });
     res.json({ success: true, deletedCount: result.deletedCount });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Waveform chunk delete error', error as Error);
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: error instanceof Error ? error.message : String(error) });
   }
 };

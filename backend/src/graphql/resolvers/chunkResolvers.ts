@@ -31,7 +31,7 @@ interface CreateChunkInput {
 
 const chunkResolvers = {
   Query: {
-    chunk: async (_: any, { id }: { id: string }, context: GraphQLContext) => {
+    chunk: async (_: unknown, { id }: { id: string }, _context: GraphQLContext) => {
       try {
         const chunk = await Chunk.findById(id);
         if (!chunk) {
@@ -46,7 +46,7 @@ const chunkResolvers = {
       }
     },
 
-    chunksByRecording: async (_: any, { recordingId }: { recordingId: string }) => {
+    chunksByRecording: async (_: unknown, { recordingId }: { recordingId: string }) => {
       try {
         const chunks = await Chunk.find({
           recordingId,
@@ -60,7 +60,7 @@ const chunkResolvers = {
     },
 
     chunksBySource: async (
-      _: any,
+      _: unknown,
       { recordingId, sourceId }: { recordingId: string; sourceId: string }
     ) => {
       try {
@@ -106,7 +106,7 @@ const chunkResolvers = {
   },
 
   Mutation: {
-    createChunk: async (_: any, { input }: { input: CreateChunkInput }, context: GraphQLContext) => {
+    createChunk: async (_: unknown, { input }: { input: CreateChunkInput }, _context: GraphQLContext) => {
       try {
         logger.debug('ChunkResolver creating chunk', { chunkId: input.chunkId, recordingId: input.recordingId, sourceId: input.sourceId });
 
@@ -190,9 +190,9 @@ const chunkResolvers = {
     },
 
     markChunkAsProcessed: async (
-      _: any,
+      _: unknown,
       { chunkId, trackId }: { chunkId: string; trackId: string },
-      context: GraphQLContext
+      _context: GraphQLContext
     ) => {
       try {
         const chunk = await Chunk.findById(chunkId);
@@ -215,7 +215,7 @@ const chunkResolvers = {
       }
     },
 
-    deleteChunk: async (_: any, { chunkId }: { chunkId: string }, context: GraphQLContext) => {
+    deleteChunk: async (_: unknown, { chunkId }: { chunkId: string }, _context: GraphQLContext) => {
       try {
         const chunk = await Chunk.findById(chunkId);
         if (!chunk) {

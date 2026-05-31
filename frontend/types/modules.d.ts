@@ -29,15 +29,15 @@ declare module 'simple-peer' {
     stream?: MediaStream;
     trickle?: boolean;
     config?: RTCConfiguration;
-    [key: string]: any;
+    [key: string]: unknown;
   }
   class Instance {
     constructor(opts?: Options);
-    signal(data: any): void;
+    signal(data: unknown): void;
     send(data: string | ArrayBuffer): void;
     destroy(): void;
     connected: boolean;
-    on(event: string, listener: (...args: any[]) => void): this;
+    on(event: string, listener: (...args: unknown[]) => void): this;
     removeAllListeners(): this;
   }
   export default Instance;

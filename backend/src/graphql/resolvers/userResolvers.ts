@@ -1,6 +1,6 @@
 import { GraphQLError } from 'graphql';
 import { Request, Response } from 'express';
-import User from '../../models/User';
+import User, { IUser } from '../../models/User';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -12,7 +12,7 @@ import { sendVerificationEmail } from '../../services/emailService';
 interface Context {
   req: Request;
   res: Response;
-  user: any | null;
+  user: { userId: string } | null;
 }
 
 interface SignupInput {
@@ -42,7 +42,7 @@ interface UserProfileUpdateInput {
 
 const SOCIAL_LINK_FIELDS = ['name', 'bio', 'website', 'twitter', 'instagram', 'linkedin', 'youtube', 'tiktok', 'facebook'];
 
-function mapUserToResponse(user: any) {
+function mapUserToResponse(user: IUser) {
   return {
     id: String(user._id),
     name: user.name,

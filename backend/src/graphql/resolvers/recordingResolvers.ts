@@ -256,16 +256,16 @@ export const recordingResolvers = {
             .lean();
           return tracks.map((track) => ({
             id: String(track._id),
-            name: (track as any).sourceName || (track as any).sourceType,
-            type: (track as any).type,
-            url: (track as any).url,
-            duration: (track as any).duration,
-            speakerName: (track as any).sourceName,
-            waveformData: (track as any).waveformData || [],
-            status: (track as any).status,
-            hidden: (track as any).hidden || false,
-            targetLanguage: (track as any).targetLanguage || null,
-            voiceId: (track as any).voiceId || null,
+            name: track.sourceName || track.sourceType,
+            type: track.type,
+            url: track.url,
+            duration: track.duration,
+            speakerName: track.sourceName,
+            waveformData: track.waveformData || [],
+            status: track.status,
+            hidden: track.hidden || false,
+            targetLanguage: track.targetLanguage || null,
+            voiceId: track.voiceId || null,
           }));
         }
         return Array.isArray(parent.tracks) ? parent.tracks : [];

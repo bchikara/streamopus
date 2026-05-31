@@ -1,11 +1,22 @@
 import { Request, Response } from 'express';
 import { processUploadedFile, deleteUploadedFile, getUploadedFileInfo } from '../services/uploadService';
-import { Recording, Project } from '../models/Project';
+import { Recording, Project, ITrack } from '../models/Project';
 import { v4 as uuidv4 } from 'uuid';
+import { Types } from 'mongoose';
 import path from 'path';
+import fs from 'fs';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
 import { logger } from '../utils/logger';
+import type { UploadResult } from '../types/services';
+
+type UploadedFile = NonNullable<UploadResult['file']>;
+
+interface UploadedRecordingSummary {
+  id: unknown;
+  name: string;
+  file: UploadedFile;
+}
 
 export class UploadController {
   async uploadFile(req: Request, res: Response): Promise<void> {
@@ -34,7 +45,7 @@ export class UploadController {
 
       const recordingName = req.body.name || result.file.originalName;
       const primaryTrackId = uuidv4();
-      const tracks: any[] = [];
+      const tracks: ITrack[] = [];
 
       if (result.file.type === 'video') {
         const videoTrackId = uuidv4();
@@ -56,7 +67,7 @@ export class UploadController {
 
       const project = await Project.findById(projectId);
       if (project) {
-        project.recordings.push(recording._id as any);
+        project.recordings.push(recording._id as Types.ObjectId);
         await project.save();
       } else {
         logger.warn('Project not found for upload', { projectId });
@@ -88,7 +99,7 @@ export class UploadController {
         });
 
         const waitingJobs = await waveformQueue.getWaiting();
-        const queuePosition = waitingJobs.findIndex((j: any) => j.id === job.id) + 1;
+        const queuePosition = waitingJobs.findIndex((j) => j.id === job.id) + 1;
 
         logger.debug('Waveform generation job queued', { recordingId: String(recording._id), queuePosition });
 
@@ -110,9 +121,10 @@ export class UploadController {
         message: 'File uploaded successfully',
         recording: { id: recording._id, name: recording.name, file: result.file },
       });
-    } catch (error: any) {
+    } catch (error) {
       logger.error('Upload error', error as Error);
-      res.status(500).json({ error: 'Failed to upload file', details: error.message });
+      const details = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ error: 'Failed to upload file', details });
     }
   }
 
@@ -130,13 +142,13 @@ export class UploadController {
       const project = await Project.findById(projectId);
       if (!project) { res.status(404).json({ error: 'Project not found' }); return; }
 
-      const uploadedRecordings: any[] = [];
+      const uploadedRecordings: UploadedRecordingSummary[] = [];
 
       for (const file of req.files) {
         const result = processUploadedFile(file);
         if (!result.success || !result.file) continue;
 
-        const tracks: any[] = [];
+        const tracks: ITrack[] = [];
 
         if (result.file.type === 'video') {
           const videoTrackId = uuidv4();
@@ -152,7 +164,7 @@ export class UploadController {
 
         const recording = new Recording({ projectId, name: result.file.originalName, duration: 0, tracks, status: 'ready' });
         await recording.save();
-        project.recordings.push(recording._id as any);
+        project.recordings.push(recording._id as Types.ObjectId);
 
         if (result.file.type === 'video') {
           const videoTrack = tracks[0];
@@ -166,12 +178,12 @@ export class UploadController {
         }
 
         if (result.file.type === 'audio') {
-          const audioTrack = tracks.find((t: any) => t.type === 'audio');
+          const audioTrack = tracks.find((t) => t.type === 'audio');
           if (audioTrack) {
             const audioFilePath = path.join(process.cwd(), 'uploads', result.file.path);
             const job = await waveformQueue.add({ recordingId: String(recording._id), trackId: audioTrack.id, audioFilePath });
             const waitingJobs = await waveformQueue.getWaiting();
-            const queuePosition = waitingJobs.findIndex((j: any) => j.id === job.id) + 1;
+            const queuePosition = waitingJobs.findIndex((j) => j.id === job.id) + 1;
             logger.debug('Waveform generation job queued (multi-upload)', { recordingId: String(recording._id), queuePosition });
 
             if (queuePosition > 0) {
@@ -188,7 +200,7 @@ export class UploadController {
       await project.save();
 
       res.json({ success: true, message: `${uploadedRecordings.length} file(s) uploaded successfully`, recordings: uploadedRecordings });
-    } catch (error: any) {
+    } catch (error) {
       logger.error('Multiple file upload error', error as Error);
       res.status(500).json({ error: 'Failed to upload files' });
     }
@@ -204,13 +216,13 @@ export class UploadController {
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'File not found' }); return; }
 
-      const track = recording.tracks.find((t: any) => t.id === trackId);
+      const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }
 
       const deleted = await deleteUploadedFile(track.url);
 
       if (deleted) {
-        recording.tracks = recording.tracks.filter((t: any) => t.id !== trackId);
+        recording.tracks = recording.tracks.filter((t) => t.id !== trackId);
         if (recording.tracks.length === 0) {
           await Recording.findByIdAndDelete(recording._id);
         } else {
@@ -220,7 +232,7 @@ export class UploadController {
       } else {
         res.status(500).json({ error: 'Failed to delete file' });
       }
-    } catch (error: any) {
+    } catch (error) {
       logger.error('Delete file error', error as Error);
       res.status(500).json({ error: 'Failed to delete file' });
     }
@@ -236,13 +248,13 @@ export class UploadController {
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'File not found' }); return; }
 
-      const track = recording.tracks.find((t: any) => t.id === trackId);
+      const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }
 
       const fileInfo = await getUploadedFileInfo(track.url);
 
       res.json({ success: true, file: { id: track.id, name: track.name, type: track.type, url: track.url, exists: fileInfo.exists, size: fileInfo.size } });
-    } catch (error: any) {
+    } catch (error) {
       logger.error('Get file info error', error as Error);
       res.status(500).json({ error: 'Failed to get file info' });
     }
@@ -258,11 +270,10 @@ export class UploadController {
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'Track not found' }); return; }
 
-      const track = recording.tracks.find((t: any) => t.id === trackId);
+      const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }
 
       const filePath = path.join(process.cwd(), track.url);
-      const fs = require('fs');
       if (!fs.existsSync(filePath)) { res.status(404).json({ error: 'File not found on disk' }); return; }
 
       const fileName = track.name || path.basename(filePath);
@@ -271,7 +282,7 @@ export class UploadController {
 
       const fileStream = fs.createReadStream(filePath);
       fileStream.pipe(res);
-    } catch (error: any) {
+    } catch (error) {
       logger.error('Download track error', error as Error);
       res.status(500).json({ error: 'Failed to download track' });
     }

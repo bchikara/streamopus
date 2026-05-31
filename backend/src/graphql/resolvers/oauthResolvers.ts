@@ -7,6 +7,12 @@ import { logger } from '../../utils/logger';
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+interface GitHubEmail {
+  email: string;
+  primary: boolean;
+  verified: boolean;
+}
+
 export const oauthResolvers = {
   Mutation: {
     googleAuth: async (_: unknown, { credential }: { credential: string }) => {
@@ -97,7 +103,7 @@ export const oauthResolvers = {
         axios.get('https://api.github.com/user/emails', { headers: authHeader }),
       ]);
 
-      const primaryEmail = emailResponse.data.find((e: any) => e.primary && e.verified);
+      const primaryEmail = (emailResponse.data as GitHubEmail[]).find((e) => e.primary && e.verified);
       if (!primaryEmail) {
         throw new GraphQLError('No verified email found in GitHub account', { extensions: { code: 'BAD_USER_INPUT' } });
       }

@@ -32,8 +32,8 @@ export const receiveTranscriptionProgress = (req: Request, res: Response): void 
     });
 
     res.status(200).json({ success: true, message: 'Progress update received' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('Transcription progress update error', error as Error);
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Internal server error' });
   }
 };

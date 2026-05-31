@@ -30,7 +30,7 @@ export async function setupGraphQLServer(app: Application, httpServer: http.Serv
         ? ApolloServerPluginLandingPageDisabled()
         : ApolloServerPluginLandingPageLocalDefault({ embed: true, includeCookies: true }),
     ],
-    formatError: (formattedError, error) => {
+    formatError: (formattedError, _error) => {
       // Don't give the specific errors to the client in production
       if (process.env.NODE_ENV === 'production') {
         // Remove stack traces in production
@@ -104,7 +104,7 @@ export async function setupGraphQLServer(app: Application, httpServer: http.Serv
         const context = await createContext({ req, res });
 
         // Execute the GraphQL request
-        const response: any = await server.executeOperation(
+        const response = await server.executeOperation(
           {
             query: req.body.query,
             variables: req.body.variables,
@@ -115,8 +115,10 @@ export async function setupGraphQLServer(app: Application, httpServer: http.Serv
           }
         );
 
-        // Send response
-        res.status(200).json(response.body.singleResult);
+        // Send response — this endpoint only serves non-incremental (single) results
+        const singleResult =
+          response.body.kind === 'single' ? response.body.singleResult : undefined;
+        res.status(200).json(singleResult);
       } catch (error) {
         logger.error('GraphQL execution error:', error as Error);
         res.status(500).json({ errors: [{ message: 'Internal server error' }] });

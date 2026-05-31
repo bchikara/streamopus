@@ -3,7 +3,7 @@ import { logger } from '../../utils/logger';
 
 export const transcriptResolvers = {
   Query: {
-    transcript: async (_: any, { recordingId }: { recordingId: string }) => {
+    transcript: async (_: unknown, { recordingId }: { recordingId: string }) => {
       try {
         const transcript = await Transcript.findOne({ recordingId });
         return transcript || null;

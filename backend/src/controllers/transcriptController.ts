@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { Transcript } from '../models/Transcript';
+import { Transcript, ITranslation } from '../models/Transcript';
 import { logger } from '../utils/logger';
 
 export const saveTranslation = async (req: Request, res: Response): Promise<void> => {
@@ -12,7 +12,7 @@ export const saveTranslation = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const existingIndex = transcript.translations.findIndex((t: any) => t.language === targetLanguage);
+    const existingIndex = transcript.translations.findIndex((t: ITranslation) => t.language === targetLanguage);
     if (existingIndex >= 0) {
       transcript.translations[existingIndex] = {
         language: targetLanguage,
@@ -30,7 +30,7 @@ export const saveTranslation = async (req: Request, res: Response): Promise<void
     await transcript.save();
 
     res.status(200).json({ success: true, message: 'Translation saved successfully', transcript });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('saveTranslation error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to save translation' });
   }

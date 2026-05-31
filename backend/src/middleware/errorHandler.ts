@@ -14,40 +14,57 @@ export class AppError extends Error {
   }
 }
 
-function handleValidationError(err: any): ValidationError[] {
+interface MongooseValidationError {
+  errors: Record<string, { message: string }>;
+}
+
+interface DuplicateKeyError {
+  keyValue: Record<string, unknown>;
+}
+
+interface HttpError {
+  message?: string;
+  stack?: string;
+  statusCode?: number;
+  name?: string;
+  code?: number;
+}
+
+function handleValidationError(err: MongooseValidationError): ValidationError[] {
   return Object.keys(err.errors).map((key) => ({
     field: key,
     message: err.errors[key].message,
   }));
 }
 
-function handleDuplicateKeyError(err: any): ValidationError[] {
+function handleDuplicateKeyError(err: DuplicateKeyError): ValidationError[] {
   const field = Object.keys(err.keyValue)[0];
   return [{ field, message: `${field.charAt(0).toUpperCase() + field.slice(1)} already exists` }];
 }
 
-export const errorHandler = (err: any, req: Request, res: Response, _next: NextFunction): void => {
-  logger.error('Unhandled error', { path: req.originalUrl, error: err.message, stack: err.stack });
+export const errorHandler = (err: unknown, req: Request, res: Response, _next: NextFunction): void => {
+  const error = err as HttpError;
+  logger.error('Unhandled error', { path: req.originalUrl, error: error.message, stack: error.stack });
 
-  let statusCode: number = err.statusCode || 500;
-  let message: string = err.message || 'Internal server error';
+  let statusCode: number = error.statusCode || 500;
+  let message: string = error.message || 'Internal server error';
   let errors: ValidationError[] | undefined;
 
-  if (err.name === 'ValidationError') {
+  if (error.name === 'ValidationError') {
     statusCode = 400;
     message = 'Validation failed';
-    errors = handleValidationError(err);
-  } else if (err.code === 11000) {
+    errors = handleValidationError(err as MongooseValidationError);
+  } else if (error.code === 11000) {
     statusCode = 400;
     message = 'Duplicate field value';
-    errors = handleDuplicateKeyError(err);
-  } else if (err.name === 'CastError') {
+    errors = handleDuplicateKeyError(err as DuplicateKeyError);
+  } else if (error.name === 'CastError') {
     statusCode = 400;
     message = 'Invalid ID format';
-  } else if (err.name === 'JsonWebTokenError') {
+  } else if (error.name === 'JsonWebTokenError') {
     statusCode = 401;
     message = 'Invalid token';
-  } else if (err.name === 'TokenExpiredError') {
+  } else if (error.name === 'TokenExpiredError') {
     statusCode = 401;
     message = 'Token expired';
   }
@@ -55,7 +72,7 @@ export const errorHandler = (err: any, req: Request, res: Response, _next: NextF
   const response: ApiResponse & { stack?: string } = { success: false, message, errors };
 
   if (process.env.NODE_ENV !== 'production') {
-    response.stack = err.stack;
+    response.stack = error.stack;
   }
 
   res.status(statusCode).json(response);

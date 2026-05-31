@@ -31,7 +31,7 @@ export async function createContext({ req, res }: { req: Request; res: Response 
         user = { userId: decoded.userId };
       }
     }
-  } catch (error) {
+  } catch (_error) {
     // Token is invalid or expired, user remains null
     // Silent fail - user will be redirected to login by frontend
   }
