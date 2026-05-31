@@ -123,6 +123,17 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     };
   }, []);
 
+  useEffect(() => {
+    const uploadsInFlight = uploadStats.uploading > 0;
+    if (!isRecording && !uploadsInFlight) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isRecording, uploadStats.uploading]);
+
   const startSession = useCallback((sessionId: string) => {
     setCurrentSession({
       id: `session-${Date.now()}`,
@@ -180,6 +191,10 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
   const stopRecording = useCallback(async () => {
     await recordingOrchestrator.stop();
     setIsRecording(false);
+    setRecordingState(RecordingState.STOPPING);
+    // Don't tear down until every blob has reached R2 — closing the tab earlier
+    // orphans R2 multipart parts and loses the recording.
+    await recordingOrchestrator.waitForUploads();
     setRecordingState(RecordingState.STOPPED);
     if (currentRecording) {
       const completed = { ...currentRecording, status: 'stopped' as const, endTime: Date.now() };

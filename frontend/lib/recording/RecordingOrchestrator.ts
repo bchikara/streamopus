@@ -164,6 +164,33 @@ class RecordingOrchestratorImpl {
     // checkAllComplete or on abort()/next start().
   }
 
+  /**
+   * Resolves once every active stream has finished uploading (completed or failed).
+   * Call after stop() to guarantee blobs are flushed to R2 before tearing down the tab.
+   * Resolves immediately if there is no in-flight work.
+   */
+  async waitForUploads(): Promise<void> {
+    const pending = () =>
+      Array.from(this.active.values()).some(
+        ({ progress }) => progress.status === 'recording' || progress.status === 'uploading',
+      );
+    if (!pending()) return;
+    await new Promise<void>((resolve) => {
+      const unsubscribe = this.onStatsChange(() => {
+        if (!pending()) {
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
+  }
+
+  hasPendingUploads(): boolean {
+    return Array.from(this.active.values()).some(
+      ({ progress }) => progress.status === 'recording' || progress.status === 'uploading',
+    );
+  }
+
   abort(): void {
     this.active.forEach(({ recorder, worker }) => {
       try {

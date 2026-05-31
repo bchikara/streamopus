@@ -201,14 +201,16 @@ export class LocalRecorder {
   }
 
   /**
-   * Replace the MediaStream being recorded (e.g. after reconnection or screen share).
-   * Stops the current recorder, emits the partial Blob, then restarts with the new stream.
+   * Replace the MediaStream being recorded (e.g. after LiveKit reconnection).
+   * Not yet supported: stop() routes the partial blob through onComplete, which the
+   * orchestrator treats as the final segment and uses to finalize the recording. Wiring
+   * this safely needs multi-segment upload + backend stitching (LAUNCH_READINESS Phase 4.2).
+   * Throwing here keeps a mid-recording reconnect from silently finalizing the recording.
    */
-  async replaceStream(newStream: MediaStream): Promise<void> {
-    // Stopping emits whatever was recorded so far
-    await this.stop();
-    this.stream = newStream;
-    await this.start();
+  async replaceStream(_newStream: MediaStream): Promise<void> {
+    throw new Error(
+      'LocalRecorder.replaceStream is not supported yet — multi-segment recording (Phase 4.2) is required first',
+    );
   }
 
   getWaveformGenerator(): StreamWaveformGenerator | null {
