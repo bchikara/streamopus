@@ -67,6 +67,8 @@ export interface LiveKitCallbacks {
   onLocalStreamsReady: (streams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream }) => void;
   /** Fires when the screen-share track ends from outside our UI (browser "Stop sharing" button). */
   onLocalScreenShareEnded?: () => void;
+  /** Fires when a local camera/mic track ends unexpectedly (permission revoked, device unplugged). */
+  onLocalTrackEnded?: (source: 'camera' | 'microphone') => void;
 }
 
 export interface JoinOptions {
@@ -100,6 +102,8 @@ export class LiveKitManager {
   private apiBase: string;
   private backgroundProcessor: BackgroundProcessorWrapper | null = null;
   private currentBackgroundEffect: BackgroundEffect = { type: 'none' };
+  // Retained for token refresh on long reconnects (token TTL can expire mid-outage).
+  private joinContext: { roomName: string; identity: string; participantName: string; wsUrl: string } | null = null;
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
@@ -117,18 +121,35 @@ export class LiveKitManager {
     this.attachRoomEvents();
   }
 
-  async join(options: JoinOptions): Promise<void> {
-    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
-
+  private async fetchToken(roomName: string, identity: string, participantName: string): Promise<{ token: string; wsUrl: string }> {
     const res = await fetch(`${this.apiBase}/api/livekit/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({ roomName, identity, name: participantName }),
     });
-
     if (!res.ok) throw new Error(`Token fetch failed: ${res.statusText}`);
-    const { token, wsUrl } = await res.json();
+    return res.json();
+  }
+
+  private async refreshTokenForReconnect(): Promise<void> {
+    if (!this.joinContext) return;
+    try {
+      const { roomName, identity, participantName, wsUrl } = this.joinContext;
+      const { token } = await this.fetchToken(roomName, identity, participantName);
+      await this.room.prepareConnection(wsUrl, token);
+    } catch (err) {
+      // Non-fatal: LiveKit will retry with the existing token. If that token has expired
+      // the reconnect fails and surfaces via Disconnected, which the UI already handles.
+      this.callbacks.onError(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  async join(options: JoinOptions): Promise<void> {
+    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
+
+    const { token, wsUrl } = await this.fetchToken(roomName, identity, participantName);
+    this.joinContext = { roomName, identity, participantName, wsUrl };
 
     const connectOptions: RoomConnectOptions = {
       autoSubscribe: true,
@@ -376,6 +397,9 @@ export class LiveKitManager {
 
     room.on(RoomEvent.Reconnecting, () => {
       this.callbacks.onConnectionStateChanged(ConnectionState.Reconnecting);
+      // The original join token has a finite TTL. On a long outage it may expire before
+      // reconnect succeeds; pre-fetch a fresh one so the handshake has valid credentials.
+      void this.refreshTokenForReconnect();
     });
 
     room.on(RoomEvent.Reconnected, () => {
@@ -388,9 +412,10 @@ export class LiveKitManager {
 
     // LocalTrackPublished fires after reconnect republish too (and on initial publish);
     // catches any race where Reconnected fires before tracks are restored.
-    room.on(RoomEvent.LocalTrackPublished, () => {
+    room.on(RoomEvent.LocalTrackPublished, (pub: LocalTrackPublication) => {
       this.rebuildLocalStreamsFromPublications();
       this.callbacks.onLocalStreamsReady(this.localStreams);
+      this.watchLocalTrackEnd(pub);
     });
 
     room.on(RoomEvent.LocalTrackUnpublished, () => {
@@ -401,6 +426,23 @@ export class LiveKitManager {
     room.on(RoomEvent.MediaDevicesError, (e: Error) => {
       this.callbacks.onError(e);
     });
+  }
+
+  // Detect a local camera/mic track dying outside our control (permission revoked,
+  // device unplugged). Screen-share end is handled separately in publishScreen().
+  private watchLocalTrackEnd(pub: LocalTrackPublication): void {
+    const source = pub.source;
+    if (source !== Track.Source.Camera && source !== Track.Source.Microphone) return;
+    const mst = pub.track?.mediaStreamTrack;
+    if (!mst) return;
+    const uiSource = source === Track.Source.Camera ? 'camera' : 'microphone';
+    const onEnded = () => {
+      mst.removeEventListener('ended', onEnded);
+      this.rebuildLocalStreamsFromPublications();
+      this.callbacks.onLocalStreamsReady(this.localStreams);
+      this.callbacks.onLocalTrackEnded?.(uiSource);
+    };
+    mst.addEventListener('ended', onEnded);
   }
 
   private attachParticipantEvents(participant: RemoteParticipant): void {

@@ -112,6 +112,19 @@ interface ResilientStudioContextValue {
 
 const defaultMetrics: ConnectionMetrics = { rtt: 0, packetLoss: 0, jitter: 0, bandwidth: 0, bitrate: 0 };
 
+// Socket.io and LiveKit reconnect independently. The studio is only truly "connected"
+// when both transports are up; "reconnecting" if either is recovering; "disconnected"
+// if either is down. Deriving from both avoids one source clobbering the other's state.
+function deriveConnectionState(
+  livekit: ConnectionState,
+  socket: ConnectionState,
+): ConnectionState {
+  if (livekit === 'disconnected' || socket === 'disconnected') return 'disconnected';
+  if (livekit === 'reconnecting' || socket === 'reconnecting') return 'reconnecting';
+  if (livekit === 'connecting' || socket === 'connecting') return 'connecting';
+  return 'connected';
+}
+
 const ResilientStudioContext = createContext<ResilientStudioContextValue | null>(null);
 
 export function useResilientStudio(): ResilientStudioContextValue {
@@ -166,11 +179,13 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
-  const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
+  const [livekitState, setLivekitState] = useState<ConnectionState>('disconnected');
+  const [socketState, setSocketState] = useState<ConnectionState>('connected');
+  const connectionState = deriveConnectionState(livekitState, socketState);
   const [connectionQuality, setConnectionQuality] = useState<ConnectionQuality>('good');
+  const isReconnectingDerived = connectionState === 'reconnecting' || connectionState === 'disconnected';
   const [connectionMetrics, setConnectionMetrics] = useState<ConnectionMetrics>(defaultMetrics);
-  const [isReconnecting, setIsReconnecting] = useState(false);
-  const [isAutoRejoining, setIsAutoRejoining] = useState(false);
+  const [isAutoRejoining] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const maxRetries = 10;
 
@@ -200,7 +215,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     userInfoRef.current = { userId, userName, role: userRole };
     setSessionId(sid);
     setRole(userRole);
-    setConnectionState('connecting');
+    setLivekitState('connecting');
 
     const camOn = config?.isCameraOn ?? true;
     const micOn = config?.isMicOn ?? true;
@@ -253,10 +268,10 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           setIsMicOn(!!streams.audio);
         },
         onConnectionStateChanged: (state) => {
-          if (state === 'connected') setConnectionState('connected');
-          else if (state === 'connecting') setConnectionState('connecting');
-          else if (state === 'reconnecting') setConnectionState('reconnecting');
-          else setConnectionState('disconnected');
+          if (state === 'connected') setLivekitState('connected');
+          else if (state === 'connecting') setLivekitState('connecting');
+          else if (state === 'reconnecting') setLivekitState('reconnecting');
+          else setLivekitState('disconnected');
         },
         onConnectionQualityChanged: (_pid, quality) => {
           if (quality === 'excellent' || quality === 'good') setConnectionQuality(quality);
@@ -281,6 +296,17 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           setIsScreenSharing(false);
           socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
         },
+        onLocalTrackEnded: (source) => {
+          if (source === 'camera') {
+            setIsCameraOn(false);
+            socket?.emit('camera-state-changed', { sessionId: sessionIdRef.current, isCameraOn: false });
+            showToast('error', 'Camera access was lost. Re-enable it from the toolbar or check browser permissions.');
+          } else {
+            setIsMicOn(false);
+            socket?.emit('mic-state-changed', { sessionId: sessionIdRef.current, isMicOn: false });
+            showToast('error', 'Microphone access was lost. Re-enable it from the toolbar or check browser permissions.');
+          }
+        },
       });
 
       await manager.join({
@@ -303,9 +329,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       }
     } catch (err) {
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
-      setConnectionState('disconnected');
+      setLivekitState('disconnected');
     }
-  }, [socket, isConnected]);
+  }, [socket, isConnected, showToast, mediaSettings.videoEffect]);
 
   const leaveSession = useCallback(() => {
     const manager = studioManagerRef.current;
@@ -318,7 +344,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     setLocalScreenStream(null);
     setParticipants(new Map());
     setSessionId(null);
-    setConnectionState('disconnected');
+    setLivekitState('disconnected');
     setIsScreenSharing(false);
   }, []);
 
@@ -341,21 +367,19 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     if (!socket) return;
 
     const onReconnecting = (attempt: number) => {
-      setIsReconnecting(true);
       setReconnectAttempt(attempt);
-      setConnectionState('reconnecting');
+      setSocketState('reconnecting');
       setConnectionQuality('disconnected');
     };
 
     const onReconnect = () => {
-      setIsReconnecting(false);
       setReconnectAttempt(0);
-      setConnectionState('connected');
+      setSocketState('connected');
       setConnectionQuality('good');
     };
 
     const onDisconnect = () => {
-      setConnectionState('disconnected');
+      setSocketState('disconnected');
       setConnectionQuality('disconnected');
     };
 
@@ -507,7 +531,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     connectionState,
     connectionQuality,
     connectionMetrics,
-    isReconnecting,
+    isReconnecting: isReconnectingDerived,
     isAutoRejoining,
     reconnectAttempt,
     maxRetries,
