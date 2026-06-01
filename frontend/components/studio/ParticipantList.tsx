@@ -13,7 +13,6 @@ interface ParticipantListProps {
 export default function ParticipantList({ localUserName, localUserId, localUserRole }: ParticipantListProps = {}) {
   const {
     participants,
-    localStream,
     isMicOn,
     isCameraOn,
     sessionId

@@ -164,9 +164,10 @@ export default function AITranslateModal({
     }
 
     // Start translation immediately (fire and forget)
-    translateAudioTrack(recordingId, selectedLanguage.code, selectedVoice.id).catch((error: any) => {
+    translateAudioTrack(recordingId, selectedLanguage.code, selectedVoice.id).catch((error: unknown) => {
       logger.error('Translation error:', error);
-      showToast('error', error.message || 'Failed to start translation. Please try again.');
+      const message = error instanceof Error ? error.message : '';
+      showToast('error', message || 'Failed to start translation. Please try again.');
     });
 
     // Close modal immediately after starting mutation

@@ -1,5 +1,5 @@
 import { logger } from '@/lib/logger';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { uploadQueueManager, UploadStats } from '@/lib/upload/UploadQueueManager';
 import { indexedDBManager, StoredChunk } from '@/lib/storage/IndexedDBManager';
 import { CheckCircle, Upload, AlertCircle, Pause, Play } from 'lucide-react';
@@ -33,7 +33,7 @@ export const RecordingUploadSidebar: React.FC<RecordingUploadSidebarProps> = ({
   const [isPaused, setIsPaused] = useState(false);
 
   // Calculate per-participant progress from chunks
-  const calculateProgress = async () => {
+  const calculateProgress = useCallback(async () => {
     try {
       const chunks = await indexedDBManager.getRecordingChunks(recordingId);
 
@@ -85,7 +85,7 @@ export const RecordingUploadSidebar: React.FC<RecordingUploadSidebarProps> = ({
     } catch (error) {
       logger.error('[RecordingUploadSidebar] Failed to calculate progress:', error);
     }
-  };
+  }, [recordingId, participants]);
 
   // Subscribe to upload status changes
   useEffect(() => {
@@ -107,7 +107,7 @@ export const RecordingUploadSidebar: React.FC<RecordingUploadSidebarProps> = ({
       unsubscribe();
       clearInterval(interval);
     };
-  }, [recordingId, participants]);
+  }, [calculateProgress]);
 
   // Format bytes to human-readable
   const formatBytes = (bytes: number): string => {

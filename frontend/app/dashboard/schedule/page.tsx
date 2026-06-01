@@ -47,7 +47,8 @@ export default function SchedulePage() {
       logger.error('Sessions fetch error:', error);
       // Don't show error for auth issues - errorLink handles logout
       const isAuthError = error.graphQLErrors?.some(
-        (err: any) => err.extensions?.code === 'UNAUTHENTICATED'
+        (err: { extensions?: { code?: string } }) =>
+          err.extensions?.code === 'UNAUTHENTICATED'
       );
       if (!isAuthError) {
         showToast('error', 'Failed to load sessions');
@@ -79,10 +80,8 @@ export default function SchedulePage() {
 
   const formatSessionDate = (dateString: string) => {
     // Handle various date formats
-    let date: Date;
-
     // If dateString is already a valid ISO string or standard date string
-    date = new Date(dateString);
+    const date = new Date(dateString);
 
     // Check if the date is valid
     if (isNaN(date.getTime())) {

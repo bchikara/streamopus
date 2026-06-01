@@ -2,10 +2,20 @@
 
 import { SingleRecordingView } from './SingleRecordingView';
 
-export function RecordingWithTranscript({ recordings, transcriptProgress, queuePositions, onRetryTranscript }: { recordings: any[]; transcriptProgress: Record<string, number>; queuePositions?: Record<string, { position: number; type: 'transcription' | 'translation' }>; onRetryTranscript?: (recordingId: string) => void }) {
+interface RecordingItem {
+  id: string;
+  name: string;
+  createdAt?: string;
+  duration: number;
+  tracks?: Array<{ id: string; type?: string }>;
+  transcript?: unknown;
+  transcriptStatus?: 'pending' | 'processing' | 'completed' | 'error';
+}
+
+export function RecordingWithTranscript({ recordings, transcriptProgress, queuePositions, onRetryTranscript }: { recordings: RecordingItem[]; transcriptProgress: Record<string, number>; queuePositions?: Record<string, { position: number; type: 'transcription' | 'translation' }>; onRetryTranscript?: (recordingId: string) => void }) {
   return (
     <div className="space-y-8">
-      {recordings.map((recording: any) => (
+      {recordings.map((recording: RecordingItem) => (
         <SingleRecordingView
           key={recording.id}
           recording={recording}

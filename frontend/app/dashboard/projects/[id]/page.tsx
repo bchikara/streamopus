@@ -22,12 +22,86 @@ import { useToast } from '@/contexts/ToastContext';
 import { RecordingWithTranscript } from './RecordingWithTranscript';
 import { StartCreatingEmptyState } from './StartCreatingEmptyState';
 import { useProjectDetail } from './useProjectDetail';
+import type { ProjectTab } from '@/types/project';
+
+interface DetailTrack {
+  id: string;
+  name: string;
+  type: string;
+  url?: string;
+  duration?: number;
+  speakerName?: string;
+  status?: string;
+  hidden?: boolean;
+  targetLanguage?: string;
+  voiceId?: string;
+  waveformData?: unknown;
+  thumbnail?: string;
+  resolution?: string;
+}
+
+interface DetailRecording {
+  id: string;
+  projectId: string;
+  name: string;
+  duration: number;
+  thumbnail?: string;
+  status?: string;
+  tracks?: DetailTrack[];
+  transcript?: unknown;
+  transcriptStatus?: 'pending' | 'processing' | 'completed' | 'error';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+interface DetailEdit {
+  id: string;
+  name: string;
+  thumbnail?: string;
+  duration: number;
+  createdAt?: string;
+}
+
+interface DetailExport {
+  id: string;
+  name: string;
+  format?: string;
+  resolution?: string;
+  status?: string;
+}
+
+interface DetailSession {
+  id: string;
+  name: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  timezone: string;
+  invitees?: unknown[];
+}
+
+interface DetailProject {
+  id: string;
+  name?: string;
+  recordings?: DetailRecording[];
+  edits?: DetailEdit[];
+  exports?: DetailExport[];
+  session?: DetailSession;
+}
+
+interface DetailTabItem {
+  id: ProjectTab;
+  label: string;
+  count: number;
+  isPro?: boolean;
+  icon: React.ReactNode;
+}
 
 export default function ProjectDetailPage() {
   const router = useRouter();
   const params = useParams();
   const { showToast } = useToast();
-  const { deleteSession, createSession, setCreateSessionModalOpen, createSessionModalOpen, setProjectIdForSession } = useSession();
+  const { deleteSession, setCreateSessionModalOpen, createSessionModalOpen, setProjectIdForSession } = useSession();
   const {
     activeTab,
     setActiveTab,
@@ -41,7 +115,6 @@ export default function ProjectDetailPage() {
   const {
     data,
     loading,
-    error,
     refetch,
     projectName,
     setProjectName,
@@ -110,7 +183,7 @@ export default function ProjectDetailPage() {
       setEditedRecordingName('');
       return;
     }
-    const recording = recordings.find((r: any) => r.id === editingRecordingId);
+    const recording = recordings.find((r) => r.id === editingRecordingId);
     if (editedRecordingName.trim() !== recording?.name) {
       try {
         await updateRecording({ variables: { id: editingRecordingId, input: { name: editedRecordingName.trim() } } });
@@ -188,18 +261,18 @@ export default function ProjectDetailPage() {
     }
   };
 
-  const project = data?.project;
-  const recordings = project?.recordings || [];
-  const edits = project?.edits || [];
-  const exports = project?.exports || [];
-  const session = project?.session;
+  const project = data?.project as DetailProject | undefined;
+  const recordings: DetailRecording[] = project?.recordings || [];
+  const edits: DetailEdit[] = project?.edits || [];
+  const exports: DetailExport[] = project?.exports || [];
+  const session: DetailSession | undefined = project?.session;
 
   // Debug: Log session data
   React.useEffect(() => {
     if (session) {}
   }, [session]);
 
-  const tabs = [
+  const tabs: DetailTabItem[] = [
     {
       id: 'recordings',
       label: 'Recordings',
@@ -254,7 +327,7 @@ export default function ProjectDetailPage() {
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
-  const handleDownloadTrack = async (track: any, e: React.MouseEvent) => {
+  const handleDownloadTrack = async (track: DetailTrack, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/stream/track/${track.id}`, {
@@ -277,7 +350,7 @@ export default function ProjectDetailPage() {
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
       showToast('success', 'Track downloaded successfully');
-    } catch (error) {
+    } catch {
       showToast('error', 'Failed to download track. Please try again.');
     }
   };
@@ -298,23 +371,6 @@ export default function ProjectDetailPage() {
       month: date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
       dayName: date.toLocaleDateString('en-US', { weekday: 'long' }),
     };
-  };
-
-  const getSessionStatus = (session: any) => {
-    const now = new Date();
-    const sessionDate = new Date(session.date);
-    const [startHours, startMinutes] = session.startTime.split(':');
-    const sessionStart = new Date(sessionDate);
-    sessionStart.setHours(parseInt(startHours), parseInt(startMinutes));
-    const [endHours, endMinutes] = session.endTime.split(':');
-    const sessionEnd = new Date(sessionDate);
-    sessionEnd.setHours(parseInt(endHours), parseInt(endMinutes));
-    if (now >= sessionStart && now <= sessionEnd) return 'Now';
-    if (now < sessionStart) {
-      const diffMinutes = Math.floor((sessionStart.getTime() - now.getTime()) / (1000 * 60));
-      return diffMinutes < 60 ? 'Starting soon' : 'Upcoming';
-    }
-    return 'Ended';
   };
 
   if (loading) {
@@ -455,7 +511,7 @@ export default function ProjectDetailPage() {
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                   </svg>
-                  <span>{(session.invitees?.length || 0) === 0 ? 'No-one invited' : `${session.invitees.length} invited`}</span>
+                  <span>{(session.invitees?.length || 0) === 0 ? 'No-one invited' : `${session.invitees?.length} invited`}</span>
                 </div>
               </div>
 
@@ -517,10 +573,10 @@ export default function ProjectDetailPage() {
         {!showStartCreating && (
           <div className="mb-12 mt-8">
             <div className="flex items-center gap-8 border-b border-white/10">
-              {tabs.map((tab: any) => (
+              {tabs.map((tab) => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
+                  onClick={() => setActiveTab(tab.id)}
                   className={`relative flex items-center gap-2.5 pb-4 font-medium transition-all duration-200 ${
                     activeTab === tab.id ? 'text-white' : 'text-gray-400 hover:text-gray-300'
                   }`}
@@ -596,13 +652,13 @@ export default function ProjectDetailPage() {
                   </div>
                 ) : (
                   <div className="space-y-8">
-                    {recordings.map((recording: any) => (
+                    {recordings.map((recording) => (
                   <div key={recording.id} className="space-y-4">
                     {/* Player */}
                     <div ref={(el) => { playerRefs.current[recording.id] = el; }} className="max-w-md">
                       {(() => {
                         const selectedTrackId = selectedTrackIds[recording.id] || recording.tracks?.[0]?.id || '';
-                        const currentTrack = recording.tracks?.find((t: any) => t.id === selectedTrackId) || recording.tracks?.[0];
+                        const currentTrack = recording.tracks?.find((t) => t.id === selectedTrackId) || recording.tracks?.[0];
                         return (
                           <MinimalMediaPlayer
                             key={selectedTrackId}
@@ -677,7 +733,7 @@ export default function ProjectDetailPage() {
                           recordingId={recording.id}
                           recordingName={recording.name}
                           currentProjectId={projectId}
-                          hasReadyAudioTrack={recording.tracks?.some((track: any) =>
+                          hasReadyAudioTrack={recording.tracks?.some((track) =>
                             (track.type === 'audio' || track.type === 'video') && track.status === 'ready'
                           )}
                           transcriptStatus={recording.transcriptStatus}
@@ -712,9 +768,9 @@ export default function ProjectDetailPage() {
                               await generateTranscript(recording.id);
                               await refetch();
                               showToast('success', 'Transcription started');
-                            } catch (error: any) {
+                            } catch (error) {
                               logger.error('Failed to generate transcript:', error);
-                              showToast('error', error.message || 'Failed to generate transcript');
+                              showToast('error', error instanceof Error ? error.message : 'Failed to generate transcript');
                             }
                           }}
                           onDelete={async () => {
@@ -723,7 +779,7 @@ export default function ProjectDetailPage() {
                                 await deleteRecording(recording.id);
                                 await refetch();
                                 showToast('success', 'Recording deleted successfully');
-                              } catch (error) {
+                              } catch {
                                 showToast('error', 'Failed to delete recording');
                               }
                             }
@@ -738,12 +794,13 @@ export default function ProjectDetailPage() {
                         <h4 className="text-white font-semibold text-base mb-3">Tracks</h4>
                         <div className="space-y-2">
                           {recording.tracks
-                            .filter((track: any) => track.hidden !== true)
-                            .map((track: any, index: number) => (
+                            .filter((track) => track.hidden !== true)
+                            .map((track, index: number) => (
                             <div key={track.id || index} className="glass-card rounded-lg p-4 border border-white/10 flex items-center justify-between">
                               <div className="flex items-center gap-4">
                                 <div className="w-16 h-16 rounded bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 flex items-center justify-center">
                                   {track.thumbnail ? (
+                                    // eslint-disable-next-line @next/next/no-img-element -- dynamic remote thumbnail in fixed-size box; next/image swap would change layout
                                     <img src={track.thumbnail} alt={track.name} className="w-full h-full object-cover rounded" />
                                   ) : track.type === 'audio' ? (
                                     <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -830,9 +887,9 @@ export default function ProjectDetailPage() {
                                           setSelectedRecordingForTranslation({ id: recording.id, name: recording.name });
                                           setAiTranslateModalOpen(true);
                                         }
-                                      } catch (error: any) {
+                                      } catch (error) {
                                         logger.error('Failed to retry translation:', error);
-                                        showToast('error', error.message || 'Failed to retry translation');
+                                        showToast('error', error instanceof Error ? error.message : 'Failed to retry translation');
                                       }
                                     }}
                                     className="p-2 rounded-lg text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10 transition-all"
@@ -893,13 +950,13 @@ export default function ProjectDetailPage() {
             {/* Made for You Tab */}
             {activeTab === 'made-for-you' && (
               <>
-                {recordings.filter((r: any) =>
+                {recordings.filter((r) =>
                   r.transcript ||
                   r.transcriptStatus === 'completed' ||
                   r.transcriptStatus === 'processing' ||
                   r.transcriptStatus === 'error' ||
                   queuePositions[r.id]?.type === 'transcription' ||
-                  r.tracks?.some((t: any) => t.status === 'error' && t.name.includes('('))
+                  r.tracks?.some((t) => t.status === 'error' && t.name.includes('('))
                 ).length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
                     <div className="w-16 h-16 mb-6 rounded-2xl bg-gradient-to-br from-yellow-500/10 to-orange-500/10 border border-yellow-500/20 flex items-center justify-center">
@@ -914,13 +971,13 @@ export default function ProjectDetailPage() {
                   </div>
                 ) : (
                   <RecordingWithTranscript
-                    recordings={recordings.filter((r: any) =>
+                    recordings={recordings.filter((r) =>
                       r.transcript ||
                       r.transcriptStatus === 'completed' ||
                       r.transcriptStatus === 'processing' ||
                       r.transcriptStatus === 'error' ||
                       queuePositions[r.id]?.type === 'transcription' ||
-                      r.tracks?.some((t: any) => t.status === 'error' && t.name.includes('('))
+                      r.tracks?.some((t) => t.status === 'error' && t.name.includes('('))
                     )}
                     transcriptProgress={transcriptProgress}
                     queuePositions={queuePositions}
@@ -934,9 +991,9 @@ export default function ProjectDetailPage() {
                           delete next[recordingId];
                           return next;
                         });
-                      } catch (error: any) {
+                      } catch (error) {
                         logger.error('Failed to retry transcript:', error);
-                        showToast('error', error.message || 'Failed to restart transcription');
+                        showToast('error', error instanceof Error ? error.message : 'Failed to restart transcription');
                       }
                     }}
                   />
@@ -949,11 +1006,14 @@ export default function ProjectDetailPage() {
               <div>
                 {edits.length > 0 ? (
                   <div className="space-y-8">
-                    {edits.map((edit: any) => (
+                    {edits.map((edit) => (
                       <div key={edit.id} className="max-w-2xl">
                         <div className="glass-card rounded-xl overflow-hidden border border-white/10">
                           <div className="relative aspect-video bg-black">
-                            {edit.thumbnail && <img src={edit.thumbnail} alt={edit.name} className="w-full h-full object-cover" />}
+                            {edit.thumbnail && (
+                              // eslint-disable-next-line @next/next/no-img-element -- dynamic remote thumbnail in aspect-video box; next/image swap would change layout
+                              <img src={edit.thumbnail} alt={edit.name} className="w-full h-full object-cover" />
+                            )}
                             <div className="absolute bottom-3 right-3 px-2 py-1 bg-black/80 text-white text-xs font-medium rounded">
                               {formatDuration(edit.duration)}
                             </div>
@@ -1009,7 +1069,7 @@ export default function ProjectDetailPage() {
               <div>
                 {exports.length > 0 ? (
                   <div className="space-y-4 max-w-2xl">
-                    {exports.map((exportItem: any) => (
+                    {exports.map((exportItem) => (
                       <div key={exportItem.id} className="glass-card rounded-lg p-4 border border-white/10 flex items-center justify-between">
                         <div className="flex items-center gap-4">
                           <div className="w-12 h-12 rounded bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 flex items-center justify-center">

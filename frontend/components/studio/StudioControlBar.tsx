@@ -8,8 +8,8 @@ import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import ConnectionIndicator from '@/components/studio/ConnectionIndicator';
 import { ConnectionQuality, ConnectionState } from '@/lib/connection/types';
 import {
-  Mic, MicOff, Video, Smile, Hand, FileText, PhoneOff,
-  ArrowLeft, Play, Zap, Bold, Italic, Underline,
+  Mic, Video, Smile, Hand, FileText, PhoneOff,
+  ArrowLeft, Play, Zap,
   Monitor, MonitorOff, Volume2, ChevronDown,
 } from 'lucide-react';
 
@@ -78,12 +78,6 @@ export function StudioControlBar({
   socket, leaveSession,
 }: StudioControlBarProps) {
   const router = useRouter();
-  const endDropdownRef = useRef<HTMLDivElement>(null);
-  const showEndDropdownRef = useRef(false);
-  const [showEndDropdown, setShowEndDropdownState] = [
-    showEndDropdownRef.current,
-    (v: boolean) => { showEndDropdownRef.current = v; },
-  ];
 
   return (
     <div className="h-24 px-8 pb-6 flex items-center justify-center">
@@ -243,7 +237,7 @@ export function StudioControlBar({
             <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-gray-900/95 backdrop-blur-xl border border-white/20 rounded-lg shadow-xl w-[220px] overflow-hidden z-50">
               <div className="py-1">
                 <button
-                  onClick={() => { isScreenSharing ? onStopScreenShare() : onStartScreenShare(); setShowShareMenu(false); }}
+                  onClick={() => { if (isScreenSharing) { onStopScreenShare(); } else { onStartScreenShare(); } setShowShareMenu(false); }}
                   className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-white"
                 >
                   {isScreenSharing

@@ -8,14 +8,12 @@ import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/auth';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSidebar } from '@/contexts/SidebarContext';
-import { useToast } from '@/contexts/ToastContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 export default function TopBar() {
   const { user } = useUserProfile();
   const { logout } = useAuth();
   const { isCollapsed } = useSidebar();
-  const { showToast } = useToast();
   const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [showUserMenu, setShowUserMenu] = useState(false);

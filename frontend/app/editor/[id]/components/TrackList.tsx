@@ -6,10 +6,15 @@ import { logger } from '@/lib/logger';
 import React, { useEffect, useState } from 'react';
 import { Download, FileAudio, FileVideo, Loader2 } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
+import type { ProjectTrack } from '@/types/project';
 
+
+// Tracks rendered here may carry an optional `hidden` flag (e.g. video tracks
+// kept only for playback) that is not part of the base ProjectTrack shape.
+type TrackListItem = ProjectTrack & { hidden?: boolean };
 
 interface TrackListProps {
-  tracks: any[];
+  tracks: TrackListItem[];
   selectedTracks?: string[];
   onToggleTrack?: (trackId: string) => void;
   onRefetch?: () => void;
@@ -17,8 +22,8 @@ interface TrackListProps {
 
 export default function TrackList({
   tracks,
-  selectedTracks = [],
-  onToggleTrack,
+  selectedTracks: _selectedTracks = [],
+  onToggleTrack: _onToggleTrack,
   onRefetch,
 }: TrackListProps) {
   const { onAudioExtractionComplete, onAudioExtractionError } = useSocket();
@@ -71,7 +76,7 @@ export default function TrackList({
     };
   }, [onAudioExtractionComplete, onAudioExtractionError, onRefetch]);
 
-  const handleDownload = async (track: any, e: React.MouseEvent) => {
+  const handleDownload = async (track: TrackListItem, e: React.MouseEvent) => {
     e.stopPropagation(); // Prevent track selection
 
     try {

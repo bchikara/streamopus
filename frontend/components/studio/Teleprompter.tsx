@@ -13,7 +13,6 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(2); // pixels per frame (60fps)
   const [fontSize, setFontSize] = useState(40); // px - larger default for overlay
-  const [scrollPosition, setScrollPosition] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
 
   const contentRef = useRef<HTMLDivElement>(null);
@@ -55,7 +54,6 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
 
         // Scroll by speed pixels per frame (at 60fps)
         containerRef.current.scrollTop += speed;
-        setScrollPosition(containerRef.current.scrollTop);
       }
       animationFrameRef.current = requestAnimationFrame(scroll);
     };
@@ -73,7 +71,6 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
   const handleReset = () => {
     if (containerRef.current) {
       containerRef.current.scrollTop = 0;
-      setScrollPosition(0);
     }
     setIsPlaying(false);
   };

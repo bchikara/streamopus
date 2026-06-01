@@ -178,7 +178,7 @@ export default function RecordingDropdownMenu({
                     return false;
                   }
                   return true;
-                }).map((item, index) => {
+                }).map((item) => {
                   const Icon = item.icon;
                   return (
                     <React.Fragment key={item.label}>

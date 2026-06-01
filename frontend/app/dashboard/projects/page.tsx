@@ -24,7 +24,7 @@ export default function ProjectsPage() {
   } = useProject();
 
   // Fetch projects with GraphQL
-  const { data, loading, error } = useQuery<{ projects: any[] }>(GET_PROJECTS, {
+  const { data, loading, error } = useQuery<{ projects: Project[] }>(GET_PROJECTS, {
     variables: { sortBy },
     fetchPolicy: 'cache-and-network',
   });
@@ -163,6 +163,7 @@ export default function ProjectsPage() {
                     {/* Thumbnail */}
                     <div className="relative h-44 bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 overflow-hidden">
                       {project.thumbnail ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- next/image would alter fixed-cover layout; keep native img
                         <img
                           src={project.thumbnail}
                           alt={project.name}
@@ -227,6 +228,7 @@ export default function ProjectsPage() {
                     {/* Thumbnail */}
                     <div className="relative w-16 h-16 flex-shrink-0 rounded-lg bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 overflow-hidden">
                       {project.thumbnail ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- next/image would alter fixed-cover layout; keep native img
                         <img
                           src={project.thumbnail}
                           alt={project.name}

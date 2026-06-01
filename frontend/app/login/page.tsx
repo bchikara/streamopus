@@ -10,6 +10,38 @@ import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import React from 'react';
 
+interface GoogleCredentialResponse {
+  credential: string;
+}
+
+interface GoogleAccountsId {
+  initialize: (config: {
+    client_id: string | undefined;
+    callback: (response: GoogleCredentialResponse) => void;
+    auto_select: boolean;
+    cancel_on_tap_outside: boolean;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme: string;
+      size: string;
+      width: number;
+      text: string;
+      shape: string;
+      logo_alignment: string;
+    }
+  ) => void;
+}
+
+interface GoogleAccounts {
+  google?: {
+    accounts?: {
+      id?: GoogleAccountsId;
+    };
+  };
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const { googleLogin } = useAuth();
@@ -28,7 +60,7 @@ export default function LoginPage() {
     }
   }, [showToast]);
 
-  const handleGoogleSuccess = React.useCallback(async (response: any) => {
+  const handleGoogleSuccess = React.useCallback(async (response: GoogleCredentialResponse) => {
     try {
       const result = await googleLogin(response.credential);
 
@@ -48,7 +80,7 @@ export default function LoginPage() {
       } else {
         showToast('error', result.message || 'Google sign in failed');
       }
-    } catch (error: any) {
+    } catch {
       showToast('error', 'Google sign in failed. Please try again.');
     }
   }, [googleLogin, showToast, router, refetchUser]);
@@ -56,9 +88,10 @@ export default function LoginPage() {
   // Load Google Sign-In
   React.useEffect(() => {
     const initializeGoogle = () => {
-      if ((window as any).google?.accounts?.id) {
+      const googleId = (window as unknown as GoogleAccounts).google?.accounts?.id;
+      if (googleId) {
         try {
-          (window as any).google.accounts.id.initialize({
+          googleId.initialize({
             client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
             callback: handleGoogleSuccess,
             auto_select: false,
@@ -71,7 +104,7 @@ export default function LoginPage() {
             // Clear any existing content
             buttonDiv.innerHTML = '';
 
-            (window as any).google.accounts.id.renderButton(
+            googleId.renderButton(
               buttonDiv,
               {
                 theme: 'filled_black',

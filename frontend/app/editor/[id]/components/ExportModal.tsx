@@ -8,7 +8,7 @@ interface ExportModalProps {
   isOpen: boolean;
   onClose: () => void;
   recordingName?: string;
-  recording?: any;
+  recording?: unknown;
   selectedTracks?: string[];
   onExport?: (format: string, quality: string) => void;
 }
@@ -17,8 +17,6 @@ export default function ExportModal({
   isOpen,
   onClose,
   recordingName,
-  recording,
-  selectedTracks,
   onExport,
 }: ExportModalProps) {
   const [format, setFormat] = useState('mp4');
@@ -34,7 +32,7 @@ export default function ExportModal({
         setIsExporting(false);
         onClose();
       }, 2000);
-    } catch (error) {
+    } catch {
       setIsExporting(false);
     }
   };

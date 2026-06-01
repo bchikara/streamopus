@@ -109,14 +109,15 @@ export default function SignupPage() {
       } else {
         showToast('error', result.message || 'Signup failed. Please try again.');
       }
-    } catch (error: any) {
-      showToast('error', error.message || 'An error occurred. Please try again.');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '';
+      showToast('error', message || 'An error occurred. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleGoogleSuccess = useCallback(async (response: any) => {
+  const handleGoogleSuccess = useCallback(async (response: { credential: string }) => {
     try {
       const result = await googleLogin(response.credential);
 
@@ -132,7 +133,7 @@ export default function SignupPage() {
       } else {
         showToast('error', result.message || 'Google sign up failed');
       }
-    } catch (error: any) {
+    } catch {
       showToast('error', 'Google sign up failed. Please try again.');
     }
   }, [googleLogin, showToast, router, refetchUser]);

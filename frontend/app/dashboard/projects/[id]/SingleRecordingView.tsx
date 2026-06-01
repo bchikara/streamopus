@@ -4,7 +4,17 @@ import React from 'react';
 import MinimalMediaPlayer from '@/components/player/MinimalMediaPlayer';
 import TranscriptViewer from '@/components/transcript/TranscriptViewer';
 
-export function SingleRecordingView({ recording, transcriptProgress, queuePosition, onRetryTranscript }: { recording: any; transcriptProgress?: number; queuePosition?: number; onRetryTranscript?: () => void }) {
+interface RecordingViewData {
+  id: string;
+  name: string;
+  createdAt?: string;
+  duration: number;
+  tracks?: Array<{ id: string; type?: string }>;
+  transcript?: unknown;
+  transcriptStatus?: 'pending' | 'processing' | 'completed' | 'error';
+}
+
+export function SingleRecordingView({ recording, transcriptProgress, queuePosition, onRetryTranscript }: { recording: RecordingViewData; transcriptProgress?: number; queuePosition?: number; onRetryTranscript?: () => void }) {
   const [playerCurrentTime, setPlayerCurrentTime] = React.useState(0);
   const [seekToFn, setSeekToFn] = React.useState<((time: number) => void) | null>(null);
 

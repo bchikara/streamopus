@@ -38,9 +38,11 @@ export default function VerifyTokenPage() {
           setMessage(response?.message || 'Verification failed. The link may be invalid or expired.');
           showToast('error', response?.message || 'Verification failed. Please try again.');
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         setStatus('error');
-        const errorMessage = error?.message || 'An error occurred during verification. Please try again.';
+        const errorMessage =
+          (error instanceof Error ? error.message : undefined) ||
+          'An error occurred during verification. Please try again.';
         setMessage(errorMessage);
         showToast('error', errorMessage);
       }

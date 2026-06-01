@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
 import { SidebarProvider, useSidebar } from '@/contexts/SidebarContext';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';

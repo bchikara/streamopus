@@ -14,18 +14,23 @@ interface MoveToProjectModalProps {
   onMoveToProject: (projectId: string) => void;
 }
 
+// Shape of the project records returned by GET_PROJECTS / used in this modal
+interface MoveTargetProject {
+  id: string;
+  name: string;
+  recordingCount: number;
+}
+
 export default function MoveToProjectModal({
   isOpen,
   onClose,
-  recordingId,
-  recordingName,
   currentProjectId,
   onMoveToProject,
 }: MoveToProjectModalProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch all projects
-  const { data } = useQuery<{ projects: any[] }>(GET_PROJECTS, {
+  const { data } = useQuery<{ projects: MoveTargetProject[] }>(GET_PROJECTS, {
     fetchPolicy: 'cache-and-network',
   });
 
@@ -33,8 +38,8 @@ export default function MoveToProjectModal({
 
   // Filter projects (exclude current project and apply search)
   const filteredProjects = projects
-    .filter((p: any) => p.id !== currentProjectId)
-    .filter((p: any) =>
+    .filter((p) => p.id !== currentProjectId)
+    .filter((p) =>
       p.name.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
@@ -99,7 +104,7 @@ export default function MoveToProjectModal({
 
               {/* Projects List */}
               {filteredProjects.length > 0 ? (
-                filteredProjects.map((project: any) => (
+                filteredProjects.map((project) => (
                   <button
                     key={project.id}
                     onClick={() => handleProjectClick(project.id)}

@@ -186,6 +186,7 @@ export default function ChatSidebar({
     }
 
     previousMessageCountRef.current = messages.length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scroll logic keys off messages.length + refs; depending on the messages array identity would double-fire auto-scroll
   }, [messages.length, isLoadingMore, currentUserId]);
 
   // Load initial messages when sidebar opens
@@ -194,6 +195,7 @@ export default function ChatSidebar({
       loadMessages();
       // Don't set isInitialLoad to false here - let the handler do it after messages load
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadMessages is a stable emitter recreated each render; gating on isOpen/socket/isInitialLoad is the intended trigger
   }, [isOpen, socket, isInitialLoad]);
 
   // Reset flags when sidebar closes (but keep messages in context)
@@ -212,7 +214,7 @@ export default function ChatSidebar({
     if (!socket) return;
 
     // Handle received messages
-    const handleMessageReceived = (data: any) => {
+    const handleMessageReceived = (data: ChatMessage) => {
       appendMessage(sessionId, {
         id: data.id,
         userId: data.userId,
@@ -227,7 +229,7 @@ export default function ChatSidebar({
     };
 
     // Handle loaded messages (pagination)
-    const handleMessagesLoaded = (data: { messages: any[]; hasMore: boolean }) => {
+    const handleMessagesLoaded = (data: { messages: ChatMessage[]; hasMore: boolean }) => {
 
       if (isLoadingMore) {
         // Mark this as a pagination update to prevent auto-scroll
@@ -254,19 +256,9 @@ export default function ChatSidebar({
       }
     };
 
-    const handleUserStoppedTyping = (data: { userId: string }) => {
-      setTypingUsers((prev) => {
-        const newSet = new Set(prev);
-        // Find and remove by userId (need to map userName to userId)
-        const updated = new Set<string>();
-        prev.forEach((name) => {
-          // Keep only users still typing (this is simplified - in production, maintain a userId->userName map)
-          if (data.userId !== currentUserId) {
-            // Remove all typing indicators for now
-          }
-        });
-        return new Set();
-      });
+    const handleUserStoppedTyping = (_data: { userId: string }) => {
+      // Simplified: clear all typing indicators (no userId->userName map maintained yet)
+      setTypingUsers(() => new Set());
     };
 
     // Handle message deletion
@@ -434,12 +426,6 @@ export default function ChatSidebar({
     }
   };
 
-  // Extract URLs from message text
-  const extractUrls = (text: string): string[] => {
-    const urlRegex = /(https?:\/\/[^\s]+)/g;
-    return text.match(urlRegex) || [];
-  };
-
   if (!isOpen) return null;
 
   return (
@@ -531,7 +517,7 @@ export default function ChatSidebar({
               )}
 
               {/* User Message Groups */}
-              {messageGroups.map((group, groupIndex) => (
+              {messageGroups.map((group) => (
             <motion.div
               key={`group-${group.userId}-${group.startTime}`}
               initial={{ opacity: 0, y: 20 }}
@@ -612,6 +598,7 @@ export default function ChatSidebar({
                               className="block mb-2 rounded-lg overflow-hidden bg-black/20 border border-white/10 hover:bg-black/30 transition-all cursor-pointer group"
                             >
                               {msg.linkPreview.image && (
+                                // eslint-disable-next-line @next/next/no-img-element -- arbitrary remote preview URL with onError fallback; next/image would change layout and need remote-domain config
                                 <img
                                   src={msg.linkPreview.image}
                                   alt={msg.linkPreview.title || 'Link preview'}

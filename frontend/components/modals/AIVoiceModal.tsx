@@ -31,29 +31,39 @@ interface VoiceOption {
 
 type Step = 'input' | 'voice-selection' | 'generating';
 
+interface GenerateVoiceInput {
+  text: string;
+  voiceId: string;
+  projectId: string;
+  speed: number;
+  format: string;
+}
+
+interface UploadFileInput {
+  projectId: string;
+  name: string;
+  fileName: string;
+  fileUrl: string;
+  fileType: string;
+  duration: number;
+  speakerCount: number;
+  speakerName: string;
+}
+
 export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCreated }: AIVoiceModalProps) {
   const { showToast } = useToast();
   const [step, setStep] = useState<Step>('input');
   const [text, setText] = useState('');
   const [selectedVoice, setSelectedVoice] = useState<string>('');
   const [speed, setSpeed] = useState(1.0);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [, setIsGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(0);
-  const [generatedAudioUrl, setGeneratedAudioUrl] = useState<string>('');
-  const [selectedGender, setSelectedGender] = useState<'all' | 'male' | 'female' | 'neutral'>('all');
+  const [, setGeneratedAudioUrl] = useState<string>('');
+  const [, setSelectedGender] = useState<'all' | 'male' | 'female' | 'neutral'>('all');
   const [playingPreview, setPlayingPreview] = useState<string>('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
-
-  // Preloaded audio samples for instant preview (no API calls needed)
-  const preloadedSamples: Record<string, string> = {
-    'jenny': 'data:audio/wav;base64,...', // Will be replaced with actual preloaded samples
-    'mary': 'data:audio/wav;base64,...',
-    'david': 'data:audio/wav;base64,...',
-    'alex': 'data:audio/wav;base64,...',
-    'sarah': 'data:audio/wav;base64,...',
-  };
 
   const [voiceOptions, setVoiceOptions] = useState<VoiceOption[]>([]);
   const [voicesLoading, setVoicesLoading] = useState(false);
@@ -69,7 +79,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       .finally(() => setVoicesLoading(false));
   }, [isOpen]);
 
-  const generateVoice = async (input: any) => {
+  const generateVoice = async (input: GenerateVoiceInput) => {
     const response = await fetch(`${API_BASE_URL}/api/voices/generate`, {
       method: 'POST',
       credentials: 'include',
@@ -81,7 +91,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
     return { data: { generateAIVoice: data } };
   };
 
-  const uploadFile = async (input: any) => {
+  const uploadFile = async (input: UploadFileInput) => {
     const response = await fetch(`${API_BASE_URL}/api/upload`, {
       method: 'POST',
       credentials: 'include',
@@ -91,11 +101,6 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
     if (!response.ok) throw new Error('Failed to save recording');
     return response.json();
   };
-
-  // Filter voices by gender
-  const filteredVoices = selectedGender === 'all'
-    ? voiceOptions
-    : voiceOptions.filter((v) => v.gender === selectedGender);
 
   // Set default voice
   useEffect(() => {
@@ -221,7 +226,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
         showToast('error', data?.generateAIVoice.message || 'Voice generation failed');
         setStep('voice-selection');
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       clearInterval(progressInterval);
       logger.error('Error generating voice:', error);
       showToast('error', 'Failed to generate voice');

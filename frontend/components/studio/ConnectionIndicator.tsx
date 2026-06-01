@@ -5,7 +5,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { ConnectionQuality, ConnectionState } from '@/lib/connection/types';
 import { Wifi, WifiOff, AlertCircle, Loader2 } from 'lucide-react';
 

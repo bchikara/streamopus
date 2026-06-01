@@ -25,7 +25,7 @@ export default function MediaAudioReceiver() {
 
     // Cleanup function to remove all audio elements
     return () => {
-      currentElements.forEach((audio, socketId) => {
+      currentElements.forEach((audio) => {
         audio.pause();
         audio.srcObject = null;
         audio.remove();
@@ -43,7 +43,7 @@ export default function MediaAudioReceiver() {
 
     // Create/update audio elements for participants with media
     participantsWithMedia.forEach((participant) => {
-      const { socketId, mediaStream, userName } = participant;
+      const { socketId, mediaStream } = participant;
 
       if (!mediaStream) return;
 

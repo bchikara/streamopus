@@ -78,7 +78,7 @@ export function Pricing() {
         </AnimatedSection>
 
         <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
-          {plans.map((plan, index) => (
+          {plans.map((plan) => (
             <AnimatedSection key={plan.name}>
               <div className={`relative ${plan.popular ? 'md:-mt-4 md:mb-4' : ''}`}>
                 {plan.popular && (

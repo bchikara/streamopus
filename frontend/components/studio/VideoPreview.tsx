@@ -27,9 +27,6 @@ export default function VideoPreview({
   quality = 'Auto',
 }: VideoPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const backgroundImageRef = useRef<HTMLImageElement | null>(null);
-  const cleanupRef = useRef<(() => void) | null>(null);
   const [showEffectsModal, setShowEffectsModal] = useState(false);
   const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
 

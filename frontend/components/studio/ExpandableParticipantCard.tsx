@@ -41,7 +41,6 @@ interface ExpandableParticipantCardProps {
 }
 
 export default function ExpandableParticipantCard({
-  participantId,
   name,
   role,
   resolution,

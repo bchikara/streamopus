@@ -1,14 +1,20 @@
 'use client';
 
 import { Users, Mic, MicOff, Video, VideoOff, Plus, X } from 'lucide-react';
+import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
+
+interface SidebarUser {
+  name?: string;
+  email?: string;
+}
 
 interface ParticipantsSidebarProps {
   isOpen: boolean;
   onClose: () => void;
   isHost: boolean;
   role: string;
-  user: any;
-  participants: Map<string, any>;
+  user: SidebarUser | null | undefined;
+  participants: Map<string, StudioParticipant>;
   isMicOn: boolean;
   isCameraOn: boolean;
   joinRequests: Array<{ socketId: string; userId: string; userName: string; role: string }>;

@@ -4,14 +4,28 @@ import { useState } from 'react';
 import VideoGrid from '@/components/studio/VideoGrid';
 import { VideoTile } from '@/components/studio/VideoTile';
 import { HiddenAudioPlayer } from '@/components/studio/HiddenAudioPlayer';
-import { InviteCard } from '@/components/studio/InviteCard';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
+
+interface ParticipantTile {
+  id: string;
+  name: string;
+  stream: MediaStream | null;
+  isCameraOn: boolean;
+  isMicOn: boolean;
+  screenStream?: MediaStream | null;
+  hasRaisedHand?: boolean;
+  connectionState?: string;
+  reconnectingSince?: number;
+  isScreenShareTile?: boolean;
+  originalParticipantId?: string;
+}
 
 interface ParticipantGridProps {
-  participants: Map<string, any>;
+  participants: Map<string, StudioParticipant>;
   localStream: MediaStream | null;
   localScreenStream: MediaStream | null;
-  user: any;
+  user: { name?: string | null } | null;
   isHost: boolean;
   isScreenSharing: boolean;
   isCameraOn: boolean;
@@ -48,7 +62,7 @@ export function ParticipantGrid({
     setCarouselPage(0);
   };
 
-  const allParticipants = [
+  const allParticipants: ParticipantTile[] = [
     {
       id: 'local',
       name: user?.name || 'Host',
@@ -66,7 +80,7 @@ export function ParticipantGrid({
       isMicOn: false,
       connectionState: 'connected',
     }] : []),
-    ...Array.from(participants.values()).map((p: any) => ({
+    ...Array.from(participants.values()).map((p) => ({
       id: p.socketId || p.userId || 'unknown',
       name: p.userName || 'Guest',
       stream: p.stream,
@@ -78,8 +92,8 @@ export function ParticipantGrid({
       reconnectingSince: p.reconnectingSince,
     })),
     ...Array.from(participants.values())
-      .filter((p: any) => p.isScreenSharing === true)
-      .map((p: any) => ({
+      .filter((p) => p.isScreenSharing === true)
+      .map((p) => ({
         id: `${p.socketId || p.userId}-screen`,
         name: `${p.userName || 'Guest'}'s Screen`,
         stream: p.screenStream,
@@ -114,7 +128,7 @@ export function ParticipantGrid({
     onCopy: onCopyLink,
   };
 
-  const renderTile = (participant: any, index: number) => (
+  const renderTile = (participant: (typeof allParticipants)[number], index: number) => (
     <VideoTile
       participant={participant}
       index={index}

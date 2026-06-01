@@ -142,6 +142,8 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
         onClose();
       }
     }
+    // onClose/showToast intentionally omitted: they are only used in the not-found branch and including them would re-run this load effect on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, sessionId, sessions]);
 
   const validateEmail = (email: string): boolean => {

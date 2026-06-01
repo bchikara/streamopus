@@ -6,7 +6,14 @@ import { GET_PROJECT, UPDATE_PROJECT, GET_PROJECTS, UPDATE_RECORDING, MOVE_RECOR
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useProject } from '@/contexts/ProjectContext';
+import type { Project, ProjectRecording, ProjectTrack } from '@/types/project';
 
+interface QueuePositionItem {
+  recordingId: string;
+  trackId?: string;
+  position: number;
+  queueType: 'transcription' | 'translation';
+}
 
 const getAuthHeaders = (): Record<string, string> => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -43,14 +50,14 @@ export function useProjectDetail(projectId: string) {
   const [projectName, setProjectName] = useState('');
 
   // GraphQL: fetch project
-  const { data, loading, error, refetch } = useQuery<{ project: any }>(GET_PROJECT, {
+  const { data, loading, error, refetch } = useQuery<{ project: Project }>(GET_PROJECT, {
     variables: { id: projectId },
     fetchPolicy: 'cache-and-network',
     skip: !projectId,
   });
 
   // GraphQL: fetch queue positions
-  const { data: queueData } = useQuery<{ queuePositions: any }>(GET_QUEUE_POSITIONS, {
+  const { data: queueData } = useQuery<{ queuePositions: QueuePositionItem[] }>(GET_QUEUE_POSITIONS, {
     fetchPolicy: 'network-only',
   });
 
@@ -126,14 +133,14 @@ export function useProjectDetail(projectId: string) {
       showToast('error', 'Failed to load project');
       logger.error('Project fetch error:', error);
     }
-  }, [error]);
+  }, [error, showToast]);
 
   useEffect(() => {
     if (data?.project) {
       setCurrentProject(data.project);
       setProjectName(data.project.name || 'Untitled');
     }
-  }, [data]);
+  }, [data, setCurrentProject]);
 
   // Socket: audio extraction events
   useEffect(() => {
@@ -226,8 +233,8 @@ export function useProjectDetail(projectId: string) {
       showToast('success', `Translation complete for ${data.track.name}`);
       refetch().then((result) => {
         const updatedTrack = result.data?.project?.recordings
-          ?.flatMap((r: any) => r.tracks || [])
-          ?.find((t: any) => t.id === data.trackId);
+          ?.flatMap((r: ProjectRecording) => r.tracks || [])
+          ?.find((t: ProjectTrack) => t.id === data.trackId);
         if (!updatedTrack) {
           logger.error(`Track ${data.trackId} not found in refetched data`);
         }
@@ -321,7 +328,7 @@ export function useProjectDetail(projectId: string) {
   useEffect(() => {
     if (queueData?.queuePositions) {
       const positions: Record<string, { position: number; type: 'transcription' | 'translation' }> = {};
-      queueData.queuePositions.forEach((item: any) => {
+      queueData.queuePositions.forEach((item: QueuePositionItem) => {
         const key = item.trackId || item.recordingId;
         if (key) {
           positions[key] = { position: item.position, type: item.queueType };

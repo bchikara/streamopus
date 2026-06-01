@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
-import AudioMeter from './AudioMeter';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useAudioProcessor } from '@/hooks/useAudioProcessor';
 
@@ -129,7 +128,7 @@ export function SourceAudioControls({
 
     // IMPORTANT: Keep audio tracks ALWAYS enabled so audio processor can process them
     // Muting/volume is controlled by the audio processor's output stream
-    audioTracks.forEach((track, index) => {
+    audioTracks.forEach((track) => {
       track.enabled = source.visible; // Only disable when source is hidden
 
       // Log track details for debugging (helpful for HDMI/external sources)
@@ -137,7 +136,7 @@ export function SourceAudioControls({
 
     // Enable/disable video tracks based on visibility only
     // This works for ANY video source: camera, HDMI, screen share, etc.
-    videoTracks.forEach((track, index) => {
+    videoTracks.forEach((track) => {
       track.enabled = source.visible;
 
       // Log track details for debugging
@@ -170,7 +169,7 @@ export function SourceAudioControls({
     if (!audioElement || !processedStream) return;
 
     audioElement.srcObject = processedStream;
-    audioElement.play().catch(err => {
+    audioElement.play().catch(() => {
     });
 
     return () => {

@@ -21,7 +21,7 @@ export default function SimpleAudioWaveform({
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
-  const dataArrayRef = useRef<Uint8Array | null>(null);
+  const dataArrayRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const animationRef = useRef<number | null>(null);
   const isConnectedRef = useRef(false);
 
@@ -40,7 +40,10 @@ export default function SimpleAudioWaveform({
     try {
       // Create audio context and analyser ONLY ONCE
       if (!isConnectedRef.current) {
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const AudioContextCtor =
+          window.AudioContext ||
+          (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        const audioContext = new AudioContextCtor();
         audioContextRef.current = audioContext;
 
         // Create source and analyser
@@ -78,7 +81,7 @@ export default function SimpleAudioWaveform({
       const draw = () => {
         if (!ctx || !analyser || !dataArray) return;
 
-        analyser.getByteFrequencyData(dataArray as any);
+        analyser.getByteFrequencyData(dataArray);
 
         // Clear canvas
         ctx.fillStyle = 'transparent';

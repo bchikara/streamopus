@@ -32,9 +32,6 @@ export function RecordingQuickSettings({
     }
   }, [isOpen]);
 
-  const currentQualityPreset = QUALITY_PRESETS[currentSettings.quality];
-  const currentUploadPreference = UPLOAD_PREFERENCES[currentSettings.uploadPreference];
-
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
       {/* Trigger Button */}

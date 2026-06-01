@@ -2,9 +2,8 @@
 
 import { logger } from '@/lib/logger';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery } from '@apollo/client/react';
 import { GET_RECORDING } from '@/lib/graphql/recordings';
 import { useToast } from '@/contexts/ToastContext';
@@ -13,6 +12,7 @@ import Timeline from './components/Timeline';
 import TrackList from './components/TrackList';
 import EditorToolbar from './components/EditorToolbar';
 import ExportModal from './components/ExportModal';
+import type { ProjectRecording } from '@/types/project';
 
 export default function EditorPage() {
   const params = useParams();
@@ -30,7 +30,7 @@ export default function EditorPage() {
   const [isSaving, setIsSaving] = useState(false);
 
   // Fetch recording data
-  const { data, loading, error, refetch } = useQuery<{ recording: any }>(GET_RECORDING, {
+  const { data, loading, error, refetch } = useQuery<{ recording: ProjectRecording }>(GET_RECORDING, {
     variables: { id: recordingId },
     fetchPolicy: 'cache-and-network',
     skip: !recordingId,
@@ -41,6 +41,7 @@ export default function EditorPage() {
       showToast('error', 'Failed to load recording');
       logger.error('Recording fetch error:', error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire only on error change; showToast identity is not stable
   }, [error]);
 
   const recording = data?.recording;
@@ -69,7 +70,7 @@ export default function EditorPage() {
       
       await new Promise(resolve => setTimeout(resolve, 1000));
       showToast('success', 'Changes saved successfully');
-    } catch (error) {
+    } catch {
       showToast('error', 'Failed to save changes');
     } finally {
       setIsSaving(false);

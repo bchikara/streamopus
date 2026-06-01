@@ -114,8 +114,8 @@ export default function UploadFileModal({
 
       if (onUploadComplete) onUploadComplete();
       handleClose();
-    } catch (error: any) {
-      alert(error.message || 'Failed to upload file');
+    } catch (error: unknown) {
+      alert(error instanceof Error ? error.message : 'Failed to upload file');
     } finally {
       setIsUploading(false);
     }

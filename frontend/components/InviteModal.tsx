@@ -51,7 +51,7 @@ export default function InviteModal({ isOpen, onClose }: InviteModalProps) {
     try {
       await navigator.clipboard.writeText(studioLink);
       showToast('success', t.invite.linkCopied);
-    } catch (error) {
+    } catch {
       showToast('error', 'Failed to copy link');
     }
   };

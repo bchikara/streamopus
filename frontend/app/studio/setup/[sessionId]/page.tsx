@@ -20,20 +20,25 @@ interface SetupPageProps {
 
 const HEADPHONES_STORAGE_KEY = 'opus_using_headphones';
 
+interface SetupSession {
+  userId: string;
+  invitees?: { email: string; role: string }[];
+}
+
 export default function SetupPage({ params }: SetupPageProps) {
   const { sessionId } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
   const inviteRole = searchParams.get('role') as 'guest' | 'producer' | 'host' | null;
   const { user } = useUserProfile();
-  const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
+  const { updateSettings: updateMediaSettings } = useMediaSettings();
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [usingHeadphones, setUsingHeadphones] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
   const [userName, setUserName] = useState('');
   const [userRole, setUserRole] = useState<'host' | 'producer' | 'guest'>('guest');
   const [showHelpDropdown, setShowHelpDropdown] = useState(false);
-  const [sessionData, setSessionData] = useState<{ session: any } | null>(null);
+  const [sessionData, setSessionData] = useState<{ session: SetupSession } | null>(null);
   const [sessionLoading, setSessionLoading] = useState(!!sessionId);
 
   // Fetch session from backend via REST
@@ -65,7 +70,6 @@ export default function SetupPage({ params }: SetupPageProps) {
     stream,
     permissions,
     isLoading,
-    error,
     requestMediaStream,
     selectCamera,
     selectMicrophone,
@@ -187,7 +191,7 @@ export default function SetupPage({ params }: SetupPageProps) {
   };
 
   const handleAllowAccess = async () => {
-    const result = await requestMediaStream(true, true);
+    await requestMediaStream(true, true);
     // Show modal if permissions were denied
     if (permissions.camera === 'denied' || permissions.microphone === 'denied') {
       setShowPermissionModal(true);

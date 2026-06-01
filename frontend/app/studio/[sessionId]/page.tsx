@@ -118,7 +118,7 @@ export default function StudioPage({ params }: StudioPageProps) {
     }
 
     setUserRole('guest');
-  }, [user, sessionData, inviteRole, sessionId, router, fromSetup]);
+  }, [user, sessionData, inviteRole, sessionId, router, fromSetup, hasHandledSetupRedirect]);
 
   useEffect(() => {
     if (sessionId && userRole && fromSetup) {

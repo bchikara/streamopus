@@ -29,10 +29,11 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
   // Simulate quality metrics (replace with real metrics in production)
   useEffect(() => {
     if (recordingState === 'recording') {
+      const qualities: QualityMetrics['videoQuality'][] = ['excellent', 'good', 'fair', 'poor'];
       const interval = setInterval(() => {
         setMetrics({
           audioLevel: Math.random() * 100,
-          videoQuality: ['excellent', 'good', 'fair', 'poor'][Math.floor(Math.random() * 4)] as any,
+          videoQuality: qualities[Math.floor(Math.random() * 4)],
           bandwidth: 2 + Math.random() * 3,
           fps: 28 + Math.floor(Math.random() * 4),
           bitrate: 2000 + Math.random() * 1000,

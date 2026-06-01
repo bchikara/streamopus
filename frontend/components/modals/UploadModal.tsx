@@ -18,6 +18,13 @@ interface UploadModalProps {
 // Direct upload threshold - files larger than this use multipart upload
 const DIRECT_UPLOAD_THRESHOLD = 10 * 1024 * 1024; // 10MB
 
+// Subset of the persisted upload state that the resume dialog reads
+interface ResumeState {
+  fileName: string;
+  fileSize: number;
+  uploadedBytes: number;
+}
+
 export default function UploadModal({ isOpen, onClose, projectId }: UploadModalProps) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -27,7 +34,7 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isChunkedUpload, setIsChunkedUpload] = useState(false);
   const [showResumeDialog, setShowResumeDialog] = useState(false);
-  const [resumeState, setResumeState] = useState<any>(null);
+  const [resumeState, setResumeState] = useState<ResumeState | null>(null);
   const [resumeCallbacks, setResumeCallbacks] = useState<{ resume: () => void; startFresh: () => void } | null>(null);
   const chunkUploaderRef = useRef<ChunkUploader | null>(null);
 
@@ -108,7 +115,7 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
           onProgress: (progress: UploadProgress) => {
             setUploadProgress(progress.progress);
           },
-          onComplete: (result) => {
+          onComplete: () => {
             showToast('success', 'File uploaded successfully to R2');
             setIsChunkedUpload(false);
             handleClose();
@@ -129,9 +136,10 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
 
         chunkUploaderRef.current = uploader;
         await uploader.start();
-      } catch (error: any) {
+      } catch (error: unknown) {
         logger.error('Chunked upload error:', error);
-        showToast('error', error.message || 'Failed to upload file');
+        const message = error instanceof Error ? error.message : 'Failed to upload file';
+        showToast('error', message);
         setIsChunkedUpload(false);
       }
       return;
@@ -162,8 +170,9 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
       showToast('success', 'File uploaded successfully');
       handleClose();
       window.location.reload();
-    } catch (error: any) {
-      showToast('error', error.message || 'Failed to upload file');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to upload file';
+      showToast('error', message);
     } finally {
       setIsDirectUploading(false);
     }

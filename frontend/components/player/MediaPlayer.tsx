@@ -41,7 +41,7 @@ export default function MediaPlayer({
   const [hasError, setHasError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [mediaSrc, setMediaSrc] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [, setIsLoading] = useState(true);
 
   // Fetch media via streaming API and create blob URL (or use direct videoUrl)
   useEffect(() => {
@@ -136,7 +136,7 @@ export default function MediaPlayer({
       if (isPlaying) {
         mediaRef.current.pause();
       } else {
-        const playPromise = await mediaRef.current.play();
+        await mediaRef.current.play();
       }
     } catch (error) {
       // Ignore AbortError - happens when play() is interrupted by pause()
@@ -283,6 +283,8 @@ export default function MediaPlayer({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
+    // toggle* handlers are recreated each render; adding them would re-bind the listener on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, duration]);
 
   // Listen for fullscreen changes

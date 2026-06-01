@@ -10,7 +10,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { profileSchema, type ProfileFormData } from '@/lib/validations/profile';
 
 export default function ProfilePage() {
-  const { user, updateProfile: updateUserProfile, loading: userLoading } = useUserProfile();
+  const { user, updateProfile: updateUserProfile } = useUserProfile();
   const { showToast } = useToast();
 
   const {
@@ -72,8 +72,9 @@ export default function ProfilePage() {
         facebook: data.facebook,
       });
       showToast('success', 'Profile updated successfully!');
-    } catch (error: any) {
-      showToast('error', error.message || 'Failed to update profile');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to update profile';
+      showToast('error', message);
     }
   };
 

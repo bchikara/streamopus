@@ -25,15 +25,15 @@ interface VideoPlayerProps {
 
 export default function VideoPlayer({
   recording,
-  currentTime,
-  isPlaying,
-  onTimeUpdate,
-  onDurationChange,
-  onPlayPause,
+  currentTime: _currentTime,
+  isPlaying: _isPlaying,
+  onTimeUpdate: _onTimeUpdate,
+  onDurationChange: _onDurationChange,
+  onPlayPause: _onPlayPause,
 }: VideoPlayerProps) {
   // Find video track (first track with type='video')
-  const videoTrack = recording?.tracks?.find((t: any) => t.type === 'video');
-  const audioTrack = recording?.tracks?.find((t: any) => t.type === 'audio');
+  const videoTrack = recording?.tracks?.find((t) => t.type === 'video');
+  const audioTrack = recording?.tracks?.find((t) => t.type === 'audio');
 
   // Use video track if available, otherwise use first audio track
   const displayTrack = videoTrack || audioTrack;

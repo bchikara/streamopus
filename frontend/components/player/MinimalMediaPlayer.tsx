@@ -17,6 +17,16 @@ interface AudioTrack {
   waveformData?: number[];
 }
 
+interface RecordingTrack {
+  id: string;
+  name: string;
+  type?: string;
+  status?: string;
+  targetLanguage?: string;
+  voiceId?: string;
+  waveformData?: number[];
+}
+
 interface MinimalMediaPlayerProps {
   trackId: string;
   type?: 'video' | 'audio';
@@ -153,6 +163,7 @@ export default function MinimalMediaPlayer({
 
   useEffect(() => {
     onSeekRequest?.(seekTo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seekTo is recreated each render; only re-register when the consumer's callback changes
   }, [onSeekRequest]);
 
   const handleLoadedMetadata = () => {
@@ -254,12 +265,12 @@ export default function MinimalMediaPlayer({
         // Filter ONLY translation tracks (must have targetLanguage field)
         // This excludes the original audio extracted from video
         const availableAudioTracks: AudioTrack[] = tracks
-          .filter((t: any) =>
+          .filter((t: RecordingTrack) =>
             t.type === 'audio' &&
             t.targetLanguage && // MUST be a translation track
             (t.status === 'ready' || !t.status) // Ready or no status (backwards compatibility)
           )
-          .map((t: any) => ({
+          .map((t: RecordingTrack) => ({
             id: t.id,
             name: t.name,
             url: '',
@@ -375,6 +386,7 @@ export default function MinimalMediaPlayer({
       // Processing/queued tracks don't have URLs yet
       loadAudioTrack(track);
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadAudioTrack reads loading/loaded/failed Sets; including it would re-run on every load state change and loop
   }, [audioTracks]);
 
   // Fetch track metadata (including waveformData) for primary track
@@ -404,7 +416,7 @@ export default function MinimalMediaPlayer({
 
         const data = await response.json();
         const tracks = data?.data?.recording?.tracks || [];
-        const track = tracks.find((t: any) => t.id === trackId);
+        const track = tracks.find((t: RecordingTrack) => t.id === trackId);
 
         if (track?.waveformData) {
           setPrimaryWaveformData(track.waveformData);
@@ -490,18 +502,20 @@ export default function MinimalMediaPlayer({
 
   // Cleanup audio blobs on unmount
   useEffect(() => {
+    const audioElements = audioRefs.current;
+    const blobUrls = audioBlobUrls.current;
     return () => {
-      audioRefs.current.forEach(audio => {
+      audioElements.forEach(audio => {
         audio.pause();
         audio.src = '';
       });
-      audioRefs.current.clear();
+      audioElements.clear();
 
       // Revoke blob URLs
-      audioBlobUrls.current.forEach(url => {
+      blobUrls.forEach(url => {
         URL.revokeObjectURL(url);
       });
-      audioBlobUrls.current.clear();
+      blobUrls.clear();
     };
   }, []);
 

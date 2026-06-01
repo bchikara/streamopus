@@ -7,11 +7,27 @@ import AudioMeter from './AudioMeter';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useSearchParams } from 'next/navigation';
 
+interface AudioSource {
+  userId: string;
+  name: string;
+  stream: MediaStream | null;
+  isMicOn: boolean;
+}
+
 interface AudioMixerPanelProps {
   localUserName?: string;
   localUserId?: string;
-  additionalSources?: any[]; // Additional sources (HDMI, etc.)
-  screenShares?: any[]; // Screen shares
+  additionalSources?: AudioSource[]; // Additional sources (HDMI, etc.)
+  screenShares?: AudioSource[]; // Screen shares
+}
+
+interface MixerChannelParticipant {
+  userId: string;
+  userName: string;
+  role: string;
+  cameraStream: MediaStream | null;
+  isMicOn: boolean;
+  isLocal: boolean;
 }
 
 export default function AudioMixerPanel({
@@ -124,7 +140,7 @@ function AudioChannel({
   onVolumeChange,
   onMuteToggle,
 }: {
-  participant: any;
+  participant: MixerChannelParticipant;
   volume: number;
   muted: boolean;
   onVolumeChange: (volume: number) => void;

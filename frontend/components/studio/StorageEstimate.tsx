@@ -43,6 +43,7 @@ export default function StorageEstimate({
   useEffect(() => {
     calculateStorage();
     checkBrowserStorage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recalc only on the listed inputs; helpers are stable closures defined below
   }, [videoQuality, audioQuality, participants, estimatedDuration]);
 
   const calculateStorage = () => {

@@ -69,7 +69,7 @@ export function Features() {
 
         {/* Feature Grid */}
         <div className="grid md:grid-cols-3 gap-8">
-          {features.map((feature, index) => (
+          {features.map((feature) => (
             <AnimatedSection key={feature.title}>
               <div className="card group">
                 <div className={`w-24 h-24 rounded-2xl bg-gradient-to-br ${feature.color} flex items-center justify-center mb-6 group-hover:scale-110 transition-all duration-300 shadow-2xl p-4`}>

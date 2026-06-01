@@ -34,7 +34,7 @@ export default function VerifyEmailPage() {
 
     setResending(true);
     try {
-      const response = await authApi.resendVerification(email) as any;
+      const response = await authApi.resendVerification(email);
 
       if (response?.success) {
         showToast('success', 'Verification email sent! Please check your inbox.');
@@ -43,8 +43,9 @@ export default function VerifyEmailPage() {
       } else {
         showToast('error', response?.message || 'Failed to resend email. Please try again.');
       }
-    } catch (error: any) {
-      showToast('error', error?.message || 'An error occurred. Please try again.');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : undefined;
+      showToast('error', message || 'An error occurred. Please try again.');
     } finally {
       setResending(false);
     }
