@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useCanvas } from '@/contexts/CanvasContext';
 import { BlockType } from '@/types/canvas';
-import { Eye, EyeOff, Lock, Unlock, Trash2, Plus, Grid3x3, Save, Upload, Palette, Video, Image, Type, Smile, Tag, Music, Award, Timer, BarChart3 } from 'lucide-react';
+import { Eye, EyeOff, Lock, Unlock, Trash2, Plus, Save, Palette, Video, Image, Type, Smile, Tag, Music, Award, Timer, BarChart3 } from 'lucide-react';
 
 export default function CanvasSidebar() {
   const {

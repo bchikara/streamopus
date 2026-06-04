@@ -1,11 +1,11 @@
 'use client';
 
-import { useRef, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Rnd as RndBase } from 'react-rnd';
 const Rnd = RndBase as any;
 import { useCanvas } from '@/contexts/CanvasContext';
 import { VideoBlock } from '@/types/canvas';
-import { Eye, EyeOff, Lock, Unlock, Copy, Trash2, Circle, Square, RectangleHorizontal, Hexagon, Star, Diamond, Triangle, Clock } from 'lucide-react';
+import { Lock, Unlock, Copy, Trash2, Circle, Square, RectangleHorizontal, Hexagon, Star, Diamond, Triangle, Clock } from 'lucide-react';
 
 interface Props {
   block: VideoBlock;

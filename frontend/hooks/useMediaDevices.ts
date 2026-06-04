@@ -164,7 +164,7 @@ export function useMediaDevices() {
           microphone: micPermission.state as any,
         },
       }));
-    } catch (error) {
+    } catch {
     }
   }, []);
 

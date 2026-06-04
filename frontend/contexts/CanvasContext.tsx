@@ -3,7 +3,7 @@
 import { logger } from '@/lib/logger';
 
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { VideoBlock, CanvasState, VideoShape, Frame, CanvasContextType } from '@/types/canvas';
+import { VideoBlock, VideoShape, Frame, CanvasContextType } from '@/types/canvas';
 
 export type { CanvasContextType } from '@/types/canvas';
 

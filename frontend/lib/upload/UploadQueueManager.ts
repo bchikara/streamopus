@@ -1,7 +1,7 @@
 'use client';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
-import type { ChunkDetail, UploadStats } from '@/types/recording';
+import type { UploadStats } from '@/types/recording';
 
 export type { ChunkDetail, UploadStats } from '@/types/recording';
 

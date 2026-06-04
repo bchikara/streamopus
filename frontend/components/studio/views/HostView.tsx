@@ -160,7 +160,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         setAudioOutputDevices(devices.filter(d => d.kind === 'audiooutput'));
-      } catch (err) { /* device enumeration not supported */ }
+      } catch { /* device enumeration not supported */ }
     };
     getAudioOutputDevices();
     navigator.mediaDevices.addEventListener('devicechange', getAudioOutputDevices);

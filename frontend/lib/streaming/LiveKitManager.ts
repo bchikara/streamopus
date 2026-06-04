@@ -18,12 +18,10 @@
 import {
   Room,
   RoomEvent,
-  LocalParticipant,
   RemoteParticipant,
   RemoteTrack,
   RemoteTrackPublication,
   Track,
-  TrackEvent,
   LocalTrackPublication,
   LocalVideoTrack,
   LocalAudioTrack,

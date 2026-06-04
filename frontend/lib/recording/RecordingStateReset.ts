@@ -95,7 +95,7 @@ export class RecordingStateReset {
         issues.push(`Storage ${percentUsed.toFixed(0)}% full`);
         suggestions.push('Free up browser storage or use emergency reset');
       }
-    } catch (error) {
+    } catch {
       issues.push('Cannot access storage');
       suggestions.push('Check browser permissions');
     }

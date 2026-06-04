@@ -2,7 +2,7 @@
 
 import {
   Video, Mic, Volume2, HardDrive, Wifi, Upload, Info,
-  AlertTriangle, Clock, Zap, Circle, Square, Pause, Loader2, Gauge,
+  AlertTriangle, Clock, Zap, Circle, Square, Loader2, Gauge,
 } from 'lucide-react';
 import { RecordingQualityIndicator } from '../../RecordingQualityIndicator';
 

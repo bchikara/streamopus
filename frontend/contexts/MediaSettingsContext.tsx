@@ -3,7 +3,7 @@
 import { logger } from '@/lib/logger';
 
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import type { VideoEffect, MediaSettings } from '@/types/media';
+import type { MediaSettings } from '@/types/media';
 
 // Re-export so existing importers that pull from MediaSettingsContext continue to work
 export type { VideoEffect, MediaSettings } from '@/types/media';

@@ -249,7 +249,7 @@ export function useAudioProcessor(
         resumeAttemptedRef.current = true;
         try {
           await audioContext.resume();
-        } catch (err) {
+        } catch {
           resumeAttemptedRef.current = false;
         }
       }

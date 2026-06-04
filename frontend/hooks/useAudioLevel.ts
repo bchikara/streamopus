@@ -45,7 +45,7 @@ export function useAudioLevel(stream: MediaStream | null, enabled: boolean = tru
         resumeAttemptedRef.current = true;
         try {
           await audioContext.resume();
-        } catch (err) {
+        } catch {
           // Retry on next user interaction
           resumeAttemptedRef.current = false;
         }

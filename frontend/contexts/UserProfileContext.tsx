@@ -3,7 +3,7 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { GET_ME, UPDATE_PROFILE } from '@/lib/graphql/auth';
 

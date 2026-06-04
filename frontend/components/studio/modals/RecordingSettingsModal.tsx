@@ -3,7 +3,7 @@
 import { logger } from '@/lib/logger';
 
 import { useState, useEffect } from 'react';
-import { X, Wifi, Loader2, Sparkles } from 'lucide-react';
+import { X, Wifi, Sparkles } from 'lucide-react';
 import {
   RecordingQuality,
   UploadPreference,

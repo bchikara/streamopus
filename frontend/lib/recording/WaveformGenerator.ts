@@ -60,7 +60,7 @@ export class WaveformGenerator {
 
       try {
         audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-      } catch (decodeError) {
+      } catch {
         // Skip this chunk if audio can't be decoded (e.g., video-only frames)
         return null;
       }

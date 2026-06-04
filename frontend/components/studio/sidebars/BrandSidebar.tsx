@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Package, Upload, Smile, Droplet, Image as ImageIcon, Star, Award, X } from 'lucide-react';
+import { Package, Upload, Smile, Droplet, Star, Award, X } from 'lucide-react';
 
 interface BrandSidebarProps {
   isOpen: boolean;

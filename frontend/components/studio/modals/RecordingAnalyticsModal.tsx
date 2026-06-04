@@ -1,6 +1,6 @@
 import { logger } from '@/lib/logger';
 import React, { useEffect, useState } from 'react';
-import { X, CheckCircle, AlertCircle, TrendingUp, Clock, HardDrive, Upload, Users, Wifi } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, TrendingUp, Clock, HardDrive, Users, Wifi } from 'lucide-react';
 import { indexedDBManager, StoredChunk } from '@/lib/storage/IndexedDBManager';
 
 interface RecordingAnalytics {

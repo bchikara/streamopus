@@ -148,7 +148,7 @@ export class NetworkSpeedDetector {
 
 
       return Math.max(0, speedMbps);
-    } catch (error) {
+    } catch {
       return 0;
     }
   }

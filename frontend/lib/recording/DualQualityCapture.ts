@@ -73,7 +73,7 @@ export class DualQualityCapture {
         height: { ideal: recordingConfig.height },
         frameRate: { ideal: recordingConfig.frameRate }
       });
-    } catch (error) {
+    } catch {
     }
 
     // Create canvas for downscaling

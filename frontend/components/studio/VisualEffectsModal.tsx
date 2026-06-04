@@ -1,9 +1,9 @@
 'use client';
 
 import { API_BASE_URL } from '@/lib/api-config';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Upload, Plus } from 'lucide-react';
+import { X, Plus } from 'lucide-react';
 import { useCallback } from 'react';
 
 

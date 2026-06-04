@@ -7,7 +7,6 @@ import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
 import { logger } from '@/lib/logger';
 import type {
-  RecordingChunk,
   Recording,
   RecordingQualitySettings,
   RecordingSession,

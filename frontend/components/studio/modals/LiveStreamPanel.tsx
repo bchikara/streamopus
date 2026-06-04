@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef } from 'react';
 import {
-  X, Settings, Zap, Plus, Trash2, Radio, Wifi, WifiOff, Loader2, CheckCircle2, AlertCircle,
+  X, Trash2, Radio, Wifi, WifiOff, Loader2, AlertCircle,
 } from 'lucide-react';
 
 // ─── Platform config ──────────────────────────────────────────────────────────
