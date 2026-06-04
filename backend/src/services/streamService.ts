@@ -14,6 +14,24 @@ import type {
 
 export type { RangeHeader, StreamOptions, RecordingVideoStreamOptions } from '../types/services';
 
+// Loose shapes for .lean()/populated docs spanning the Track collection and
+// embedded Recording tracks — these two sources differ, and embedded tracks are
+// mutated in place (s3Key/format derived from url) before access checks.
+interface AccessTrack {
+  _id?: unknown;
+  id?: string;
+  url?: string;
+  s3Key?: string;
+  format?: string;
+  type?: string;
+  recordingId?: unknown;
+}
+interface AccessRecording {
+  tracks?: AccessTrack[];
+  projectId?: { userId?: { toString(): string } } | null;
+  videoUrl?: string;
+}
+
 // Initialize S3 client for R2
 const s3Client = new S3Client({
   region: 'us-east-1',
@@ -57,21 +75,21 @@ export class StreamService {
    */
   async validateAccess(userId: string, trackId: string): Promise<{
     authorized: boolean;
-    track?: any;
+    track?: AccessTrack;
     s3Key?: string;
   }> {
     try {
       logger.debug('Validating track access', { userId, trackId });
 
       // Try finding track in Track collection first (studio recordings)
-      let track: any = null;
-      let recording: any = null;
+      let track: AccessTrack | null = null;
+      let recording: AccessRecording | null = null;
 
       try {
         track = await Track.findById(trackId).lean();
-      } catch (error: any) {
+      } catch (error) {
         // If trackId is not a valid ObjectId (e.g., UUID from R2 uploads), skip this step
-        if (error.name === 'CastError') {
+        if ((error as Error).name === 'CastError') {
           logger.debug('TrackId is not ObjectId format (likely UUID), skipping Track collection search');
         } else {
           throw error; // Re-throw if it's not a cast error
@@ -82,17 +100,17 @@ export class StreamService {
         logger.debug('Track found in Track collection', { id: track._id, s3Key: track.s3Key });
 
         // Find recording to get project info
-        recording = await Recording.findById(track.recordingId).populate('projectId');
+        recording = await Recording.findById(track.recordingId).populate('projectId') as AccessRecording | null;
       } else {
         // Track not found in Track collection
         // Try finding embedded track in Recording documents (R2 uploads)
         logger.debug('Track not in Track collection, searching Recording tracks...');
 
-        recording = await Recording.findOne({ 'tracks.id': trackId }).populate('projectId').lean();
+        recording = await Recording.findOne({ 'tracks.id': trackId }).populate('projectId').lean() as AccessRecording | null;
 
         if (recording) {
           // Find the embedded track
-          track = recording.tracks?.find((t: any) => t.id === trackId);
+          track = recording.tracks?.find((t: AccessTrack) => t.id === trackId) ?? null;
 
           if (track) {
             logger.debug('Track found embedded in Recording', { id: track.id, url: track.url });
@@ -111,7 +129,7 @@ export class StreamService {
 
       // Check if user owns the project
       const project = recording.projectId;
-      if (!project || project.userId.toString() !== userId) {
+      if (!project || project.userId?.toString() !== userId) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
@@ -213,7 +231,7 @@ export class StreamService {
   /**
    * Get MIME type from Track document
    */
-  private getMimeTypeFromTrack(track: any): string {
+  private getMimeTypeFromTrack(track: { format?: string; type?: string }): string {
     const format = track.format?.toLowerCase();
     const type = track.type;
 
@@ -231,7 +249,7 @@ export class StreamService {
       'webm': 'video/webm',
     };
 
-    return mimeTypes[format] || (type === 'video' ? 'video/mp4' : 'audio/mpeg');
+    return (format && mimeTypes[format]) || (type === 'video' ? 'video/mp4' : 'audio/mpeg');
   }
 
   /**
@@ -400,8 +418,8 @@ export class StreamService {
       }
 
       // Check if user owns the project
-      const project = recording.projectId as any;
-      if (!project || project.userId.toString() !== userId) {
+      const project = recording.projectId as unknown as { userId?: { toString(): string } } | null;
+      if (!project || project.userId?.toString() !== userId) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }

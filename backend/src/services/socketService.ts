@@ -5,6 +5,17 @@ import { Redis } from 'ioredis';
 import { verifyAccessToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
+
+interface AuthedSocket extends Socket {
+  userId?: string;
+  userEmail?: string;
+}
+
+interface TranscriptProgressPayload {
+  userId?: string;
+  [key: string]: unknown;
+}
+
 let io: Server;
 
 export function initializeSocket(httpServer: HTTPServer): Server {
@@ -24,8 +35,8 @@ export function initializeSocket(httpServer: HTTPServer): Server {
       if (!token) return next(new Error('Authentication required'));
 
       const decoded = verifyAccessToken(token);
-      (socket as any).userId = decoded.userId;
-      (socket as any).userEmail = decoded.email;
+      (socket as AuthedSocket).userId = decoded.userId;
+      (socket as AuthedSocket).userEmail = decoded.email;
       next();
     } catch {
       next(new Error('Invalid or expired token'));
@@ -33,20 +44,20 @@ export function initializeSocket(httpServer: HTTPServer): Server {
   });
 
   io.on('connection', (socket: Socket) => {
-    logger.debug('Socket connected', { socketId: socket.id, userId: (socket as any).userId });
+    logger.debug('Socket connected', { socketId: socket.id, userId: (socket as AuthedSocket).userId });
 
     socket.on('disconnect', () => {
       logger.debug('Socket disconnected', { socketId: socket.id });
     });
 
     socket.on('join-user-room', (userId: string) => {
-      if ((socket as any).userId !== userId) return;
+      if ((socket as AuthedSocket).userId !== userId) return;
       socket.join(`user:${userId}`);
     });
 
     // Whisper service emits transcript-progress to this socket; relay to the owning user's room.
-    socket.on('transcript-progress', (data: any) => {
-      const targetUserId = data.userId || (socket as any).userId;
+    socket.on('transcript-progress', (data: TranscriptProgressPayload) => {
+      const targetUserId = data.userId || (socket as AuthedSocket).userId;
       if (targetUserId) {
         io.to(`user:${targetUserId}`).emit('transcript-progress', data);
       } else {

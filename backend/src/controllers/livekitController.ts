@@ -64,9 +64,9 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     const info = await egressClient.startRoomCompositeEgress(roomName, new StreamOutput({ urls: streamUrls }));
     logger.info('LiveKit egress started', { roomName, egressId: info.egressId });
     res.json({ egressId: info.egressId, status: info.status });
-  } catch (error: any) {
+  } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);
-    res.status(500).json({ error: error.message || 'Failed to start egress' });
+    res.status(500).json({ error: (error as Error).message || 'Failed to start egress' });
   }
 };
 
@@ -86,9 +86,9 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     const info = await egressClient.stopEgress(egressId);
     logger.info('LiveKit egress stopped', { egressId });
     res.json({ egressId: info.egressId, status: info.status });
-  } catch (error: any) {
+  } catch (error) {
     logger.error('LiveKit egress stop failed', error as Error);
-    res.status(500).json({ error: error.message || 'Failed to stop egress' });
+    res.status(500).json({ error: (error as Error).message || 'Failed to stop egress' });
   }
 };
 
@@ -112,9 +112,9 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
     const info = await egressClient.updateStream(egressId, addUrls, removeUrls);
     logger.info('LiveKit egress updated', { egressId, added: addUrls.length, removed: removeUrls.length });
     res.json({ egressId: info.egressId, status: info.status });
-  } catch (error: any) {
+  } catch (error) {
     logger.error('LiveKit egress update failed', error as Error);
-    res.status(500).json({ error: error.message || 'Failed to update egress' });
+    res.status(500).json({ error: (error as Error).message || 'Failed to update egress' });
   }
 };
 
@@ -128,8 +128,8 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
 
     const list = await egressClient.listEgress({ roomName });
     res.json({ egress: list });
-  } catch (error: any) {
+  } catch (error) {
     logger.error('LiveKit egress list failed', error as Error);
-    res.status(500).json({ error: error.message || 'Failed to list egress' });
+    res.status(500).json({ error: (error as Error).message || 'Failed to list egress' });
   }
 };

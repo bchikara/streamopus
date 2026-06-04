@@ -59,7 +59,7 @@ export async function uploadDirect(params: DirectUploadParams): Promise<{ succes
 }
 
 export async function getPresignedDownloadUrl(key: string, expiresIn = 3600): Promise<string> {
-  // Cast both args to any to bypass @smithy/types version conflict between root and backend node_modules
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @smithy/types version conflict between root and backend node_modules forces a cast
   return (getSignedUrl as any)(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn });
 }
 
@@ -97,6 +97,7 @@ export async function getPresignedPartUrl(uploadId: string, partNumber: number):
   const upload = await MultipartUpload.findOne({ uploadId });
   if (!upload) throw new Error('Upload not found');
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @smithy/types version conflict between root and backend node_modules forces a cast
   const url = await (getSignedUrl as any)(
     s3,
     new UploadPartCommand({ Bucket: BUCKET, Key: upload.key, UploadId: uploadId, PartNumber: partNumber }),
@@ -135,7 +136,7 @@ export async function finalizeMultipartUpload(uploadId: string) {
     .sort((a, b) => a.partNumber - b.partNumber)
     .map((p) => ({ PartNumber: p.partNumber, ETag: p.ETag }));
 
-  const response = await s3.send(new CompleteMultipartUploadCommand({
+  await s3.send(new CompleteMultipartUploadCommand({
     Bucket: BUCKET, Key: upload.key, UploadId: uploadId, MultipartUpload: { Parts: parts },
   }));
 
@@ -216,7 +217,7 @@ export async function downloadFromR2(r2Key: string): Promise<string> {
   const response = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: r2Key }));
   if (!response.Body) throw new Error('Empty response from R2');
 
-  await pipeline(response.Body as any, createWriteStream(localPath));
+  await pipeline(response.Body as Readable, createWriteStream(localPath));
   return localPath;
 }
 
