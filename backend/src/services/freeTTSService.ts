@@ -32,9 +32,9 @@ async function downloadAndSaveAudio(ttsAudioUrl: string, voiceId: string): Promi
     await pipeline(response.data, createWriteStream(localFilePath));
 
     return path.join('uploads', 'audio', filename);
-  } catch (error: any) {
+  } catch (error) {
     logger.error('Error downloading audio file:', error as Error);
-    throw new Error(`Failed to download audio: ${error.message}`);
+    throw new Error(`Failed to download audio: ${(error as Error).message}`);
   }
 }
 
@@ -77,11 +77,11 @@ export async function generateFreeTTSVoice(input: GenerateFreeVoiceInput): Promi
       voiceName: data.voiceName || voiceId,
       fileSize,
     };
-  } catch (error: any) {
+  } catch (error) {
     logger.error('TTS voice generation failed:', error as Error);
     return {
       success: false,
-      message: error.response?.data?.message || error.message || 'Voice generation failed',
+      message: (error as { response?: { data?: { message?: string } } }).response?.data?.message || (error as Error).message || 'Voice generation failed',
     };
   }
 }

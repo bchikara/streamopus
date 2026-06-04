@@ -33,8 +33,8 @@ export class TranslationService {
       }
 
       throw new Error('Invalid response from translation service');
-    } catch (error: any) {
-      logger.error('Translation failed', { error: error.message, targetLang });
+    } catch (error) {
+      logger.error('Translation failed', { error: (error as Error).message, targetLang });
       return text;
     }
   }

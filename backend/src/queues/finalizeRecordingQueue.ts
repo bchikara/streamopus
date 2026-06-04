@@ -1,7 +1,7 @@
 import Queue from 'bull';
 import mongoose from 'mongoose';
 
-import { Chunk } from '../models/Chunk';
+import { Chunk, IChunk } from '../models/Chunk';
 import { Recording, Project } from '../models/Project';
 import { getIO } from '../services/socketService';
 import { logger } from '../utils/logger';
@@ -41,7 +41,7 @@ finalizeRecordingQueue.process('finalize', async (job) => {
       tempRecordingId, stage: 'waiting-for-chunks', progress: 0, message: 'Waiting for chunks to upload',
     });
 
-    let chunks: any[] = [];
+    let chunks: IChunk[] = [];
     let retries = 0;
     let previousChunkCount = 0;
     let stableCountRetries = 0;

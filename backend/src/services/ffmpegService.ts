@@ -10,6 +10,25 @@ export type { MediaMetadata } from '../types/services';
 
 const execAsync = promisify(exec);
 
+interface FfprobeStream {
+  codec_type?: string;
+  codec_name?: string;
+  width?: number;
+  height?: number;
+  r_frame_rate?: string;
+  sample_rate?: string;
+  channels?: number;
+}
+interface FfprobeResult {
+  format: {
+    duration?: string;
+    bit_rate?: string;
+    format_name?: string;
+    size?: string;
+  };
+  streams: FfprobeStream[];
+}
+
 export class FfmpegService {
   static async concatenateChunks(
     chunkPaths: string[],
@@ -72,18 +91,18 @@ export class FfmpegService {
     try {
       const command = `ffprobe -v error -show_format -show_streams -of json "${filePath}"`;
       const { stdout } = await execAsync(command);
-      const probe = JSON.parse(stdout);
+      const probe = JSON.parse(stdout) as FfprobeResult;
 
       const format = probe.format;
-      const videoStream = probe.streams.find((s: any) => s.codec_type === 'video');
-      const audioStream = probe.streams.find((s: any) => s.codec_type === 'audio');
+      const videoStream = probe.streams.find((s) => s.codec_type === 'video');
+      const audioStream = probe.streams.find((s) => s.codec_type === 'audio');
 
       const metadata: MediaMetadata = {
-        duration: parseFloat(format.duration) || 0,
+        duration: parseFloat(format.duration || '') || 0,
         codec: videoStream?.codec_name || audioStream?.codec_name || 'unknown',
-        bitrate: parseInt(format.bit_rate) || 0,
+        bitrate: parseInt(format.bit_rate || '') || 0,
         format: format.format_name?.split(',')[0] || 'unknown',
-        size: parseInt(format.size) || fs.statSync(filePath).size,
+        size: parseInt(format.size || '') || fs.statSync(filePath).size,
       };
 
       if (videoStream) {
@@ -99,7 +118,7 @@ export class FfmpegService {
       }
 
       if (audioStream) {
-        metadata.sampleRate = parseInt(audioStream.sample_rate) || 0;
+        metadata.sampleRate = parseInt(audioStream.sample_rate || '') || 0;
         metadata.channels = audioStream.channels || 0;
         metadata.audioCodec = audioStream.codec_name;
       }

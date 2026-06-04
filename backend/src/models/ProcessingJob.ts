@@ -260,7 +260,7 @@ ProcessingJobSchema.methods.startStage = async function(stageName: string) {
 ProcessingJobSchema.methods.updateStageProgress = async function(
   stageName: string,
   progress: number,
-  metadata?: any
+  metadata?: ProcessingStageMetadata
 ) {
   const stage = this.stages.find((s: IProcessingStage) => s.name === stageName);
   if (stage) {
@@ -280,7 +280,7 @@ ProcessingJobSchema.methods.updateStageProgress = async function(
 
 ProcessingJobSchema.methods.completeStage = async function(
   stageName: string,
-  metadata?: any
+  metadata?: ProcessingStageMetadata
 ) {
   const stage = this.stages.find((s: IProcessingStage) => s.name === stageName);
   if (stage) {
@@ -329,7 +329,7 @@ ProcessingJobSchema.methods.failStage = async function(
   }
 };
 
-ProcessingJobSchema.methods.complete = async function(output?: any) {
+ProcessingJobSchema.methods.complete = async function(output?: ProcessingJobOutput) {
   this.status = 'completed';
   this.completedAt = new Date();
   this.currentStage = undefined;

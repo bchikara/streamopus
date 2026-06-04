@@ -218,11 +218,11 @@ export async function generateAIVoice(
         message: result.message || 'Failed to generate voice',
       };
     }
-  } catch (error: any) {
+  } catch (error) {
     logger.error('Error generating AI voice:', error as Error);
     return {
       success: false,
-      message: error.message || 'Failed to generate voice',
+      message: (error as Error).message || 'Failed to generate voice',
     };
   }
 }

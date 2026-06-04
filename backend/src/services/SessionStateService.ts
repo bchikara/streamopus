@@ -10,7 +10,7 @@ export class SessionStateService {
     status: ISession['status'],
     additionalData?: Partial<ISession>
   ): Promise<ISession> {
-    const update: any = { status, ...additionalData };
+    const update: Record<string, unknown> = { status, ...additionalData };
 
     if (status === 'active' && !additionalData?.startedAt) update.startedAt = new Date();
     if (status === 'ended' && !additionalData?.endedAt) update.endedAt = new Date();
@@ -81,7 +81,7 @@ export class SessionStateService {
     status: IParticipant['status'],
     additionalData?: Partial<IParticipant>
   ): Promise<IParticipant> {
-    const update: any = { status, ...additionalData };
+    const update: Record<string, unknown> = { status, ...additionalData };
 
     if (status === 'connected') update.approvedAt = new Date();
     if (status === 'left') { update.leftAt = new Date(); update.socketId = undefined; update.streamKey = undefined; }

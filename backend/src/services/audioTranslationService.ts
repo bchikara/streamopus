@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
-import { Recording } from '../models/Project';
+import { Recording, IRecording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { TranslationService } from './translationService';
 import { generateAIVoice } from './aiVoiceService';
@@ -21,12 +21,12 @@ export class AudioTranslationService {
     recordingId: string,
     targetLanguage: string,
     voiceId: string
-  ): Promise<{ recording: any; audioTrackId: string }> {
+  ): Promise<{ recording: IRecording; audioTrackId: string }> {
     let recording = await Recording.findById(recordingId);
     if (!recording) throw new Error('Recording not found');
 
     if (!recording.transcript?.fullText) {
-      const audioTrack = recording.tracks.find((t: any) => t.type === 'audio' && !t.hidden);
+      const audioTrack = recording.tracks.find((t) => t.type === 'audio' && !t.hidden);
       if (!audioTrack?.url) throw new Error('No audio track found for transcription');
 
       recording.transcriptStatus = 'processing';
@@ -57,7 +57,7 @@ export class AudioTranslationService {
     let audioTrackId: string;
 
     const existingTranslation = transcriptDoc.translations?.find(
-      (t: any) => t.language === targetLanguage
+      (t) => t.language === targetLanguage
     );
 
     if (existingTranslation) {

@@ -85,7 +85,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
 
       const [request] = requests!.splice(idx, 1);
 
-      let participant = await Participant.findOne({ sessionId, userId: request.userId, status: { $ne: 'left' } });
+      const participant = await Participant.findOne({ sessionId, userId: request.userId, status: { $ne: 'left' } });
       if (participant) {
         participant.status = 'connected';
         participant.approvedAt = new Date();
@@ -248,7 +248,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant || disconnectTimeouts.has(socket.id)) return;
 
-      const sessionId = (participant.sessionId as any).toString();
+      const sessionId = String(participant.sessionId);
       const userId = participant.userId?.toString();
       const participantId = String(participant._id);
 
@@ -299,7 +299,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
         });
       }
 
-      additionalSourcesCopy.forEach((source: any) => {
+      additionalSourcesCopy.forEach((source) => {
         io.to(`studio:${sessionId}`).emit('additional-source-removed', {
           socketId: socket.id, participantId, userId, sourceId: source.sourceId,
         });

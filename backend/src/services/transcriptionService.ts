@@ -55,11 +55,13 @@ export class TranscriptionService {
       logger.debug('Text preview: ${transcript.fullText.substring(0, 100)}...');
 
       return transcript;
-    } catch (error: any) {
-      logger.error('Transcription error', { error: error.message });
+    } catch (error) {
+      logger.error('Transcription error', { error: (error as Error).message });
+
+      const code = (error as { code?: string }).code;
 
       // Check if Whisper service is running
-      if (error.code === 'ECONNREFUSED') {
+      if (code === 'ECONNREFUSED') {
         throw new Error(
           `Cannot connect to transcription service at ${TRANSCRIPTION_API_URL}. ` +
           `Make sure the service is running on port 5002.`
@@ -67,7 +69,7 @@ export class TranscriptionService {
       }
 
       // Timeout error
-      if (error.code === 'ETIMEDOUT' || error.code === 'ECONNABORTED') {
+      if (code === 'ETIMEDOUT' || code === 'ECONNABORTED') {
         throw new Error(
           `Transcription timeout. The audio file may be too long. ` +
           `Consider splitting it into smaller segments.`
@@ -98,7 +100,7 @@ export class TranscriptionService {
    * Get list of available Whisper models
    * @returns List of available models with details
    */
-  static async getAvailableModels(): Promise<any> {
+  static async getAvailableModels(): Promise<unknown> {
     try {
       const response = await axios.get(`${TRANSCRIPTION_API_URL}/models`);
       return response.data;

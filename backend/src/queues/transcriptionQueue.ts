@@ -108,14 +108,14 @@ transcriptionQueue.process(async (job) => {
     logger.info('Transcription complete', { jobId: job.id, recordingId, wordCount: transcript.words.length });
 
     return { success: true, recordingId, wordCount: transcript.words.length };
-  } catch (error: any) {
-    logger.error('Transcription failed', { jobId: job.id, recordingId, error: error.message });
+  } catch (error) {
+    logger.error('Transcription failed', { jobId: job.id, recordingId, error: (error as Error).message });
 
     await Recording.findByIdAndUpdate(recordingId, { transcriptStatus: 'error' });
 
     const errorMessage = timedOut
       ? 'Transcription timed out. The audio may be too long.'
-      : error.message;
+      : (error as Error).message;
 
     emitToUser(io, userId, 'transcript-error', { recordingId, error: errorMessage, progress: 0, timedOut });
 

@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import User from '../models/User';
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- global augmentation of Express.Request has no ES-module equivalent
   namespace Express {
     interface Request {
       user?: { userId: string; email: string };

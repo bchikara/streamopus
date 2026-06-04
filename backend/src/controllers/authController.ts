@@ -53,9 +53,9 @@ export const signup = async (req: Request, res: Response) => {
       message: 'Registration successful! Please check your email to verify your account.',
       data: { user: { id: user._id, name: user.name, email: user.email, emailVerified: user.emailVerified } },
     });
-  } catch (error: any) {
+  } catch (error) {
     logger.error('Signup error', error as Error);
-    res.status(500).json({ success: false, message: 'Registration failed. Please try again.', error: error.message });
+    res.status(500).json({ success: false, message: 'Registration failed. Please try again.', error: (error as Error).message });
   }
 };
 
@@ -105,9 +105,9 @@ export const verifyEmail = async (req: Request, res: Response) => {
         },
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     logger.error('Email verification error', error as Error);
-    res.status(500).json({ success: false, message: 'Email verification failed', error: error.message });
+    res.status(500).json({ success: false, message: 'Email verification failed', error: (error as Error).message });
   }
 };
 
@@ -159,8 +159,8 @@ export const signin = async (req: Request, res: Response) => {
         },
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     logger.error('Signin error', error as Error);
-    res.status(500).json({ success: false, message: 'Sign in failed. Please try again.', error: error.message });
+    res.status(500).json({ success: false, message: 'Sign in failed. Please try again.', error: (error as Error).message });
   }
 };

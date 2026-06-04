@@ -6,7 +6,7 @@ export function registerPlaybackHandlers(io: Server, socket: Socket): void {
   async function resolveHostSession(providedSessionId?: string): Promise<string | null> {
     const participant = await SessionStateService.getParticipantBySocket(socket.id);
     if (!participant || participant.role !== 'host') return null;
-    return providedSessionId || (participant.sessionId as any).toString();
+    return providedSessionId || String(participant.sessionId);
   }
 
   socket.on('media:play', async (data: { sessionId?: string; trackId: string; trackName: string; currentTime: number; isLooping: boolean; filename?: string }) => {
