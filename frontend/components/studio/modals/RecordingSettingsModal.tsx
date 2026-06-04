@@ -10,7 +10,6 @@ import {
   RecordingSettings,
   QUALITY_PRESETS,
   UPLOAD_PREFERENCES,
-  DEFAULT_RECORDING_SETTINGS
 } from '@/types/recording';
 import {
   detectNetworkSpeed,

@@ -36,15 +36,6 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
     }
   };
 
-  const handleAddElement = () => {
-    if (activeTab === 'logo' && uploadedLogos.length > 0) {
-      onAddElement?.('logo', { imageUrl: uploadedLogos[uploadedLogos.length - 1] });
-    } else if (activeTab === 'sticker') {
-      onAddElement?.('sticker', { emoji: selectedEmoji });
-    } else if (activeTab === 'watermark' && uploadedLogos.length > 0) {
-      onAddElement?.('watermark', { imageUrl: uploadedLogos[uploadedLogos.length - 1], opacity: 0.3 });
-    }
-  };
 
   if (!isOpen) return null;
 

@@ -29,7 +29,7 @@ export function UploadQueuePanel({
   clearCompletedUploads,
   recordings,
   chunks,
-  loadingChunks,
+  loadingChunks: _loadingChunks,
 }: UploadQueuePanelProps) {
   const formatSize = (bytes: number) => {
     const mb = bytes / 1024 / 1024;

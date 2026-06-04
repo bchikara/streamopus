@@ -35,7 +35,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [isJoined, setIsJoined] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error] = useState<string | null>(null);
   const hasJoinedRef = useRef(false);
   const isJoiningRef = useRef(false);
   const leaveStudioRef = useRef(leaveSession);

@@ -64,21 +64,18 @@ const errorLink = onError(({ error }) => {
 // Auth link to add token to headers
 const authLink = setContext((_, { headers }) => {
   let token: string | null = null;
-  let tokenSource = 'none';
 
   if (typeof window !== 'undefined') {
     // Try to get token from localStorage first
     const localToken = localStorage.getItem('token');
     if (localToken) {
       token = localToken;
-      tokenSource = 'localStorage';
     } else {
       // If not in localStorage, try to get from cookies
       const cookies = document.cookie.split(';');
       const accessTokenCookie = cookies.find(c => c.trim().startsWith('accessToken='));
       if (accessTokenCookie) {
         token = accessTokenCookie.split('=')[1];
-        tokenSource = 'cookie';
       }
     }
   }

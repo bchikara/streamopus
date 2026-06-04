@@ -61,7 +61,7 @@ export class RecordingStateReset {
    * Soft reset - clears only current session data
    * Preserves other recordings in IndexedDB
    */
-  static async softReset(sessionId?: string): Promise<void> {
+  static async softReset(_sessionId?: string): Promise<void> {
 
     try {
       // Clear active session markers

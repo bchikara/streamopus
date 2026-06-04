@@ -13,7 +13,7 @@ interface LayoutOption {
   icon: React.ReactNode;
 }
 
-export default function LayoutPanel({ isOpen, onClose, onSelectLayout }: LayoutPanelProps) {
+export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout }: LayoutPanelProps) {
   const [selectedLayout, setSelectedLayout] = useState('split-50-50');
 
   const layouts: LayoutOption[] = [

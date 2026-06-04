@@ -39,8 +39,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   const session = useHostSession(sessionId, role);
   const {
-    user, userLoading, isJoined, error, joinRequests,
-    isRecording, recordingDuration, isRecordingTransitioning, recordingState,
+    user, isJoined, error, joinRequests,
+    isRecording, recordingDuration, isRecordingTransitioning,
     recordingSettings, updateRecordingSettings, completedRecordingData,
     handleStartRecording, handleStopRecording,
     handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
@@ -77,11 +77,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const isScreenSharing = contextIsScreenSharing;
 
   // Modal states
-  const [showInviteModal, setShowInviteModal] = useState(false);
   const [showInvitePeople, setShowInvitePeople] = useState(false);
   const [showStudioSettings, setShowStudioSettings] = useState(false);
   const [showAllSettings, setShowAllSettings] = useState(false);
-  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
   const [showInviteCard, setShowInviteCard] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<'people'>('people');
@@ -114,7 +112,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   // Pin state
   const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
-  const [carouselPage, setCarouselPage] = useState(0);
+  const [, setCarouselPage] = useState(0);
 
   // Reset carousel page when pinned participant changes
   useEffect(() => {
@@ -197,11 +195,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     return () => { socket.off('participant-reaction', handleReaction); };
   }, [socket]);
 
-  const togglePin = (participantId: string) => {
-    setPinnedParticipantId((prev) => (prev === participantId ? null : participantId));
-    setCarouselPage(0);
-  };
-
   const handleSelectSpeaker = async (deviceId: string) => {
     setSelectedSpeaker(deviceId);
     // HTMLMediaElement.setSinkId is not in the lib.dom standard signature yet
@@ -215,15 +208,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       }
     }
     setShowSpeakerMenu(false);
-  };
-
-  const handleLeave = () => {
-    if (participants.size > 0) {
-      setShowEndSessionModal(true);
-    } else {
-      leaveSession();
-      router.push('/dashboard');
-    }
   };
 
 

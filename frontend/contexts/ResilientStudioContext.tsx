@@ -184,7 +184,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const connectionState = deriveConnectionState(livekitState, socketState);
   const [connectionQuality, setConnectionQuality] = useState<ConnectionQuality>('good');
   const isReconnectingDerived = connectionState === 'reconnecting' || connectionState === 'disconnected';
-  const [connectionMetrics, setConnectionMetrics] = useState<ConnectionMetrics>(defaultMetrics);
+  const [connectionMetrics] = useState<ConnectionMetrics>(defaultMetrics);
   const [isAutoRejoining] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const maxRetries = 10;

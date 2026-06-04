@@ -225,7 +225,7 @@ export function usePageReloadDetection(sessionId: string | null) {
 
     if (storedData) {
       try {
-        const data = JSON.parse(storedData);
+        JSON.parse(storedData);
         setWasInSession(true);
       } catch (error) {
         logger.error('❌ [Reload] Error parsing session data:', error);

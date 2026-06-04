@@ -17,8 +17,6 @@ export default function CanvasSidebar() {
     toggleLock,
     bringToFront,
     clearCanvas,
-    saveLayout,
-    loadLayout,
     snapToGrid,
     setSnapToGrid,
     snapToBlocks,
@@ -28,7 +26,6 @@ export default function CanvasSidebar() {
     gridSize,
     setGridSize,
     frames,
-    activeFrameId,
     editingFrameId,
     updateCurrentFrame,
   } = useCanvas();

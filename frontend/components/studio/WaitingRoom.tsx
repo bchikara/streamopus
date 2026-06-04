@@ -11,9 +11,9 @@ interface WaitingRoomProps {
   onTimeout?: () => void; // Callback when 10 minutes elapsed
 }
 
-export default function WaitingRoom({ userName, sessionId, onApproved, sessionStarted = false, onTimeout }: WaitingRoomProps) {
+export default function WaitingRoom({ userName, sessionId, onApproved: _onApproved, sessionStarted = false, onTimeout }: WaitingRoomProps) {
   const [dots, setDots] = useState('');
-  const [timeElapsed, setTimeElapsed] = useState(0); // seconds
+  const [, setTimeElapsed] = useState(0); // seconds
 
   // Animated dots effect
   useEffect(() => {

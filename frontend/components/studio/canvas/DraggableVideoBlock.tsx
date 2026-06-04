@@ -20,7 +20,6 @@ export default function DraggableVideoBlock({ block }: Props) {
     deleteBlock,
     bringToFront,
     duplicateBlock,
-    toggleVisibility,
     toggleLock,
     changeShape,
     snapToGrid,

@@ -72,7 +72,7 @@ export default function VisualEffectsModal({
   const [customBackgrounds, setCustomBackgrounds] = useState<{ id: string; url: string; name: string }[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
-  const [loadingBackgrounds, setLoadingBackgrounds] = useState(false);
+  const [, setLoadingBackgrounds] = useState(false);
 
   const fetchBackgrounds = useCallback(async () => {
     setLoadingBackgrounds(true);

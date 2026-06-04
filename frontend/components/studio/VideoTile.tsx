@@ -37,7 +37,7 @@ interface VideoTileProps {
 
 export function VideoTile({
   participant,
-  index,
+  index: _index,
   pinnedParticipantId,
   reactions,
   onTogglePin,

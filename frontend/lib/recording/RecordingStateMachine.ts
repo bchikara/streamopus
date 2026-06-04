@@ -171,7 +171,7 @@ export class RecordingStateMachine {
    * Transition to new state (atomic with mutex)
    * This is the CRITICAL method that prevents race conditions
    */
-  async transition(event: RecordingEvent, context?: any): Promise<void> {
+  async transition(event: RecordingEvent): Promise<void> {
     // Acquire mutex lock (blocks concurrent transitions)
     const release = await this.mutex.acquire();
 

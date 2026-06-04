@@ -14,8 +14,6 @@ interface EnhancedStudioSettingsPanelProps {
 export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: EnhancedStudioSettingsPanelProps) {
   // Existing settings
   const [recordingType, setRecordingType] = useState<'audio-video' | 'audio-only'>('audio-video');
-  const [recordingResolution, setRecordingResolution] = useState('720p');
-  const [streamingResolution, setStreamingResolution] = useState('720p');
   const [transcriptLanguage, setTranscriptLanguage] = useState('english');
   const [noiseReduction, setNoiseReduction] = useState(true);
   const [recordingTitle, setRecordingTitle] = useState('Untitled Recording');
