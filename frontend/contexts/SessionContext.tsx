@@ -68,7 +68,7 @@ interface SendInviteInput {
 interface SessionContextType {
   sessions: Session[];
   loading: boolean;
-  error: any;
+  error: unknown;
 
   currentSession: Session | null;
   setCurrentSession: (session: Session | null) => void;
@@ -114,7 +114,7 @@ function authHeaders(): HeadersInit {
   };
 }
 
-async function apiFetch(path: string, init?: RequestInit): Promise<any> {
+async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${apiBase()}${path}`, {
     ...init,
     credentials: 'include',
@@ -130,7 +130,7 @@ async function apiFetch(path: string, init?: RequestInit): Promise<any> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<unknown>(null);
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
   const [createSessionModalOpen, setCreateSessionModalOpen] = useState(false);
   const [editSessionModalOpen, setEditSessionModalOpen] = useState(false);
@@ -148,8 +148,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refetchSessions = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await apiFetch('/api/sessions');
-      setSessions(data.sessions ?? data ?? []);
+      const data = await apiFetch<{ sessions?: Session[] } | Session[]>('/api/sessions');
+      setSessions(Array.isArray(data) ? data : data.sessions ?? []);
       setError(null);
     } catch (err) {
       logger.error('Failed to fetch sessions:', err);
@@ -169,7 +169,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const createSession = async (input: CreateSessionInput, existingProjectId?: string): Promise<Session> => {
     try {
-      const session: Session = await apiFetch('/api/sessions', {
+      const session = await apiFetch<Session>('/api/sessions', {
         method: 'POST',
         body: JSON.stringify(input),
       });
@@ -211,7 +211,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const updateSession = async (id: string, input: UpdateSessionInput): Promise<Session> => {
     try {
-      const session: Session = await apiFetch(`/api/sessions/${id}`, {
+      const session = await apiFetch<Session>(`/api/sessions/${id}`, {
         method: 'PUT',
         body: JSON.stringify(input),
       });

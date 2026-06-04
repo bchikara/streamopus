@@ -94,7 +94,7 @@ export interface ConnectionMetrics {
 export interface ConnectionEvent {
   type: string;
   timestamp: Date;
-  data?: any;
+  data?: unknown;
 }
 
 export interface RetryStrategy {

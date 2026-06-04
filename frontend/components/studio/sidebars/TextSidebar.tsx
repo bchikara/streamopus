@@ -6,7 +6,7 @@ import { Type, AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline, X, B
 interface TextSidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddElement?: (type: 'text' | 'title' | 'subtitle' | 'lower-third', data: any) => void;
+  onAddElement?: (type: 'text' | 'title' | 'subtitle' | 'lower-third', data: unknown) => void;
 }
 
 export default function TextSidebar({ isOpen, onClose, onAddElement }: TextSidebarProps) {

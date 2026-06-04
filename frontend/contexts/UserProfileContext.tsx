@@ -52,7 +52,7 @@ interface UserProfileContextType {
   // User data
   user: User | null;
   loading: boolean;
-  error: any;
+  error: unknown;
 
   // Actions
   updateProfile: (input: UpdateProfileInput) => Promise<void>;

@@ -68,14 +68,15 @@ export function useSessionRejoin(
       socket.emit('check-session-state', { sessionId, userId });
 
       // Wait for response
-      const response = await new Promise<{
+      type SessionStatePayload = {
         sessionId: string;
         state: SessionState;
         canRejoin: boolean;
         reason?: string;
         participant?: RejoinState['participant'];
-      }>((resolve) => {
-        const handler = (data: any) => {
+      };
+      const response = await new Promise<SessionStatePayload>((resolve) => {
+        const handler = (data: SessionStatePayload) => {
           if (data.sessionId === sessionId) {
             socket.off('session-state', handler);
             resolve(data);

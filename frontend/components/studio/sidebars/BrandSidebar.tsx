@@ -6,7 +6,7 @@ import { Package, Upload, Smile, Droplet, Star, Award, X } from 'lucide-react';
 interface BrandSidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddElement?: (type: 'logo' | 'sticker' | 'watermark', data: any) => void;
+  onAddElement?: (type: 'logo' | 'sticker' | 'watermark', data: unknown) => void;
 }
 
 export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSidebarProps) {

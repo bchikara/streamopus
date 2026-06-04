@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 interface AddSourceModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddSource: (sourceType: string, config: any) => void;
+  onAddSource: (sourceType: string, config: unknown) => void;
 }
 
 interface SourceType {

@@ -46,9 +46,9 @@ export default function SchedulePage() {
     if (error) {
       logger.error('Sessions fetch error:', error);
       // Don't show error for auth issues - errorLink handles logout
-      const isAuthError = error.graphQLErrors?.some(
-        (err: { extensions?: { code?: string } }) =>
-          err.extensions?.code === 'UNAUTHENTICATED'
+      const graphQLErrors = (error as { graphQLErrors?: Array<{ extensions?: { code?: string } }> }).graphQLErrors;
+      const isAuthError = graphQLErrors?.some(
+        (err) => err.extensions?.code === 'UNAUTHENTICATED'
       );
       if (!isAuthError) {
         showToast('error', 'Failed to load sessions');
