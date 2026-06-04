@@ -3,7 +3,7 @@
 import { logger } from '@/lib/logger';
 
 import { useState, useEffect } from 'react';
-import { X, Video, Mic, Check } from 'lucide-react';
+import { X, Video, Mic, Check, type LucideIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface AddSourceModalProps {
@@ -15,7 +15,7 @@ interface AddSourceModalProps {
 interface SourceType {
   id: string;
   name: string;
-  icon: any;
+  icon: LucideIcon;
   description: string;
   deviceKind: 'videoinput' | 'audioinput';
 }

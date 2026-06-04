@@ -83,7 +83,7 @@ export default function VisualEffectsModal({
       });
       if (!res.ok) return;
       const json = await res.json();
-      const bgs = (json.data || []).map((bg: any) => ({
+      const bgs = (json.data || []).map((bg: { url: string }) => ({
         ...bg,
         url: bg.url.startsWith('http') ? bg.url : `${API_BASE_URL}${bg.url}`,
       }));

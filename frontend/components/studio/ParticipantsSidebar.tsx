@@ -145,7 +145,7 @@ export function ParticipantsSidebar({
           </div>
 
           {/* Participants list */}
-          {Array.from(participants.values()).map((participant: any, idx: number) => (
+          {Array.from(participants.values()).map((participant, idx) => (
             <div key={idx} className="p-3 rounded-lg bg-white/5 border border-white/10">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center">

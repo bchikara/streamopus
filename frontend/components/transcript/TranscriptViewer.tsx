@@ -22,7 +22,7 @@ interface Translation {
   translatedAt: string;
 }
 
-interface Transcript {
+export interface Transcript {
   id: string;
   recordingId: string;
   language: string;
@@ -40,7 +40,7 @@ interface TranscriptViewerProps {
   currentTime?: number;
   onWordClick?: (timestamp: number) => void;
   // Backward compatibility: accept old transcript format from WebSocket
-  transcript?: any;
+  transcript?: Transcript;
   // Transcript status from recording
   transcriptStatus?: 'pending' | 'processing' | 'completed' | 'error';
   // Retry callback for failed transcript generation
@@ -220,7 +220,7 @@ export default function TranscriptViewer({
       const translatedText = existingTranslation.fullText;
       const translatedWordsArray = translatedText.split(/\s+/).filter((word: string) => word.length > 0);
 
-      const newTranslatedWords: TranscriptWord[] = transcript.words.map((originalWord: any, index: number) => ({
+      const newTranslatedWords: TranscriptWord[] = transcript.words.map((originalWord, index) => ({
         start: originalWord.start,
         end: originalWord.end,
         text: translatedWordsArray[index] || originalWord.text,
@@ -265,7 +265,7 @@ export default function TranscriptViewer({
 
 
         // Map translated words to original word timings
-        const newTranslatedWords: TranscriptWord[] = transcript.words.map((originalWord: any, index: number) => ({
+        const newTranslatedWords: TranscriptWord[] = transcript.words.map((originalWord, index) => ({
           start: originalWord.start,
           end: originalWord.end,
           text: translatedWordsArray[index] || originalWord.text,
@@ -276,7 +276,7 @@ export default function TranscriptViewer({
 
         // Save translation to database
         try {
-          await saveTranslation(transcript.recordingId || recordingId, langCode, translatedText);
+          await saveTranslation(transcript.recordingId || recordingId || '', langCode, translatedText);
 
           // Refetch to update cache
           await refetch();

@@ -160,8 +160,8 @@ export function useMediaDevices() {
       setState((prev) => ({
         ...prev,
         permissions: {
-          camera: cameraPermission.state as any,
-          microphone: micPermission.state as any,
+          camera: cameraPermission.state,
+          microphone: micPermission.state,
         },
       }));
     } catch {

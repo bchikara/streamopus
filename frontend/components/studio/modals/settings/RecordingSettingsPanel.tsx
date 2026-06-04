@@ -316,7 +316,7 @@ export function RecordingSettingsPanel({
           ].map((option) => (
             <button
               key={option.value}
-              onClick={() => updateQualitySettings({ audioQuality: option.value as any })}
+              onClick={() => updateQualitySettings({ audioQuality: option.value as QualitySettings['audioQuality'] })}
               className={`px-4 py-4 rounded-xl text-left transition-all backdrop-blur-xl ${
                 qualitySettings.audioQuality === option.value
                   ? 'bg-gradient-to-r from-opus-purple-600/20 to-[#7C3AED]/10 text-white border border-opus-purple-600/50 shadow-lg shadow-opus-purple-600/20'

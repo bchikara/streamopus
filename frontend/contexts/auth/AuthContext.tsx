@@ -4,7 +4,7 @@ import React, { createContext, useContext, useReducer, useEffect, useCallback } 
 import { api, authApi } from '@/lib/api';
 import type { AuthTokenPayload } from '@/lib/api';
 import { client } from '@/lib/apollo/apollo-client';
-import { AuthContextType, SignupData, AuthResponse } from './types';
+import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
 
@@ -206,7 +206,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Update User (for profile updates without re-fetching)
-  const updateUser = useCallback((userData: Partial<any>) => {
+  const updateUser = useCallback((userData: Partial<User>) => {
     if (state.user) {
       dispatch(setUser({ ...state.user, ...userData }));
     }

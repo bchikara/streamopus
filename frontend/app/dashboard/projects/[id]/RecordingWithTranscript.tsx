@@ -1,6 +1,7 @@
 'use client';
 
 import { SingleRecordingView } from './SingleRecordingView';
+import type { Transcript } from '@/components/transcript/TranscriptViewer';
 
 interface RecordingItem {
   id: string;
@@ -8,7 +9,7 @@ interface RecordingItem {
   createdAt?: string;
   duration: number;
   tracks?: Array<{ id: string; type?: string }>;
-  transcript?: unknown;
+  transcript?: Transcript;
   transcriptStatus?: 'pending' | 'processing' | 'completed' | 'error';
 }
 

@@ -182,7 +182,7 @@ export default function CleanStudioSettingsPanel({
                         <button
                           key={option.value}
                           onClick={() => {
-                            updateQualitySettings({ videoQuality: option.value as any });
+                            updateQualitySettings({ videoQuality: option.value });
                             setShowVideoDropdown(false);
                           }}
                           className={`relative w-full px-4 py-3 text-left text-sm font-medium transition-colors ${
@@ -223,7 +223,7 @@ export default function CleanStudioSettingsPanel({
                       <button
                         key={option.value}
                         onClick={() => {
-                          updateQualitySettings({ audioQuality: option.value as any });
+                          updateQualitySettings({ audioQuality: option.value });
                           setShowAudioDropdown(false);
                         }}
                         className={`relative w-full px-4 py-3 text-left text-sm font-medium transition-colors ${

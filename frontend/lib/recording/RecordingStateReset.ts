@@ -119,5 +119,5 @@ export class RecordingStateReset {
 
 // Expose globally for emergency use in console
 if (typeof window !== 'undefined') {
-  (window as any).RecordingStateReset = RecordingStateReset;
+  (window as Window & { RecordingStateReset?: typeof RecordingStateReset }).RecordingStateReset = RecordingStateReset;
 }

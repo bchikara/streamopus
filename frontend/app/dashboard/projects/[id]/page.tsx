@@ -20,6 +20,7 @@ import { useProject } from '@/contexts/ProjectContext';
 import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { RecordingWithTranscript } from './RecordingWithTranscript';
+import type { Transcript } from '@/components/transcript/TranscriptViewer';
 import { StartCreatingEmptyState } from './StartCreatingEmptyState';
 import { useProjectDetail } from './useProjectDetail';
 import type { ProjectTab } from '@/types/project';
@@ -48,7 +49,7 @@ interface DetailRecording {
   thumbnail?: string;
   status?: string;
   tracks?: DetailTrack[];
-  transcript?: unknown;
+  transcript?: Transcript;
   transcriptStatus?: 'pending' | 'processing' | 'completed' | 'error';
   createdAt?: string;
   updatedAt?: string;

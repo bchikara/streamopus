@@ -2,7 +2,7 @@
 
 import React from 'react';
 import MinimalMediaPlayer from '@/components/player/MinimalMediaPlayer';
-import TranscriptViewer from '@/components/transcript/TranscriptViewer';
+import TranscriptViewer, { type Transcript } from '@/components/transcript/TranscriptViewer';
 
 interface RecordingViewData {
   id: string;
@@ -10,7 +10,7 @@ interface RecordingViewData {
   createdAt?: string;
   duration: number;
   tracks?: Array<{ id: string; type?: string }>;
-  transcript?: unknown;
+  transcript?: Transcript;
   transcriptStatus?: 'pending' | 'processing' | 'completed' | 'error';
 }
 
