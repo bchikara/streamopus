@@ -12,10 +12,12 @@ function format(level: string, message: string, meta?: unknown): string {
 
 export const logger = {
   debug(message: string, meta?: unknown): void {
+    // eslint-disable-next-line no-console -- logger is the sanctioned console boundary
     if (IS_DEBUG) console.debug(format('debug', message, meta), meta ?? '');
   },
 
   info(message: string, meta?: unknown): void {
+    // eslint-disable-next-line no-console -- logger is the sanctioned console boundary
     if (IS_DEBUG) console.info(format('info', message, meta), meta ?? '');
   },
 

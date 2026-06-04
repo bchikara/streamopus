@@ -16,9 +16,8 @@ export interface StoredChunk extends RecordingChunk {
   retryCount: number;
 }
 
-export interface StoredRecording extends Recording {
-  // Recording already has all needed fields
-}
+// Recording already has all needed fields
+export type StoredRecording = Recording;
 
 export interface StoredSession {
   id: string;

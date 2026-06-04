@@ -288,6 +288,7 @@ export default function DraggableVideoBlock({ block }: Props) {
         <div className="absolute inset-0 flex flex-col items-center justify-center text-white p-4">
           {/* Render based on block type */}
           {block.type === 'image' && block.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- user-dragged image at arbitrary canvas size; next/image needs fixed dims
             <img
               src={block.imageUrl}
               alt={block.name}

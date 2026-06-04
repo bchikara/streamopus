@@ -11,6 +11,7 @@ import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
 import { logger } from '@/lib/logger';
+import { uploadQueueManager } from '@/lib/upload/UploadQueueManager';
 
 import type { JoinRequestPayload, ParticipantTimeoutPayload } from '@/types/studio-events';
 
@@ -179,7 +180,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   }, [socket, user, router, showToast]);
 
   useEffect(() => {
-    const { uploadQueueManager } = require('@/lib/upload/UploadQueueManager');
     const unsubscribe = uploadQueueManager.onRecordingComplete((completedRecordingId: string) => {
       if (completedRecordingData?.recordingId === completedRecordingId) {
         showToast('success', 'All uploads complete! View your recording analytics.');

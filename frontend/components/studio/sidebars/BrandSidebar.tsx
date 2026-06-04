@@ -140,6 +140,7 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
                         onClick={() => onAddElement?.('logo', { imageUrl: logo })}
                       >
                         <div className="w-full h-full flex items-center justify-center">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded logo data-URL in a flexible box; next/image needs fixed dims */}
                           <img src={logo} alt="Logo" className="max-w-full max-h-full object-contain" />
                         </div>
                         <div className="opacity-0 group-hover:opacity-100 transition-opacity text-center mt-2">

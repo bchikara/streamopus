@@ -83,7 +83,7 @@ export default function VisualEffectsModal({
       });
       if (!res.ok) return;
       const json = await res.json();
-      const bgs = (json.data || []).map((bg: { url: string }) => ({
+      const bgs = (json.data || []).map((bg: { url: string; name?: string }) => ({
         ...bg,
         url: bg.url.startsWith('http') ? bg.url : `${API_BASE_URL}${bg.url}`,
       }));
@@ -319,6 +319,7 @@ export default function VisualEffectsModal({
                           : 'border-white/10 hover:border-white/20'
                       }`}
                     >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- preset background URL in aspect-video box; next/image needs remote-domain config */}
                       <img
                         src={bg.url}
                         alt={bg.name}
@@ -345,6 +346,7 @@ export default function VisualEffectsModal({
                             : 'border-white/10 hover:border-white/20'
                         }`}
                       >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded background URL in aspect-video box; next/image needs remote-domain config */}
                         <img
                           src={bg.url}
                           alt={bg.name}
