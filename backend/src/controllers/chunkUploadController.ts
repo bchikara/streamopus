@@ -102,7 +102,7 @@ export class ChunkUploadController {
 
       try {
         await chunkUploadQueue.add('track-chunk', {
-          tempRecordingId: recordingId,
+          recordingId,
           chunkId,
           sessionId,
           participantId,

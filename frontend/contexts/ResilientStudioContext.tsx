@@ -319,6 +319,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
       studioManagerRef.current = manager;
 
+      // Recovery: if recording is already active for this session (we're rejoining
+      // after a refresh, or joining late), ask the server for the current state.
+      // useGuestRecordingTrigger handles the `recording-state-sync` response and
+      // resumes local recording (idempotent — won't restart an in-progress one).
+      socket.emit('query-recording-state', { sessionId: sid });
+
       // Apply the user's saved background effect to the published camera track.
       // (A useEffect below keeps the track in sync if the user changes the effect mid-call.)
       const savedEffect = mediaSettingsToEffect(mediaSettings.videoEffect);
@@ -376,6 +382,11 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       setReconnectAttempt(0);
       setSocketState('connected');
       setConnectionQuality('good');
+      // Re-sync recording state after a socket drop: if recording is still active
+      // server-side, resume it (the trigger guards against restarting one already running).
+      if (sessionIdRef.current) {
+        socket.emit('query-recording-state', { sessionId: sessionIdRef.current });
+      }
     };
 
     const onDisconnect = () => {

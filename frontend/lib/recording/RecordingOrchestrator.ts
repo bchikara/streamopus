@@ -43,12 +43,35 @@ class RecordingOrchestratorImpl {
   private completeListeners: Set<CompleteListener> = new Set();
   private statsListeners: Set<(stats: UploadStats) => void> = new Set();
 
+  /** True while at least one stream is actively recording. */
+  isRecording(): boolean {
+    return this.active.size > 0;
+  }
+
+  /** The recordingId currently being recorded, or null if idle. */
+  getCurrentRecordingId(): string | null {
+    return this.currentRecordingId;
+  }
+
   async start(options: OrchestratorStartOptions): Promise<void> {
-    if (this.active.size > 0) {
+    // Synchronous re-entry guard: currentRecordingId is set before any await, so
+    // two near-simultaneous start() calls for the same recording (e.g. the
+    // query-recording-state recovery response racing the late-join recording-started
+    // broadcast) don't both proceed and restart — which would drop the live segment.
+    if (this.currentRecordingId === options.recordingId) {
+      logger.debug('[RecordingOrchestrator] start ignored — already recording this recordingId', {
+        recordingId: options.recordingId,
+      });
+      return;
+    }
+
+    if (this.active.size > 0 || this.currentRecordingId !== null) {
       logger.warn('[RecordingOrchestrator] start called while active — stopping previous first');
       await this.stop();
     }
 
+    // Claim the recordingId synchronously (before any further await) so a racing
+    // start() for the same id hits the guard above instead of double-starting.
     this.currentRecordingId = options.recordingId;
     this.currentParticipantId = options.participantId;
 

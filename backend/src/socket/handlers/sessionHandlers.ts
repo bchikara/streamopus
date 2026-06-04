@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
+import Session from '../../models/Session';
 import { pendingJoinRequests } from './sharedState';
 
 export function registerSessionHandlers(io: Server, socket: Socket): void {
@@ -37,6 +38,25 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant || participant.role !== 'host') return;
+
+      // If recording is still active, stop it cleanly first so every participant's
+      // orchestrator finalizes its upload — otherwise guests would be left recording
+      // until they happen to handle session-ended.
+      const session = await Session.findById(sessionId);
+      if (session?.recordingActive) {
+        const recordingId = session.activeRecordingId;
+        session.recordingActive = false;
+        session.recordingEndTime = new Date();
+        session.activeRecordingId = undefined;
+        session.recordingQuality = undefined;
+        await session.save();
+        io.to(`studio:${sessionId}`).emit('recording-stopped', {
+          sessionId,
+          recordingEndTime: session.recordingEndTime.getTime(),
+          recordingId: recordingId || '',
+        });
+      }
+
       await SessionStateService.updateSessionStatus(sessionId, 'ended');
       io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
