@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { Recording, Project } from '../models/Project';
+import { Recording, Project, IRecording } from '../models/Project';
+import { IMultipartUpload } from '../models/MultipartUpload';
 import { Track } from '../models/Track';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
@@ -7,7 +8,7 @@ import { logger } from '../utils/logger';
 
 const R2_BUCKET = process.env.R2_BUCKET_NAME || 'opus';
 
-async function createVideoTracks(upload: any, recording: any, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
+async function createVideoTracks(upload: IMultipartUpload, recording: IRecording, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
   const recordingName = upload.fileName;
   const audioFileName = `${recordingName.replace(/\.[^/.]+$/, '')}.mp3`;
 
@@ -49,7 +50,7 @@ async function createVideoTracks(upload: any, recording: any, r2Key: string): Pr
   return [videoTrack._id as mongoose.Types.ObjectId, audioTrack._id as mongoose.Types.ObjectId];
 }
 
-async function createAudioTracks(upload: any, recording: any, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
+async function createAudioTracks(upload: IMultipartUpload, recording: IRecording, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
   const audioTrack = new Track({
     recordingId: recording._id,
     participantId: upload.userId,
@@ -73,7 +74,7 @@ async function createAudioTracks(upload: any, recording: any, r2Key: string): Pr
   return [audioTrack._id as mongoose.Types.ObjectId];
 }
 
-async function createImageTrack(upload: any, recording: any, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
+async function createImageTrack(upload: IMultipartUpload, recording: IRecording, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
   const imageTrack = new Track({
     recordingId: recording._id,
     participantId: upload.userId,
@@ -90,7 +91,7 @@ async function createImageTrack(upload: any, recording: any, r2Key: string): Pro
   return [imageTrack._id as mongoose.Types.ObjectId];
 }
 
-export async function createRecordingFromUpload(upload: any, r2Key: string): Promise<any> {
+export async function createRecordingFromUpload(upload: IMultipartUpload, r2Key: string): Promise<IRecording> {
   const recording = new Recording({
     projectId: upload.projectId,
     sessionId: upload.sessionId,
@@ -117,7 +118,7 @@ export async function createRecordingFromUpload(upload: any, r2Key: string): Pro
 
   const project = await Project.findById(upload.projectId);
   if (project) {
-    project.recordings.push(recording._id as any);
+    project.recordings.push(recording._id as mongoose.Types.ObjectId);
     await project.save();
   } else {
     logger.warn('Project not found for upload', { projectId: upload.projectId });

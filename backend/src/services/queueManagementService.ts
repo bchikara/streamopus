@@ -1,15 +1,17 @@
+import type { Job } from 'bull';
 import { transcriptionQueue } from '../queues/transcriptionQueue';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
 import { getIO } from './socketService';
 import { logger } from '../utils/logger';
+import type { TranscriptionJob, AudioTranslationJob, WaveformJob } from '../types/jobs';
 
 export class QueueManagementService {
   static async getTranscriptionQueuePosition(recordingId: string): Promise<number | null> {
     try {
       const waitingJobs = await transcriptionQueue.getWaiting();
-      const jobIndex = waitingJobs.findIndex((job: any) => job.data.recordingId === recordingId);
+      const jobIndex = waitingJobs.findIndex((job: Job<TranscriptionJob>) => job.data.recordingId === recordingId);
       return jobIndex >= 0 ? jobIndex + 1 : null;
     } catch (error) {
       logger.error('Error getting transcription queue position:', error as Error);
@@ -20,7 +22,7 @@ export class QueueManagementService {
   static async getTranslationQueuePosition(trackId: string): Promise<number | null> {
     try {
       const waitingJobs = await audioTranslationQueue.getWaiting();
-      const jobIndex = waitingJobs.findIndex((job: any) => job.data.trackId === trackId);
+      const jobIndex = waitingJobs.findIndex((job: Job<AudioTranslationJob>) => job.data.trackId === trackId);
       return jobIndex >= 0 ? jobIndex + 1 : null;
     } catch (error) {
       logger.error('Error getting translation queue position:', error as Error);
@@ -31,7 +33,7 @@ export class QueueManagementService {
   static async getWaveformQueuePosition(trackId: string): Promise<number | null> {
     try {
       const waitingJobs = await waveformQueue.getWaiting();
-      const jobIndex = waitingJobs.findIndex((job: any) => job.data.trackId === trackId);
+      const jobIndex = waitingJobs.findIndex((job: Job<WaveformJob>) => job.data.trackId === trackId);
       return jobIndex >= 0 ? jobIndex + 1 : null;
     } catch (error) {
       logger.error('Error getting waveform queue position:', error as Error);
@@ -117,7 +119,7 @@ export class QueueManagementService {
         const jobState = await job.getState();
         let queuePosition: number | null = null;
         if (jobState === 'waiting') {
-          const waitingIndex = waiting.findIndex((j: any) => j.id === job.id);
+          const waitingIndex = waiting.findIndex((j: Job<WaveformJob>) => j.id === job.id);
           queuePosition = waitingIndex >= 0 ? waitingIndex + 1 : null;
         }
 
@@ -226,15 +228,15 @@ export class QueueManagementService {
         waveformQueue.getWaiting(),
       ]);
 
-      transcriptionJobs.forEach((job: any, index: number) => {
+      transcriptionJobs.forEach((job: Job<TranscriptionJob>, index: number) => {
         positions.push({ recordingId: job.data.recordingId, position: index + 1, queueType: 'transcription' });
       });
 
-      translationJobs.forEach((job: any, index: number) => {
+      translationJobs.forEach((job: Job<AudioTranslationJob>, index: number) => {
         positions.push({ recordingId: job.data.recordingId, trackId: job.data.trackId, position: index + 1, queueType: 'translation' });
       });
 
-      waveformJobs.forEach((job: any, index: number) => {
+      waveformJobs.forEach((job: Job<WaveformJob>, index: number) => {
         positions.push({ recordingId: job.data.recordingId, trackId: job.data.trackId, position: index + 1, queueType: 'waveform' });
       });
 
@@ -255,7 +257,7 @@ export class QueueManagementService {
         waveformQueue.getWaiting(),
       ]);
 
-      transcriptionJobs.forEach((job: any, index: number) => {
+      transcriptionJobs.forEach((job: Job<TranscriptionJob>, index: number) => {
         const position = index + 1;
         io.emit('queue-position-update', {
           recordingId: job.data.recordingId,
@@ -265,7 +267,7 @@ export class QueueManagementService {
         });
       });
 
-      translationJobs.forEach((job: any, index: number) => {
+      translationJobs.forEach((job: Job<AudioTranslationJob>, index: number) => {
         const position = index + 1;
         io.emit('queue-position-update', {
           recordingId: job.data.recordingId,
@@ -276,7 +278,7 @@ export class QueueManagementService {
         });
       });
 
-      waveformJobs.forEach((job: any, index: number) => {
+      waveformJobs.forEach((job: Job<WaveformJob>, index: number) => {
         const position = index + 1;
         io.emit('queue-position-update', {
           recordingId: job.data.recordingId,
