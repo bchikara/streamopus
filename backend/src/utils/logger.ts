@@ -1,4 +1,3 @@
-const IS_PROD = process.env.NODE_ENV === 'production';
 const IS_DEBUG = process.env.DEBUG === 'true' || process.env.NODE_ENV === 'development';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';

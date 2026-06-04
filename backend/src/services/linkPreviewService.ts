@@ -50,7 +50,7 @@ async function getCachedPreview(url: string): Promise<LinkPreviewData | null> {
       if (cached) {
         return JSON.parse(cached);
       }
-    } catch (error) {
+    } catch {
       logger.warn('[LinkPreview] Redis get failed, using memory cache');
     }
   }
@@ -82,7 +82,7 @@ async function cachePreview(url: string, data: LinkPreviewData | null): Promise<
         JSON.stringify(data)
       );
       return; // Success, no need for memory cache
-    } catch (error) {
+    } catch {
       logger.warn('[LinkPreview] Redis set failed, using memory cache');
     }
   }
@@ -198,8 +198,8 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreviewData | n
     cachePreview(url, preview);
 
     return preview;
-  } catch (error: any) {
-    logger.error(`LinkPreview fetch failed for ${url}`, { error: error.message });
+  } catch (error) {
+    logger.error(`LinkPreview fetch failed for ${url}`, { error: (error as Error).message });
 
     // Cache the failure (null) to prevent retrying immediately
     cachePreview(url, null);

@@ -1,4 +1,4 @@
-import Queue from 'bull';
+import Queue, { Job } from 'bull';
 import path from 'path';
 import { Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
@@ -45,7 +45,7 @@ audioTranslationQueue.process(async (job) => {
     if (!recording.transcript?.fullText) {
       emitProgress(10, 'Generating transcript (this may take several minutes)...');
 
-      const audioTrack = recording.tracks.find((t: any) => t.type === 'audio' && !t.hidden);
+      const audioTrack = recording.tracks.find((t) => t.type === 'audio' && !t.hidden);
       if (!audioTrack?.url) throw new Error('No audio track found for transcription');
 
       const audioFilePath = path.join(process.cwd(), audioTrack.url);
@@ -60,18 +60,18 @@ audioTranslationQueue.process(async (job) => {
           reject(new Error('Transcript generation timed out after 15 minutes.'));
         }, TRANSCRIPTION_TIMEOUT_MS);
 
-        const onComplete = async (completedJob: any) => {
+        const onComplete = async (completedJob: Job) => {
           if (completedJob.id === transcriptionJob.id) { cleanup(); resolve(); }
         };
 
-        const onFailed = (failedJob: any, error: Error) => {
+        const onFailed = (failedJob: Job, error: Error) => {
           if (failedJob.id === transcriptionJob.id) {
             cleanup();
             reject(new Error(`Transcript generation failed: ${error.message}`));
           }
         };
 
-        const onProgress = (progressJob: any, progress: number) => {
+        const onProgress = (progressJob: Job, progress: number) => {
           if (progressJob.id === transcriptionJob.id) {
             const translationProgress = Math.min(10 + Math.floor(progress * 0.3), 40);
             emitProgress(translationProgress, `Generating transcript... ${progress}%`);
@@ -109,7 +109,7 @@ audioTranslationQueue.process(async (job) => {
 
     let translatedText: string;
     const existingTranslation = transcriptDoc.translations?.find(
-      (t: any) => t.language === targetLanguage
+      (t) => t.language === targetLanguage
     );
 
     if (existingTranslation) {
@@ -175,7 +175,7 @@ audioTranslationQueue.process(async (job) => {
 
     const updatedRecording = await Recording.findById(recordingId);
     if (updatedRecording) {
-      const track = updatedRecording.tracks.find((t: any) => t.id === trackId);
+      const track = updatedRecording.tracks.find((t) => t.id === trackId);
       if (track) {
         track.url = audioResult.audioUrl;
         track.duration = audioResult.duration || 0;
@@ -223,7 +223,7 @@ audioTranslationQueue.process(async (job) => {
 
     const rec = await Recording.findById(recordingId);
     if (rec) {
-      const track = rec.tracks.find((t: any) => t.id === trackId);
+      const track = rec.tracks.find((t) => t.id === trackId);
       if (track) {
         track.status = 'error';
         await rec.save();

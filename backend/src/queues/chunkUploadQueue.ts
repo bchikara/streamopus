@@ -1,7 +1,6 @@
 import Queue from 'bull';
 import Redis from 'ioredis';
 import { logger } from '../utils/logger';
-import type { ChunkUploadJob } from '../types/jobs';
 
 export type { ChunkUploadJob } from '../types/jobs';
 

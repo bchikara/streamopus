@@ -97,7 +97,7 @@ const storage = multer.diskStorage({
 /**
  * Multer file filter
  */
-const fileFilter = (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+const fileFilter = (req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const fileType = getFileType(file.originalname);
 
   if (!fileType) {
@@ -159,10 +159,10 @@ export function processUploadedFile(file: Express.Multer.File): UploadResult {
         mimeType: file.mimetype,
       },
     };
-  } catch (error: any) {
+  } catch (error) {
     return {
       success: false,
-      message: error.message || 'Failed to process uploaded file',
+      message: (error as Error).message || 'Failed to process uploaded file',
     };
   }
 }
@@ -209,7 +209,7 @@ export async function getUploadedFileInfo(filePath: string): Promise<{
       size: stats.size,
       type: fileType || undefined,
     };
-  } catch (error) {
+  } catch {
     return { exists: false };
   }
 }

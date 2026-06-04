@@ -34,7 +34,7 @@ export class StorageService {
         mimeType: this.getMimeType(fullPath),
         exists: true
       };
-    } catch (error) {
+    } catch {
       return {
         size: 0,
         mimeType: 'application/octet-stream',

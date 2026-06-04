@@ -52,12 +52,11 @@ waveformQueue.process(async (job) => {
       const { spawn } = await import('child_process');
       const os = await import('os');
       const pathModule = await import('path');
-      const fs = await import('fs');
 
       extractedAudioPath = pathModule.join(os.tmpdir(), `waveform-audio-${trackId}-${Date.now()}.wav`);
 
       await new Promise<void>((resolve, reject) => {
-        const ffmpeg: any = spawn('ffmpeg', [
+        const ffmpeg = spawn('ffmpeg', [
           '-i', localAudioPath!,
           '-vn', '-acodec', 'pcm_s16le', '-ar', '44100', '-ac', '2', '-y',
           extractedAudioPath!,
@@ -103,7 +102,7 @@ waveformQueue.process(async (job) => {
     if (!waveformSaved) {
       const recording = await Recording.findById(recordingId);
       if (recording) {
-        const track = recording.tracks.find((t: any) => t.id === trackId);
+        const track = recording.tracks.find((t) => t.id === trackId);
         if (track) {
           track.waveformData = waveformData;
           await recording.save();

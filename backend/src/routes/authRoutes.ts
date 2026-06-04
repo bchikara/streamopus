@@ -8,7 +8,7 @@ import {
   emailValidation,
   resetPasswordValidation,
 } from '../middleware/validationMiddleware';
-import { protect, requireEmailVerification } from '../middleware/authMiddleware';
+import { protect } from '../middleware/authMiddleware';
 import {
   signinLimiter,
   signupLimiter,
