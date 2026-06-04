@@ -377,6 +377,7 @@ export function useAudioProcessor(
     compressorNodeRef.current.ratio.setValueAtTime(ratio, currentTime);
     compressorNodeRef.current.attack.setValueAtTime(attack, currentTime);
     compressorNodeRef.current.release.setValueAtTime(release, currentTime);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps list every primitive field read; depending on the options.compressor object would re-fire on its (inline-recreated) identity each render
   }, [
     options.compressor?.enabled,
     options.compressor?.threshold,
@@ -396,6 +397,7 @@ export function useAudioProcessor(
     eqLowNodeRef.current.gain.setValueAtTime(low, currentTime);
     eqMidNodeRef.current.gain.setValueAtTime(mid, currentTime);
     eqHighNodeRef.current.gain.setValueAtTime(high, currentTime);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps list every primitive field read; depending on the options.eq object would re-fire on its (inline-recreated) identity each render
   }, [options.eq?.enabled, options.eq?.low, options.eq?.mid, options.eq?.high]);
 
   // Update limiter settings
@@ -406,6 +408,7 @@ export function useAudioProcessor(
     const currentTime = audioContextRef.current?.currentTime || 0;
 
     limiterNodeRef.current.threshold.setValueAtTime(threshold, currentTime);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps list every primitive field read; depending on the options.limiter object would re-fire on its (inline-recreated) identity each render
   }, [options.limiter?.enabled, options.limiter?.threshold]);
 
   // Update reverb settings
@@ -426,6 +429,7 @@ export function useAudioProcessor(
       reverbGainNodeRef.current.gain.setValueAtTime(wetGain, currentTime);
       dryGainNodeRef.current.gain.setValueAtTime(dryGain, currentTime);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps list every primitive field read; depending on the options.reverb object would re-fire on its (inline-recreated) identity each render
   }, [options.reverb?.enabled, options.reverb?.mix]);
 
   // Update echo/delay settings
@@ -448,6 +452,7 @@ export function useAudioProcessor(
       const echoGain = 1 + (mix / 100); // 1.0 to 2.0
       delayMixNodeRef.current.gain.setValueAtTime(echoGain, currentTime);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps list every primitive field read; depending on the options.echo object would re-fire on its (inline-recreated) identity each render
   }, [options.echo?.enabled, options.echo?.delay, options.echo?.feedback, options.echo?.mix]);
 
   return {

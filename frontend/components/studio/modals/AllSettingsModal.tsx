@@ -3,8 +3,10 @@
 import { logger } from '@/lib/logger';
 
 import { useState, useEffect } from 'react';
+import type { ComponentProps } from 'react';
 import { X, Sliders, Palette, Radio, Disc, Zap, Upload, Settings2 } from 'lucide-react';
 import { useRecording } from '@/contexts/RecordingContext';
+import type { RecordingStreams } from '@/contexts/RecordingContext';
 import { useResilientStudio as useStudio } from '@/contexts/ResilientStudioContext';
 import type { ChunkDetail, Recording } from '@/types/recording';
 
@@ -18,6 +20,8 @@ interface AllSettingsModalProps {
 }
 
 type TabType = 'recording' | 'upload-queue' | 'general' | 'design' | 'live-stream' | 'advanced';
+
+type RecordingSettingsPanelProps = ComponentProps<typeof RecordingSettingsPanel>;
 
 export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalProps) {
   const {
@@ -128,7 +132,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
   const handleStart = async () => {
     try {
       setIsStarting(true);
-      const streams: any = {};
+      const streams: RecordingStreams = {};
       if (recordingMode === 'audio-video') {
         if (localStream) streams.camera = localStream;
         if (screenStream) streams.screen = screenStream;
@@ -262,11 +266,11 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
               {activeTab === 'recording' && (
                 <RecordingSettingsPanel
                   isRecording={isRecording}
-                  recordingState={recordingState as any}
+                  recordingState={recordingState as RecordingSettingsPanelProps['recordingState']}
                   currentRecording={currentRecording}
                   recordingMode={recordingMode}
-                  qualitySettings={qualitySettings as any}
-                  updateQualitySettings={updateQualitySettings as any}
+                  qualitySettings={qualitySettings as RecordingSettingsPanelProps['qualitySettings']}
+                  updateQualitySettings={updateQualitySettings as RecordingSettingsPanelProps['updateQualitySettings']}
                   uploadTiming={uploadTiming}
                   setUploadTiming={setUploadTiming}
                   uploadStats={uploadStats}
@@ -299,7 +303,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
                 />
               )}
 
-              {(['general', 'design', 'live-stream', 'advanced'] as const).includes(activeTab as any) && (
+              {(['general', 'design', 'live-stream', 'advanced'] as readonly TabType[]).includes(activeTab) && (
                 <ComingSoonPanel
                   tabLabel={tabs.find(t => t.id === activeTab)?.label ?? activeTab}
                 />

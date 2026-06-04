@@ -341,7 +341,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
       audio.removeEventListener('play', handlePlay);
       audio.removeEventListener('pause', handlePause);
     };
-  }, [isLooping]);
+  }, [isLooping, playMode, socket, isHost, selectedTrack, stopMediaAudioStream]);
 
   // Update volume
   useEffect(() => {
@@ -417,6 +417,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
     return () => {
       loadedTrackUrls.forEach(url => URL.revokeObjectURL(url));
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional unmount-only cleanup; adding loadedTrackUrls would revoke URLs that are still in use whenever the map changes
   }, []);
 
   // Ensure audio element is never muted on mount
@@ -425,6 +426,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
       audioRef.current.muted = false;
       audioRef.current.volume = volume;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only initializer; ongoing volume changes are handled by the dedicated volume effect above
   }, []);
 
   return (

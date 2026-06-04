@@ -66,7 +66,8 @@ export function useScriptTeleprompter(sessionId: string) {
         loadScript();
       }, 100);
     }
-  }, [showScriptEditor, user, scriptEditorRef.current]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadScript is recreated every render; this effect must only fire when the editor opens (showScriptEditor/user change). The setTimeout handles ref-mount timing, so scriptEditorRef.current is intentionally not a dep.
+  }, [showScriptEditor, user]);
 
   // Cleanup save timeout on unmount
   useEffect(() => {

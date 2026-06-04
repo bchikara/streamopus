@@ -52,6 +52,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
     if (isOpen && recordingId) {
       calculateAnalytics();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally re-fetch only when the modal opens for a given recordingId; calculateAnalytics and the participants Map/timing props are recreated each render and would cause a re-fetch loop if added.
   }, [isOpen, recordingId]);
 
   const calculateAnalytics = async () => {

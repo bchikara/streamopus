@@ -34,13 +34,23 @@ export interface UploadProgress {
   eta: number; // seconds
 }
 
+export interface SavedUploadState {
+  uploadId: string;
+  mongoId: string | null;
+  fileName: string;
+  fileSize: number;
+  chunks: ChunkUploadProgress[];
+  uploadedBytes: number;
+  timestamp: number;
+}
+
 export interface ChunkUploaderOptions {
   file: File;
   projectId: string;
   onProgress?: (progress: UploadProgress) => void;
   onComplete?: (result: { recordingId: string; key: string }) => void;
   onError?: (error: Error) => void;
-  onResumePrompt?: (savedState: any, resume: () => void, startFresh: () => void) => void;
+  onResumePrompt?: (savedState: SavedUploadState, resume: () => void, startFresh: () => void) => void;
   chunkSize?: number; // default: 5MB
   maxConcurrent?: number; // default: 4
 }
@@ -68,7 +78,7 @@ export class ChunkUploader {
   private onProgress?: (progress: UploadProgress) => void;
   private onComplete?: (result: { recordingId: string; key: string }) => void;
   private onError?: (error: Error) => void;
-  private onResumePrompt?: (savedState: any, resume: () => void, startFresh: () => void) => void;
+  private onResumePrompt?: (savedState: SavedUploadState, resume: () => void, startFresh: () => void) => void;
 
   constructor(options: ChunkUploaderOptions) {
     this.file = options.file;
@@ -590,12 +600,12 @@ export class ChunkUploader {
   /**
    * Load state from localStorage
    */
-  private loadState(): any {
+  private loadState(): SavedUploadState | null {
     // Try to find saved state for this file
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key?.startsWith('upload_')) {
-        const state = JSON.parse(localStorage.getItem(key)!);
+        const state = JSON.parse(localStorage.getItem(key)!) as SavedUploadState;
         if (state.fileName === this.file.name && state.fileSize === this.file.size) {
           // Check if state is not too old (24 hours)
           if (Date.now() - state.timestamp < 24 * 60 * 60 * 1000) {

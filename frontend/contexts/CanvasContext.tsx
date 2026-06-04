@@ -234,7 +234,7 @@ export function CanvasProvider({ children }: { children: React.ReactNode }) {
       setEditingFrameId(frameId); // Update which frame we're editing
       setSelectedBlockId(null);
     }
-  }, [editingFrameId, blocks, frames, activeFrameId]);
+  }, [editingFrameId, blocks, frames]);
 
   const deleteFrame = useCallback((frameId: string) => {
     if (frames.length <= 1) {

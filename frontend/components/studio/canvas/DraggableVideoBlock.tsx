@@ -1,8 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Rnd as RndBase } from 'react-rnd';
-const Rnd = RndBase as any;
+import { Rnd as RndBase, Props as RndProps, RndDragCallback, RndResizeCallback } from 'react-rnd';
+import type { ComponentType } from 'react';
+
+// react-rnd's exported `Rnd` (a PureComponent) does not satisfy React 19's JSX
+// component constraint, so we retype it as a function component with its own
+// `Props` type. This preserves full prop typing without resorting to `any`.
+const Rnd = RndBase as unknown as ComponentType<RndProps>;
 import { useCanvas } from '@/contexts/CanvasContext';
 import { VideoBlock } from '@/types/canvas';
 import { Lock, Unlock, Copy, Trash2, Circle, Square, RectangleHorizontal, Hexagon, Star, Diamond, Triangle, Clock } from 'lucide-react';
@@ -227,7 +232,7 @@ export default function DraggableVideoBlock({ block }: Props) {
         selectBlock(block.id);
         bringToFront(block.id);
       }}
-      onDrag={(e: any, d: any) => {
+      onDrag={((_e, d) => {
         let x = d.x;
         let y = d.y;
 
@@ -245,15 +250,15 @@ export default function DraggableVideoBlock({ block }: Props) {
         }
 
         updateBlock(block.id, { x, y });
-      }}
-      onResizeStop={(e: any, direction: any, ref: any, delta: any, position: any) => {
+      }) satisfies RndDragCallback}
+      onResizeStop={((_e, _direction, ref, _delta, position) => {
         updateBlock(block.id, {
           width: parseInt(ref.style.width),
           height: parseInt(ref.style.height),
           x: snapValue(position.x),
           y: snapValue(position.y),
         });
-      }}
+      }) satisfies RndResizeCallback}
       bounds="parent"
       disableDragging={block.locked}
       enableResizing={!block.locked}

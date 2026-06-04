@@ -123,7 +123,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     };
 
     autoJoin();
-  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, sessionId, role, router, showToast]);
+  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, startRecordingSession, sessionId, role, router, showToast]);
 
   // Detect stuck join state (stale ConnectionStateManager) and redirect to setup
   useEffect(() => {
@@ -187,7 +187,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       }
     });
     return () => unsubscribe();
-  }, [completedRecordingData]);
+  }, [completedRecordingData, showToast]);
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
