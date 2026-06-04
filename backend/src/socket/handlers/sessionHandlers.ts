@@ -41,7 +41,7 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
       io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
       for (const p of activeParticipants) {
-        await SessionStateService.updateParticipantStatus((p._id as any).toString(), 'left');
+        await SessionStateService.updateParticipantStatus(String(p._id), 'left');
       }
       pendingJoinRequests.delete(sessionId);
     } catch (error) {

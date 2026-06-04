@@ -40,7 +40,7 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
       });
       await chatMessage.save();
 
-      const messageId = (chatMessage._id as any).toString();
+      const messageId = String(chatMessage._id);
       io.to(`studio:${data.sessionId}`).emit('chat-message-received', {
         id: messageId,
         sessionId: data.sessionId,
@@ -110,7 +110,7 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
 
       socket.emit('chat-messages-loaded', {
         messages: messages.map(msg => ({
-          id: (msg._id as any).toString(),
+          id: String(msg._id),
           sessionId: data.sessionId,
           userId: msg.userId,
           userName: msg.userName,

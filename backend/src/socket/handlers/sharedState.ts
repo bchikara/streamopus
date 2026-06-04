@@ -27,14 +27,14 @@ export async function handleLeaveStudio(socket: Socket, sessionId: string, io: S
     if (!participant) return;
 
     const status = isPermanent ? 'left' : 'disconnected';
-    await SessionStateService.updateParticipantStatus((participant._id as any).toString(), status);
+    await SessionStateService.updateParticipantStatus(String(participant._id), status);
 
     socketToParticipant.delete(socket.id);
     socket.leave(`studio:${sessionId}`);
 
     socket.to(`studio:${sessionId}`).emit('participant-left', {
       socketId: socket.id,
-      participantId: (participant._id as any).toString(),
+      participantId: String(participant._id),
       userId: participant.userId?.toString(),
       isPermanent,
     });

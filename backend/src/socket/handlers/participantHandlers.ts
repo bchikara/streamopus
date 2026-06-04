@@ -143,14 +143,14 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
         isMicOn: data.isMicOn, isCameraOn: data.isCameraOn, isScreenSharing: data.isScreenSharing,
       });
 
-      socketToParticipant.set(socket.id, (participant._id as any).toString());
+      socketToParticipant.set(socket.id, String(participant._id));
 
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);
         const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
         for (const p of allParticipants) {
           if (p.socketId && !connectedSocketIds.has(p.socketId)) {
-            await SessionStateService.updateParticipantStatus((p._id as any).toString(), 'left');
+            await SessionStateService.updateParticipantStatus(String(p._id), 'left');
           }
         }
 
@@ -172,7 +172,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
         .filter(p => p.socketId && p.socketId !== socket.id && p.userId?.toString() !== userId && connectedSocketIds.has(p.socketId!))
         .map(p => ({
           socketId: p.socketId!,
-          participantId: (p._id as any).toString(),
+          participantId: String(p._id),
           userId: p.userId?.toString() || '',
           userName: p.name,
           role: p.role,
@@ -187,7 +187,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
 
       socket.to(`studio:${sessionId}`).emit('participant-joined', {
         socketId: socket.id,
-        participantId: (participant._id as any).toString(),
+        participantId: String(participant._id),
         userId,
         userName,
         role,
@@ -250,7 +250,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
 
       const sessionId = (participant.sessionId as any).toString();
       const userId = participant.userId?.toString();
-      const participantId = (participant._id as any).toString();
+      const participantId = String(participant._id);
 
       if (participant.role === 'host') {
         const session = await Session.findById(sessionId);

@@ -29,10 +29,10 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant) return;
-      await SessionStateService.updateMediaState((participant._id as any).toString(), { isCameraOn });
+      await SessionStateService.updateMediaState(String(participant._id), { isCameraOn });
       io.to(`studio:${sessionId}`).emit('participant-camera-changed', {
         socketId: socket.id,
-        participantId: (participant._id as any).toString(),
+        participantId: String(participant._id),
         userId: participant.userId?.toString(),
         isCameraOn,
       });
@@ -45,10 +45,10 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant) return;
-      await SessionStateService.updateMediaState((participant._id as any).toString(), { isMicOn });
+      await SessionStateService.updateMediaState(String(participant._id), { isMicOn });
       io.to(`studio:${sessionId}`).emit('participant-mic-changed', {
         socketId: socket.id,
-        participantId: (participant._id as any).toString(),
+        participantId: String(participant._id),
         userId: participant.userId?.toString(),
         isMicOn,
       });
@@ -63,7 +63,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       if (!participant) return;
       io.to(`studio:${sessionId}`).emit('participant-raise-hand-changed', {
         socketId: socket.id,
-        participantId: (participant._id as any).toString(),
+        participantId: String(participant._id),
         userId: participant.userId?.toString(),
         hasRaisedHand,
       });
@@ -78,7 +78,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       if (!participant) return;
       io.to(`studio:${sessionId}`).emit('participant-reaction', {
         socketId: socket.id,
-        participantId: (participant._id as any).toString(),
+        participantId: String(participant._id),
         userId: participant.userId?.toString(),
         userName: participant.name,
         emoji,
@@ -92,9 +92,9 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant) return;
-      await SessionStateService.updateMediaState((participant._id as any).toString(), { isScreenSharing: true });
+      await SessionStateService.updateMediaState(String(participant._id), { isScreenSharing: true });
       io.to(`studio:${sessionId}`).emit('participant-screen-share-started', {
-        socketId: socket.id, participantId: (participant._id as any).toString(),
+        socketId: socket.id, participantId: String(participant._id),
         userId: participant.userId?.toString(), userName: participant.name,
       });
     } catch (error) {
@@ -106,9 +106,9 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant) return;
-      await SessionStateService.updateMediaState((participant._id as any).toString(), { isScreenSharing: false });
+      await SessionStateService.updateMediaState(String(participant._id), { isScreenSharing: false });
       io.to(`studio:${sessionId}`).emit('participant-screen-share-stopped', {
-        socketId: socket.id, participantId: (participant._id as any).toString(),
+        socketId: socket.id, participantId: String(participant._id),
         userId: participant.userId,
       });
     } catch (error) {
@@ -126,7 +126,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       participant.additionalSources.push({ sourceId, sourceName, sourceType });
       await participant.save();
       io.to(`studio:${sessionId}`).emit('additional-source-added', {
-        socketId: socket.id, participantId: (participant._id as any).toString(),
+        socketId: socket.id, participantId: String(participant._id),
         userId: participant.userId, sourceId, sourceName, sourceType,
       });
     } catch (error) {
@@ -143,7 +143,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
         await participant.save();
       }
       io.to(`studio:${sessionId}`).emit('additional-source-removed', {
-        socketId: socket.id, participantId: (participant._id as any).toString(),
+        socketId: socket.id, participantId: String(participant._id),
         userId: participant.userId, sourceId,
       });
     } catch (error) {

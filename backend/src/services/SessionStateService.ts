@@ -141,7 +141,7 @@ export class SessionStateService {
     await participant.save();
 
     await Session.findByIdAndUpdate(participant.sessionId, { $pull: { participants: { socketId } } });
-    await this.removeStream((participant._id as any).toString());
+    await this.removeStream(String(participant._id));
 
     logger.debug(`[SessionState] Participant ${participant.name} disconnected`);
   }
@@ -202,7 +202,7 @@ export class SessionStateService {
 
     // Fallback: map miss after server restart — query by socketId and repopulate map
     const participant = await Participant.findOne({ socketId });
-    if (participant) socketToParticipant.set(socketId, (participant._id as any).toString());
+    if (participant) socketToParticipant.set(socketId, String(participant._id));
     return participant;
   }
 
