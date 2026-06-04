@@ -48,8 +48,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Login failed';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Login failed';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -72,8 +72,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Signup failed';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Signup failed';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -99,8 +99,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Google login failed';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Google login failed';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -123,8 +123,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Failed to send reset email';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Failed to send reset email';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -147,8 +147,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Failed to reset password';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Failed to reset password';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }

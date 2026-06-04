@@ -27,7 +27,7 @@ export function useAudioLevel(stream: MediaStream | null, enabled: boolean = tru
 
     // Create audio context and analyser
     // Works with ANY audio source: microphone, HDMI, USB audio, screen share audio, etc.
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     const audioContext = new AudioContextClass();
     const analyser = audioContext.createAnalyser();
     const source = audioContext.createMediaStreamSource(stream);

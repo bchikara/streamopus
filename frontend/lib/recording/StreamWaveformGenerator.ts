@@ -41,7 +41,7 @@ export class StreamWaveformGenerator {
     try {
 
       // Create audio context
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      this.audioContext = new (window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)();
 
       // Create analyser node
       this.analyser = this.audioContext.createAnalyser();

@@ -46,11 +46,11 @@ class ApiClient {
       }
 
       return data;
-    } catch (error: any) {
+    } catch (error) {
       logger.error('API request error:', error);
       return {
         success: false,
-        message: error.message || 'Network error',
+        message: (error as Error).message || 'Network error',
       };
     }
   }

@@ -1,4 +1,13 @@
 import { logger } from '@/lib/logger';
+
+// Subset of the experimental Network Information API (not in the TS DOM lib).
+interface NetworkInformation {
+  effectiveType?: 'slow-2g' | '2g' | '3g' | '4g';
+  downlink?: number;
+  rtt?: number;
+  saveData?: boolean;
+}
+
 /**
  * Network Speed Detector
  *
@@ -73,9 +82,14 @@ export class NetworkSpeedDetector {
   /**
    * Get Navigator.connection if available
    */
-  private getNavigatorConnection(): any {
+  private getNavigatorConnection(): NetworkInformation | null {
     if (typeof navigator !== 'undefined') {
-      return (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+      const nav = navigator as Navigator & {
+        connection?: NetworkInformation;
+        mozConnection?: NetworkInformation;
+        webkitConnection?: NetworkInformation;
+      };
+      return nav.connection || nav.mozConnection || nav.webkitConnection || null;
     }
     return null;
   }

@@ -116,7 +116,7 @@ export function useAudioProcessor(
 
     // Create audio context and nodes
     // Works with ANY audio source: microphone, HDMI, USB audio, virtual audio devices, etc.
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     const audioContext = new AudioContextClass();
     const source = audioContext.createMediaStreamSource(stream);
     const gainNode = audioContext.createGain();

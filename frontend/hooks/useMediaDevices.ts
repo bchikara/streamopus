@@ -140,7 +140,7 @@ export function useMediaDevices() {
       }));
 
       return { cameras, microphones, speakers };
-    } catch (error: any) {
+    } catch (error) {
       logger.error('Error enumerating devices:', error);
       setState((prev) => ({
         ...prev,
@@ -219,11 +219,12 @@ export function useMediaDevices() {
         }));
 
         return stream;
-      } catch (error: any) {
+      } catch (error) {
         logger.error('Error requesting media stream:', error);
 
+        const errorName = (error as Error).name;
         let errorMessage = 'Failed to access camera/microphone';
-        if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+        if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
           errorMessage = 'Permission denied. Please allow camera and microphone access.';
           setState((prev) => ({
             ...prev,
@@ -232,7 +233,7 @@ export function useMediaDevices() {
               microphone: audioEnabled ? 'denied' : prev.permissions.microphone,
             },
           }));
-        } else if (error.name === 'NotFoundError') {
+        } else if (errorName === 'NotFoundError') {
           errorMessage = 'No camera or microphone found.';
         }
 

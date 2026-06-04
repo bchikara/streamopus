@@ -181,9 +181,9 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
       });
       egressIdRef.current = data.egressId;
       enabled.forEach(d => setDestStatus(d.id, 'live'));
-    } catch (err: any) {
-      enabled.forEach(d => setDestStatus(d.id, 'error', err.message));
-      setGlobalError(err.message);
+    } catch (err) {
+      enabled.forEach(d => setDestStatus(d.id, 'error', (err as Error).message));
+      setGlobalError((err as Error).message);
       setIsStreaming(false);
     }
   };
@@ -196,8 +196,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
         method: 'POST',
         body: JSON.stringify({ egressId: egressIdRef.current }),
       });
-    } catch (err: any) {
-      setGlobalError(err.message);
+    } catch (err) {
+      setGlobalError((err as Error).message);
     } finally {
       egressIdRef.current = null;
       setIsStreaming(false);
@@ -239,8 +239,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
         });
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
       }
-    } catch (err: any) {
-      setDestStatus(id, 'error', err.message);
+    } catch (err) {
+      setDestStatus(id, 'error', (err as Error).message);
     }
   };
 

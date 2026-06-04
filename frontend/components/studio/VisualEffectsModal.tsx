@@ -170,8 +170,8 @@ export default function VisualEffectsModal({
       await fetchBackgrounds();
       handleBackgroundSelect(json.data._id || json.data.id);
       showToast('success', 'Background uploaded successfully');
-    } catch (error: any) {
-      showToast('error', error.message || 'Failed to upload background');
+    } catch (error) {
+      showToast('error', (error as Error).message || 'Failed to upload background');
       const newBackground = {
         id: `temp-${Date.now()}`,
         url: URL.createObjectURL(file),
