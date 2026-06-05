@@ -2,10 +2,9 @@
 
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
 import { api, authApi } from '@/lib/api';
-import { useMutation } from '@apollo/client/react';
-import { LOGOUT } from '@/lib/graphql/auth';
+import type { AuthTokenPayload } from '@/lib/api';
 import { client } from '@/lib/apollo/apollo-client';
-import { AuthContextType, SignupData, AuthResponse } from './types';
+import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
 
@@ -15,7 +14,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 // Provider Component
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialAuthState);
-  const [logoutMutation] = useMutation(LOGOUT);
 
   // Initialize auth on mount - now handled by UserProfileContext
   useEffect(() => {
@@ -37,14 +35,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await authApi.signin({ email, password });
 
       if (response.success && response.data) {
-        // Store token in localStorage (Discord approach) for immediate availability
-        if (response.data.accessToken) {
-          localStorage.setItem('token', response.data.accessToken);
-          // Dispatch custom event to notify contexts in same tab
+        const { accessToken, user } = response.data;
+        if (accessToken) {
+          localStorage.setItem('token', accessToken);
           window.dispatchEvent(new Event('auth-token-changed'));
         }
-        // Backend also sets HTTP-only cookies as fallback
-        dispatch(setUser(response.data.user));
+        dispatch(setUser(user));
         dispatch(setLoading(false));
         return { success: true };
       } else {
@@ -52,8 +48,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Login failed';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Login failed';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -76,8 +72,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Signup failed';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Signup failed';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -87,17 +83,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const googleLogin = useCallback(async (credential: string): Promise<AuthResponse> => {
     try {
       dispatch(setLoading(true));
-      const response = await api.post('/api/oauth/google', { credential });
+      const response = await api.post<AuthTokenPayload>('/api/oauth/google', { credential });
 
       if (response.success && response.data) {
-        // Store token in localStorage (Discord approach) for immediate availability
-        if (response.data.accessToken) {
-          localStorage.setItem('token', response.data.accessToken);
-          // Dispatch custom event to notify contexts in same tab
+        const { accessToken, user: oauthUser } = response.data;
+        if (accessToken) {
+          localStorage.setItem('token', accessToken);
           window.dispatchEvent(new Event('auth-token-changed'));
         }
-        // Backend also sets HTTP-only cookies as fallback
-        dispatch(setUser(response.data.user));
+        dispatch(setUser(oauthUser));
         dispatch(setLoading(false));
         return { success: true };
       } else {
@@ -105,8 +99,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Google login failed';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Google login failed';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -129,8 +123,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Failed to send reset email';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Failed to send reset email';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -153,8 +147,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(setError(errorMsg));
         return { success: false, message: errorMsg };
       }
-    } catch (error: any) {
-      const errorMsg = error.message || 'Failed to reset password';
+    } catch (error) {
+      const errorMsg = (error as Error).message || 'Failed to reset password';
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
@@ -162,96 +156,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Logout
   const logout = useCallback(async () => {
-    console.log('🚪 Logging out user...');
-
-    // AGGRESSIVE COOKIE DELETION - Try EVERY possible combination
     const deleteCookie = (name: string) => {
-      // Get all possible paths
       const paths = ['/', '/api', '/graphql', '/dashboard'];
-
-      // Get all possible domains
       const hostname = window.location.hostname;
-      const domains = [
-        hostname,
-        `.${hostname}`,
-        'localhost',
-        '.localhost',
-        '127.0.0.1',
-        '', // No domain
-      ];
+      const domains = [hostname, `.${hostname}`, 'localhost', '.localhost', '127.0.0.1', ''];
 
-      // Try EVERY combination
       paths.forEach(path => {
         domains.forEach(domain => {
           if (domain) {
-            // With domain
             document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${path}; domain=${domain}`;
             document.cookie = `${name}=; max-age=0; path=${path}; domain=${domain}`;
           }
-          // Without domain
           document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${path}`;
           document.cookie = `${name}=; max-age=0; path=${path}`;
         });
+        domains.forEach(domain => {
+          if (domain) {
+            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; domain=${domain}`;
+            document.cookie = `${name}=; max-age=0; domain=${domain}`;
+          }
+        });
       });
 
-      // Also try without path
-      domains.forEach(domain => {
-        if (domain) {
-          document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; domain=${domain}`;
-          document.cookie = `${name}=; max-age=0; domain=${domain}`;
-        }
-      });
-
-      // And without any attributes at all
       document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC`;
       document.cookie = `${name}=; max-age=0`;
-
-      console.log(`🗑️ Attempted to delete cookie: ${name}`);
     };
 
-    // Delete all auth cookies
     deleteCookie('accessToken');
     deleteCookie('refreshToken');
     deleteCookie('token');
 
-    console.log('🍪 Cookie deletion attempted with all combinations');
-
-    // Clear localStorage
     localStorage.removeItem('token');
     localStorage.clear();
-
-    // Dispatch custom event to notify contexts
     window.dispatchEvent(new Event('auth-token-changed'));
 
-    console.log('💾 LocalStorage cleared');
-
     try {
-      // Call logout mutation to clear server-side session
-      await logoutMutation();
-      console.log('🔐 Backend logout called');
-    } catch (error) {
-      console.log('⚠️ Backend logout failed, but continuing with client cleanup');
+      await authApi.logout();
+    } catch {
+      // server logout failure is non-fatal — local state is already cleared
     }
 
     try {
-      // Clear Apollo cache
       await client.clearStore();
-      console.log('🗑️ Apollo cache cleared');
-    } catch (error) {
-      console.log('⚠️ Cache clear failed');
+    } catch {
+      // non-fatal
     }
 
-    // Clear context state
     dispatch(logoutAction());
-
-    console.log('✅ LOGOUT COMPLETE - ALL DATA CLEARED');
-
-    // Log remaining cookies to debug
-    console.log('📋 Remaining cookies:', document.cookie);
-  }, [logoutMutation]);
+  }, []);
 
   // Update User (for profile updates without re-fetching)
-  const updateUser = useCallback((userData: Partial<any>) => {
+  const updateUser = useCallback((userData: Partial<User>) => {
     if (state.user) {
       dispatch(setUser({ ...state.user, ...userData }));
     }

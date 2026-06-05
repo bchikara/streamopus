@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, Info, HardDrive } from 'lucide-react';
+import { Info, HardDrive } from 'lucide-react';
 import { useState } from 'react';
 
 export type VideoQuality = 'low' | 'medium' | 'high' | 'maximum' | 'lossless';
@@ -123,7 +123,6 @@ export default function RecordingQualitySelector({
 
   const selectedVideoPreset = videoQualityPresets[videoQuality];
   const selectedAudioPreset = audioQualityPresets[audioQuality];
-  const selectedStreamingPreset = videoQualityPresets[streamingVideoQuality];
 
   return (
     <div className="space-y-5">

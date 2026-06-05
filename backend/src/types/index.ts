@@ -1,5 +1,6 @@
-// API Response Types
-export interface ApiResponse<T = any> {
+// ─── API Response ─────────────────────────────────────────────────────────────
+
+export interface ApiResponse<T = unknown> {
   success: boolean;
   message?: string;
   data?: T;
@@ -11,20 +12,8 @@ export interface ValidationError {
   message: string;
 }
 
-// User Profile Types
-export interface UserProfileUpdate {
-  name?: string;
-  bio?: string;
-  website?: string;
-  twitter?: string;
-  instagram?: string;
-  linkedin?: string;
-  youtube?: string;
-  tiktok?: string;
-  facebook?: string;
-}
+// ─── Auth ─────────────────────────────────────────────────────────────────────
 
-// Auth Types
 export interface SignupData {
   name: string;
   email: string;
@@ -43,10 +32,37 @@ export interface TokenPayload {
   email: string;
 }
 
-// Request Types
 export interface AuthRequest extends Express.Request {
   user?: {
     userId: string;
     email: string;
   };
 }
+
+// ─── User Profile ─────────────────────────────────────────────────────────────
+
+export interface UserProfileUpdate {
+  name?: string;
+  bio?: string;
+  website?: string;
+  twitter?: string;
+  instagram?: string;
+  linkedin?: string;
+  youtube?: string;
+  tiktok?: string;
+  facebook?: string;
+}
+
+// ─── GraphQL ──────────────────────────────────────────────────────────────────
+
+export interface GraphQLContext {
+  req: import('express').Request;
+  res: import('express').Response;
+  user: { userId: string } | null;
+}
+
+// ─── Re-exports ───────────────────────────────────────────────────────────────
+
+export * from './studio';
+export * from './services';
+export * from './jobs';

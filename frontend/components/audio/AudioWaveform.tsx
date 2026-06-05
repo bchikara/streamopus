@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useEffect, useRef, useState } from 'react';
 
 interface AudioWaveformProps {
@@ -32,7 +34,8 @@ export default function AudioWaveform({
 
       try {
         // Create audio context
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const audioContext = new (window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
 
         // Fetch audio file with credentials for authenticated requests
         const response = await fetch(audioUrl, {
@@ -90,7 +93,7 @@ export default function AudioWaveform({
         setIsLoading(false);
         audioContext.close();
       } catch (err) {
-        console.error('Error generating waveform:', err);
+        logger.error('Error generating waveform:', err);
         setError('Failed to generate waveform');
         setIsLoading(false);
       }

@@ -69,7 +69,7 @@ export default function CleanStudioSettingsPanel({
       />
 
       {/* Side Panel - Glassmorphism Design */}
-      <div className={`fixed right-0 top-0 bottom-0 w-full max-w-md backdrop-blur-2xl bg-gradient-to-br from-[#0A0A0A]/95 via-[#1a1a1a]/90 to-[#0A0A0A]/95 border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
+      <div className={`fixed right-0 top-0 bottom-0 w-full max-w-md backdrop-blur-2xl bg-gradient-to-br from-opus-dark-900/95 via-[#1a1d2e]/90 to-opus-dark-900/95 border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
         isOpen ? 'translate-x-0' : 'translate-x-full'
       }`}>
         {/* Glassy overlay */}
@@ -78,10 +78,10 @@ export default function CleanStudioSettingsPanel({
         {/* Content */}
         <div className="relative">
           {/* Header with glassy effect */}
-          <div className="sticky top-0 backdrop-blur-xl bg-[#0A0A0A]/90 border-b border-white/10 p-5 flex items-center justify-between z-10">
+          <div className="sticky top-0 backdrop-blur-xl bg-gradient-to-br from-opus-dark-900/95 via-[#1a1d2e]/80 to-opus-dark-900/95 border-b border-white/10 p-5 flex items-center justify-between z-10">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-[#7C3AED]/10 border border-[#7C3AED]/20">
-                <Settings2 className="w-5 h-5 text-[#7C3AED]" />
+              <div className="p-2 rounded-lg bg-opus-purple-600/10 border border-opus-purple-600/20">
+                <Settings2 className="w-5 h-5 text-opus-purple-600" />
               </div>
               <h2 className="text-lg font-bold text-white">Quick Settings</h2>
             </div>
@@ -97,8 +97,8 @@ export default function CleanStudioSettingsPanel({
           <div className="p-6 space-y-6">
             {/* Recording Indicator with glassy design */}
             {isRecording && (
-              <div className="relative backdrop-blur-xl bg-gradient-to-r from-red-500/10 to-[#7C3AED]/10 border border-red-500/30 rounded-xl p-4 overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-r from-red-500/5 to-[#7C3AED]/5 animate-pulse" />
+              <div className="relative backdrop-blur-xl bg-gradient-to-r from-red-500/10 to-opus-purple-600/10 border border-red-500/30 rounded-xl p-4 overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-r from-red-500/5 to-opus-purple-600/5 animate-pulse" />
                 <div className="relative flex items-center gap-2 text-sm text-red-300">
                   <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse shadow-lg shadow-red-500/50" />
                   <AlertCircle className="w-4 h-4" />
@@ -107,36 +107,34 @@ export default function CleanStudioSettingsPanel({
               </div>
             )}
 
-            {/* Recording Title with glassy input */}
-            <div className="relative">
+            {/* Recording Title */}
+            <div className="mb-6">
               <input
                 type="text"
                 value={recordingTitle}
                 onChange={(e) => setRecordingTitle(e.target.value)}
                 disabled={isRecording}
-                className={`w-full bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl px-4 py-3 text-xl font-bold outline-none transition-all ${
-                  isRecording
-                    ? 'text-gray-500 cursor-not-allowed opacity-50'
-                    : 'text-gray-400 focus:text-white focus:border-[#7C3AED]/50 focus:bg-white/10'
-                }`}
                 placeholder="Untitled Recording"
+                className={`w-full text-2xl font-semibold bg-transparent text-white placeholder-gray-600 outline-none border-b-2 border-transparent hover:border-gray-700 focus:border-opus-purple-500 pb-2 transition-colors ${
+                  isRecording ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
               />
             </div>
 
             {/* Divider with glassy effect */}
             <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-            {/* Recording Type with glassy buttons */}
+            {/* Recording Mode */}
             <div className="space-y-2.5">
               <label className="text-white font-medium text-sm">Recording Mode</label>
-              <div className="flex gap-2">
+              <div className="flex gap-3">
                 <button
                   onClick={() => !isRecording && setRecordingMode('audio-video')}
                   disabled={isRecording}
-                  className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all backdrop-blur-xl ${
+                  className={`flex-1 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
                     recordingMode === 'audio-video'
-                      ? 'bg-gradient-to-r from-[#7C3AED]/20 to-[#7C3AED]/10 text-white border border-[#7C3AED]/50 shadow-lg shadow-[#7C3AED]/20'
-                      : 'bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10 hover:border-white/20'
+                      ? 'bg-white/5 backdrop-blur-sm text-white border-2 border-opus-purple-600'
+                      : 'bg-white/5 backdrop-blur-sm text-gray-400 border border-white/10 hover:bg-white/10'
                   } ${isRecording ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   Video & Audio
@@ -144,10 +142,10 @@ export default function CleanStudioSettingsPanel({
                 <button
                   onClick={() => !isRecording && setRecordingMode('audio-only')}
                   disabled={isRecording}
-                  className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all backdrop-blur-xl ${
+                  className={`flex-1 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
                     recordingMode === 'audio-only'
-                      ? 'bg-gradient-to-r from-[#7C3AED]/20 to-[#7C3AED]/10 text-white border border-[#7C3AED]/50 shadow-lg shadow-[#7C3AED]/20'
-                      : 'bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10 hover:border-white/20'
+                      ? 'bg-white/5 backdrop-blur-sm text-white border-2 border-opus-purple-600'
+                      : 'bg-white/5 backdrop-blur-sm text-gray-400 border border-white/10 hover:bg-white/10'
                   } ${isRecording ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   Audio Only
@@ -155,83 +153,83 @@ export default function CleanStudioSettingsPanel({
               </div>
             </div>
 
-            {/* Video Quality with glassy dropdown */}
-            <div className="space-y-2.5 relative">
-              <label className="text-white font-medium text-sm">Video Quality</label>
-              <button
-                onClick={() => !isRecording && setShowVideoDropdown(!showVideoDropdown)}
-                disabled={isRecording}
-                className={`w-full backdrop-blur-xl bg-white/5 border border-white/10 text-white px-4 py-3 rounded-xl outline-none transition-all text-sm font-medium text-left flex items-center justify-between ${
-                  isRecording
-                    ? 'opacity-50 cursor-not-allowed'
-                    : 'hover:border-[#7C3AED]/50 hover:bg-white/10 focus:border-[#7C3AED]/50 cursor-pointer'
-                }`}
-              >
-                <span>{videoOptions.find(opt => opt.value === qualitySettings.videoQuality)?.label}</span>
-                <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${showVideoDropdown ? 'rotate-180' : ''}`} />
-              </button>
+            {/* Video Quality - Only show when recording mode is audio-video */}
+            {recordingMode === 'audio-video' && (
+              <div className="space-y-2.5 relative">
+                <label className="text-white font-medium text-sm">Video Quality</label>
+                <button
+                  onClick={() => !isRecording && setShowVideoDropdown(!showVideoDropdown)}
+                  disabled={isRecording}
+                  className={`w-full bg-white/5 backdrop-blur-sm border border-white/10 text-white px-4 py-3 rounded-xl outline-none transition-all text-sm font-medium text-left flex items-center justify-between ${
+                    isRecording
+                      ? 'opacity-50 cursor-not-allowed'
+                      : 'hover:border-white/20 focus:border-opus-purple-500 cursor-pointer'
+                  }`}
+                >
+                  <span>{videoOptions.find(opt => opt.value === qualitySettings.videoQuality)?.label}</span>
+                  <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${showVideoDropdown ? 'rotate-180' : ''}`} />
+                </button>
 
-              {/* Dropdown Menu with glassy design */}
-              {showVideoDropdown && !isRecording && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowVideoDropdown(false)}
-                  />
-                  <div className="absolute top-full left-0 right-0 mt-2 backdrop-blur-2xl bg-[#0A0A0A]/95 border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50">
-                    <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
-                    {videoOptions.map((option) => (
-                      <button
-                        key={option.value}
-                        onClick={() => {
-                          updateQualitySettings({ videoQuality: option.value as any });
-                          setShowVideoDropdown(false);
-                        }}
-                        className={`relative w-full px-4 py-3 text-left text-sm font-medium transition-colors ${
-                          qualitySettings.videoQuality === option.value
-                            ? 'bg-gradient-to-r from-[#7C3AED]/20 to-[#7C3AED]/10 text-white border-l-2 border-[#7C3AED]'
-                            : 'text-gray-300 hover:bg-white/10 hover:text-white'
-                        }`}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+                {/* Dropdown Menu */}
+                {showVideoDropdown && !isRecording && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowVideoDropdown(false)}
+                    />
+                    <div className="absolute top-full left-0 right-0 mt-2 bg-gray-900 border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50">
+                      {videoOptions.map((option) => (
+                        <button
+                          key={option.value}
+                          onClick={() => {
+                            updateQualitySettings({ videoQuality: option.value });
+                            setShowVideoDropdown(false);
+                          }}
+                          className={`relative w-full px-4 py-3 text-left text-sm font-medium transition-colors ${
+                            qualitySettings.videoQuality === option.value
+                              ? 'bg-white/10 text-white'
+                              : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
-            {/* Audio Quality with glassy dropdown */}
+            {/* Audio Quality */}
             <div className="space-y-2.5 relative">
               <label className="text-white font-medium text-sm">Audio Quality</label>
               <button
                 onClick={() => setShowAudioDropdown(!showAudioDropdown)}
-                className="w-full backdrop-blur-xl bg-white/5 border border-white/10 text-white px-4 py-3 rounded-xl outline-none hover:border-[#7C3AED]/50 hover:bg-white/10 focus:border-[#7C3AED]/50 transition-all cursor-pointer text-sm font-medium text-left flex items-center justify-between"
+                className="w-full bg-white/5 backdrop-blur-sm border border-white/10 text-white px-4 py-3 rounded-xl outline-none hover:border-white/20 focus:border-opus-purple-500 transition-all cursor-pointer text-sm font-medium text-left flex items-center justify-between"
               >
                 <span>{audioOptions.find(opt => opt.value === qualitySettings.audioQuality)?.label}</span>
                 <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${showAudioDropdown ? 'rotate-180' : ''}`} />
               </button>
 
-              {/* Dropdown Menu with glassy design */}
+              {/* Dropdown Menu */}
               {showAudioDropdown && (
                 <>
                   <div
                     className="fixed inset-0 z-40"
                     onClick={() => setShowAudioDropdown(false)}
                   />
-                  <div className="absolute top-full left-0 right-0 mt-2 backdrop-blur-2xl bg-[#0A0A0A]/95 border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50">
-                    <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
+                  <div className="absolute top-full left-0 right-0 mt-2 bg-gray-900 border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50">
                     {audioOptions.map((option) => (
                       <button
                         key={option.value}
                         onClick={() => {
-                          updateQualitySettings({ audioQuality: option.value as any });
+                          updateQualitySettings({ audioQuality: option.value });
                           setShowAudioDropdown(false);
                         }}
                         className={`relative w-full px-4 py-3 text-left text-sm font-medium transition-colors ${
                           qualitySettings.audioQuality === option.value
-                            ? 'bg-gradient-to-r from-[#7C3AED]/20 to-[#7C3AED]/10 text-white border-l-2 border-[#7C3AED]'
-                            : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                            ? 'bg-white/10 text-white'
+                            : 'text-gray-400 hover:bg-white/5 hover:text-white'
                         }`}
                       >
                         {option.label}
@@ -242,26 +240,25 @@ export default function CleanStudioSettingsPanel({
               )}
             </div>
 
-            {/* Transcript Language with glassy dropdown */}
+            {/* Transcript Language */}
             <div className="space-y-2.5 relative">
               <label className="text-white font-medium text-sm">Transcript Language</label>
               <button
                 onClick={() => setShowLanguageDropdown(!showLanguageDropdown)}
-                className="w-full backdrop-blur-xl bg-white/5 border border-white/10 text-white px-4 py-3 rounded-xl outline-none hover:border-[#7C3AED]/50 hover:bg-white/10 focus:border-[#7C3AED]/50 transition-all cursor-pointer text-sm font-medium text-left flex items-center justify-between"
+                className="w-full bg-white/5 backdrop-blur-sm border border-white/10 text-white px-4 py-3 rounded-xl outline-none hover:border-white/20 focus:border-opus-purple-500 transition-all cursor-pointer text-sm font-medium text-left flex items-center justify-between"
               >
                 <span>{languageOptions.find(opt => opt.value === transcriptLanguage)?.label}</span>
                 <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${showLanguageDropdown ? 'rotate-180' : ''}`} />
               </button>
 
-              {/* Dropdown Menu with glassy design */}
+              {/* Dropdown Menu */}
               {showLanguageDropdown && (
                 <>
                   <div
                     className="fixed inset-0 z-40"
                     onClick={() => setShowLanguageDropdown(false)}
                   />
-                  <div className="absolute top-full left-0 right-0 mt-2 backdrop-blur-2xl bg-[#0A0A0A]/95 border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50 max-h-60 overflow-y-auto">
-                    <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
+                  <div className="absolute top-full left-0 right-0 mt-2 bg-gray-900 border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50 max-h-60 overflow-y-auto">
                     {languageOptions.map((option) => (
                       <button
                         key={option.value}
@@ -271,8 +268,8 @@ export default function CleanStudioSettingsPanel({
                         }}
                         className={`relative w-full px-4 py-3 text-left text-sm font-medium transition-colors ${
                           transcriptLanguage === option.value
-                            ? 'bg-gradient-to-r from-[#7C3AED]/20 to-[#7C3AED]/10 text-white border-l-2 border-[#7C3AED]'
-                            : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                            ? 'bg-white/10 text-white'
+                            : 'text-gray-400 hover:bg-white/5 hover:text-white'
                         }`}
                       >
                         {option.label}
@@ -286,15 +283,13 @@ export default function CleanStudioSettingsPanel({
             {/* Divider with glassy effect */}
             <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-            {/* All Settings Button with glassy design */}
+            {/* All Settings Button */}
             <button
               onClick={onOpenAllSettings}
-              className="relative w-full group overflow-hidden backdrop-blur-xl bg-gradient-to-r from-[#7C3AED]/20 to-[#7C3AED]/10 hover:from-[#7C3AED]/30 hover:to-[#7C3AED]/20 border border-[#7C3AED]/30 text-white px-5 py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 text-sm font-medium shadow-lg hover:shadow-[#7C3AED]/20"
+              className="w-full px-6 py-3 rounded-xl bg-gradient-to-r from-opus-purple-600 to-purple-700 text-white font-semibold hover:from-opus-purple-500 hover:to-purple-600 transition-all shadow-lg flex items-center justify-center gap-2"
             >
-              {/* Glowing effect on hover */}
-              <div className="absolute inset-0 bg-gradient-to-r from-[#7C3AED]/0 via-[#7C3AED]/20 to-[#7C3AED]/0 translate-x-[-200%] group-hover:translate-x-[200%] transition-transform duration-1000" />
-              <Settings2 className="w-4 h-4 relative z-10" />
-              <span className="relative z-10">All Settings</span>
+              <Settings2 className="w-4 h-4" />
+              <span>All Settings</span>
             </button>
           </div>
         </div>

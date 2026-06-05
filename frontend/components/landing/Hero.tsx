@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import Lottie from 'lottie-react';
 import { AnimatedSection } from './AnimatedSection';
-import GoogleOneTap from '../../app/components/GoogleOneTap';
 import podcastStudioAnimation from '../../public/animations/podcast-studio.json';
 import soundWavesAnimation from '../../public/animations/sound-waves.json';
 import recordingIndicatorAnimation from '../../public/animations/recording-indicator.json';

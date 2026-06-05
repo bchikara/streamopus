@@ -1,11 +1,13 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Globe, Volume2, ChevronDown, Check } from 'lucide-react';
-import { useMutation } from '@apollo/client/react';
-import { TRANSLATE_AUDIO_TRACK } from '@/lib/graphql/aiTranslate';
 import { useToast } from '@/contexts/ToastContext';
+
 
 interface AITranslateModalProps {
   isOpen: boolean;
@@ -86,7 +88,21 @@ export default function AITranslateModal({
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const { showToast } = useToast();
-  const [translateAudioTrack] = useMutation(TRANSLATE_AUDIO_TRACK);
+
+  const translateAudioTrack = async (recordingId: string, targetLanguage: string, voiceId: string) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const response = await fetch(`${API_BASE_URL}/api/recordings/${recordingId}/translate`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ recordingId, targetLanguage, voiceId }),
+    });
+    if (!response.ok) throw new Error('Failed to start translation');
+    return response.json();
+  };
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -136,7 +152,7 @@ export default function AITranslateModal({
       try {
         await audioRef.current.play();
       } catch (error) {
-        console.error('Error playing preview:', error);
+        logger.error('Error playing preview:', error);
       }
     }
   };
@@ -147,18 +163,11 @@ export default function AITranslateModal({
       return;
     }
 
-    // Start translation mutation immediately (fire and forget)
-    translateAudioTrack({
-      variables: {
-        input: {
-          recordingId,
-          targetLanguage: selectedLanguage.code,
-          voiceId: selectedVoice.id,
-        },
-      },
-    }).catch((error: any) => {
-      console.error('Translation error:', error);
-      showToast('error', error.message || 'Failed to start translation. Please try again.');
+    // Start translation immediately (fire and forget)
+    translateAudioTrack(recordingId, selectedLanguage.code, selectedVoice.id).catch((error: unknown) => {
+      logger.error('Translation error:', error);
+      const message = error instanceof Error ? error.message : '';
+      showToast('error', message || 'Failed to start translation. Please try again.');
     });
 
     // Close modal immediately after starting mutation

@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -86,14 +88,15 @@ export default function SignInPage() {
       } else {
         showToast('error', result.message || 'Sign in failed. Please try again.');
       }
-    } catch (error: any) {
-      showToast('error', error.message || 'An error occurred. Please try again.');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'An error occurred. Please try again.';
+      showToast('error', message);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleGoogleSuccess = React.useCallback(async (response: any) => {
+  const handleGoogleSuccess = React.useCallback(async (response: { credential: string }) => {
     try {
       const result = await googleLogin(response.credential);
 
@@ -109,7 +112,7 @@ export default function SignInPage() {
       } else {
         showToast('error', result.message || 'Google sign in failed');
       }
-    } catch (error: any) {
+    } catch {
       showToast('error', 'Google sign in failed. Please try again.');
     }
   }, [googleLogin, showToast, router, refetchUser]);
@@ -117,10 +120,10 @@ export default function SignInPage() {
   // Load Google Sign-In
   React.useEffect(() => {
     const initializeGoogle = () => {
-      if ((window as any).google?.accounts?.id) {
+      if (window.google?.accounts?.id) {
         try {
-          (window as any).google.accounts.id.initialize({
-            client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+          window.google!.accounts!.id!.initialize({
+            client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '',
             callback: handleGoogleSuccess,
             auto_select: false,
             cancel_on_tap_outside: true,
@@ -132,7 +135,7 @@ export default function SignInPage() {
             // Clear any existing content
             buttonDiv.innerHTML = '';
 
-            (window as any).google.accounts.id.renderButton(
+            window.google!.accounts!.id!.renderButton(
               buttonDiv,
               {
                 theme: 'filled_black',
@@ -144,15 +147,15 @@ export default function SignInPage() {
               }
             );
           } else {
-            console.error('Google Sign-In button div not found');
+            logger.error('Google Sign-In button div not found');
           }
 
           // Only show One Tap prompt if still on signin page
           if (window.location.pathname === '/signin') {
-            (window as any).google.accounts.id.prompt();
+            window.google!.accounts!.id!.prompt();
           }
         } catch (error) {
-          console.error('Error initializing Google Sign-In:', error);
+          logger.error('Error initializing Google Sign-In:', error);
         }
       } else {
         // If Google library not loaded yet, try again
@@ -176,7 +179,7 @@ export default function SignInPage() {
         initializeGoogle();
       };
       script.onerror = (error) => {
-        console.error('Failed to load Google Sign-In script:', error);
+        logger.error('Failed to load Google Sign-In script:', error);
       };
       document.body.appendChild(script);
     }

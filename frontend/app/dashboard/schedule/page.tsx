@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -42,10 +44,11 @@ export default function SchedulePage() {
   // Handle errors (errorLink handles auth errors automatically)
   useEffect(() => {
     if (error) {
-      console.error('Sessions fetch error:', error);
+      logger.error('Sessions fetch error:', error);
       // Don't show error for auth issues - errorLink handles logout
-      const isAuthError = error.graphQLErrors?.some(
-        (err: any) => err.extensions?.code === 'UNAUTHENTICATED'
+      const graphQLErrors = (error as { graphQLErrors?: Array<{ extensions?: { code?: string } }> }).graphQLErrors;
+      const isAuthError = graphQLErrors?.some(
+        (err) => err.extensions?.code === 'UNAUTHENTICATED'
       );
       if (!isAuthError) {
         showToast('error', 'Failed to load sessions');
@@ -77,14 +80,12 @@ export default function SchedulePage() {
 
   const formatSessionDate = (dateString: string) => {
     // Handle various date formats
-    let date: Date;
-
     // If dateString is already a valid ISO string or standard date string
-    date = new Date(dateString);
+    const date = new Date(dateString);
 
     // Check if the date is valid
     if (isNaN(date.getTime())) {
-      console.error('Invalid date string:', dateString);
+      logger.error('Invalid date string:', dateString);
       // Return default values for invalid dates
       return {
         dayOfWeek: 'Unknown',
@@ -172,7 +173,7 @@ export default function SchedulePage() {
       await deleteSession(sessionId);
       showToast('success', 'Session deleted successfully');
     } catch (error) {
-      console.error('Failed to delete session:', error);
+      logger.error('Failed to delete session:', error);
       showToast('error', 'Failed to delete session');
     }
   };

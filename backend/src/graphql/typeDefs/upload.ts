@@ -36,6 +36,8 @@ export const uploadTypeDefs = `#graphql
 
   input InitiateMultipartUploadInput {
     projectId: ID!
+    sessionId: ID
+    recordingClientId: String
     fileName: String!
     fileSize: Int!
     fileType: String! # 'video', 'audio', or 'image'

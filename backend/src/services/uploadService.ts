@@ -2,6 +2,10 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
+import { logger } from '../utils/logger';
+import type { UploadResult } from '../types/services';
+
+export type { UploadResult } from '../types/services';
 
 // Upload directories
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
@@ -93,7 +97,7 @@ const storage = multer.diskStorage({
 /**
  * Multer file filter
  */
-const fileFilter = (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+const fileFilter = (req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const fileType = getFileType(file.originalname);
 
   if (!fileType) {
@@ -125,21 +129,6 @@ export const chunkUpload = multer({
   },
 });
 
-/**
- * Upload result interface
- */
-export interface UploadResult {
-  success: boolean;
-  message: string;
-  file?: {
-    filename: string;
-    originalName: string;
-    path: string;
-    size: number;
-    type: 'image' | 'audio' | 'video';
-    mimeType: string;
-  };
-}
 
 /**
  * Process uploaded file and return metadata
@@ -170,10 +159,10 @@ export function processUploadedFile(file: Express.Multer.File): UploadResult {
         mimeType: file.mimetype,
       },
     };
-  } catch (error: any) {
+  } catch (error) {
     return {
       success: false,
-      message: error.message || 'Failed to process uploaded file',
+      message: (error as Error).message || 'Failed to process uploaded file',
     };
   }
 }
@@ -192,7 +181,7 @@ export async function deleteUploadedFile(filePath: string): Promise<boolean> {
 
     return false;
   } catch (error) {
-    console.error('Error deleting file:', error);
+    logger.error('Error deleting file:', error as Error);
     return false;
   }
 }
@@ -220,7 +209,7 @@ export async function getUploadedFileInfo(filePath: string): Promise<{
       size: stats.size,
       type: fileType || undefined,
     };
-  } catch (error) {
+  } catch {
     return { exists: false };
   }
 }

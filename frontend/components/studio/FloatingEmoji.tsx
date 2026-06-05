@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export interface FloatingEmojiData {
@@ -17,7 +17,6 @@ interface FloatingEmojiContainerProps {
 export function FloatingEmojiContainer({ emojis, onEmojiComplete }: FloatingEmojiContainerProps) {
   // Debug: Log when emojis change
   React.useEffect(() => {
-    console.log('🎨 [FloatingEmoji] Emoji count:', emojis.length, emojis.map(e => e.emoji));
   }, [emojis]);
 
   return (

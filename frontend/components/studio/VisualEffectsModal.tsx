@@ -1,11 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { API_BASE_URL } from '@/lib/api-config';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Upload, Plus } from 'lucide-react';
-import { useQuery, useMutation } from '@apollo/client/react';
-import { GET_USER_BACKGROUNDS, UPLOAD_BACKGROUND, DELETE_BACKGROUND } from '@/lib/graphql/backgrounds';
-import { startEffectRendering } from '@/lib/videoEffects';
+import { X, Plus } from 'lucide-react';
+import { useCallback } from 'react';
+
+
+function authHeaders(): HeadersInit {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import { useToast } from '@/contexts/ToastContext';
 
 interface VisualEffectsModalProps {
@@ -52,9 +57,6 @@ export default function VisualEffectsModal({
 }: VisualEffectsModalProps) {
   const { showToast } = useToast();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const backgroundImageRef = useRef<HTMLImageElement | null>(null);
-  const cleanupRef = useRef<(() => void) | null>(null);
   const customBackgroundsRef = useRef<{ id: string; url: string; name: string }[]>([]);
   const [selectedBlur, setSelectedBlur] = useState<string>(() => {
     if (currentEffect?.type === 'blur' && currentEffect.value) {
@@ -70,28 +72,33 @@ export default function VisualEffectsModal({
   const [customBackgrounds, setCustomBackgrounds] = useState<{ id: string; url: string; name: string }[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
-  // Fetch user's saved backgrounds
-  const { data: backgroundsData, refetch: refetchBackgrounds, loading: loadingBackgrounds, error: backgroundsError } = useQuery(GET_USER_BACKGROUNDS, {
-    fetchPolicy: 'cache-and-network',
-    skip: !isOpen, // Only fetch when modal is open
-  });
+  const [, setLoadingBackgrounds] = useState(false);
 
-  // Mutations
-  const [uploadBackgroundMutation] = useMutation(UPLOAD_BACKGROUND);
-  const [deleteBackgroundMutation] = useMutation(DELETE_BACKGROUND);
+  const fetchBackgrounds = useCallback(async () => {
+    setLoadingBackgrounds(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/backgrounds`, {
+        credentials: 'include',
+        headers: authHeaders(),
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      const bgs = (json.data || []).map((bg: { url: string; name?: string }) => ({
+        ...bg,
+        url: bg.url.startsWith('http') ? bg.url : `${API_BASE_URL}${bg.url}`,
+      }));
+      customBackgroundsRef.current = bgs;
+      setCustomBackgrounds(bgs);
+    } catch {
+      // non-fatal
+    } finally {
+      setLoadingBackgrounds(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (backgroundsData?.userBackgrounds) {
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      // Convert relative URLs to absolute URLs
-      const backgroundsWithAbsoluteUrls = backgroundsData.userBackgrounds.map((bg: any) => ({
-        ...bg,
-        url: bg.url.startsWith('http') ? bg.url : `${API_BASE_URL}${bg.url}`
-      }));
-      customBackgroundsRef.current = backgroundsWithAbsoluteUrls;
-      setCustomBackgrounds(backgroundsWithAbsoluteUrls);
-    }
-  }, [backgroundsData]);
+    if (isOpen) fetchBackgrounds();
+  }, [isOpen, fetchBackgrounds]);
 
   // Setup video preview
   useEffect(() => {
@@ -115,96 +122,9 @@ export default function VisualEffectsModal({
     };
   }, [stream, isOpen]);
 
-  // Apply effects to preview canvas
-  useEffect(() => {
-    if (!videoRef.current || !canvasRef.current || !stream || !isOpen) {
-      // Clear canvas if no stream
-      if (canvasRef.current && !stream) {
-        const ctx = canvasRef.current.getContext('2d');
-        if (ctx && canvasRef.current.width > 0 && canvasRef.current.height > 0) {
-          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-        }
-      }
-      return;
-    }
-
-    // Wait for video to be ready
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-
-    const handleLoadedData = async () => {
-      if (!canvas || !video) return;
-
-      // Wait for video to have dimensions
-      if (video.videoWidth === 0 || video.videoHeight === 0) {
-        setTimeout(handleLoadedData, 100);
-        return;
-      }
-
-
-      // Cleanup previous rendering
-      if (cleanupRef.current) {
-        cleanupRef.current();
-      }
-
-      // Set canvas size to match video dimensions
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-
-      // Determine current effect
-      let effect: { type: 'blur' | 'background'; value: string | null };
-      let backgroundImage: HTMLImageElement | undefined;
-
-      if (selectedBackground) {
-        const allBackgrounds = [...VIRTUAL_BACKGROUNDS, ...customBackgroundsRef.current];
-        const bg = allBackgrounds.find(b => b.id === selectedBackground);
-        if (bg) {
-          // Load background image
-          backgroundImage = new Image();
-          backgroundImage.crossOrigin = 'anonymous';
-          backgroundImage.src = bg.url;
-          await new Promise((resolve, reject) => {
-            backgroundImage!.onload = resolve;
-            backgroundImage!.onerror = reject;
-          }).catch(() => {
-            backgroundImage = undefined;
-          });
-          backgroundImageRef.current = backgroundImage;
-          effect = { type: 'background', value: bg.url };
-        } else {
-          effect = { type: 'blur', value: '0' };
-        }
-      } else {
-        const blur = BLUR_LEVELS.find(b => b.id === selectedBlur);
-        effect = { type: 'blur', value: blur?.value || '0' };
-      }
-
-      // Start rendering
-      cleanupRef.current = startEffectRendering(
-        video,
-        canvas,
-        effect,
-        backgroundImage
-      );
-    };
-
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      handleLoadedData();
-    } else {
-      video.addEventListener('loadeddata', handleLoadedData);
-      // Also listen for loadedmetadata as a backup
-      video.addEventListener('loadedmetadata', handleLoadedData);
-    }
-
-    return () => {
-      video.removeEventListener('loadeddata', handleLoadedData);
-      video.removeEventListener('loadedmetadata', handleLoadedData);
-      if (cleanupRef.current) {
-        cleanupRef.current();
-        cleanupRef.current = null;
-      }
-    };
-  }, [stream, isOpen, selectedBlur, selectedBackground]);
+  // Preview shows the raw camera stream. The actual effect runs in LiveKit's track
+  // processor once the user joins the session — applied at the source so other
+  // participants and recordings see the processed video.
 
   const handleBlurSelect = (blurId: string) => {
     setSelectedBlur(blurId);
@@ -232,28 +152,26 @@ export default function VisualEffectsModal({
     if (!file) return;
 
     setIsUploading(true);
-
     try {
-      // Upload using GraphQL mutation with file upload
-      const { data } = await uploadBackgroundMutation({
-        variables: {
-          file,
-          name: file.name,
-        },
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('name', file.name);
+
+      const res = await fetch(`${API_BASE_URL}/api/backgrounds`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(),
+        body: formData,
       });
 
-      if (data?.uploadBackground) {
-        // Refetch backgrounds to get the updated list
-        await refetchBackgrounds();
+      if (!res.ok) throw new Error('Upload failed');
 
-        // Select the new background
-        handleBackgroundSelect(data.uploadBackground.id);
-
-        showToast('success', 'Background uploaded successfully');
-      }
-    } catch (error: any) {
-      showToast('error', error.message || 'Failed to upload background');
-      // Fallback: Use local URL temporarily
+      const json = await res.json();
+      await fetchBackgrounds();
+      handleBackgroundSelect(json.data._id || json.data.id);
+      showToast('success', 'Background uploaded successfully');
+    } catch (error) {
+      showToast('error', (error as Error).message || 'Failed to upload background');
       const newBackground = {
         id: `temp-${Date.now()}`,
         url: URL.createObjectURL(file),
@@ -268,20 +186,15 @@ export default function VisualEffectsModal({
 
   const handleDeleteBackground = async (backgroundId: string) => {
     try {
-      // Delete using GraphQL mutation
-      await deleteBackgroundMutation({
-        variables: { id: backgroundId },
+      await fetch(`${API_BASE_URL}/api/backgrounds/${backgroundId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: authHeaders(),
       });
-
-      // Refetch backgrounds to get the updated list
-      await refetchBackgrounds();
-
-      // If deleted background was selected, remove it
-      if (selectedBackground === backgroundId) {
-        handleRemoveBackground();
-      }
-
-    } catch (error) {
+      await fetchBackgrounds();
+      if (selectedBackground === backgroundId) handleRemoveBackground();
+    } catch {
+      // non-fatal
     }
   };
 
@@ -406,6 +319,7 @@ export default function VisualEffectsModal({
                           : 'border-white/10 hover:border-white/20'
                       }`}
                     >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- preset background URL in aspect-video box; next/image needs remote-domain config */}
                       <img
                         src={bg.url}
                         alt={bg.name}
@@ -432,6 +346,7 @@ export default function VisualEffectsModal({
                             : 'border-white/10 hover:border-white/20'
                         }`}
                       >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded background URL in aspect-video box; next/image needs remote-domain config */}
                         <img
                           src={bg.url}
                           alt={bg.name}
@@ -466,17 +381,11 @@ export default function VisualEffectsModal({
                 <h3 className="text-white font-semibold mb-4">Preview</h3>
                 <div className="flex-1 flex items-center justify-center">
                   <div className="relative w-full aspect-video bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl overflow-hidden border border-white/10">
-                    {/* Hidden video element for source */}
                     <video
                       ref={videoRef}
                       autoPlay
                       playsInline
                       muted
-                      className="hidden"
-                    />
-                    {/* Canvas for effect preview */}
-                    <canvas
-                      ref={canvasRef}
                       className="w-full h-full object-cover scale-x-[-1]"
                     />
                     {!stream && (
@@ -487,7 +396,7 @@ export default function VisualEffectsModal({
                   </div>
                 </div>
                 <p className="text-xs text-gray-400 text-center mt-4">
-                  This is how you'll appear with the selected effect
+                  Preview shows your camera. The selected effect is applied once you join the session.
                 </p>
               </div>
             </div>

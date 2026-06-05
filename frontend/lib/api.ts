@@ -1,11 +1,13 @@
+import { logger } from '@/lib/logger';
 import type {
   ApiResponse,
+  AuthTokenPayload,
   UserProfileData,
   SignupData,
   SigninData,
 } from './types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { API_BASE_URL } from '@/lib/api-config';
 
 class ApiClient {
   private baseUrl: string;
@@ -44,11 +46,11 @@ class ApiClient {
       }
 
       return data;
-    } catch (error: any) {
-      console.error('API request error:', error);
+    } catch (error) {
+      logger.error('API request error:', error);
       return {
         success: false,
-        message: error.message || 'Network error',
+        message: (error as Error).message || 'Network error',
       };
     }
   }
@@ -57,14 +59,14 @@ class ApiClient {
     return this.request<T>(endpoint, { method: 'GET' });
   }
 
-  async post<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+  async post<T>(endpoint: string, data?: unknown): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
     });
   }
 
-  async put<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+  async put<T>(endpoint: string, data?: unknown): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, {
       method: 'PUT',
       body: data ? JSON.stringify(data) : undefined,
@@ -82,7 +84,7 @@ export const api = new ApiClient(API_BASE_URL);
 export const authApi = {
   signup: (data: SignupData) => api.post('/api/auth/signup', data),
 
-  signin: (data: SigninData) => api.post('/api/auth/signin', data),
+  signin: (data: SigninData) => api.post<AuthTokenPayload>('/api/auth/signin', data),
 
   verifyEmail: (token: string) =>
     api.get(`/api/auth/verify-email?token=${token}`),
@@ -119,4 +121,4 @@ export const userApi = {
 };
 
 // Re-export types for convenience
-export type { ApiResponse, UserProfileData, SignupData, SigninData } from './types';
+export type { ApiResponse, AuthTokenPayload, UserProfileData, SignupData, SigninData } from './types';

@@ -24,17 +24,10 @@ export function useAudioLevel(stream: MediaStream | null, enabled: boolean = tru
     }
 
     // Log audio source details (helpful for HDMI/external sources)
-    console.log('[Audio Level Monitor] Monitoring tracks:', audioTracks.map((track, i) => ({
-      index: i,
-      label: track.label || 'Unknown',
-      kind: track.kind,
-      readyState: track.readyState,
-      enabled: track.enabled
-    })));
 
     // Create audio context and analyser
     // Works with ANY audio source: microphone, HDMI, USB audio, screen share audio, etc.
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     const audioContext = new AudioContextClass();
     const analyser = audioContext.createAnalyser();
     const source = audioContext.createMediaStreamSource(stream);
@@ -52,9 +45,7 @@ export function useAudioLevel(stream: MediaStream | null, enabled: boolean = tru
         resumeAttemptedRef.current = true;
         try {
           await audioContext.resume();
-          console.log('Audio context resumed successfully');
-        } catch (err) {
-          console.warn('Failed to resume audio context:', err);
+        } catch {
           // Retry on next user interaction
           resumeAttemptedRef.current = false;
         }

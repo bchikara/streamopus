@@ -14,7 +14,6 @@ export default function RecordingShareModal({
   isOpen,
   onClose,
   recordingId,
-  recordingName,
 }: RecordingShareModalProps) {
   const [copied, setCopied] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);

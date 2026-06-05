@@ -1,9 +1,11 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { useRef, useState, useEffect } from 'react';
 import { Play, Pause, Volume2, VolumeX, Maximize, Settings } from 'lucide-react';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 interface MediaPlayerProps {
   trackId: string;
@@ -39,13 +41,12 @@ export default function MediaPlayer({
   const [hasError, setHasError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [mediaSrc, setMediaSrc] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [, setIsLoading] = useState(true);
 
   // Fetch media via streaming API and create blob URL (or use direct videoUrl)
   useEffect(() => {
     // If videoUrl is provided, use it directly (DEPRECATED - use recordingId instead)
     if (videoUrl) {
-      console.log('🎬 Using direct video URL:', videoUrl);
       setMediaSrc(`${API_BASE_URL}/${videoUrl}`);
       setIsLoading(false);
       return;
@@ -69,7 +70,6 @@ export default function MediaPlayer({
           ? `${API_BASE_URL}/api/stream/recording/${recordingId}/video`
           : `${API_BASE_URL}/api/stream/track/${trackId}`;
 
-        console.log('🎬 Fetching media from:', endpoint);
 
         const response = await fetch(endpoint, {
           method: 'GET',
@@ -77,7 +77,7 @@ export default function MediaPlayer({
         });
 
         if (!response.ok) {
-          console.error('Failed to fetch media:', response.statusText);
+          logger.error('Failed to fetch media:', response.statusText);
           setHasError(true);
           setErrorMessage('Failed to load media');
           setIsLoading(false);
@@ -85,7 +85,6 @@ export default function MediaPlayer({
         }
 
         const blob = await response.blob();
-        console.log('✅ Media blob received:', blob.size, 'bytes');
 
         if (!isMounted) return;
 
@@ -94,13 +93,12 @@ export default function MediaPlayer({
         setMediaSrc(blobUrl);
         setIsLoading(false);
 
-        console.log('✅ Blob URL created:', blobUrl);
 
         if (mediaRef.current) {
           mediaRef.current.load();
         }
       } catch (error) {
-        console.error('Error fetching media stream:', error);
+        logger.error('Error fetching media stream:', error);
         setHasError(true);
         setErrorMessage('Failed to load media');
         setIsLoading(false);
@@ -129,32 +127,21 @@ export default function MediaPlayer({
   // Toggle play/pause
   const togglePlayPause = async () => {
     if (!mediaRef.current) {
-      console.error('❌ mediaRef.current is null');
+      logger.error('❌ mediaRef.current is null');
       return;
     }
 
-    console.log('🎮 togglePlayPause called:', {
-      isPlaying,
-      currentSrc: mediaRef.current.src,
-      readyState: mediaRef.current.readyState,
-      paused: mediaRef.current.paused,
-      volume: mediaRef.current.volume,
-      muted: mediaRef.current.muted
-    });
 
     try {
       if (isPlaying) {
         mediaRef.current.pause();
-        console.log('⏸️ Paused');
       } else {
-        console.log('▶️ Attempting to play...');
-        const playPromise = await mediaRef.current.play();
-        console.log('✅ Play started successfully', playPromise);
+        await mediaRef.current.play();
       }
     } catch (error) {
       // Ignore AbortError - happens when play() is interrupted by pause()
       if (error instanceof Error && error.name !== 'AbortError') {
-        console.error('❌ Media playback error:', error);
+        logger.error('❌ Media playback error:', error);
         setHasError(true);
         setErrorMessage(`Playback failed: ${error.message}`);
       }
@@ -178,16 +165,11 @@ export default function MediaPlayer({
     if (!mediaRef.current) return;
     setDuration(mediaRef.current.duration);
     setHasError(false);
-    console.log('✅ Media loaded successfully:', {
-      duration: mediaRef.current.duration,
-      mediaSrc,
-      readyState: mediaRef.current.readyState
-    });
   };
 
   // Handle media errors
   const handleError = (e: React.SyntheticEvent<HTMLVideoElement | HTMLAudioElement, Event>) => {
-    console.error('Media error:', e);
+    logger.error('Media error:', e);
     if (mediaRef.current) {
       const error = mediaRef.current.error;
       let message = 'Failed to load media';
@@ -209,7 +191,7 @@ export default function MediaPlayer({
       }
       setErrorMessage(message);
       setHasError(true);
-      console.error('Media error details:', { code: error?.code, message, mediaSrc });
+      logger.error('Media error details:', { code: error?.code, message, mediaSrc });
     }
   };
 
@@ -261,7 +243,6 @@ export default function MediaPlayer({
   // Force load media when mediaSrc changes
   useEffect(() => {
     if (mediaRef.current && mediaSrc) {
-      console.log('🎵 MediaPlayer mediaSrc updated:', mediaSrc);
       // Force the browser to load the media metadata
       mediaRef.current.load();
     }
@@ -302,6 +283,8 @@ export default function MediaPlayer({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
+    // toggle* handlers are recreated each render; adding them would re-bind the listener on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, duration]);
 
   // Listen for fullscreen changes
@@ -349,8 +332,6 @@ export default function MediaPlayer({
           onPause={() => setIsPlaying(false)}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
-          onLoadStart={() => console.log('🔄 Loading media:', mediaSrc)}
-          onCanPlay={() => console.log('▶️ Can play:', mediaSrc)}
           onError={handleError}
           onClick={togglePlayPause}
           crossOrigin="anonymous"
@@ -365,8 +346,6 @@ export default function MediaPlayer({
             onPause={() => setIsPlaying(false)}
             onTimeUpdate={handleTimeUpdate}
             onLoadedMetadata={handleLoadedMetadata}
-            onLoadStart={() => console.log('🔄 Loading audio:', mediaSrc)}
-            onCanPlay={() => console.log('▶️ Can play audio:', mediaSrc)}
             onError={handleError}
             crossOrigin="anonymous"
             preload="metadata"

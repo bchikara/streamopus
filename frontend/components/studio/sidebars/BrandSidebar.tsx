@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Package, Upload, Smile, Droplet, Image as ImageIcon, Star, Award, X } from 'lucide-react';
+import { Package, Upload, Smile, Droplet, Star, Award, X } from 'lucide-react';
 
 interface BrandSidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddElement?: (type: 'logo' | 'sticker' | 'watermark', data: any) => void;
+  onAddElement?: (type: 'logo' | 'sticker' | 'watermark', data: unknown) => void;
 }
 
 export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSidebarProps) {
@@ -36,15 +36,6 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
     }
   };
 
-  const handleAddElement = () => {
-    if (activeTab === 'logo' && uploadedLogos.length > 0) {
-      onAddElement?.('logo', { imageUrl: uploadedLogos[uploadedLogos.length - 1] });
-    } else if (activeTab === 'sticker') {
-      onAddElement?.('sticker', { emoji: selectedEmoji });
-    } else if (activeTab === 'watermark' && uploadedLogos.length > 0) {
-      onAddElement?.('watermark', { imageUrl: uploadedLogos[uploadedLogos.length - 1], opacity: 0.3 });
-    }
-  };
 
   if (!isOpen) return null;
 
@@ -149,6 +140,7 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
                         onClick={() => onAddElement?.('logo', { imageUrl: logo })}
                       >
                         <div className="w-full h-full flex items-center justify-center">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded logo data-URL in a flexible box; next/image needs fixed dims */}
                           <img src={logo} alt="Logo" className="max-w-full max-h-full object-contain" />
                         </div>
                         <div className="opacity-0 group-hover:opacity-100 transition-opacity text-center mt-2">

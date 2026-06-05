@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * Dual-Quality Capture System
  *
@@ -38,10 +39,6 @@ export class DualQualityCapture {
   async createDualStreams(options: DualQualityCaptureOptions): Promise<DualQualityStreams> {
     const { sourceStream, recordingQuality, streamingQuality } = options;
 
-    console.log('[DualQualityCapture] Creating dual streams:', {
-      recordingQuality,
-      streamingQuality
-    });
 
     // Get quality configurations
     const recordingConfig = QUALITY_PRESETS[recordingQuality];
@@ -49,12 +46,10 @@ export class DualQualityCapture {
 
     // If recording and streaming qualities are the same, no need for dual capture
     if (recordingQuality === streamingQuality) {
-      console.log('[DualQualityCapture] Same quality for recording and streaming, using source stream');
       return {
         recordingStream: sourceStream,
         streamingStream: sourceStream,
         cleanup: () => {
-          console.log('[DualQualityCapture] Cleanup (no-op for same quality)');
         }
       };
     }
@@ -64,7 +59,6 @@ export class DualQualityCapture {
     const audioTracks = sourceStream.getAudioTracks();
 
     if (!videoTrack) {
-      console.warn('[DualQualityCapture] No video track found, returning source stream');
       return {
         recordingStream: sourceStream,
         streamingStream: sourceStream,
@@ -79,13 +73,7 @@ export class DualQualityCapture {
         height: { ideal: recordingConfig.height },
         frameRate: { ideal: recordingConfig.frameRate }
       });
-      console.log('[DualQualityCapture] Applied recording constraints:', {
-        width: recordingConfig.width,
-        height: recordingConfig.height,
-        frameRate: recordingConfig.frameRate
-      });
-    } catch (error) {
-      console.warn('[DualQualityCapture] Failed to apply recording constraints:', error);
+    } catch {
     }
 
     // Create canvas for downscaling
@@ -130,7 +118,7 @@ export class DualQualityCapture {
             this.canvas.height
           );
         } catch (error) {
-          console.error('[DualQualityCapture] Error drawing frame:', error);
+          logger.error('[DualQualityCapture] Error drawing frame:', error);
         }
       }
       this.animationFrameId = requestAnimationFrame(drawFrame);
@@ -149,7 +137,6 @@ export class DualQualityCapture {
 
     this.streamingStream = streamingStreamWithAudio;
 
-    console.log('[DualQualityCapture] ✅ Dual streams created successfully');
 
     return {
       recordingStream: sourceStream,  // High quality for recording
@@ -162,7 +149,6 @@ export class DualQualityCapture {
    * Cleanup resources
    */
   private cleanup(): void {
-    console.log('[DualQualityCapture] Cleaning up resources');
 
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);

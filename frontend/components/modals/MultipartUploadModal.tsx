@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, Upload, FileWarning, Check, Pause, Play, XCircle, AlertCircle } from 'lucide-react';
 import { ChunkUploader, UploadProgress } from '@/lib/upload/ChunkUploader';
 
@@ -109,7 +109,6 @@ export default function MultipartUploadModal({
         setProgress(uploadProgress);
       },
       onComplete: (result) => {
-        console.log('[MultipartUploadModal] Upload completed:', result);
         if (onUploadComplete) {
           onUploadComplete(result.recordingId);
         }
@@ -353,7 +352,7 @@ export default function MultipartUploadModal({
             {/* Chunks List */}
             <div className="max-h-64 overflow-y-auto">
               <div className="space-y-2">
-                {progress.chunks.map((chunk, index) => (
+                {progress.chunks.map((chunk) => (
                   <div
                     key={chunk.partNumber}
                     className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-700 rounded"

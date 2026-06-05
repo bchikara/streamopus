@@ -1,14 +1,9 @@
 import { Request, Response } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
 import User from '../models/User';
+import type { GraphQLContext } from '../types';
 
-export interface GraphQLContext {
-  req: Request;
-  res: Response;
-  user: {
-    userId: string;
-  } | null;
-}
+export type { GraphQLContext } from '../types';
 
 export async function createContext({ req, res }: { req: Request; res: Response }): Promise<GraphQLContext> {
   let user: { userId: string } | null = null;
@@ -36,7 +31,7 @@ export async function createContext({ req, res }: { req: Request; res: Response 
         user = { userId: decoded.userId };
       }
     }
-  } catch (error) {
+  } catch (_error) {
     // Token is invalid or expired, user remains null
     // Silent fail - user will be redirected to login by frontend
   }

@@ -13,6 +13,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
   const [selectedRole, setSelectedRole] = useState<'guest' | 'producer' | 'host'>('guest');
   const [email, setEmail] = useState('');
   const [emailRole, setEmailRole] = useState<'guest' | 'producer' | 'host'>('guest');
+  const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
 
@@ -20,13 +21,16 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(inviteLink);
-    // TODO: Show toast notification
-    console.log('📋 Copied invite link:', inviteLink);
+    setCopied(true);
+
+    // Revert back to "Copy link" after 2 seconds
+    setTimeout(() => {
+      setCopied(false);
+    }, 2000);
   };
 
   const handleSendInvite = () => {
-    // TODO: Implement email invite
-    console.log('📧 Sending invite to:', email, 'with role:', emailRole);
+    
   };
 
   return (
@@ -90,7 +94,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
                     onClick={handleCopyLink}
                     className="px-8 py-2.5 bg-[#8b5cf6] hover:bg-[#7c3aed] text-white text-sm font-semibold rounded-xl transition-all whitespace-nowrap"
                   >
-                    Copy link
+                    {copied ? 'Copied!' : 'Copy'}
                   </button>
                 </div>
               </div>

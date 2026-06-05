@@ -1,0 +1,54 @@
+// Job payload types for all BullMQ/Bull queues
+
+export interface ChunkUploadJob {
+  recordingId: string;
+  chunkId: string;
+  sessionId: string;
+  participantId: string;
+  sourceId: string;
+  chunkIndex: number;
+  streamType: string;
+}
+
+export interface AudioExtractionJob {
+  recordingId: string;
+  videoFilePath: string;
+  recordingName: string;
+  trackId: string;
+  userId?: string;
+}
+
+export interface AudioTranslationJob {
+  recordingId: string;
+  targetLanguage: string;
+  voiceId: string;
+  trackId: string;
+}
+
+export interface FinalizeRecordingJob {
+  tempRecordingId: string;
+  sessionId: string;
+  projectId: string;
+  participantId: string;
+  duration: number;
+  name: string;
+  expectedChunkCount?: number;
+}
+
+export interface RecordingProcessingJob {
+  recordingId: string;
+  projectId: string;
+}
+
+export interface WaveformJob {
+  recordingId: string;
+  trackId: string;
+  audioFilePath: string;
+}
+
+export interface TranscriptionJob {
+  recordingId: string;
+  audioPath: string;
+  language?: string;
+  userId?: string;
+}

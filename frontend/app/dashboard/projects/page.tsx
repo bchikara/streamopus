@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
@@ -8,31 +10,7 @@ import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import { useProject } from '@/contexts/ProjectContext';
 import { GET_PROJECTS } from '@/lib/graphql/projects';
 import { useToast } from '@/contexts/ToastContext';
-
-interface Session {
-  id: string;
-  name: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  timezone: string;
-  invitees: any[];
-}
-
-interface Project {
-  id: string;
-  name: string;
-  description?: string;
-  thumbnail?: string;
-  shareLink?: string;
-  session?: Session;
-  recordingCount: number;
-  editCount: number;
-  exportCount: number;
-  createdAt: string;
-  updatedAt: string;
-  lastViewedAt?: string;
-}
+import type { Project, ProjectSortBy } from '@/types/project';
 
 export default function ProjectsPage() {
   const router = useRouter();
@@ -46,17 +24,17 @@ export default function ProjectsPage() {
   } = useProject();
 
   // Fetch projects with GraphQL
-  const { data, loading, error } = useQuery<{ projects: any[] }>(GET_PROJECTS, {
+  const { data, loading, error } = useQuery<{ projects: Project[] }>(GET_PROJECTS, {
     variables: { sortBy },
     fetchPolicy: 'cache-and-network',
   });
 
   useEffect(() => {
     if (error) {
-      console.error('Projects fetch error:', error);
+      logger.error('Projects fetch error:', error);
       // Don't show error for auth issues - errorLink handles logout
-      const isAuthError = (error as any).graphQLErrors?.some(
-        (err: any) => err.extensions?.code === 'UNAUTHENTICATED'
+      const isAuthError = (error as { graphQLErrors?: Array<{ extensions?: { code?: string } }> }).graphQLErrors?.some(
+        (err) => err.extensions?.code === 'UNAUTHENTICATED'
       );
       if (!isAuthError) {
         showToast('error', 'Failed to load projects');
@@ -85,7 +63,7 @@ export default function ProjectsPage() {
   };
 
   const handleProjectClick = (project: Project) => {
-    setCurrentProject(project as any);
+    setCurrentProject(project);
     router.push(`/dashboard/projects/${project.id}`);
   };
 
@@ -102,7 +80,7 @@ export default function ProjectsPage() {
               <div className="relative">
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
+                  onChange={(e) => setSortBy(e.target.value as ProjectSortBy)}
                   className="flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-gray-300 text-sm hover:bg-white/10 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-opus-purple-500/50 appearance-none pr-10"
                 >
                   <option value="lastCreated" className="bg-opus-dark-800 text-white">Last created</option>
@@ -185,6 +163,7 @@ export default function ProjectsPage() {
                     {/* Thumbnail */}
                     <div className="relative h-44 bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 overflow-hidden">
                       {project.thumbnail ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- next/image would alter fixed-cover layout; keep native img
                         <img
                           src={project.thumbnail}
                           alt={project.name}
@@ -210,10 +189,7 @@ export default function ProjectsPage() {
 
                       {/* Duration/Date Badge */}
                       <div className="absolute bottom-3 right-3 px-2 py-1 bg-black/70 backdrop-blur-sm text-white text-xs font-semibold rounded">
-                        {project.session
-                          ? new Date(project.session.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-                          : new Date(project.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-                        }
+                        {new Date(project.session?.startTime || project.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                       </div>
                     </div>
 
@@ -252,6 +228,7 @@ export default function ProjectsPage() {
                     {/* Thumbnail */}
                     <div className="relative w-16 h-16 flex-shrink-0 rounded-lg bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 overflow-hidden">
                       {project.thumbnail ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- next/image would alter fixed-cover layout; keep native img
                         <img
                           src={project.thumbnail}
                           alt={project.name}
@@ -283,7 +260,7 @@ export default function ProjectsPage() {
                       </span>
                       <span className="text-gray-500">
                         {project.session
-                          ? `Session: ${new Date(project.session.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${project.session.startTime}`
+                          ? `Session: ${new Date(project.session.startTime || project.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${project.session.startTime || ''}`
                           : new Date(project.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
                         }
                       </span>

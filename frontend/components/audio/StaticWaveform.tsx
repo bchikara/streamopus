@@ -28,12 +28,12 @@ export default function StaticWaveform({
 }: StaticWaveformProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  if (!waveformData || waveformData.length === 0) {
-    return null;
-  }
-
   // Downsample if needed and normalize the data to 0-1 range
   const normalizedData = useMemo(() => {
+    if (!waveformData || waveformData.length === 0) {
+      return [];
+    }
+
     // Downsample to maxBars if we have more samples than needed
     const sampledData = waveformData.length > maxBars
       ? downsampleWaveform(waveformData, maxBars)
@@ -43,6 +43,10 @@ export default function StaticWaveform({
     const max = Math.max(...sampledData);
     return max > 0 ? sampledData.map(value => value / max) : sampledData;
   }, [waveformData, maxBars]);
+
+  if (!waveformData || waveformData.length === 0) {
+    return null;
+  }
 
   // Calculate progress percentage
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;

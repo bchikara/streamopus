@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * RecordingStateMachine.ts
  *
@@ -125,11 +126,9 @@ export class RecordingStateMachine {
     { from: RecordingState.PAUSED, to: RecordingState.ERROR, event: RecordingEvent.ERROR },
     { from: RecordingState.STOPPING, to: RecordingState.ERROR, event: RecordingEvent.ERROR },
 
-    // ✅ FIX: Allow recovery from error state
     // Reset from any state
     { from: RecordingState.ERROR, to: RecordingState.IDLE, event: RecordingEvent.RESET },
     { from: RecordingState.STOPPED, to: RecordingState.IDLE, event: RecordingEvent.RESET },
-    // ✅ FIX: Allow re-initialization from error/stopped state (for retry scenarios)
     { from: RecordingState.ERROR, to: RecordingState.INITIALIZING, event: RecordingEvent.INITIALIZE },
     { from: RecordingState.STOPPED, to: RecordingState.INITIALIZING, event: RecordingEvent.INITIALIZE },
   ];
@@ -143,7 +142,6 @@ export class RecordingStateMachine {
       this.startTimeoutChecker();
     }
 
-    console.log('[StateMachine] Initialized in state:', this.currentState);
   }
 
   /**
@@ -173,7 +171,7 @@ export class RecordingStateMachine {
    * Transition to new state (atomic with mutex)
    * This is the CRITICAL method that prevents race conditions
    */
-  async transition(event: RecordingEvent, context?: any): Promise<void> {
+  async transition(event: RecordingEvent): Promise<void> {
     // Acquire mutex lock (blocks concurrent transitions)
     const release = await this.mutex.acquire();
 
@@ -192,12 +190,6 @@ export class RecordingStateMachine {
       const fromState = this.currentState;
       const toState = transition.to;
 
-      console.log('[StateMachine] Transition:', {
-        from: fromState,
-        to: toState,
-        event,
-        context
-      });
 
       // Execute guard condition (if defined)
       if (transition.guard) {
@@ -237,16 +229,11 @@ export class RecordingStateMachine {
         this.config.onStateChange(fromState, toState, event);
       }
 
-      console.log('[StateMachine] ✅ Transition complete:', {
-        from: fromState,
-        to: toState,
-        event
-      });
 
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
 
-      console.error('[StateMachine] ❌ Transition failed:', {
+      logger.error('[StateMachine] ❌ Transition failed:', {
         currentState: this.currentState,
         event,
         error: err.message
@@ -306,18 +293,12 @@ export class RecordingStateMachine {
    */
   private startTimeoutChecker(): void {
     this.timeoutCheckInterval = setInterval(() => {
-      // ✅ FIX: Don't check timeout for "idle" state - it's expected to stay idle indefinitely
       // Only monitor timeout for active recording states that should progress
       if (this.currentState !== 'idle') {
         const timeInState = this.getTimeInState();
         const timeout = this.config.stateTimeout || 300000; // 5 minutes default
 
         if (timeInState > timeout) {
-          console.warn('[StateMachine] ⚠️ State timeout warning:', {
-            state: this.currentState,
-            timeInState: `${(timeInState / 1000).toFixed(1)}s`,
-            timeout: `${(timeout / 1000).toFixed(1)}s`
-          });
 
           // Emit error callback if configured
           if (this.config.onError) {
@@ -341,7 +322,6 @@ export class RecordingStateMachine {
     const release = await this.mutex.acquire();
 
     try {
-      console.log('[StateMachine] Resetting to IDLE from:', this.currentState);
 
       // Force reset to IDLE regardless of current state
       const fromState = this.currentState;
@@ -362,14 +342,12 @@ export class RecordingStateMachine {
         this.config.onStateChange(fromState, RecordingState.IDLE, RecordingEvent.RESET);
       }
 
-      console.log('[StateMachine] ✅ Reset complete');
     } finally {
       release();
     }
   }
 
   destroy(): void {
-    console.log('[StateMachine] Destroying...');
 
     if (this.timeoutCheckInterval) {
       clearInterval(this.timeoutCheckInterval);
@@ -407,7 +385,7 @@ export function createRecordingStateMachine(
   return new RecordingStateMachine({
     onStateChange,
     onError: (error, state) => {
-      console.error('[StateMachine] Error in state:', state, error);
+      logger.error(`[StateMachine] Error in state: ${state}`, error);
     },
     stateTimeout: 300000 // 5 minutes
   });

@@ -1,10 +1,16 @@
 'use client';
 
-import { useRef, useEffect, useState } from 'react';
-import { Rnd } from 'react-rnd';
+import { useEffect, useState } from 'react';
+import { Rnd as RndBase, Props as RndProps, RndDragCallback, RndResizeCallback } from 'react-rnd';
+import type { ComponentType } from 'react';
+
+// react-rnd's exported `Rnd` (a PureComponent) does not satisfy React 19's JSX
+// component constraint, so we retype it as a function component with its own
+// `Props` type. This preserves full prop typing without resorting to `any`.
+const Rnd = RndBase as unknown as ComponentType<RndProps>;
 import { useCanvas } from '@/contexts/CanvasContext';
 import { VideoBlock } from '@/types/canvas';
-import { Eye, EyeOff, Lock, Unlock, Copy, Trash2, Circle, Square, RectangleHorizontal, Hexagon, Star, Diamond, Triangle, Clock } from 'lucide-react';
+import { Lock, Unlock, Copy, Trash2, Circle, Square, RectangleHorizontal, Hexagon, Star, Diamond, Triangle, Clock } from 'lucide-react';
 
 interface Props {
   block: VideoBlock;
@@ -19,7 +25,6 @@ export default function DraggableVideoBlock({ block }: Props) {
     deleteBlock,
     bringToFront,
     duplicateBlock,
-    toggleVisibility,
     toggleLock,
     changeShape,
     snapToGrid,
@@ -227,7 +232,7 @@ export default function DraggableVideoBlock({ block }: Props) {
         selectBlock(block.id);
         bringToFront(block.id);
       }}
-      onDrag={(e, d) => {
+      onDrag={((_e, d) => {
         let x = d.x;
         let y = d.y;
 
@@ -245,15 +250,15 @@ export default function DraggableVideoBlock({ block }: Props) {
         }
 
         updateBlock(block.id, { x, y });
-      }}
-      onResizeStop={(e, direction, ref, delta, position) => {
+      }) satisfies RndDragCallback}
+      onResizeStop={((_e, _direction, ref, _delta, position) => {
         updateBlock(block.id, {
           width: parseInt(ref.style.width),
           height: parseInt(ref.style.height),
           x: snapValue(position.x),
           y: snapValue(position.y),
         });
-      }}
+      }) satisfies RndResizeCallback}
       bounds="parent"
       disableDragging={block.locked}
       enableResizing={!block.locked}
@@ -288,6 +293,7 @@ export default function DraggableVideoBlock({ block }: Props) {
         <div className="absolute inset-0 flex flex-col items-center justify-center text-white p-4">
           {/* Render based on block type */}
           {block.type === 'image' && block.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- user-dragged image at arbitrary canvas size; next/image needs fixed dims
             <img
               src={block.imageUrl}
               alt={block.name}

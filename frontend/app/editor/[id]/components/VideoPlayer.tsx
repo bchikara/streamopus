@@ -25,28 +25,21 @@ interface VideoPlayerProps {
 
 export default function VideoPlayer({
   recording,
-  currentTime,
-  isPlaying,
-  onTimeUpdate,
-  onDurationChange,
-  onPlayPause,
+  currentTime: _currentTime,
+  isPlaying: _isPlaying,
+  onTimeUpdate: _onTimeUpdate,
+  onDurationChange: _onDurationChange,
+  onPlayPause: _onPlayPause,
 }: VideoPlayerProps) {
   // Find video track (first track with type='video')
-  const videoTrack = recording?.tracks?.find((t: any) => t.type === 'video');
-  const audioTrack = recording?.tracks?.find((t: any) => t.type === 'audio');
+  const videoTrack = recording?.tracks?.find((t) => t.type === 'video');
+  const audioTrack = recording?.tracks?.find((t) => t.type === 'audio');
 
   // Use video track if available, otherwise use first audio track
   const displayTrack = videoTrack || audioTrack;
   const trackId = displayTrack?.id || '';
   const mediaType = displayTrack?.type || 'audio';
 
-  console.log('📺 VideoPlayer info:', {
-    recordingId: recording?.id,
-    videoTrack: videoTrack ? { id: videoTrack.id, url: videoTrack.url } : null,
-    audioTrack: audioTrack ? { id: audioTrack.id, url: audioTrack.url } : null,
-    displayTrack: displayTrack ? { id: displayTrack.id, type: displayTrack.type } : null,
-    allTracks: recording?.tracks?.map((t: any) => ({ id: t.id, type: t.type, hidden: t.hidden }))
-  });
 
   return (
     <div className="w-full h-full">

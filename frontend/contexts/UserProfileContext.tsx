@@ -1,8 +1,12 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { useQuery, useMutation } from '@apollo/client/react';
-import { GET_ME, UPDATE_PROFILE, DELETE_ACCOUNT } from '@/lib/graphql/auth';
+import { GET_ME, UPDATE_PROFILE } from '@/lib/graphql/auth';
+
 
 interface SocialLinks {
   website?: string;
@@ -48,7 +52,7 @@ interface UserProfileContextType {
   // User data
   user: User | null;
   loading: boolean;
-  error: any;
+  error: unknown;
 
   // Actions
   updateProfile: (input: UpdateProfileInput) => Promise<void>;
@@ -84,7 +88,6 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
       const cookies = document.cookie.split(';');
       const accessTokenCookie = cookies.find(c => c.trim().startsWith('accessToken='));
       const hasTokenValue = !!(localToken || accessTokenCookie);
-      console.log('🔑 UserProfileContext hasToken check:', { localToken: !!localToken, cookie: !!accessTokenCookie, hasToken: hasTokenValue });
       return hasTokenValue;
     };
 
@@ -112,9 +115,8 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
   // Mutations
   const [updateProfileMutation] = useMutation(UPDATE_PROFILE);
-  const [deleteAccountMutation] = useMutation(DELETE_ACCOUNT);
 
-  const user = data?.me || null;
+  const user = (data as { me?: User } | undefined)?.me || null;
 
   // Note: Authentication errors are handled automatically by errorLink in apollo-client.ts
 
@@ -125,18 +127,27 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
         refetchQueries: [{ query: GET_ME }],
       });
     } catch (err) {
-      console.error('Failed to update profile:', err);
+      logger.error('Failed to update profile:', err);
       throw err;
     }
   };
 
   const deleteAccount = async () => {
     try {
-      await deleteAccountMutation();
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const response = await fetch(`${API_BASE_URL}/api/auth/account`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ message: 'Failed to delete account' }));
+        throw new Error(err.message);
+      }
       localStorage.removeItem('token');
       window.location.href = '/signin';
     } catch (err) {
-      console.error('Failed to delete account:', err);
+      logger.error('Failed to delete account:', err);
       throw err;
     }
   };
@@ -145,7 +156,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     try {
       await refetch();
     } catch (err) {
-      console.error('Failed to refetch user:', err);
+      logger.error('Failed to refetch user:', err);
     }
   };
 

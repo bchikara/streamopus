@@ -1,14 +1,15 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import { useState, useEffect } from 'react';
-import { X, Wifi, Loader2, Sparkles } from 'lucide-react';
+import { X, Wifi, Sparkles } from 'lucide-react';
 import {
   RecordingQuality,
   UploadPreference,
   RecordingSettings,
   QUALITY_PRESETS,
   UPLOAD_PREFERENCES,
-  DEFAULT_RECORDING_SETTINGS
 } from '@/types/recording';
 import {
   detectNetworkSpeed,
@@ -44,6 +45,7 @@ export function RecordingSettingsModal({
     if (isOpen && !networkSpeed) {
       detectNetwork();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot detection when the modal opens; detectNetwork is recreated each render and sets networkSpeed, so depending on either would cause re-detection/loops
   }, [isOpen]);
 
   const detectNetwork = async () => {
@@ -53,7 +55,7 @@ export function RecordingSettingsModal({
       setNetworkSpeed(result);
       setShowSuggestions(true);
     } catch (error) {
-      console.error('[RecordingSettings] Network detection failed:', error);
+      logger.error('[RecordingSettings] Network detection failed:', error);
     } finally {
       setIsDetectingNetwork(false);
     }

@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamOpus Platform Architecture</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: auto;
+            padding: 40px 20px;
+        }
+
+        .canvas {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            padding: 60px;
+            min-width: 1800px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .title {
+            text-align: center;
+            margin-bottom: 60px;
+        }
+
+        .title h1 {
+            font-size: 42px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+
+        .title p {
+            color: #6b7280;
+            font-size: 18px;
+        }
+
+        .architecture {
+            display: flex;
+            flex-direction: column;
+            gap: 50px;
+            position: relative;
+        }
+
+        .layer {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 40px;
+            flex-wrap: wrap;
+            position: relative;
+        }
+
+        .component-group {
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            border: 2px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 30px;
+            position: relative;
+            min-width: 280px;
+            transition: all 0.3s ease;
+        }
+
+        .component-group:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px -10px rgba(102, 126, 234, 0.3);
+            border-color: #667eea;
+        }
+
+        .group-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .component {
+            background: white;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .component:last-child {
+            margin-bottom: 0;
+        }
+
+        .component:hover {
+            border-color: #667eea;
+            box-shadow: 0 8px 16px -4px rgba(102, 126, 234, 0.2);
+        }
+
+        .component-icon {
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            font-size: 24px;
+            flex-shrink: 0;
+        }
+
+        .component-info {
+            flex: 1;
+        }
+
+        .component-name {
+            font-size: 16px;
+            font-weight: 700;
+            color: #1e293b;
+            margin-bottom: 4px;
+        }
+
+        .component-desc {
+            font-size: 12px;
+            color: #64748b;
+            line-height: 1.4;
+        }
+
+        .port-badge {
+            background: #667eea;
+            color: white;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 6px;
+            margin-top: 6px;
+            display: inline-block;
+        }
+
+        /* Connection Lines */
+        svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 50px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            color: #475569;
+        }
+
+        .legend-line {
+            width: 40px;
+            height: 3px;
+            border-radius: 2px;
+        }
+
+        /* Tech-specific colors */
+        .react { background: linear-gradient(135deg, #61dafb 0%, #4fa8c5 100%); }
+        .node { background: linear-gradient(135deg, #68a063 0%, #4d7c47 100%); }
+        .python { background: linear-gradient(135deg, #3776ab 0%, #ffd343 100%); }
+        .mongo { background: linear-gradient(135deg, #47a248 0%, #3d8b40 100%); }
+        .redis { background: linear-gradient(135deg, #dc382d 0%, #a62c24 100%); }
+        .nginx { background: linear-gradient(135deg, #009639 0%, #007a2f 100%); }
+        .aws { background: linear-gradient(135deg, #ff9900 0%, #ec7211 100%); }
+        .typescript { background: linear-gradient(135deg, #3178c6 0%, #235a97 100%); }
+        .graphql { background: linear-gradient(135deg, #e10098 0%, #c00080 100%); }
+        .bull { background: linear-gradient(135deg, #d62828 0%, #c41e3a 100%); }
+        .flask { background: linear-gradient(135deg, #000000 0%, #4a4a4a 100%); }
+
+        @media print {
+            body {
+                background: white;
+                padding: 20px;
+            }
+            .canvas {
+                box-shadow: none;
+                min-width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="canvas">
+        <div class="title">
+            <h1>StreamOpus Platform Architecture</h1>
+            <p>Complete System Overview - Real-time Video Recording & AI Processing Platform</p>
+        </div>
+
+        <div class="architecture">
+            <!-- Layer 1: Users -->
+            <div class="layer">
+                <div class="component-group">
+                    <div class="group-title">End Users</div>
+                    <div class="component">
+                        <div class="component-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;">👥</div>
+                        <div class="component-info">
+                            <div class="component-name">Users</div>
+                            <div class="component-desc">Web, Mobile, Desktop Clients</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Layer 2: Frontend -->
+            <div class="layer">
+                <div class="component-group" style="flex: 1; max-width: 800px;">
+                    <div class="group-title">Frontend Application</div>
+                    <div class="component">
+                        <div class="component-icon react">⚛️</div>
+                        <div class="component-info">
+                            <div class="component-name">Next.js 15 + React 19</div>
+                            <div class="component-desc">TypeScript 5.7.2 | SSR & Client-Side Rendering</div>
+                            <span class="port-badge">Port 3000</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 15px;">
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon graphql">📡</div>
+                            <div class="component-info">
+                                <div class="component-name">Apollo Client</div>
+                                <div class="component-desc">GraphQL State Management</div>
+                            </div>
+                        </div>
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon typescript">🔌</div>
+                            <div class="component-info">
+                                <div class="component-name">Socket.io Client</div>
+                                <div class="component-desc">Real-time WebSocket</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 15px;">
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon" style="background: #1e3a8a; color: white;">💾</div>
+                            <div class="component-info">
+                                <div class="component-name">IndexedDB</div>
+                                <div class="component-desc">Browser Storage</div>
+                            </div>
+                        </div>
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon" style="background: #059669; color: white;">🎬</div>
+                            <div class="component-info">
+                                <div class="component-name">FFmpeg.wasm</div>
+                                <div class="component-desc">Client Video Processing</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Layer 3: Backend -->
+            <div class="layer">
+                <div class="component-group" style="flex: 1; max-width: 800px;">
+                    <div class="group-title">Backend API Server</div>
+                    <div class="component">
+                        <div class="component-icon node">📦</div>
+                        <div class="component-info">
+                            <div class="component-name">Express 5 + Node.js</div>
+                            <div class="component-desc">TypeScript | API Gateway & Routing</div>
+                            <span class="port-badge">Port 8000</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 15px;">
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon graphql">🔺</div>
+                            <div class="component-info">
+                                <div class="component-name">Apollo GraphQL</div>
+                                <div class="component-desc">Query & Mutation API</div>
+                            </div>
+                        </div>
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon typescript">⚡</div>
+                            <div class="component-info">
+                                <div class="component-name">Socket.io Server</div>
+                                <div class="component-desc">WebSocket Events</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="component">
+                        <div class="component-icon node">📤</div>
+                        <div class="component-info">
+                            <div class="component-name">REST API</div>
+                            <div class="component-desc">File Upload & Streaming Endpoints</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Layer 4: Infrastructure Services -->
+            <div class="layer">
+                <div class="component-group">
+                    <div class="group-title">Streaming</div>
+                    <div class="component">
+                        <div class="component-icon nginx">🎥</div>
+                        <div class="component-info">
+                            <div class="component-name">MediaMTX</div>
+                            <div class="component-desc">WebRTC/RTMP Streaming</div>
+                            <span class="port-badge">8889 | 1935</span>
+                        </div>
+                    </div>
+                    <div class="component">
+                        <div class="component-icon" style="background: #059669; color: white;">🎞️</div>
+                        <div class="component-info">
+                            <div class="component-name">FFmpeg</div>
+                            <div class="component-desc">Server Video Processing</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="component-group">
+                    <div class="group-title">Data Persistence</div>
+                    <div class="component">
+                        <div class="component-icon mongo">🍃</div>
+                        <div class="component-info">
+                            <div class="component-name">MongoDB</div>
+                            <div class="component-desc">Primary Database</div>
+                            <span class="port-badge">Port 27017</span>
+                        </div>
+                    </div>
+                    <div class="component">
+                        <div class="component-icon redis">⚡</div>
+                        <div class="component-info">
+                            <div class="component-name">Redis</div>
+                            <div class="component-desc">Cache & Sessions</div>
+                            <span class="port-badge">Port 6379</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="component-group">
+                    <div class="group-title">Storage & Queue</div>
+                    <div class="component">
+                        <div class="component-icon aws">☁️</div>
+                        <div class="component-info">
+                            <div class="component-name">Cloudflare R2</div>
+                            <div class="component-desc">S3-Compatible Object Storage</div>
+                        </div>
+                    </div>
+                    <div class="component">
+                        <div class="component-icon bull">🐂</div>
+                        <div class="component-info">
+                            <div class="component-name">BullMQ</div>
+                            <div class="component-desc">Job Queue (Bull + Redis)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Layer 5: AI Microservices -->
+            <div class="layer">
+                <div class="component-group" style="flex: 1; max-width: 1000px;">
+                    <div class="group-title">AI Microservices - Python + Flask</div>
+                    <div style="display: flex; gap: 15px;">
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon python">🎙️</div>
+                            <div class="component-info">
+                                <div class="component-name">Faster Whisper</div>
+                                <div class="component-desc">Audio Transcription AI</div>
+                                <span class="port-badge">Port 5002</span>
+                            </div>
+                        </div>
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon flask">🗣️</div>
+                            <div class="component-info">
+                                <div class="component-name">Coqui TTS</div>
+                                <div class="component-desc">Voice Synthesis</div>
+                                <span class="port-badge">Port 5001</span>
+                            </div>
+                        </div>
+                        <div class="component" style="flex: 1;">
+                            <div class="component-icon python">🌐</div>
+                            <div class="component-info">
+                                <div class="component-name">deep-translator</div>
+                                <div class="component-desc">Multi-language Translation</div>
+                                <span class="port-badge">Port 5003</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-line" style="background: #667eea;"></div>
+                <span>GraphQL Queries</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-line" style="background: #f59e0b;"></div>
+                <span>WebSocket Events</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-line" style="background: #3b82f6;"></div>
+                <span>REST API</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-line" style="background: #8b5cf6;"></div>
+                <span>WebRTC Streaming</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-line" style="background: #f97316;"></div>
+                <span>File Storage</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-line" style="background: #dc2626;"></div>
+                <span>Job Queue</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Add smooth scroll and zoom capabilities
+        document.querySelectorAll('.component').forEach(comp => {
+            comp.addEventListener('click', function() {
+                this.style.transform = 'scale(1.05)';
+                setTimeout(() => {
+                    this.style.transform = 'scale(1)';
+                }, 200);
+            });
+        });
+    </script>
+</body>
+</html>

@@ -79,25 +79,6 @@ export default function HostingPage() {
               Join waitlist
             </button>
           </div>
-
-          {/* Features List */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.5, delay: 0.4 }}
-            className="mt-12 grid grid-cols-3 gap-6"
-          >
-            {[
-              { icon: '🎙️', text: 'Automatic distribution' },
-              { icon: '📊', text: 'Analytics & insights' },
-              { icon: '🔄', text: 'Sync across platforms' },
-            ].map((feature, index) => (
-              <div key={index} className="glass-card rounded-xl p-4 border border-white/10">
-                <div className="text-3xl mb-2">{feature.icon}</div>
-                <p className="text-sm text-gray-300">{feature.text}</p>
-              </div>
-            ))}
-          </motion.div>
         </motion.div>
       </div>
     </DashboardLayout>

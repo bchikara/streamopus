@@ -10,6 +10,8 @@ export interface ICompletedPart {
 export interface IMultipartUpload extends Document {
   userId: mongoose.Types.ObjectId;
   projectId: mongoose.Types.ObjectId;
+  sessionId?: mongoose.Types.ObjectId; // Studio session this upload belongs to (optional — file uploads have none)
+  recordingClientId?: string; // Client-generated recordingId, links uploads from same recording session
   uploadId: string; // R2 multipart upload ID
   key: string; // R2 object key (path in bucket)
   bucket: string; // R2 bucket name
@@ -42,6 +44,8 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    sessionId: { type: Schema.Types.ObjectId, ref: 'Session', index: true },
+    recordingClientId: { type: String, index: true },
     uploadId: { type: String, required: true, unique: true, index: true },
     key: { type: String, required: true },
     bucket: { type: String, required: true, default: 'opus' },

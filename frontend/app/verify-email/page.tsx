@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useToast } from '@/contexts/ToastContext';
-import { useMutation } from '@apollo/client/react';
-import { RESEND_VERIFICATION } from '@/lib/graphql/auth';
+import { authApi } from '@/lib/api';
 
 export default function VerifyEmailPage() {
   const searchParams = useSearchParams();
@@ -15,13 +14,10 @@ export default function VerifyEmailPage() {
   const [resending, setResending] = useState(false);
   const [canResend, setCanResend] = useState(true);
   const [countdown, setCountdown] = useState(0);
-  const [resendVerificationMutation] = useMutation(RESEND_VERIFICATION);
 
   useEffect(() => {
     const emailParam = searchParams.get('email');
-    if (emailParam) {
-      setEmail(emailParam);
-    }
+    if (emailParam) setEmail(emailParam);
   }, [searchParams]);
 
   useEffect(() => {
@@ -38,20 +34,18 @@ export default function VerifyEmailPage() {
 
     setResending(true);
     try {
-      const { data } = await resendVerificationMutation({
-        variables: { email }
-      }) as any;
+      const response = await authApi.resendVerification(email);
 
-      if (data?.resendVerification?.success) {
+      if (response?.success) {
         showToast('success', 'Verification email sent! Please check your inbox.');
         setCanResend(false);
-        setCountdown(60); // 60 second cooldown
+        setCountdown(60);
       } else {
-        showToast('error', data?.resendVerification?.message || 'Failed to resend email. Please try again.');
+        showToast('error', response?.message || 'Failed to resend email. Please try again.');
       }
-    } catch (error: any) {
-      const errorMessage = error?.graphQLErrors?.[0]?.message || error?.message || 'An error occurred. Please try again.';
-      showToast('error', errorMessage);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : undefined;
+      showToast('error', message || 'An error occurred. Please try again.');
     } finally {
       setResending(false);
     }

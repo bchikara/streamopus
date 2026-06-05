@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useToast } from '@/contexts/ToastContext';
-import { useMutation } from '@apollo/client/react';
-import { VERIFY_EMAIL } from '@/lib/graphql/auth';
+import { authApi } from '@/lib/api';
 
 export default function VerifyTokenPage() {
   const params = useParams();
@@ -14,20 +13,15 @@ export default function VerifyTokenPage() {
   const { showToast } = useToast();
   const [status, setStatus] = useState<'verifying' | 'success' | 'error' | 'already-verified'>('verifying');
   const [message, setMessage] = useState('');
-  const [verifyEmailMutation] = useMutation(VERIFY_EMAIL);
 
   useEffect(() => {
     const verifyEmail = async () => {
       try {
         const token = params.token as string;
+        const response = await authApi.verifyEmail(token);
 
-        const { data } = await verifyEmailMutation({
-          variables: { token }
-        }) as any;
-
-        if (data?.verifyEmail?.success) {
-          // Check if user was already verified (by checking the message or a specific field)
-          const isAlreadyVerified = data.verifyEmail.message?.toLowerCase().includes('already verified');
+        if (response?.success) {
+          const isAlreadyVerified = response.message?.toLowerCase().includes('already verified');
 
           if (isAlreadyVerified) {
             setStatus('already-verified');
@@ -37,19 +31,18 @@ export default function VerifyTokenPage() {
             setStatus('success');
             setMessage('Email verified successfully!');
             showToast('success', 'Email verified successfully! Redirecting to login...');
-            // Redirect to login after 3 seconds
-            setTimeout(() => {
-              router.push('/login');
-            }, 3000);
+            setTimeout(() => router.push('/login'), 3000);
           }
         } else {
           setStatus('error');
-          setMessage(data?.verifyEmail?.message || 'Verification failed. The link may be invalid or expired.');
-          showToast('error', data?.verifyEmail?.message || 'Verification failed. Please try again.');
+          setMessage(response?.message || 'Verification failed. The link may be invalid or expired.');
+          showToast('error', response?.message || 'Verification failed. Please try again.');
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         setStatus('error');
-        const errorMessage = error?.graphQLErrors?.[0]?.message || error?.message || 'An error occurred during verification. Please try again.';
+        const errorMessage =
+          (error instanceof Error ? error.message : undefined) ||
+          'An error occurred during verification. Please try again.';
         setMessage(errorMessage);
         showToast('error', errorMessage);
       }
@@ -58,7 +51,7 @@ export default function VerifyTokenPage() {
     if (params.token) {
       verifyEmail();
     }
-  }, [params.token, router, verifyEmailMutation, showToast]);
+  }, [params.token, router, showToast]);
 
   const getStatusIcon = () => {
     switch (status) {

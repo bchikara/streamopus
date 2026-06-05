@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * useSessionRejoin Hook
  *
@@ -67,14 +68,15 @@ export function useSessionRejoin(
       socket.emit('check-session-state', { sessionId, userId });
 
       // Wait for response
-      const response = await new Promise<{
+      type SessionStatePayload = {
         sessionId: string;
         state: SessionState;
         canRejoin: boolean;
         reason?: string;
         participant?: RejoinState['participant'];
-      }>((resolve) => {
-        const handler = (data: any) => {
+      };
+      const response = await new Promise<SessionStatePayload>((resolve) => {
+        const handler = (data: SessionStatePayload) => {
           if (data.sessionId === sessionId) {
             socket.off('session-state', handler);
             resolve(data);
@@ -94,14 +96,13 @@ export function useSessionRejoin(
         }, 5000);
       });
 
-      console.log('📊 [Rejoin] Session state:', response);
 
       setSessionState(response.state);
       setCanRejoin(response.canRejoin);
       setReason(response.reason);
       setParticipant(response.participant || null);
     } catch (error) {
-      console.error('❌ [Rejoin] Error checking rejoin status:', error);
+      logger.error('❌ [Rejoin] Error checking rejoin status:', error);
       setCanRejoin(false);
       setReason('Error checking session status');
     } finally {
@@ -114,11 +115,9 @@ export function useSessionRejoin(
    */
   const rejoin = useCallback(() => {
     if (!canRejoin || !sessionId) {
-      console.warn('⚠️ [Rejoin] Cannot rejoin session');
       return;
     }
 
-    console.log('🔄 [Rejoin] Rejoining session:', sessionId);
 
     // Redirect to session page (the page will handle the actual rejoin)
     window.location.href = `/studio/${sessionId}`;
@@ -169,26 +168,22 @@ export function useConnectionMonitor(): ConnectionMonitorStatus {
 
     // Handle socket reconnection events
     const handleReconnecting = (attempt: number) => {
-      console.log(`🔄 [Connection] Reconnecting (attempt ${attempt})...`);
       setIsReconnecting(true);
       setReconnectAttempt(attempt);
       setConnectionQuality('disconnected');
     };
 
     const handleReconnect = () => {
-      console.log('✅ [Connection] Reconnected successfully');
       setIsReconnecting(false);
       setReconnectAttempt(0);
       setConnectionQuality('good');
     };
 
     const handleDisconnect = () => {
-      console.log('🔌 [Connection] Disconnected');
       setConnectionQuality('disconnected');
     };
 
     const handleConnect = () => {
-      console.log('✅ [Connection] Connected');
       setConnectionQuality('good');
     };
 
@@ -231,11 +226,10 @@ export function usePageReloadDetection(sessionId: string | null) {
 
     if (storedData) {
       try {
-        const data = JSON.parse(storedData);
-        console.log('🔄 [Reload] Detected page reload with session data:', data);
+        JSON.parse(storedData);
         setWasInSession(true);
       } catch (error) {
-        console.error('❌ [Reload] Error parsing session data:', error);
+        logger.error('❌ [Reload] Error parsing session data:', error);
       }
     }
 

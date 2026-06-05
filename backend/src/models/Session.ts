@@ -26,8 +26,8 @@ export interface ISession extends Document {
   recordingActive: boolean;
   recordingStartTime?: Date; // When recording was started
   recordingEndTime?: Date;
-  activeRecordingId?: string; // ✅ FIX #14: tempRecordingId of currently active recording
-  recordingQuality?: { // ✅ FIX #14: Quality settings for late joiners
+  activeRecordingId?: string;
+  recordingQuality?: {
     videoQuality: string;
     audioQuality: string;
   };

@@ -22,7 +22,6 @@ export default function EmojiReactionPicker({
   isOpen,
   onClose,
   onSelectEmoji,
-  anchorElement,
 }: EmojiReactionPickerProps) {
   const pickerRef = useRef<HTMLDivElement>(null);
 

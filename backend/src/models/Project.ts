@@ -87,7 +87,7 @@ export interface IEdit extends Document {
   projectId: mongoose.Types.ObjectId;
   recordingId: mongoose.Types.ObjectId;
   name: string;
-  timeline: any; // Will store editor timeline state
+  timeline: string; // Will store editor timeline state (serialized JSON)
   thumbnail?: string;
   duration: number;
   createdAt: Date;

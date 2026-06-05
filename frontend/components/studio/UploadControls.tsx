@@ -2,17 +2,9 @@
 
 import { Upload, Pause, Play, Wifi, WifiOff, Clock, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import type { UploadStats } from '@/types/recording';
 
-export interface UploadStats {
-  queued: number;
-  uploading: number;
-  completed: number;
-  failed: number;
-  uploadSpeed: number; // bytes/second
-  paused: boolean;
-  totalSize: number; // bytes
-  uploadedSize: number; // bytes
-}
+export type { UploadStats } from '@/types/recording';
 
 interface UploadControlsProps {
   stats: UploadStats;
@@ -34,7 +26,6 @@ export default function UploadControls({
   onScheduleChange,
 }: UploadControlsProps) {
   const [isWiFi, setIsWiFi] = useState(true);
-  const [showScheduleOptions, setShowScheduleOptions] = useState(false);
 
   useEffect(() => {
     checkConnection();
@@ -42,7 +33,7 @@ export default function UploadControls({
 
   const checkConnection = async () => {
     if ('connection' in navigator) {
-      const conn = (navigator as any).connection;
+      const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
       setIsWiFi(conn?.effectiveType !== 'cellular' && conn?.effectiveType !== '2g' && conn?.effectiveType !== '3g');
     }
   };
@@ -72,13 +63,6 @@ export default function UploadControls({
     if (seconds < 60) return `${Math.round(seconds)}s`;
     if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
     return `${Math.round(seconds / 3600)}h`;
-  };
-
-  const shouldUpload = (): boolean => {
-    if (uploadSchedule === 'always') return true;
-    if (uploadSchedule === 'wifi-only') return isWiFi;
-    // For 'scheduled', check time (implement custom logic)
-    return true;
   };
 
   const isActive = stats.uploading > 0 || stats.queued > 0;

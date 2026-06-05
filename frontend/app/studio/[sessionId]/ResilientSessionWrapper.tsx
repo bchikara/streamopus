@@ -15,7 +15,7 @@ interface ResilientSessionWrapperProps {
   children: React.ReactNode;
 }
 
-export function ResilientSessionWrapper({ sessionId, children }: ResilientSessionWrapperProps) {
+export function ResilientSessionWrapper({ sessionId: _sessionId, children }: ResilientSessionWrapperProps) {
   // Automatic rejoin is handled by ResilientStudioContext
   // No modal needed - just like Google Meet, it automatically rejoins
 

@@ -1,0 +1,290 @@
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import Session from '../models/Session';
+import UserSessionScript from '../models/UserSessionScript';
+import { logger } from '../utils/logger';
+
+export const createSession = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      name, date, startTime, endTime, timezone, description,
+      invitees, preRecordedContent, audienceRegistration, liveStreamDestinations,
+    } = req.body;
+
+    if (!name || !date || !startTime || !endTime) {
+      res.status(400).json({ success: false, message: 'Please provide all required fields (name, date, startTime, endTime)' });
+      return;
+    }
+
+    const sessionDate = new Date(date);
+    if (isNaN(sessionDate.getTime())) {
+      res.status(400).json({ success: false, message: 'Invalid date format' });
+      return;
+    }
+
+    if (invitees && Array.isArray(invitees)) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const validRoles = ['guest', 'audience', 'producer'];
+      for (const invitee of invitees) {
+        if (!invitee.email || !invitee.role) {
+          res.status(400).json({ success: false, message: 'Each invitee must have an email and role' });
+          return;
+        }
+        if (!emailRegex.test(invitee.email)) {
+          res.status(400).json({ success: false, message: `Invalid email address: ${invitee.email}` });
+          return;
+        }
+        if (!validRoles.includes(invitee.role)) {
+          res.status(400).json({ success: false, message: `Invalid role: ${invitee.role}` });
+          return;
+        }
+      }
+    }
+
+    const session = await Session.create({
+      userId: req.user?.userId,
+      name,
+      date: sessionDate,
+      startTime,
+      endTime,
+      timezone: timezone || 'America/New_York',
+      description,
+      invitees: invitees || [],
+      preRecordedContent: preRecordedContent || false,
+      audienceRegistration: audienceRegistration || false,
+      liveStreamDestinations: liveStreamDestinations || false,
+      status: 'scheduled',
+    });
+
+    res.status(201).json({ success: true, message: 'Session created successfully', session });
+  } catch (error) {
+    logger.error('Session creation error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to create session' });
+  }
+};
+
+export const getSessions = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { status, startDate, endDate, limit = 50, page = 1 } = req.query;
+    const query: {
+      userId?: string;
+      status?: string;
+      date?: { $gte?: Date; $lte?: Date };
+    } = { userId: req.user?.userId };
+
+    if (status && typeof status === 'string') {
+      const validStatuses = ['scheduled', 'live', 'completed', 'cancelled'];
+      if (validStatuses.includes(status)) query.status = status;
+    }
+
+    if (startDate || endDate) {
+      query.date = {};
+      if (startDate) query.date.$gte = new Date(startDate as string);
+      if (endDate) query.date.$lte = new Date(endDate as string);
+    }
+
+    const limitNum = parseInt(limit as string) || 50;
+    const pageNum = parseInt(page as string) || 1;
+    const skip = (pageNum - 1) * limitNum;
+
+    const sessions = await Session.find(query).sort({ date: 1, createdAt: -1 }).limit(limitNum).skip(skip);
+    const total = await Session.countDocuments(query);
+
+    res.status(200).json({
+      success: true,
+      sessions,
+      pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) },
+    });
+  } catch (error) {
+    logger.error('Sessions fetch error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to fetch sessions' });
+  }
+};
+
+export const getSession = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID' });
+      return;
+    }
+
+    const session = await Session.findById(id);
+    if (!session) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+
+    if (session.userId.toString() !== req.user?.userId.toString()) {
+      res.status(403).json({ success: false, message: 'Not authorized to access this session' });
+      return;
+    }
+
+    res.status(200).json({ success: true, session });
+  } catch (error) {
+    logger.error('Session fetch error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to fetch session' });
+  }
+};
+
+export const updateSession = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const {
+      name, date, startTime, endTime, timezone, description,
+      invitees, preRecordedContent, audienceRegistration, liveStreamDestinations, status,
+    } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID' });
+      return;
+    }
+
+    const session = await Session.findById(id);
+    if (!session) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+
+    if (session.userId.toString() !== req.user?.userId.toString()) {
+      res.status(403).json({ success: false, message: 'Not authorized to update this session' });
+      return;
+    }
+
+    if (date) {
+      const sessionDate = new Date(date);
+      if (isNaN(sessionDate.getTime())) {
+        res.status(400).json({ success: false, message: 'Invalid date format' });
+        return;
+      }
+      session.date = sessionDate;
+    }
+
+    if (invitees && Array.isArray(invitees)) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const validRoles = ['guest', 'audience', 'producer'];
+      for (const invitee of invitees) {
+        if (!invitee.email || !invitee.role) {
+          res.status(400).json({ success: false, message: 'Each invitee must have an email and role' });
+          return;
+        }
+        if (!emailRegex.test(invitee.email)) {
+          res.status(400).json({ success: false, message: `Invalid email address: ${invitee.email}` });
+          return;
+        }
+        if (!validRoles.includes(invitee.role)) {
+          res.status(400).json({ success: false, message: `Invalid role: ${invitee.role}` });
+          return;
+        }
+      }
+      session.invitees = invitees;
+    }
+
+    if (status) {
+      const validStatuses = ['scheduled', 'live', 'completed', 'cancelled'];
+      if (!validStatuses.includes(status)) {
+        res.status(400).json({ success: false, message: 'Invalid status' });
+        return;
+      }
+      session.status = status;
+    }
+
+    if (name) session.name = name;
+    if (startTime) session.startTime = startTime;
+    if (endTime) session.endTime = endTime;
+    if (timezone) session.timezone = timezone;
+    if (description !== undefined) session.description = description;
+    if (preRecordedContent !== undefined) session.preRecordedContent = preRecordedContent;
+    if (audienceRegistration !== undefined) session.audienceRegistration = audienceRegistration;
+    if (liveStreamDestinations !== undefined) session.liveStreamDestinations = liveStreamDestinations;
+
+    await session.save();
+    res.status(200).json({ success: true, message: 'Session updated successfully', session });
+  } catch (error) {
+    logger.error('Session update error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to update session' });
+  }
+};
+
+export const deleteSession = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID' });
+      return;
+    }
+
+    const session = await Session.findById(id);
+    if (!session) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+
+    if (session.userId.toString() !== req.user?.userId.toString()) {
+      res.status(403).json({ success: false, message: 'Not authorized to delete this session' });
+      return;
+    }
+
+    await Session.findByIdAndDelete(id);
+    res.status(200).json({ success: true, message: 'Session deleted successfully' });
+  } catch (error) {
+    logger.error('Session deletion error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to delete session' });
+  }
+};
+
+export const getSessionScript = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.userId;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID' });
+      return;
+    }
+
+    const session = await Session.findById(id);
+    if (!session) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+
+    const userScript = await UserSessionScript.findOne({ userId, sessionId: id });
+    res.status(200).json({ success: true, script: userScript?.script || '' });
+  } catch (error) {
+    logger.error('Get session script error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to fetch script' });
+  }
+};
+
+export const updateSessionScript = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { content } = req.body;
+    const userId = req.user?.userId;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID' });
+      return;
+    }
+
+    const session = await Session.findById(id);
+    if (!session) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+
+    const userScript = await UserSessionScript.findOneAndUpdate(
+      { userId, sessionId: id },
+      { script: content || '' },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    res.status(200).json({ success: true, script: userScript.script });
+  } catch (error) {
+    logger.error('Update session script error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to save script' });
+  }
+};

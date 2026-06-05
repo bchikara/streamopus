@@ -84,7 +84,7 @@ export default function SettingsSidebar({ activeTab, onTabChange }: SettingsSide
               onClick={() => onTabChange(tab.id)}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-left ${
                 activeTab === tab.id
-                  ? 'bg-opus-purple-600/20 text-opus-purple-300 font-semibold'
+                  ? 'bg-gradient-to-r from-opus-purple-600/20 to-opus-gold-500/10 text-white font-semibold border border-opus-purple-600/30'
                   : 'text-gray-400 hover:bg-white/5 hover:text-white'
               }`}
             >
@@ -107,7 +107,7 @@ export default function SettingsSidebar({ activeTab, onTabChange }: SettingsSide
               onClick={() => onTabChange(tab.id)}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-left ${
                 activeTab === tab.id
-                  ? 'bg-opus-purple-600/20 text-opus-purple-300 font-semibold'
+                  ? 'bg-gradient-to-r from-opus-purple-600/20 to-opus-gold-500/10 text-white font-semibold border border-opus-purple-600/30'
                   : 'text-gray-400 hover:bg-white/5 hover:text-white'
               }`}
             >

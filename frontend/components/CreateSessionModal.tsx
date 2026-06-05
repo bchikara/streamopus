@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -30,7 +32,13 @@ interface PlatformConnectionModalProps {
 function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: PlatformConnectionModalProps) {
   const [isAgreed, setIsAgreed] = useState(false);
 
-  const platformConfig = {
+  const platformConfig: Record<SocialPlatform, {
+    name: string;
+    icon: React.ReactNode;
+    options: Array<{ id: string; label: string; icon: string }>;
+    description: string;
+    requiresAgreement?: boolean;
+  }> = {
     facebook: {
       name: 'Facebook',
       icon: (
@@ -145,7 +153,7 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
                   </button>
                 ))}
               </div>
-            ) : (config as any).requiresAgreement ? (
+            ) : config.requiresAgreement ? (
               <div className="mb-6">
                 <label className="flex items-start gap-3 cursor-pointer group">
                   <div className="relative flex items-center justify-center mt-1">
@@ -179,11 +187,11 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
               </button>
               <button
                 onClick={() => {
-                  if ((config as any).requiresAgreement && !isAgreed) return;
+                  if (config.requiresAgreement && !isAgreed) return;
                   onConnect();
                   onClose();
                 }}
-                disabled={(config as any).requiresAgreement && !isAgreed}
+                disabled={config.requiresAgreement && !isAgreed}
                 className="flex-1 px-6 py-3 rounded-xl bg-gradient-to-r from-opus-purple-600 to-purple-700 text-white font-semibold hover:from-opus-purple-500 hover:to-purple-600 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Continue
@@ -199,7 +207,7 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
 export default function CreateSessionModal({ isOpen, onClose, onSuccess }: CreateSessionModalProps) {
   const { t } = useLanguage();
   const { showToast } = useToast();
-  const { user } = useAuth();
+  useAuth();
   const { createSession, projectIdForSession, setProjectIdForSession } = useSession();
 
   // Helper function to get default times
@@ -405,7 +413,6 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
   const handleSubmit = async () => {
     // Prevent double submission
     if (isCreating) {
-      console.log('⚠️ Creation already in progress, ignoring duplicate call');
       return;
     }
 
@@ -450,7 +457,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
       onClose();
       if (onSuccess) onSuccess();
     } catch (error) {
-      console.error('Session creation error:', error);
+      logger.error('Session creation error:', error);
       showToast('error', 'Failed to create session');
     } finally {
       setIsCreating(false);

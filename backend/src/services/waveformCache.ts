@@ -1,4 +1,5 @@
 import Redis from 'ioredis';
+import { logger } from '../utils/logger';
 
 // Initialize Redis client
 const redis = new Redis({
@@ -10,11 +11,11 @@ const redis = new Redis({
 });
 
 redis.on('connect', () => {
-  console.log('✅ Redis connected for waveform caching');
+  logger.debug('Redis connected for waveform caching');
 });
 
 redis.on('error', (error) => {
-  console.error('❌ Redis connection error:', error);
+  logger.error('Redis connection error:', error as Error);
 });
 
 /**
@@ -39,16 +40,16 @@ export class WaveformCache {
       const cached = await redis.get(key);
 
       if (!cached) {
-        console.log(`⚠️  Waveform cache MISS for track ${trackId}`);
+        logger.debug('Waveform cache MISS for track ${trackId}');
         return null;
       }
 
       const waveformData = JSON.parse(cached);
-      console.log(`✅ Waveform cache HIT for track ${trackId} (${waveformData.length} points)`);
+      logger.debug('Waveform cache HIT for track ${trackId} (${waveformData.length} points)');
 
       return waveformData;
     } catch (error) {
-      console.error('❌ Error getting waveform from cache:', error);
+      logger.error('Error getting waveform from cache:', error as Error);
       return null; // Fail gracefully - will regenerate
     }
   }
@@ -69,9 +70,9 @@ export class WaveformCache {
         ttl
       );
 
-      console.log(`✅ Waveform cached for track ${trackId} (${waveformData.length} points, TTL: ${ttl}s)`);
+      logger.debug('Waveform cached for track ${trackId} (${waveformData.length} points, TTL: ${ttl}s)');
     } catch (error) {
-      console.error('❌ Error caching waveform:', error);
+      logger.error('Error caching waveform:', error as Error);
       // Don't throw - caching is optional
     }
   }
@@ -86,9 +87,9 @@ export class WaveformCache {
       const key = `waveform:${trackId}`;
       await redis.del(key);
 
-      console.log(`🗑️  Waveform cache invalidated for track ${trackId}`);
+      logger.debug('Waveform cache invalidated for track ${trackId}');
     } catch (error) {
-      console.error('❌ Error invalidating waveform cache:', error);
+      logger.error('Error invalidating waveform cache:', error as Error);
     }
   }
 
@@ -115,7 +116,7 @@ export class WaveformCache {
         memoryUsage,
       };
     } catch (error) {
-      console.error('❌ Error getting cache stats:', error);
+      logger.error('Error getting cache stats:', error as Error);
       return {
         totalKeys: 0,
         memoryUsage: 'unknown',
@@ -131,16 +132,16 @@ export class WaveformCache {
     try {
       const keys = await redis.keys('waveform:*');
       if (keys.length === 0) {
-        console.log('ℹ️  No waveform caches to clear');
+        logger.debug('No waveform caches to clear');
         return 0;
       }
 
       await redis.del(...keys);
-      console.log(`🗑️  Cleared ${keys.length} waveform caches`);
+      logger.debug('Cleared ${keys.length} waveform caches');
 
       return keys.length;
     } catch (error) {
-      console.error('❌ Error clearing waveform caches:', error);
+      logger.error('Error clearing waveform caches:', error as Error);
       return 0;
     }
   }
@@ -149,4 +150,4 @@ export class WaveformCache {
 // Export Redis client for advanced usage
 export { redis };
 
-console.log('✅ Waveform cache service initialized');
+logger.debug('Waveform cache service initialized');

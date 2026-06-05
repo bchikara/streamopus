@@ -1,11 +1,13 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useToast } from '@/contexts/ToastContext';
-import { useMutation } from '@apollo/client/react';
-import { UPLOAD_AUDIO_FILE, UPLOAD_VIDEO_FILE } from '@/lib/graphql/uploads';
 import { ChunkUploader, type UploadProgress } from '@/lib/upload/ChunkUploader';
+
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -16,6 +18,13 @@ interface UploadModalProps {
 // Direct upload threshold - files larger than this use multipart upload
 const DIRECT_UPLOAD_THRESHOLD = 10 * 1024 * 1024; // 10MB
 
+// Subset of the persisted upload state that the resume dialog reads
+interface ResumeState {
+  fileName: string;
+  fileSize: number;
+  uploadedBytes: number;
+}
+
 export default function UploadModal({ isOpen, onClose, projectId }: UploadModalProps) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -25,14 +34,13 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isChunkedUpload, setIsChunkedUpload] = useState(false);
   const [showResumeDialog, setShowResumeDialog] = useState(false);
-  const [resumeState, setResumeState] = useState<any>(null);
+  const [resumeState, setResumeState] = useState<ResumeState | null>(null);
   const [resumeCallbacks, setResumeCallbacks] = useState<{ resume: () => void; startFresh: () => void } | null>(null);
   const chunkUploaderRef = useRef<ChunkUploader | null>(null);
 
-  const [uploadAudioFile, { loading: uploadingAudio }] = useMutation(UPLOAD_AUDIO_FILE);
-  const [uploadVideoFile, { loading: uploadingVideo }] = useMutation(UPLOAD_VIDEO_FILE);
+  const [isDirectUploading, setIsDirectUploading] = useState(false);
 
-  const isUploading = uploadingAudio || uploadingVideo || isChunkedUpload;
+  const isUploading = isDirectUploading || isChunkedUpload;
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -95,7 +103,6 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
 
     // Check if file size exceeds direct upload threshold
     if (selectedFile.size > DIRECT_UPLOAD_THRESHOLD) {
-      console.log(`File size (${(selectedFile.size / 1024 / 1024).toFixed(2)}MB) exceeds 10MB threshold. Using chunked multipart upload to R2.`);
 
       try {
         setIsChunkedUpload(true);
@@ -107,17 +114,15 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
           projectId,
           onProgress: (progress: UploadProgress) => {
             setUploadProgress(progress.progress);
-            console.log(`Upload progress: ${progress.progress}%`);
           },
-          onComplete: (result) => {
-            console.log('Upload complete:', result);
+          onComplete: () => {
             showToast('success', 'File uploaded successfully to R2');
             setIsChunkedUpload(false);
             handleClose();
             window.location.reload();
           },
           onError: (error) => {
-            console.error('Chunked upload error:', error);
+            logger.error('Chunked upload error:', error);
             showToast('error', error.message || 'Failed to upload file');
             setIsChunkedUpload(false);
           },
@@ -131,57 +136,45 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
 
         chunkUploaderRef.current = uploader;
         await uploader.start();
-      } catch (error: any) {
-        console.error('Chunked upload error:', error);
-        showToast('error', error.message || 'Failed to upload file');
+      } catch (error: unknown) {
+        logger.error('Chunked upload error:', error);
+        const message = error instanceof Error ? error.message : 'Failed to upload file';
+        showToast('error', message);
         setIsChunkedUpload(false);
       }
       return;
     }
 
-    // Small files: use direct GraphQL upload (< 10MB)
+    // Small files: direct REST upload (< 10MB)
     try {
-      const isVideo = selectedFile.type.startsWith('video');
+      setIsDirectUploading(true);
 
-      console.log(`File size (${(selectedFile.size / 1024 / 1024).toFixed(2)}MB) < 10MB. Using direct GraphQL upload to R2.`);
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('projectId', projectId);
+      formData.append('name', selectedFile.name);
 
-      // Use appropriate GraphQL mutation based on file type
-      if (isVideo) {
-        await uploadVideoFile({
-          variables: {
-            file: selectedFile,
-            projectId,
-            name: selectedFile.name,
-          },
-        });
-      } else {
-        await uploadAudioFile({
-          variables: {
-            file: selectedFile,
-            projectId,
-            name: selectedFile.name,
-          },
-        });
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const response = await fetch(`${API_BASE_URL}/api/upload`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ message: 'Upload failed' }));
+        throw new Error(err.message || 'Upload failed');
       }
 
-      showToast('success', 'File uploaded successfully to R2');
+      showToast('success', 'File uploaded successfully');
       handleClose();
-
-      // Trigger refetch of project data
       window.location.reload();
-    } catch (error: any) {
-      console.error('Upload error:', error);
-
-      // Check if error indicates file is too large
-      if (error.message?.includes('exceeds 10MB') || error.graphQLErrors?.[0]?.extensions?.code === 'FILE_TOO_LARGE') {
-        console.log('File too large error received, falling back to chunked upload');
-
-        // Retry with chunked upload
-        handleUpload(); // This will trigger the chunked upload path
-        return;
-      }
-
-      showToast('error', error.message || 'Failed to upload file');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to upload file';
+      showToast('error', message);
+    } finally {
+      setIsDirectUploading(false);
     }
   };
 

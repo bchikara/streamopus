@@ -1,114 +1,146 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import type { Participant } from '@/types/studio';
+import VideoPlayer from '@/components/studio/VideoPlayer';
+import { InviteCard } from '@/components/studio/InviteCard';
+import { FloatingEmojiContainer } from '@/components/studio/FloatingEmoji';
+import { Mic, MicOff, Hand, Pin } from 'lucide-react';
 
-interface VideoTileProps {
-  participant?: Participant;
-  localStream?: MediaStream | null;
-  isLocal?: boolean;
-  userName?: string;
-  isCameraOn?: boolean;
-  isMicOn?: boolean;
-  isHost?: boolean;
-  className?: string;
+interface VideoTileParticipant {
+  id: string;
+  name: string;
+  stream: MediaStream | null;
+  isCameraOn: boolean;
+  isMicOn: boolean;
+  hasRaisedHand?: boolean;
+  connectionState?: string;
+  isScreenShareTile?: boolean;
+  originalParticipantId?: string;
 }
 
-export default function VideoTile({
+interface VideoTileProps {
+  participant: VideoTileParticipant;
+  index: number;
+  pinnedParticipantId: string | null;
+  reactions: Array<{ id: string; emoji: string; timestamp: number }>;
+  onTogglePin: (participantId: string) => void;
+  onReactionComplete: (participantId: string, reactionId: string) => void;
+  // For invite-card special case
+  inviteCardProps?: {
+    sessionId: string;
+    onClose: () => void;
+    selectedRole: 'guest' | 'producer' | 'host';
+    onRoleChange: (role: 'guest' | 'producer' | 'host') => void;
+    copiedLink: boolean;
+    onCopy: () => void;
+  };
+}
+
+export function VideoTile({
   participant,
-  localStream,
-  isLocal = false,
-  userName,
-  isCameraOn = true,
-  isMicOn = true,
-  isHost = false,
-  className = '',
+  index: _index,
+  pinnedParticipantId,
+  reactions,
+  onTogglePin,
+  onReactionComplete,
+  inviteCardProps,
 }: VideoTileProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+  if (participant.id === 'invite-card' && inviteCardProps) {
+    return (
+      <InviteCard
+        sessionId={inviteCardProps.sessionId}
+        onClose={inviteCardProps.onClose}
+        selectedRole={inviteCardProps.selectedRole}
+        onRoleChange={inviteCardProps.onRoleChange}
+        copiedLink={inviteCardProps.copiedLink}
+        onCopy={inviteCardProps.onCopy}
+      />
+    );
+  }
 
-  // Set video stream
-  useEffect(() => {
-    if (!videoRef.current) return;
-
-    if (isLocal && localStream) {
-      videoRef.current.srcObject = localStream;
-    } else if (participant?.stream) {
-      videoRef.current.srcObject = participant.stream;
-    }
-  }, [isLocal, localStream, participant?.stream]);
-
-  const displayName = participant?.userName || userName || 'Unknown';
-  const showVideo = isLocal ? isCameraOn : participant?.isCameraOn;
-  const showMicIndicator = isLocal ? isMicOn : participant?.isMicOn;
+  const isLocal = participant.id === 'local' || participant.originalParticipantId === 'local';
+  const isScreenShareTile = participant.isScreenShareTile === true;
+  const displayStream = participant.stream;
+  const hasStream = displayStream != null;
+  const shouldMirror = !isScreenShareTile;
 
   return (
-    <div className={`relative bg-gray-800 rounded-lg overflow-hidden ${className}`}>
-      {/* Video element */}
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted={isLocal}
-        className={`w-full h-full object-cover ${showVideo ? 'block' : 'hidden'}`}
-      />
-
-      {/* Avatar fallback when camera is off */}
-      {!showVideo && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-          <div
-            className={`w-24 h-24 rounded-full flex items-center justify-center text-white text-3xl font-bold ${
-              isHost ? 'bg-blue-600' : 'bg-green-600'
-            }`}
-          >
-            {displayName[0]?.toUpperCase()}
+    <div className="group relative w-full h-full bg-gray-900 overflow-hidden rounded-2xl flex items-center justify-center">
+      {hasStream && (isScreenShareTile || participant.isCameraOn) ? (
+        <VideoPlayer
+          stream={displayStream}
+          mirrored={shouldMirror}
+          muted={isLocal}
+          className="w-full h-full object-contain"
+        />
+      ) : (
+        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-800 to-gray-900">
+          <div className="text-center">
+            <div className="w-24 h-24 mx-auto mb-3 bg-opus-purple-600/20 rounded-full flex items-center justify-center border-2 border-opus-purple-600/40">
+              <span className="text-white text-3xl font-bold">
+                {participant.name.charAt(0).toUpperCase()}
+              </span>
+            </div>
+            <p className="text-white font-medium">{participant.name}</p>
+            <p className="text-gray-400 text-sm mt-1">
+              {isLocal && participant.isCameraOn && !hasStream ? 'No stream - check console (F12)' : 'Camera off'}
+            </p>
           </div>
         </div>
       )}
 
-      {/* Bottom overlay with name and indicators */}
-      <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <span className="text-white font-medium">
-              {displayName}
-              {isLocal && ' (You)'}
-              {isHost && ' (Host)'}
-            </span>
-          </div>
-
-          {/* Mic indicator */}
-          <div className="flex items-center space-x-2">
-            {!showMicIndicator && (
-              <div className="bg-red-600 rounded-full p-1.5">
-                <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4z" />
-                  <path d="M5.5 9.643a.75.75 0 00-1.5 0V10c0 3.06 2.29 5.585 5.25 5.954V17.5h-1.5a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-1.5v-1.546A6.001 6.001 0 0016 10v-.357a.75.75 0 00-1.5 0V10a4.5 4.5 0 01-9 0v-.357z" />
-                  <line x1="4" y1="4" x2="16" y2="16" stroke="currentColor" strokeWidth="2" />
-                </svg>
-              </div>
-            )}
-
-            {/* Hand raised indicator */}
-            {participant?.isHandRaised && (
-              <div className="bg-yellow-500 rounded-full p-1.5">
-                <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M10 2a1 1 0 011 1v7.586l2.293-2.293a1 1 0 011.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 10.586V3a1 1 0 011-1z" />
-                </svg>
-              </div>
-            )}
+      {participant.connectionState === 'connecting' && (
+        <div className="absolute inset-0 bg-[#0A0A0A]/95 backdrop-blur-sm flex items-center justify-center z-10 rounded-2xl">
+          <div className="text-center">
+            <div className="w-12 h-12 border-3 border-gray-600 border-t-gray-300 rounded-full animate-spin mx-auto mb-3"></div>
+            <div className="text-gray-300 text-base font-medium mb-1">Connecting...</div>
+            <div className="text-gray-500 text-sm">{participant.name}</div>
           </div>
         </div>
+      )}
+
+      {participant.connectionState === 'reconnecting' && (
+        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-10 rounded-2xl">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-opus-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+            <div className="text-white text-lg font-semibold">Reconnecting...</div>
+          </div>
+        </div>
+      )}
+
+      {participant.hasRaisedHand && (
+        <div className="absolute top-3 left-3 px-3 py-1.5 bg-[#FF6600] backdrop-blur-sm rounded-lg flex items-center gap-2 shadow-lg animate-pulse">
+          <Hand className="w-5 h-5 text-white" />
+        </div>
+      )}
+
+      <button
+        onClick={() => onTogglePin(participant.id)}
+        className={`absolute top-3 right-3 w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-lg opacity-0 group-hover:opacity-100 ${
+          pinnedParticipantId === participant.id
+            ? 'bg-opus-purple-600 hover:bg-opus-purple-700'
+            : 'bg-black/60 hover:bg-black/80 backdrop-blur-sm'
+        }`}
+        title={pinnedParticipantId === participant.id ? 'Unpin' : 'Pin'}
+      >
+        <Pin className="w-5 h-5 text-white" />
+      </button>
+
+      <div className={`absolute bottom-3 left-3 px-3 py-1.5 bg-black/60 backdrop-blur-sm rounded-lg flex items-center gap-2 transition-opacity ${
+        isScreenShareTile ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
+      }`}>
+        <span className="text-white text-sm font-medium">{participant.name}</span>
+        {!isScreenShareTile && (
+          participant.isMicOn
+            ? <Mic className="w-4 h-4 text-green-400" />
+            : <MicOff className="w-4 h-4 text-red-400" />
+        )}
       </div>
 
-      {/* Connection quality indicator (optional - can add later) */}
-      {participant && (
-        <div className="absolute top-4 right-4">
-          <div className="flex space-x-1">
-            <div className="w-1 h-3 bg-green-500 rounded"></div>
-            <div className="w-1 h-4 bg-green-500 rounded"></div>
-            <div className="w-1 h-5 bg-green-500 rounded"></div>
-          </div>
-        </div>
+      {reactions.length > 0 && (
+        <FloatingEmojiContainer
+          emojis={reactions}
+          onEmojiComplete={(id) => onReactionComplete(participant.id, id)}
+        />
       )}
     </div>
   );

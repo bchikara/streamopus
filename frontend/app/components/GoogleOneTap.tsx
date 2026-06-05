@@ -2,8 +2,41 @@
 
 import { useEffect } from 'react';
 
+interface GoogleSignInResult {
+  email: string;
+  name: string;
+  picture: string;
+  sub: string;
+  credential: string;
+}
+
+interface GoogleCredentialResponse {
+  credential: string;
+}
+
+interface GooglePromptNotification {
+  isNotDisplayed: () => boolean;
+  isSkippedMoment: () => boolean;
+}
+
+interface GoogleAccountsId {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: GoogleCredentialResponse) => void;
+    auto_select?: boolean;
+    cancel_on_tap_outside?: boolean;
+  }) => void;
+  prompt: (callback: (notification: GooglePromptNotification) => void) => void;
+}
+
+interface GoogleIdentityServices {
+  accounts: {
+    id: GoogleAccountsId;
+  };
+}
+
 interface GoogleOneTapProps {
-  onSuccess?: (response: any) => void;
+  onSuccess?: (response: GoogleSignInResult) => void;
 }
 
 export default function GoogleOneTap({ onSuccess }: GoogleOneTapProps) {
@@ -16,18 +49,20 @@ export default function GoogleOneTap({ onSuccess }: GoogleOneTapProps) {
     document.body.appendChild(script);
 
     script.onload = () => {
-      if (typeof window !== 'undefined' && (window as any).google) {
+      const google =
+        typeof window !== 'undefined'
+          ? (window as unknown as { google?: GoogleIdentityServices }).google
+          : undefined;
+      if (google) {
         // Get Google Client ID from environment variable
         const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
         if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com') {
-          console.warn('⚠️ Google Client ID not configured. Please add NEXT_PUBLIC_GOOGLE_CLIENT_ID to your .env.local file.');
-          console.warn('📖 See GOOGLE_SETUP.md for instructions.');
           return;
         }
 
         // Initialize Google One Tap
-        (window as any).google.accounts.id.initialize({
+        google.accounts.id.initialize({
           client_id: clientId,
           callback: handleCredentialResponse,
           auto_select: false,
@@ -35,21 +70,24 @@ export default function GoogleOneTap({ onSuccess }: GoogleOneTapProps) {
         });
 
         // Display the One Tap prompt
-        (window as any).google.accounts.id.prompt((notification: any) => {
+        google.accounts.id.prompt((notification: GooglePromptNotification) => {
           if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
             // Handle cases where One Tap is not displayed
-            console.log('Google One Tap not displayed:', notification.getNotDisplayedReason());
           }
         });
       }
     };
 
-    function handleCredentialResponse(response: any) {
+    function handleCredentialResponse(response: GoogleCredentialResponse) {
       // Decode JWT token to get user info
       const credential = response.credential;
-      const payload = JSON.parse(atob(credential.split('.')[1]));
+      const payload = JSON.parse(atob(credential.split('.')[1])) as {
+        email: string;
+        name: string;
+        picture: string;
+        sub: string;
+      };
 
-      console.log('User signed in:', payload);
 
       // Call the onSuccess callback if provided
       if (onSuccess) {
@@ -62,7 +100,7 @@ export default function GoogleOneTap({ onSuccess }: GoogleOneTapProps) {
         });
       } else {
         // Default behavior: redirect to dashboard
-        // TODO: Send credential to backend for verification
+        
         alert(`Welcome, ${payload.name}! Email: ${payload.email}`);
         // You would typically send this to your backend here
         // Example: await fetch('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential }) })

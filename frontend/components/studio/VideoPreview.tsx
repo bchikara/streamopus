@@ -1,9 +1,10 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useEffect, useRef, useState } from 'react';
 import { Video, VideoOff, Mic, MicOff } from 'lucide-react';
 import VisualEffectsModal from './VisualEffectsModal';
-import { startEffectRendering } from '@/lib/videoEffects';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 
 interface VideoPreviewProps {
@@ -26,9 +27,6 @@ export default function VideoPreview({
   quality = 'Auto',
 }: VideoPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const backgroundImageRef = useRef<HTMLImageElement | null>(null);
-  const cleanupRef = useRef<(() => void) | null>(null);
   const [showEffectsModal, setShowEffectsModal] = useState(false);
   const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
 
@@ -36,7 +34,6 @@ export default function VideoPreview({
   const [currentEffect, setCurrentEffect] = useState<{ type: 'blur' | 'background'; value: string | null }>(() => {
     // First try to get from MediaSettings context
     if (mediaSettings.videoEffect) {
-      console.log('📹 [VideoPreview] Loaded effect from MediaSettings:', mediaSettings.videoEffect);
       return mediaSettings.videoEffect;
     }
 
@@ -46,10 +43,9 @@ export default function VideoPreview({
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          console.log('📹 [VideoPreview] Loaded effect from localStorage:', parsed);
           return parsed;
         } catch (error) {
-          console.error('Failed to parse saved effect:', error);
+          logger.error('Failed to parse saved effect:', error);
         }
       }
     }
@@ -73,124 +69,28 @@ export default function VideoPreview({
         const newTrackIds = newTracks.map(t => t.id).sort().join(',');
 
         if (currentTrackIds === newTrackIds) {
-          console.log('[VideoPreview] Stream tracks unchanged, skipping srcObject reassignment');
           return;
         }
 
-        console.log('[VideoPreview] Stream tracks changed:', {
-          currentTrackCount: currentTracks.length,
-          newTrackCount: newTracks.length,
-          currentTracks: currentTracks.map(t => ({ id: t.id, kind: t.kind, readyState: t.readyState })),
-          newTracks: newTracks.map(t => ({ id: t.id, kind: t.kind, readyState: t.readyState })),
-        });
       }
 
-      console.log('[VideoPreview] Setting stream on video element:', {
-        streamId: stream.id,
-        videoTracks: stream.getVideoTracks().length,
-        audioTracks: stream.getAudioTracks().length,
-        videoEnabled: stream.getVideoTracks()[0]?.enabled,
-      });
       video.srcObject = stream;
 
       // Ensure video plays
       video.play().catch((error) => {
-        console.error('[VideoPreview] Error playing video:', error);
+        logger.error('[VideoPreview] Error playing video:', error);
       });
     } else {
-      console.log('[VideoPreview] No stream available');
       video.srcObject = null;
     }
   }, [stream]);
 
-  // Apply effects when stream or effect changes
-  useEffect(() => {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-
-    if (!video || !canvas || !stream || !cameraEnabled) {
-      // Clear canvas if no stream or camera disabled
-      if (canvas && cleanupRef.current) {
-        cleanupRef.current();
-        cleanupRef.current = null;
-      }
-      return;
-    }
-
-    const handleLoadedData = async () => {
-      if (!canvas || !video) return;
-
-      // Wait for video to have dimensions
-      if (video.videoWidth === 0 || video.videoHeight === 0) {
-        console.log('[VideoPreview] Waiting for video dimensions...');
-        setTimeout(handleLoadedData, 100);
-        return;
-      }
-
-      console.log('[VideoPreview] Video ready:', {
-        videoWidth: video.videoWidth,
-        videoHeight: video.videoHeight,
-        readyState: video.readyState
-      });
-
-      // Cleanup previous rendering
-      if (cleanupRef.current) {
-        cleanupRef.current();
-      }
-
-      // Set canvas size to match video dimensions
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      console.log('[VideoPreview] Canvas sized:', canvas.width, 'x', canvas.height);
-
-      // Load background image if needed
-      let backgroundImage: HTMLImageElement | undefined;
-      if (currentEffect.type === 'background' && currentEffect.value) {
-        console.log('[VideoPreview] Loading background image:', currentEffect.value);
-        backgroundImage = new Image();
-        backgroundImage.crossOrigin = 'anonymous';
-        backgroundImage.src = currentEffect.value;
-        await new Promise((resolve, reject) => {
-          backgroundImage!.onload = resolve;
-          backgroundImage!.onerror = reject;
-        }).catch(() => {
-          console.error('[VideoPreview] Failed to load background image');
-          backgroundImage = undefined;
-        });
-        backgroundImageRef.current = backgroundImage;
-      }
-
-      // Start rendering with effect
-      console.log('[VideoPreview] Starting effect rendering:', currentEffect);
-      cleanupRef.current = startEffectRendering(
-        video,
-        canvas,
-        currentEffect,
-        backgroundImage
-      );
-    };
-
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      console.log('[VideoPreview] Video already ready, starting render');
-      handleLoadedData();
-    } else {
-      console.log('[VideoPreview] Waiting for video to be ready');
-      video.addEventListener('loadeddata', handleLoadedData);
-      video.addEventListener('loadedmetadata', handleLoadedData);
-    }
-
-    return () => {
-      video.removeEventListener('loadeddata', handleLoadedData);
-      video.removeEventListener('loadedmetadata', handleLoadedData);
-      if (cleanupRef.current) {
-        cleanupRef.current();
-        cleanupRef.current = null;
-      }
-    };
-  }, [stream, cameraEnabled, currentEffect]);
+  // Effect preview is intentionally not rendered here. The selected effect is saved
+  // to MediaSettings and applied at the source by LiveKit's track processor when
+  // the user joins the session. Running MediaPipe in the preview was the cause of
+  // pixelated edges and lag, and the result wasn't what other participants saw.
 
   const handleApplyEffect = (effect: { type: 'blur' | 'background'; value: string | null }) => {
-    console.log('📹 [VideoPreview] Applying effect:', effect);
     setCurrentEffect(effect);
 
     // Save to MediaSettings context (automatically saved to localStorage)
@@ -206,17 +106,11 @@ export default function VideoPreview({
     <div className="relative w-full">
       {/* Video Preview - Dynamic aspect ratio based on camera */}
       <div className="relative w-full min-h-[280px] flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl overflow-hidden shadow-2xl border border-white/10">
-        {/* Hidden video element for source */}
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className="hidden"
-        />
-        {/* Canvas for effect rendering - object-contain preserves camera's native aspect ratio */}
-        <canvas
-          ref={canvasRef}
           className={`w-full h-full object-contain scale-x-[-1] ${!cameraEnabled || !stream ? 'hidden' : ''}`}
         />
         {(!cameraEnabled || !stream) && (

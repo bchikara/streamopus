@@ -24,7 +24,7 @@ export default function ContactPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    // TODO: Implement actual form submission
+    
     setTimeout(() => {
       setIsSubmitting(false);
       alert('Thank you for contacting us! We will get back to you soon.');

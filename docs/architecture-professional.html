@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamOpus - System Architecture</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #ffffff;
+            padding: 40px;
+            overflow-x: auto;
+        }
+
+        .architecture-container {
+            min-width: 1600px;
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+        }
+
+        .title-section {
+            text-align: center;
+            margin-bottom: 50px;
+        }
+
+        .main-title {
+            font-size: 48px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #7C3AED, #F59E0B);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            font-size: 20px;
+            color: #64748B;
+            font-weight: 500;
+        }
+
+        .layer {
+            margin-bottom: 60px;
+            position: relative;
+        }
+
+        .layer-header {
+            background: linear-gradient(135deg, #7C3AED, #F59E0B);
+            color: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 15px rgba(124, 58, 237, 0.3);
+        }
+
+        .components-row {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+            position: relative;
+        }
+
+        .component-box {
+            background: white;
+            border: 2px solid #E2E8F0;
+            border-radius: 12px;
+            padding: 25px;
+            min-width: 200px;
+            max-width: 280px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .component-box:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(124, 58, 237, 0.15);
+            border-color: #7C3AED;
+        }
+
+        .component-icon {
+            width: 60px;
+            height: 60px;
+            margin: 0 auto 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #F8FAFC;
+            border-radius: 12px;
+            font-size: 32px;
+        }
+
+        .component-icon img {
+            max-width: 50px;
+            max-height: 50px;
+            object-fit: contain;
+        }
+
+        .component-name {
+            font-size: 16px;
+            font-weight: 700;
+            color: #1E293B;
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+        .component-tech {
+            font-size: 13px;
+            color: #64748B;
+            text-align: center;
+            margin-bottom: 12px;
+        }
+
+        .component-features {
+            list-style: none;
+            font-size: 12px;
+            color: #475569;
+        }
+
+        .component-features li {
+            padding: 4px 0;
+            padding-left: 16px;
+            position: relative;
+        }
+
+        .component-features li::before {
+            content: '•';
+            position: absolute;
+            left: 0;
+            color: #7C3AED;
+            font-weight: bold;
+        }
+
+        .port-badge {
+            display: inline-block;
+            background: rgba(124, 58, 237, 0.1);
+            color: #7C3AED;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+
+        .arrow-down {
+            width: 60px;
+            height: 60px;
+            margin: 20px auto;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .arrow-down::before {
+            content: '';
+            width: 3px;
+            height: 40px;
+            background: linear-gradient(180deg, #7C3AED, #F59E0B);
+            position: absolute;
+            top: 0;
+        }
+
+        .arrow-down::after {
+            content: '';
+            width: 0;
+            height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-top: 15px solid #F59E0B;
+            position: absolute;
+            bottom: 5px;
+        }
+
+        .connection-line {
+            position: absolute;
+            width: 2px;
+            background: linear-gradient(180deg, #7C3AED, #F59E0B);
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .tech-stack-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .tech-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        .tech-item img {
+            width: 24px;
+            height: 24px;
+            object-fit: contain;
+        }
+
+        .data-flow {
+            background: #F8FAFC;
+            border: 2px dashed #CBD5E1;
+            border-radius: 12px;
+            padding: 25px;
+            margin: 40px 0;
+        }
+
+        .flow-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #1E293B;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .flow-steps {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .flow-step {
+            flex: 1;
+            min-width: 150px;
+            text-align: center;
+            padding: 15px;
+            background: white;
+            border: 2px solid #E2E8F0;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        .flow-arrow {
+            font-size: 24px;
+            color: #7C3AED;
+            font-weight: bold;
+        }
+
+        .stats-section {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 20px;
+            margin: 40px 0;
+        }
+
+        .stat-box {
+            text-align: center;
+            padding: 20px;
+            background: linear-gradient(135deg, rgba(124, 58, 237, 0.1), rgba(245, 158, 11, 0.1));
+            border: 2px solid rgba(124, 58, 237, 0.2);
+            border-radius: 12px;
+        }
+
+        .stat-number {
+            font-size: 36px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #7C3AED, #F59E0B);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #64748B;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .wide-component {
+            flex: 1;
+            min-width: 400px;
+        }
+
+        @media print {
+            body {
+                padding: 0;
+            }
+            .architecture-container {
+                min-width: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="architecture-container">
+        <!-- Title -->
+        <div class="title-section">
+            <h1 class="main-title">StreamOpus Platform Architecture</h1>
+            <p class="subtitle">Complete System Design - Microservices, Real-time Communication & AI Processing</p>
+        </div>
+
+        <!-- Layer 1: Client Layer -->
+        <div class="layer">
+            <div class="layer-header">CLIENT LAYER - Multi-Platform Access</div>
+            <div class="components-row">
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg viewBox="0 0 24 24" width="48" height="48"><path fill="#4285F4" d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0zm0 22C6.48 22 2 17.52 2 12S6.48 2 12 2s10 4.48 10 10-4.48 10-10 10z"/><circle fill="#EA4335" cx="12" cy="12" r="5"/></svg>
+                    </div>
+                    <div class="component-name">Web Browsers</div>
+                    <div class="component-tech">Desktop Access</div>
+                    <ul class="component-features">
+                        <li>Chrome / Edge</li>
+                        <li>Safari</li>
+                        <li>Firefox</li>
+                        <li>WebRTC Support</li>
+                    </ul>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg viewBox="0 0 24 24" width="48" height="48"><path fill="#34A853" d="M17 1H7c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2zm0 18H7V5h10v14z"/></svg>
+                    </div>
+                    <div class="component-name">Mobile Devices</div>
+                    <div class="component-tech">iOS & Android</div>
+                    <ul class="component-features">
+                        <li>Responsive Design</li>
+                        <li>Touch Optimized</li>
+                        <li>PWA Ready</li>
+                        <li>Offline Support</li>
+                    </ul>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg viewBox="0 0 24 24" width="48" height="48"><path fill="#9333EA" d="M20 18c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+                    </div>
+                    <div class="component-name">Desktop Apps</div>
+                    <div class="component-tech">Cross-Platform</div>
+                    <ul class="component-features">
+                        <li>Windows</li>
+                        <li>macOS</li>
+                        <li>Linux</li>
+                        <li>Native Performance</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="arrow-down"></div>
+
+        <!-- Layer 2: Frontend -->
+        <div class="layer">
+            <div class="layer-header">FRONTEND LAYER - Next.js Application</div>
+
+            <div class="tech-stack-grid">
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#61DAFB"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="#000" stroke-width="1"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="#000" stroke-width="1" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" fill="none" stroke="#000" stroke-width="1" transform="rotate(120 12 12)"/><circle cx="12" cy="12" r="2" fill="#000"/></svg>
+                    React 19
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="#000"/><text x="12" y="16" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">N</text></svg>
+                    Next.js 15
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#3178C6"/><text x="12" y="17" font-size="16" font-weight="bold" fill="#fff" text-anchor="middle">TS</text></svg>
+                    TypeScript
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><path fill="#06B6D4" d="M12 6c-2.67 0-4.33 1.33-5 4 1-1.33 2.17-1.83 3.5-1.5.76.19 1.31.74 1.91 1.35.98 1 2.09 2.15 4.59 2.15 2.67 0 4.33-1.33 5-4-1 1.33-2.17 1.83-3.5 1.5-.76-.19-1.31-.74-1.91-1.35C15.61 7.15 14.5 6 12 6z"/></svg>
+                    Tailwind CSS
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#FF3E78"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2"/></svg>
+                    Framer Motion
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,2 2,7 12,12 22,7" fill="#311C87"/><polygon points="2,17 12,22 22,17 22,7 12,12 2,7" fill="#E10098"/></svg>
+                    Apollo Client
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#010101"/><circle cx="12" cy="12" r="7" fill="#fff"/><circle cx="12" cy="12" r="4" fill="#010101"/></svg>
+                    Socket.io
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="#333"/><text x="12" y="17" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">WebRTC</text></svg>
+                    WebRTC
+                </div>
+            </div>
+
+            <div class="components-row" style="margin-top: 30px;">
+                <div class="component-box">
+                    <div class="component-icon">🏠</div>
+                    <div class="component-name">Landing & Auth</div>
+                    <div class="component-tech">Public Pages</div>
+                    <ul class="component-features">
+                        <li>Home page</li>
+                        <li>Login/Signup</li>
+                        <li>OAuth (Google)</li>
+                        <li>Password reset</li>
+                    </ul>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">📊</div>
+                    <div class="component-name">Dashboard</div>
+                    <div class="component-tech">User Portal</div>
+                    <ul class="component-features">
+                        <li>Projects overview</li>
+                        <li>Schedule sessions</li>
+                        <li>Analytics</li>
+                        <li>Settings</li>
+                    </ul>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">🎙️</div>
+                    <div class="component-name">Studio Session</div>
+                    <div class="component-tech">Live Recording</div>
+                    <ul class="component-features">
+                        <li>WebRTC streaming</li>
+                        <li>Screen sharing</li>
+                        <li>Live chat</li>
+                        <li>Recording</li>
+                    </ul>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">✂️</div>
+                    <div class="component-name">Media Editor</div>
+                    <div class="component-tech">Post-Production</div>
+                    <ul class="component-features">
+                        <li>Timeline editor</li>
+                        <li>Track management</li>
+                        <li>AI features</li>
+                        <li>Export</li>
+                    </ul>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">💾</div>
+                    <div class="component-name">IndexedDB</div>
+                    <div class="component-tech">Local Storage</div>
+                    <ul class="component-features">
+                        <li>Recording chunks</li>
+                        <li>Upload queue</li>
+                        <li>Offline cache</li>
+                        <li>State persist</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="arrow-down"></div>
+
+        <!-- Layer 3: API Gateway -->
+        <div class="layer">
+            <div class="layer-header">API GATEWAY - Node.js Backend</div>
+
+            <div class="tech-stack-grid">
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><path fill="#339933" d="M12 1.85c-.27 0-.55.07-.78.2l-7.44 4.3c-.48.28-.78.8-.78 1.36v8.58c0 .56.3 1.08.78 1.36l1.95 1.12c.95.46 1.27.47 1.71.47 1.4 0 2.21-.85 2.21-2.33V8.44c0-.12-.1-.22-.22-.22H8.5c-.13 0-.23.1-.23.22v8.47c0 .66-.68 1.31-1.77.76L4.51 16.5c-.07-.04-.11-.11-.11-.19V7.73c0-.08.04-.15.11-.19l7.44-4.29c.06-.04.16-.04.22 0l7.44 4.29c.07.04.11.11.11.19v8.58c0 .08-.04.15-.11.19l-7.44 4.29c-.06.04-.16.04-.22 0L10.6 20c-.06-.03-.14-.03-.2 0-.55.31-.66.36-1.18.54-.13.05-.32.12.07.33l2.99 1.77c.23.13.48.2.75.2.27 0 .52-.07.75-.2l7.44-4.29c.48-.28.78-.8.78-1.36V7.41c0-.56-.3-1.08-.78-1.36l-7.44-4.3c-.23-.13-.51-.2-.78-.2z"/></svg>
+                    Node.js
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#000"/><text x="12" y="17" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">E</text></svg>
+                    Express 5
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,2 2,7 12,12 22,7" fill="#E10098"/></svg>
+                    GraphQL
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#010101"/><circle cx="12" cy="12" r="7" fill="#fff"/></svg>
+                    Socket.io
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="#000"/><text x="12" y="17" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">JWT</text></svg>
+                    JWT Auth
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#D82C20"/><text x="12" y="16" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">B</text></svg>
+                    Bull Queue
+                </div>
+            </div>
+
+            <div class="components-row" style="margin-top: 30px;">
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><polygon points="12,2 2,7 12,12 22,7" fill="#E10098"/></svg>
+                    </div>
+                    <div class="component-name">GraphQL API</div>
+                    <div class="component-tech">Apollo Server</div>
+                    <ul class="component-features">
+                        <li>Type-safe queries</li>
+                        <li>Mutations</li>
+                        <li>Subscriptions</li>
+                        <li>File uploads</li>
+                    </ul>
+                    <div class="port-badge">Port 8000</div>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#010101"/><circle cx="12" cy="12" r="7" fill="#fff"/></svg>
+                    </div>
+                    <div class="component-name">WebSocket Server</div>
+                    <div class="component-tech">Socket.io</div>
+                    <ul class="component-features">
+                        <li>Real-time events</li>
+                        <li>Room management</li>
+                        <li>WebRTC signaling</li>
+                        <li>Live updates</li>
+                    </ul>
+                    <div class="port-badge">Port 8000</div>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">⚡</div>
+                    <div class="component-name">REST API</div>
+                    <div class="component-tech">Express Routes</div>
+                    <ul class="component-features">
+                        <li>File operations</li>
+                        <li>MediaMTX proxy</li>
+                        <li>Health checks</li>
+                        <li>Webhooks</li>
+                    </ul>
+                    <div class="port-badge">Port 8000</div>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#D82C20"/><path d="M8 10h3v8H8z M13 6h3v12h-3z" fill="#fff"/></svg>
+                    </div>
+                    <div class="component-name">Background Jobs</div>
+                    <div class="component-tech">Bull Queue</div>
+                    <ul class="component-features">
+                        <li>Audio extraction</li>
+                        <li>Transcription</li>
+                        <li>Translation</li>
+                        <li>Video processing</li>
+                    </ul>
+                    <div class="port-badge">Redis-backed</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="arrow-down"></div>
+
+        <!-- Layer 4: Database & Cache -->
+        <div class="layer">
+            <div class="layer-header">DATABASE & CACHE LAYER</div>
+            <div class="components-row">
+                <div class="component-box wide-component">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="10" ry="3" fill="#4DB33D"/><path d="M2 6v6c0 1.66 4.48 3 10 3s10-1.34 10-3V6" fill="#4DB33D" opacity="0.8"/><path d="M2 12v6c0 1.66 4.48 3 10 3s10-1.34 10-3v-6" fill="#4DB33D" opacity="0.6"/></svg>
+                    </div>
+                    <div class="component-name">MongoDB</div>
+                    <div class="component-tech">Primary Database (Mongoose ODM)</div>
+                    <ul class="component-features">
+                        <li>Users & Authentication</li>
+                        <li>Sessions & Participants</li>
+                        <li>Recordings & Tracks</li>
+                        <li>Projects & Scripts</li>
+                        <li>Transcripts & Translations</li>
+                        <li>Indexed for performance</li>
+                    </ul>
+                    <div class="port-badge">Port 27017</div>
+                </div>
+
+                <div class="component-box wide-component">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><path fill="#DC382D" d="M12 2L2 7v10c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-10-5z"/><path fill="#fff" d="M12 6l-6 3v6c0 3.31 2.29 6.41 5.39 7.17L12 22.17l.61-.03C15.71 21.41 18 18.31 18 15V9l-6-3z"/></svg>
+                    </div>
+                    <div class="component-name">Redis</div>
+                    <div class="component-tech">In-Memory Cache & Queue (IORedis)</div>
+                    <ul class="component-features">
+                        <li>Session storage</li>
+                        <li>Socket.io adapter</li>
+                        <li>Bull job queues</li>
+                        <li>Rate limiting</li>
+                        <li>Presence tracking</li>
+                        <li>API caching</li>
+                    </ul>
+                    <div class="port-badge">Port 6379</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="arrow-down"></div>
+
+        <!-- Layer 5: Storage & Streaming -->
+        <div class="layer">
+            <div class="layer-header">STORAGE & STREAMING INFRASTRUCTURE</div>
+            <div class="components-row">
+                <div class="component-box wide-component">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><path fill="#F6821F" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/><path fill="#F6821F" d="M8 12l3-3v6z M13 9h3v6h-3z"/></svg>
+                    </div>
+                    <div class="component-name">Cloudflare R2</div>
+                    <div class="component-tech">Object Storage (S3-Compatible)</div>
+                    <ul class="component-features">
+                        <li>Recording storage (/recordings/)</li>
+                        <li>Processed media (/processed/)</li>
+                        <li>Presigned URLs (24h)</li>
+                        <li>Global CDN</li>
+                        <li>Auto compression</li>
+                        <li>Resumable uploads</li>
+                    </ul>
+                    <div class="port-badge">HTTPS API</div>
+                </div>
+
+                <div class="component-box wide-component">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="#5865F2"/><circle cx="7" cy="12" r="2" fill="#fff"/><rect x="11" y="10" width="10" height="4" rx="1" fill="#fff"/></svg>
+                    </div>
+                    <div class="component-name">MediaMTX</div>
+                    <div class="component-tech">RTMP/WebRTC Streaming Server</div>
+                    <ul class="component-features">
+                        <li>Live streaming (RTMP)</li>
+                        <li>WebRTC relay</li>
+                        <li>HLS/DASH output</li>
+                        <li>Low-latency streaming</li>
+                        <li>Multi-protocol support</li>
+                        <li>Proxied via backend</li>
+                    </ul>
+                    <div class="port-badge">Port 8889 (HTTP)</div>
+                    <div class="port-badge">Port 1935 (RTMP)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="arrow-down"></div>
+
+        <!-- Layer 6: AI Services -->
+        <div class="layer">
+            <div class="layer-header">AI MICROSERVICES - Python Services</div>
+
+            <div class="tech-stack-grid">
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><path fill="#3776AB" d="M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/></svg>
+                    Python 3.11+
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#000"/><text x="12" y="17" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">F</text></svg>
+                    Flask
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#EE4C2C"/><text x="12" y="16" font-size="11" font-weight="bold" fill="#fff" text-anchor="middle">torch</text></svg>
+                    PyTorch
+                </div>
+                <div class="tech-item">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="#FFD21E"/><text x="12" y="17" font-size="12" font-weight="bold" fill="#000" text-anchor="middle">🤗</text></svg>
+                    HuggingFace
+                </div>
+            </div>
+
+            <div class="components-row" style="margin-top: 30px;">
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#667EEA"/><path d="M8 10c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2z M14 14c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2z M8 18c0-2.2 1.8-4 4-4s4 1.8 4 4" stroke="#fff" stroke-width="1.5" fill="none"/></svg>
+                    </div>
+                    <div class="component-name">Transcription Service</div>
+                    <div class="component-tech">Faster Whisper AI</div>
+                    <ul class="component-features">
+                        <li>OpenAI Whisper model</li>
+                        <li>4-5x faster (int8)</li>
+                        <li>Word timestamps</li>
+                        <li>Multi-language</li>
+                        <li>Speaker diarization</li>
+                    </ul>
+                    <div class="port-badge">Port 5002</div>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#10B981"/><path d="M8 10h2 M14 10h2 M8 14c1 2 3 3 4 3s3-1 4-3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+                    </div>
+                    <div class="component-name">TTS Service</div>
+                    <div class="component-tech">Coqui TTS (XTTS v2)</div>
+                    <ul class="component-features">
+                        <li>17 voices</li>
+                        <li>Voice cloning</li>
+                        <li>Emotion control</li>
+                        <li>Speed adjustment</li>
+                        <li>WAV/MP3 output</li>
+                    </ul>
+                    <div class="port-badge">Port 5001</div>
+                </div>
+
+                <div class="component-box">
+                    <div class="component-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#F59E0B"/><text x="12" y="17" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">🌍</text></svg>
+                    </div>
+                    <div class="component-name">Translation Service</div>
+                    <div class="component-tech">Google Translate API</div>
+                    <ul class="component-features">
+                        <li>100+ languages</li>
+                        <li>Auto detection</li>
+                        <li>Text & audio</li>
+                        <li>Batch processing</li>
+                        <li>Subtitle generation</li>
+                    </ul>
+                    <div class="port-badge">Port 5003</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Flow Section -->
+        <div class="data-flow">
+            <div class="flow-title">🔄 Primary Data Flow - Recording Session</div>
+            <div class="flow-steps">
+                <div class="flow-step">
+                    <strong>1. User Action</strong><br>
+                    Start Recording
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <strong>2. WebRTC Capture</strong><br>
+                    MediaRecorder API
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <strong>3. IndexedDB</strong><br>
+                    Store Chunks
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <strong>4. Upload Queue</strong><br>
+                    Background Process
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <strong>5. Cloudflare R2</strong><br>
+                    Cloud Storage
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <strong>6. GraphQL</strong><br>
+                    Update Metadata
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <strong>7. MongoDB</strong><br>
+                    Persist Data
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Section -->
+        <div class="stats-section">
+            <div class="stat-box">
+                <div class="stat-number">15+</div>
+                <div class="stat-label">Technologies</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">8</div>
+                <div class="stat-label">Microservices</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">4</div>
+                <div class="stat-label">Databases</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">3</div>
+                <div class="stat-label">AI Models</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">10</div>
+                <div class="stat-label">Network Ports</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">∞</div>
+                <div class="stat-label">Scalability</div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="margin-top: 50px; padding: 30px; background: linear-gradient(135deg, rgba(124, 58, 237, 0.1), rgba(245, 158, 11, 0.1)); border-radius: 12px; text-align: center;">
+            <h3 style="font-size: 24px; font-weight: 700; color: #1E293B; margin-bottom: 15px;">StreamOpus Platform</h3>
+            <p style="color: #64748B; font-size: 14px; margin-bottom: 20px;">Professional Audio/Video Recording & Streaming Platform with AI-Powered Features</p>
+            <div style="display: flex; justify-content: center; gap: 15px; flex-wrap: wrap;">
+                <span style="background: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #7C3AED; border: 1px solid #E2E8F0;">HTTPS Secured</span>
+                <span style="background: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #7C3AED; border: 1px solid #E2E8F0;">Real-time WebRTC</span>
+                <span style="background: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #7C3AED; border: 1px solid #E2E8F0;">AI-Powered</span>
+                <span style="background: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #7C3AED; border: 1px solid #E2E8F0;">Microservices</span>
+                <span style="background: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #7C3AED; border: 1px solid #E2E8F0;">Cloud Storage</span>
+            </div>
+            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #E2E8F0;">
+                <button onclick="window.print()" style="background: linear-gradient(135deg, #7C3AED, #F59E0B); color: white; border: none; padding: 12px 30px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px;">
+                    📄 Print / Save as PDF
+                </button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

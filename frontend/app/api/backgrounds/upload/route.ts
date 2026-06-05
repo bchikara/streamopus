@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 import { NextRequest, NextResponse } from 'next/server';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
     // Return the URL
     const url = `/uploads/backgrounds/${filename}`;
 
-    // TODO: Save to database
+    
     // const backgroundRecord = await prisma.background.create({
     //   data: {
     //     userId: session.user.id,
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest) {
       filename: filename,
     });
   } catch (error) {
-    console.error('Upload error:', error);
+    logger.error('Upload error:', error);
     return NextResponse.json(
       { error: 'Failed to upload file' },
       { status: 500 }

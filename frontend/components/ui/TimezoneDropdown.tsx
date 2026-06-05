@@ -45,7 +45,7 @@ export function getAllTimezones(): TimezoneOption[] {
       }
       return a.label.localeCompare(b.label);
     });
-  } catch (error) {
+  } catch {
     return [
       { value: 'America/New_York', label: 'New York (America)', offset: 'GMT-05:00' },
       { value: 'America/Chicago', label: 'Chicago (America)', offset: 'GMT-06:00' },

@@ -189,15 +189,6 @@ export const UPDATE_PROJECT = gql`
   }
 `;
 
-export const DELETE_PROJECT = gql`
-  mutation DeleteProject($id: ID!) {
-    deleteProject(id: $id) {
-      success
-      message
-    }
-  }
-`;
-
 export const GENERATE_SHARE_LINK = gql`
   ${PROJECT_FRAGMENT}
   mutation GenerateShareLink($id: ID!) {
@@ -219,19 +210,6 @@ export const REMOVE_SHARE_LINK = gql`
       message
       project {
         ...ProjectFields
-      }
-    }
-  }
-`;
-
-export const UPLOAD_FILE = gql`
-  ${RECORDING_FRAGMENT}
-  mutation UploadFile($input: UploadFileInput!) {
-    uploadFile(input: $input) {
-      success
-      message
-      recording {
-        ...RecordingFields
       }
     }
   }
@@ -263,15 +241,6 @@ export const MOVE_RECORDING = gql`
   }
 `;
 
-export const DELETE_RECORDING = gql`
-  mutation DeleteRecording($id: ID!) {
-    deleteRecording(id: $id) {
-      success
-      message
-    }
-  }
-`;
-
 export const CREATE_EDIT = gql`
   ${EDIT_FRAGMENT}
   mutation CreateEdit($input: CreateEditInput!) {
@@ -298,15 +267,6 @@ export const UPDATE_EDIT = gql`
   }
 `;
 
-export const DELETE_EDIT = gql`
-  mutation DeleteEdit($id: ID!) {
-    deleteEdit(id: $id) {
-      success
-      message
-    }
-  }
-`;
-
 export const CREATE_EXPORT = gql`
   ${EXPORT_FRAGMENT}
   mutation CreateExport($input: CreateExportInput!) {
@@ -320,14 +280,6 @@ export const CREATE_EXPORT = gql`
   }
 `;
 
-export const DELETE_EXPORT = gql`
-  mutation DeleteExport($id: ID!) {
-    deleteExport(id: $id) {
-      success
-      message
-    }
-  }
-`;
 
 export const GET_QUEUE_POSITIONS = gql`
   query GetQueuePositions {

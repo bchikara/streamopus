@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -49,7 +51,7 @@ export default function InviteModal({ isOpen, onClose }: InviteModalProps) {
     try {
       await navigator.clipboard.writeText(studioLink);
       showToast('success', t.invite.linkCopied);
-    } catch (error) {
+    } catch {
       showToast('error', 'Failed to copy link');
     }
   };
@@ -82,7 +84,7 @@ export default function InviteModal({ isOpen, onClose }: InviteModalProps) {
       showToast('success', t.invite.inviteSent);
       setEmail('');
     } catch (error) {
-      console.error('Invite error:', error);
+      logger.error('Invite error:', error);
       showToast('error', t.invite.inviteError);
     }
   };

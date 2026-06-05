@@ -2,22 +2,36 @@
 
 import React from 'react';
 
+interface TimelineTrack {
+  id: string;
+  name: string;
+  type: string;
+  url: string;
+  duration: number;
+  speakerName?: string;
+  status?: string;
+  hidden?: boolean;
+  targetLanguage?: string;
+  voiceId?: string;
+  waveformData?: number[];
+}
+
 interface TimelineProps {
   duration: number;
   currentTime: number;
-  tracks: any[];
+  tracks: TimelineTrack[];
   onSeek: (time: number) => void;
   zoom?: number;
   selectedTracks?: string[];
 }
 
 export default function Timeline({
-  duration,
-  currentTime,
-  tracks,
-  onSeek,
-  zoom,
-  selectedTracks,
+  duration: _duration,
+  currentTime: _currentTime,
+  tracks: _tracks,
+  onSeek: _onSeek,
+  zoom: _zoom,
+  selectedTracks: _selectedTracks,
 }: TimelineProps) {
   return (
     <div className="w-full h-32 bg-gray-900 border-t border-white/10 p-4">

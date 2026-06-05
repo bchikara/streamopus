@@ -27,6 +27,22 @@ A production-ready platform for recording, editing, and streaming multi-particip
 - **Export** to multiple formats and resolutions
 - **Cloud storage** with Cloudflare R2 integration
 
+## Demo
+
+🎥 **Watch the full demo and walkthrough:**
+
+[![StreamOpus Demo](https://img.youtube.com/vi/wJMe9czLsXo/maxresdefault.jpg)](https://youtu.be/wJMe9czLsXo)
+
+**[Watch on YouTube →](https://youtu.be/wJMe9czLsXo)**
+
+See StreamOpus in action with:
+- Real-time multi-participant recording
+- WebRTC streaming and distributed recording
+- AI-powered transcription and translation
+- Live chat and collaboration features
+- Advanced recording controls and settings
+- Post-production editing tools
+
 ## Architecture
 
 ```
@@ -452,3 +468,11 @@ Built with:
 - MediaMTX for WebRTC streaming
 - Cloudflare R2 for storage
 - And many other open-source projects
+
+## Author
+
+**Built by Chikara**
+
+🌐 Portfolio: [https://www.builtbychikara.dev/](https://www.builtbychikara.dev/)
+
+🎥 Demo Video: [https://youtu.be/wJMe9czLsXo](https://youtu.be/wJMe9czLsXo)

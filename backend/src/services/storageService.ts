@@ -1,22 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
+import type { FileInfo, ReadChunkResult } from '../types/services';
+
+export type { FileInfo, ReadChunkResult } from '../types/services';
 
 const stat = promisify(fs.stat);
 const open = promisify(fs.open);
 const read = promisify(fs.read);
 const close = promisify(fs.close);
-
-export interface FileInfo {
-  size: number;
-  mimeType: string;
-  exists: boolean;
-}
-
-export interface ReadChunkResult {
-  buffer: Buffer;
-  bytesRead: number;
-}
 
 /**
  * Storage Service - Abstraction layer for file operations
@@ -42,7 +34,7 @@ export class StorageService {
         mimeType: this.getMimeType(fullPath),
         exists: true
       };
-    } catch (error) {
+    } catch {
       return {
         size: 0,
         mimeType: 'application/octet-stream',

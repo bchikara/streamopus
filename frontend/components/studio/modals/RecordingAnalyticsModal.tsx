@@ -1,5 +1,6 @@
+import { logger } from '@/lib/logger';
 import React, { useEffect, useState } from 'react';
-import { X, CheckCircle, AlertCircle, TrendingUp, Clock, HardDrive, Upload, Users, Wifi } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, TrendingUp, Clock, HardDrive, Users, Wifi } from 'lucide-react';
 import { indexedDBManager, StoredChunk } from '@/lib/storage/IndexedDBManager';
 
 interface RecordingAnalytics {
@@ -31,7 +32,7 @@ interface RecordingAnalyticsModalProps {
   isOpen: boolean;
   onClose: () => void;
   recordingId: string;
-  participants: Map<string, { participantId: string; userName: string }>;
+  participants: Map<string, { participantId?: string; userId?: string; socketId?: string; userName: string }>;
   recordingStartTime: number;
   recordingEndTime: number;
 }
@@ -51,6 +52,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
     if (isOpen && recordingId) {
       calculateAnalytics();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally re-fetch only when the modal opens for a given recordingId; calculateAnalytics and the participants Map/timing props are recreated each render and would cause a re-fetch loop if added.
   }, [isOpen, recordingId]);
 
   const calculateAnalytics = async () => {
@@ -70,7 +72,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
       const totalChunks = chunks.length;
       const completedChunks = chunks.filter((c) => c.uploadStatus === 'completed').length;
       const failedChunks = chunks.filter((c) => c.uploadStatus === 'failed').length;
-      const totalSize = chunks.reduce((sum, c) => sum + c.blob.size, 0);
+      const totalSize = chunks.reduce((sum, c) => sum + (c.blob?.size ?? 0), 0);
       const streamTypes = new Set(chunks.map((c) => c.streamType));
 
       // Calculate upload timing
@@ -93,7 +95,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
           totalChunks: chunks.length,
           completedChunks: chunks.filter((c) => c.uploadStatus === 'completed').length,
           failedChunks: chunks.filter((c) => c.uploadStatus === 'failed').length,
-          totalSize: chunks.reduce((sum, c) => sum + c.blob.size, 0),
+          totalSize: chunks.reduce((sum, c) => sum + (c.blob?.size ?? 0), 0),
           streamTypes: new Set(chunks.map((c) => c.streamType)),
         };
       });
@@ -118,7 +120,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
         successRate,
       });
     } catch (error) {
-      console.error('[RecordingAnalytics] Failed to calculate analytics:', error);
+      logger.error('[RecordingAnalytics] Failed to calculate analytics:', error);
     } finally {
       setLoading(false);
     }

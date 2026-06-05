@@ -29,9 +29,11 @@ export interface IProcessingStage {
 
     // Generic
     duration?: number; // Stage duration in ms
-    [key: string]: any;
+    [key: string]: unknown;
   };
 }
+
+export type ProcessingStageMetadata = NonNullable<IProcessingStage['metadata']>;
 
 export interface IProcessingJob extends Document {
   recordingId: mongoose.Types.ObjectId;
@@ -58,7 +60,7 @@ export interface IProcessingJob extends Document {
     sourceTrackId?: mongoose.Types.ObjectId;
     targetLanguage?: string;
     exportFormat?: string;
-    [key: string]: any;
+    [key: string]: unknown;
   };
 
   // Output data
@@ -68,7 +70,7 @@ export interface IProcessingJob extends Document {
     thumbnailPath?: string;
     trackIds?: mongoose.Types.ObjectId[];
     duration?: number;
-    [key: string]: any;
+    [key: string]: unknown;
   };
 
   // Retry logic
@@ -100,14 +102,16 @@ export interface IProcessingJob extends Document {
 
   // Instance methods
   startStage(stageName: string): Promise<IProcessingJob>;
-  updateStageProgress(stageName: string, progress: number, metadata?: any): Promise<IProcessingJob>;
-  completeStage(stageName: string, metadata?: any): Promise<IProcessingJob>;
+  updateStageProgress(stageName: string, progress: number, metadata?: ProcessingStageMetadata): Promise<IProcessingJob>;
+  completeStage(stageName: string, metadata?: ProcessingStageMetadata): Promise<IProcessingJob>;
   failStage(stageName: string, error: string): Promise<IProcessingJob>;
-  complete(output?: any): Promise<IProcessingJob>;
+  complete(output?: ProcessingJobOutput): Promise<IProcessingJob>;
   fail(error: string): Promise<IProcessingJob>;
   cancel(): Promise<IProcessingJob>;
   retry(): Promise<IProcessingJob>;
 }
+
+export type ProcessingJobOutput = NonNullable<IProcessingJob['output']>;
 
 const ProcessingStageSchema = new Schema<IProcessingStage>({
   name: {
@@ -256,7 +260,7 @@ ProcessingJobSchema.methods.startStage = async function(stageName: string) {
 ProcessingJobSchema.methods.updateStageProgress = async function(
   stageName: string,
   progress: number,
-  metadata?: any
+  metadata?: ProcessingStageMetadata
 ) {
   const stage = this.stages.find((s: IProcessingStage) => s.name === stageName);
   if (stage) {
@@ -276,7 +280,7 @@ ProcessingJobSchema.methods.updateStageProgress = async function(
 
 ProcessingJobSchema.methods.completeStage = async function(
   stageName: string,
-  metadata?: any
+  metadata?: ProcessingStageMetadata
 ) {
   const stage = this.stages.find((s: IProcessingStage) => s.name === stageName);
   if (stage) {
@@ -325,7 +329,7 @@ ProcessingJobSchema.methods.failStage = async function(
   }
 };
 
-ProcessingJobSchema.methods.complete = async function(output?: any) {
+ProcessingJobSchema.methods.complete = async function(output?: ProcessingJobOutput) {
   this.status = 'completed';
   this.completedAt = new Date();
   this.currentStage = undefined;

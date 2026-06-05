@@ -51,8 +51,6 @@ router.get(
   uploadController.downloadTrack.bind(uploadController)
 );
 
-// Upload recording chunk (requires auth)
-// ✅ Use chunkUpload (memory storage) instead of upload (disk storage)
 router.post(
   '/chunk',
   protect,

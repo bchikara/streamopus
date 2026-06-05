@@ -1,19 +1,21 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { X, Video, Mic, Check } from 'lucide-react';
+import { logger } from '@/lib/logger';
+
+import { useState, useEffect, useCallback } from 'react';
+import { X, Video, Mic, Check, type LucideIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface AddSourceModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddSource: (sourceType: string, config: any) => void;
+  onAddSource: (sourceType: string, config: unknown) => void;
 }
 
 interface SourceType {
   id: string;
   name: string;
-  icon: any;
+  icon: LucideIcon;
   description: string;
   deviceKind: 'videoinput' | 'audioinput';
 }
@@ -44,13 +46,7 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
   const [includeAudio, setIncludeAudio] = useState(true);
   const [sourceName, setSourceName] = useState('');
 
-  useEffect(() => {
-    if (isOpen && selectedSource) {
-      enumerateDevices();
-    }
-  }, [isOpen, selectedSource]);
-
-  const enumerateDevices = async () => {
+  const enumerateDevices = useCallback(async () => {
     try {
       await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       const allDevices = await navigator.mediaDevices.enumerateDevices();
@@ -68,9 +64,15 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
         if (audios.length > 0) setSelectedAudioDeviceId(audios[0].deviceId);
       }
     } catch (error) {
-      console.error('Error enumerating devices:', error);
+      logger.error('Error enumerating devices:', error);
     }
-  };
+  }, [selectedSource]);
+
+  useEffect(() => {
+    if (isOpen && selectedSource) {
+      enumerateDevices();
+    }
+  }, [isOpen, selectedSource, enumerateDevices]);
 
   const handleSelectSource = (source: SourceType) => {
     setSelectedSource(source);

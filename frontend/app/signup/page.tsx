@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/logger';
+
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { useState, useEffect, useCallback } from 'react';
@@ -107,14 +109,15 @@ export default function SignupPage() {
       } else {
         showToast('error', result.message || 'Signup failed. Please try again.');
       }
-    } catch (error: any) {
-      showToast('error', error.message || 'An error occurred. Please try again.');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '';
+      showToast('error', message || 'An error occurred. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleGoogleSuccess = useCallback(async (response: any) => {
+  const handleGoogleSuccess = useCallback(async (response: { credential: string }) => {
     try {
       const result = await googleLogin(response.credential);
 
@@ -130,7 +133,7 @@ export default function SignupPage() {
       } else {
         showToast('error', result.message || 'Google sign up failed');
       }
-    } catch (error: any) {
+    } catch {
       showToast('error', 'Google sign up failed. Please try again.');
     }
   }, [googleLogin, showToast, router, refetchUser]);
@@ -140,10 +143,10 @@ export default function SignupPage() {
     if (step !== 1) return; // Only load on step 1
 
     const initializeGoogle = () => {
-      if ((window as any).google?.accounts?.id) {
+      if (window.google?.accounts?.id) {
         try {
-          (window as any).google.accounts.id.initialize({
-            client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+          window.google!.accounts!.id!.initialize({
+            client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '',
             callback: handleGoogleSuccess,
             auto_select: false,
             cancel_on_tap_outside: true,
@@ -155,7 +158,7 @@ export default function SignupPage() {
             // Clear any existing content
             buttonDiv.innerHTML = '';
 
-            (window as any).google.accounts.id.renderButton(
+            window.google!.accounts!.id!.renderButton(
               buttonDiv,
               {
                 theme: 'filled_black',
@@ -167,10 +170,10 @@ export default function SignupPage() {
               }
             );
           } else {
-            console.error('Google Sign-Up button div not found');
+            logger.error('Google Sign-Up button div not found');
           }
         } catch (error) {
-          console.error('Error initializing Google Sign-Up:', error);
+          logger.error('Error initializing Google Sign-Up:', error);
         }
       } else {
         // If Google library not loaded yet, try again
@@ -194,7 +197,7 @@ export default function SignupPage() {
         initializeGoogle();
       };
       script.onerror = (error) => {
-        console.error('Failed to load Google Sign-Up script:', error);
+        logger.error('Failed to load Google Sign-Up script:', error);
       };
       document.body.appendChild(script);
     }

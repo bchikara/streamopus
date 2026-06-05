@@ -1,13 +1,20 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
 import React, { useEffect, useState } from 'react';
 import { Download, FileAudio, FileVideo, Loader2 } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
+import type { ProjectTrack } from '@/types/project';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+// Tracks rendered here may carry an optional `hidden` flag (e.g. video tracks
+// kept only for playback) that is not part of the base ProjectTrack shape.
+type TrackListItem = ProjectTrack & { hidden?: boolean };
 
 interface TrackListProps {
-  tracks: any[];
+  tracks: TrackListItem[];
   selectedTracks?: string[];
   onToggleTrack?: (trackId: string) => void;
   onRefetch?: () => void;
@@ -15,8 +22,8 @@ interface TrackListProps {
 
 export default function TrackList({
   tracks,
-  selectedTracks = [],
-  onToggleTrack,
+  selectedTracks: _selectedTracks = [],
+  onToggleTrack: _onToggleTrack,
   onRefetch,
 }: TrackListProps) {
   const { onAudioExtractionComplete, onAudioExtractionError } = useSocket();
@@ -24,17 +31,10 @@ export default function TrackList({
   const [snackbarMessage, setSnackbarMessage] = useState('');
 
   // Debug: Log all tracks
-  console.log('🎵 TrackList rendered with tracks:', tracks.map(t => ({
-    id: t.id,
-    name: t.name,
-    type: t.type,
-    hidden: t.hidden
-  })));
 
   // Listen for audio extraction complete events
   useEffect(() => {
     const cleanupComplete = onAudioExtractionComplete((data) => {
-      console.log('🎉 Audio extraction complete:', data);
 
       // Show snackbar notification
       setSnackbarMessage(`Audio extraction complete for ${data.track.name}`);
@@ -52,7 +52,7 @@ export default function TrackList({
     });
 
     const cleanupError = onAudioExtractionError((data) => {
-      console.error('❌ Audio extraction error:', data);
+      logger.error('❌ Audio extraction error:', data);
 
       // Show error snackbar
       setSnackbarMessage(`Audio extraction failed: ${data.error}`);
@@ -76,7 +76,7 @@ export default function TrackList({
     };
   }, [onAudioExtractionComplete, onAudioExtractionError, onRefetch]);
 
-  const handleDownload = async (track: any, e: React.MouseEvent) => {
+  const handleDownload = async (track: TrackListItem, e: React.MouseEvent) => {
     e.stopPropagation(); // Prevent track selection
 
     try {
@@ -104,7 +104,7 @@ export default function TrackList({
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (error) {
-      console.error('Failed to download track:', error);
+      logger.error('Failed to download track:', error);
       alert('Failed to download track. Please try again.');
     }
   };
@@ -118,13 +118,6 @@ export default function TrackList({
   // Filter out hidden tracks (e.g., video tracks used only for playback)
   // For old tracks without 'hidden' field: hide video tracks, show audio tracks
   const visibleTracks = tracks.filter((track) => {
-    console.log('🔍 Track filter:', {
-      id: track.id,
-      name: track.name,
-      type: track.type,
-      hidden: track.hidden,
-      hiddenType: typeof track.hidden
-    });
 
     // If hidden field exists, use it
     if (track.hidden !== undefined) {

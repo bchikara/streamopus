@@ -10,7 +10,7 @@ interface ShareDropdownProps {
   projectName: string;
 }
 
-export default function ShareDropdown({ isOpen, onClose, projectId, projectName }: ShareDropdownProps) {
+export default function ShareDropdown({ isOpen, onClose, projectId, projectName: _projectName }: ShareDropdownProps) {
   const [copied, setCopied] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const shareLink = `https://riverside.fm/dashboard/studios/${projectId}`;

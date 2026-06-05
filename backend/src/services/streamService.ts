@@ -1,9 +1,36 @@
 import { Request, Response } from 'express';
-import { storageService, FileInfo } from './storageService';
+import { storageService } from './storageService';
 import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import { S3Client, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
+import { logger } from '../utils/logger';
+import type {
+  FileInfo,
+  RangeHeader,
+  StreamOptions,
+  RecordingVideoStreamOptions,
+} from '../types/services';
+
+export type { RangeHeader, StreamOptions, RecordingVideoStreamOptions } from '../types/services';
+
+// Loose shapes for .lean()/populated docs spanning the Track collection and
+// embedded Recording tracks — these two sources differ, and embedded tracks are
+// mutated in place (s3Key/format derived from url) before access checks.
+interface AccessTrack {
+  _id?: unknown;
+  id?: string;
+  url?: string;
+  s3Key?: string;
+  format?: string;
+  type?: string;
+  recordingId?: unknown;
+}
+interface AccessRecording {
+  tracks?: AccessTrack[];
+  projectId?: { userId?: { toString(): string } } | null;
+  videoUrl?: string;
+}
 
 // Initialize S3 client for R2
 const s3Client = new S3Client({
@@ -17,23 +44,6 @@ const s3Client = new S3Client({
 });
 
 const BUCKET_NAME = process.env.R2_BUCKET_NAME || 'opus';
-
-export interface RangeHeader {
-  start: number;
-  end: number;
-}
-
-export interface StreamOptions {
-  userId: string;
-  trackId: string;
-  range?: string;
-}
-
-export interface RecordingVideoStreamOptions {
-  userId: string;
-  recordingId: string;
-  range?: string;
-}
 
 /**
  * Streaming Service - Handles chunked file streaming with range requests
@@ -65,57 +75,45 @@ export class StreamService {
    */
   async validateAccess(userId: string, trackId: string): Promise<{
     authorized: boolean;
-    track?: any;
+    track?: AccessTrack;
     s3Key?: string;
   }> {
     try {
-      console.log('🔍 Validating access for:', { userId, trackId });
+      logger.debug('Validating track access', { userId, trackId });
 
       // Try finding track in Track collection first (studio recordings)
-      let track: any = null;
-      let recording: any = null;
+      let track: AccessTrack | null = null;
+      let recording: AccessRecording | null = null;
 
       try {
         track = await Track.findById(trackId).lean();
-      } catch (error: any) {
+      } catch (error) {
         // If trackId is not a valid ObjectId (e.g., UUID from R2 uploads), skip this step
-        if (error.name === 'CastError') {
-          console.log('🔍 TrackId is not ObjectId format (likely UUID), skipping Track collection search');
+        if ((error as Error).name === 'CastError') {
+          logger.debug('TrackId is not ObjectId format (likely UUID), skipping Track collection search');
         } else {
           throw error; // Re-throw if it's not a cast error
         }
       }
 
       if (track) {
-        console.log('📝 Track found in Track collection:', {
-          id: track._id,
-          recordingId: track.recordingId,
-          s3Key: track.s3Key,
-          type: track.type,
-          format: track.format,
-        });
+        logger.debug('Track found in Track collection', { id: track._id, s3Key: track.s3Key });
 
         // Find recording to get project info
-        recording = await Recording.findById(track.recordingId).populate('projectId');
+        recording = await Recording.findById(track.recordingId).populate('projectId') as AccessRecording | null;
       } else {
         // Track not found in Track collection
         // Try finding embedded track in Recording documents (R2 uploads)
-        console.log('🔍 Track not in Track collection, searching Recording tracks...');
+        logger.debug('Track not in Track collection, searching Recording tracks...');
 
-        recording = await Recording.findOne({ 'tracks.id': trackId }).populate('projectId').lean();
+        recording = await Recording.findOne({ 'tracks.id': trackId }).populate('projectId').lean() as AccessRecording | null;
 
         if (recording) {
           // Find the embedded track
-          track = recording.tracks?.find((t: any) => t.id === trackId);
+          track = recording.tracks?.find((t: AccessTrack) => t.id === trackId) ?? null;
 
           if (track) {
-            console.log('📝 Track found embedded in Recording:', {
-              id: track.id,
-              recordingId: recording._id,
-              url: track.url,
-              type: track.type,
-              name: track.name,
-            });
+            logger.debug('Track found embedded in Recording', { id: track.id, url: track.url });
 
             // For embedded tracks, the 'url' field is the R2 key
             track.s3Key = track.url;
@@ -125,18 +123,18 @@ export class StreamService {
       }
 
       if (!track || !recording) {
-        console.log('❌ No track found with ID:', trackId);
+        logger.debug('No track found', { trackId });
         return { authorized: false };
       }
 
       // Check if user owns the project
       const project = recording.projectId;
-      if (!project || project.userId.toString() !== userId) {
-        console.log('❌ User does not own project:', { projectUserId: project?.userId, userId });
+      if (!project || project.userId?.toString() !== userId) {
+        logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
 
-      console.log('✅ Access granted. S3 key:', track.s3Key);
+      logger.debug('Track access granted', { s3Key: track.s3Key });
 
       return {
         authorized: true,
@@ -144,7 +142,7 @@ export class StreamService {
         s3Key: track.s3Key,
       };
     } catch (error) {
-      console.error('Error validating access:', error);
+      logger.error('Error validating access:', error as Error);
       return { authorized: false };
     }
   }
@@ -167,7 +165,7 @@ export class StreamService {
         exists: true,
       };
     } catch (error) {
-      console.error('Error getting R2 file info:', error);
+      logger.error('Error getting R2 file info:', error as Error);
       return {
         size: 0,
         mimeType: 'application/octet-stream',
@@ -233,7 +231,7 @@ export class StreamService {
   /**
    * Get MIME type from Track document
    */
-  private getMimeTypeFromTrack(track: any): string {
+  private getMimeTypeFromTrack(track: { format?: string; type?: string }): string {
     const format = track.format?.toLowerCase();
     const type = track.type;
 
@@ -251,7 +249,7 @@ export class StreamService {
       'webm': 'video/webm',
     };
 
-    return mimeTypes[format] || (type === 'video' ? 'video/mp4' : 'audio/mpeg');
+    return (format && mimeTypes[format]) || (type === 'video' ? 'video/mp4' : 'audio/mpeg');
   }
 
   /**
@@ -288,7 +286,7 @@ export class StreamService {
       const stream = await this.createR2ReadStream(s3Key, start, end);
 
       stream.on('error', (error) => {
-        console.error('R2 stream error:', error);
+        logger.error('R2 stream error:', error as Error);
         if (!res.headersSent) {
           res.status(500).json({ error: 'Error streaming from R2' });
         }
@@ -296,7 +294,7 @@ export class StreamService {
 
       stream.pipe(res);
     } catch (error) {
-      console.error('Error creating R2 stream:', error);
+      logger.error('Error creating R2 stream:', error as Error);
       if (!res.headersSent) {
         res.status(500).json({ error: 'Error streaming from R2' });
       }
@@ -334,7 +332,7 @@ export class StreamService {
     const stream = storageService.createReadStream(filePath, start, end);
 
     stream.on('error', (error) => {
-      console.error('Stream error:', error);
+      logger.error('Stream error:', error as Error);
       if (!res.headersSent) {
         res.status(500).json({ error: 'Error streaming file' });
       }
@@ -363,7 +361,7 @@ export class StreamService {
       const stream = await this.createR2ReadStream(s3Key);
 
       stream.on('error', (error) => {
-        console.error('R2 stream error:', error);
+        logger.error('R2 stream error:', error as Error);
         if (!res.headersSent) {
           res.status(500).json({ error: 'Error streaming from R2' });
         }
@@ -371,7 +369,7 @@ export class StreamService {
 
       stream.pipe(res);
     } catch (error) {
-      console.error('Error creating R2 stream:', error);
+      logger.error('Error creating R2 stream:', error as Error);
       if (!res.headersSent) {
         res.status(500).json({ error: 'Error streaming from R2' });
       }
@@ -395,7 +393,7 @@ export class StreamService {
     const stream = storageService.createReadStream(filePath);
 
     stream.on('error', (error) => {
-      console.error('Stream error:', error);
+      logger.error('Stream error:', error as Error);
       if (!res.headersSent) {
         res.status(500).json({ error: 'Error streaming file' });
       }
@@ -409,37 +407,37 @@ export class StreamService {
    */
   async validateRecordingVideoAccess(userId: string, recordingId: string): Promise<{ authorized: boolean; filePath?: string }> {
     try {
-      console.log('🔍 Validating video access for:', { userId, recordingId });
+      logger.debug('Validating recording video access', { userId, recordingId });
 
       // Find recording by ID
       const recording = await Recording.findById(recordingId).populate('projectId');
 
       if (!recording) {
-        console.log('❌ No recording found with ID:', recordingId);
+        logger.debug('No recording found', { recordingId });
         return { authorized: false };
       }
 
       // Check if user owns the project
-      const project = recording.projectId as any;
-      if (!project || project.userId.toString() !== userId) {
-        console.log('❌ User does not own project:', { projectUserId: project?.userId, userId });
+      const project = recording.projectId as unknown as { userId?: { toString(): string } } | null;
+      if (!project || project.userId?.toString() !== userId) {
+        logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
 
       // Get video file path
       if (!recording.videoUrl) {
-        console.log('❌ Recording has no video URL');
+        logger.debug('Recording has no video URL');
         return { authorized: false };
       }
 
-      console.log('✅ Video access granted. File path:', recording.videoUrl);
+      logger.debug('Recording video access granted', { videoUrl: recording.videoUrl });
 
       return {
         authorized: true,
         filePath: recording.videoUrl
       };
     } catch (error) {
-      console.error('Error validating video access:', error);
+      logger.error('Error validating video access:', error as Error);
       return { authorized: false };
     }
   }

@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 /**
  * Real-time Waveform Generator
  *
@@ -32,7 +33,7 @@ export class WaveformGenerator {
    */
   private getAudioContext(): AudioContext {
     if (!this.audioContext) {
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      this.audioContext = new (window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)();
     }
     return this.audioContext;
   }
@@ -49,7 +50,6 @@ export class WaveformGenerator {
       // Use explicit index if provided, otherwise use internal counter
       const chunkIndex = explicitChunkIndex !== undefined ? explicitChunkIndex : this.chunkIndex;
 
-      console.log(`[WaveformGenerator] Processing chunk ${chunkIndex}, size: ${blob.size} bytes`);
 
       // Convert blob to ArrayBuffer
       const arrayBuffer = await blob.arrayBuffer();
@@ -60,13 +60,11 @@ export class WaveformGenerator {
 
       try {
         audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-      } catch (decodeError) {
-        console.warn(`[WaveformGenerator] Failed to decode audio data for chunk ${chunkIndex}:`, decodeError);
+      } catch {
         // Skip this chunk if audio can't be decoded (e.g., video-only frames)
         return null;
       }
 
-      console.log(`[WaveformGenerator] Chunk ${chunkIndex} decoded: ${audioBuffer.duration}s, ${audioBuffer.numberOfChannels} channels, ${audioBuffer.sampleRate}Hz`);
 
       // Extract channel data (mono or average of stereo)
       const channelData = this.getChannelData(audioBuffer);
@@ -88,11 +86,10 @@ export class WaveformGenerator {
         this.chunkIndex++;
       }
 
-      console.log(`[WaveformGenerator] Generated ${chunkSamples.length} samples for chunk ${chunkIndex}`);
 
       return waveformChunk;
     } catch (error) {
-      console.error('[WaveformGenerator] Error processing chunk:', error);
+      logger.error('[WaveformGenerator] Error processing chunk:', error);
       return null;
     }
   }
@@ -183,7 +180,6 @@ export class WaveformGenerator {
   reset(): void {
     this.samples = [];
     this.chunkIndex = 0;
-    console.log('[WaveformGenerator] Reset');
   }
 
   /**
@@ -195,7 +191,6 @@ export class WaveformGenerator {
       this.audioContext = null;
     }
     this.reset();
-    console.log('[WaveformGenerator] Destroyed');
   }
 }
 

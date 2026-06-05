@@ -1,17 +1,4 @@
-/**
- * ConnectionStateManager.ts
- *
- * Manages WebRTC connection state to prevent race conditions during reconnection
- * Solves: "Self-view disappears after multiple refreshes" bug
- *
- * Key Features:
- * - Idempotent join operations (multiple calls return same promise)
- * - Atomic stream replacement (no stale references)
- * - Graceful error recovery
- * - State reconciliation on reconnect
- *
- * Based on Zoom/Discord/Meet reconnection patterns
- */
+import { logger } from '@/lib/logger';
 
 export enum ConnectionPhase {
   IDLE = 'idle',
@@ -83,18 +70,17 @@ export class ConnectionStateManager {
     // Check if already joining this exact session
     if (this.pendingJoin) {
       if (this.pendingJoin.sessionId === sessionId && this.pendingJoin.userId === userId) {
-        console.log('[ConnectionState] 🔄 Join already in progress, returning existing promise:', {
+        logger.debug('[ConnectionState] join in progress, returning existing promise', {
           sessionId,
           userId,
           phase: this.pendingJoin.phase,
-          age: Date.now() - this.pendingJoin.startTime
+          age: Date.now() - this.pendingJoin.startTime,
         });
         return this.pendingJoin.promise;
       } else {
-        // Different session - cancel existing join first
-        console.log('[ConnectionState] 🛑 Cancelling existing join (different session):', {
+        logger.info('[ConnectionState] cancelling existing join for different session', {
           existing: this.pendingJoin.sessionId,
-          new: sessionId
+          incoming: sessionId,
         });
         this.pendingJoin.abortController.abort();
         await this.pendingJoin.promise.catch(() => {}); // Ignore cancellation error
@@ -105,7 +91,7 @@ export class ConnectionStateManager {
     const timeSinceLastAttempt = Date.now() - this.state.lastJoinAttempt;
     if (timeSinceLastAttempt < this.config.minRetryDelay) {
       const waitTime = this.config.minRetryDelay - timeSinceLastAttempt;
-      console.log('[ConnectionState] ⏳ Rate limiting join attempts, waiting:', waitTime + 'ms');
+      logger.debug('[ConnectionState] rate limiting join attempts', { waitMs: waitTime });
       await new Promise(resolve => setTimeout(resolve, waitTime));
     }
 
@@ -132,19 +118,14 @@ export class ConnectionStateManager {
       this.state.phase = ConnectionPhase.CONNECTED;
       this.state.consecutiveFailures = 0;
 
-      console.log('[ConnectionState] ✅ Join succeeded:', { sessionId, userId });
+      logger.info('[ConnectionState] join succeeded', { sessionId, userId });
 
     } catch (error) {
       // Failure - update state
       this.state.consecutiveFailures++;
       this.state.phase = ConnectionPhase.FAILED;
 
-      console.error('[ConnectionState] ❌ Join failed:', {
-        sessionId,
-        userId,
-        error: error instanceof Error ? error.message : error,
-        consecutiveFailures: this.state.consecutiveFailures
-      });
+      logger.error('[ConnectionState] join failed', error instanceof Error ? error : new Error(String(error)));
 
       throw error;
 
@@ -193,7 +174,7 @@ export class ConnectionStateManager {
    * Leave current session
    */
   async leave(): Promise<void> {
-    console.log('[ConnectionState] 🚪 Leaving session:', this.state.currentSessionId);
+    logger.info('[ConnectionState] leaving session', { sessionId: this.state.currentSessionId });
 
     // Cancel any pending join
     if (this.pendingJoin) {

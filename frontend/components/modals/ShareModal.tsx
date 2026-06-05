@@ -10,7 +10,7 @@ interface ShareModalProps {
   projectName: string;
 }
 
-export default function ShareModal({ isOpen, onClose, projectId, projectName }: ShareModalProps) {
+export default function ShareModal({ isOpen, onClose, projectId }: ShareModalProps) {
   const [copied, setCopied] = useState(false);
   const shareLink = `https://riverside.fm/dashboard/studios/${projectId}`;
 
