@@ -6,6 +6,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
+import { Radio, Scissors, Video, Star } from 'lucide-react';
+import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLink } from '@/components/dark/AuthShell';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
@@ -140,10 +142,10 @@ export default function SignInPage() {
               {
                 theme: 'filled_black',
                 size: 'large',
-                width: 400,
+                width: buttonDiv.offsetWidth || 360,
                 text: 'continue_with',
-                shape: 'rectangular',
-                logo_alignment: 'left',
+                shape: 'pill',
+                logo_alignment: 'center',
               }
             );
           } else {
@@ -185,160 +187,148 @@ export default function SignInPage() {
     }
   }, [handleGoogleSuccess]);
 
-  return (
-    <div className="min-h-screen relative overflow-hidden flex items-center justify-center py-12">
-      {/* Premium Animated Background */}
-      <div className="fixed inset-0 z-0">
-        <div className="absolute inset-0 bg-gradient-to-br from-opus-dark-900 via-opus-purple-900/10 to-opus-dark-900" />
-        <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-opus-purple-600/20 rounded-full blur-[128px] animate-pulse-slow" />
-        <div className="absolute bottom-1/4 right-1/4 w-[600px] h-[600px] bg-opus-gold-500/15 rounded-full blur-[128px] animate-pulse-slow" style={{ animationDelay: '1s' }} />
+  const aside = (
+    <div>
+      <h1 className="font-display text-5xl font-medium leading-[1.05] tracking-tight">
+        Welcome back to <span className="text-[#C7F000]">Cue</span>
+      </h1>
+      <p className="mt-4 text-lg text-white/60">
+        Your studio is right where you left it. Sign in to record, go live, and ship your next clip.
+      </p>
+
+      <div className="mt-10 space-y-6">
+        {[
+          { Icon: Video, title: 'Pick up your recordings', description: 'Drafts, takes, and projects waiting for you' },
+          { Icon: Radio, title: 'Jump back on air', description: 'Multistream to every platform in one click' },
+          { Icon: Scissors, title: 'Clips, already cut', description: 'Your latest highlights are ready to post' },
+        ].map(({ Icon, title, description }, index) => (
+          <motion.div
+            key={index}
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5, delay: 0.2 + index * 0.1 }}
+            className="flex items-start gap-4"
+          >
+            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-[#0A0807]">
+              <Icon size={20} />
+            </div>
+            <div>
+              <h3 className="font-medium text-white">{title}</h3>
+              <p className="mt-0.5 text-sm text-white/55">{description}</p>
+            </div>
+          </motion.div>
+        ))}
       </div>
 
-      {/* Content */}
-      <div className="relative z-10 w-full max-w-md px-6">
-        {/* Logo */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="mb-8 text-center"
-        >
-          <Link href="/" className="inline-flex items-center gap-3 group">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-opus-purple-600 to-opus-gold-500 flex items-center justify-center glow shadow-2xl group-hover:scale-110 transition-transform">
-              <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-              </svg>
-            </div>
-            <span className="text-2xl font-bold gradient-text">Opus</span>
-          </Link>
-        </motion.div>
-
-        {/* Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-          className="relative group"
-        >
-          {/* Glow effect */}
-          <div className="absolute -inset-4 bg-gradient-to-r from-opus-purple-600 to-opus-gold-500 rounded-[32px] blur-3xl opacity-20 group-hover:opacity-30 transition-opacity duration-500" />
-
-          {/* Glass container */}
-          <div className="relative glass-dark rounded-[32px] p-10 border-2 border-white/10">
-            {/* Header */}
-            <div className="text-center mb-8">
-              <h2 className="text-3xl font-bold mb-2 text-white">Welcome Back</h2>
-              <p className="text-gray-400">
-                Sign in to continue to your recordings
-              </p>
-            </div>
-
-          {/* Google Sign-In Button */}
-          <div className="mb-6 px-4">
-            <div id="googleSignInButton" className="w-full flex justify-center"></div>
+      <div className="mt-10 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6">
+        <div className="flex items-center gap-4">
+          <div className="flex -space-x-2">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#0A0807] bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-sm font-semibold text-[#0A0807]">
+                {String.fromCharCode(64 + i)}
+              </div>
+            ))}
           </div>
-
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-white/10"></div>
+          <div>
+            <div className="flex gap-0.5">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Star key={i} size={15} className="fill-[#C7F000] text-[#C7F000]" />
+              ))}
             </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-4 bg-opacity-0 text-gray-400">Or continue with email</span>
-            </div>
+            <p className="mt-1 text-sm font-medium text-white/70">Loved by 10,000+ creators</p>
           </div>
-
-          {/* Sign In Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-2">
-                Email address
-              </label>
-              <input
-                type="email"
-                id="email"
-                name="email"
-                value={formData.email}
-                onChange={handleChange}
-                className={`w-full px-4 py-3 rounded-xl bg-white/5 border ${
-                  errors.email ? 'border-red-500/50' : 'border-white/10'
-                } text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-opus-purple-500/50 focus:border-transparent transition-all`}
-                placeholder="you@example.com"
-              />
-              {errors.email && (
-                <p className="mt-1 text-sm text-red-400">{errors.email}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-2">
-                Password
-              </label>
-              <input
-                type="password"
-                id="password"
-                name="password"
-                value={formData.password}
-                onChange={handleChange}
-                className={`w-full px-4 py-3 rounded-xl bg-white/5 border ${
-                  errors.password ? 'border-red-500/50' : 'border-white/10'
-                } text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-opus-purple-500/50 focus:border-transparent transition-all`}
-                placeholder="Enter your password"
-              />
-              {errors.password && (
-                <p className="mt-1 text-sm text-red-400">{errors.password}</p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between">
-              <label className="flex items-center">
-                <input
-                  type="checkbox"
-                  name="rememberMe"
-                  checked={formData.rememberMe}
-                  onChange={handleChange}
-                  className="opus-checkbox"
-                />
-                <span className="ml-2 text-sm text-gray-300">Remember me</span>
-              </label>
-              <Link
-                href="/forgot-password"
-                className="text-sm text-opus-purple-400 hover:text-opus-purple-300 transition-colors"
-              >
-                Forgot password?
-              </Link>
-            </div>
-
-            <motion.button
-              type="submit"
-              disabled={loading}
-              whileHover={{ scale: loading ? 1 : 1.02 }}
-              whileTap={{ scale: loading ? 1 : 0.98 }}
-              className="btn-primary w-full py-3 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Signing in...
-                </span>
-              ) : (
-                'Sign In'
-              )}
-            </motion.button>
-          </form>
-
-          {/* Sign Up Link */}
-          <p className="mt-6 text-center text-sm text-gray-400">
-            Do not have an account?{' '}
-            <Link
-              href="/signup"
-              className="text-opus-purple-400 hover:text-opus-purple-300 font-medium transition-colors"
-            >
-              Sign up
-            </Link>
-          </p>
         </div>
-      </motion.div>
+      </div>
     </div>
-    </div>
+  );
+
+  return (
+    <AuthShell aside={aside}>
+      {/* Header */}
+      <div className="mb-8 text-center">
+        <h1 className="font-display text-3xl font-medium tracking-tight text-white">Welcome back</h1>
+        <p className="mt-2 text-sm text-white/55">Sign in to continue to your studio</p>
+      </div>
+
+      {/* Google Sign-In Button */}
+      <div className="mb-6 flex justify-center">
+        <div id="googleSignInButton" className="flex w-full justify-center"></div>
+      </div>
+
+      <div className="relative my-6">
+        <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
+        <div className="relative flex justify-center text-xs">
+          <span className="bg-[#121010] px-4 font-cockpit uppercase tracking-wider text-white/40">Or continue with email</span>
+        </div>
+      </div>
+
+      {/* Sign In Form */}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="email" className={authLabel}>Email address</label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            value={formData.email}
+            onChange={handleChange}
+            className={`${authInput} ${errors.email ? authInputError : ''}`}
+            placeholder="you@example.com"
+          />
+          {errors.email && <p className="mt-1 text-sm text-[#FF6B60]">{errors.email}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="password" className={authLabel}>Password</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            value={formData.password}
+            onChange={handleChange}
+            className={`${authInput} ${errors.password ? authInputError : ''}`}
+            placeholder="Enter your password"
+          />
+          {errors.password && <p className="mt-1 text-sm text-[#FF6B60]">{errors.password}</p>}
+        </div>
+
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 text-sm text-white/70">
+            <input
+              type="checkbox"
+              name="rememberMe"
+              checked={formData.rememberMe}
+              onChange={handleChange}
+              className="h-4 w-4 rounded border-white/20 bg-white/5 accent-[#C7F000]"
+            />
+            Remember me
+          </label>
+          <Link href="/forgot-password" className={`text-sm ${authLink}`}>Forgot password?</Link>
+        </div>
+
+        <motion.button
+          type="submit"
+          disabled={loading}
+          whileHover={{ scale: loading ? 1 : 1.02 }}
+          whileTap={{ scale: loading ? 1 : 0.98 }}
+          className={authPrimaryBtn}
+        >
+          {loading ? (
+            <span className="flex items-center justify-center gap-2">
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0A0807]/30 border-t-[#0A0807]" />
+              Signing in...
+            </span>
+          ) : (
+            'Sign in'
+          )}
+        </motion.button>
+      </form>
+
+      {/* Sign Up Link */}
+      <p className="mt-6 text-center text-sm text-white/50">
+        Don&apos;t have an account?{' '}
+        <Link href="/signup" className={`font-medium ${authLink}`}>Sign up</Link>
+      </p>
+    </AuthShell>
   );
 }

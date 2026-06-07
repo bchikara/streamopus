@@ -1,16 +1,48 @@
 import type { Metadata } from 'next'
+import { Fraunces, Figtree, IBM_Plex_Mono } from 'next/font/google'
 import './globals.css'
 import { RootProvider } from '@/components'
 
+// Cue type system (research-driven): Fraunces = warm editorial display serif
+// (headlines only), Figtree = humanist sans body (General Sans stand-in, since
+// General Sans is Fontshare-only — swap later via next/font/local if desired).
+const fontDisplay = Fraunces({
+  subsets: ['latin'],
+  variable: '--font-display',
+  axes: ['opsz', 'SOFT', 'WONK'],
+  // variable weight required when axes are specified
+  display: 'swap',
+})
+
+const fontBody = Figtree({
+  subsets: ['latin'],
+  variable: '--font-body',
+  weight: ['400', '500', '600'],
+  display: 'swap',
+})
+
+const fontCockpitMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  variable: '--font-cockpit-mono',
+  weight: ['400', '500'],
+  display: 'swap',
+})
+
 export const metadata: Metadata = {
-  title: 'Opus - Your Creative Masterpiece Begins Here',
-  description: 'Professional podcast & video recording platform. Record like a pro, edit at the speed of thought.',
-  keywords: ['podcast', 'recording', 'video', 'streaming', 'opus', 'content creation'],
-  authors: [{ name: 'Opus' }],
+  title: 'Cue — The all-in-one creator studio',
+  description: 'Record in studio quality, go live and multistream, edit, and grow your community — without juggling five tools. One platform, from first take to live audience.',
+  keywords: ['creator studio', 'recording', 'live streaming', 'multistream', 'auto-clips', 'transcription', 'podcast', 'Cue'],
+  authors: [{ name: 'Cue' }],
   openGraph: {
-    title: 'Opus - Your Creative Masterpiece Begins Here',
-    description: 'Professional podcast & video recording platform',
+    title: 'Cue — The all-in-one creator studio',
+    description: 'Record studio-quality, go live and multistream, auto-clip, and grow — from one platform.',
     type: 'website',
+    siteName: 'Cue',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Cue — The all-in-one creator studio',
+    description: 'Record studio-quality, go live and multistream, auto-clip, and grow — from one platform.',
   },
 }
 
@@ -20,7 +52,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${fontDisplay.variable} ${fontBody.variable} ${fontCockpitMono.variable}`} suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

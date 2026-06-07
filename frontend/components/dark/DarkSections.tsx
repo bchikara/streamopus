@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Radio, Scissors, Users, Video } from 'lucide-react';
 import { RecDot } from './RecDot';
@@ -120,8 +121,8 @@ function CommunityMock() {
 }
 
 const PILLARS = [
-  { n: '01', tag: 'RECORD', Icon: Video, title: 'Record like a studio.', body: 'Every guest captured locally in up to 4K — crisp separate tracks, never cloud-compressed. Hit record and forget the tech.', mock: 'studio', flip: false },
-  { n: '02', tag: 'GO LIVE', Icon: Radio, title: 'Go live everywhere, at once.', body: 'Multistream to YouTube, Twitch, X and more from one place. Your best moments clip themselves while you’re live.', mock: 'live', flip: true },
+  { n: '01', tag: 'RECORD', Icon: Video, title: 'Record like a studio.', body: 'Every guest captured locally in up to 4K — crisp separate tracks, never cloud-compressed. If the network drops mid-take, recording keeps rolling and uploads when you’re back.', mock: 'studio', flip: false },
+  { n: '02', tag: 'GO LIVE', Icon: Radio, title: 'Go live everywhere, at once.', body: 'Multistream to YouTube, Twitch, X and more from one place — with live translation so every guest is understood. Your best moments auto-clip and post to socials while you’re still on air.', mock: 'live', flip: true },
   { n: '03', tag: 'EDIT', Icon: Scissors, title: 'Edit by editing the words.', body: 'Trim the video by trimming the transcript. Drag, cut, done — editing for people who’d rather be creating.', mock: 'editor', flip: false },
   { n: '04', tag: 'COMMUNITY', Icon: Users, title: 'Bring your people with you.', body: 'Invite guests, grow members, and keep your audience close — no extra apps, no scattered links.', mock: 'community', flip: true },
 ];
@@ -177,8 +178,8 @@ export function DarkSections() {
       </section>
 
       {/* NUMBERED CAPABILITY PILLARS */}
-      {PILLARS.map((p) => (
-        <section key={p.n} className="px-6 py-20 md:py-24">
+      {PILLARS.map((p, pi) => (
+        <section key={p.n} id={pi === 0 ? 'capabilities' : undefined} className="scroll-mt-20 px-6 py-20 md:py-24">
           <div className={`mx-auto flex max-w-[1120px] flex-col items-center gap-12 lg:flex-row lg:gap-20 ${p.flip ? 'lg:flex-row-reverse' : ''}`}>
             <Reveal className="flex-1">
               <div className="flex items-center gap-3">
@@ -214,7 +215,7 @@ export function DarkSections() {
       </section>
 
       {/* PRICING */}
-      <section className="border-t border-white/[0.06] px-6 py-24 md:py-28">
+      <section id="pricing" className="scroll-mt-20 border-t border-white/[0.06] px-6 py-24 md:py-28">
         <div className="mx-auto max-w-[1120px]">
           <Reveal className="mb-14 text-center">
             <h2 className="font-display text-[clamp(2rem,4vw,2.8rem)] font-medium tracking-[-0.02em]">One subscription. The whole studio.</h2>
@@ -234,7 +235,7 @@ export function DarkSections() {
                       <li key={f} className="flex items-center gap-2 text-white/75"><Check size={15} strokeWidth={2.25} className="shrink-0 text-[#C7F000]" />{f}</li>
                     ))}
                   </ul>
-                  <button className={`mt-7 rounded-full px-5 py-2.5 text-sm font-medium transition-transform hover:scale-[1.02] ${t.popular ? 'bg-[#C7F000] text-[#0A0807]' : 'border border-white/12 text-white'}`}>{t.cta}</button>
+                  <Link href="/signup" className={`mt-7 rounded-full px-5 py-2.5 text-center text-sm font-medium transition-transform hover:scale-[1.02] ${t.popular ? 'bg-[#C7F000] text-[#0A0807]' : 'border border-white/12 text-white'}`}>{t.cta}</Link>
                 </div>
               </Reveal>
             ))}
@@ -247,7 +248,7 @@ export function DarkSections() {
         <Reveal>
           <h2 className="font-display text-[clamp(2.4rem,5vw,3.6rem)] font-medium tracking-[-0.02em]">Ready when you are.</h2>
           <p className="mx-auto mt-5 max-w-md text-lg text-white/55">Everything a creator needs — one place, one subscription.</p>
-          <button className="mt-9 rounded-full bg-[#C7F000] px-8 py-3.5 text-base font-medium text-[#0A0807] transition-transform hover:scale-[1.02]">Start creating — free</button>
+          <Link href="/signup" className="mt-9 inline-block rounded-full bg-[#C7F000] px-8 py-3.5 text-base font-medium text-[#0A0807] transition-transform hover:scale-[1.02]">Start creating — free</Link>
         </Reveal>
       </section>
 
@@ -259,8 +260,13 @@ export function DarkSections() {
             <span className="font-display text-lg font-medium">Cue</span>
           </div>
           <div className="flex gap-6 text-sm text-white/50">
-            {['Privacy', 'Terms', 'Careers', 'Contact'].map((l) => (
-              <a key={l} href="#" className="transition-colors hover:text-white/85">{l}</a>
+            {[
+              { label: 'Privacy', href: '/privacy' },
+              { label: 'Terms', href: '/terms' },
+              { label: 'Pricing', href: '#pricing' },
+              { label: 'Contact', href: '/contact' },
+            ].map((l) => (
+              <Link key={l.label} href={l.href} className="transition-colors hover:text-white/85">{l.label}</Link>
             ))}
           </div>
           {/* social row — monochrome brand logos, lime on hover */}

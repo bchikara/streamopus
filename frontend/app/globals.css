@@ -8,6 +8,10 @@
   --opus-purple-600: #7C3AED;
   --opus-gold-500: #F59E0B;
   --opus-dark-900: #0F172A;
+
+  /* Cue theme — warm near-black chassis + electric-lime accent */
+  --cue-ink: #0A0807;
+  --cue-lime: #C7F000;
 }
 
 * {
@@ -18,7 +22,7 @@
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: var(--opus-dark-900);
+  background-color: var(--cue-ink);
   color: white;
   overflow-x: hidden;
 }
@@ -37,30 +41,37 @@ body {
   }
 }
 
-/* Custom Glassy Scrollbar */
+/* Cue scrollbar — warm near-black track, subtle thumb that warms to lime on hover */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
-  backdrop-filter: blur(10px);
-  border-radius: 10px;
-  margin: 4px;
+  background: var(--cue-ink);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  transition: all 0.3s ease;
+  border: 2px solid var(--cue-ink);
+  transition: background 0.3s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(199, 240, 0, 0.55);
+}
+
+/* Firefox */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) var(--cue-ink);
+}
+
+/* Lime text selection (replaces old purple/default) */
+::selection {
+  background: rgba(199, 240, 0, 0.25);
+  color: #fff;
 }
 
 /* Smooth animations */
@@ -276,3 +287,78 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   REDESIGN — "Cockpit" foundation utilities
+   Namespaced (ck-*) so they never collide with the legacy landing/dashboard
+   styles above. Consumed by components/redesign/*. See plan + tailwind tokens.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --ck-chassis: #0A0A0A;
+  --ck-hairline: rgba(255, 255, 255, 0.07);
+  --ck-hairline-strong: rgba(255, 255, 255, 0.12);
+  --ck-flame: #FF6600;
+}
+
+/* Fine film grain to keep the near-black from feeling flat/dead. */
+.ck-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* A cockpit panel: dark glass, hairline border, soft inner top-light. */
+.ck-panel {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0) 40%), #111113;
+  border: 1px solid var(--ck-hairline);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 0 rgba(255,255,255,0.04) inset, 0 24px 60px -30px rgba(0,0,0,0.9);
+}
+.ck-panel:hover { border-color: var(--ck-hairline-strong); }
+
+/* The "//replaces X" caption — small, technical, low-key. */
+.ck-replaces {
+  font-family: var(--font-cockpit-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #5C616B;
+}
+
+/* Hairline divider that reads like an instrument seam. */
+.ck-seam { height: 1px; background: var(--ck-hairline); }
+
+/* Orange focus ring used only on the prompt (scarce-orange rule). */
+.ck-focus-flame:focus-visible {
+  outline: none;
+  border-color: rgba(255,102,0,0.55);
+  box-shadow: 0 0 0 1px rgba(255,102,0,0.4), 0 0 32px -6px rgba(255,102,0,0.45);
+}
+
+/* Honor reduced-motion across all cockpit animations. */
+@media (prefers-reduced-motion: reduce) {
+  .ck-grain::before { display: none; }
+  [class*="animate-assemble"],
+  [class*="animate-lift"],
+  [class*="animate-sweep"],
+  [class*="animate-meter"],
+  [class*="animate-live-pulse"] { animation: none !important; }
+}
+
+/* Ember god-ray drift (dark landing hero) — transforms/opacity only */
+@keyframes rayDrift {
+  from { transform: translateX(0) rotate(0deg); opacity: 0.7; }
+  to   { transform: translateX(2%) rotate(1.5deg); opacity: 1; }
+}
+
+/* Hero backdrop ultra-slow breathe (dark+lime landing) — opacity/scale only */
+@keyframes heroBreathe {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50%      { opacity: 1;    transform: scale(1.04); }
+}
+
