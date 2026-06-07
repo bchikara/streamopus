@@ -9,9 +9,20 @@
   --opus-gold-500: #F59E0B;
   --opus-dark-900: #0F172A;
 
-  /* Cue theme — warm near-black chassis + electric-lime accent */
-  --cue-ink: #0A0807;
+  /* Cue design system — canonical tokens (mirror of tailwind `cue` namespace) */
+  --cue-bg: #0A0807;
+  --cue-surface: #121010;
+  --cue-raised: #1A1614;
   --cue-lime: #C7F000;
+  --cue-lime-dim: #6B8000;
+  --cue-text: #F5F4F2;
+  --cue-muted: #9C988F;
+  --cue-faint: #6B675F;
+  --cue-success: #3FB950;
+  --cue-danger: #FF6B60;
+  --cue-warn: #F5A623;
+  /* back-compat alias */
+  --cue-ink: #0A0807;
 }
 
 * {
