@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutGrid, FolderOpen, Calendar, Radio, User, Settings, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, FolderOpen, Calendar, Radio, BarChart3, Sprout, User, Settings, type LucideIcon } from 'lucide-react';
 import { Avatar } from './Avatar';
 
 /**
@@ -17,18 +17,23 @@ const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: LayoutGrid },
   { href: '/dashboard/projects', label: 'Projects', icon: FolderOpen },
   { href: '/dashboard/schedule', label: 'Schedule', icon: Calendar },
+  { href: '/dashboard/analytics', label: 'Analytics', icon: BarChart3 },
+  { href: '/dashboard/grow', label: 'Grow', icon: Sprout },
   { href: '/dashboard/hosting', label: 'Hosting', icon: Radio },
   { href: '/dashboard/profile', label: 'Profile', icon: User },
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
 
 export function DashboardShell({
-  children, title, action, user,
+  children, title, action, user, bleed = false,
 }: {
   children: React.ReactNode;
   title?: string;
   action?: React.ReactNode;
   user?: { name?: string; avatar?: string };
+  /** Full-bleed mode: no topbar, no main padding — the page owns its layout
+   *  (used by the command-center Overview with a mesh hero). */
+  bleed?: boolean;
 }) {
   const pathname = usePathname();
 
@@ -73,13 +78,19 @@ export function DashboardShell({
 
       {/* MAIN */}
       <div className="lg:pl-60">
-        {/* TOPBAR */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-white/[0.06] bg-cue-bg/80 px-6 backdrop-blur-xl">
-          <h1 className="font-display text-2xl font-medium tracking-tight">{title}</h1>
-          <div className="flex items-center gap-3">{action}</div>
-        </header>
-
-        <main className="px-6 py-8">{children}</main>
+        {bleed ? (
+          // Full-bleed: page owns its layout (mesh hero, etc.)
+          <main>{children}</main>
+        ) : (
+          <>
+            {/* TOPBAR */}
+            <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-white/[0.06] bg-cue-bg/80 px-6 backdrop-blur-xl">
+              <h1 className="font-display text-2xl font-medium tracking-tight">{title}</h1>
+              <div className="flex items-center gap-3">{action}</div>
+            </header>
+            <main className="px-6 py-8">{children}</main>
+          </>
+        )}
       </div>
     </div>
   );

@@ -128,11 +128,15 @@ export default function SignupPage() {
 
   // Load Google Sign-In
   useEffect(() => {
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    // Skip entirely when unconfigured — avoids GSI's "Missing client_id" error.
+    if (!clientId) return;
+
     const initializeGoogle = () => {
       if (window.google?.accounts?.id) {
         try {
           window.google!.accounts!.id!.initialize({
-            client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '',
+            client_id: clientId,
             callback: handleGoogleSuccess,
             auto_select: false,
             cancel_on_tap_outside: true,

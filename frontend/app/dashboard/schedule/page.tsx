@@ -4,12 +4,16 @@ import { logger } from '@/lib/logger';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import DashboardLayout from '@/components/dashboard/DashboardLayout';
+import { useRouter } from 'next/navigation';
+import {
+  Plus, Clock, Users, MoreVertical, Pencil, FolderOpen,
+  CalendarPlus, Trash2, CalendarRange,
+} from 'lucide-react';
+import { DashboardShell, Card, Button, Badge } from '@/components/cue';
 import CreateSessionModal from '@/components/CreateSessionModal';
 import EditSessionModal from '@/components/EditSessionModal';
 import { useToast } from '@/contexts/ToastContext';
 import { useSession } from '@/contexts/SessionContext';
-import { useRouter } from 'next/navigation';
 
 interface Session {
   id: string;
@@ -30,6 +34,13 @@ interface Session {
   createdAt: string;
   updatedAt: string;
 }
+
+const STATUS_TONE: Record<Session['status'], 'info' | 'danger' | 'success' | 'neutral'> = {
+  scheduled: 'info',
+  live: 'danger',
+  completed: 'success',
+  cancelled: 'neutral',
+};
 
 export default function SchedulePage() {
   const router = useRouter();
@@ -179,236 +190,182 @@ export default function SchedulePage() {
   };
 
   return (
-    <DashboardLayout>
+    <DashboardShell
+      title="Schedule"
+      action={
+        <Button size="sm" onClick={() => setIsModalOpen(true)}>
+          <Plus size={16} /> New session
+        </Button>
+      }
+    >
       {loading ? (
-        <div className="p-8 relative z-10 flex items-center justify-center min-h-[calc(100vh-4rem)]">
-          <div className="spinner" />
+        <div className="flex min-h-[calc(100vh-12rem)] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-cue-lime" />
         </div>
       ) : sessions.length === 0 ? (
-        <div className="p-8 relative z-10 flex items-center justify-center min-h-[calc(100vh-4rem)]">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="text-center max-w-2xl"
-          >
-            {/* Calendar Date Display */}
-            <div className="inline-flex flex-col items-center mb-8">
-              <div className="glass-card rounded-2xl p-6 border border-white/10 w-32">
-                <div className="text-gray-400 text-xs font-semibold uppercase mb-1">
-                  {dayOfWeek}
-                </div>
-                <div className="text-6xl font-bold text-white mb-1">
-                  {dayOfMonth}
-                </div>
-                <div className="text-gray-400 text-sm font-semibold uppercase">
-                  {month}
-                </div>
-              </div>
+        // Empty State
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="flex min-h-[calc(100vh-16rem)] flex-col items-center justify-center text-center"
+        >
+          {/* Calendar Date Display */}
+          <div className="mb-8 w-32 rounded-cue-lg border border-cue-lime/25 bg-cue-lime/[0.06] p-6">
+            <div className="font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-lime">
+              {dayOfWeek}
             </div>
-
-            {/* Empty State Content */}
-            <h2 className="text-3xl font-bold text-white mb-4">
-              No upcoming sessions
-            </h2>
-            <p className="text-gray-400 mb-8 max-w-md mx-auto">
-              Plan your sessions in advance. Choose a date and time, then invite others to join or watch your event.
-            </p>
-
-            {/* Action Buttons */}
-            <div className="flex items-center justify-center gap-4">
-              <button
-                onClick={() => setIsModalOpen(true)}
-                className="btn-primary px-6 py-3 rounded-xl flex items-center gap-2"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                <span className="font-semibold">New session</span>
-              </button>
-
-              <button className="px-6 py-3 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 text-white font-semibold hover:from-green-500 hover:to-emerald-500 transition-all shadow-lg flex items-center gap-2">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                <span>New webinar</span>
-              </button>
+            <div className="my-1 text-6xl font-bold leading-none text-cue-text">
+              {dayOfMonth}
             </div>
-
-            {/* Help Text */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.5, delay: 0.3 }}
-              className="mt-12 text-sm text-gray-500"
-            >
-              <p>💡 Pro tip: Schedule recurring sessions to save time</p>
-            </motion.div>
-          </motion.div>
-        </div>
-      ) : (
-        <div className="p-8 relative z-10">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-8">
-            <div>
-              <h1 className="text-4xl font-bold text-white mb-2">Scheduled sessions</h1>
-              <p className="text-gray-400 text-sm">{sessions.length}/{sessions.length} sessions scheduled</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <button className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-gray-300 hover:bg-white/10 transition-all flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
-                </svg>
-                <span className="text-sm">Upcoming</span>
-              </button>
-              <button
-                onClick={() => setIsModalOpen(true)}
-                className="btn-primary px-5 py-2 rounded-xl flex items-center gap-2"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                <span className="font-semibold">New</span>
-              </button>
+            <div className="font-cockpit text-xs font-semibold uppercase tracking-wider text-cue-muted">
+              {month}
             </div>
           </div>
 
+          <h3 className="font-display text-2xl font-medium tracking-tight">No upcoming sessions</h3>
+          <p className="mt-2 max-w-md text-cue-muted">
+            Plan your sessions in advance. Choose a date and time, then invite others to join or watch your event.
+          </p>
+
+          <Button className="mt-6" onClick={() => setIsModalOpen(true)}>
+            <Plus size={16} /> New session
+          </Button>
+        </motion.div>
+      ) : (
+        <>
+          {/* Header summary */}
+          <div className="mb-6 flex items-center gap-2 text-sm text-cue-muted">
+            <CalendarRange size={16} className="text-cue-lime" />
+            <span>{sessions.length} session{sessions.length !== 1 ? 's' : ''} scheduled</span>
+          </div>
+
           {/* Sessions Timeline List */}
-          <div className="space-y-4">
-            {sessions.map((session) => {
+          <div className="space-y-3">
+            {sessions.map((session, index) => {
               const sessionDate = formatSessionDate(session.date);
               return (
                 <motion.div
                   key={session.id}
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className={`flex items-center gap-6 p-6 bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl hover:bg-white/10 hover:border-white/20 transition-all group relative ${openMenuId === session.id ? 'z-50' : 'z-10'}`}
+                  transition={{ duration: 0.3, delay: index * 0.05 }}
+                  className={`relative ${openMenuId === session.id ? 'z-50' : 'z-10'}`}
                 >
-                  {/* Date Badge */}
-                  <div className="flex flex-col items-center shrink-0 w-20">
-                    <div className="text-gray-500 text-xs font-medium mb-1">
-                      {sessionDate.dayOfWeek}
+                  <Card className="flex items-center gap-6 p-5">
+                    {/* Date Badge */}
+                    <div className="flex w-20 shrink-0 flex-col items-center">
+                      <div className="font-cockpit text-[11px] font-medium uppercase tracking-wider text-cue-faint">
+                        {sessionDate.dayOfWeek}
+                      </div>
+                      <div className="my-0.5 text-4xl font-bold leading-none text-cue-text">
+                        {sessionDate.day}
+                      </div>
+                      <div className="font-cockpit text-xs font-semibold uppercase tracking-wider text-cue-muted">
+                        {sessionDate.month}
+                      </div>
                     </div>
-                    <div className="text-white text-4xl font-bold leading-none mb-1">
-                      {sessionDate.day}
-                    </div>
-                    <div className="text-gray-500 text-sm font-semibold">
-                      {sessionDate.month}
-                    </div>
-                  </div>
 
-                  {/* Session Details */}
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-xl font-semibold text-white mb-2 group-hover:text-opus-purple-400 transition-colors">
-                      {session.name}
-                    </h3>
+                    {/* Session Details */}
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-2 flex items-center gap-3">
+                        <h3 className="truncate text-lg font-medium text-cue-text">
+                          {session.name}
+                        </h3>
+                        <Badge tone={STATUS_TONE[session.status]} dot={session.status === 'live'}>
+                          {session.status}
+                        </Badge>
+                      </div>
 
-                    <div className="flex items-center gap-4 text-sm text-gray-400">
-                      {/* Time */}
-                      <div className="flex items-center gap-2">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+                      <div className="flex items-center gap-2 text-sm text-cue-muted">
+                        <Clock size={15} className="shrink-0" />
                         <span>
                           {formatTime(session.startTime)} - {formatTime(session.endTime)} ({getTimezoneAbbr(session.timezone)}) {getTimeUntilSession(session.date, session.startTime)}
                         </span>
                       </div>
+
+                      <div className="mt-1.5 flex items-center gap-2 text-sm text-cue-muted">
+                        <Users size={15} className="shrink-0" />
+                        <span>
+                          {session.invitees.length === 0 ? 'No-one invited' : `${session.invitees.length} invited`}
+                        </span>
+                      </div>
                     </div>
 
-                    {/* Invitees */}
-                    <div className="flex items-center gap-2 text-sm text-gray-400 mt-2">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                      </svg>
-                      <span>
-                        {session.invitees.length === 0 ? 'No-one invited' : `${session.invitees.length} invited`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex items-center gap-3 shrink-0">
-                    <button
-                      onClick={() => router.push(`/studio/setup/${session.id}`)}
-                      className="px-6 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-white font-semibold transition-all"
-                    >
-                      Start session
-                    </button>
-                    <div className="relative" ref={openMenuId === session.id ? menuRef : null}>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenMenuId(openMenuId === session.id ? null : session.id);
-                        }}
-                        className="p-2 hover:bg-white/10 rounded-xl transition-all text-gray-400 hover:text-white"
+                    {/* Action Buttons */}
+                    <div className="flex shrink-0 items-center gap-3">
+                      <Button
+                        variant="subtle"
+                        onClick={() => router.push(`/studio/setup/${session.id}`)}
                       >
-                        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
-                        </svg>
-                      </button>
+                        Start session
+                      </Button>
+                      <div className="relative" ref={openMenuId === session.id ? menuRef : null}>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuId(openMenuId === session.id ? null : session.id);
+                          }}
+                          className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/10 hover:text-cue-text"
+                          aria-label="Session options"
+                        >
+                          <MoreVertical size={18} />
+                        </button>
 
-                      {/* Dropdown Menu */}
-                      <AnimatePresence>
-                        {openMenuId === session.id && (
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.95, y: -10 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95, y: -10 }}
-                            transition={{ duration: 0.15 }}
-                            className="absolute right-0 top-full mt-2 w-56 bg-white/10 backdrop-blur-xl border border-white/20 rounded-xl shadow-2xl overflow-hidden z-50"
-                          >
-                            <button
-                              onClick={() => handleEditSession(session.id)}
-                              className="w-full px-4 py-3 text-left text-sm text-white hover:bg-white/10 transition-all flex items-center gap-3"
+                        {/* Dropdown Menu */}
+                        <AnimatePresence>
+                          {openMenuId === session.id && (
+                            <motion.div
+                              initial={{ opacity: 0, scale: 0.95, y: -10 }}
+                              animate={{ opacity: 1, scale: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 0.95, y: -10 }}
+                              transition={{ duration: 0.15 }}
+                              className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-cue-lg border border-white/10 bg-cue-overlay shadow-cue-panel"
                             >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                              </svg>
-                              Edit session
-                            </button>
+                              <button
+                                onClick={() => handleEditSession(session.id)}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-cue-text transition-colors hover:bg-white/[0.06]"
+                              >
+                                <Pencil size={16} className="text-cue-muted" />
+                                Edit session
+                              </button>
 
-                            <button
-                              onClick={() => handleGoToProject(session.id)}
-                              className="w-full px-4 py-3 text-left text-sm text-white hover:bg-white/10 transition-all flex items-center gap-3"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                              </svg>
-                              Go to project
-                            </button>
+                              <button
+                                onClick={() => handleGoToProject(session.id)}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-cue-text transition-colors hover:bg-white/[0.06]"
+                              >
+                                <FolderOpen size={16} className="text-cue-muted" />
+                                Go to project
+                              </button>
 
-                            <button
-                              onClick={() => handleCopyToCalendar(session)}
-                              className="w-full px-4 py-3 text-left text-sm text-white hover:bg-white/10 transition-all flex items-center gap-3"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                              </svg>
-                              Copy to Google Calendar
-                            </button>
+                              <button
+                                onClick={() => handleCopyToCalendar(session)}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-cue-text transition-colors hover:bg-white/[0.06]"
+                              >
+                                <CalendarPlus size={16} className="text-cue-muted" />
+                                Copy to Google Calendar
+                              </button>
 
-                            <div className="border-t border-white/10 my-1"></div>
+                              <div className="my-1 border-t border-white/[0.06]" />
 
-                            <button
-                              onClick={() => handleRemoveSession(session.id)}
-                              className="w-full px-4 py-3 text-left text-sm text-red-400 hover:bg-red-500/10 transition-all flex items-center gap-3"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                              Remove
-                            </button>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                              <button
+                                onClick={() => handleRemoveSession(session.id)}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-cue-danger transition-colors hover:bg-cue-danger/10"
+                              >
+                                <Trash2 size={16} />
+                                Remove
+                              </button>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
                     </div>
-                  </div>
+                  </Card>
                 </motion.div>
               );
             })}
           </div>
-        </div>
+        </>
       )}
 
       {/* Create Session Modal */}
@@ -430,6 +387,6 @@ export default function SchedulePage() {
           sessionId={editingSessionId}
         />
       )}
-    </DashboardLayout>
+    </DashboardShell>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import DashboardLayout from '@/components/dashboard/DashboardLayout';
+import { DashboardShell, Card } from '@/components/cue';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import SettingsSidebar from './components/SettingsSidebar';
@@ -42,34 +42,28 @@ export default function SettingsPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3 }}
-            className="text-center py-12"
+            className="py-12 text-center"
           >
-            <h3 className="text-xl font-bold text-white mb-2">{t.settings.comingSoon}</h3>
-            <p className="text-gray-400">{t.settings.underDevelopment}</p>
+            <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">{t.settings.comingSoon}</h3>
+            <p className="text-cue-muted">{t.settings.underDevelopment}</p>
           </motion.div>
         );
     }
   };
 
   return (
-    <DashboardLayout>
-      <div className="p-8 relative z-10">
-        <h1 className="text-4xl font-bold text-white mb-8">{t.settings.title}</h1>
+    <DashboardShell title={t.settings.title} user={user ? { name: user.name } : undefined}>
+      <div className="grid grid-cols-12 gap-6">
+        {/* Left Sidebar - Settings Menu */}
+        <div className="col-span-12 lg:col-span-3">
+          <SettingsSidebar activeTab={activeTab} onTabChange={setActiveTab} />
+        </div>
 
-        <div className="grid grid-cols-12 gap-8">
-          {/* Left Sidebar - Settings Menu */}
-          <div className="col-span-3">
-            <SettingsSidebar activeTab={activeTab} onTabChange={setActiveTab} />
-          </div>
-
-          {/* Right Content Area */}
-          <div className="col-span-9">
-            <div className="glass-card rounded-2xl p-8 border border-white/10">
-              {renderContent()}
-            </div>
-          </div>
+        {/* Right Content Area */}
+        <div className="col-span-12 lg:col-span-9">
+          <Card className="p-6 sm:p-8">{renderContent()}</Card>
         </div>
       </div>
-    </DashboardLayout>
+    </DashboardShell>
   );
 }

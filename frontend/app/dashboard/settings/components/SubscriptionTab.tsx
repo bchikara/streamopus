@@ -1,5 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { Zap } from 'lucide-react';
+import { Button, Card } from '@/components/cue';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 export default function SubscriptionTab() {
@@ -11,19 +13,15 @@ export default function SubscriptionTab() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
     >
-      <h2 className="text-2xl font-bold text-white mb-6">{t.settings.subscription.title}</h2>
-      <div className="glass-card rounded-2xl p-8 border border-white/10 text-center">
-        <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 flex items-center justify-center">
-          <svg className="w-8 h-8 text-opus-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
+      <h2 className="mb-6 font-display text-2xl font-medium tracking-tight text-cue-text">{t.settings.subscription.title}</h2>
+      <Card className="p-8 text-center">
+        <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full border border-cue-lime/25 bg-cue-lime/[0.06]">
+          <Zap size={28} className="text-cue-lime" strokeWidth={1.75} />
         </div>
-        <h3 className="text-xl font-bold text-white mb-2">{t.settings.subscription.freePlan}</h3>
-        <p className="text-gray-400 mb-6">{t.settings.subscription.upgradeMessage}</p>
-        <button className="btn-primary px-6 py-3 rounded-xl">
-          {t.settings.subscription.upgradeToPro}
-        </button>
-      </div>
+        <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">{t.settings.subscription.freePlan}</h3>
+        <p className="mb-6 text-cue-muted">{t.settings.subscription.upgradeMessage}</p>
+        <Button>{t.settings.subscription.upgradeToPro}</Button>
+      </Card>
     </motion.div>
   );
 }

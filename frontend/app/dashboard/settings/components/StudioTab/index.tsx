@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
+import { Tabs, type TabItem } from '@/components/cue';
 import { StudioSettings, StudioSubTab } from '../../types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import GeneralContent from './GeneralContent';
@@ -14,6 +15,12 @@ interface StudioTabProps {
 export default function StudioTab({ settings, updateSettings }: StudioTabProps) {
   const { t } = useLanguage();
   const [activeSubTab, setActiveSubTab] = useState<StudioSubTab>('general');
+
+  const subTabs: TabItem[] = [
+    { id: 'general', label: t.settings.studio.general.title },
+    { id: 'recording', label: t.settings.studio.recording.title },
+    { id: 'live', label: t.settings.studio.live.title },
+  ];
 
   const getSubTabDescription = () => {
     switch (activeSubTab) {
@@ -48,41 +55,16 @@ export default function StudioTab({ settings, updateSettings }: StudioTabProps) 
       transition={{ duration: 0.3 }}
     >
       {/* Studio Settings Sub-Tabs */}
-      <div className="flex gap-2 mb-6 border-b border-white/10">
-        <button
-          onClick={() => setActiveSubTab('general')}
-          className={`px-4 py-3 text-sm font-medium transition-all border-b-2 ${
-            activeSubTab === 'general'
-              ? 'border-opus-purple-500 text-white'
-              : 'border-transparent text-gray-400 hover:text-white'
-          }`}
-        >
-          {t.settings.studio.general.title}
-        </button>
-        <button
-          onClick={() => setActiveSubTab('recording')}
-          className={`px-4 py-3 text-sm font-medium transition-all border-b-2 ${
-            activeSubTab === 'recording'
-              ? 'border-opus-purple-500 text-white'
-              : 'border-transparent text-gray-400 hover:text-white'
-          }`}
-        >
-          {t.settings.studio.recording.title}
-        </button>
-        <button
-          onClick={() => setActiveSubTab('live')}
-          className={`px-4 py-3 text-sm font-medium transition-all border-b-2 ${
-            activeSubTab === 'live'
-              ? 'border-opus-purple-500 text-white'
-              : 'border-transparent text-gray-400 hover:text-white'
-          }`}
-        >
-          {t.settings.studio.live.title}
-        </button>
-      </div>
+      <Tabs
+        items={subTabs}
+        value={activeSubTab}
+        onChange={(id) => setActiveSubTab(id as StudioSubTab)}
+        className="mb-6"
+      />
 
-      <p className="text-sm text-gray-400 mb-6">
-        {getSubTabDescription()}. <a href="#" className="text-opus-purple-400 hover:underline">{t.settings.studio.live.learnMore}</a>
+      <p className="mb-6 text-sm text-cue-muted">
+        {getSubTabDescription()}.{' '}
+        <a href="#" className="text-cue-lime hover:underline">{t.settings.studio.live.learnMore}</a>
       </p>
 
       {renderContent()}
