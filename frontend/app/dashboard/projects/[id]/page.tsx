@@ -301,7 +301,9 @@ export default function ProjectDetailPage() {
       window.location.reload();
     } catch (error) {
       logger.error('Failed to remove session:', error);
-      showToast('error', 'Failed to remove recording');
+      // Surface the real reason so failures are diagnosable, not opaque.
+      const detail = error instanceof Error ? error.message : String(error);
+      showToast('error', `Failed to remove recording: ${detail.slice(0, 120)}`);
     }
   };
 

@@ -21,7 +21,7 @@ const TEMPLATES: { id: string; icon: LucideIcon; title: string; name: string }[]
   { id: 'interview', icon: Users, title: 'Interview', name: 'New interview' },
 ];
 
-interface ProjectListItem { id: string; name: string; description?: string }
+interface ProjectListItem { id: string; name: string; description?: string; recordingCount?: number }
 
 export default function NewProjectPage() {
   const router = useRouter();
@@ -36,7 +36,9 @@ export default function NewProjectPage() {
     variables: { sortBy: 'lastCreated' },
     fetchPolicy: 'cache-and-network',
   });
-  const lastProject = projectsData?.projects?.[0] ?? null;
+  // Only offer "Duplicate last" when the most recent studio has real content —
+  // duplicating an empty "Untitled" is noise, not a useful shortcut.
+  const lastProject = projectsData?.projects?.find((p) => (p.recordingCount ?? 0) > 0) ?? null;
 
   // The hero action. Studio-first: create the durable Studio, then a recording
   // under it, then jump straight into the room. No form for the common case.

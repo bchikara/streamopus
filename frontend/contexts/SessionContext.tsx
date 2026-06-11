@@ -118,7 +118,18 @@ function apiBase(): string {
 }
 
 function authHeaders(): HeadersInit {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  // Mirror the Apollo auth link: prefer localStorage 'token', then fall back to
+  // the accessToken cookie. Without this fallback, REST calls (e.g. session
+  // delete) send no Authorization header when auth lives in the cookie → 401
+  // → "Failed to remove recording", even though GraphQL works.
+  let token: string | null = null;
+  if (typeof window !== 'undefined') {
+    token = localStorage.getItem('token');
+    if (!token) {
+      const cookie = document.cookie.split(';').find((c) => c.trim().startsWith('accessToken='));
+      if (cookie) token = cookie.split('=')[1]?.trim() || null;
+    }
+  }
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
