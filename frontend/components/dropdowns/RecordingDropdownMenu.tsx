@@ -69,7 +69,7 @@ export default function RecordingDropdownMenu({
         setShareModalOpen(true);
         setIsOpen(false);
       },
-      color: 'text-blue-400',
+      color: 'text-cue-lime',
     },
     {
       icon: Sparkles,
@@ -78,7 +78,7 @@ export default function RecordingDropdownMenu({
         onCreateMagicClips?.();
         setIsOpen(false);
       },
-      color: 'text-purple-400',
+      color: 'text-cue-lime',
     },
     {
       icon: Film,
@@ -87,7 +87,7 @@ export default function RecordingDropdownMenu({
         onCreateMagicEpisode?.();
         setIsOpen(false);
       },
-      color: 'text-blue-400',
+      color: 'text-cue-lime',
     },
     {
       icon: Globe,
@@ -96,16 +96,16 @@ export default function RecordingDropdownMenu({
         onAITranslate?.();
         setIsOpen(false);
       },
-      color: 'text-green-400',
+      color: 'text-cue-lime',
     },
     {
       icon: FolderInput,
-      label: 'Move to project',
+      label: 'Move to studio',
       onClick: () => {
         setMoveModalOpen(true);
         setIsOpen(false);
       },
-      color: 'text-yellow-400',
+      color: 'text-cue-muted',
     },
     {
       icon: Edit2,
@@ -114,7 +114,7 @@ export default function RecordingDropdownMenu({
         onEdit();
         setIsOpen(false);
       },
-      color: 'text-cyan-400',
+      color: 'text-cue-muted',
     },
     {
       icon: Type,
@@ -123,7 +123,7 @@ export default function RecordingDropdownMenu({
         onRename?.('');
         setIsOpen(false);
       },
-      color: 'text-orange-400',
+      color: 'text-cue-muted',
     },
     {
       icon: FileText,
@@ -136,7 +136,7 @@ export default function RecordingDropdownMenu({
         onGenerateTranscript?.();
         setIsOpen(false);
       },
-      color: 'text-indigo-400',
+      color: 'text-cue-muted',
     },
     {
       icon: Trash2,
@@ -145,7 +145,7 @@ export default function RecordingDropdownMenu({
         onDelete();
         setIsOpen(false);
       },
-      color: 'text-red-400',
+      color: 'text-cue-danger',
       divider: true,
     },
   ];
@@ -158,7 +158,7 @@ export default function RecordingDropdownMenu({
           onClick={() => setIsOpen(!isOpen)}
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
         >
-          <MoreVertical className="w-4 h-4 text-gray-400" />
+          <MoreVertical className="w-4 h-4 text-cue-muted" />
         </button>
 
         {/* Dropdown Menu */}
@@ -171,7 +171,7 @@ export default function RecordingDropdownMenu({
               transition={{ duration: 0.15 }}
               className="absolute right-0 top-10 z-50 min-w-[220px]"
             >
-              <div className="bg-gray-900/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden">
+              <div className="bg-cue-overlay border border-white/10 rounded-cue-lg shadow-cue-panel overflow-hidden">
                 {menuItems.filter(item => {
                   // Filter out "Generate Transcript" if no ready audio track
                   if (item.label === 'Generate Transcript' && !hasReadyAudioTrack) {
@@ -187,10 +187,10 @@ export default function RecordingDropdownMenu({
                       )}
                       <button
                         onClick={item.onClick}
-                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left group"
+                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[0.05] transition-colors text-left group"
                       >
                         <Icon className={`w-4 h-4 ${item.color} group-hover:scale-110 transition-transform`} />
-                        <span className="text-white text-sm font-medium">
+                        <span className="text-cue-text text-sm font-medium">
                           {item.label}
                         </span>
                       </button>

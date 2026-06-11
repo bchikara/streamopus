@@ -64,7 +64,7 @@ export default function MoveToProjectModal({
             >
             {/* Header */}
             <div className="flex items-center justify-between p-6 border-b border-white/10">
-              <h2 className="text-xl font-bold text-white">Move to project</h2>
+              <h2 className="text-xl font-bold text-white">Move to studio</h2>
               <button
                 onClick={onClose}
                 className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-all"
@@ -79,7 +79,7 @@ export default function MoveToProjectModal({
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   type="text"
-                  placeholder="Search projects"
+                  placeholder="Search studios"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-opus-purple-500 transition-colors"
@@ -99,7 +99,7 @@ export default function MoveToProjectModal({
                 <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-opus-purple-500/20 border border-opus-purple-500/30">
                   <Plus className="w-5 h-5 text-opus-purple-400" />
                 </div>
-                <span className="text-white font-medium">New project</span>
+                <span className="text-white font-medium">New studio</span>
               </button>
 
               {/* Projects List */}
@@ -123,7 +123,7 @@ export default function MoveToProjectModal({
                 ))
               ) : (
                 <div className="px-6 py-12 text-center text-gray-400">
-                  {searchQuery ? 'No projects found' : 'No other projects available'}
+                  {searchQuery ? 'No studios found' : 'No other studios available'}
                 </div>
               )}
             </div>

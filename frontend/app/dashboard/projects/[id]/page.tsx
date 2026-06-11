@@ -194,10 +194,10 @@ export default function ProjectDetailPage() {
     if (name && name !== data?.project?.name) {
       try {
         await updateProject({ variables: { id: projectId, input: { name } } });
-        showToast('success', 'Project name updated');
+        showToast('success', 'Studio name updated');
       } catch (err) {
         logger.error('Failed to update project name:', err);
-        showToast('error', 'Failed to update project name');
+        showToast('error', 'Failed to update studio name');
         setProjectName(data?.project?.name || 'Untitled');
       }
     }
@@ -279,16 +279,16 @@ export default function ProjectDetailPage() {
   };
 
   const handleRemoveProject = async () => {
-    if (!confirm('Are you sure you want to delete this project? This will also remove all recordings, edits, and exports. This action cannot be undone.')) {
+    if (!confirm('Are you sure you want to delete this studio? This will also remove all recordings, edits, and exports. This action cannot be undone.')) {
       return;
     }
     try {
       await deleteProject(projectId);
-      showToast('success', 'Project deleted successfully');
+      showToast('success', 'Studio deleted');
       router.push('/dashboard/projects');
     } catch (error) {
       logger.error('Failed to delete project:', error);
-      showToast('error', 'Failed to delete project');
+      showToast('error', 'Failed to delete studio');
     }
   };
 
@@ -421,7 +421,7 @@ export default function ProjectDetailPage() {
 
   if (loading) {
     return (
-      <DashboardShell title="Project">
+      <DashboardShell title="Studio">
         <div className="flex min-h-[calc(100vh-12rem)] items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-cue-lime" />
         </div>
@@ -431,11 +431,11 @@ export default function ProjectDetailPage() {
 
   if (!project) {
     return (
-      <DashboardShell title="Project">
+      <DashboardShell title="Studio">
         <div className="flex min-h-[calc(100vh-12rem)] flex-col items-center justify-center p-8 text-center">
-          <h2 className="mb-4 font-display text-2xl font-medium tracking-tight text-cue-text">Project not found</h2>
+          <h2 className="mb-4 font-display text-2xl font-medium tracking-tight text-cue-text">Studio not found</h2>
           <Button variant="ghost" onClick={() => router.push('/dashboard/projects')}>
-            Back to Projects
+            Back to Studios
           </Button>
         </div>
       </DashboardShell>
@@ -475,7 +475,7 @@ export default function ProjectDetailPage() {
         <button
           onClick={() => setMenuDropdownOpen(!menuDropdownOpen)}
           className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
-          aria-label="Project options"
+          aria-label="Studio options"
         >
           <MoreVertical size={18} />
         </button>
@@ -490,12 +490,12 @@ export default function ProjectDetailPage() {
   );
 
   return (
-    <DashboardShell title={project?.name || 'Project'} action={headerAction}>
+    <DashboardShell title={project?.name || 'Studio'} action={headerAction}>
       <div className="relative z-10">
         {/* Breadcrumb */}
         <div className="mb-6 flex items-center gap-2 text-sm text-cue-muted">
           <button onClick={() => router.push('/dashboard/projects')} className="transition-colors hover:text-cue-text">
-            Projects
+            Studios
           </button>
           <ChevronRight size={14} className="text-cue-faint" />
           <span className="text-cue-text">{projectName}</span>
@@ -1165,7 +1165,7 @@ export default function ProjectDetailPage() {
       <CreateSessionModal
         isOpen={createSessionModalOpen}
         onClose={() => setCreateSessionModalOpen(false)}
-        onSuccess={() => { showToast('success', 'Session created and linked to project'); window.location.reload(); }}
+        onSuccess={() => { showToast('success', 'Recording scheduled'); window.location.reload(); }}
       />
     </DashboardShell>
   );

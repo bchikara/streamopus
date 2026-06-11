@@ -1,21 +1,22 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutGrid, FolderOpen, Calendar, Radio, BarChart3, Sprout, User, Settings, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, FolderOpen, Calendar, Radio, BarChart3, Sprout, User, Settings, PanelLeftClose, PanelLeft, type LucideIcon } from 'lucide-react';
 import { Avatar } from './Avatar';
 
 /**
- * Cue DashboardShell — calm flat near-black app frame (sidebar + topbar).
- * No mesh: this is a working/data UI, so surfaces stay solid. Pages render
- * inside `children`. References cue tokens only.
+ * Cue DashboardShell — calm flat near-black app frame (collapsible sidebar +
+ * topbar). No mesh: this is a working/data UI, so surfaces stay solid. The
+ * sidebar collapses to an icon rail; the choice persists in localStorage.
  */
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: LayoutGrid },
-  { href: '/dashboard/projects', label: 'Projects', icon: FolderOpen },
+  { href: '/dashboard/projects', label: 'Studios', icon: FolderOpen },
   { href: '/dashboard/schedule', label: 'Schedule', icon: Calendar },
   { href: '/dashboard/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/dashboard/grow', label: 'Grow', icon: Sprout },
@@ -23,6 +24,8 @@ const NAV: NavItem[] = [
   { href: '/dashboard/profile', label: 'Profile', icon: User },
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
+
+const STORAGE_KEY = 'cue:sidebar-collapsed';
 
 export function DashboardShell({
   children, title, action, user, bleed = false,
@@ -36,15 +39,50 @@ export function DashboardShell({
   bleed?: boolean;
 }) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+
+  // Restore persisted preference (after mount to avoid hydration mismatch).
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(STORAGE_KEY) === '1');
+    } catch { /* ignore */ }
+  }, []);
+
+  const toggle = () => {
+    setCollapsed((c) => {
+      const next = !c;
+      try { localStorage.setItem(STORAGE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  };
 
   return (
     <div className="min-h-screen bg-cue-bg font-body text-cue-text">
       {/* SIDEBAR */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-white/[0.06] bg-cue-surface lg:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-white/[0.06] px-5">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-cue-lime font-display text-base font-semibold text-cue-bg">C</span>
-          <span className="font-display text-xl font-medium tracking-tight">Cue</span>
+      <aside
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-white/[0.06] bg-cue-surface transition-[width] duration-200 ease-out lg:flex ${
+          collapsed ? 'w-[68px]' : 'w-60'
+        }`}
+      >
+        {/* brand + collapse toggle */}
+        <div className={`flex h-16 items-center border-b border-white/[0.06] ${collapsed ? 'justify-center px-0' : 'justify-between px-5'}`}>
+          <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
+            <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-lg bg-cue-lime font-display text-base font-semibold text-cue-bg">C</span>
+            {!collapsed && <span className="font-display text-xl font-medium tracking-tight">Cue</span>}
+          </Link>
+          {!collapsed && (
+            <button onClick={toggle} aria-label="Collapse sidebar" className="rounded-cue p-1.5 text-cue-faint transition-colors hover:bg-white/[0.05] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">
+              <PanelLeftClose size={18} />
+            </button>
+          )}
         </div>
+
+        {/* expand button when collapsed (sits under brand) */}
+        {collapsed && (
+          <button onClick={toggle} aria-label="Expand sidebar" className="mx-auto mt-2 grid h-9 w-9 place-items-center rounded-cue text-cue-faint transition-colors hover:bg-white/[0.05] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">
+            <PanelLeft size={18} />
+          </button>
+        )}
 
         <nav className="flex-1 space-y-1 p-3">
           {NAV.map((item) => {
@@ -54,30 +92,37 @@ export function DashboardShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-cue px-3 py-2.5 text-sm font-medium transition-colors ${
-                  active ? 'bg-cue-lime/10 text-cue-lime' : 'text-cue-muted hover:bg-white/[0.04] hover:text-cue-text'
-                }`}
+                title={collapsed ? item.label : undefined}
+                className={`flex items-center rounded-cue py-2.5 text-sm font-medium transition-colors ${
+                  collapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                } ${active ? 'bg-cue-lime/10 text-cue-lime' : 'text-cue-muted hover:bg-white/[0.04] hover:text-cue-text'}`}
               >
-                <Icon size={18} strokeWidth={1.75} />
-                {item.label}
+                <Icon size={18} strokeWidth={1.75} className="flex-shrink-0" />
+                {!collapsed && item.label}
               </Link>
             );
           })}
         </nav>
 
         <div className="border-t border-white/[0.06] p-3">
-          <Link href="/dashboard/profile" className="flex items-center gap-3 rounded-cue px-3 py-2.5 transition-colors hover:bg-white/[0.04]">
+          <Link
+            href="/dashboard/profile"
+            title={collapsed ? (user?.name || 'Creator') : undefined}
+            className={`flex items-center rounded-cue py-2.5 transition-colors hover:bg-white/[0.04] ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'}`}
+          >
             <Avatar name={user?.name || 'Creator'} src={user?.avatar} size="sm" />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium text-cue-text">{user?.name || 'Creator'}</div>
-              <div className="text-xs text-cue-faint">View profile</div>
-            </div>
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium text-cue-text">{user?.name || 'Creator'}</div>
+                <div className="text-xs text-cue-faint">View profile</div>
+              </div>
+            )}
           </Link>
         </div>
       </aside>
 
-      {/* MAIN */}
-      <div className="lg:pl-60">
+      {/* MAIN — left padding tracks sidebar width */}
+      <div className={`transition-[padding] duration-200 ease-out ${collapsed ? 'lg:pl-[68px]' : 'lg:pl-60'}`}>
         {bleed ? (
           // Full-bleed: page owns its layout (mesh hero, etc.)
           <main>{children}</main>

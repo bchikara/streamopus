@@ -120,7 +120,7 @@ export function Overview() {
         <section>
           <div className="mb-4">
             <h2 className="font-display text-xl font-medium tracking-tight text-cue-text">Pick up where you left off</h2>
-            <p className="mt-1 text-sm text-cue-muted">Your latest project is mid-edit and clipping in the background.</p>
+            <p className="mt-1 text-sm text-cue-muted">Your latest studio is mid-edit and clipping in the background.</p>
           </div>
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.45fr_1fr]">
             <div className="aspect-[16/9] overflow-hidden"><FeaturedTile item={FEATURED} /></div>
@@ -178,7 +178,7 @@ export function Overview() {
         </section>
 
         {/* RECENT WORK */}
-        <Section title="Recent work" cta="All projects">
+        <Section title="Recent work" cta="All studios">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {WORK.map((w, i) => <WorkCard key={w.id} w={w} index={i} />)}
           </div>

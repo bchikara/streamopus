@@ -38,7 +38,7 @@ export default function ProjectsPage() {
         (err) => err.extensions?.code === 'UNAUTHENTICATED'
       );
       if (!isAuthError) {
-        showToast('error', 'Failed to load projects');
+        showToast('error', 'Failed to load studios');
       }
     }
   }, [error, showToast]);
@@ -108,7 +108,7 @@ export default function ProjectsPage() {
   );
 
   return (
-    <DashboardShell title="Projects" action={headerAction}>
+    <DashboardShell title="Studios" action={headerAction}>
       {loading ? (
         <div className="flex min-h-[calc(100vh-12rem)] items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-cue-lime" />
@@ -201,7 +201,7 @@ export default function ProjectsPage() {
                     <button
                       onClick={(e) => { e.stopPropagation(); }}
                       className="flex-shrink-0 rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/10 hover:text-cue-text"
-                      aria-label="Project options"
+                      aria-label="Studio options"
                     >
                       <MoreVertical size={18} />
                     </button>
@@ -222,12 +222,12 @@ export default function ProjectsPage() {
           <div className="mb-6 grid h-20 w-20 place-items-center rounded-full border border-cue-lime/25 bg-cue-lime/[0.06]">
             <FolderOpen size={34} className="text-cue-lime" strokeWidth={1.5} />
           </div>
-          <h3 className="font-display text-2xl font-medium tracking-tight">No projects yet</h3>
+          <h3 className="font-display text-2xl font-medium tracking-tight">No studios yet</h3>
           <p className="mt-2 max-w-md text-cue-muted">
-            Create a new project or schedule a session to start recording, editing, and sharing your content.
+            Create a studio to start recording, editing, and sharing your content.
           </p>
           <Button className="mt-6" onClick={() => router.push('/dashboard/projects/new')}>
-            <Plus size={16} /> New project
+            <Plus size={16} /> New studio
           </Button>
         </motion.div>
       )}
