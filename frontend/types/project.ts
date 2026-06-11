@@ -46,12 +46,12 @@ export interface ProjectEdit {
 
 export interface ProjectSession {
   id: string;
-  title?: string;
+  name?: string;
   status?: string;
   startTime?: string;
   endTime?: string;
   date?: string;
-  recordingMode?: string;
+  timezone?: string;
   createdAt?: string;
   updatedAt?: string;
 }

@@ -3,11 +3,12 @@ import { gql } from '@apollo/client';
 export const SESSION_FRAGMENT = gql`
   fragment SessionFields on Session {
     id
-    title
+    name
     status
+    date
     startTime
     endTime
-    recordingMode
+    timezone
     createdAt
     updatedAt
   }
