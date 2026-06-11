@@ -45,8 +45,18 @@ export default function ProjectsPage() {
 
   const projects: Project[] = data?.projects || [];
 
+  // Short "Mon D" date that never renders "Invalid Date" — old studios stored a
+  // time-only session.startTime (e.g. "16:00") which new Date() can't parse.
+  const safeShortDate = (value?: string | null) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
+    if (isNaN(date.getTime())) return '';
     const now = new Date();
     const diffInMs = now.getTime() - date.getTime();
     const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60));
@@ -148,7 +158,7 @@ export default function ProjectsPage() {
                       )}
 
                       <div className="absolute bottom-3 right-3 rounded-md bg-black/70 px-2 py-1 font-cockpit text-[11px] font-semibold text-white backdrop-blur-sm">
-                        {new Date(project.session?.startTime || project.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                        {safeShortDate(project.createdAt)}
                       </div>
                     </div>
 
