@@ -160,10 +160,13 @@ const projectResolvers = {
     session: (parent: ProjectParent) => parent.sessionId || null,
     // All recording events under this project — newest first. The Session field
     // resolver (sessionResolvers.Session) handles date/field formatting.
-    sessions: (parent: ProjectParent) => Session.find({ projectId: parent._id }).sort({ date: -1, createdAt: -1 }),
-    recordingCount: (parent: ProjectParent) => Recording.countDocuments({ projectId: parent._id }),
-    editCount: (parent: ProjectParent) => Edit.countDocuments({ projectId: parent._id }),
-    exportCount: (parent: ProjectParent) => Export.countDocuments({ projectId: parent._id }),
+    // NOTE: every count/find below MUST await (.exec()) — returning an unexecuted
+    // Mongoose Query lets it be run twice across projects, throwing
+    // "Query was already executed". Awaiting forces a fresh execution per call.
+    sessions: (parent: ProjectParent) => Session.find({ projectId: parent._id }).sort({ date: -1, createdAt: -1 }).exec(),
+    recordingCount: (parent: ProjectParent) => Recording.countDocuments({ projectId: parent._id }).exec(),
+    editCount: (parent: ProjectParent) => Edit.countDocuments({ projectId: parent._id }).exec(),
+    exportCount: (parent: ProjectParent) => Export.countDocuments({ projectId: parent._id }).exec(),
     createdAt: (parent: ProjectParent) => parent.createdAt?.toISOString() || new Date().toISOString(),
     updatedAt: (parent: ProjectParent) => parent.updatedAt?.toISOString() || new Date().toISOString(),
     lastViewedAt: (parent: ProjectParent) => parent.lastViewedAt ? parent.lastViewedAt.toISOString() : null,
