@@ -2,13 +2,28 @@ import Queue from 'bull';
 
 import { TranscriptionService } from '../services/transcriptionService';
 import type { Transcript as TranscriptResult } from '../types/services';
-import { Recording } from '../models/Project';
+import { Recording, Project } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { getIO } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { TranscriptionJob } from '../types/jobs';
 
 export type { TranscriptionJob } from '../types/jobs';
+
+/**
+ * Derive a human title from the opening words of a transcript — used to
+ * auto-name projects that were left "Untitled". Returns null when there isn't
+ * enough text to make a sensible title.
+ */
+function titleFromTranscript(fullText: string): string | null {
+  const cleaned = (fullText || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 8) return null;
+  const words = cleaned.split(' ').slice(0, 7);
+  let title = words.join(' ').replace(/[.,;:!?]+$/, '');
+  if (title.length > 60) title = `${title.slice(0, 57).trimEnd()}…`;
+  // Capitalize first letter for a tidy heading.
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
 
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
 const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
@@ -87,6 +102,28 @@ transcriptionQueue.process(async (job) => {
     );
 
     if (!recording) throw new Error(`Recording not found: ${recordingId}`);
+
+    // Auto-name the parent project from the transcript when it's still untitled.
+    // Repeat creators never have to name their work manually.
+    try {
+      const derived = titleFromTranscript(transcript.fullText);
+      if (derived && recording.projectId) {
+        const project = await Project.findById(recording.projectId);
+        if (project && /^untitled$/i.test((project.name || '').trim())) {
+          project.name = derived;
+          await project.save();
+          emitToUser(io, userId, 'project-renamed', {
+            projectId: String(project._id),
+            name: derived,
+            source: 'transcript',
+          });
+          logger.info('Auto-named project from transcript', { projectId: String(project._id), name: derived });
+        }
+      }
+    } catch (nameErr) {
+      // Naming is best-effort — never fail transcription over it.
+      logger.warn('Project auto-name skipped', { recordingId, error: (nameErr as Error).message });
+    }
 
     emitToUser(io, userId, 'transcript-complete', {
       recordingId: String(recording._id),

@@ -21,6 +21,7 @@ export type ProjectRecordingStatus = 'processing' | 'ready' | 'error';
 export interface ProjectRecording {
   id: string;
   projectId: string;
+  sessionId?: string;
   name: string;
   duration: number;
   thumbnail?: string;
@@ -55,6 +56,19 @@ export interface ProjectSession {
   updatedAt?: string;
 }
 
+// A recording event under a project (the "spine" of the project page).
+export interface ProjectSessionSummary {
+  id: string;
+  name: string;
+  date: string;
+  startTime?: string;
+  endTime?: string;
+  timezone?: string;
+  status?: 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled';
+  recordingActive?: boolean;
+  invitees?: { email: string; role: string }[];
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -71,6 +85,7 @@ export interface Project {
   updatedAt: string;
   lastViewedAt?: string;
   session?: ProjectSession;
+  sessions?: ProjectSessionSummary[];
 }
 
 export type ProjectViewMode = 'grid' | 'list';

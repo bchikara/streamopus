@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { GraphQLError } from 'graphql';
 import { Project, Recording, Edit, Export, IProject } from '../../models/Project';
+import Session from '../../models/Session';
 import { GraphQLContext } from '../context';
 import { logger } from '../../utils/logger';
 
@@ -157,6 +158,9 @@ const projectResolvers = {
     userId: (parent: ProjectParent) => String(parent.userId),
     sessionId: (parent: ProjectParent) => parent.sessionId ? String(parent.sessionId._id || parent.sessionId) : null,
     session: (parent: ProjectParent) => parent.sessionId || null,
+    // All recording events under this project — newest first. The Session field
+    // resolver (sessionResolvers.Session) handles date/field formatting.
+    sessions: (parent: ProjectParent) => Session.find({ projectId: parent._id }).sort({ date: -1, createdAt: -1 }),
     recordingCount: (parent: ProjectParent) => Recording.countDocuments({ projectId: parent._id }),
     editCount: (parent: ProjectParent) => Edit.countDocuments({ projectId: parent._id }),
     exportCount: (parent: ProjectParent) => Export.countDocuments({ projectId: parent._id }),

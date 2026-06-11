@@ -86,6 +86,7 @@ export const projectTypeDefs = gql`
   type Recording {
     id: ID!
     projectId: ID!
+    sessionId: ID
     name: String!
     duration: Float!
     thumbnail: String
@@ -134,6 +135,7 @@ export const projectTypeDefs = gql`
     shareLink: String
     sessionId: ID
     session: Session
+    sessions: [Session!]!
     recordings: [Recording!]!
     edits: [Edit!]!
     exports: [Export!]!

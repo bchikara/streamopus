@@ -10,6 +10,7 @@ import type {
   AudioExtractionErrorEvent,
   AudioExtractionProgressEvent,
   TranscriptCompleteEvent,
+  ProjectRenamedEvent,
   TranscriptErrorEvent,
   TranscriptProgressEvent,
   TranslationCompleteEvent,
@@ -26,6 +27,7 @@ export type {
   AudioExtractionErrorEvent,
   AudioExtractionProgressEvent,
   TranscriptCompleteEvent,
+  ProjectRenamedEvent,
   TranscriptErrorEvent,
   TranscriptProgressEvent,
   TranslationCompleteEvent,
@@ -44,6 +46,7 @@ interface SocketContextValue {
   onAudioExtractionError: (callback: (data: AudioExtractionErrorEvent) => void) => () => void;
   onAudioExtractionProgress: (callback: (data: AudioExtractionProgressEvent) => void) => () => void;
   onTranscriptComplete: (callback: (data: TranscriptCompleteEvent) => void) => () => void;
+  onProjectRenamed: (callback: (data: ProjectRenamedEvent) => void) => () => void;
   onTranscriptError: (callback: (data: TranscriptErrorEvent) => void) => () => void;
   onTranscriptProgress: (callback: (data: TranscriptProgressEvent) => void) => () => void;
   onTranslationComplete: (callback: (data: TranslationCompleteEvent) => void) => () => void;
@@ -61,6 +64,7 @@ const SocketContext = createContext<SocketContextValue>({
   onAudioExtractionError: () => () => {},
   onAudioExtractionProgress: () => () => {},
   onTranscriptComplete: () => () => {},
+  onProjectRenamed: () => () => {},
   onTranscriptError: () => () => {},
   onTranscriptProgress: () => () => {},
   onTranslationComplete: () => () => {},
@@ -143,6 +147,16 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       // Return cleanup function
       return () => {
         socket.off('transcript-complete', callback);
+      };
+    }
+    return () => {};
+  };
+
+  const onProjectRenamed = (callback: (data: ProjectRenamedEvent) => void) => {
+    if (socket) {
+      socket.on('project-renamed', callback);
+      return () => {
+        socket.off('project-renamed', callback);
       };
     }
     return () => {};
@@ -264,6 +278,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     onAudioExtractionError,
     onAudioExtractionProgress,
     onTranscriptComplete,
+    onProjectRenamed,
     onTranscriptError,
     onTranscriptProgress,
     onTranslationComplete,

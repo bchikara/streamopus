@@ -138,7 +138,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
         setAudienceRegistration(session.audienceRegistration);
         setLiveStreamDestinations(session.liveStreamDestinations);
       } else {
-        showToast('error', 'Session not found');
+        showToast('error', 'Recording not found');
         onClose();
       }
     }
@@ -194,7 +194,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
     }
 
     if (!name.trim()) {
-      showToast('error', 'Please enter a session name');
+      showToast('error', 'Please enter a recording name');
       return;
     }
 
@@ -231,12 +231,12 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
         liveStreamDestinations,
       });
 
-      showToast('success', 'Session updated successfully');
+      showToast('success', 'Recording updated');
       onClose();
       if (onSuccess) onSuccess();
     } catch (error) {
       logger.error('Session update error:', error);
-      showToast('error', 'Failed to update session');
+      showToast('error', 'Failed to update recording');
     } finally {
       setIsUpdating(false);
     }
@@ -271,7 +271,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
             <div className="relative p-6">
                 {/* Header */}
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-2xl font-bold text-white">Edit session</h2>
+                  <h2 className="text-2xl font-bold text-white">Edit recording</h2>
                   <button
                     onClick={onClose}
                     className="w-8 h-8 rounded-full hover:bg-white/10 transition-colors flex items-center justify-center text-gray-400 hover:text-white"
@@ -282,13 +282,13 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                   </button>
                 </div>
 
-                {/* Session Name */}
+                {/* Recording Name */}
                 <div className="mb-6">
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Session name*"
+                    placeholder="Recording name*"
                     className="w-full text-2xl font-semibold bg-transparent text-white placeholder-gray-600 outline-none border-b-2 border-transparent hover:border-gray-700 focus:border-opus-purple-500 pb-2 transition-colors"
                   />
                 </div>
@@ -479,7 +479,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                     disabled={isUpdating}
                     className="flex-1 px-6 py-3 rounded-xl bg-gradient-to-r from-opus-purple-600 to-purple-700 text-white font-semibold hover:from-opus-purple-500 hover:to-purple-600 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {isUpdating ? 'Updating...' : 'Update session'}
+                    {isUpdating ? 'Updating...' : 'Update recording'}
                   </button>
                 </div>
               </div>

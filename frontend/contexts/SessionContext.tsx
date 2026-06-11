@@ -74,6 +74,17 @@ interface SessionContextType {
   setCurrentSession: (session: Session | null) => void;
 
   createSession: (input: CreateSessionInput, existingProjectId?: string) => Promise<Session>;
+  /**
+   * Zero-friction session creation for the "Record now" path. Fills in
+   * date/time/timezone defaults so the caller only optionally supplies a name.
+   */
+  createQuickSession: (name?: string, existingProjectId?: string) => Promise<Session>;
+  /**
+   * Create a standalone Project with no Session attached. The durable container
+   * (recordings/edits/exports live here); sessions are optional scheduling on top.
+   * Returns the new project's id.
+   */
+  createProject: (name?: string, description?: string) => Promise<string>;
   updateSession: (id: string, input: UpdateSessionInput) => Promise<Session>;
   deleteSession: (id: string) => Promise<void>;
   sendInvite: (input: SendInviteInput) => Promise<void>;
@@ -125,6 +136,32 @@ async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<
     throw new Error(body || res.statusText);
   }
   return res.json();
+}
+
+/**
+ * Sensible defaults for a session created without explicit scheduling — used by
+ * the "Record now" path and as the modal's pre-filled state. Start time is
+ * rounded up to the next 15 minutes; end time is one hour later.
+ */
+export function defaultSessionFields(): Pick<CreateSessionInput, 'date' | 'startTime' | 'endTime' | 'timezone'> {
+  const now = new Date();
+  const roundedMinute = Math.ceil(now.getMinutes() / 15) * 15;
+  const startHour = (roundedMinute === 60 ? now.getHours() + 1 : now.getHours()) % 24;
+  const startMinute = roundedMinute === 60 ? 0 : roundedMinute;
+  const fmt = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  return {
+    date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+    startTime: fmt(startHour, startMinute),
+    endTime: fmt((startHour + 1) % 24, startMinute),
+    timezone: typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'America/New_York',
+  };
+}
+
+/** Auto-generated session name, e.g. "Recording – Jun 10". */
+export function defaultSessionName(): string {
+  const now = new Date();
+  const month = now.toLocaleString('en-US', { month: 'short' });
+  return `Recording – ${month} ${now.getDate()}`;
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -192,7 +229,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           },
         });
 
-        const projectId = (projectData as { createProject?: { id?: string } })?.createProject?.id;
+        const projectId = (projectData as { createProject?: { project?: { id?: string } } })?.createProject?.project?.id;
         if (projectId) {
           await apiFetch(`/api/sessions/${sessionId}`, {
             method: 'PUT',
@@ -207,6 +244,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       logger.error('Failed to create session:', err);
       throw err;
     }
+  };
+
+  const createProject = async (name?: string, description?: string): Promise<string> => {
+    const { data } = await createProjectMutation({
+      variables: { input: { name: name?.trim() || 'Untitled', description: description?.trim() || undefined } },
+    });
+    const projectId = (data as { createProject?: { project?: { id?: string } } })?.createProject?.project?.id;
+    if (!projectId) throw new Error('Project creation returned no id');
+    return projectId;
+  };
+
+  const createQuickSession = async (name?: string, existingProjectId?: string): Promise<Session> => {
+    return createSession(
+      { name: name?.trim() || defaultSessionName(), ...defaultSessionFields() },
+      existingProjectId,
+    );
   };
 
   const updateSession = async (id: string, input: UpdateSessionInput): Promise<Session> => {
@@ -252,6 +305,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     currentSession,
     setCurrentSession,
     createSession,
+    createQuickSession,
+    createProject,
     updateSession,
     deleteSession,
     sendInvite,

@@ -246,6 +246,8 @@ export const recordingResolvers = {
   Recording: {
     id: (parent: Document) => String(parent._id),
     projectId: (parent: Document & { projectId: unknown }) => String(parent.projectId),
+    sessionId: (parent: Document & { sessionId?: unknown }) =>
+      parent.sessionId ? String(parent.sessionId) : null,
     transcriptId: (parent: Document & { transcriptId?: unknown }) =>
       parent.transcriptId ? String(parent.transcriptId) : null,
     tracks: async (parent: Document & { trackIds?: unknown[]; tracks?: unknown[] }) => {

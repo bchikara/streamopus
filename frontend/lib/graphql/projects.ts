@@ -22,6 +22,7 @@ export const RECORDING_FRAGMENT = gql`
   fragment RecordingFields on Recording {
     id
     projectId
+    sessionId
     name
     duration
     thumbnail
@@ -121,6 +122,20 @@ export const GET_PROJECT = gql`
       }
       session {
         ...SessionFields
+      }
+      sessions {
+        id
+        name
+        date
+        startTime
+        endTime
+        timezone
+        status
+        recordingActive
+        invitees {
+          email
+          role
+        }
       }
     }
   }

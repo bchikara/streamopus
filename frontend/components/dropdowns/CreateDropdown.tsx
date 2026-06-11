@@ -124,7 +124,7 @@ export default function CreateDropdown({ isOpen, onClose, onSelect, showPlanSess
   if (showPlanSession) {
     menuItems.push({
       id: 'plan',
-      label: 'Plan session',
+      label: 'Schedule',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -153,7 +153,7 @@ export default function CreateDropdown({ isOpen, onClose, onSelect, showPlanSess
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="absolute top-full right-0 mt-2 w-64 bg-black/60 backdrop-blur-xl border border-white/20 rounded-xl shadow-2xl overflow-hidden z-50"
+            className="absolute top-full right-0 mt-2 w-64 bg-cue-overlay border border-white/10 rounded-cue-lg shadow-cue-panel overflow-hidden z-50"
           >
           <div className="py-2">
             {menuItems.map((item) => (
@@ -168,8 +168,8 @@ export default function CreateDropdown({ isOpen, onClose, onSelect, showPlanSess
                 disabled={item.disabled}
                 className={`w-full flex items-center gap-3 px-4 py-3 transition-colors ${
                   item.disabled
-                    ? 'text-gray-600 cursor-not-allowed'
-                    : 'text-white hover:bg-white/10'
+                    ? 'text-cue-faint cursor-not-allowed'
+                    : 'text-cue-muted hover:bg-white/[0.05] hover:text-cue-text'
                 }`}
               >
                 <span className={item.disabled ? 'opacity-50' : ''}>{item.icon}</span>

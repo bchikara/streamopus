@@ -28,6 +28,7 @@ export function useProjectDetail(projectId: string) {
     onAudioExtractionError,
     onAudioExtractionProgress,
     onTranscriptComplete,
+    onProjectRenamed,
     onTranscriptError,
     onTranscriptProgress,
     onTranslationComplete,
@@ -271,6 +272,16 @@ export function useProjectDetail(projectId: string) {
       cleanupProgress();
     };
   }, [onTranslationComplete, onTranslationError, onTranslationProgress, refetch, showToast]);
+
+  // Socket: project auto-renamed from transcript
+  useEffect(() => {
+    const cleanup = onProjectRenamed((data) => {
+      if (data.projectId !== projectId) return;
+      setProjectName(data.name);
+      refetch();
+    });
+    return () => cleanup();
+  }, [onProjectRenamed, projectId, refetch]);
 
   // Socket: queue position and cancellation events
   useEffect(() => {

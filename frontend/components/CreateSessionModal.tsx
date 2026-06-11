@@ -3,11 +3,13 @@
 import { logger } from '@/lib/logger';
 
 import React, { useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
+import { ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/auth';
-import { useSession } from '@/contexts/SessionContext';
+import { useSession, defaultSessionName } from '@/contexts/SessionContext';
 import { CustomDropdown, type StudioRole, type RoleOption } from '@/components/ui/CustomDropdown';
 import { TimezoneDropdown } from '@/components/ui/TimezoneDropdown';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -119,12 +121,12 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.2 }}
-            className="bg-gray-800/95 backdrop-blur-xl rounded-2xl p-8 max-w-md w-full mx-4 border border-white/20"
+            className="bg-cue-surface rounded-cue-xl p-8 max-w-md w-full mx-4 border border-white/[0.08] shadow-cue-panel"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
+              className="absolute top-4 right-4 text-cue-muted hover:text-cue-text transition-colors"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -133,10 +135,10 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
 
             <div className="flex flex-col items-center text-center mb-6">
               {config.icon}
-              <h2 className="text-2xl font-bold text-white mt-4">
+              <h2 className="font-display text-2xl font-medium tracking-tight text-cue-text mt-4">
                 Connect your {config.name} account
               </h2>
-              <p className="text-gray-400 text-sm mt-2">
+              <p className="text-cue-muted text-sm mt-2">
                 {config.description}
               </p>
             </div>
@@ -146,7 +148,7 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
                 {config.options.map((option) => (
                   <button
                     key={option.id}
-                    className="w-full px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-white text-left transition-all flex items-center gap-3"
+                    className="w-full px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-cue text-cue-text text-left transition-all flex items-center gap-3"
                   >
                     <span className="text-2xl">{option.icon}</span>
                     <span className="font-medium">{option.label}</span>
@@ -163,15 +165,15 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
                       onChange={(e) => setIsAgreed(e.target.checked)}
                       className="sr-only peer"
                     />
-                    <div className="w-5 h-5 border-2 border-opus-purple-600 rounded peer-checked:bg-opus-purple-600 peer-checked:border-opus-purple-600 transition-all flex items-center justify-center">
+                    <div className="w-5 h-5 border-2 border-cue-lime rounded peer-checked:bg-cue-lime peer-checked:border-cue-lime transition-all flex items-center justify-center">
                       {isAgreed && (
-                        <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-3 h-3 text-cue-bg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                         </svg>
                       )}
                     </div>
                   </div>
-                  <span className="text-sm text-gray-300 group-hover:text-white transition-colors">
+                  <span className="text-sm text-cue-muted group-hover:text-cue-text transition-colors">
                     I agree & understand it's required to stream to YouTube.
                   </span>
                 </label>
@@ -181,7 +183,7 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
             <div className="flex items-center gap-3">
               <button
                 onClick={onClose}
-                className="flex-1 px-6 py-3 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-all font-medium"
+                className="flex-1 rounded-full border border-white/15 px-6 py-3 text-sm font-medium text-cue-text hover:bg-white/5 transition-all"
               >
                 Cancel
               </button>
@@ -192,7 +194,7 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
                   onClose();
                 }}
                 disabled={config.requiresAgreement && !isAgreed}
-                className="flex-1 px-6 py-3 rounded-xl bg-gradient-to-r from-opus-purple-600 to-purple-700 text-white font-semibold hover:from-opus-purple-500 hover:to-purple-600 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 rounded-full bg-cue-lime px-6 py-3 text-sm font-medium text-cue-bg hover:brightness-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Continue
               </button>
@@ -204,11 +206,64 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
   );
 }
 
+/** A disclosure row that reveals optional fields only when the user wants them. */
+function Collapsible({
+  label,
+  hint,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-cue-lg border border-white/[0.08] bg-cue-surface overflow-hidden">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex w-full items-center justify-between px-6 py-4 text-left transition-colors hover:bg-white/[0.03]"
+      >
+        <span className="flex items-center gap-2">
+          <span className="text-sm font-medium text-cue-text">{label}</span>
+          {hint && <span className="text-xs text-cue-faint">{hint}</span>}
+        </span>
+        <ChevronDown
+          size={18}
+          className={`text-cue-muted transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <div className="px-6 pb-5 pt-1">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 export default function CreateSessionModal({ isOpen, onClose, onSuccess }: CreateSessionModalProps) {
   const { t } = useLanguage();
   const { showToast } = useToast();
+  const router = useRouter();
   useAuth();
-  const { createSession, projectIdForSession, setProjectIdForSession } = useSession();
+  const { createSession, createQuickSession, projectIdForSession, setProjectIdForSession } = useSession();
+
+  // Which optional sections are expanded. Everything collapsed by default —
+  // the only required input is the name.
+  const [openSection, setOpenSection] = useState<Record<string, boolean>>({});
+  const toggleSection = (key: string) =>
+    setOpenSection((prev) => ({ ...prev, [key]: !prev[key] }));
 
   // Helper function to get default times
   const getDefaultTimes = () => {
@@ -416,30 +471,13 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
       return;
     }
 
-    if (!name.trim()) {
-      showToast('error', 'Please enter a session name');
-      return;
-    }
-
-    if (!date) {
-      showToast('error', 'Please select a date');
-      return;
-    }
-
-    if (!startTime) {
-      showToast('error', 'Please select a start time');
-      return;
-    }
-
-    if (!endTime) {
-      showToast('error', 'Please select an end time');
-      return;
-    }
+    // Name is the only hard requirement; date/time always carry sane defaults.
+    const finalName = name.trim() || defaultSessionName();
 
     setIsCreating(true);
     try {
       await createSession({
-        name: name.trim(),
+        name: finalName,
         date,
         startTime,
         endTime,
@@ -451,7 +489,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
         liveStreamDestinations,
       }, projectIdForSession || undefined);
 
-      showToast('success', 'Session created successfully');
+      showToast('success', 'Recording scheduled');
       resetForm();
       setProjectIdForSession(null); // Clear the projectId after successful creation
       onClose();
@@ -464,8 +502,27 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
     }
   };
 
+  // Skip scheduling entirely — create with current name (or default) + defaults
+  // and jump straight into the studio.
+  const handleRecordNow = async () => {
+    if (isCreating) return;
+    setIsCreating(true);
+    try {
+      const session = await createQuickSession(name, projectIdForSession || undefined);
+      resetForm();
+      setProjectIdForSession(null);
+      onClose();
+      router.push(`/studio/setup/${session.id}`);
+    } catch (error) {
+      logger.error('Quick session creation error:', error);
+      showToast('error', 'Could not start recording');
+      setIsCreating(false);
+    }
+  };
+
   const resetForm = () => {
     const defaultTimes = getDefaultTimes();
+    setOpenSection({});
     setName('');
     setDate(getTodayDate());
     setStartTime(defaultTimes.start);
@@ -513,58 +570,72 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 50 }}
             transition={{ type: 'spring', duration: 0.4 }}
-            className="fixed inset-0 z-[9999] ml-[80px] bg-gray-900 overflow-y-auto"
+            className="fixed inset-0 z-[9999] ml-[80px] bg-cue-bg overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="max-w-2xl mx-auto pt-32 pb-12 px-8">
-              {/* Session Name */}
-              <div className="mb-8">
+              {/* Session Name — the only required field */}
+              <div className="mb-3">
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Session name*"
-                  className="w-full text-4xl font-semibold bg-transparent text-gray-400 placeholder-gray-600 outline-none border-b-2 border-transparent hover:border-gray-700 focus:border-opus-purple-500 pb-2 transition-colors"
+                  placeholder={defaultSessionName()}
+                  autoFocus
+                  className="w-full text-4xl font-display font-medium tracking-tight bg-transparent text-cue-text placeholder-cue-faint outline-none border-b-2 border-transparent hover:border-white/10 focus:border-cue-lime/55 pb-2 transition-colors"
                 />
               </div>
+              <p className="mb-8 text-sm text-cue-muted">
+                Hit <span className="text-cue-text">Record now</span> to jump straight in — or add a time and guests below.
+              </p>
 
+              <div className="space-y-4 mb-10">
+              {/* Schedule a time (optional) */}
+              <Collapsible
+                label="Schedule a time"
+                hint="optional · defaults to now"
+                open={!!openSection.schedule}
+                onToggle={() => toggleSection('schedule')}
+              >
               {/* Date and Time Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-[1fr,auto,1fr,auto,1fr] gap-4 mb-6 items-center">
+              <div className="grid grid-cols-1 md:grid-cols-[1fr,auto,1fr,auto,1fr] gap-4 mb-4 items-center">
                 {/* Date */}
-                <div ref={dateContainerRef} className="flex items-center gap-3 px-6 py-4 bg-white/5 backdrop-blur-sm rounded-2xl border border-white/10 relative z-0 data-[open=true]:z-20">
-                  <svg className="w-5 h-5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div ref={dateContainerRef} className="flex items-center gap-3 px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
+                  <svg className="w-5 h-5 text-cue-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
                   <DatePicker value={date} onChange={setDate} onOpenChange={handleDateOpenChange} />
                 </div>
 
-                <svg className="w-4 h-4 text-gray-600 shrink-0 hidden md:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-cue-faint shrink-0 hidden md:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
 
                 {/* Start Time */}
-                <div ref={startTimeContainerRef} className="flex items-center gap-3 px-6 py-4 bg-white/5 backdrop-blur-sm rounded-2xl border border-white/10 relative z-0 data-[open=true]:z-20">
+                <div ref={startTimeContainerRef} className="flex items-center gap-3 px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
                   <TimePicker value={startTime} onChange={setStartTime} placeholder="Start time" onOpenChange={handleStartTimeOpenChange} />
                 </div>
 
                 {/* Separator */}
-                <span className="text-gray-400 text-center hidden md:block">-</span>
+                <span className="text-cue-muted text-center hidden md:block">-</span>
 
                 {/* End Time */}
-                <div ref={endTimeContainerRef} className="flex items-center gap-3 px-6 py-4 bg-white/5 backdrop-blur-sm rounded-2xl border border-white/10 relative z-0 data-[open=true]:z-20">
+                <div ref={endTimeContainerRef} className="flex items-center gap-3 px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
                   <TimePicker value={endTime} onChange={setEndTime} placeholder="End time" onOpenChange={handleEndTimeOpenChange} />
                 </div>
               </div>
 
               {/* Timezone */}
-              <div className="mb-6">
-                <TimezoneDropdown value={timezone} onChange={setTimezone} />
-              </div>
+              <TimezoneDropdown value={timezone} onChange={setTimezone} />
+              </Collapsible>
 
-              {/* Invite People */}
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-400 mb-3">Invite People</label>
-
+              {/* Invite guests (optional) */}
+              <Collapsible
+                label="Invite guests"
+                hint={invitees.length > 0 ? `${invitees.length} invited` : 'optional'}
+                open={!!openSection.invite}
+                onToggle={() => toggleSection('invite')}
+              >
                 {/* List of invited people */}
                 {invitees.length > 0 && (
                   <div className="space-y-2 mb-3">
@@ -574,15 +645,15 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                         ref={(el) => {
                           if (el) inviteeRoleRefs.current.set(invitee.email, el);
                         }}
-                        className="flex items-center gap-3 p-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 relative z-0 data-[open=true]:z-20"
+                        className="flex items-center gap-3 p-3 bg-cue-surface rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20"
                       >
                         {/* Avatar */}
-                        <div className="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center text-black font-bold shrink-0">
+                        <div className="w-10 h-10 rounded-full bg-cue-lime flex items-center justify-center text-cue-bg font-bold shrink-0">
                           {getInitials(invitee.email)}
                         </div>
 
                         {/* Email */}
-                        <span className="flex-1 text-white text-sm truncate">{invitee.email}</span>
+                        <span className="flex-1 text-cue-text text-sm truncate">{invitee.email}</span>
 
                         {/* Role Dropdown */}
                         <div className="relative">
@@ -597,7 +668,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                         {/* Remove Button */}
                         <button
                           onClick={() => handleRemoveInvitee(invitee.email)}
-                          className="w-8 h-8 rounded-full hover:bg-white/10 transition-colors flex items-center justify-center text-gray-400 hover:text-red-500 shrink-0"
+                          className="w-8 h-8 rounded-full hover:bg-white/10 transition-colors flex items-center justify-center text-cue-muted hover:text-cue-danger shrink-0"
                           type="button"
                         >
                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -610,14 +681,14 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                 )}
 
                 {/* Add new invitee */}
-                <div ref={newInviteRoleContainerRef} className="flex items-center gap-2 p-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 focus-within:ring-2 focus-within:ring-opus-purple-500/50 relative z-0 data-[open=true]:z-20">
+                <div ref={newInviteRoleContainerRef} className="flex items-center gap-2 p-3 bg-cue-surface rounded-cue-lg border border-white/[0.08] focus-within:ring-2 focus-within:ring-cue-lime/30 focus-within:border-cue-lime/55 relative z-0 data-[open=true]:z-20">
                   <input
                     type="email"
                     value={newInviteEmail}
                     onChange={(e) => setNewInviteEmail(e.target.value)}
                     onKeyPress={(e) => e.key === 'Enter' && handleAddInvitee()}
                     placeholder="example@email.com"
-                    className="flex-1 bg-transparent text-white placeholder-gray-500 outline-none text-sm"
+                    className="flex-1 bg-transparent text-cue-text placeholder-cue-faint outline-none text-sm"
                   />
                   <div className="border-l border-white/10 pl-3">
                     <CustomDropdown
@@ -630,41 +701,47 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                   <button
                     onClick={handleAddInvitee}
                     type="button"
-                    className="w-10 h-10 rounded-full bg-opus-purple-600 hover:bg-opus-purple-500 transition-colors flex items-center justify-center text-white shrink-0"
+                    className="w-10 h-10 rounded-full bg-cue-lime hover:brightness-105 transition-all flex items-center justify-center text-cue-bg shrink-0"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                     </svg>
                   </button>
                 </div>
-              </div>
+              </Collapsible>
 
+              {/* Description, advanced & streaming (optional) */}
+              <Collapsible
+                label="Description, advanced & streaming"
+                hint="optional"
+                open={!!openSection.advanced}
+                onToggle={() => toggleSection('advanced')}
+              >
               {/* Description */}
-              <div className="mb-8">
-                <label className="block text-sm font-medium text-gray-400 mb-2">Description</label>
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-cue-muted mb-2">Description</label>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Description"
                   rows={4}
-                  className="w-full px-6 py-4 bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl text-white placeholder-gray-500 outline-none focus:border-opus-purple-500 transition-colors resize-none"
+                  className="w-full px-6 py-4 bg-cue-raised border border-white/[0.08] rounded-cue-lg text-cue-text placeholder-cue-faint outline-none focus:ring-2 focus:ring-cue-lime/30 focus:border-cue-lime/55 transition-colors resize-none"
                 />
               </div>
 
               {/* Advanced Options */}
-              <div className="mb-12">
-                <h3 className="text-sm font-medium text-gray-400 mb-4">Advanced</h3>
+              <div>
                 <div className="space-y-4">
                   {/* Pre-recorded Content */}
-                  <div className="flex items-center justify-between px-6 py-4 bg-white/5 backdrop-blur-sm rounded-2xl border border-white/10">
+                  <div className="flex items-center justify-between px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08]">
                     <div className="flex items-center gap-3">
-                      <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                       </svg>
                       <div>
-                        <div className="text-white font-medium flex items-center gap-2">
+                        <div className="text-cue-text font-medium flex items-center gap-2">
                           Pre-recorded content
-                          <span className="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs font-semibold rounded">⚡</span>
+                          <span className="px-2 py-0.5 bg-cue-lime/15 text-cue-lime text-xs font-semibold rounded">⚡</span>
                         </div>
                       </div>
                     </div>
@@ -675,20 +752,20 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                         onChange={(e) => setPreRecordedContent(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-opus-purple-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+                      <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
                     </label>
                   </div>
 
                   {/* Audience Registration */}
-                  <div className="flex items-center justify-between px-6 py-4 bg-white/5 backdrop-blur-sm rounded-2xl border border-white/10">
+                  <div className="flex items-center justify-between px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08]">
                     <div className="flex items-center gap-3">
-                      <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                       </svg>
                       <div>
-                        <div className="text-white font-medium flex items-center gap-2">
+                        <div className="text-cue-text font-medium flex items-center gap-2">
                           Audience registration
-                          <span className="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs font-semibold rounded">⚡</span>
+                          <span className="px-2 py-0.5 bg-cue-lime/15 text-cue-lime text-xs font-semibold rounded">⚡</span>
                         </div>
                       </div>
                     </div>
@@ -699,19 +776,19 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                         onChange={(e) => setAudienceRegistration(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-opus-purple-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+                      <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
                     </label>
                   </div>
 
                   {/* Live Stream Destinations */}
-                  <div className="px-6 py-4 bg-white/5 backdrop-blur-sm rounded-2xl border border-white/10">
+                  <div className="px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08]">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                         </svg>
                         <div>
-                          <div className="text-white font-medium">Live stream destinations</div>
+                          <div className="text-cue-text font-medium">Live stream destinations</div>
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
@@ -721,7 +798,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                           onChange={(e) => setLiveStreamDestinations(e.target.checked)}
                           className="sr-only peer"
                         />
-                        <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-opus-purple-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+                        <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
                       </label>
                     </div>
 
@@ -734,7 +811,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                           exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.3 }}
                         >
-                          <p className="text-sm text-gray-400 my-4">
+                          <p className="text-sm text-cue-muted my-4">
                             Schedule and stream this event directly on your social platforms.
                           </p>
                           <div className="flex items-center gap-3 mb-3">
@@ -745,14 +822,14 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                                   key={platform.id}
                                   onClick={() => handlePlatformClick(platform.id)}
                                   className={`relative w-12 h-12 rounded-full ${platform.color} flex items-center justify-center text-white font-bold text-lg transition-all hover:scale-110 ${
-                                    isConnected ? 'ring-2 ring-green-500' : ''
+                                    isConnected ? 'ring-2 ring-cue-success' : ''
                                   }`}
                                   title={platform.name}
                                 >
                                   {platform.icon}
                                   {isConnected && (
-                                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
-                                      <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-cue-success rounded-full flex items-center justify-center">
+                                      <svg className="w-3 h-3 text-cue-bg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                                       </svg>
                                     </div>
@@ -761,7 +838,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                               );
                             })}
                           </div>
-                          <p className="text-xs text-gray-500">
+                          <p className="text-xs text-cue-faint">
                             More streaming destinations coming soon.
                           </p>
                         </motion.div>
@@ -770,29 +847,42 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                   </div>
                 </div>
               </div>
+              </Collapsible>
+              </div>
 
               {/* Footer Buttons */}
-              <div className="flex items-center justify-end gap-4">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-between gap-3">
                 <button
                   onClick={handleClose}
-                  className="px-8 py-3 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-all font-medium"
+                  className="rounded-full border border-white/15 px-8 py-3 text-sm font-medium text-cue-text hover:bg-white/5 transition-all"
                 >
                   Cancel
                 </button>
-                <button
-                  onClick={handleSubmit}
-                  disabled={isCreating}
-                  className="px-8 py-3 rounded-xl bg-gradient-to-r from-opus-purple-600 to-purple-700 text-white font-semibold hover:from-opus-purple-500 hover:to-purple-600 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isCreating ? (
-                    <span className="flex items-center gap-2">
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Creating...
-                    </span>
-                  ) : (
-                    'Create session'
-                  )}
-                </button>
+                <div className="flex items-center gap-3">
+                  {/* Secondary: just save the scheduled session */}
+                  <button
+                    onClick={handleSubmit}
+                    disabled={isCreating}
+                    className="rounded-full border border-white/15 px-8 py-3 text-sm font-medium text-cue-text hover:bg-white/5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Schedule
+                  </button>
+                  {/* Primary: skip the form and start recording immediately */}
+                  <button
+                    onClick={handleRecordNow}
+                    disabled={isCreating}
+                    className="rounded-full bg-cue-lime px-8 py-3 text-sm font-medium text-cue-bg hover:brightness-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isCreating ? (
+                      <span className="flex items-center gap-2">
+                        <div className="w-4 h-4 border-2 border-cue-bg/30 border-t-cue-bg rounded-full animate-spin" />
+                        Starting…
+                      </span>
+                    ) : (
+                      'Record now'
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </motion.div>

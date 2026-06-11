@@ -5,7 +5,29 @@ import { logger } from '@/lib/logger';
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter, useParams } from 'next/navigation';
-import DashboardLayout from '@/components/dashboard/DashboardLayout';
+import {
+  ChevronRight,
+  MoreVertical,
+  Plus,
+  ChevronDown,
+  Clock,
+  Users,
+  Trash2,
+  Video,
+  Sparkles,
+  Pencil,
+  FileDown,
+  Music,
+  Share2,
+  Play,
+  Download,
+  RefreshCw,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+  Upload as UploadIcon,
+} from 'lucide-react';
+import { DashboardShell, Button, Badge } from '@/components/cue';
 import UploadModal from '@/components/modals/UploadModal';
 import AIVoiceModal from '@/components/modals/AIVoiceModal';
 import AITranslateModal from '@/components/modals/AITranslateModal';
@@ -44,6 +66,7 @@ interface DetailTrack {
 interface DetailRecording {
   id: string;
   projectId: string;
+  sessionId?: string;
   name: string;
   duration: number;
   thumbnail?: string;
@@ -78,7 +101,9 @@ interface DetailSession {
   startTime: string;
   endTime: string;
   timezone: string;
-  invitees?: unknown[];
+  status?: 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled';
+  recordingActive?: boolean;
+  invitees?: { email: string; role: string }[];
 }
 
 interface DetailProject {
@@ -88,6 +113,7 @@ interface DetailProject {
   edits?: DetailEdit[];
   exports?: DetailExport[];
   session?: DetailSession;
+  sessions?: DetailSession[];
 }
 
 interface DetailTabItem {
@@ -102,7 +128,7 @@ export default function ProjectDetailPage() {
   const router = useRouter();
   const params = useParams();
   const { showToast } = useToast();
-  const { deleteSession, setCreateSessionModalOpen, createSessionModalOpen, setProjectIdForSession } = useSession();
+  const { deleteSession, setCreateSessionModalOpen, createSessionModalOpen, setProjectIdForSession, createQuickSession } = useSession();
   const {
     activeTab,
     setActiveTab,
@@ -136,7 +162,7 @@ export default function ProjectDetailPage() {
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [createDropdownOpen, setCreateDropdownOpen] = useState(false);
   const [menuDropdownOpen, setMenuDropdownOpen] = useState(false);
-  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
+  const [openSessionMenuId, setOpenSessionMenuId] = useState<string | null>(null);
   const [aiVoiceModalOpen, setAiVoiceModalOpen] = useState(false);
   const [aiTranslateModalOpen, setAiTranslateModalOpen] = useState(false);
   const [selectedRecordingForTranslation, setSelectedRecordingForTranslation] = useState<{id: string, name: string} | null>(null);
@@ -206,13 +232,30 @@ export default function ProjectDetailPage() {
     }
   }, [editingRecordingId]);
 
+  const [isStartingRecording, setIsStartingRecording] = useState(false);
+
+  // "Record now" — zero-friction path. Creates a session attached to this
+  // project with sensible defaults and drops straight into the studio. No form.
+  const handleRecordNow = async () => {
+    if (isStartingRecording) return;
+    setIsStartingRecording(true);
+    try {
+      const session = await createQuickSession(undefined, projectId);
+      router.push(`/studio/setup/${session.id}`);
+    } catch (err) {
+      logger.error('Failed to start recording:', err);
+      showToast('error', 'Could not start recording');
+      setIsStartingRecording(false);
+    }
+  };
+
   const handleCreateAction = (action: string) => {
     switch (action) {
       case 'edit':
         router.push(`/editor/${projectId}`);
         break;
       case 'record':
-        setSessionModalOpen(true);
+        handleRecordNow();
         break;
       case 'import':
         setUploadModalOpen(true);
@@ -249,17 +292,22 @@ export default function ProjectDetailPage() {
     }
   };
 
-  const handleRemoveSession = async () => {
-    if (!session?.id) return;
-    if (!confirm('Are you sure you want to remove this session? This action cannot be undone.')) return;
+  const handleRemoveSession = async (sessionId: string) => {
+    if (!sessionId) return;
+    if (!confirm('Are you sure you want to remove this recording? This action cannot be undone.')) return;
     try {
-      await deleteSession(session.id);
-      showToast('success', 'Session removed successfully');
+      await deleteSession(sessionId);
+      showToast('success', 'Recording removed');
       window.location.reload();
     } catch (error) {
       logger.error('Failed to remove session:', error);
-      showToast('error', 'Failed to remove session');
+      showToast('error', 'Failed to remove recording');
     }
+  };
+
+  // Task B: enter the studio for a recording event (scheduled, waiting, or live).
+  const handleStartSession = (sessionId: string) => {
+    router.push(`/studio/setup/${sessionId}`);
   };
 
   const project = data?.project as DetailProject | undefined;
@@ -268,52 +316,49 @@ export default function ProjectDetailPage() {
   const exports: DetailExport[] = project?.exports || [];
   const session: DetailSession | undefined = project?.session;
 
-  // Debug: Log session data
-  React.useEffect(() => {
-    if (session) {}
-  }, [session]);
+  // The recording events under this project — the "spine". Prefer the full
+  // list; fall back to the legacy single `session` so old projects still show.
+  const sessions: DetailSession[] =
+    project?.sessions && project.sessions.length > 0
+      ? project.sessions
+      : session
+        ? [session]
+        : [];
+
+  // recordings produced per session, for the count shown on each spine row.
+  const recordingsBySession: Record<string, number> = React.useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const r of project?.recordings || []) {
+      if (r.sessionId) counts[r.sessionId] = (counts[r.sessionId] || 0) + 1;
+    }
+    return counts;
+  }, [project?.recordings]);
 
   const tabs: DetailTabItem[] = [
     {
       id: 'recordings',
       label: 'Recordings',
       count: recordings.length,
-      icon: (
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-        </svg>
-      ),
+      icon: <Video className="h-[18px] w-[18px]" strokeWidth={1.75} />,
     },
     {
       id: 'made-for-you',
       label: 'Made for You',
       count: 0,
       isPro: true,
-      icon: (
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-        </svg>
-      ),
+      icon: <Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} />,
     },
     {
       id: 'edits',
       label: 'Edits',
       count: edits.length,
-      icon: (
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-        </svg>
-      ),
+      icon: <Pencil className="h-[18px] w-[18px]" strokeWidth={1.75} />,
     },
     {
       id: 'exports',
       label: 'Exports',
       count: exports.length,
-      icon: (
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-        </svg>
-      ),
+      icon: <FileDown className="h-[18px] w-[18px]" strokeWidth={1.75} />,
     },
   ];
 
@@ -376,196 +421,216 @@ export default function ProjectDetailPage() {
 
   if (loading) {
     return (
-      <DashboardLayout>
-        <div className="flex items-center justify-center min-h-screen">
-          <div className="spinner" />
+      <DashboardShell title="Project">
+        <div className="flex min-h-[calc(100vh-12rem)] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-cue-lime" />
         </div>
-      </DashboardLayout>
+      </DashboardShell>
     );
   }
 
   if (!project) {
     return (
-      <DashboardLayout>
-        <div className="flex flex-col items-center justify-center min-h-screen p-8">
-          <h2 className="text-2xl font-bold text-white mb-4">Project not found</h2>
-          <button onClick={() => router.push('/projects')} className="btn-secondary px-6 py-3 rounded-xl">
+      <DashboardShell title="Project">
+        <div className="flex min-h-[calc(100vh-12rem)] flex-col items-center justify-center p-8 text-center">
+          <h2 className="mb-4 font-display text-2xl font-medium tracking-tight text-cue-text">Project not found</h2>
+          <Button variant="ghost" onClick={() => router.push('/dashboard/projects')}>
             Back to Projects
-          </button>
+          </Button>
         </div>
-      </DashboardLayout>
+      </DashboardShell>
     );
   }
 
   // Always show recordings tab (removed empty state)
   const showStartCreating = false;
 
+  const headerAction = (
+    <>
+      <div className="relative">
+        <Button variant="ghost" size="sm" onClick={() => setShareModalOpen(!shareModalOpen)}>
+          Share
+        </Button>
+        <ShareDropdown
+          isOpen={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          projectId={projectId}
+          projectName={projectName}
+        />
+      </div>
+      <div className="relative">
+        <Button size="sm" onClick={() => setCreateDropdownOpen(!createDropdownOpen)}>
+          <Plus size={16} />
+          Create
+          <ChevronDown size={14} />
+        </Button>
+        <CreateDropdown
+          isOpen={createDropdownOpen}
+          onClose={() => setCreateDropdownOpen(false)}
+          onSelect={handleCreateAction}
+          showPlanSession={!session}
+        />
+      </div>
+      <div className="relative">
+        <button
+          onClick={() => setMenuDropdownOpen(!menuDropdownOpen)}
+          className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+          aria-label="Project options"
+        >
+          <MoreVertical size={18} />
+        </button>
+        <ProjectMenuDropdown
+          isOpen={menuDropdownOpen}
+          onClose={() => setMenuDropdownOpen(false)}
+          onCopyShareLink={handleCopyShareLink}
+          onRemove={handleRemoveProject}
+        />
+      </div>
+    </>
+  );
+
   return (
-    <DashboardLayout>
-      <div className="p-8 relative z-10">
-        {/* Breadcrumb and Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2 text-sm text-gray-400">
-            <button onClick={() => router.push('/dashboard/projects')} className="hover:text-white transition-colors">
-              Projects
-            </button>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-            <span className="text-white">{projectName}</span>
-          </div>
-
-          {/* Three Dots Menu */}
-          <div className="relative">
-            <button
-              onClick={() => setMenuDropdownOpen(!menuDropdownOpen)}
-              className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-all"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-              </svg>
-            </button>
-            <ProjectMenuDropdown
-              isOpen={menuDropdownOpen}
-              onClose={() => setMenuDropdownOpen(false)}
-              onCopyShareLink={handleCopyShareLink}
-              onRemove={handleRemoveProject}
-            />
-          </div>
+    <DashboardShell title={project?.name || 'Project'} action={headerAction}>
+      <div className="relative z-10">
+        {/* Breadcrumb */}
+        <div className="mb-6 flex items-center gap-2 text-sm text-cue-muted">
+          <button onClick={() => router.push('/dashboard/projects')} className="transition-colors hover:text-cue-text">
+            Projects
+          </button>
+          <ChevronRight size={14} className="text-cue-faint" />
+          <span className="text-cue-text">{projectName}</span>
         </div>
 
-        {/* Project Title (Editable) and Actions */}
-        <div className="flex items-center justify-between mb-8">
-          <div className="flex-1 mr-4">
-            <input
-              ref={nameInputRef}
-              type="text"
-              value={projectName}
-              onChange={handleNameChange}
-              onFocus={() => setIsEditingName(true)}
-              onBlur={handleNameBlur}
-              className={`text-4xl font-bold text-white bg-transparent outline-none w-full ${
-                isEditingName ? 'border-b-2 border-opus-purple-500 pb-1' : 'border-b-2 border-transparent'
-              } transition-all`}
-              placeholder="Untitled"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="relative">
-              <button onClick={() => setShareModalOpen(!shareModalOpen)} className="btn-secondary px-4 py-2.5 rounded-xl font-semibold">
-                Share
-              </button>
-              <ShareDropdown
-                isOpen={shareModalOpen}
-                onClose={() => setShareModalOpen(false)}
-                projectId={projectId}
-                projectName={projectName}
-              />
-            </div>
-            <div className="relative">
-              <button
-                onClick={() => setCreateDropdownOpen(!createDropdownOpen)}
-                className="btn-primary px-4 py-2.5 rounded-xl font-semibold flex items-center gap-2"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Create
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-              <CreateDropdown
-                isOpen={createDropdownOpen}
-                onClose={() => setCreateDropdownOpen(false)}
-                onSelect={handleCreateAction}
-                showPlanSession={!session}
-              />
-            </div>
-          </div>
+        {/* Project Title (Editable) */}
+        <div className="mb-8">
+          <input
+            ref={nameInputRef}
+            type="text"
+            value={projectName}
+            onChange={handleNameChange}
+            onFocus={() => setIsEditingName(true)}
+            onBlur={handleNameBlur}
+            className={`w-full bg-transparent font-display text-4xl font-medium tracking-tight text-cue-text outline-none transition-all ${
+              isEditingName ? 'border-b-2 border-cue-lime/55 pb-1' : 'border-b-2 border-transparent'
+            }`}
+            placeholder="Untitled"
+          />
         </div>
 
-        {/* Session Section */}
-        {session && (
+        {/* Recordings spine — the events that produced this project's content.
+            One-shot projects show a single row; series accumulate more. */}
+        {sessions.length > 0 && (
           <div className="mt-8">
-            <h2 className="text-lg font-semibold text-white mb-4">Sessions (1)</h2>
-            <div className="flex items-center gap-6 p-6 bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl hover:bg-white/10 hover:border-white/20 transition-all">
-              {/* Date Badge */}
-              <div className="flex flex-col items-center shrink-0 w-20">
-                <div className="text-gray-500 text-xs font-medium mb-1">{formatSessionDate(session.date).dayName}</div>
-                <div className="text-white text-4xl font-bold leading-none mb-1">{formatSessionDate(session.date).day}</div>
-                <div className="text-gray-500 text-sm font-semibold">{formatSessionDate(session.date).month}</div>
-              </div>
+            {sessions.length > 1 && (
+              <h2 className="mb-4 font-display text-lg font-medium tracking-tight text-cue-text">
+                Recordings ({sessions.length})
+              </h2>
+            )}
+            <div className="space-y-3">
+              {sessions.map((s) => {
+                const hasGuests = (s.invitees?.length || 0) > 0;
+                const isLive = s.status === 'active' || s.recordingActive;
+                const isPlanned = s.status === 'scheduled' || s.status === 'waiting' || !s.status;
+                const isEnded = s.status === 'ended' || s.status === 'cancelled';
+                const recCount = recordingsBySession[s.id] || 0;
+                const kindLabel = hasGuests ? 'Live room' : 'Recording';
 
-              {/* Session Details */}
-              <div className="flex-1 min-w-0">
-                <h3 className="text-xl font-semibold text-white mb-2 hover:text-opus-purple-400 transition-colors">{session.name}</h3>
-                <div className="flex items-center gap-4 text-sm text-gray-400">
-                  <div className="flex items-center gap-2">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span>{session.startTime} - {session.endTime} ({session.timezone})</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-gray-400 mt-2">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                  </svg>
-                  <span>{(session.invitees?.length || 0) === 0 ? 'No-one invited' : `${session.invitees?.length} invited`}</span>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  onClick={() => router.push(`/studio/setup/${session.id}`)}
-                  className="px-6 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-white font-semibold transition-all"
-                >
-                  Start session
-                </button>
-                <div className="relative">
-                  <button
-                    onClick={() => setSessionMenuOpen(!sessionMenuOpen)}
-                    className="p-2 hover:bg-white/10 rounded-xl transition-all text-gray-400 hover:text-white"
+                return (
+                  <div
+                    key={s.id}
+                    className="flex items-center gap-6 rounded-cue-lg border border-white/[0.08] bg-cue-surface p-6 transition-colors hover:border-white/[0.16] hover:bg-cue-raised"
                   >
-                    <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
-                    </svg>
-                  </button>
-                  <AnimatePresence>
-                    {sessionMenuOpen && (
-                      <>
-                        <motion.div
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          className="fixed inset-0 z-40"
-                          onClick={() => setSessionMenuOpen(false)}
-                        />
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.95 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.95 }}
-                          className="absolute top-full right-0 mt-2 w-56 bg-black/60 backdrop-blur-xl border border-white/20 rounded-xl shadow-2xl overflow-hidden z-50"
+                    {/* Date Badge */}
+                    <div className="flex w-20 shrink-0 flex-col items-center">
+                      <div className="mb-1 text-xs font-medium text-cue-faint">{formatSessionDate(s.date).dayName}</div>
+                      <div className="mb-1 font-display text-4xl font-medium leading-none text-cue-text">{formatSessionDate(s.date).day}</div>
+                      <div className="text-sm font-medium text-cue-faint">{formatSessionDate(s.date).month}</div>
+                    </div>
+
+                    {/* Details */}
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-2 flex items-center gap-3">
+                        <h3 className="truncate font-display text-xl font-medium tracking-tight text-cue-text transition-colors hover:text-cue-lime">{s.name}</h3>
+                        {isLive && (
+                          <span className="flex items-center gap-1.5 rounded-full bg-cue-danger/15 px-2.5 py-0.5 text-xs font-semibold text-cue-danger">
+                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cue-danger" /> Live
+                          </span>
+                        )}
+                        {isEnded && (
+                          <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs font-medium text-cue-faint">Ended</span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-4 text-sm text-cue-muted">
+                        <span className="flex items-center gap-2">
+                          <Clock size={16} strokeWidth={1.75} />
+                          {s.startTime} - {s.endTime}{s.timezone ? ` (${s.timezone})` : ''}
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <Users size={16} strokeWidth={1.75} />
+                          {hasGuests ? `${s.invitees?.length} invited` : kindLabel}
+                        </span>
+                        {recCount > 0 && (
+                          <span className="flex items-center gap-2">
+                            <Video size={16} strokeWidth={1.75} />
+                            {recCount} {recCount === 1 ? 'recording' : 'recordings'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex shrink-0 items-center gap-3">
+                      {isLive ? (
+                        <Button size="sm" onClick={() => handleStartSession(s.id)}>
+                          <Play size={16} /> Join live
+                        </Button>
+                      ) : isPlanned ? (
+                        <Button variant="subtle" size="sm" onClick={() => handleStartSession(s.id)}>
+                          <Play size={16} /> Start
+                        </Button>
+                      ) : null}
+                      <div className="relative">
+                        <button
+                          onClick={() => setOpenSessionMenuId(openSessionMenuId === s.id ? null : s.id)}
+                          className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                          aria-label="Recording options"
                         >
-                          <div className="py-2">
-                            <button
-                              onClick={() => { handleRemoveSession(); setSessionMenuOpen(false); }}
-                              className="w-full flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 transition-colors"
-                            >
-                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                              <span className="font-medium">Remove session</span>
-                            </button>
-                          </div>
-                        </motion.div>
-                      </>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
+                          <MoreVertical size={18} />
+                        </button>
+                        <AnimatePresence>
+                          {openSessionMenuId === s.id && (
+                            <>
+                              <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="fixed inset-0 z-40"
+                                onClick={() => setOpenSessionMenuId(null)}
+                              />
+                              <motion.div
+                                initial={{ opacity: 0, scale: 0.95 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.95 }}
+                                className="absolute top-full right-0 z-50 mt-2 w-56 overflow-hidden rounded-cue-lg border border-white/10 bg-cue-overlay shadow-cue-panel backdrop-blur-xl"
+                              >
+                                <div className="py-2">
+                                  <button
+                                    onClick={() => { handleRemoveSession(s.id); setOpenSessionMenuId(null); }}
+                                    className="flex w-full items-center gap-3 px-4 py-3 text-cue-danger transition-colors hover:bg-cue-danger/10"
+                                  >
+                                    <Trash2 size={18} strokeWidth={1.75} />
+                                    <span className="font-medium">Remove recording</span>
+                                  </button>
+                                </div>
+                              </motion.div>
+                            </>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -573,28 +638,26 @@ export default function ProjectDetailPage() {
         {/* Tabs */}
         {!showStartCreating && (
           <div className="mb-12 mt-8">
-            <div className="flex items-center gap-8 border-b border-white/10">
+            <div className="flex items-center gap-6 border-b border-white/[0.08]">
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative flex items-center gap-2.5 pb-4 font-medium transition-all duration-200 ${
-                    activeTab === tab.id ? 'text-white' : 'text-gray-400 hover:text-gray-300'
+                  className={`relative flex items-center gap-2.5 pb-4 text-sm font-medium transition-colors ${
+                    activeTab === tab.id ? 'text-cue-text' : 'text-cue-muted hover:text-cue-text'
                   }`}
                 >
-                  <span className={`transition-colors duration-200 ${activeTab === tab.id ? 'text-white' : 'text-gray-500'}`}>
+                  <span className={`transition-colors ${activeTab === tab.id ? 'text-cue-lime' : 'text-cue-faint'}`}>
                     {tab.icon}
                   </span>
-                  <span className="text-[15px]">{tab.label}</span>
+                  <span>{tab.label}</span>
                   {tab.isPro && (
-                    <span className="px-2 py-0.5 text-[10px] rounded-md font-bold bg-gradient-to-r from-yellow-500/20 to-orange-500/20 text-yellow-400 border border-yellow-500/40">
-                      PRO
-                    </span>
+                    <Badge tone="lime" className="px-1.5 py-0">PRO</Badge>
                   )}
                   {activeTab === tab.id && (
                     <motion.div
                       layoutId="activeTabIndicator"
-                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-opus-purple-600 via-opus-purple-500 to-opus-purple-600"
+                      className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-cue-lime"
                       transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
                     />
                   )}
@@ -609,7 +672,7 @@ export default function ProjectDetailPage() {
           <div className="flex items-center justify-center min-h-[calc(100vh-12rem)]">
             <StartCreatingEmptyState
               onPlan={() => setSessionModalOpen(true)}
-              onRecord={() => setSessionModalOpen(true)}
+              onRecord={handleRecordNow}
               onUpload={() => setUploadModalOpen(true)}
               onEdit={() => setActiveTab('edits')}
             />
@@ -628,27 +691,20 @@ export default function ProjectDetailPage() {
               <>
                 {recordings.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="w-16 h-16 mb-6 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
-                      <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                      </svg>
+                    <div className="mb-6 grid h-16 w-16 place-items-center rounded-cue-lg border border-white/[0.08] bg-cue-surface">
+                      <Video size={32} className="text-cue-faint" strokeWidth={1.5} />
                     </div>
-                    <h3 className="text-xl font-semibold text-white mb-2">No recordings yet</h3>
-                    <p className="text-gray-400 text-sm mb-6 max-w-sm">All your edits will show up here.</p>
+                    <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">No recordings yet</h3>
+                    <p className="mb-6 max-w-sm text-sm text-cue-muted">All your edits will show up here.</p>
                     <div className="flex items-center gap-3">
-                      <button onClick={() => setSessionModalOpen(true)} className="btn-primary px-6 py-3 rounded-xl flex items-center gap-2">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
-                        </svg>
-                        Record
-                      </button>
-                      <button onClick={() => setUploadModalOpen(true)} className="btn-secondary px-6 py-3 rounded-xl flex items-center gap-2">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                        </svg>
+                      <Button onClick={handleRecordNow} disabled={isStartingRecording}>
+                        <Video size={18} />
+                        {isStartingRecording ? 'Starting…' : 'Record'}
+                      </Button>
+                      <Button variant="ghost" onClick={() => setUploadModalOpen(true)}>
+                        <UploadIcon size={18} />
                         Upload
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
@@ -685,42 +741,36 @@ export default function ProjectDetailPage() {
                               if (e.key === 'Enter') handleSaveRecordingName();
                               if (e.key === 'Escape') { setEditingRecordingId(null); setEditedRecordingName(''); }
                             }}
-                            className="w-full text-white font-semibold text-lg bg-transparent outline-none border-b-2 border-opus-purple-500 pb-1 mb-1 transition-all"
+                            className="mb-1 w-full border-b-2 border-cue-lime/55 bg-transparent pb-1 text-lg font-medium text-cue-text outline-none transition-all"
                           />
                         ) : (
                           <h3
-                            className="text-white font-semibold text-lg mb-1 truncate cursor-pointer hover:text-opus-purple-400 transition-colors"
+                            className="mb-1 cursor-pointer truncate text-lg font-medium text-cue-text transition-colors hover:text-cue-lime"
                             onClick={() => { setEditingRecordingId(recording.id); setEditedRecordingName(recording.name); }}
                           >
                             {recording.name}
                           </h3>
                         )}
-                        <p className="text-gray-400 text-sm">
+                        <p className="text-sm text-cue-muted">
                           {recording.createdAt && `Created ${formatDate(recording.createdAt)}`} • {formatDuration(recording.duration)}
                         </p>
                       </div>
 
                       {/* Action Buttons */}
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <button
-                          onClick={() => router.push(`/editor/${recording.id}`)}
-                          className="px-4 py-2 flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-colors text-sm text-white font-medium"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                          </svg>
+                      <div className="flex flex-shrink-0 items-center gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => router.push(`/editor/${recording.id}`)}>
+                          <Pencil size={16} />
                           Edit
-                        </button>
+                        </Button>
                         <div className="relative">
-                          <button
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => { setSelectedRecordingForShare({ id: recording.id, name: recording.name }); setRecordingShareModalOpen(true); }}
-                            className="px-4 py-2 flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-colors text-sm text-white font-medium"
                           >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                            </svg>
+                            <Share2 size={16} />
                             Share
-                          </button>
+                          </Button>
                           {selectedRecordingForShare?.id === recording.id && (
                             <RecordingShareModal
                               isOpen={recordingShareModalOpen}
@@ -792,73 +842,58 @@ export default function ProjectDetailPage() {
                     {/* Tracks Section */}
                     {recording.tracks && recording.tracks.length > 0 && (
                       <div className="w-full">
-                        <h4 className="text-white font-semibold text-base mb-3">Tracks</h4>
+                        <h4 className="mb-3 font-display text-base font-medium tracking-tight text-cue-text">Tracks</h4>
                         <div className="space-y-2">
                           {recording.tracks
                             .filter((track) => track.hidden !== true)
                             .map((track, index: number) => (
-                            <div key={track.id || index} className="glass-card rounded-lg p-4 border border-white/10 flex items-center justify-between">
+                            <div key={track.id || index} className="flex items-center justify-between rounded-cue-lg border border-white/[0.08] bg-cue-surface p-4">
                               <div className="flex items-center gap-4">
-                                <div className="w-16 h-16 rounded bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 flex items-center justify-center">
+                                <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-cue bg-cue-raised">
                                   {track.thumbnail ? (
                                     // eslint-disable-next-line @next/next/no-img-element -- dynamic remote thumbnail in fixed-size box; next/image swap would change layout
-                                    <img src={track.thumbnail} alt={track.name} className="w-full h-full object-cover rounded" />
+                                    <img src={track.thumbnail} alt={track.name} className="h-full w-full rounded-cue object-cover" />
                                   ) : track.type === 'audio' ? (
-                                    <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-                                    </svg>
+                                    <Music size={24} className="text-cue-muted" strokeWidth={1.75} />
                                   ) : (
-                                    <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                    </svg>
+                                    <Video size={24} className="text-cue-muted" strokeWidth={1.75} />
                                   )}
                                 </div>
                                 <div className="flex-1">
-                                  <h5 className="text-white font-medium text-sm">{track.name || `Track ${index + 1}`}</h5>
-                                  <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
+                                  <h5 className="text-sm font-medium text-cue-text">{track.name || `Track ${index + 1}`}</h5>
+                                  <div className="mt-1 flex items-center gap-3 text-xs text-cue-muted">
                                     <span>{formatDuration(track.duration || 0)}</span>
                                     {track.resolution && (<><span>•</span><span>{track.resolution}</span></>)}
                                     {queuePositions[track.id] ? (
                                       <><span>•</span>
-                                      <span className="flex items-center gap-1">
-                                        <svg className="w-3 h-3 text-yellow-400 animate-pulse" fill="currentColor" viewBox="0 0 20 20">
-                                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
-                                        </svg>
-                                        <span className="text-yellow-400">Queued - Position #{queuePositions[track.id].position}</span>
+                                      <span className="flex items-center gap-1.5 text-cue-warn">
+                                        <Clock size={12} className="animate-pulse" />
+                                        <span>Queued - Position #{queuePositions[track.id].position}</span>
                                       </span></>
                                     ) : track.status === 'processing' && (audioProgress[track.id] !== undefined || translationProgress[track.id] !== undefined) ? (
                                       <><span>•</span>
                                       <span className="flex items-center gap-2">
-                                        <div className="w-32 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                                          <div className="h-full bg-purple-500 transition-all duration-300" style={{ width: `${audioProgress[track.id] ?? translationProgress[track.id]}%` }} />
+                                        <div className="h-1.5 w-32 overflow-hidden rounded-full bg-white/10">
+                                          <div className="h-full bg-cue-lime transition-all duration-300" style={{ width: `${audioProgress[track.id] ?? translationProgress[track.id]}%` }} />
                                         </div>
-                                        <span className="text-purple-400">{audioProgress[track.id] ?? translationProgress[track.id]}%</span>
+                                        <span className="text-cue-lime">{audioProgress[track.id] ?? translationProgress[track.id]}%</span>
                                       </span></>
                                     ) : track.status === 'processing' ? (
                                       <><span>•</span>
-                                      <span className="flex items-center gap-1">
-                                        <svg className="w-3 h-3 text-purple-400 animate-spin" fill="none" viewBox="0 0 24 24">
-                                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                        </svg>
-                                        <span className="text-purple-400">Processing...</span>
+                                      <span className="flex items-center gap-1.5 text-cue-lime">
+                                        <Loader2 size={12} className="animate-spin" />
+                                        <span>Processing...</span>
                                       </span></>
                                     ) : track.status === 'error' ? (
                                       <><span>•</span>
-                                      <span className="flex items-center gap-1">
-                                        <svg className="w-3 h-3 text-red-400" fill="currentColor" viewBox="0 0 20 20">
-                                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                                        </svg>
-                                        <span className="text-red-400">Failed</span>
+                                      <span className="flex items-center gap-1.5 text-cue-danger">
+                                        <AlertCircle size={12} />
+                                        <span>Failed</span>
                                       </span></>
                                     ) : track.status && (
                                       <><span>•</span>
-                                      <span className="flex items-center gap-1">
-                                        {track.status === 'ready' && (
-                                          <svg className="w-3 h-3 text-green-400" fill="currentColor" viewBox="0 0 20 20">
-                                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                                          </svg>
-                                        )}
+                                      <span className={`flex items-center gap-1.5 ${track.status === 'ready' ? 'text-cue-success' : ''}`}>
+                                        {track.status === 'ready' && <CheckCircle2 size={12} />}
                                         {track.status}
                                       </span></>
                                     )}
@@ -893,12 +928,10 @@ export default function ProjectDetailPage() {
                                         showToast('error', error instanceof Error ? error.message : 'Failed to retry translation');
                                       }
                                     }}
-                                    className="p-2 rounded-lg text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10 transition-all"
+                                    className="rounded-cue p-2 text-cue-warn transition-colors hover:bg-cue-warn/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
                                     title="Retry translation"
                                   >
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                    </svg>
+                                    <RefreshCw size={18} strokeWidth={1.75} />
                                   </button>
                                 )}
                                 <button
@@ -907,33 +940,28 @@ export default function ProjectDetailPage() {
                                     playerRefs.current[recording.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                   }}
                                   disabled={track.status !== 'ready'}
-                                  className={`p-2 rounded-lg transition-all ${
+                                  className={`rounded-cue p-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
                                     selectedTrackIds[recording.id] === track.id
-                                      ? 'text-opus-purple-400 bg-opus-purple-500/10'
+                                      ? 'bg-cue-lime/10 text-cue-lime'
                                       : track.status === 'ready'
-                                      ? 'text-gray-400 hover:text-white hover:bg-white/10'
-                                      : 'text-gray-600 cursor-not-allowed opacity-50'
+                                      ? 'text-cue-muted hover:bg-white/[0.06] hover:text-cue-text'
+                                      : 'cursor-not-allowed text-cue-faint opacity-50'
                                   }`}
                                   title={track.status === 'ready' ? 'Play track' : 'Track not ready for playback'}
                                 >
-                                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                  </svg>
+                                  <Play size={18} strokeWidth={1.75} />
                                 </button>
                                 <button
                                   onClick={(e) => handleDownloadTrack(track, e)}
                                   disabled={track.status !== 'ready'}
-                                  className={`p-2 rounded-lg transition-all ${
+                                  className={`rounded-cue p-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
                                     track.status === 'ready'
-                                      ? 'text-gray-400 hover:text-white hover:bg-white/10'
-                                      : 'text-gray-600 cursor-not-allowed opacity-50'
+                                      ? 'text-cue-muted hover:bg-white/[0.06] hover:text-cue-text'
+                                      : 'cursor-not-allowed text-cue-faint opacity-50'
                                   }`}
                                   title={track.status === 'ready' ? 'Download track' : 'Track not ready for download'}
                                 >
-                                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                                  </svg>
+                                  <Download size={18} strokeWidth={1.75} />
                                 </button>
                               </div>
                             </div>
@@ -960,13 +988,11 @@ export default function ProjectDetailPage() {
                   r.tracks?.some((t) => t.status === 'error' && t.name.includes('('))
                 ).length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="w-16 h-16 mb-6 rounded-2xl bg-gradient-to-br from-yellow-500/10 to-orange-500/10 border border-yellow-500/20 flex items-center justify-center">
-                      <svg className="w-8 h-8 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-                      </svg>
+                    <div className="mb-6 grid h-16 w-16 place-items-center rounded-cue-lg border border-cue-lime/20 bg-cue-lime/[0.06]">
+                      <Sparkles size={32} className="text-cue-lime" strokeWidth={1.5} />
                     </div>
-                    <h3 className="text-xl font-semibold text-white mb-2">No transcripts yet</h3>
-                    <p className="text-gray-400 text-sm mb-6 max-w-sm">
+                    <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">No transcripts yet</h3>
+                    <p className="mb-6 max-w-sm text-sm text-cue-muted">
                       Generate transcripts from your recordings to view them here with AI-powered features.
                     </p>
                   </div>
@@ -1009,57 +1035,48 @@ export default function ProjectDetailPage() {
                   <div className="space-y-8">
                     {edits.map((edit) => (
                       <div key={edit.id} className="max-w-2xl">
-                        <div className="glass-card rounded-xl overflow-hidden border border-white/10">
+                        <div className="overflow-hidden rounded-cue-lg border border-white/[0.08] bg-cue-surface">
                           <div className="relative aspect-video bg-black">
                             {edit.thumbnail && (
                               // eslint-disable-next-line @next/next/no-img-element -- dynamic remote thumbnail in aspect-video box; next/image swap would change layout
-                              <img src={edit.thumbnail} alt={edit.name} className="w-full h-full object-cover" />
+                              <img src={edit.thumbnail} alt={edit.name} className="h-full w-full object-cover" />
                             )}
-                            <div className="absolute bottom-3 right-3 px-2 py-1 bg-black/80 text-white text-xs font-medium rounded">
+                            <div className="absolute bottom-3 right-3 rounded bg-black/80 px-2 py-1 font-cockpit text-xs font-medium text-white backdrop-blur-sm">
                               {formatDuration(edit.duration)}
                             </div>
                           </div>
                         </div>
                         <div className="mt-4">
-                          <h3 className="text-white font-semibold text-lg mb-1">{edit.name}</h3>
-                          <p className="text-gray-400 text-sm">{edit.createdAt && `Edited ${formatDate(edit.createdAt)}`}</p>
+                          <h3 className="mb-1 text-lg font-medium text-cue-text">{edit.name}</h3>
+                          <p className="text-sm text-cue-muted">{edit.createdAt && `Edited ${formatDate(edit.createdAt)}`}</p>
                         </div>
-                        <div className="flex items-center gap-3 mt-4">
-                          <button onClick={() => router.push(`/editor/${edit.id}`)} className="btn-secondary px-4 py-2 rounded-xl flex items-center gap-2">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
+                        <div className="mt-4 flex items-center gap-3">
+                          <Button variant="ghost" size="sm" onClick={() => router.push(`/editor/${edit.id}`)}>
+                            <Pencil size={16} />
                             Edit
-                          </button>
-                          <button onClick={() => setShareModalOpen(true)} className="btn-secondary px-4 py-2 rounded-xl flex items-center gap-2">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                            </svg>
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => setShareModalOpen(true)}>
+                            <Share2 size={16} />
                             Share
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="w-16 h-16 mb-6 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
-                      <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
+                    <div className="mb-6 grid h-16 w-16 place-items-center rounded-cue-lg border border-white/[0.08] bg-cue-surface">
+                      <Pencil size={32} className="text-cue-faint" strokeWidth={1.5} />
                     </div>
-                    <h3 className="text-xl font-semibold text-white mb-2">No edits yet</h3>
-                    <p className="text-gray-400 text-sm mb-6 max-w-sm">Edit your recordings to create polished content.</p>
-                    <button
+                    <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">No edits yet</h3>
+                    <p className="mb-6 max-w-sm text-sm text-cue-muted">Edit your recordings to create polished content.</p>
+                    <Button
                       onClick={() => recordings.length > 0 && router.push(`/editor/${recordings[0].id}`)}
                       disabled={recordings.length === 0}
-                      className="btn-primary px-6 py-3 rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
+                      <Pencil size={18} />
                       Start Editing
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -1069,27 +1086,25 @@ export default function ProjectDetailPage() {
             {activeTab === 'exports' && (
               <div>
                 {exports.length > 0 ? (
-                  <div className="space-y-4 max-w-2xl">
+                  <div className="max-w-2xl space-y-4">
                     {exports.map((exportItem) => (
-                      <div key={exportItem.id} className="glass-card rounded-lg p-4 border border-white/10 flex items-center justify-between">
+                      <div key={exportItem.id} className="flex items-center justify-between rounded-cue-lg border border-white/[0.08] bg-cue-surface p-4">
                         <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 rounded bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 flex items-center justify-center">
-                            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
-                            </svg>
+                          <div className="grid h-12 w-12 place-items-center rounded-cue bg-cue-raised">
+                            <FileDown size={24} className="text-cue-muted" strokeWidth={1.75} />
                           </div>
                           <div>
-                            <h3 className="text-white font-medium text-sm">{exportItem.name}</h3>
-                            <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
+                            <h3 className="text-sm font-medium text-cue-text">{exportItem.name}</h3>
+                            <div className="mt-1 flex items-center gap-3 text-xs text-cue-muted">
                               <span>{exportItem.format?.toUpperCase() || 'MP4'}</span>
                               <span>•</span>
                               <span>{exportItem.resolution || 'Original'}</span>
                               <span>•</span>
                               <span className={
-                                exportItem.status === 'completed' ? 'text-green-400'
-                                : exportItem.status === 'processing' ? 'text-yellow-400'
-                                : exportItem.status === 'failed' ? 'text-red-400'
-                                : 'text-gray-400'
+                                exportItem.status === 'completed' ? 'text-cue-success'
+                                : exportItem.status === 'processing' ? 'text-cue-warn'
+                                : exportItem.status === 'failed' ? 'text-cue-danger'
+                                : 'text-cue-muted'
                               }>
                                 {exportItem.status || 'Ready'}
                               </span>
@@ -1097,10 +1112,8 @@ export default function ProjectDetailPage() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <button className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-all">
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                            </svg>
+                          <button className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">
+                            <Download size={18} strokeWidth={1.75} />
                           </button>
                         </div>
                       </div>
@@ -1108,13 +1121,11 @@ export default function ProjectDetailPage() {
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="w-16 h-16 mb-6 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
-                      <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                      </svg>
+                    <div className="mb-6 grid h-16 w-16 place-items-center rounded-cue-lg border border-white/[0.08] bg-cue-surface">
+                      <FileDown size={32} className="text-cue-faint" strokeWidth={1.5} />
                     </div>
-                    <h3 className="text-xl font-semibold text-white mb-2">No exports yet</h3>
-                    <p className="text-gray-400 text-sm max-w-sm">Your exported files will appear here.</p>
+                    <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">No exports yet</h3>
+                    <p className="max-w-sm text-sm text-cue-muted">Your exported files will appear here.</p>
                   </div>
                 )}
               </div>
@@ -1156,6 +1167,6 @@ export default function ProjectDetailPage() {
         onClose={() => setCreateSessionModalOpen(false)}
         onSuccess={() => { showToast('success', 'Session created and linked to project'); window.location.reload(); }}
       />
-    </DashboardLayout>
+    </DashboardShell>
   );
 }

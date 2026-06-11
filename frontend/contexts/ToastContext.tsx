@@ -49,20 +49,34 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  const getToastStyles = (type: ToastType) => {
-    const baseStyles = 'relative overflow-hidden backdrop-blur-2xl border-2 shadow-2xl';
-
+  // Accent color per status — used for the icon and the left status bar only.
+  // The panel itself stays on the design-system surface so toasts read as part
+  // of the same UI rather than a separate tinted layer.
+  const getAccent = (type: ToastType) => {
     switch (type) {
       case 'success':
-        return `${baseStyles} bg-green-500/20 border-green-400/40 text-green-300 shadow-green-500/30`;
+        return 'text-cue-lime';
       case 'error':
-        return `${baseStyles} bg-red-500/20 border-red-400/40 text-red-300 shadow-red-500/30`;
+        return 'text-cue-danger';
       case 'warning':
-        return `${baseStyles} bg-amber-500/20 border-amber-400/40 text-amber-300 shadow-amber-500/30`;
+        return 'text-cue-warn';
       case 'info':
-        return `${baseStyles} bg-blue-500/20 border-blue-400/40 text-blue-300 shadow-blue-500/30`;
       default:
-        return baseStyles;
+        return 'text-cue-muted';
+    }
+  };
+
+  const getAccentBar = (type: ToastType) => {
+    switch (type) {
+      case 'success':
+        return 'bg-cue-lime';
+      case 'error':
+        return 'bg-cue-danger';
+      case 'warning':
+        return 'bg-cue-warn';
+      case 'info':
+      default:
+        return 'bg-cue-muted';
     }
   };
 
@@ -116,32 +130,31 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               className="pointer-events-auto"
             >
               <div
-                className={`${getToastStyles(toast.type)} rounded-2xl p-4 min-w-[320px] max-w-[420px] flex items-start gap-3`}
+                className="relative overflow-hidden rounded-cue-lg border border-white/[0.08] bg-cue-surface shadow-cue-panel p-4 pl-5 min-w-[320px] max-w-[420px] flex items-start gap-3"
               >
+                {/* Status accent bar */}
+                <div className={`absolute inset-y-0 left-0 w-1 ${getAccentBar(toast.type)}`} />
+
                 {/* Icon */}
-                <div className="mt-0.5">
+                <div className={`mt-0.5 ${getAccent(toast.type)}`}>
                   {getIcon(toast.type)}
                 </div>
 
                 {/* Message */}
-                <div className="flex-1 text-sm font-medium leading-relaxed">
+                <div className="flex-1 text-sm font-medium leading-relaxed text-cue-text">
                   {toast.message}
                 </div>
 
                 {/* Close Button */}
                 <button
                   onClick={() => removeToast(toast.id)}
-                  className="flex-shrink-0 ml-2 hover:bg-white/10 rounded-lg p-1 transition-colors"
+                  className="flex-shrink-0 ml-2 rounded-cue p-1 text-cue-muted transition-colors hover:bg-white/5 hover:text-cue-text"
                   aria-label="Close notification"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
-
-                {/* Glassmorphism overlay effect */}
-                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/10 via-white/5 to-transparent pointer-events-none" />
-                <div className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/10 pointer-events-none" />
               </div>
             </motion.div>
           ))}

@@ -1,154 +1,175 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import DashboardLayout from '@/components/dashboard/DashboardLayout';
+import { useQuery } from '@apollo/client/react';
+import { CalendarPlus, Video, Upload, Scissors, Mic, ChevronRight, Mic2, User, Users, Copy, FolderPlus, type LucideIcon } from 'lucide-react';
+import { DashboardShell, Badge } from '@/components/cue';
 import { useProject } from '@/contexts/ProjectContext';
+import { useSession } from '@/contexts/SessionContext';
+import { useToast } from '@/contexts/ToastContext';
+import { GET_PROJECTS } from '@/lib/graphql/projects';
+import { logger } from '@/lib/logger';
+
+const EASE = [0.22, 0.61, 0.36, 1] as const;
+
+// Templates pre-name a project so repeat creators skip the blank canvas.
+const TEMPLATES: { id: string; icon: LucideIcon; title: string; name: string }[] = [
+  { id: 'podcast', icon: Mic2, title: 'Podcast', name: 'New podcast episode' },
+  { id: 'solo', icon: User, title: 'Solo video', name: 'New solo recording' },
+  { id: 'interview', icon: Users, title: 'Interview', name: 'New interview' },
+];
+
+interface ProjectListItem { id: string; name: string; description?: string }
 
 export default function NewProjectPage() {
   const router = useRouter();
   const { setSessionModalOpen, setUploadModalOpen } = useProject();
+  const { createQuickSession, createProject } = useSession();
+  const { showToast } = useToast();
+  const [isStartingRecording, setIsStartingRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const actions = [
-    {
-      icon: (
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-      ),
-      title: 'Plan',
-      description: 'Schedule and invite guests.',
-      onClick: () => setSessionModalOpen(true),
-    },
-    {
-      icon: (
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-        </svg>
-      ),
-      title: 'Record',
-      description: 'Record or live stream.',
-      onClick: () => router.push('/studio/record'),
-    },
-    {
-      icon: (
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-        </svg>
-      ),
-      title: 'Upload',
-      description: 'Edit and transcribe files.',
-      onClick: () => setUploadModalOpen(true),
-    },
-    {
-      icon: (
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-        </svg>
-      ),
-      title: 'Edit',
-      description: 'Create clips and episodes.',
-      onClick: () => router.push('/editor'),
-    },
-    {
-      icon: (
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-        </svg>
-      ),
-      title: 'AI Voice',
-      description: 'Convert text to speech.',
-      onClick: () => {},
-      isPro: true,
-    },
+  const { data: projectsData } = useQuery<{ projects: ProjectListItem[] }>(GET_PROJECTS, {
+    variables: { sortBy: 'lastCreated' },
+    fetchPolicy: 'cache-and-network',
+  });
+  const lastProject = projectsData?.projects?.[0] ?? null;
+
+  // "Record now" — project-first: create the durable Project, then a recording
+  // under it, then jump straight into the studio. No form for the common case.
+  const handleRecordNow = async () => {
+    if (isStartingRecording) return;
+    setIsStartingRecording(true);
+    try {
+      const projectId = await createProject();
+      const session = await createQuickSession(undefined, projectId);
+      router.push(`/studio/setup/${session.id}`);
+    } catch (err) {
+      logger.error('Failed to start recording:', err);
+      showToast('error', 'Could not start recording');
+      setIsStartingRecording(false);
+    }
+  };
+
+  // Create a standalone project (no session) and open it — the decoupled path.
+  const openNewProject = async (name?: string, description?: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const id = await createProject(name, description);
+      router.push(`/dashboard/projects/${id}`);
+    } catch (err) {
+      logger.error('Failed to create project:', err);
+      showToast('error', 'Could not create project');
+      setBusy(false);
+    }
+  };
+
+  const handleDuplicateLast = () => {
+    if (!lastProject) return;
+    const base = lastProject.name.replace(/ \(copy\)$/i, '');
+    openNewProject(`${base} (copy)`, lastProject.description);
+  };
+
+  const actions: { icon: LucideIcon; title: string; description: string; onClick: () => void; isPro?: boolean }[] = [
+    { icon: CalendarPlus, title: 'Plan', description: 'Schedule and invite guests.', onClick: () => setSessionModalOpen(true) },
+    { icon: Video, title: 'Record', description: 'Record or live stream.', onClick: handleRecordNow },
+    { icon: Upload, title: 'Upload', description: 'Edit and transcribe files.', onClick: () => setUploadModalOpen(true) },
+    { icon: Scissors, title: 'Edit', description: 'Create clips and episodes.', onClick: () => router.push('/editor') },
+    { icon: Mic, title: 'AI Voice', description: 'Convert text to speech.', onClick: () => {}, isPro: true },
   ];
 
   return (
-    <DashboardLayout>
-      <div className="min-h-[calc(100vh-4rem)] flex flex-col">
-        {/* Breadcrumb */}
-        <div className="p-8 pb-0">
-          <div className="flex items-center gap-2 text-sm text-gray-400 mb-8">
-            <button
-              onClick={() => router.push('/dashboard/projects')}
-              className="hover:text-white transition-colors"
-            >
-              Projects
-            </button>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-            <span className="text-white">Untitled</span>
-            <button className="ml-2 p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-all">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
-              </svg>
-            </button>
+    <DashboardShell title="New project">
+      {/* breadcrumb */}
+      <div className="mb-10 flex items-center gap-1.5 text-sm text-cue-muted">
+        <button onClick={() => router.push('/dashboard/projects')} className="transition-colors hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">Projects</button>
+        <ChevronRight size={14} className="text-cue-faint" />
+        <span className="text-cue-text">Untitled</span>
+      </div>
+
+      {/* centered start-creating */}
+      <div className="flex min-h-[calc(100vh-16rem)] items-center justify-center">
+        <div className="w-full max-w-4xl">
+          <div className="mb-10 text-center">
+            <span className="grid mx-auto h-16 w-16 place-items-center rounded-cue-xl border border-cue-lime/25 bg-cue-lime/[0.06] text-cue-lime">
+              <Video size={28} strokeWidth={1.5} />
+            </span>
+            <h1 className="mt-6 font-display text-3xl font-medium tracking-tight text-cue-text">Start creating</h1>
+            <p className="mt-2 text-sm text-cue-muted">Record something, dive into editing, or upload files to use here.</p>
           </div>
-        </div>
 
-        {/* Start Creating Section - Centered */}
-        <div className="flex-1 flex items-center justify-center p-8">
-          <div className="max-w-4xl w-full">
-            {/* Hero Images */}
-            <div className="flex items-center justify-center gap-4 mb-8">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-opus-purple-600/30 to-opus-gold-500/30 flex items-center justify-center overflow-hidden">
-                <div className="w-full h-full bg-gradient-to-br from-blue-500/40 to-purple-500/40" />
-              </div>
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-opus-purple-600/30 to-opus-gold-500/30 flex items-center justify-center overflow-hidden">
-                <div className="w-full h-full bg-gradient-to-br from-purple-500/40 to-pink-500/40" />
-              </div>
-            </div>
-
-            <h1 className="text-4xl font-bold text-white text-center mb-3">
-              Start creating
-            </h1>
-            <p className="text-gray-400 text-center mb-12">
-              Record something, dive into editing or upload files to use here.
-            </p>
-
-            {/* Action Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-              {actions.map((action, index) => (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {actions.map((action, index) => {
+              const Icon = action.icon;
+              return (
                 <motion.button
                   key={action.title}
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: index * 0.1 }}
+                  transition={{ duration: 0.3, delay: index * 0.06, ease: EASE }}
+                  whileHover={{ y: -4 }}
                   onClick={action.onClick}
-                  className="relative group glass-card rounded-2xl p-6 border border-white/10 hover:border-opus-purple-500/50 transition-all text-left"
+                  className="group relative overflow-hidden rounded-cue-lg border border-white/[0.08] bg-cue-surface p-5 text-left transition-colors hover:border-cue-lime/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
                 >
-                  {/* Icon */}
-                  <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center mb-4 group-hover:bg-white/10 transition-all">
-                    {action.icon}
-                  </div>
-
-                  {/* Title */}
-                  <h3 className="text-white font-semibold text-base mb-1">
-                    {action.title}
-                  </h3>
-
-                  {/* Description */}
-                  <p className="text-sm text-gray-400">
-                    {action.description}
-                  </p>
-
-                  {/* PRO Badge */}
-                  {action.isPro && (
-                    <div className="absolute top-4 right-4 px-2 py-0.5 bg-opus-purple-600 text-white text-xs font-bold rounded">
-                      PRO
-                    </div>
-                  )}
-
-                  {/* Hover Effect */}
-                  <div className="absolute inset-0 bg-gradient-to-br from-opus-purple-600/0 to-opus-gold-500/0 group-hover:from-opus-purple-600/5 group-hover:to-opus-gold-500/5 transition-all duration-300 rounded-2xl pointer-events-none" />
+                  <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-cue-lime/0 blur-2xl transition-all duration-500 group-hover:bg-cue-lime/10" />
+                  <span className="relative grid h-11 w-11 place-items-center rounded-cue border border-cue-lime/25 bg-cue-lime/[0.06] text-cue-lime">
+                    <Icon size={20} strokeWidth={1.75} />
+                  </span>
+                  <h3 className="relative mt-4 font-display text-base font-medium tracking-tight text-cue-text">{action.title}</h3>
+                  <p className="relative mt-1 text-sm leading-relaxed text-cue-muted">{action.description}</p>
+                  {action.isPro && <span className="absolute right-4 top-4"><Badge tone="lime">Pro</Badge></span>}
                 </motion.button>
-              ))}
+              );
+            })}
+          </div>
+
+          {/* Start from a template — skips the blank canvas */}
+          <div className="mt-10">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-medium uppercase tracking-wide text-cue-faint">Start from</span>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {TEMPLATES.map((tpl) => {
+                const Icon = tpl.icon;
+                return (
+                  <button
+                    key={tpl.id}
+                    disabled={busy}
+                    onClick={() => openNewProject(tpl.name)}
+                    className="group flex items-center gap-2.5 rounded-cue border border-white/[0.08] bg-cue-surface px-4 py-2.5 text-sm text-cue-muted transition-colors hover:border-cue-lime/30 hover:text-cue-text disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                  >
+                    <Icon size={16} className="text-cue-lime" strokeWidth={1.75} />
+                    {tpl.title}
+                  </button>
+                );
+              })}
+
+              {lastProject && (
+                <button
+                  disabled={busy}
+                  onClick={handleDuplicateLast}
+                  className="group flex items-center gap-2.5 rounded-cue border border-white/[0.08] bg-cue-surface px-4 py-2.5 text-sm text-cue-muted transition-colors hover:border-cue-lime/30 hover:text-cue-text disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                >
+                  <Copy size={16} className="text-cue-lime" strokeWidth={1.75} />
+                  Duplicate last
+                </button>
+              )}
+
+              <button
+                disabled={busy}
+                onClick={() => openNewProject()}
+                className="group flex items-center gap-2.5 rounded-cue border border-dashed border-white/15 px-4 py-2.5 text-sm text-cue-muted transition-colors hover:border-cue-lime/30 hover:text-cue-text disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <FolderPlus size={16} strokeWidth={1.75} />
+                Empty project
+              </button>
             </div>
           </div>
         </div>
       </div>
-    </DashboardLayout>
+    </DashboardShell>
   );
 }

@@ -62,7 +62,7 @@ export default function SchedulePage() {
         (err) => err.extensions?.code === 'UNAUTHENTICATED'
       );
       if (!isAuthError) {
-        showToast('error', 'Failed to load sessions');
+        showToast('error', 'Failed to load recordings');
       }
     }
   }, [error, showToast]);
@@ -176,16 +176,16 @@ export default function SchedulePage() {
   const handleRemoveSession = async (sessionId: string) => {
     setOpenMenuId(null);
 
-    if (!confirm('Are you sure you want to delete this session?')) {
+    if (!confirm('Are you sure you want to delete this recording?')) {
       return;
     }
 
     try {
       await deleteSession(sessionId);
-      showToast('success', 'Session deleted successfully');
+      showToast('success', 'Recording deleted');
     } catch (error) {
       logger.error('Failed to delete session:', error);
-      showToast('error', 'Failed to delete session');
+      showToast('error', 'Failed to delete recording');
     }
   };
 
@@ -194,7 +194,7 @@ export default function SchedulePage() {
       title="Schedule"
       action={
         <Button size="sm" onClick={() => setIsModalOpen(true)}>
-          <Plus size={16} /> New session
+          <Plus size={16} /> Schedule recording
         </Button>
       }
     >
@@ -223,13 +223,13 @@ export default function SchedulePage() {
             </div>
           </div>
 
-          <h3 className="font-display text-2xl font-medium tracking-tight">No upcoming sessions</h3>
+          <h3 className="font-display text-2xl font-medium tracking-tight">No upcoming recordings</h3>
           <p className="mt-2 max-w-md text-cue-muted">
-            Plan your sessions in advance. Choose a date and time, then invite others to join or watch your event.
+            Plan a recording in advance. Choose a date and time, then invite others to join or watch.
           </p>
 
           <Button className="mt-6" onClick={() => setIsModalOpen(true)}>
-            <Plus size={16} /> New session
+            <Plus size={16} /> Schedule recording
           </Button>
         </motion.div>
       ) : (
@@ -307,7 +307,7 @@ export default function SchedulePage() {
                             setOpenMenuId(openMenuId === session.id ? null : session.id);
                           }}
                           className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/10 hover:text-cue-text"
-                          aria-label="Session options"
+                          aria-label="Recording options"
                         >
                           <MoreVertical size={18} />
                         </button>
