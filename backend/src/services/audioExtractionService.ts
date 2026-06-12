@@ -88,6 +88,14 @@ export class AudioExtractionService {
    * on failure — thumbnail generation is best-effort and must never fail the job.
    */
   static async generatePosterFrame(videoPath: string): Promise<string | null> {
+    // Try ~1s in (better frame than black intro); if that yields nothing
+    // (clip shorter than 1s, or seek past end), retry from the very first frame.
+    const at1s = await this.grabFrame(videoPath, '00:00:01');
+    if (at1s) return at1s;
+    return this.grabFrame(videoPath, '00:00:00');
+  }
+
+  private static async grabFrame(videoPath: string, seek: string): Promise<string | null> {
     return new Promise((resolve) => {
       try {
         const thumbDir = path.join(process.cwd(), 'uploads', 'thumbnails');
@@ -97,17 +105,12 @@ export class AudioExtractionService {
         ffmpeg(videoPath)
           .on('end', () => {
             if (fs.existsSync(outPath) && fs.statSync(outPath).size > 0) resolve(outPath);
-            else { logger.warn('Poster frame produced no output', { videoPath }); resolve(null); }
+            else resolve(null);
           })
-          .on('error', (err) => {
-            logger.warn('Poster frame generation failed', { videoPath, error: err.message });
-            resolve(null);
-          })
-          // -ss before output, single frame, scale to 640 wide (keep aspect)
-          .outputOptions(['-ss', '00:00:01', '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '3'])
+          .on('error', () => resolve(null))
+          .outputOptions(['-ss', seek, '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '3'])
           .save(outPath);
-      } catch (err) {
-        logger.warn('Poster frame error', { videoPath, error: (err as Error).message });
+      } catch {
         resolve(null);
       }
     });
