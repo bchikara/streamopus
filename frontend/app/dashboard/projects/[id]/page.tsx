@@ -728,7 +728,7 @@ export default function ProjectDetailPage() {
                     const recReady = recording.tracks?.some((t) => t.status === 'ready');
                     const recProcessing = recording.tracks?.some((t) => t.status === 'processing');
                     return (
-                  <div key={recording.id} className={`overflow-hidden rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-cue-raised'}`}>
+                  <div key={recording.id} className={`rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-cue-raised'}`}>
                     {/* Compact scannable row header — click to expand */}
                     <button
                       onClick={() => setExpandedRecordingId(isExpanded ? null : recording.id)}

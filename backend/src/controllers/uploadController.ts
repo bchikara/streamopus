@@ -5,6 +5,7 @@ import { Track } from '../models/Track';
 import { Types } from 'mongoose';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
 import { R2FileManager } from '../services/r2Service';
@@ -78,7 +79,7 @@ export class UploadController {
         const audioTrack = await Track.create({
           recordingId: recording._id, participantId: userId,
           sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: audioFileName,
-          type: 'audio', s3Key: 'pending-extraction', s3Bucket: R2_BUCKET, url: 'pending-extraction',
+          type: 'audio', s3Key: `pending-extraction/${randomUUID()}`, s3Bucket: R2_BUCKET, url: 'pending-extraction',
           size: 0, codec: 'mp3', bitrate: 128000, duration: 0,
           status: 'processing', format: 'audio/mpeg',
           chunkIds: [], chunkCount: 0, qualityProfile: 'high', isOriginalQuality: false, hidden: false,
@@ -205,7 +206,7 @@ export class UploadController {
           const audioTrack = await Track.create({
             recordingId: recording._id, participantId: userId,
             sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: audioFileName,
-            type: 'audio', s3Key: 'pending-extraction', s3Bucket: R2_BUCKET, url: 'pending-extraction',
+            type: 'audio', s3Key: `pending-extraction/${randomUUID()}`, s3Bucket: R2_BUCKET, url: 'pending-extraction',
             size: 0, codec: 'mp3', bitrate: 128000, duration: 0,
             status: 'processing', format: 'audio/mpeg',
             chunkIds: [], chunkCount: 0, qualityProfile: 'high', isOriginalQuality: false, hidden: false,

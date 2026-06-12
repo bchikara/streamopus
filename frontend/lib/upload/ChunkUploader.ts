@@ -70,6 +70,7 @@ export class ChunkUploader {
   private chunks: ChunkUploadProgress[] = [];
   private isPaused = false;
   private isCancelled = false;
+  private hasErrored = false;
   private activeUploads = 0;
   private completedChunks = 0;
   private startTime = 0;
@@ -361,7 +362,8 @@ export class ChunkUploader {
         chunk.status = 'failed';
         chunk.error = (error as Error).message;
         this.emitProgress();
-        this.handleError(new Error(`Failed to upload chunk ${chunk.partNumber} after ${MAX_RETRIES} retries`));
+        logger.error(`[ChunkUploader] Chunk ${chunk.partNumber} failed after ${MAX_RETRIES} retries`, error);
+        this.handleError(new Error("Upload failed — please check your connection and try again."));
       }
     }
   }
@@ -672,6 +674,12 @@ export class ChunkUploader {
    */
   private handleError(error: Error): void {
     logger.error('[ChunkUploader] Upload error:', error);
+    // Surface only the FIRST failure — parallel chunks can each fail and would
+    // otherwise fire one toast per chunk ("chunk 1/2/3/4 failed"). Stop further
+    // work and report a single, user-facing error.
+    if (this.hasErrored) return;
+    this.hasErrored = true;
+    this.isCancelled = true; // halt remaining/queued chunk uploads
     if (this.onError) {
       this.onError(error);
     }

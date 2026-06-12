@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
 import { Recording, Project, IRecording } from '../models/Project';
 import { IMultipartUpload } from '../models/MultipartUpload';
@@ -33,7 +34,7 @@ async function createVideoTracks(upload: IMultipartUpload, recording: IRecording
     sourceType: 'mic',
     sourceName: audioFileName,
     type: 'audio',
-    s3Key: 'pending-extraction', s3Bucket: R2_BUCKET, url: 'pending-extraction',
+    s3Key: `pending-extraction/${randomUUID()}`, s3Bucket: R2_BUCKET, url: 'pending-extraction',
     size: 0, codec: 'mp3', bitrate: 128000, duration: 0,
     status: 'processing', format: 'audio/mpeg',
     chunkIds: [], chunkCount: 0, qualityProfile: 'high', isOriginalQuality: false, hidden: false,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import path from 'path';
 import { GraphQLError } from 'graphql';
 import mongoose, { Document } from 'mongoose';
@@ -60,7 +61,7 @@ async function createTracksAndQueue(
     const audioTrack = await Track.create({
       recordingId, participantId: userId,
       sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: audioFileName,
-      type: 'audio', s3Key: 'pending-extraction', s3Bucket: R2_BUCKET, url: 'pending-extraction',
+      type: 'audio', s3Key: `pending-extraction/${randomUUID()}`, s3Bucket: R2_BUCKET, url: 'pending-extraction',
       size: 0, codec: 'mp3', bitrate: 128000, duration: 0,
       status: 'processing', format: 'audio/mpeg',
       chunkIds: [], chunkCount: 0, qualityProfile: 'high', isOriginalQuality: false, hidden: false,
