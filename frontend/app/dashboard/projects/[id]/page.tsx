@@ -3,7 +3,7 @@
 import { logger } from '@/lib/logger';
 
 import React, { useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useRouter, useParams } from 'next/navigation';
 import {
   ChevronRight,
@@ -12,7 +12,6 @@ import {
   ChevronDown,
   Clock,
   Users,
-  Trash2,
   Video,
   Sparkles,
   Pencil,
@@ -156,7 +155,7 @@ export default function ProjectDetailPage() {
   const router = useRouter();
   const params = useParams();
   const { showToast } = useToast();
-  const { deleteSession, setCreateSessionModalOpen, createSessionModalOpen, setProjectIdForSession, createQuickSession } = useSession();
+  const { setCreateSessionModalOpen, createSessionModalOpen, setProjectIdForSession, createQuickSession } = useSession();
   const {
     activeTab,
     setActiveTab,
@@ -190,11 +189,12 @@ export default function ProjectDetailPage() {
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [createDropdownOpen, setCreateDropdownOpen] = useState(false);
   const [menuDropdownOpen, setMenuDropdownOpen] = useState(false);
-  const [openSessionMenuId, setOpenSessionMenuId] = useState<string | null>(null);
   // Asset view: 'sections' (all non-empty stacked, default) or 'tabs' (one at a
   // time). Persisted. Empty asset types are hidden in BOTH modes.
   const [assetView, setAssetView] = useState<'sections' | 'tabs'>('sections');
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  // Per-session collapse in the spine (sessions expanded by default).
+  const [collapsedSessions, setCollapsedSessions] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? localStorage.getItem('studioAssetView') : null;
     if (saved === 'tabs' || saved === 'sections') setAssetView(saved);
@@ -212,6 +212,8 @@ export default function ProjectDetailPage() {
   const [recordingShareModalOpen, setRecordingShareModalOpen] = useState(false);
   const [selectedRecordingForShare, setSelectedRecordingForShare] = useState<{ id: string; name: string } | null>(null);
   const [selectedTrackIds, setSelectedTrackIds] = useState<Record<string, string>>({});
+  // Track ids the user pressed Play on — the player auto-starts when it mounts.
+  const [autoPlayTrackIds, setAutoPlayTrackIds] = useState<Record<string, boolean>>({});
   // Which recording row is expanded to reveal its player + tracks (accordion).
   const [expandedRecordingId, setExpandedRecordingId] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -334,20 +336,6 @@ export default function ProjectDetailPage() {
     }
   };
 
-  const handleRemoveSession = async (sessionId: string) => {
-    if (!sessionId) return;
-    if (!confirm('Are you sure you want to remove this recording? This action cannot be undone.')) return;
-    try {
-      await deleteSession(sessionId);
-      showToast('success', 'Recording removed');
-      window.location.reload();
-    } catch (error) {
-      logger.error('Failed to remove session:', error);
-      // Surface the real reason so failures are diagnosable, not opaque.
-      const detail = error instanceof Error ? error.message : String(error);
-      showToast('error', `Failed to remove recording: ${detail.slice(0, 120)}`);
-    }
-  };
 
   // Task B: enter the studio for a recording event (scheduled, waiting, or live).
   const handleStartSession = (sessionId: string) => {
@@ -379,14 +367,9 @@ export default function ProjectDetailPage() {
         ? [session]
         : [];
 
-  // recordings produced per session, for the count shown on each spine row.
-  const recordingsBySession: Record<string, number> = React.useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const r of project?.recordings || []) {
-      if (r.sessionId) counts[r.sessionId] = (counts[r.sessionId] || 0) + 1;
-    }
-    return counts;
-  }, [project?.recordings]);
+  // Group recordings under their session; everything without a session is an upload.
+  const recordingsForSession = (sessionId: string) => recordings.filter((r) => r.sessionId === sessionId);
+  const uploadRecordings = recordings.filter((r) => !r.sessionId);
 
   // Total runtime across all recordings, for the studio meta line.
   const totalDuration = recordings.reduce((sum, r) => sum + (r.duration || 0), 0);
@@ -621,124 +604,6 @@ export default function ProjectDetailPage() {
           )}
         </div>
 
-        {/* Recordings spine — the events that produced this project's content.
-            One-shot projects show a single row; series accumulate more. */}
-        {sessions.length > 0 && (
-          <div className="mt-8">
-            {sessions.length > 1 && (
-              <h2 className="mb-4 font-display text-lg font-medium tracking-tight text-cue-text">
-                Recordings ({sessions.length})
-              </h2>
-            )}
-            <div className="space-y-3">
-              {sessions.map((s) => {
-                const hasGuests = (s.invitees?.length || 0) > 0;
-                const isLive = s.status === 'active' || s.recordingActive;
-                const isPlanned = s.status === 'scheduled' || s.status === 'waiting' || !s.status;
-                const isEnded = s.status === 'ended' || s.status === 'cancelled';
-                const recCount = recordingsBySession[s.id] || 0;
-                const kindLabel = hasGuests ? 'Live room' : 'Recording';
-
-                return (
-                  <div
-                    key={s.id}
-                    className="flex items-center gap-6 rounded-cue-lg border border-white/[0.08] bg-cue-surface p-6 transition-colors hover:border-white/[0.16] hover:bg-cue-raised"
-                  >
-                    {/* Date Badge */}
-                    <div className="flex w-20 shrink-0 flex-col items-center">
-                      <div className="mb-1 text-xs font-medium text-cue-faint">{formatSessionDate(s.date).dayName}</div>
-                      <div className="mb-1 font-display text-4xl font-medium leading-none text-cue-text">{formatSessionDate(s.date).day}</div>
-                      <div className="text-sm font-medium text-cue-faint">{formatSessionDate(s.date).month}</div>
-                    </div>
-
-                    {/* Details */}
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-2 flex items-center gap-3">
-                        <h3 className="truncate font-display text-xl font-medium tracking-tight text-cue-text transition-colors hover:text-cue-lime">{s.name}</h3>
-                        {isLive && (
-                          <span className="flex items-center gap-1.5 rounded-full bg-cue-danger/15 px-2.5 py-0.5 text-xs font-semibold text-cue-danger">
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cue-danger" /> Live
-                          </span>
-                        )}
-                        {isEnded && (
-                          <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs font-medium text-cue-faint">Ended</span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-4 text-sm text-cue-muted">
-                        <span className="flex items-center gap-2">
-                          <Clock size={16} strokeWidth={1.75} />
-                          {s.startTime} - {s.endTime}{s.timezone ? ` (${s.timezone})` : ''}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          <Users size={16} strokeWidth={1.75} />
-                          {hasGuests ? `${s.invitees?.length} invited` : kindLabel}
-                        </span>
-                        {recCount > 0 && (
-                          <span className="flex items-center gap-2">
-                            <Video size={16} strokeWidth={1.75} />
-                            {recCount} {recCount === 1 ? 'recording' : 'recordings'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex shrink-0 items-center gap-3">
-                      {isLive ? (
-                        <Button size="sm" onClick={() => handleStartSession(s.id)}>
-                          <Play size={16} /> Join live
-                        </Button>
-                      ) : isPlanned ? (
-                        <Button variant="subtle" size="sm" onClick={() => handleStartSession(s.id)}>
-                          <Play size={16} /> Start
-                        </Button>
-                      ) : null}
-                      <div className="relative">
-                        <button
-                          onClick={() => setOpenSessionMenuId(openSessionMenuId === s.id ? null : s.id)}
-                          className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
-                          aria-label="Recording options"
-                        >
-                          <MoreVertical size={18} />
-                        </button>
-                        <AnimatePresence>
-                          {openSessionMenuId === s.id && (
-                            <>
-                              <motion.div
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="fixed inset-0 z-40"
-                                onClick={() => setOpenSessionMenuId(null)}
-                              />
-                              <motion.div
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.95 }}
-                                className="absolute top-full right-0 z-50 mt-2 w-56 overflow-hidden rounded-cue-lg border border-white/10 bg-cue-overlay shadow-cue-panel backdrop-blur-xl"
-                              >
-                                <div className="py-2">
-                                  <button
-                                    onClick={() => { handleRemoveSession(s.id); setOpenSessionMenuId(null); }}
-                                    className="flex w-full items-center gap-3 px-4 py-3 text-cue-danger transition-colors hover:bg-cue-danger/10"
-                                  >
-                                    <Trash2 size={18} strokeWidth={1.75} />
-                                    <span className="font-medium">Remove recording</span>
-                                  </button>
-                                </div>
-                              </motion.div>
-                            </>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Tab bar (tabs mode) + view toggle (always) — empty types hidden */}
         {!showStartCreating && (
           <div className="mb-6 mt-2">
@@ -804,29 +669,9 @@ export default function ProjectDetailPage() {
             {assetView === 'sections' && sectionVisible('recordings') && (
               <SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} />
             )}
-            {showBlock('recordings') && (
-              <>
-                {recordings.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="mb-6 grid h-16 w-16 place-items-center rounded-cue-lg border border-white/[0.08] bg-cue-surface">
-                      <Video size={32} className="text-cue-faint" strokeWidth={1.5} />
-                    </div>
-                    <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">This studio is empty</h3>
-                    <p className="mb-6 max-w-sm text-sm text-cue-muted">Hit record to capture your first take, or upload a file to get started.</p>
-                    <div className="flex items-center gap-3">
-                      <Button onClick={handleRecordNow} disabled={isStartingRecording}>
-                        <Video size={18} />
-                        {isStartingRecording ? 'Starting…' : 'Record'}
-                      </Button>
-                      <Button variant="ghost" onClick={() => setUploadModalOpen(true)}>
-                        <UploadIcon size={18} />
-                        Upload
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {recordings.map((recording) => {
+            {showBlock('recordings') && (() => {
+                // One recording row (used inside session groups + uploads).
+                const renderRecordingRow = (recording: DetailRecording) => {
                     const isExpanded = expandedRecordingId === recording.id;
                     const recReady = recording.tracks?.some((t) => t.status === 'ready');
                     const recProcessing = recording.tracks?.some((t) => t.status === 'processing');
@@ -879,6 +724,7 @@ export default function ProjectDetailPage() {
                             trackId={selectedTrackId}
                             type={(currentTrack?.type === 'video' ? 'video' : 'audio') as 'video' | 'audio'}
                             recordingId={recording.id}
+                            autoPlay={!!autoPlayTrackIds[selectedTrackId]}
                           />
                         );
                       })()}
@@ -1093,6 +939,7 @@ export default function ProjectDetailPage() {
                                 )}
                                 <button
                                   onClick={() => {
+                                    setAutoPlayTrackIds(prev => ({ ...prev, [track.id]: true }));
                                     setSelectedTrackIds(prev => ({ ...prev, [recording.id]: track.id }));
                                     playerRefs.current[recording.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                   }}
@@ -1130,11 +977,100 @@ export default function ProjectDetailPage() {
                     )}
                     </div>
                     );
+                }; // end renderRecordingRow
+
+                // Empty studio → inviting empty state.
+                if (recordings.length === 0 && sessions.length === 0) {
+                  return (
+                    <div className="flex flex-col items-center justify-center py-20 text-center">
+                      <div className="mb-6 grid h-16 w-16 place-items-center rounded-cue-lg border border-white/[0.08] bg-cue-surface">
+                        <Video size={32} className="text-cue-faint" strokeWidth={1.5} />
+                      </div>
+                      <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">This studio is empty</h3>
+                      <p className="mb-6 max-w-sm text-sm text-cue-muted">Hit record to capture your first take, or upload a file to get started.</p>
+                      <div className="flex items-center gap-3">
+                        <Button onClick={handleRecordNow} disabled={isStartingRecording}>
+                          <Video size={18} />
+                          {isStartingRecording ? 'Starting…' : 'Record'}
+                        </Button>
+                        <Button variant="ghost" onClick={() => setUploadModalOpen(true)}>
+                          <UploadIcon size={18} />
+                          Upload
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-6">
+                    {/* SESSIONS — each event, expandable to its recordings */}
+                    {sessions.map((s) => {
+                      const open = !collapsedSessions[s.id];
+                      const recs = recordingsForSession(s.id);
+                      const hasGuests = (s.invitees?.length || 0) > 0;
+                      const isLive = s.status === 'active' || s.recordingActive;
+                      const isPlanned = s.status === 'scheduled' || s.status === 'waiting' || !s.status;
+                      const isEnded = s.status === 'ended' || s.status === 'cancelled';
+                      return (
+                        <div key={s.id} className="rounded-cue-lg border border-white/[0.08] bg-cue-surface">
+                          {/* Session header row */}
+                          <div className="flex items-center gap-4 px-4 py-3">
+                            <button
+                              onClick={() => setCollapsedSessions((c) => ({ ...c, [s.id]: open }))}
+                              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                            >
+                              <ChevronRight size={16} className={`flex-shrink-0 text-cue-faint transition-transform ${open ? 'rotate-90 text-cue-lime' : ''}`} />
+                              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-raised text-cue-lime">
+                                {hasGuests ? <Users size={16} strokeWidth={1.75} /> : <Video size={16} strokeWidth={1.75} />}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="flex items-center gap-2">
+                                  <span className="truncate font-medium text-cue-text">{hasGuests ? 'Live room' : 'Recording'} · {formatSessionDate(s.date).month} {formatSessionDate(s.date).day}</span>
+                                  {isLive && <span className="flex items-center gap-1 rounded-full bg-cue-danger/15 px-2 py-0.5 text-[11px] font-semibold text-cue-danger"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cue-danger" /> Live</span>}
+                                  {isEnded && <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-cue-faint">Ended</span>}
+                                </span>
+                                <span className="block text-sm text-cue-muted">
+                                  {s.startTime} - {s.endTime} · {recs.length} recording{recs.length !== 1 ? 's' : ''}{hasGuests ? ` · ${s.invitees?.length} invited` : ''}
+                                </span>
+                              </span>
+                            </button>
+                            {(isLive || isPlanned) && (
+                              <Button variant={isLive ? 'primary' : 'subtle'} size="sm" onClick={() => handleStartSession(s.id)}>
+                                <Play size={15} /> {isLive ? 'Join' : 'Start'}
+                              </Button>
+                            )}
+                          </div>
+                          {/* Nested recordings for this session */}
+                          {open && (
+                            <div className="space-y-2 border-t border-white/[0.06] p-3">
+                              {recs.length > 0 ? (
+                                recs.map((r) => renderRecordingRow(r))
+                              ) : (
+                                <p className="px-1 py-3 text-sm text-cue-faint">No recordings from this session yet.</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
                     })}
-                </div>
-                )}
-              </>
-            )}
+
+                    {/* UPLOADS — recordings not tied to a session */}
+                    {uploadRecordings.length > 0 && (
+                      <div>
+                        {sessions.length > 0 && (
+                          <h3 className="mb-3 flex items-center gap-2 font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">
+                            <UploadIcon size={13} /> Uploads
+                          </h3>
+                        )}
+                        <div className="space-y-2">
+                          {uploadRecordings.map((r) => renderRecordingRow(r))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+            })()}
 
             {/* Made for You */}
             {assetView === 'sections' && sectionVisible('made-for-you') && (
