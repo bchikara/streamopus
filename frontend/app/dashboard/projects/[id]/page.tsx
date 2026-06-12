@@ -660,38 +660,52 @@ export default function ProjectDetailPage() {
           </div>
         )}
 
-        {/* Asset bar — one consistent row in BOTH modes (same height, same
-            border, toggle always top-right) so switching tabs↔sections never
-            shifts the layout below. Left side: tabs in tabs mode; empty in
-            sections mode (section headers render below). */}
+        {/* Asset bar — one consistent row in BOTH modes (same height/border,
+            toggle always top-right) so toggling never shifts the layout. Left:
+            tabs (tabs mode) OR the first section's header (sections mode, so the
+            toggle aligns with 'Recordings' and there's no empty band). */}
         {!showStartCreating && (
-          <div className="mb-6 mt-2">
-            <div className="flex min-h-[2.25rem] items-end justify-between gap-6 border-b border-white/[0.08]">
+          <div className="mb-4 mt-2">
+            <div className="flex min-h-[2.25rem] items-center justify-between gap-6 border-b border-white/[0.08] pb-3">
               <div className="flex items-center gap-6">
-                {assetView === 'tabs' && visibleTabs.map((tab) => (
+                {assetView === 'tabs' ? (
+                  visibleTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`relative flex items-center gap-2.5 text-sm font-medium transition-colors ${
+                        activeTab === tab.id ? 'text-cue-text' : 'text-cue-muted hover:text-cue-text'
+                      }`}
+                    >
+                      <span className={`transition-colors ${activeTab === tab.id ? 'text-cue-lime' : 'text-cue-faint'}`}>
+                        {tab.icon}
+                      </span>
+                      <span>{tab.label}</span>
+                      {tab.isPro && <Badge tone="lime" className="px-1.5 py-0">PRO</Badge>}
+                      {activeTab === tab.id && (
+                        <motion.div
+                          layoutId="activeTabIndicator"
+                          className="absolute inset-x-0 -bottom-[13px] h-0.5 rounded-full bg-cue-lime"
+                          transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
+                        />
+                      )}
+                    </button>
+                  ))
+                ) : (
+                  // Sections mode: the Recordings section header sits here so the
+                  // toggle aligns with it — no separate empty bar above.
                   <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`relative flex items-center gap-2.5 pb-4 text-sm font-medium transition-colors ${
-                      activeTab === tab.id ? 'text-cue-text' : 'text-cue-muted hover:text-cue-text'
-                    }`}
+                    onClick={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))}
+                    className="flex items-center gap-2.5"
                   >
-                    <span className={`transition-colors ${activeTab === tab.id ? 'text-cue-lime' : 'text-cue-faint'}`}>
-                      {tab.icon}
-                    </span>
-                    <span>{tab.label}</span>
-                    {tab.isPro && <Badge tone="lime" className="px-1.5 py-0">PRO</Badge>}
-                    {activeTab === tab.id && (
-                      <motion.div
-                        layoutId="activeTabIndicator"
-                        className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-cue-lime"
-                        transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-                      />
-                    )}
+                    <ChevronDown size={16} className={`text-cue-faint transition-transform ${collapsedSections.recordings ? '-rotate-90' : ''}`} />
+                    <span className="text-cue-lime"><Video className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
+                    <span className="font-display text-lg font-medium tracking-tight text-cue-text">Recordings</span>
+                    <span className="text-sm text-cue-faint">{recordings.length}</span>
                   </button>
-                ))}
+                )}
               </div>
-              <div className="mb-3">{viewToggle}</div>
+              {viewToggle}
             </div>
           </div>
         )}
@@ -708,10 +722,8 @@ export default function ProjectDetailPage() {
           </div>
         ) : (
           <div className={assetView === 'sections' ? 'space-y-10' : ''}>
-            {/* Recordings */}
-            {assetView === 'sections' && sectionVisible('recordings') && (
-              <SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} />
-            )}
+            {/* Recordings header now lives in the asset bar above (sections mode);
+                here we render only its content. */}
             {showBlock('recordings') && (() => {
                 // One recording row (used inside session groups + uploads).
                 const renderRecordingRow = (recording: DetailRecording) => {
