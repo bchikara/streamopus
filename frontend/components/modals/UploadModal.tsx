@@ -295,7 +295,7 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
                 <div className="mb-6">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm text-cue-muted">Uploading…</span>
-                    <span className="text-sm font-medium text-cue-lime">{uploadProgress}%</span>
+                    <span className="text-sm font-medium text-cue-lime">{Math.round(uploadProgress)}%</span>
                   </div>
                   <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
                     <motion.div
