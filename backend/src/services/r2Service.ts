@@ -90,10 +90,10 @@ export async function initiateMultipartUpload(params: InitiateUploadParams) {
   });
   await upload.save();
 
-  return { success: true, uploadId: response.UploadId, key: response.Key!, mongoId: String(upload._id), totalParts };
+  return { success: true, message: 'Multipart upload initiated', uploadId: response.UploadId, key: response.Key!, mongoId: String(upload._id), totalParts };
 }
 
-export async function getPresignedPartUrl(uploadId: string, partNumber: number): Promise<{ url: string; partNumber: number; expiresIn: number }> {
+export async function getPresignedPartUrl(uploadId: string, partNumber: number): Promise<{ success: boolean; url: string; partNumber: number; expiresIn: number }> {
   const upload = await MultipartUpload.findOne({ uploadId });
   if (!upload) throw new Error('Upload not found');
 
@@ -103,7 +103,7 @@ export async function getPresignedPartUrl(uploadId: string, partNumber: number):
     new UploadPartCommand({ Bucket: BUCKET, Key: upload.key, UploadId: uploadId, PartNumber: partNumber }),
     { expiresIn: 3600 }
   );
-  return { url, partNumber, expiresIn: 3600 };
+  return { success: true, url, partNumber, expiresIn: 3600 };
 }
 
 export async function completeUploadPart(uploadId: string, partNumber: number, ETag: string, size: number) {
@@ -111,13 +111,14 @@ export async function completeUploadPart(uploadId: string, partNumber: number, E
   if (!upload) throw new Error('Upload not found');
 
   const alreadyDone = upload.completedParts.find((p) => p.partNumber === partNumber);
-  if (alreadyDone) return { success: true, progress: upload.getProgress() };
+  if (alreadyDone) return { success: true, message: 'Part already uploaded', progress: upload.getProgress() };
 
   upload.completedParts.push({ partNumber, ETag, size, uploadedAt: new Date() });
   await upload.save();
 
   return {
     success: true,
+    message: `Part ${partNumber} uploaded`,
     partNumber,
     completedParts: upload.completedParts.length,
     totalParts: upload.totalParts,
@@ -146,6 +147,7 @@ export async function finalizeMultipartUpload(uploadId: string) {
 
   return {
     success: true,
+    message: 'Upload finalized',
     key: upload.key,
     bucket: BUCKET,
     url: publicUrl(upload.key),
@@ -163,7 +165,7 @@ export async function abortMultipartUpload(uploadId: string) {
   upload.status = 'aborted';
   await upload.save();
 
-  return { success: true };
+  return { success: true, message: 'Upload aborted' };
 }
 
 export async function getUploadStatus(uploadId: string) {
