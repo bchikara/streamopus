@@ -112,6 +112,7 @@ interface DetailSession {
 interface DetailProject {
   id: string;
   name?: string;
+  createdAt?: string;
   recordings?: DetailRecording[];
   edits?: DetailEdit[];
   exports?: DetailExport[];
@@ -387,6 +388,9 @@ export default function ProjectDetailPage() {
     return counts;
   }, [project?.recordings]);
 
+  // Total runtime across all recordings, for the studio meta line.
+  const totalDuration = recordings.reduce((sum, r) => sum + (r.duration || 0), 0);
+
   // Recordings that have (or are generating) a transcript — drives the
   // "Made for You" count so the section/tab hides only when truly empty.
   const madeForYou = recordings.filter((r) =>
@@ -574,8 +578,9 @@ export default function ProjectDetailPage() {
   );
 
   return (
-    <DashboardShell title={project?.name || 'Studio'} action={headerAction}>
-      <div className="relative z-10">
+    <DashboardShell title="" action={headerAction}>
+      {/* Cap content width so rows/headers don't stretch sparsely on wide screens */}
+      <div className="relative z-10 mx-auto max-w-5xl">
         {/* Breadcrumb */}
         <div className="mb-6 flex items-center gap-2 text-sm text-cue-muted">
           <button onClick={() => router.push('/dashboard/projects')} className="transition-colors hover:text-cue-text">
@@ -586,7 +591,7 @@ export default function ProjectDetailPage() {
         </div>
 
         {/* Project Title (Editable) */}
-        <div className="mb-8">
+        <div className="mb-2">
           <input
             ref={nameInputRef}
             type="text"
@@ -599,6 +604,22 @@ export default function ProjectDetailPage() {
             }`}
             placeholder="Untitled"
           />
+        </div>
+
+        {/* Studio meta — fills the header with useful info instead of dead space */}
+        <div className="mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-cue-muted">
+          {recordings.length > 0 && (
+            <span>{recordings.length} recording{recordings.length !== 1 ? 's' : ''}</span>
+          )}
+          {totalDuration > 0 && (
+            <><span className="text-cue-faint">·</span><span>{formatDuration(totalDuration)} total</span></>
+          )}
+          {edits.length > 0 && (
+            <><span className="text-cue-faint">·</span><span>{edits.length} edit{edits.length !== 1 ? 's' : ''}</span></>
+          )}
+          {project?.createdAt && (
+            <><span className="text-cue-faint">·</span><span>Created {formatDate(project.createdAt)}</span></>
+          )}
         </div>
 
         {/* Recordings spine — the events that produced this project's content.
@@ -721,8 +742,8 @@ export default function ProjectDetailPage() {
 
         {/* Tab bar (tabs mode) + view toggle (always) — empty types hidden */}
         {!showStartCreating && (
-          <div className="mb-12 mt-8">
-            <div className="flex items-end justify-between gap-6 border-b border-white/[0.08]">
+          <div className="mb-6 mt-2">
+            <div className={`flex items-end justify-between gap-6 ${assetView === 'tabs' ? 'border-b border-white/[0.08]' : ''}`}>
               <div className="flex items-center gap-6">
                 {assetView === 'tabs' && visibleTabs.map((tab) => (
                   <button
@@ -748,7 +769,7 @@ export default function ProjectDetailPage() {
                 ))}
               </div>
               {/* Sections / Tabs view toggle */}
-              <div className="mb-3 flex items-center gap-0.5 rounded-cue border border-white/10 bg-white/[0.04] p-0.5">
+              <div className={`flex items-center gap-0.5 rounded-cue border border-white/10 bg-white/[0.04] p-0.5 ${assetView === 'tabs' ? 'mb-3' : ''}`}>
                 <button
                   onClick={() => chooseAssetView('sections')}
                   className={`rounded-[0.5rem] p-1.5 transition-colors ${assetView === 'sections' ? 'bg-white/10 text-cue-text' : 'text-cue-muted hover:text-cue-text'}`}
