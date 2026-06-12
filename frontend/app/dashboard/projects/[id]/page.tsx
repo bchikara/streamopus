@@ -172,6 +172,8 @@ export default function ProjectDetailPage() {
   const [recordingShareModalOpen, setRecordingShareModalOpen] = useState(false);
   const [selectedRecordingForShare, setSelectedRecordingForShare] = useState<{ id: string; name: string } | null>(null);
   const [selectedTrackIds, setSelectedTrackIds] = useState<Record<string, string>>({});
+  // Which recording row is expanded to reveal its player + tracks (accordion).
+  const [expandedRecordingId, setExpandedRecordingId] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const updateTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
   const playerRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -314,6 +316,16 @@ export default function ProjectDetailPage() {
 
   const project = data?.project as DetailProject | undefined;
   const recordings: DetailRecording[] = project?.recordings || [];
+
+  // A single-recording studio reads as "the recording" — auto-expand it so the
+  // user doesn't land on one closed row they have to click open.
+  useEffect(() => {
+    const recs = project?.recordings || [];
+    if (recs.length === 1 && expandedRecordingId === null) {
+      setExpandedRecordingId(recs[0].id);
+    }
+  }, [project?.recordings, expandedRecordingId]);
+
   const edits: DetailEdit[] = project?.edits || [];
   const exports: DetailExport[] = project?.exports || [];
   const session: DetailSession | undefined = project?.session;
@@ -696,8 +708,8 @@ export default function ProjectDetailPage() {
                     <div className="mb-6 grid h-16 w-16 place-items-center rounded-cue-lg border border-white/[0.08] bg-cue-surface">
                       <Video size={32} className="text-cue-faint" strokeWidth={1.5} />
                     </div>
-                    <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">No recordings yet</h3>
-                    <p className="mb-6 max-w-sm text-sm text-cue-muted">All your edits will show up here.</p>
+                    <h3 className="mb-2 font-display text-xl font-medium tracking-tight text-cue-text">This studio is empty</h3>
+                    <p className="mb-6 max-w-sm text-sm text-cue-muted">Hit record to capture your first take, or upload a file to get started.</p>
                     <div className="flex items-center gap-3">
                       <Button onClick={handleRecordNow} disabled={isStartingRecording}>
                         <Video size={18} />
@@ -710,9 +722,44 @@ export default function ProjectDetailPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-8">
-                    {recordings.map((recording) => (
-                  <div key={recording.id} className="space-y-4">
+                  <div className="space-y-2">
+                    {recordings.map((recording) => {
+                    const isExpanded = expandedRecordingId === recording.id;
+                    const recReady = recording.tracks?.some((t) => t.status === 'ready');
+                    const recProcessing = recording.tracks?.some((t) => t.status === 'processing');
+                    return (
+                  <div key={recording.id} className={`overflow-hidden rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-cue-raised'}`}>
+                    {/* Compact scannable row header — click to expand */}
+                    <button
+                      onClick={() => setExpandedRecordingId(isExpanded ? null : recording.id)}
+                      className="group flex w-full items-center gap-4 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/30"
+                    >
+                      <ChevronRight size={16} className={`flex-shrink-0 text-cue-faint transition-transform ${isExpanded ? 'rotate-90 text-cue-lime' : ''}`} />
+                      <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-raised text-cue-muted">
+                        <Video size={16} strokeWidth={1.75} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-cue-text transition-colors group-hover:text-cue-lime">{recording.name}</span>
+                        <span className="block text-sm text-cue-muted">
+                          {recording.createdAt && `${formatDate(recording.createdAt)} · `}{formatDuration(recording.duration)}
+                        </span>
+                      </span>
+                      {/* status */}
+                      {recProcessing ? (
+                        <span className="hidden items-center gap-1.5 text-xs text-cue-lime sm:flex"><Loader2 size={13} className="animate-spin" /> Processing</span>
+                      ) : recReady ? (
+                        <span className="hidden items-center gap-1.5 text-xs text-cue-success sm:flex"><CheckCircle2 size={13} /> Ready</span>
+                      ) : null}
+                      <span className="flex-shrink-0">
+                        <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); router.push(`/editor/${recording.id}`); }}>
+                          <Pencil size={15} /> Edit
+                        </Button>
+                      </span>
+                    </button>
+
+                    {/* Expanded body: player + details + tracks (all existing machinery) */}
+                    {isExpanded && (
+                    <div className="space-y-4 border-t border-white/[0.06] p-4">
                     {/* Player */}
                     <div ref={(el) => { playerRefs.current[recording.id] = el; }} className="max-w-md">
                       {(() => {
@@ -972,7 +1019,10 @@ export default function ProjectDetailPage() {
                       </div>
                     )}
                     </div>
-                    ))}
+                    )}
+                    </div>
+                    );
+                    })}
                 </div>
                 )}
               </>
