@@ -342,6 +342,27 @@ export default function ProjectDetailPage() {
     router.push(`/studio/setup/${sessionId}`);
   };
 
+  // Sections / Tabs view toggle — reused in both the tab bar (tabs mode) and
+  // inline on the first section header (sections mode), so it's never floating.
+  const viewToggle = (
+    <div className="flex items-center gap-0.5 rounded-cue border border-white/10 bg-white/[0.04] p-0.5">
+      <button
+        onClick={() => chooseAssetView('sections')}
+        className={`rounded-[0.5rem] p-1.5 transition-colors ${assetView === 'sections' ? 'bg-white/10 text-cue-text' : 'text-cue-muted hover:text-cue-text'}`}
+        aria-label="Sections view" title="Sections"
+      >
+        <Rows3 size={16} />
+      </button>
+      <button
+        onClick={() => chooseAssetView('tabs')}
+        className={`rounded-[0.5rem] p-1.5 transition-colors ${assetView === 'tabs' ? 'bg-white/10 text-cue-text' : 'text-cue-muted hover:text-cue-text'}`}
+        aria-label="Tabs view" title="Tabs"
+      >
+        <Columns3 size={16} />
+      </button>
+    </div>
+  );
+
   const project = data?.project as DetailProject | undefined;
   const recordings: DetailRecording[] = project?.recordings || [];
 
@@ -604,12 +625,49 @@ export default function ProjectDetailPage() {
           )}
         </div>
 
-        {/* Tab bar (tabs mode) + view toggle (always) — empty types hidden */}
+        {/* Start a session — the studio's primary action. Both auto-link to THIS
+            studio (Record starts immediately; Schedule plans one for later). */}
         {!showStartCreating && (
+          <div className="mb-10">
+            <h2 className="mb-3 font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">Start a session</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:max-w-xl">
+              <button
+                onClick={handleRecordNow}
+                disabled={isStartingRecording}
+                className="group flex items-center gap-3 rounded-cue-lg border border-cue-lime/40 bg-cue-lime/[0.08] px-4 py-3.5 text-left transition-colors hover:bg-cue-lime/[0.14] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-cue-lime text-cue-bg">
+                  <Video size={18} strokeWidth={2} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-cue-text">{isStartingRecording ? 'Starting…' : 'Record now'}</span>
+                  <span className="block text-sm text-cue-muted">Go live or capture immediately</span>
+                </span>
+              </button>
+              <button
+                onClick={() => { setProjectIdForSession(projectId); setCreateSessionModalOpen(true); }}
+                className="group flex items-center gap-3 rounded-cue-lg border border-white/[0.10] bg-cue-surface px-4 py-3.5 text-left transition-colors hover:border-white/20 hover:bg-cue-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-cue-raised text-cue-lime">
+                  <Clock size={18} strokeWidth={1.75} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-cue-text">Schedule</span>
+                  <span className="block text-sm text-cue-muted">Plan a time, invite guests</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TABS MODE: tab bar with the view toggle anchored on its baseline.
+            (In sections mode the toggle is rendered inline on the first section
+            header row instead — see below — so it isn't left floating.) */}
+        {!showStartCreating && assetView === 'tabs' && (
           <div className="mb-6 mt-2">
-            <div className={`flex items-end justify-between gap-6 ${assetView === 'tabs' ? 'border-b border-white/[0.08]' : ''}`}>
+            <div className="flex items-end justify-between gap-6 border-b border-white/[0.08]">
               <div className="flex items-center gap-6">
-                {assetView === 'tabs' && visibleTabs.map((tab) => (
+                {visibleTabs.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
@@ -632,23 +690,7 @@ export default function ProjectDetailPage() {
                   </button>
                 ))}
               </div>
-              {/* Sections / Tabs view toggle */}
-              <div className={`flex items-center gap-0.5 rounded-cue border border-white/10 bg-white/[0.04] p-0.5 ${assetView === 'tabs' ? 'mb-3' : ''}`}>
-                <button
-                  onClick={() => chooseAssetView('sections')}
-                  className={`rounded-[0.5rem] p-1.5 transition-colors ${assetView === 'sections' ? 'bg-white/10 text-cue-text' : 'text-cue-muted hover:text-cue-text'}`}
-                  aria-label="Sections view" title="Sections"
-                >
-                  <Rows3 size={16} />
-                </button>
-                <button
-                  onClick={() => chooseAssetView('tabs')}
-                  className={`rounded-[0.5rem] p-1.5 transition-colors ${assetView === 'tabs' ? 'bg-white/10 text-cue-text' : 'text-cue-muted hover:text-cue-text'}`}
-                  aria-label="Tabs view" title="Tabs"
-                >
-                  <Columns3 size={16} />
-                </button>
-              </div>
+              <div className="mb-3">{viewToggle}</div>
             </div>
           </div>
         )}
@@ -665,9 +707,13 @@ export default function ProjectDetailPage() {
           </div>
         ) : (
           <div className={assetView === 'sections' ? 'space-y-10' : ''}>
-            {/* Recordings */}
+            {/* Recordings — in sections mode the view toggle rides on this first
+                header row (right-aligned) so it isn't left floating above. */}
             {assetView === 'sections' && sectionVisible('recordings') && (
-              <SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} />
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex-1"><SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} /></div>
+                <div className="mb-4 flex-shrink-0">{viewToggle}</div>
+              </div>
             )}
             {showBlock('recordings') && (() => {
                 // One recording row (used inside session groups + uploads).
