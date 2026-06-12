@@ -660,14 +660,15 @@ export default function ProjectDetailPage() {
           </div>
         )}
 
-        {/* TABS MODE: tab bar with the view toggle anchored on its baseline.
-            (In sections mode the toggle is rendered inline on the first section
-            header row instead — see below — so it isn't left floating.) */}
-        {!showStartCreating && assetView === 'tabs' && (
+        {/* Asset bar — one consistent row in BOTH modes (same height, same
+            border, toggle always top-right) so switching tabs↔sections never
+            shifts the layout below. Left side: tabs in tabs mode; empty in
+            sections mode (section headers render below). */}
+        {!showStartCreating && (
           <div className="mb-6 mt-2">
-            <div className="flex items-end justify-between gap-6 border-b border-white/[0.08]">
+            <div className="flex min-h-[2.25rem] items-end justify-between gap-6 border-b border-white/[0.08]">
               <div className="flex items-center gap-6">
-                {visibleTabs.map((tab) => (
+                {assetView === 'tabs' && visibleTabs.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
@@ -707,13 +708,9 @@ export default function ProjectDetailPage() {
           </div>
         ) : (
           <div className={assetView === 'sections' ? 'space-y-10' : ''}>
-            {/* Recordings — in sections mode the view toggle rides on this first
-                header row (right-aligned) so it isn't left floating above. */}
+            {/* Recordings */}
             {assetView === 'sections' && sectionVisible('recordings') && (
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex-1"><SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} /></div>
-                <div className="mb-4 flex-shrink-0">{viewToggle}</div>
-              </div>
+              <SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} />
             )}
             {showBlock('recordings') && (() => {
                 // One recording row (used inside session groups + uploads).
