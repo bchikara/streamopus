@@ -59,6 +59,9 @@ export default function MinimalMediaPlayer({
   const [isLoaded, setIsLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [videoSrc, setVideoSrc] = useState<string>('');
+  // Natural aspect ratio of the loaded video (width/height). Drives the player
+  // box so portrait/vertical videos aren't crammed into a landscape frame.
+  const [videoAspect, setVideoAspect] = useState<number | null>(null);
   const [audioSrc, setAudioSrc] = useState<string>('');
   const [audioReady, setAudioReady] = useState(false);
   const audioBlobUrlRef = useRef<string | null>(null);
@@ -170,6 +173,9 @@ export default function MinimalMediaPlayer({
     const mediaElement = type === 'video' ? videoRef.current : audioRef.current;
     if (!mediaElement) return;
     setDuration(mediaElement.duration);
+    if (type === 'video' && videoRef.current?.videoWidth && videoRef.current?.videoHeight) {
+      setVideoAspect(videoRef.current.videoWidth / videoRef.current.videoHeight);
+    }
   };
 
   const handleCanPlay = () => {
@@ -531,9 +537,21 @@ export default function MinimalMediaPlayer({
         setShowSettings(false);
       }}
     >
-      <div className="w-full bg-gradient-to-br from-gray-900/50 via-gray-800/50 to-black/50 rounded-lg border border-white/5 overflow-hidden">
+      <div className="w-full bg-cue-surface rounded-cue-lg border border-white/[0.08] overflow-hidden">
         {type === 'video' && (
-          <div className={`relative ${height}`} onClick={handleVideoClick}>
+          <div
+            className={`relative mx-auto bg-black ${videoAspect ? '' : `w-full ${height}`}`}
+            // Size the box to the video's real shape: landscape fills the column
+            // width; portrait is capped to a modest height (so vertical phone
+            // videos don't dominate the list) with width following the aspect,
+            // centered. object-contain handles any remaining gap.
+            style={videoAspect ? (
+              videoAspect >= 1
+                ? { aspectRatio: String(videoAspect), width: '100%' }
+                : { aspectRatio: String(videoAspect), height: '380px', maxWidth: '100%' }
+            ) : undefined}
+            onClick={handleVideoClick}
+          >
             {/* Video Element */}
             <video
               ref={videoRef}
@@ -554,16 +572,16 @@ export default function MinimalMediaPlayer({
               <button
                 onClick={togglePlayPause}
                 disabled={!isLoaded}
-                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full transition-all shadow-2xl ${
+                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full transition-all shadow-cue-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
                   isLoaded
-                    ? 'bg-opus-purple-500 hover:bg-opus-purple-600 cursor-pointer'
-                    : 'bg-gray-700 cursor-not-allowed opacity-50'
+                    ? 'bg-cue-lime hover:brightness-105 cursor-pointer'
+                    : 'bg-cue-raised cursor-not-allowed opacity-50'
                 }`}
               >
                 {isLoading ? (
-                  <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="w-8 h-8 border-2 border-cue-bg/30 border-t-cue-bg rounded-full animate-spin" />
                 ) : (
-                  <Play className="w-8 h-8 text-white ml-1" fill="white" />
+                  <Play className="w-8 h-8 text-cue-bg ml-1" fill="currentColor" />
                 )}
               </button>
             )}
@@ -591,11 +609,11 @@ export default function MinimalMediaPlayer({
             />
 
             {/* Waveform Display */}
-            <div className="flex-1 flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-black p-8">
+            <div className="flex-1 flex items-center justify-center bg-cue-bg p-8">
               {isLoading ? (
                 <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" />
-                  <span className="text-gray-400 text-sm">Loading audio...</span>
+                  <div className="w-6 h-6 border-2 border-cue-lime/30 border-t-cue-lime rounded-full animate-spin" />
+                  <span className="text-cue-muted text-sm">Loading audio...</span>
                 </div>
               ) : audioSrc && audioRef.current && audioReady ? (
                 <div className="w-full max-w-4xl">
@@ -605,9 +623,9 @@ export default function MinimalMediaPlayer({
                       currentTime={currentTime}
                       duration={duration}
                       height={120}
-                      barColor="rgba(168, 85, 247, 0.3)"
-                      progressColor="rgba(168, 85, 247, 0.8)"
-                      className="rounded-lg"
+                      barColor="rgba(199, 240, 0, 0.25)"
+                      progressColor="rgba(199, 240, 0, 0.9)"
+                      className="rounded-cue"
                       onSeek={(time) => {
                         if (audioRef.current) {
                           audioRef.current.currentTime = time;
@@ -618,13 +636,13 @@ export default function MinimalMediaPlayer({
                     <SimpleAudioWaveform
                       audioElement={audioRef.current}
                       height={120}
-                      barColor="rgba(168, 85, 247, 0.8)"
-                      className="rounded-lg"
+                      barColor="rgba(199, 240, 0, 0.9)"
+                      className="rounded-cue"
                     />
                   )}
                 </div>
               ) : (
-                <div className="text-gray-500 text-sm">No audio loaded</div>
+                <div className="text-cue-faint text-sm">No audio loaded</div>
               )}
             </div>
 
@@ -633,16 +651,16 @@ export default function MinimalMediaPlayer({
               <button
                 onClick={togglePlayPause}
                 disabled={!isLoaded}
-                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full transition-all shadow-2xl ${
+                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full transition-all shadow-cue-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
                   isLoaded
-                    ? 'bg-opus-purple-500 hover:bg-opus-purple-600 cursor-pointer'
-                    : 'bg-gray-700 cursor-not-allowed opacity-50'
+                    ? 'bg-cue-lime hover:brightness-105 cursor-pointer'
+                    : 'bg-cue-raised cursor-not-allowed opacity-50'
                 }`}
               >
                 {isLoading ? (
-                  <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="w-8 h-8 border-2 border-cue-bg/30 border-t-cue-bg rounded-full animate-spin" />
                 ) : (
-                  <Play className="w-8 h-8 text-white ml-1" fill="white" />
+                  <Play className="w-8 h-8 text-cue-bg ml-1" fill="currentColor" />
                 )}
               </button>
             )}
@@ -657,7 +675,7 @@ export default function MinimalMediaPlayer({
                 e.stopPropagation();
                 setShowSettings(!showSettings);
               }}
-              className="p-2 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-white hover:text-opus-purple-400 hover:bg-black/80 transition-all"
+              className="p-2 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-white hover:text-cue-lime hover:bg-black/80 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
             >
               <Settings className="w-5 h-5" />
             </button>
@@ -666,13 +684,13 @@ export default function MinimalMediaPlayer({
 
         {/* Settings Menu */}
         {showSettings && (
-          <div className="absolute bottom-20 right-4 w-80 bg-black/95 backdrop-blur-md rounded-lg border border-white/10 shadow-2xl z-50">
+          <div className="absolute bottom-20 right-4 w-80 bg-cue-overlay/95 backdrop-blur-md rounded-cue-lg border border-white/[0.08] shadow-cue-panel z-50">
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-              <h3 className="text-white font-medium">Settings</h3>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.08]">
+              <h3 className="text-cue-text font-display font-medium tracking-tight">Settings</h3>
               <button
                 onClick={() => setShowSettings(false)}
-                className="text-gray-400 hover:text-white transition-colors"
+                className="text-cue-muted hover:text-cue-text transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -680,8 +698,8 @@ export default function MinimalMediaPlayer({
 
             {/* Audio Track Selection */}
             {audioTracks.length > 0 && (
-              <div className="border-b border-white/10">
-                <div className="px-4 py-2 text-sm text-gray-400">Audio Track ({audioTracks.length})</div>
+              <div className="border-b border-white/[0.08]">
+                <div className="px-4 py-2 text-sm text-cue-muted">Audio Track ({audioTracks.length})</div>
                 <div className="max-h-60 overflow-y-auto">
                   {/* Original Video Audio Option */}
                   <button
@@ -695,9 +713,9 @@ export default function MinimalMediaPlayer({
                     }}
                     className="w-full px-4 py-3 text-left hover:bg-white/5 transition-colors flex items-center justify-between group"
                   >
-                    <span className="text-white text-sm">Original (Video Audio)</span>
+                    <span className="text-cue-text text-sm">Original (Video Audio)</span>
                     {!selectedAudioTrackId && (
-                      <Check className="w-4 h-4 text-opus-purple-400" />
+                      <Check className="w-4 h-4 text-cue-lime" />
                     )}
                   </button>
 
@@ -724,22 +742,22 @@ export default function MinimalMediaPlayer({
                       }`}
                     >
                       <div className="flex-1">
-                        <span className="text-white text-sm">{track.name}</span>
+                        <span className="text-cue-text text-sm">{track.name}</span>
                         {loadingTracks.has(track.id) && (
-                          <span className="text-xs text-yellow-400 ml-2 flex items-center gap-1">
-                            <div className="w-3 h-3 border-2 border-yellow-400/30 border-t-yellow-400 rounded-full animate-spin" />
+                          <span className="text-xs text-cue-warn ml-2 flex items-center gap-1">
+                            <div className="w-3 h-3 border-2 border-cue-warn/30 border-t-cue-warn rounded-full animate-spin" />
                             Loading...
                           </span>
                         )}
                         {failedTracks.has(track.id) && (
-                          <span className="text-xs text-red-400 ml-2">(Failed - Click to retry)</span>
+                          <span className="text-xs text-cue-danger ml-2">(Failed - Click to retry)</span>
                         )}
                         {loadedTracks.has(track.id) && selectedAudioTrackId !== track.id && (
-                          <span className="text-xs text-green-400 ml-2">(Ready)</span>
+                          <span className="text-xs text-cue-success ml-2">(Ready)</span>
                         )}
                       </div>
                       {selectedAudioTrackId === track.id && (
-                        <Check className="w-4 h-4 text-opus-purple-400" />
+                        <Check className="w-4 h-4 text-cue-lime" />
                       )}
                     </button>
                   ))}
@@ -749,17 +767,17 @@ export default function MinimalMediaPlayer({
 
             {/* Playback Speed */}
             <div>
-              <div className="px-4 py-2 text-sm text-gray-400">Playback Speed</div>
+              <div className="px-4 py-2 text-sm text-cue-muted">Playback Speed</div>
               <div className="px-4 pb-4">
                 <div className="grid grid-cols-4 gap-2">
                   {playbackSpeeds.map((speed) => (
                     <button
                       key={speed}
                       onClick={() => changePlaybackSpeed(speed)}
-                      className={`px-3 py-2 rounded text-sm transition-colors ${
+                      className={`px-3 py-2 rounded-cue text-sm transition-colors ${
                         playbackSpeed === speed
-                          ? 'bg-opus-purple-500 text-white'
-                          : 'bg-white/5 text-gray-300 hover:bg-white/10'
+                          ? 'bg-cue-lime text-cue-bg'
+                          : 'bg-white/5 text-cue-muted hover:bg-white/10'
                       }`}
                     >
                       {speed}x
@@ -785,11 +803,11 @@ export default function MinimalMediaPlayer({
           onClick={handleProgressClick}
         >
           <div
-            className="absolute h-full bg-opus-purple-500 transition-all"
+            className="absolute h-full bg-cue-lime transition-all"
             style={{ width: `${progress}%` }}
           />
           <div
-            className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-opus-purple-500 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+            className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-cue-lime rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
             style={{ left: `${progress}%`, marginLeft: '-6px' }}
           />
         </div>

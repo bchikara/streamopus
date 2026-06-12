@@ -26,6 +26,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Upload as UploadIcon,
+  Rows3,
+  Columns3,
 } from 'lucide-react';
 import { DashboardShell, Button, Badge } from '@/components/cue';
 import UploadModal from '@/components/modals/UploadModal';
@@ -125,6 +127,30 @@ interface DetailTabItem {
   icon: React.ReactNode;
 }
 
+// Collapsible section header used in the "sections" asset view.
+function SectionHeader({
+  label, count, icon, collapsed, onToggle,
+}: {
+  id: string;
+  label: string;
+  count: number;
+  icon: React.ReactNode;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      onClick={onToggle}
+      className="group mb-4 flex w-full items-center gap-2.5 text-left"
+    >
+      <ChevronDown size={16} className={`text-cue-faint transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+      <span className="text-cue-lime">{icon}</span>
+      <span className="font-display text-lg font-medium tracking-tight text-cue-text">{label}</span>
+      <span className="text-sm text-cue-faint">{count}</span>
+    </button>
+  );
+}
+
 export default function ProjectDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -164,6 +190,18 @@ export default function ProjectDetailPage() {
   const [createDropdownOpen, setCreateDropdownOpen] = useState(false);
   const [menuDropdownOpen, setMenuDropdownOpen] = useState(false);
   const [openSessionMenuId, setOpenSessionMenuId] = useState<string | null>(null);
+  // Asset view: 'sections' (all non-empty stacked, default) or 'tabs' (one at a
+  // time). Persisted. Empty asset types are hidden in BOTH modes.
+  const [assetView, setAssetView] = useState<'sections' | 'tabs'>('sections');
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('studioAssetView') : null;
+    if (saved === 'tabs' || saved === 'sections') setAssetView(saved);
+  }, []);
+  const chooseAssetView = (v: 'sections' | 'tabs') => {
+    setAssetView(v);
+    if (typeof window !== 'undefined') localStorage.setItem('studioAssetView', v);
+  };
   const [aiVoiceModalOpen, setAiVoiceModalOpen] = useState(false);
   const [aiTranslateModalOpen, setAiTranslateModalOpen] = useState(false);
   const [selectedRecordingForTranslation, setSelectedRecordingForTranslation] = useState<{id: string, name: string} | null>(null);
@@ -376,6 +414,26 @@ export default function ProjectDetailPage() {
       icon: <FileDown className="h-[18px] w-[18px]" strokeWidth={1.75} />,
     },
   ];
+
+  // Hide empty asset types (no dead "Made for You"/empty Exports). Recordings
+  // stays visible whenever the studio has any content so there's always a home.
+  const anyContent = recordings.length > 0 || edits.length > 0 || exports.length > 0;
+  const visibleTabs = tabs.filter((t) => (t.count ?? 0) > 0 || (t.id === 'recordings' && anyContent));
+
+  // Keep the active tab valid as content changes (e.g. all recordings deleted).
+  useEffect(() => {
+    if (assetView === 'tabs' && visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(visibleTabs[0].id);
+    }
+  }, [assetView, visibleTabs, activeTab, setActiveTab]);
+
+  // Whether to render a given asset block: in tabs mode only the active tab;
+  // in sections mode every visible (non-empty) section.
+  const showBlock = (id: ProjectTab) =>
+    assetView === 'tabs'
+      ? activeTab === id
+      : visibleTabs.some((t) => t.id === id) && !collapsedSections[id];
+  const sectionVisible = (id: ProjectTab) => visibleTabs.some((t) => t.id === id);
 
   const formatDuration = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -650,34 +708,51 @@ export default function ProjectDetailPage() {
           </div>
         )}
 
-        {/* Tabs */}
+        {/* Tab bar (tabs mode) + view toggle (always) — empty types hidden */}
         {!showStartCreating && (
           <div className="mb-12 mt-8">
-            <div className="flex items-center gap-6 border-b border-white/[0.08]">
-              {tabs.map((tab) => (
+            <div className="flex items-end justify-between gap-6 border-b border-white/[0.08]">
+              <div className="flex items-center gap-6">
+                {assetView === 'tabs' && visibleTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative flex items-center gap-2.5 pb-4 text-sm font-medium transition-colors ${
+                      activeTab === tab.id ? 'text-cue-text' : 'text-cue-muted hover:text-cue-text'
+                    }`}
+                  >
+                    <span className={`transition-colors ${activeTab === tab.id ? 'text-cue-lime' : 'text-cue-faint'}`}>
+                      {tab.icon}
+                    </span>
+                    <span>{tab.label}</span>
+                    {tab.isPro && <Badge tone="lime" className="px-1.5 py-0">PRO</Badge>}
+                    {activeTab === tab.id && (
+                      <motion.div
+                        layoutId="activeTabIndicator"
+                        className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-cue-lime"
+                        transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
+                      />
+                    )}
+                  </button>
+                ))}
+              </div>
+              {/* Sections / Tabs view toggle */}
+              <div className="mb-3 flex items-center gap-0.5 rounded-cue border border-white/10 bg-white/[0.04] p-0.5">
                 <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`relative flex items-center gap-2.5 pb-4 text-sm font-medium transition-colors ${
-                    activeTab === tab.id ? 'text-cue-text' : 'text-cue-muted hover:text-cue-text'
-                  }`}
+                  onClick={() => chooseAssetView('sections')}
+                  className={`rounded-[0.5rem] p-1.5 transition-colors ${assetView === 'sections' ? 'bg-white/10 text-cue-text' : 'text-cue-muted hover:text-cue-text'}`}
+                  aria-label="Sections view" title="Sections"
                 >
-                  <span className={`transition-colors ${activeTab === tab.id ? 'text-cue-lime' : 'text-cue-faint'}`}>
-                    {tab.icon}
-                  </span>
-                  <span>{tab.label}</span>
-                  {tab.isPro && (
-                    <Badge tone="lime" className="px-1.5 py-0">PRO</Badge>
-                  )}
-                  {activeTab === tab.id && (
-                    <motion.div
-                      layoutId="activeTabIndicator"
-                      className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-cue-lime"
-                      transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-                    />
-                  )}
+                  <Rows3 size={16} />
                 </button>
-              ))}
+                <button
+                  onClick={() => chooseAssetView('tabs')}
+                  className={`rounded-[0.5rem] p-1.5 transition-colors ${assetView === 'tabs' ? 'bg-white/10 text-cue-text' : 'text-cue-muted hover:text-cue-text'}`}
+                  aria-label="Tabs view" title="Tabs"
+                >
+                  <Columns3 size={16} />
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -693,16 +768,12 @@ export default function ProjectDetailPage() {
             />
           </div>
         ) : (
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.3 }}
-            >
-            {/* Recordings Tab */}
-            {activeTab === 'recordings' && (
+          <div className={assetView === 'sections' ? 'space-y-10' : ''}>
+            {/* Recordings */}
+            {assetView === 'sections' && sectionVisible('recordings') && (
+              <SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} />
+            )}
+            {showBlock('recordings') && (
               <>
                 {recordings.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -1034,8 +1105,11 @@ export default function ProjectDetailPage() {
               </>
             )}
 
-            {/* Made for You Tab */}
-            {activeTab === 'made-for-you' && (
+            {/* Made for You */}
+            {assetView === 'sections' && sectionVisible('made-for-you') && (
+              <SectionHeader id="made-for-you" label="Made for You" count={0} icon={<Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections['made-for-you']} onToggle={() => setCollapsedSections((s) => ({ ...s, 'made-for-you': !s['made-for-you'] }))} />
+            )}
+            {showBlock('made-for-you') && (
               <>
                 {recordings.filter((r) =>
                   r.transcript ||
@@ -1086,8 +1160,11 @@ export default function ProjectDetailPage() {
               </>
             )}
 
-            {/* Edits Tab */}
-            {activeTab === 'edits' && (
+            {/* Edits */}
+            {assetView === 'sections' && sectionVisible('edits') && (
+              <SectionHeader id="edits" label="Edits" count={edits.length} icon={<Pencil className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.edits} onToggle={() => setCollapsedSections((s) => ({ ...s, edits: !s.edits }))} />
+            )}
+            {showBlock('edits') && (
               <div>
                 {edits.length > 0 ? (
                   <div className="space-y-8">
@@ -1140,8 +1217,11 @@ export default function ProjectDetailPage() {
               </div>
             )}
 
-            {/* Exports Tab */}
-            {activeTab === 'exports' && (
+            {/* Exports */}
+            {assetView === 'sections' && sectionVisible('exports') && (
+              <SectionHeader id="exports" label="Exports" count={exports.length} icon={<FileDown className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.exports} onToggle={() => setCollapsedSections((s) => ({ ...s, exports: !s.exports }))} />
+            )}
+            {showBlock('exports') && (
               <div>
                 {exports.length > 0 ? (
                   <div className="max-w-2xl space-y-4">
@@ -1188,8 +1268,7 @@ export default function ProjectDetailPage() {
                 )}
               </div>
             )}
-          </motion.div>
-        </AnimatePresence>
+          </div>
         )}
       </div>
 
