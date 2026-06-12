@@ -141,12 +141,12 @@ function SectionHeader({
   return (
     <button
       onClick={onToggle}
-      className="group mb-4 flex w-full items-center gap-2.5 text-left"
+      className="group mb-4 flex w-full items-center gap-2.5 text-left text-sm font-medium"
     >
       <ChevronDown size={16} className={`text-cue-faint transition-transform ${collapsed ? '-rotate-90' : ''}`} />
       <span className="text-cue-lime">{icon}</span>
-      <span className="font-display text-lg font-medium tracking-tight text-cue-text">{label}</span>
-      <span className="text-sm text-cue-faint">{count}</span>
+      <span className="text-cue-text">{label}</span>
+      <span className="text-cue-faint">{count}</span>
     </button>
   );
 }
@@ -630,30 +630,32 @@ export default function ProjectDetailPage() {
         {!showStartCreating && (
           <div className="mb-10">
             <h2 className="mb-3 font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">Start a session</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:max-w-xl">
+            <div className="flex flex-wrap items-stretch gap-3">
+              {/* Record — solid lime, the clear primary (subtle glow for depth) */}
               <button
                 onClick={handleRecordNow}
                 disabled={isStartingRecording}
-                className="group flex items-center gap-3 rounded-cue-lg border border-cue-lime/40 bg-cue-lime/[0.08] px-4 py-3.5 text-left transition-colors hover:bg-cue-lime/[0.14] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="group flex items-center gap-3 rounded-cue-lg bg-cue-lime px-5 py-3 text-cue-bg shadow-[0_8px_24px_-10px_rgba(199,240,0,0.5)] transition-[filter,transform] hover:brightness-[1.07] active:scale-[0.99] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 focus-visible:ring-offset-2 focus-visible:ring-offset-cue-bg"
               >
-                <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-cue-lime text-cue-bg">
-                  <Video size={18} strokeWidth={2} />
+                <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-cue-bg/15">
+                  <Video size={17} strokeWidth={2.25} />
                 </span>
-                <span className="min-w-0">
-                  <span className="block font-medium text-cue-text">{isStartingRecording ? 'Starting…' : 'Record now'}</span>
-                  <span className="block text-sm text-cue-muted">Go live or capture immediately</span>
+                <span className="text-left leading-tight">
+                  <span className="block text-sm font-semibold">{isStartingRecording ? 'Starting…' : 'Record now'}</span>
+                  <span className="block text-[12.5px] font-medium text-cue-bg/80">Go live or capture</span>
                 </span>
               </button>
+              {/* Schedule — solid surface sibling, secondary (not a thin ghost) */}
               <button
                 onClick={() => { setProjectIdForSession(projectId); setCreateSessionModalOpen(true); }}
-                className="group flex items-center gap-3 rounded-cue-lg border border-white/[0.10] bg-cue-surface px-4 py-3.5 text-left transition-colors hover:border-white/20 hover:bg-cue-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="group flex items-center gap-3 rounded-cue-lg border border-white/10 bg-cue-surface px-5 py-3 text-left text-cue-text transition-colors hover:border-cue-lime/30 hover:bg-cue-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
               >
-                <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-cue-raised text-cue-lime">
-                  <Clock size={18} strokeWidth={1.75} />
+                <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-cue-raised text-cue-lime">
+                  <Clock size={17} strokeWidth={1.75} />
                 </span>
-                <span className="min-w-0">
-                  <span className="block font-medium text-cue-text">Schedule</span>
-                  <span className="block text-sm text-cue-muted">Plan a time, invite guests</span>
+                <span className="leading-tight">
+                  <span className="block text-sm font-semibold">Schedule</span>
+                  <span className="block text-[12.5px] text-cue-muted">Plan a time, invite guests</span>
                 </span>
               </button>
             </div>
@@ -696,12 +698,12 @@ export default function ProjectDetailPage() {
                   // toggle aligns with it — no separate empty bar above.
                   <button
                     onClick={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))}
-                    className="flex items-center gap-2.5"
+                    className="flex items-center gap-2.5 text-sm font-medium"
                   >
                     <ChevronDown size={16} className={`text-cue-faint transition-transform ${collapsedSections.recordings ? '-rotate-90' : ''}`} />
                     <span className="text-cue-lime"><Video className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
-                    <span className="font-display text-lg font-medium tracking-tight text-cue-text">Recordings</span>
-                    <span className="text-sm text-cue-faint">{recordings.length}</span>
+                    <span className="text-cue-text">Recordings</span>
+                    <span className="text-cue-faint">{recordings.length}</span>
                   </button>
                 )}
               </div>
