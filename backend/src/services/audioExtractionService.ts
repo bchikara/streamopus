@@ -79,16 +79,43 @@ export class AudioExtractionService {
    * @returns Promise<number> - Duration in seconds
    */
   static async getAudioDuration(audioPath: string): Promise<number> {
-    return new Promise((resolve, reject) => {
-      ffmpeg.ffprobe(audioPath, (err, metadata) => {
+    return this.getMediaDuration(audioPath);
+  }
+
+  /**
+   * Whether a media file contains at least one audio stream. Muted/silent
+   * videos (screen recordings, exports) have none — extracting audio from them
+   * makes FFmpeg error, so we probe first and skip extraction when false.
+   */
+  static async hasAudioStream(mediaPath: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      ffmpeg.ffprobe(mediaPath, (err, metadata) => {
         if (err) {
-          logger.error('Failed to get audio duration:', err as Error);
-          reject(err);
+          logger.warn('Failed to probe for audio stream', { mediaPath, error: (err as Error).message });
+          resolve(false);
           return;
         }
+        const hasAudio = (metadata?.streams || []).some((s) => s.codec_type === 'audio');
+        resolve(hasAudio);
+      });
+    });
+  }
 
-        const duration = metadata.format.duration || 0;
-        resolve(duration);
+  /**
+   * Get a media file's container duration in seconds (video OR audio).
+   * Uses format.duration, which is present for silent videos too — unlike the
+   * extracted audio file, whose duration is 0 when the source has no audio.
+   * Returns 0 (never rejects) so a probe failure can't zero out a real duration.
+   */
+  static async getMediaDuration(mediaPath: string): Promise<number> {
+    return new Promise((resolve) => {
+      ffmpeg.ffprobe(mediaPath, (err, metadata) => {
+        if (err) {
+          logger.warn('Failed to probe media duration', { mediaPath, error: (err as Error).message });
+          resolve(0);
+          return;
+        }
+        resolve(metadata?.format?.duration || 0);
       });
     });
   }

@@ -47,6 +47,34 @@ audioExtractionQueue.process(async (job) => {
       localVideoPath = videoFilePath;
     }
 
+    // Muted/silent videos have no audio stream — extracting would make FFmpeg
+    // error (this was leaving the audio track in "error" and duration at 0:00).
+    // Detect it, set the real duration from the video, drop the placeholder
+    // audio track, and finish cleanly.
+    const hasAudio = await AudioExtractionService.hasAudioStream(localVideoPath);
+    if (!hasAudio) {
+      const clipDuration = await AudioExtractionService.getMediaDuration(localVideoPath);
+      logger.info('No audio stream — skipping extraction', { recordingId, trackId, clipDuration });
+
+      const videoTrack = await Track.findOne({ recordingId, type: 'video' });
+      if (videoTrack && (!videoTrack.duration || videoTrack.duration === 0)) {
+        videoTrack.duration = clipDuration;
+        await videoTrack.save();
+      }
+      const recording = await Recording.findById(recordingId);
+      if (recording) {
+        if (!recording.duration || recording.duration === 0) recording.duration = clipDuration;
+        recording.trackIds = (recording.trackIds || []).filter((id) => String(id) !== String(trackId));
+        await recording.save();
+      }
+      await Track.findByIdAndDelete(trackId);
+
+      emitToUser(io, userId, 'audio-extraction-complete', {
+        recordingId, trackId: String(trackId), removed: true, reason: 'no-audio',
+      });
+      return { success: true, noAudio: true };
+    }
+
     localAudioPath = await AudioExtractionService.extractAudioFromVideo(
       localVideoPath,
       recordingName,
@@ -56,7 +84,12 @@ audioExtractionQueue.process(async (job) => {
       }
     );
 
+    // Probe the SOURCE VIDEO for the authoritative duration — a silent video
+    // yields a 0-length extracted audio, so audio duration alone would be 0:00.
+    const videoDuration = await AudioExtractionService.getMediaDuration(localVideoPath);
     const audioDuration = await AudioExtractionService.getAudioDuration(localAudioPath);
+    // The real clip length: prefer the video's, fall back to audio's.
+    const clipDuration = videoDuration || audioDuration;
     const audioFileName = path.basename(localAudioPath);
 
     let audioR2Key: string;
@@ -88,21 +121,22 @@ audioExtractionQueue.process(async (job) => {
 
     track.s3Key = audioR2Key;
     track.url = audioUrl;
-    track.duration = audioDuration;
+    // Audio track keeps its own length, but never 0 when we know the clip length.
+    track.duration = audioDuration || clipDuration;
     track.sourceName = audioFileName;
     track.status = 'ready';
     track.waveformData = waveformData;
     await track.save();
 
     const videoTrack = await Track.findOne({ recordingId, type: 'video' });
-    if (videoTrack && videoTrack.duration === 0) {
-      videoTrack.duration = audioDuration;
+    if (videoTrack && (!videoTrack.duration || videoTrack.duration === 0)) {
+      videoTrack.duration = clipDuration;
       await videoTrack.save();
     }
 
     const recording = await Recording.findById(recordingId);
-    if (recording) {
-      recording.duration = audioDuration;
+    if (recording && (!recording.duration || recording.duration === 0)) {
+      recording.duration = clipDuration;
       await recording.save();
     }
 
