@@ -1,5 +1,14 @@
 # Project ↔ Session Flow Redesign
 
+> ## Studios LIST view (`/projects`) — design notes from 2026-06-11 screenshot review
+> The grid view of all studios has these weaknesses to fix in the design pass (research wc3vf303h covers card/scannability guidance that applies here):
+> - **Empty identical thumbnails** — all 8 cards show the same gray camera-icon placeholder; nothing to scan by. Need visual differentiation (generated cover from first frame/waveform, color/initial fallback, or a denser list).
+> - **Cards too large** — 4-across but huge; ~70% of each card is an empty thumbnail showing nothing. Wasted vertical space; consider smaller cards or a denser default list view.
+> - **Redundant metadata** — "0 Recordings • 0 Edits" repeated on every empty card is noise. Empty vs content studios look identical; differentiate (hide zero-counts, or show a clear "Empty" affordance / quick "Record" CTA on empties).
+> - **Date badge placement** — monospace black pill floats mid-card competing with the title; integrate into the meta row.
+> - **FIXED 2026-06-11:** "Invalid Date" on older studios (card used `new Date(session.startTime)` where startTime is time-only "16:00"); now `safeShortDate(createdAt)`.
+> Open question for the redesign: list view should arguably be the DEFAULT for a content library (denser, scannable) with grid as opt-in — validate against research.
+
 > Status: **DESIGN / PROPOSAL** — no code in this doc is built yet. Decisions still open are marked 🔶.
 > Author context: follows the creation-friction work already shipped on `redesign-foundation`
 > (record-now path, progressive session modal, `createProject` decoupling, templates, transcript auto-naming).
