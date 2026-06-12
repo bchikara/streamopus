@@ -7,6 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
+import { R2FileManager } from '../services/r2Service';
 import { logger } from '../utils/logger';
 import type { UploadResult } from '../types/services';
 
@@ -46,6 +47,16 @@ export class UploadController {
       const recordingName = req.body.name || result.file.originalName;
       const R2_BUCKET = process.env.R2_BUCKET_NAME || 'opus';
 
+      // Unify storage on R2: push the just-uploaded local file to R2 so ALL
+      // uploads (small REST + large chunked) live in one durable store. The
+      // track url/s3Key point at the R2 key; downstream workers (extraction,
+      // waveform) and streaming all read from R2.
+      const localPath = path.join(process.cwd(), 'uploads', result.file.path);
+      const r2Type = result.file.type === 'audio' ? 'audio' : 'video';
+      const { key: r2Key } = await R2FileManager.uploadToR2(localPath, r2Type);
+      await deleteUploadedFile(result.file.path).catch(() => { /* best-effort temp cleanup */ });
+      logger.info('Upload pushed to R2', { r2Key });
+
       // Create the Recording, then real Track documents in the Track collection
       // (NOT legacy embedded tracks) so the audio-extraction/waveform workers can
       // findById the track, set its url/duration/status, and emit progress.
@@ -59,7 +70,7 @@ export class UploadController {
         const videoTrack = await Track.create({
           recordingId: recording._id, participantId: userId,
           sourceId: 'upload-video-1', sourceType: 'camera', sourceName: result.file.originalName,
-          type: 'video', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+          type: 'video', s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
           size: result.file.size || 0, codec: 'h264', bitrate: 0, duration: 0,
           status: 'ready', format: result.file.mimeType || 'video/mp4',
           chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
@@ -74,9 +85,11 @@ export class UploadController {
         });
         trackIds.push(videoTrack._id as Types.ObjectId, audioTrack._id as Types.ObjectId);
 
+        // Pass the R2 key — the extraction worker downloads from R2, extracts,
+        // and re-uploads the audio to R2 (its isR2Key branch).
         await audioExtractionQueue.add({
           recordingId: String(recording._id),
-          videoFilePath: path.join(process.cwd(), 'uploads', result.file.path),
+          videoFilePath: r2Key,
           recordingName,
           trackId: String(audioTrack._id),
           userId,
@@ -87,7 +100,7 @@ export class UploadController {
         const audioTrack = await Track.create({
           recordingId: recording._id, participantId: userId,
           sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: result.file.originalName,
-          type: 'audio', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+          type: 'audio', s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
           size: result.file.size || 0, codec: 'mp3', bitrate: 128000, duration: 0,
           status: 'ready', format: result.file.mimeType || 'audio/mpeg',
           chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
@@ -109,13 +122,12 @@ export class UploadController {
       }
 
       if (result.file.type === 'audio') {
-        const audioFilePath = path.join(process.cwd(), 'uploads', result.file.path);
         const audioTrackId = String(trackIds[0]);
 
         const job = await waveformQueue.add({
           recordingId: String(recording._id),
           trackId: audioTrackId,
-          audioFilePath,
+          audioFilePath: r2Key,
         });
 
         const waitingJobs = await waveformQueue.getWaiting();
@@ -169,6 +181,13 @@ export class UploadController {
         if (!result.success || !result.file) continue;
 
         const R2_BUCKET = process.env.R2_BUCKET_NAME || 'opus';
+
+        // Push to R2 so multi-uploads are durable too (same as single upload).
+        const localPath = path.join(process.cwd(), 'uploads', result.file.path);
+        const r2Type = result.file.type === 'audio' ? 'audio' : 'video';
+        const { key: r2Key } = await R2FileManager.uploadToR2(localPath, r2Type);
+        await deleteUploadedFile(result.file.path).catch(() => { /* best-effort temp cleanup */ });
+
         const recording = new Recording({ projectId, name: result.file.originalName, duration: 0, status: 'ready' });
         await recording.save();
         const mTrackIds: Types.ObjectId[] = [];
@@ -178,7 +197,7 @@ export class UploadController {
           const videoTrack = await Track.create({
             recordingId: recording._id, participantId: userId,
             sourceId: 'upload-video-1', sourceType: 'camera', sourceName: result.file.originalName,
-            type: 'video', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+            type: 'video', s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
             size: result.file.size || 0, codec: 'h264', bitrate: 0, duration: 0,
             status: 'ready', format: result.file.mimeType || 'video/mp4',
             chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
@@ -194,7 +213,7 @@ export class UploadController {
           mTrackIds.push(videoTrack._id as Types.ObjectId, audioTrack._id as Types.ObjectId);
           await audioExtractionQueue.add({
             recordingId: String(recording._id),
-            videoFilePath: path.join(process.cwd(), 'uploads', result.file.path),
+            videoFilePath: r2Key,
             recordingName: result.file.originalName, trackId: String(audioTrack._id), userId,
           });
           logger.debug('Audio extraction job queued (multi-upload)', { recordingId: String(recording._id) });
@@ -202,15 +221,14 @@ export class UploadController {
           const audioTrack = await Track.create({
             recordingId: recording._id, participantId: userId,
             sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: result.file.originalName,
-            type: 'audio', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+            type: 'audio', s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
             size: result.file.size || 0, codec: 'mp3', bitrate: 128000, duration: 0,
             status: 'ready', format: result.file.mimeType || 'audio/mpeg',
             chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
           });
           mTrackIds.push(audioTrack._id as Types.ObjectId);
 
-          const audioFilePath = path.join(process.cwd(), 'uploads', result.file.path);
-          const job = await waveformQueue.add({ recordingId: String(recording._id), trackId: String(audioTrack._id), audioFilePath });
+          const job = await waveformQueue.add({ recordingId: String(recording._id), trackId: String(audioTrack._id), audioFilePath: r2Key });
           const waitingJobs = await waveformQueue.getWaiting();
           const queuePosition = waitingJobs.findIndex((j) => j.id === job.id) + 1;
           logger.debug('Waveform generation job queued (multi-upload)', { recordingId: String(recording._id), queuePosition });
