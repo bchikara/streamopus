@@ -19,11 +19,23 @@ export const audioExtractionQueue = new Queue<AudioExtractionJob>('audio-extract
   redis: { host: REDIS_HOST, port: REDIS_PORT },
 });
 
-function emitToUser(io: ReturnType<typeof getIO>, userId: string | undefined, event: string, data: unknown): void {
-  if (userId) {
-    io.to(`user:${userId}`).emit(event, data);
-  } else {
-    io.emit(event, data);
+// Progress emits are best-effort UI updates — they must NEVER fail the job.
+// getIO() throws "Socket.io not initialized" in some worker contexts, which was
+// crashing extraction before it could set duration. Resolve io lazily + guard.
+function safeIO(): ReturnType<typeof getIO> | null {
+  try { return getIO(); } catch { return null; }
+}
+
+function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefined, event: string, data: unknown): void {
+  if (!io) return;
+  try {
+    if (userId) {
+      io.to(`user:${userId}`).emit(event, data);
+    } else {
+      io.emit(event, data);
+    }
+  } catch {
+    /* non-critical: never let a UI emit break extraction */
   }
 }
 
@@ -32,7 +44,7 @@ audioExtractionQueue.process(async (job) => {
 
   logger.info('Audio extraction started', { jobId: job.id, recordingId, trackId });
 
-  const io = getIO();
+  const io = safeIO();
   let localVideoPath: string | null = null;
   let localAudioPath: string | null = null;
   const isR2Key = videoFilePath.startsWith('uploads/');

@@ -33,11 +33,16 @@ export const transcriptionQueue = new Queue('transcription', {
   redis: { host: REDIS_HOST, port: REDIS_PORT },
 });
 
-function emitToUser(io: ReturnType<typeof getIO>, userId: string | undefined, event: string, data: unknown): void {
-  if (userId) {
-    io.to(`user:${userId}`).emit(event, data);
-  } else {
-    io.emit(event, data);
+function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefined, event: string, data: unknown): void {
+  if (!io) return;
+  try {
+    if (userId) {
+      io.to(`user:${userId}`).emit(event, data);
+    } else {
+      io.emit(event, data);
+    }
+  } catch {
+    /* non-critical: a UI emit must never fail the job */
   }
 }
 
@@ -46,7 +51,8 @@ transcriptionQueue.process(async (job) => {
 
   logger.info('Transcription job started', { jobId: job.id, recordingId });
 
-  const io = getIO();
+  let io: ReturnType<typeof getIO> | null = null;
+  try { io = getIO(); } catch { io = null; }
   let timedOut = false;
 
   const timeoutPromise = new Promise<never>((_, reject) => {
@@ -200,13 +206,15 @@ export async function addTranscriptionJob(
 
   const position = await QueueManagementService.getTranscriptionQueuePosition(recordingId);
   if (position) {
-    const io = getIO();
-    const positionData = { recordingId, position, queueType: 'transcription', status: `Queued — position #${position}` };
-    if (userId) {
-      io.to(`user:${userId}`).emit('queue-position-update', positionData);
-    } else {
-      io.emit('queue-position-update', positionData);
-    }
+    try {
+      const io = getIO();
+      const positionData = { recordingId, position, queueType: 'transcription', status: `Queued — position #${position}` };
+      if (userId) {
+        io.to(`user:${userId}`).emit('queue-position-update', positionData);
+      } else {
+        io.emit('queue-position-update', positionData);
+      }
+    } catch { /* non-critical */ }
   }
 
   return job;

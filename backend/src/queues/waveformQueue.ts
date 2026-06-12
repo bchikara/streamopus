@@ -24,13 +24,17 @@ export const waveformQueue = new Queue<WaveformJob>('waveform-generation', {
 
 waveformQueue.process(async (job) => {
   const { recordingId, trackId, audioFilePath } = job.data;
-  const io = getIO();
+  // Best-effort io — getIO() can throw "Socket.io not initialized"; a UI emit
+  // must never fail waveform generation.
+  let io: ReturnType<typeof getIO> | null = null;
+  try { io = getIO(); } catch { io = null; }
   let localAudioPath: string | null = null;
   let extractedAudioPath: string | null = null;
   let downloadedFromR2Path: string | null = null;
 
-  const emitProgress = (progress: number, status: string) =>
-    io.emit('waveform-progress', { recordingId, trackId, progress, status });
+  const emitProgress = (progress: number, status: string) => {
+    try { io?.emit('waveform-progress', { recordingId, trackId, progress, status }); } catch { /* non-critical */ }
+  };
 
   try {
     emitProgress(0, 'Starting waveform generation...');
@@ -115,12 +119,12 @@ waveformQueue.process(async (job) => {
       throw new Error(`Track ${trackId} not found in Track collection or Recording.tracks`);
     }
 
-    io.emit('waveform-complete', { recordingId, trackId, waveformData });
+    try { io?.emit('waveform-complete', { recordingId, trackId, waveformData }); } catch { /* non-critical */ }
 
     return { success: true, waveformDataLength: waveformData.length };
   } catch (error) {
     logger.error('Waveform generation failed', { recordingId, trackId, error: (error as Error).message });
-    io.emit('waveform-error', { recordingId, trackId, error: (error as Error).message });
+    try { io?.emit('waveform-error', { recordingId, trackId, error: (error as Error).message }); } catch { /* non-critical */ }
     throw error;
   } finally {
     const fs = await import('fs');
@@ -141,9 +145,8 @@ waveformQueue.on('completed', async (job) => {
 
 waveformQueue.on('failed', async (job, err) => {
   logger.error('Waveform job failed', { jobId: job?.id, error: err.message });
-  const io = getIO();
   if (job?.data) {
-    io.emit('waveform-error', { recordingId: job.data.recordingId, trackId: job.data.trackId, error: err.message });
+    try { getIO().emit('waveform-error', { recordingId: job.data.recordingId, trackId: job.data.trackId, error: err.message }); } catch { /* non-critical */ }
   }
   try { await job.remove(); } catch { /* best-effort */ }
   const { QueueManagementService } = await import('../services/queueManagementService');
@@ -152,11 +155,12 @@ waveformQueue.on('failed', async (job, err) => {
 
 waveformQueue.on('stalled', async (job) => {
   logger.warn('Waveform job stalled', { jobId: job.id });
-  const io = getIO();
-  io.emit('waveform-progress', {
-    recordingId: job.data.recordingId, trackId: job.data.trackId,
-    progress: 0, status: 'Retrying waveform generation...',
-  });
+  try {
+    getIO().emit('waveform-progress', {
+      recordingId: job.data.recordingId, trackId: job.data.trackId,
+      progress: 0, status: 'Retrying waveform generation...',
+    });
+  } catch { /* non-critical */ }
 });
 
 waveformQueue.on('active', async (job) => {
