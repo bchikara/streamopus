@@ -4,6 +4,20 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 
 import React, { useRef, useState, useEffect } from 'react';
+
+// Auth header for stream/GraphQL fetches: prefer localStorage 'token', fall
+// back to the accessToken cookie. Without this, cross-origin requests that rely
+// only on the cookie 401 (the /api/stream/track route is protected) and media
+// won't play.
+function authHeader(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  let token = localStorage.getItem('token');
+  if (!token) {
+    const c = document.cookie.split(';').find((x) => x.trim().startsWith('accessToken='));
+    token = c ? c.split('=')[1]?.trim() || null : null;
+  }
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import { Play, Settings, X, Check } from 'lucide-react';
 import SimpleAudioWaveform from '@/components/audio/SimpleAudioWaveform';
 import StaticWaveform from '@/components/audio/StaticWaveform';
@@ -244,7 +258,7 @@ export default function MinimalMediaPlayer({
         const response = await fetch(`${API_BASE_URL}/graphql`, {
           method: 'POST',
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHeader() },
           body: JSON.stringify({
             query: `
               query GetRecording($id: ID!) {
@@ -306,6 +320,7 @@ export default function MinimalMediaPlayer({
       const response = await fetch(fetchUrl, {
         method: 'GET',
         credentials: 'include',
+        headers: authHeader(),
       });
 
       if (!response.ok) {
@@ -404,7 +419,7 @@ export default function MinimalMediaPlayer({
         const response = await fetch(`${API_BASE_URL}/graphql`, {
           method: 'POST',
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHeader() },
           body: JSON.stringify({
             query: `
               query GetRecording($id: ID!) {
@@ -453,6 +468,7 @@ export default function MinimalMediaPlayer({
         const response = await fetch(`${API_BASE_URL}/api/stream/track/${trackId}`, {
           method: 'GET',
           credentials: 'include',
+          headers: authHeader(),
         });
 
         if (!response.ok) {
