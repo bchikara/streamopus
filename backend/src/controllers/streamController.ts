@@ -122,6 +122,22 @@ export class StreamController {
   }
 
   /**
+   * Stream a recording's poster-frame thumbnail (JPG) from R2.
+   * GET /api/stream/thumbnail/:recordingId
+   */
+  async streamThumbnail(req: Request, res: Response): Promise<void> {
+    try {
+      const { recordingId } = req.params;
+      if (!recordingId) { res.status(400).json({ error: 'Recording ID is required' }); return; }
+      const served = await streamService.streamThumbnail(recordingId, res);
+      if (!served && !res.headersSent) res.status(404).json({ error: 'No thumbnail' });
+    } catch (error) {
+      logger.error('Error in streamThumbnail', error as Error);
+      if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  /**
    * Health check endpoint
    * GET /api/stream/health
    */

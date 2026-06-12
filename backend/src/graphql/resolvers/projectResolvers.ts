@@ -164,6 +164,15 @@ const projectResolvers = {
     // Mongoose Query lets it be run twice across projects, throwing
     // "Query was already executed". Awaiting forces a fresh execution per call.
     sessions: (parent: ProjectParent) => Session.find({ projectId: parent._id }).sort({ date: -1, createdAt: -1 }).exec(),
+    // Studio cover = the NEWEST recording that has a poster-frame thumbnail.
+    // Returns a relative stream path the frontend prepends its API base to;
+    // null → frontend uses a generated cover. Resolving live (not denormalized)
+    // means deletes/new recordings are always reflected with no stale pointer.
+    thumbnail: async (parent: ProjectParent) => {
+      const rec = await Recording.findOne({ projectId: parent._id, thumbnail: { $exists: true, $ne: null } })
+        .sort({ createdAt: -1 }).select('_id thumbnail').lean();
+      return rec ? `/api/stream/thumbnail/${String(rec._id)}` : null;
+    },
     recordingCount: (parent: ProjectParent) => Recording.countDocuments({ projectId: parent._id }).exec(),
     editCount: (parent: ProjectParent) => Edit.countDocuments({ projectId: parent._id }).exec(),
     exportCount: (parent: ProjectParent) => Export.countDocuments({ projectId: parent._id }).exec(),

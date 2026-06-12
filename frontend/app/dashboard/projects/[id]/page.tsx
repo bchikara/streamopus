@@ -38,6 +38,7 @@ import RecordingDropdownMenu from '@/components/dropdowns/RecordingDropdownMenu'
 import RecordingShareModal from '@/components/modals/RecordingShareModal';
 import CreateSessionModal from '@/components/CreateSessionModal';
 import MinimalMediaPlayer from '@/components/player/MinimalMediaPlayer';
+import { API_BASE_URL } from '@/lib/api-config';
 import { useProject } from '@/contexts/ProjectContext';
 import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -735,8 +736,13 @@ export default function ProjectDetailPage() {
                       className="group flex w-full items-center gap-4 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/30"
                     >
                       <ChevronRight size={16} className={`flex-shrink-0 text-cue-faint transition-transform ${isExpanded ? 'rotate-90 text-cue-lime' : ''}`} />
-                      <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-raised text-cue-muted">
-                        <Video size={16} strokeWidth={1.75} />
+                      <span className="grid h-9 w-9 flex-shrink-0 place-items-center overflow-hidden rounded-cue bg-cue-raised text-cue-muted">
+                        {recording.thumbnail ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- small dynamic poster frame; native img keeps the fixed box
+                          <img src={recording.thumbnail.startsWith('http') ? recording.thumbnail : `${API_BASE_URL}${recording.thumbnail}`} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <Video size={16} strokeWidth={1.75} />
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium text-cue-text transition-colors group-hover:text-cue-lime">{recording.name}</span>

@@ -11,7 +11,14 @@ import { DashboardShell, Card, Button } from '@/components/cue';
 import { useProject } from '@/contexts/ProjectContext';
 import { GET_PROJECTS } from '@/lib/graphql/projects';
 import { useToast } from '@/contexts/ToastContext';
+import { API_BASE_URL } from '@/lib/api-config';
 import type { Project, ProjectSortBy } from '@/types/project';
+
+// thumbnail is a relative stream path (/api/stream/thumbnail/:id) or a full URL.
+function thumbUrl(thumbnail?: string | null): string | undefined {
+  if (!thumbnail) return undefined;
+  return thumbnail.startsWith('http') ? thumbnail : `${API_BASE_URL}${thumbnail}`;
+}
 
 // Deterministic cover for studios with no thumbnail: a hue derived from the id
 // drives a subtle gradient, with the studio's initial overlaid. Gives every
@@ -142,7 +149,7 @@ function StudioRow({
         >
           {project.thumbnail ? (
             // eslint-disable-next-line @next/next/no-img-element -- keep native img
-            <img src={project.thumbnail} alt={project.name} className="h-full w-full object-cover" />
+            <img src={thumbUrl(project.thumbnail)} alt={project.name} className="h-full w-full object-cover" />
           ) : (
             <span className="absolute inset-0 grid place-items-center font-display text-lg font-medium text-white/90">
               {cover.initial}
@@ -217,7 +224,7 @@ function StudioGridCard({
         >
           {project.thumbnail ? (
             // eslint-disable-next-line @next/next/no-img-element -- next/image would alter fixed-cover layout; keep native img
-            <img src={project.thumbnail} alt={project.name} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+            <img src={thumbUrl(project.thumbnail)} alt={project.name} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
           ) : (
             <span className="absolute -bottom-4 right-2 select-none font-display text-[7rem] font-semibold leading-none text-white/10 transition-transform duration-500 group-hover:scale-105">
               {cover.initial}

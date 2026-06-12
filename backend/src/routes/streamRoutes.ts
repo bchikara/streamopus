@@ -21,4 +21,8 @@ router.get('/track/:trackId/metadata', protect, streamController.getTrackMetadat
 // Stream recording's video file with range support (requires auth)
 router.get('/recording/:recordingId/video', protect, streamController.streamRecordingVideo.bind(streamController));
 
+// Recording poster-frame thumbnail (no auth: loaded via <img src> which can't
+// send an Authorization header; recordingId is an opaque ObjectId).
+router.get('/thumbnail/:recordingId', streamController.streamThumbnail.bind(streamController));
+
 export default router;

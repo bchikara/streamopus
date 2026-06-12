@@ -261,6 +261,10 @@ export const recordingResolvers = {
     projectId: (parent: Document & { projectId: unknown }) => String(parent.projectId),
     sessionId: (parent: Document & { sessionId?: unknown }) =>
       parent.sessionId ? String(parent.sessionId) : null,
+    // thumbnail stores an R2 s3Key; expose it as a servable stream path
+    // (R2 isn't public). null → frontend falls back to a generated cover.
+    thumbnail: (parent: Document & { thumbnail?: string }) =>
+      parent.thumbnail ? `/api/stream/thumbnail/${String(parent._id)}` : null,
     transcriptId: (parent: Document & { transcriptId?: unknown }) =>
       parent.transcriptId ? String(parent.transcriptId) : null,
     tracks: async (parent: Document & { trackIds?: unknown[]; tracks?: unknown[] }) => {

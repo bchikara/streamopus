@@ -83,6 +83,37 @@ export class AudioExtractionService {
   }
 
   /**
+   * Generate a poster-frame thumbnail (JPG) from a video. Seeks ~1s in (0 for
+   * very short clips), scales to 640px wide. Returns the local JPG path, or null
+   * on failure — thumbnail generation is best-effort and must never fail the job.
+   */
+  static async generatePosterFrame(videoPath: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      try {
+        const thumbDir = path.join(process.cwd(), 'uploads', 'thumbnails');
+        if (!fs.existsSync(thumbDir)) fs.mkdirSync(thumbDir, { recursive: true });
+        const outPath = path.join(thumbDir, `thumb_${path.basename(videoPath, path.extname(videoPath))}_${Date.now()}.jpg`);
+
+        ffmpeg(videoPath)
+          .on('end', () => {
+            if (fs.existsSync(outPath) && fs.statSync(outPath).size > 0) resolve(outPath);
+            else { logger.warn('Poster frame produced no output', { videoPath }); resolve(null); }
+          })
+          .on('error', (err) => {
+            logger.warn('Poster frame generation failed', { videoPath, error: err.message });
+            resolve(null);
+          })
+          // -ss before output, single frame, scale to 640 wide (keep aspect)
+          .outputOptions(['-ss', '00:00:01', '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '3'])
+          .save(outPath);
+      } catch (err) {
+        logger.warn('Poster frame error', { videoPath, error: (err as Error).message });
+        resolve(null);
+      }
+    });
+  }
+
+  /**
    * Whether a media file contains at least one audio stream. Muted/silent
    * videos (screen recordings, exports) have none — extracting audio from them
    * makes FFmpeg error, so we probe first and skip extraction when false.

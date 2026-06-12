@@ -39,6 +39,22 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
   }
 }
 
+// Best-effort poster-frame thumbnail: generate a JPG from the video, upload to
+// R2, and store its key on the recording. NEVER throws — a snapshot failure must
+// not affect audio extraction or duration (the card falls back to a cover).
+async function generateAndStoreThumbnail(recordingId: string, localVideoPath: string): Promise<void> {
+  try {
+    const jpgPath = await AudioExtractionService.generatePosterFrame(localVideoPath);
+    if (!jpgPath) return;
+    const { key } = await R2FileManager.uploadToR2(jpgPath, 'image');
+    await Recording.findByIdAndUpdate(recordingId, { thumbnail: key });
+    try { const fs = await import('fs'); fs.unlinkSync(jpgPath); } catch { /* temp cleanup */ }
+    logger.info('Thumbnail generated', { recordingId, key });
+  } catch (err) {
+    logger.warn('Thumbnail generation skipped', { recordingId, error: (err as Error).message });
+  }
+}
+
 audioExtractionQueue.process(async (job) => {
   const { recordingId, videoFilePath, recordingName, trackId, userId } = job.data;
 
@@ -58,6 +74,10 @@ audioExtractionQueue.process(async (job) => {
     } else {
       localVideoPath = videoFilePath;
     }
+
+    // Poster-frame snapshot — works for both normal and muted videos (frames
+    // exist regardless of audio). Best-effort; runs before the audio branch.
+    await generateAndStoreThumbnail(recordingId, localVideoPath);
 
     // Muted/silent videos have no audio stream — extracting would make FFmpeg
     // error (this was leaving the audio track in "error" and duration at 0:00).

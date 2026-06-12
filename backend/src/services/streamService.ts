@@ -534,6 +534,29 @@ export class StreamService {
 
     return this.getR2FileInfo(s3Key);
   }
+
+  /**
+   * Stream a recording's poster-frame thumbnail (JPG) from R2 (bucket is not
+   * public). Returns false if the recording has no thumbnail so the caller can
+   * 404 and the frontend falls back to a generated cover.
+   */
+  async streamThumbnail(recordingId: string, res: Response): Promise<boolean> {
+    const recording = await Recording.findById(recordingId).select('thumbnail').lean();
+    const key = (recording as { thumbnail?: string } | null)?.thumbnail;
+    if (!key) return false;
+
+    // R2 first, then local-disk fallback (mirrors streamFile).
+    const info = await this.getR2FileInfo(key);
+    if (info.exists) {
+      const stream = await this.createR2ReadStream(key);
+      res.status(200);
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      stream.pipe(res);
+      return true;
+    }
+    return false;
+  }
 }
 
 // Export singleton instance
