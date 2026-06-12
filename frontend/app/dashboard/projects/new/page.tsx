@@ -133,7 +133,7 @@ export default function NewProjectPage() {
                 <button
                   key={s.title}
                   onClick={s.onClick}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-cue border border-white/[0.10] bg-cue-surface px-3 py-2.5 text-sm text-cue-muted transition-colors hover:border-white/20 hover:bg-cue-raised hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-cue border border-white/[0.10] bg-cue-surface px-3 py-2.5 text-sm text-cue-muted transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
                 >
                   <Icon size={16} strokeWidth={1.75} />
                   {s.title}

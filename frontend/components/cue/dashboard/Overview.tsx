@@ -141,7 +141,7 @@ export function Overview() {
                   return (
                     <button
                       key={t.label}
-                      className="group flex items-center gap-3 rounded-cue border border-white/[0.06] bg-cue-raised/40 px-3 py-2.5 text-left transition-colors hover:border-cue-lime/30 hover:bg-cue-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                      className="group flex items-center gap-3 rounded-cue border border-white/[0.06] bg-cue-raised/40 px-3 py-2.5 text-left transition-colors hover:border-cue-lime/30 hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
                     >
                       <span className={`grid h-8 w-8 flex-shrink-0 place-items-center rounded-cue ${t.tone === 'lime' ? 'border border-cue-lime/25 bg-cue-lime/[0.08] text-cue-lime' : 'border border-white/[0.06] bg-cue-surface text-cue-muted'}`}>
                         <Icon size={15} strokeWidth={1.75} />

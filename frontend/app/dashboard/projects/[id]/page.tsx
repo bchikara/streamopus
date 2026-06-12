@@ -648,7 +648,7 @@ export default function ProjectDetailPage() {
               {/* Schedule — solid surface sibling, secondary (not a thin ghost) */}
               <button
                 onClick={() => { setProjectIdForSession(projectId); setCreateSessionModalOpen(true); }}
-                className="group flex items-center gap-3 rounded-cue-lg border border-white/10 bg-cue-surface px-5 py-3 text-left text-cue-text transition-colors hover:border-cue-lime/30 hover:bg-cue-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="group flex items-center gap-3 rounded-cue-lg border border-white/10 bg-cue-surface px-5 py-3 text-left text-cue-text transition-colors hover:border-cue-lime/30 hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
               >
                 <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-cue-raised text-cue-lime">
                   <Clock size={17} strokeWidth={1.75} />
@@ -733,7 +733,7 @@ export default function ProjectDetailPage() {
                     const recReady = recording.tracks?.some((t) => t.status === 'ready');
                     const recProcessing = recording.tracks?.some((t) => t.status === 'processing');
                     return (
-                  <div key={recording.id} className={`rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-cue-raised'}`}>
+                  <div key={recording.id} className={`rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-white/[0.06]'}`}>
                     {/* Compact scannable row header — click to expand */}
                     <button
                       onClick={() => setExpandedRecordingId(isExpanded ? null : recording.id)}

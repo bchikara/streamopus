@@ -214,7 +214,7 @@ export default function SignInPage() {
             transition={{ duration: 0.5, delay: 0.2 + index * 0.1 }}
             className="flex items-start gap-4"
           >
-            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-[#0A0807]">
+            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-[#0B0A0A]">
               <Icon size={20} />
             </div>
             <div>
@@ -229,7 +229,7 @@ export default function SignInPage() {
         <div className="flex items-center gap-4">
           <div className="flex -space-x-2">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#0A0807] bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-sm font-semibold text-[#0A0807]">
+              <div key={i} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#0B0A0A] bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-sm font-semibold text-[#0B0A0A]">
                 {String.fromCharCode(64 + i)}
               </div>
             ))}
@@ -263,7 +263,7 @@ export default function SignInPage() {
       <div className="relative my-6">
         <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
         <div className="relative flex justify-center text-xs">
-          <span className="bg-[#121010] px-4 font-cockpit uppercase tracking-wider text-white/40">Or continue with email</span>
+          <span className="bg-[#161514] px-4 font-cockpit uppercase tracking-wider text-white/40">Or continue with email</span>
         </div>
       </div>
 
@@ -320,7 +320,7 @@ export default function SignInPage() {
         >
           {loading ? (
             <span className="flex items-center justify-center gap-2">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0A0807]/30 border-t-[#0A0807]" />
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0B0A0A]/30 border-t-[#0B0A0A]" />
               Signing in...
             </span>
           ) : (

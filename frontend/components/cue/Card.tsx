@@ -10,7 +10,7 @@ export function Card({
   return (
     <div
       className={`rounded-cue-lg border border-white/[0.08] bg-cue-surface ${
-        interactive ? 'transition-colors hover:border-white/[0.16] hover:bg-cue-raised' : ''
+        interactive ? 'transition-colors hover:border-white/[0.16] hover:bg-white/[0.06]' : ''
       } ${className}`}
       {...props}
     >

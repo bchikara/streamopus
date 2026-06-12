@@ -14,7 +14,7 @@ const TILES = ['Host', 'Guest', 'Guest', 'Screen'];
 
 export function AliveStudioMock() {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121010] shadow-[0_50px_120px_-50px_rgba(0,0,0,0.9),0_0_90px_-50px_rgba(199,240,0,0.25)]">
+    <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161514] shadow-[0_50px_120px_-50px_rgba(0,0,0,0.9),0_0_90px_-50px_rgba(199,240,0,0.25)]">
       {/* window bar */}
       <div className="flex items-center gap-2 border-b border-white/[0.06] px-4 py-3">
         <span className="flex gap-1.5">
@@ -38,7 +38,7 @@ export function AliveStudioMock() {
               initial={{ opacity: 0, scale: 0.92, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ ...SPRING_TILE, delay: 0.1 + i * 0.06 }}
-              className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.06] bg-[#1A1614]"
+              className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.06] bg-[#1E1C1A]"
             >
               <div className="absolute left-1/2 top-[42%] h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-[#C7F000] to-[#6B8000]" />
               <span className="absolute bottom-1.5 left-2 font-cockpit text-[10px] text-white/70">{label}</span>
@@ -60,7 +60,7 @@ export function AliveStudioMock() {
 
         {/* looping toast */}
         <motion.div
-          className="absolute bottom-16 right-6 flex items-center gap-2 rounded-lg border border-white/10 bg-[#1A1614] px-3 py-2 shadow-xl"
+          className="absolute bottom-16 right-6 flex items-center gap-2 rounded-lg border border-white/10 bg-[#1E1C1A] px-3 py-2 shadow-xl"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: [0, 1, 1, 0], y: [8, 0, 0, 8] }}
           transition={{ duration: 4.5, times: [0, 0.08, 0.9, 1], repeat: Infinity, repeatDelay: 4, ease: EASE_OUT }}

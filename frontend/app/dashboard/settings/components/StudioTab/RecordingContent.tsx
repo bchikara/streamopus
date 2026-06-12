@@ -11,7 +11,7 @@ interface RecordingContentProps {
 }
 
 const segActive = 'border-cue-lime/40 bg-cue-lime/[0.06] text-cue-text';
-const segIdle = 'border-white/[0.08] bg-cue-surface text-cue-muted hover:border-white/[0.16] hover:bg-cue-raised';
+const segIdle = 'border-white/[0.08] bg-cue-surface text-cue-muted hover:border-white/[0.16] hover:bg-white/[0.06]';
 
 const pillActive = 'bg-cue-lime text-cue-bg';
 const pillIdle = 'border border-white/10 bg-white/[0.04] text-cue-muted hover:bg-white/[0.08]';

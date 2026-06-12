@@ -169,7 +169,7 @@ export default function CreateDropdown({ isOpen, onClose, onSelect, showPlanSess
                 className={`w-full flex items-center gap-3 px-4 py-3 transition-colors ${
                   item.disabled
                     ? 'text-cue-faint cursor-not-allowed'
-                    : 'text-cue-muted hover:bg-white/[0.05] hover:text-cue-text'
+                    : 'text-cue-muted hover:bg-white/[0.06] hover:text-cue-text'
                 }`}
               >
                 <span className={item.disabled ? 'opacity-50' : ''}>{item.icon}</span>

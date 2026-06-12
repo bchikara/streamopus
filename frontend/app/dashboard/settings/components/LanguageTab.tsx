@@ -35,7 +35,7 @@ export default function LanguageTab() {
                   className={`w-full rounded-cue-lg border p-4 text-left transition-colors ${
                     active
                       ? 'border-cue-lime/40 bg-cue-lime/[0.06]'
-                      : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-cue-raised'
+                      : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-white/[0.06]'
                   }`}
                 >
                   <div className="flex items-center justify-between">

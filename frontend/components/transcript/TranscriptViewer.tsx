@@ -304,22 +304,22 @@ export default function TranscriptViewer({
   // Show "Generating transcript" state when transcript is being processed or queued
   if ((transcriptStatus === 'processing' || queuePosition) && !transcript) {
     return (
-      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl">
+      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-cue-surface border border-white/[0.08] rounded-cue-xl">
         {queuePosition && queuePosition > 0 ? (
-          <svg className="w-12 h-12 text-yellow-400 animate-pulse mb-4" fill="currentColor" viewBox="0 0 20 20">
+          <svg className="w-12 h-12 text-cue-warn animate-pulse mb-4" fill="currentColor" viewBox="0 0 20 20">
             <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
           </svg>
         ) : (
-          <Loader2 className="w-8 h-8 text-purple-400 animate-spin mb-4" />
+          <Loader2 className="w-8 h-8 text-cue-lime animate-spin mb-4" />
         )}
-        <h3 className="text-xl font-semibold mb-2">
+        <h3 className="text-xl font-display font-medium tracking-tight mb-2">
           {queuePosition && queuePosition > 0 ? (
-            <span className="text-yellow-400">Queued - Position #{queuePosition}</span>
+            <span className="text-cue-warn">Queued - Position #{queuePosition}</span>
           ) : (
-            <span className="text-white">Generating transcript...</span>
+            <span className="text-cue-text">Generating transcript...</span>
           )}
         </h3>
-        <p className="text-gray-400 text-sm max-w-sm">
+        <p className="text-cue-muted text-sm max-w-sm">
           {queuePosition && queuePosition > 0 ? (
             `Waiting for ${queuePosition - 1} ${queuePosition === 2 ? 'job' : 'jobs'} ahead of this one.`
           ) : transcriptProgress ? (
@@ -335,9 +335,9 @@ export default function TranscriptViewer({
   // Show loading state while fetching transcript from database
   if (loading && !transcript) {
     return (
-      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl">
-        <Loader2 className="w-8 h-8 text-purple-400 animate-spin mb-4" />
-        <p className="text-gray-400 text-sm">Loading transcript...</p>
+      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-cue-surface border border-white/[0.08] rounded-cue-xl">
+        <Loader2 className="w-8 h-8 text-cue-lime animate-spin mb-4" />
+        <p className="text-cue-muted text-sm">Loading transcript...</p>
       </div>
     );
   }
@@ -349,18 +349,18 @@ export default function TranscriptViewer({
   // Show error state if transcript generation failed
   if (transcriptStatus === 'error' && !transcript) {
     return (
-      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl">
-        <div className="w-16 h-16 mb-6 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
-          <FileText className="w-8 h-8 text-red-500" />
+      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-cue-surface border border-white/[0.08] rounded-cue-xl">
+        <div className="w-16 h-16 mb-6 rounded-cue-lg bg-cue-danger/10 border border-cue-danger/20 flex items-center justify-center">
+          <FileText className="w-8 h-8 text-cue-danger" />
         </div>
-        <h3 className="text-xl font-semibold text-white mb-2">Transcript generation failed</h3>
-        <p className="text-gray-400 text-sm max-w-sm mb-6">
+        <h3 className="text-xl font-display font-medium tracking-tight text-cue-text mb-2">Transcript generation failed</h3>
+        <p className="text-cue-muted text-sm max-w-sm mb-6">
           An error occurred while generating the transcript. Please try again.
         </p>
         {onRetryTranscript && (
           <button
             onClick={onRetryTranscript}
-            className="px-6 py-2.5 bg-purple-500 hover:bg-purple-600 text-white font-medium rounded-lg transition-colors flex items-center gap-2"
+            className="rounded-full bg-cue-lime px-4 py-2 text-sm font-medium text-cue-bg hover:brightness-105 transition-colors flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -375,12 +375,12 @@ export default function TranscriptViewer({
   // Show "Generate transcript" prompt when no transcript exists
   if (!transcript && !loading) {
     return (
-      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl">
-        <div className="w-16 h-16 mb-6 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
-          <FileText className="w-8 h-8 text-gray-500" />
+      <div className="h-[600px] flex flex-col items-center justify-center p-8 text-center bg-cue-surface border border-white/[0.08] rounded-cue-xl">
+        <div className="w-16 h-16 mb-6 rounded-cue-lg bg-cue-raised border border-white/[0.08] flex items-center justify-center">
+          <FileText className="w-8 h-8 text-cue-faint" />
         </div>
-        <h3 className="text-xl font-semibold text-white mb-2">No transcript available</h3>
-        <p className="text-gray-400 text-sm max-w-sm">
+        <h3 className="text-xl font-display font-medium tracking-tight text-cue-text mb-2">No transcript available</h3>
+        <p className="text-cue-muted text-sm max-w-sm">
           Generate a transcript from the recording dropdown menu to view it here.
         </p>
       </div>
@@ -388,12 +388,12 @@ export default function TranscriptViewer({
   }
 
   return (
-    <div className="h-[600px] flex flex-col bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl">
+    <div className="h-[600px] flex flex-col bg-cue-surface border border-white/[0.08] rounded-cue-xl">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
         <div className="flex items-center gap-3">
-          <FileText className="w-5 h-5 text-purple-400" />
-          <h3 className="text-lg font-semibold text-white">Transcript</h3>
+          <FileText className="w-5 h-5 text-cue-lime" />
+          <h3 className="text-lg font-display font-medium tracking-tight text-cue-text">Transcript</h3>
         </div>
 
         <div className="flex items-center gap-4">
@@ -403,28 +403,28 @@ export default function TranscriptViewer({
               value={selectedLanguage}
               onChange={(e) => handleLanguageChange(e.target.value)}
               disabled={isTranslating}
-              className="appearance-none bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 pr-8 text-sm text-white cursor-pointer hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="appearance-none bg-cue-raised border border-white/[0.08] rounded-cue px-3 py-1.5 pr-8 text-sm text-cue-text cursor-pointer hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
             >
               {SUPPORTED_LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code} className="bg-gray-900 text-white">
+                <option key={lang.code} value={lang.code} className="bg-cue-overlay text-cue-text">
                   {lang.name}
                 </option>
               ))}
             </select>
-            <Languages className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+            <Languages className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-cue-muted pointer-events-none" />
           </div>
 
           {/* Copy Button */}
           <button
             onClick={handleCopyTranscript}
             disabled={isTranslating || !getCurrentText()}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors text-sm text-white disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white/5"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-cue bg-cue-raised border border-white/[0.08] hover:bg-white/[0.06] transition-colors text-sm text-cue-text disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-cue-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
             title="Copy transcript"
           >
             {copied ? (
               <>
-                <Check className="w-4 h-4 text-green-400" />
-                <span className="text-green-400">Copied!</span>
+                <Check className="w-4 h-4 text-cue-success" />
+                <span className="text-cue-success">Copied!</span>
               </>
             ) : (
               <>
@@ -438,9 +438,9 @@ export default function TranscriptViewer({
 
       {/* Translation Loading State */}
       {isTranslating && (
-        <div className="flex items-center justify-center gap-2 px-6 py-3 bg-purple-500/10 border-b border-purple-500/20">
-          <Loader2 className="w-4 h-4 text-purple-400 animate-spin" />
-          <span className="text-sm text-purple-300">Translating transcript...</span>
+        <div className="flex items-center justify-center gap-2 px-6 py-3 bg-cue-lime/10 border-b border-cue-lime/20">
+          <Loader2 className="w-4 h-4 text-cue-lime animate-spin" />
+          <span className="text-sm text-cue-lime">Translating transcript...</span>
         </div>
       )}
 
@@ -464,8 +464,8 @@ export default function TranscriptViewer({
                   onClick={() => handleWordClick(word.start)}
                   className={`cursor-pointer transition-all duration-200 ${
                     isActive
-                      ? 'text-purple-400 font-semibold scale-105 bg-purple-500/10 px-1 rounded'
-                      : 'text-white hover:text-purple-300'
+                      ? 'text-cue-lime font-semibold scale-105 bg-cue-lime/15 px-1 rounded'
+                      : 'text-cue-text hover:text-cue-lime'
                   }`}
                   title={`${formatTime(word.start)} - ${formatTime(word.end)}`}
                 >
@@ -475,7 +475,7 @@ export default function TranscriptViewer({
             })}
           </div>
         ) : (
-          <div className="text-center text-gray-400 py-8">
+          <div className="text-center text-cue-muted py-8">
             <p>No transcript words available</p>
           </div>
         )}

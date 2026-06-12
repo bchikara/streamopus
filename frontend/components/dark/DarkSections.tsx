@@ -48,8 +48,8 @@ function Reveal({ children, delay = 0, className = '' }: { children: React.React
 
 function LiveMock() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121010] p-4 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
-      <div className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.06] bg-[#1A1614]">
+    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161514] p-4 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
+      <div className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.06] bg-[#1E1C1A]">
         <div className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-[#C7F000] to-[#6B8000]" />
         <span className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-[#FF3B30] px-2 py-0.5 font-cockpit text-[10px] font-bold text-white">
           <RecDot color="#ffffff" live /> LIVE
@@ -72,7 +72,7 @@ function LiveMock() {
 
 function EditorMock() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121010] p-4 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
+    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161514] p-4 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
       <div className="grid grid-cols-[1.3fr_1fr] gap-3">
         <div className="space-y-1.5">
           {[90, 70, 100, 55, 80].map((w, i) => (
@@ -82,7 +82,7 @@ function EditorMock() {
             </div>
           ))}
         </div>
-        <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg border border-white/[0.06] bg-[#1A1614]">
+        <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg border border-white/[0.06] bg-[#1E1C1A]">
           {/* tasteful, play-once abstract audio motif (lazy Lottie) */}
           <ScrollLottie name="audio-playing" className="h-3/4 w-3/4 opacity-80" loop />
         </div>
@@ -102,10 +102,10 @@ function EditorMock() {
 
 function CommunityMock() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121010] p-5 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
+    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161514] p-5 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
       <div className="flex -space-x-2.5">
         {Array.from({ length: 7 }).map((_, i) => (
-          <span key={i} className="h-9 w-9 rounded-full border-2 border-[#121010] bg-gradient-to-br from-[#C7F000] to-[#6B8000]" style={{ opacity: 1 - i * 0.1 }} />
+          <span key={i} className="h-9 w-9 rounded-full border-2 border-[#161514] bg-gradient-to-br from-[#C7F000] to-[#6B8000]" style={{ opacity: 1 - i * 0.1 }} />
         ))}
       </div>
       <div className="mt-4 space-y-2">
@@ -133,10 +133,10 @@ function PillarMock({ kind }: { kind: string }) {
   if (kind === 'community') return <CommunityMock />;
   // studio (reuse the alive one would double-import; simple static studio here)
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121010] p-4 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
+    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161514] p-4 shadow-[0_40px_100px_-50px_rgba(0,0,0,0.9)]">
       <div className="grid grid-cols-2 gap-2.5">
         {['Host', 'Guest', 'Guest', 'Screen'].map((l, i) => (
-          <div key={i} className="relative aspect-video rounded-lg border border-white/[0.06] bg-[#1A1614]">
+          <div key={i} className="relative aspect-video rounded-lg border border-white/[0.06] bg-[#1E1C1A]">
             <div className="absolute left-1/2 top-[42%] h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-[#C7F000] to-[#6B8000]" />
             <span className="absolute bottom-1.5 left-2 font-cockpit text-[10px] text-white/70">{l}</span>
           </div>
@@ -154,7 +154,7 @@ const TIERS = [
 
 export function DarkSections() {
   return (
-    <div className="relative z-10 bg-[#0A0807] text-white">
+    <div className="relative z-10 bg-[#0B0A0A] text-white">
       {/* PROOF STRIP */}
       <section className="border-y border-white/[0.06] px-6 py-12">
         <Reveal className="mx-auto max-w-[1120px]">
@@ -223,7 +223,7 @@ export function DarkSections() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
             {TIERS.map((t, i) => (
               <Reveal key={t.name} delay={i * 0.08}>
-                <div className={`flex h-full flex-col rounded-2xl border bg-[#121010] p-7 ${t.popular ? 'border-[#C7F000]/50' : 'border-white/[0.08]'}`}>
+                <div className={`flex h-full flex-col rounded-2xl border bg-[#161514] p-7 ${t.popular ? 'border-[#C7F000]/50' : 'border-white/[0.08]'}`}>
                   <div className="font-cockpit text-[12px] uppercase tracking-wider text-white/45">{t.name}</div>
                   <div className="mt-3 flex items-baseline gap-1">
                     <span className="font-display text-5xl font-medium">{t.price}</span>
@@ -235,7 +235,7 @@ export function DarkSections() {
                       <li key={f} className="flex items-center gap-2 text-white/75"><Check size={15} strokeWidth={2.25} className="shrink-0 text-[#C7F000]" />{f}</li>
                     ))}
                   </ul>
-                  <Link href="/signup" className={`mt-7 rounded-full px-5 py-2.5 text-center text-sm font-medium transition-transform hover:scale-[1.02] ${t.popular ? 'bg-[#C7F000] text-[#0A0807]' : 'border border-white/12 text-white'}`}>{t.cta}</Link>
+                  <Link href="/signup" className={`mt-7 rounded-full px-5 py-2.5 text-center text-sm font-medium transition-transform hover:scale-[1.02] ${t.popular ? 'bg-[#C7F000] text-[#0B0A0A]' : 'border border-white/12 text-white'}`}>{t.cta}</Link>
                 </div>
               </Reveal>
             ))}
@@ -248,7 +248,7 @@ export function DarkSections() {
         <Reveal>
           <h2 className="font-display text-[clamp(2.4rem,5vw,3.6rem)] font-medium tracking-[-0.02em]">Ready when you are.</h2>
           <p className="mx-auto mt-5 max-w-md text-lg text-white/55">Everything a creator needs — one place, one subscription.</p>
-          <Link href="/signup" className="mt-9 inline-block rounded-full bg-[#C7F000] px-8 py-3.5 text-base font-medium text-[#0A0807] transition-transform hover:scale-[1.02]">Start creating — free</Link>
+          <Link href="/signup" className="mt-9 inline-block rounded-full bg-[#C7F000] px-8 py-3.5 text-base font-medium text-[#0B0A0A] transition-transform hover:scale-[1.02]">Start creating — free</Link>
         </Reveal>
       </section>
 
@@ -256,7 +256,7 @@ export function DarkSections() {
       <footer className="border-t border-white/[0.06] px-6 py-12">
         <div className="mx-auto flex max-w-[1120px] flex-col items-center gap-7 sm:flex-row sm:justify-between">
           <div className="flex items-center gap-2">
-            <span className="grid h-6 w-6 place-items-center rounded bg-[#C7F000] font-display text-xs font-semibold text-[#0A0807]">C</span>
+            <span className="grid h-6 w-6 place-items-center rounded bg-[#C7F000] font-display text-xs font-semibold text-[#0B0A0A]">C</span>
             <span className="font-display text-lg font-medium">Cue</span>
           </div>
           <div className="flex gap-6 text-sm text-white/50">

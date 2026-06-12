@@ -263,7 +263,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 100 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed right-0 top-0 h-full w-full max-w-md backdrop-blur-2xl bg-gradient-to-br from-opus-dark-900/95 via-[#1a1d2e]/90 to-opus-dark-900/95 border-l border-white/10 shadow-2xl z-[9999] overflow-y-auto"
+            className="fixed right-0 top-0 h-full w-full max-w-md backdrop-blur-2xl bg-cue-overlay border-l border-white/10 shadow-cue-panel z-[9999] overflow-y-auto"
           >
             {/* Glassy overlay */}
             <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
@@ -271,10 +271,10 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
             <div className="relative p-6">
                 {/* Header */}
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-2xl font-bold text-white">Edit recording</h2>
+                  <h2 className="text-2xl font-bold text-cue-text">Edit recording</h2>
                   <button
                     onClick={onClose}
-                    className="w-8 h-8 rounded-full hover:bg-white/10 transition-colors flex items-center justify-center text-gray-400 hover:text-white"
+                    className="w-8 h-8 rounded-full hover:bg-white/10 transition-colors flex items-center justify-center text-cue-muted hover:text-cue-text"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -289,14 +289,14 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Recording name*"
-                    className="w-full text-2xl font-semibold bg-transparent text-white placeholder-gray-600 outline-none border-b-2 border-transparent hover:border-gray-700 focus:border-opus-purple-500 pb-2 transition-colors"
+                    className="w-full text-2xl font-semibold bg-transparent text-cue-text placeholder-cue-faint outline-none border-b-2 border-transparent hover:border-white/15 focus:border-cue-lime/55 pb-2 transition-colors"
                   />
                 </div>
 
                 {/* Date */}
                 <div className="mb-4">
                   <div ref={dateContainerRef} className="flex items-center gap-3 px-4 py-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 relative z-0 data-[open=true]:z-20">
-                    <svg className="w-5 h-5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 text-cue-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
                     <DatePicker value={date} onChange={setDate} onOpenChange={handleDateOpenChange} />
@@ -321,17 +321,17 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                 {/* Invitees Section */}
                 <div className="mb-6">
                   <div ref={newInviteRoleRef} className="flex items-center gap-2 mb-3 relative z-0 data-[open=true]:z-20">
-                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                     </svg>
-                    <span className="text-gray-400 text-sm">Invite people via email</span>
+                    <span className="text-cue-muted text-sm">Invite people via email</span>
                     <CustomDropdown options={roleOptions} value={newInviteRole} onChange={setNewInviteRole} onOpenChange={handleNewInviteRoleOpenChange} />
                   </div>
 
                   {/* Existing Invitees */}
                   {invitees.length > 0 && (
                     <div className="mb-3 space-y-2">
-                      <p className="text-xs text-gray-500 mb-2">An email with instructions on how to join will be sent to all invitees.</p>
+                      <p className="text-xs text-cue-faint mb-2">An email with instructions on how to join will be sent to all invitees.</p>
                       {invitees.map((invitee, index) => (
                         <div
                           key={index}
@@ -340,10 +340,10 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                           }}
                           className="flex items-center gap-3 p-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 relative z-0 data-[open=true]:z-20"
                         >
-                          <div className="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center text-black font-bold shrink-0">
+                          <div className="w-10 h-10 rounded-full bg-cue-lime flex items-center justify-center text-cue-bg font-bold shrink-0">
                             {getInitials(invitee.email)}
                           </div>
-                          <span className="flex-1 text-white text-sm truncate">{invitee.email}</span>
+                          <span className="flex-1 text-cue-text text-sm truncate">{invitee.email}</span>
                           <div className="shrink-0">
                             <CustomDropdown
                               options={roleOptions}
@@ -373,13 +373,13 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                       onChange={(e) => setNewInviteEmail(e.target.value)}
                       onKeyPress={(e) => e.key === 'Enter' && handleAddInvitee()}
                       placeholder="example@email.com"
-                      className="flex-1 px-4 py-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 text-white placeholder-gray-500 outline-none focus:border-opus-purple-500 transition-colors text-sm"
+                      className="flex-1 px-4 py-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 text-cue-text placeholder-cue-faint outline-none focus:border-cue-lime/55 transition-colors text-sm"
                     />
                     <button
                       onClick={handleAddInvitee}
-                      className="w-10 h-10 rounded-full bg-opus-purple-600 hover:bg-opus-purple-500 flex items-center justify-center transition-colors shrink-0"
+                      className="w-10 h-10 rounded-full bg-cue-lime hover:bg-cue-lime flex items-center justify-center transition-colors shrink-0"
                     >
-                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-cue-text" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                       </svg>
                     </button>
@@ -388,28 +388,28 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
 
                 {/* Description */}
                 <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-400 mb-2">Description</label>
+                  <label className="block text-sm font-medium text-cue-muted mb-2">Description</label>
                   <textarea
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Description"
                     rows={4}
-                    className="w-full px-4 py-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 text-white placeholder-gray-500 outline-none focus:border-opus-purple-500 transition-colors resize-none text-sm"
+                    className="w-full px-4 py-3 bg-white/5 backdrop-blur-sm rounded-xl border border-white/10 text-cue-text placeholder-cue-faint outline-none focus:border-cue-lime/55 transition-colors resize-none text-sm"
                   />
                 </div>
 
                 {/* Advanced Options */}
                 <div className="mb-8">
-                  <h3 className="text-sm font-semibold text-gray-400 mb-4">Advanced</h3>
+                  <h3 className="text-sm font-semibold text-cue-muted mb-4">Advanced</h3>
 
                   {/* Pre-recorded content */}
                   <div className="flex items-center justify-between py-3 border-b border-white/10">
                     <div className="flex items-center gap-3">
-                      <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                       </svg>
                       <div>
-                        <span className="text-white text-sm">Pre-recorded content</span>
+                        <span className="text-cue-text text-sm">Pre-recorded content</span>
                         <span className="ml-2 px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded-full font-semibold">⚡</span>
                       </div>
                     </div>
@@ -420,18 +420,18 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                         onChange={(e) => setPreRecordedContent(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-opus-purple-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full peer-checked:after:bg-cue-bg after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
                     </label>
                   </div>
 
                   {/* Audience registration */}
                   <div className="flex items-center justify-between py-3 border-b border-white/10">
                     <div className="flex items-center gap-3">
-                      <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                       </svg>
                       <div>
-                        <span className="text-white text-sm">Audience registration</span>
+                        <span className="text-cue-text text-sm">Audience registration</span>
                         <span className="ml-2 px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded-full font-semibold">⚡</span>
                       </div>
                     </div>
@@ -442,17 +442,17 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                         onChange={(e) => setAudienceRegistration(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-opus-purple-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full peer-checked:after:bg-cue-bg after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
                     </label>
                   </div>
 
                   {/* Live stream destinations */}
                   <div className="flex items-center justify-between py-3">
                     <div className="flex items-center gap-3">
-                      <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                       </svg>
-                      <span className="text-white text-sm">Live stream destinations</span>
+                      <span className="text-cue-text text-sm">Live stream destinations</span>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer">
                       <input
@@ -461,7 +461,7 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                         onChange={(e) => setLiveStreamDestinations(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-opus-purple-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+                      <div className="w-11 h-6 bg-white/10 backdrop-blur-sm rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full peer-checked:after:bg-cue-bg after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
                     </label>
                   </div>
                 </div>
@@ -470,14 +470,14 @@ export default function EditSessionModal({ isOpen, onClose, onSuccess, sessionId
                 <div className="flex items-center gap-3">
                   <button
                     onClick={onClose}
-                    className="flex-1 px-6 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold transition-all"
+                    className="flex-1 px-6 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-cue-text font-semibold transition-all"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={handleUpdateSession}
                     disabled={isUpdating}
-                    className="flex-1 px-6 py-3 rounded-xl bg-gradient-to-r from-opus-purple-600 to-purple-700 text-white font-semibold hover:from-opus-purple-500 hover:to-purple-600 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 px-6 py-3 rounded-xl bg-gradient-to-r from-cue-lime to-purple-700 text-cue-text font-semibold hover:from-cue-lime hover:to-purple-600 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isUpdating ? 'Updating...' : 'Update recording'}
                   </button>

@@ -12,7 +12,7 @@ export const authInput =
 export const authInputError = 'border-[#FF6B60]/55';
 export const authLabel = 'mb-2 block text-sm font-medium text-white/70';
 export const authPrimaryBtn =
-  'w-full rounded-full bg-[#C7F000] px-5 py-3 text-center text-sm font-medium text-[#0A0807] transition-transform hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-50';
+  'w-full rounded-full bg-[#C7F000] px-5 py-3 text-center text-sm font-medium text-[#0B0A0A] transition-transform hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-50';
 export const authLink = 'text-[#C7F000] transition-colors hover:text-[#d6ff3a]';
 
 /** Cue "C" lime square + Fraunces wordmark — the shared brand mark. */
@@ -21,7 +21,7 @@ export function CueLogo({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const word = size === 'lg' ? 'text-2xl' : 'text-xl';
   return (
     <Link href="/" className="inline-flex items-center gap-2.5">
-      <span className={`grid place-items-center bg-[#C7F000] font-display font-semibold text-[#0A0807] ${box}`}>C</span>
+      <span className={`grid place-items-center bg-[#C7F000] font-display font-semibold text-[#0B0A0A] ${box}`}>C</span>
       <span className={`font-display font-medium tracking-tight text-white ${word}`}>Cue</span>
     </Link>
   );
@@ -101,7 +101,7 @@ export function AuthShell({
 /** Mesh-backed full-screen wrapper shared by both layouts. */
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#0A0807] font-body text-white">
+    <div className="relative min-h-screen overflow-hidden bg-[#0B0A0A] font-body text-white">
       <div className="fixed inset-0 z-0">
         <MeshBackdrop />
       </div>
@@ -116,7 +116,7 @@ function Card({ children }: { children: React.ReactNode }) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 0.1, ease: EASE }}
-      className="rounded-3xl border border-white/10 bg-[#121010]/80 p-8 shadow-[0_50px_120px_-50px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-10"
+      className="rounded-3xl border border-white/10 bg-[#161514]/80 p-8 shadow-[0_50px_120px_-50px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-10"
     >
       {children}
     </motion.div>

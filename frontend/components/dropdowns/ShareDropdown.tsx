@@ -56,15 +56,15 @@ export default function ShareDropdown({ isOpen, onClose, projectId, projectName:
             initial={{ opacity: 0, scale: 0.95, y: -10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -10 }}
-            className="absolute top-full right-0 mt-2 w-[500px] bg-black/60 backdrop-blur-xl border border-white/20 rounded-xl shadow-2xl overflow-hidden z-50"
+            className="absolute top-full right-0 mt-2 w-[500px] bg-cue-overlay border border-white/10 rounded-cue-lg shadow-cue-panel overflow-hidden z-50"
           >
           <div className="p-6">
             {/* Header with Close Button */}
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-white">Share recording</h2>
+              <h2 className="font-display text-xl font-medium tracking-tight text-cue-text">Share recording</h2>
               <button
                 onClick={onClose}
-                className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-all"
+                className="p-1.5 text-cue-muted hover:text-cue-text hover:bg-white/[0.06] rounded-lg transition-all"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -73,18 +73,18 @@ export default function ShareDropdown({ isOpen, onClose, projectId, projectName:
             </div>
 
             {/* Description */}
-            <p className="text-gray-400 text-sm mb-6">
+            <p className="text-cue-muted text-sm mb-6">
               Share access to this recording. Anyone with the link can view and download the recording files and exported edits.
             </p>
 
             {/* Share Link */}
             <div className="flex items-center gap-3">
-              <div className="flex-1 px-4 py-2.5 bg-white/5 border border-white/10 rounded-lg text-gray-300 text-sm truncate">
+              <div className="flex-1 px-4 py-2.5 bg-white/5 border border-white/10 rounded-cue text-cue-muted text-sm truncate">
                 {shareLink}
               </div>
               <button
                 onClick={handleCopyLink}
-                className="btn-primary px-5 py-2.5 rounded-lg font-semibold whitespace-nowrap"
+                className="rounded-full bg-cue-lime px-5 py-2.5 text-sm font-medium text-cue-bg hover:brightness-105 transition-all whitespace-nowrap"
               >
                 {copied ? 'Copied!' : 'Copy link'}
               </button>

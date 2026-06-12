@@ -47,7 +47,7 @@ const NAV = [
 
 export default function Home() {
   return (
-    <main className="relative overflow-hidden bg-[#0A0807] font-body text-white">
+    <main className="relative overflow-hidden bg-[#0B0A0A] font-body text-white">
       {/* hero backdrop — perf-capped WebGL flowing-mesh aurora (offscreen-pause,
           DPR clamp, reduced-motion + no-WebGL CSS fallback baked in) */}
       <div className="absolute inset-x-0 top-0 h-screen">
@@ -60,7 +60,7 @@ export default function Home() {
         className="relative z-10 mx-auto flex max-w-[1120px] items-center justify-between px-6 py-5"
       >
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#C7F000] font-display text-base font-semibold text-[#0A0807]">C</span>
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#C7F000] font-display text-base font-semibold text-[#0B0A0A]">C</span>
           <span className="font-display text-xl font-medium tracking-tight">Cue</span>
         </Link>
         <div className="hidden items-center gap-9 text-sm text-white/55 md:flex">
@@ -70,7 +70,7 @@ export default function Home() {
         </div>
         <div className="flex items-center gap-3">
           <Link href="/signin" className="hidden text-sm font-medium text-white/70 transition-colors hover:text-white sm:block">Sign in</Link>
-          <Link href="/signup" className="rounded-full bg-[#C7F000] px-5 py-2 text-sm font-medium text-[#0A0807] transition-transform hover:scale-[1.02]">
+          <Link href="/signup" className="rounded-full bg-[#C7F000] px-5 py-2 text-sm font-medium text-[#0B0A0A] transition-transform hover:scale-[1.02]">
             Start free
           </Link>
         </div>
@@ -97,7 +97,7 @@ export default function Home() {
           </motion.p>
 
           <motion.div variants={item} className="mt-9 flex flex-wrap items-center gap-3">
-            <MagneticButton href="/signup" className="rounded-full bg-[#C7F000] px-6 py-3 text-base font-medium text-[#0A0807]">
+            <MagneticButton href="/signup" className="rounded-full bg-[#C7F000] px-6 py-3 text-base font-medium text-[#0B0A0A]">
               Start creating — free
             </MagneticButton>
             <button className="group flex items-center gap-2 rounded-full border border-white/15 px-6 py-3 text-base font-medium text-white transition-colors hover:bg-white/5">

@@ -156,7 +156,7 @@ export default function RecordingDropdownMenu({
         {/* Three-dot Button */}
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/[0.06] transition-colors"
         >
           <MoreVertical className="w-4 h-4 text-cue-muted" />
         </button>
@@ -187,7 +187,7 @@ export default function RecordingDropdownMenu({
                       )}
                       <button
                         onClick={item.onClick}
-                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[0.05] transition-colors text-left group"
+                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[0.06] transition-colors text-left group"
                       >
                         <Icon className={`w-4 h-4 ${item.color} group-hover:scale-110 transition-transform`} />
                         <span className="text-cue-text text-sm font-medium">

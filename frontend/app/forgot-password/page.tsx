@@ -71,7 +71,7 @@ export default function ForgotPasswordPage() {
             <button type="submit" disabled={submitting} className={authPrimaryBtn}>
               {submitting ? (
                 <span className="flex items-center justify-center gap-2">
-                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0A0807]/30 border-t-[#0A0807]" />
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0B0A0A]/30 border-t-[#0B0A0A]" />
                   Sending...
                 </span>
               ) : (

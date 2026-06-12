@@ -71,13 +71,13 @@ const config: Config = {
         // raw hex, not opus.* (legacy), not flame/signal (abandoned cockpit).
         cue: {
           // Surfaces, darkest → lightest. bg=page, surface=card, raised=hover.
-          bg: '#0A0807',
-          surface: '#121010',
-          raised: '#1A1614',
-          overlay: '#211C19',
+          bg: '#0B0A0A',
+          surface: '#161514',
+          raised: '#1E1C1A',
+          overlay: '#1E1C1A',
           // Hairline borders (on dark, these are white-alpha in practice; named
           // here as solids for places that need an opaque line).
-          line: '#252019',
+          line: '#2C2926',
           // Electric-lime accent scale.
           lime: {
             DEFAULT: '#C7F000',
@@ -89,8 +89,8 @@ const config: Config = {
           },
           // Text levels (use as text-cue-text, /muted, /faint).
           text: '#F5F4F2',
-          muted: '#9C988F',
-          faint: '#6B675F',
+          muted: '#9A99A0',
+          faint: '#69686F',
           // State colors tuned for the warm-dark theme.
           success: '#3FB950',
           danger: '#FF6B60',

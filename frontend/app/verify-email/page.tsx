@@ -78,7 +78,7 @@ export default function VerifyEmailPage() {
         {/* Email verification instructions */}
         <div className="mt-8 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 text-left">
           <div className="mb-4 flex items-start gap-4">
-            <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-[#0A0807]">
+            <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-[#0B0A0A]">
               <Mail size={22} />
             </div>
             <div className="flex-1">
@@ -139,7 +139,7 @@ export default function VerifyEmailPage() {
         <div className="relative my-7">
           <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
           <div className="relative flex justify-center text-xs">
-            <span className="bg-[#121010] px-4 font-cockpit uppercase tracking-wider text-white/40">or</span>
+            <span className="bg-[#161514] px-4 font-cockpit uppercase tracking-wider text-white/40">or</span>
           </div>
         </div>
 

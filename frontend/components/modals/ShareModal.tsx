@@ -39,12 +39,12 @@ export default function ShareModal({ isOpen, onClose, projectId }: ShareModalPro
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-[#1a1a1a] rounded-2xl p-8 max-w-lg w-full border border-white/10 relative"
+              className="bg-cue-overlay rounded-cue-xl shadow-cue-panel p-8 max-w-lg w-full border border-white/10 relative"
             >
               {/* Close Button */}
               <button
                 onClick={onClose}
-                className="absolute top-6 right-6 p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-all"
+                className="absolute top-6 right-6 p-2 text-cue-muted hover:text-cue-text hover:bg-white/10 rounded-lg transition-all"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -53,14 +53,14 @@ export default function ShareModal({ isOpen, onClose, projectId }: ShareModalPro
 
               {/* Content */}
               <div>
-                <h2 className="text-2xl font-bold text-white mb-3">Share project</h2>
-                <p className="text-gray-400 mb-6">
+                <h2 className="text-2xl font-bold text-cue-text mb-3">Share project</h2>
+                <p className="text-cue-muted mb-6">
                   Share access to this project including all its items. Anyone with the link can view and download all project files.
                 </p>
 
                 {/* Share Link */}
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-gray-300 text-sm truncate">
+                  <div className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-cue-muted text-sm truncate">
                     {shareLink}
                   </div>
                   <button

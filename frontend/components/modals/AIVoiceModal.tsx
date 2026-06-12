@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { X, Zap, ShieldCheck, ChevronLeft, ChevronDown, Play, Pause, Check } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 
 const getAuthHeaders = (): Record<string, string> => {
@@ -281,16 +282,16 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       {/* Header */}
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-3">
-          <h2 className="text-3xl font-bold text-white">Convert text to speech.</h2>
-          <span className="px-3 py-1 bg-opus-purple-600/30 border border-opus-purple-500/50 text-opus-purple-300 text-sm font-semibold rounded-full">
+          <h2 className="font-display text-3xl font-medium tracking-tight text-cue-text">Convert text to speech.</h2>
+          <span className="px-3 py-1 bg-cue-lime/15 border border-cue-lime/40 text-cue-lime text-sm font-medium rounded-full">
             BETA
           </span>
         </div>
-        <p className="text-gray-400 text-base">
+        <p className="text-cue-muted text-base">
           Drop text and instantly get audio that sounds just like you.
           <br />
           Perfect for ad reads, intros and outros.{' '}
-          <button className="text-opus-purple-400 hover:text-opus-purple-300 transition-colors">
+          <button className="text-cue-lime hover:brightness-110 transition-colors">
             How it works
           </button>
         </p>
@@ -302,10 +303,10 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Paste text here..."
-          className="w-full h-64 px-6 py-4 bg-[#2d3748] border border-gray-600/50 rounded-xl text-white placeholder-gray-500 text-base focus:outline-none focus:ring-2 focus:ring-opus-purple-500/50 focus:border-opus-purple-500/50 transition-all resize-none"
+          className="w-full h-64 px-6 py-4 bg-white/[0.04] border border-white/10 rounded-cue text-cue-text placeholder-cue-faint text-base focus:outline-none focus:ring-2 focus:ring-cue-lime/30 focus:border-cue-lime/55 transition-all resize-none"
           maxLength={4096}
         />
-        <div className="flex items-center justify-start mt-3 text-sm text-gray-400">
+        <div className="flex items-center justify-start mt-3 text-sm text-cue-muted">
           <span>{text.length} / 4096 characters</span>
         </div>
       </div>
@@ -314,24 +315,20 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       <button
         onClick={handleProceedToVoiceSelection}
         disabled={!text.trim()}
-        className="w-full bg-opus-purple-600 hover:bg-opus-purple-700 text-white px-6 py-4 rounded-2xl font-semibold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-lg shadow-lg shadow-opus-purple-500/25"
+        className="w-full rounded-full bg-cue-lime hover:brightness-105 text-cue-bg px-6 py-4 font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-lg"
       >
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-        </svg>
+        <Zap className="w-6 h-6" />
         Generate AI Voice
       </button>
 
       {/* Privacy Disclaimer */}
       <div className="mt-6 pt-6 border-t border-white/10 flex items-start gap-3">
         <div className="flex-shrink-0 mt-0.5">
-          <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-          </svg>
+          <ShieldCheck className="w-5 h-5 text-cue-muted" />
         </div>
-        <p className="text-sm text-gray-400 leading-relaxed">
+        <p className="text-sm text-cue-muted leading-relaxed">
           Your recordings are never used to train AI. We use your last recording to recreate only your voice, and only if you click generate.{' '}
-          <button className="text-opus-purple-400 hover:text-opus-purple-300 transition-colors">
+          <button className="text-cue-lime hover:brightness-110 transition-colors">
             Learn more
           </button>
         </p>
@@ -349,31 +346,29 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       {/* Back Button */}
       <button
         onClick={() => setStep('input')}
-        className="mb-6 flex items-center gap-2 text-gray-400 hover:text-white transition-colors"
+        className="mb-6 flex items-center gap-2 text-cue-muted hover:text-cue-text transition-colors"
       >
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-        </svg>
+        <ChevronLeft className="w-5 h-5" />
         Back
       </button>
 
       {/* Header */}
       <div className="mb-8">
-        <h2 className="text-3xl font-bold text-white mb-3">Select Voice</h2>
-        <p className="text-gray-400 text-base">
+        <h2 className="font-display text-3xl font-medium tracking-tight text-cue-text mb-3">Select Voice</h2>
+        <p className="text-cue-muted text-base">
           Choose a voice and adjust settings for your AI-generated speech
         </p>
       </div>
 
       {/* Voice Selector with Dropdown */}
       <div className="mb-6">
-        <label className="block text-sm font-medium text-gray-300 mb-3">Select Voice</label>
+        <label className="block text-sm font-medium text-cue-muted mb-3">Select Voice</label>
         <div className="flex items-center gap-3">
           {/* Dropdown */}
           <div ref={dropdownRef} className="relative flex-1">
             <button
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              className="w-full flex items-center justify-between px-5 py-4 bg-[#2d3748] border border-gray-600/50 rounded-lg text-white hover:bg-[#374151] transition-all"
+              className="w-full flex items-center justify-between px-5 py-4 bg-white/[0.04] border border-white/10 rounded-cue text-cue-text hover:bg-white/[0.07] transition-all"
             >
               <div className="flex items-center gap-3">
                 {selectedVoice && voiceOptions.find(v => v.id === selectedVoice) ? (
@@ -384,39 +379,34 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
                       </span>
                       <span className={`px-2 py-0.5 text-xs rounded-full font-medium ${
                         voiceOptions.find(v => v.id === selectedVoice)?.gender === 'male'
-                          ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                          ? 'bg-cue-info/15 text-cue-info border border-cue-info/30'
                           : voiceOptions.find(v => v.id === selectedVoice)?.gender === 'female'
-                          ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30'
-                          : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                          ? 'bg-cue-warn/15 text-cue-warn border border-cue-warn/30'
+                          : 'bg-cue-lime/15 text-cue-lime border border-cue-lime/30'
                       }`}>
                         {voiceOptions.find(v => v.id === selectedVoice)?.gender}
                       </span>
                     </div>
-                    <span className="text-sm text-gray-400 ml-2">
+                    <span className="text-sm text-cue-muted ml-2">
                       {voiceOptions.find(v => v.id === selectedVoice)?.description}
                     </span>
                   </>
                 ) : (
-                  <span className="text-gray-400">Choose a voice...</span>
+                  <span className="text-cue-faint">Choose a voice...</span>
                 )}
               </div>
-              <svg
-                className={`w-5 h-5 text-gray-400 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`}
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-              </svg>
+              <ChevronDown
+                className={`w-5 h-5 text-cue-muted transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`}
+              />
             </button>
 
             {/* Dropdown Menu - Positioned absolutely, overlays on modal content */}
             {isDropdownOpen && (
-              <div className="absolute z-[100] w-full mt-2 bg-[#2d3748] rounded-lg shadow-2xl border border-gray-600/50 max-h-[400px] overflow-y-auto">
+              <div className="absolute z-[100] w-full mt-2 bg-cue-raised rounded-cue shadow-cue-panel border border-white/10 max-h-[400px] overflow-y-auto">
                 {voicesLoading ? (
-                  <div className="px-4 py-8 text-center text-gray-400">Loading voices...</div>
+                  <div className="px-4 py-8 text-center text-cue-muted">Loading voices...</div>
                 ) : voiceOptions.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-gray-400">No voices available</div>
+                  <div className="px-4 py-8 text-center text-cue-muted">No voices available</div>
                 ) : (
                   voiceOptions.map((voice) => (
                     <div
@@ -425,12 +415,12 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
                         setSelectedVoice(voice.id);
                         setIsDropdownOpen(false);
                       }}
-                      className={`px-4 py-3 cursor-pointer transition-colors border-b border-gray-600/30 last:border-b-0 ${
-                        selectedVoice === voice.id ? 'bg-[#3d4a5f]' : 'hover:bg-[#374151]'
+                      className={`px-4 py-3 cursor-pointer transition-colors border-b border-white/[0.06] last:border-b-0 ${
+                        selectedVoice === voice.id ? 'bg-white/[0.08]' : 'hover:bg-white/5'
                       }`}
                     >
-                      <div className="font-medium text-white mb-1">{voice.name}</div>
-                      <p className="text-sm text-gray-400">{voice.description}</p>
+                      <div className="font-medium text-cue-text mb-1">{voice.name}</div>
+                      <p className="text-sm text-cue-muted">{voice.description}</p>
                     </div>
                   ))
                 )}
@@ -442,20 +432,16 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
           <button
             onClick={() => selectedVoice && handlePlayPreview(selectedVoice)}
             disabled={!selectedVoice}
-            className="px-6 py-4 bg-[#2d3748] border border-gray-600/50 rounded-lg text-white hover:bg-[#374151] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
+            className="px-6 py-4 bg-white/[0.04] border border-white/10 rounded-cue text-cue-text hover:bg-white/[0.07] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
           >
             {playingPreview === selectedVoice ? (
               <>
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
-                </svg>
+                <Pause className="w-5 h-5" />
                 <span className="font-medium">Stop</span>
               </>
             ) : (
               <>
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
+                <Play className="w-5 h-5" />
                 <span className="font-medium">Test</span>
               </>
             )}
@@ -465,7 +451,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
 
       {/* Speed Control */}
       <div className="mb-8">
-        <label className="block text-sm font-medium text-gray-300 mb-3">
+        <label className="block text-sm font-medium text-cue-muted mb-3">
           Speed: {speed.toFixed(1)}x
         </label>
         <div className="relative">
@@ -486,16 +472,16 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
               width: 24px;
               height: 24px;
               border-radius: 50%;
-              background: linear-gradient(135deg, rgba(168, 85, 247, 0.9), rgba(124, 58, 237, 0.9));
+              background: linear-gradient(135deg, rgba(199, 240, 0, 0.95), rgba(107, 128, 0, 0.95));
               backdrop-filter: blur(10px);
               border: 2px solid rgba(255, 255, 255, 0.3);
-              box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+              box-shadow: 0 4px 12px rgba(199, 240, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
               cursor: pointer;
               transition: all 0.2s ease;
             }
 
             input[type="range"].custom-slider::-webkit-slider-thumb:hover {
-              box-shadow: 0 6px 16px rgba(124, 58, 237, 0.6), inset 0 1px 2px rgba(255, 255, 255, 0.4);
+              box-shadow: 0 6px 16px rgba(199, 240, 0, 0.6), inset 0 1px 2px rgba(255, 255, 255, 0.4);
               transform: scale(1.1);
             }
 
@@ -503,16 +489,16 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
               width: 24px;
               height: 24px;
               border-radius: 50%;
-              background: linear-gradient(135deg, rgba(168, 85, 247, 0.9), rgba(124, 58, 237, 0.9));
+              background: linear-gradient(135deg, rgba(199, 240, 0, 0.95), rgba(107, 128, 0, 0.95));
               backdrop-filter: blur(10px);
               border: 2px solid rgba(255, 255, 255, 0.3);
-              box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+              box-shadow: 0 4px 12px rgba(199, 240, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
               cursor: pointer;
               transition: all 0.2s ease;
             }
 
             input[type="range"].custom-slider::-moz-range-thumb:hover {
-              box-shadow: 0 6px 16px rgba(124, 58, 237, 0.6), inset 0 1px 2px rgba(255, 255, 255, 0.4);
+              box-shadow: 0 6px 16px rgba(199, 240, 0, 0.6), inset 0 1px 2px rgba(255, 255, 255, 0.4);
               transform: scale(1.1);
             }
           `}</style>
@@ -525,11 +511,11 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
             onChange={(e) => setSpeed(parseFloat(e.target.value))}
             className="custom-slider"
             style={{
-              background: `linear-gradient(to right, rgb(124, 58, 237) 0%, rgb(124, 58, 237) ${((speed - 0.5) / 1.5) * 100}%, rgba(255, 255, 255, 0.1) ${((speed - 0.5) / 1.5) * 100}%, rgba(255, 255, 255, 0.1) 100%)`
+              background: `linear-gradient(to right, rgb(199, 240, 0) 0%, rgb(199, 240, 0) ${((speed - 0.5) / 1.5) * 100}%, rgba(255, 255, 255, 0.1) ${((speed - 0.5) / 1.5) * 100}%, rgba(255, 255, 255, 0.1) 100%)`
             }}
           />
         </div>
-        <div className="flex justify-between text-xs text-gray-500 mt-2">
+        <div className="flex justify-between text-xs text-cue-faint mt-2">
           <span>Slow</span>
           <span>Normal</span>
           <span>Fast</span>
@@ -540,16 +526,14 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       <button
         onClick={handleGenerateVoice}
         disabled={!selectedVoice}
-        className="w-full bg-opus-purple-600 hover:bg-opus-purple-700 text-white px-6 py-4 rounded-2xl font-semibold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-lg shadow-lg shadow-opus-purple-500/25"
+        className="w-full rounded-full bg-cue-lime hover:brightness-105 text-cue-bg px-6 py-4 font-medium flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-lg"
       >
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-        </svg>
+        <Zap className="w-6 h-6" />
         Generate AI Voice
       </button>
 
       {/* Privacy Disclaimer */}
-      <div className="mt-6 text-center text-xs text-gray-500">
+      <div className="mt-6 text-center text-xs text-cue-faint">
         Your generated audio will be saved to this project. By generating, you agree that your content complies with our terms of service.
       </div>
     </motion.div>
@@ -588,20 +572,20 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
           />
           <defs>
             <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="rgb(124, 58, 237)" />
-              <stop offset="100%" stopColor="rgb(168, 85, 247)" />
+              <stop offset="0%" stopColor="rgb(199, 240, 0)" />
+              <stop offset="100%" stopColor="rgb(107, 128, 0)" />
             </linearGradient>
           </defs>
         </svg>
         {/* Percentage Text */}
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-4xl font-bold text-white">{generationProgress}%</span>
+          <span className="font-display text-4xl font-medium text-cue-text">{generationProgress}%</span>
         </div>
       </div>
 
       {/* Status Text */}
-      <h3 className="text-2xl font-bold text-white mb-3">Generating your AI voice...</h3>
-      <p className="text-gray-400 text-center max-w-md mb-8">
+      <h3 className="font-display text-2xl font-medium tracking-tight text-cue-text mb-3">Generating your AI voice...</h3>
+      <p className="text-cue-muted text-center max-w-md mb-8">
         {generationProgress < 30 && "Processing your text..."}
         {generationProgress >= 30 && generationProgress < 60 && "Synthesizing voice..."}
         {generationProgress >= 60 && generationProgress < 90 && "Creating audio file..."}
@@ -613,7 +597,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
       <div className="w-full max-w-md">
         <div className="w-full h-3 bg-white/10 rounded-full overflow-hidden">
           <motion.div
-            className="h-full bg-gradient-to-r from-opus-purple-600 via-opus-purple-500 to-opus-purple-400 rounded-full"
+            className="h-full bg-cue-lime rounded-full"
             initial={{ width: 0 }}
             animate={{ width: `${generationProgress}%` }}
             transition={{ duration: 0.5, ease: "easeOut" }}
@@ -628,10 +612,8 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
           animate={{ scale: 1 }}
           className="mt-8"
         >
-          <div className="w-16 h-16 bg-green-500/20 border-2 border-green-500 rounded-full flex items-center justify-center">
-            <svg className="w-8 h-8 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-            </svg>
+          <div className="w-16 h-16 bg-cue-success/15 border-2 border-cue-success rounded-full flex items-center justify-center">
+            <Check className="w-8 h-8 text-cue-success" strokeWidth={3} />
           </div>
         </motion.div>
       )}
@@ -648,7 +630,7 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={step !== 'generating' ? onClose : undefined}
-            className="fixed inset-0 bg-[#0f1419]/95 backdrop-blur-sm z-50"
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50"
           />
 
           {/* Modal */}
@@ -657,17 +639,15 @@ export default function AIVoiceModal({ isOpen, onClose, projectId, onRecordingCr
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-[#1e2936] rounded-2xl p-8 max-w-2xl w-full border border-gray-700/50 shadow-2xl relative my-8"
+              className="bg-cue-overlay rounded-cue-xl p-8 max-w-2xl w-full border border-white/10 shadow-cue-panel relative my-8"
             >
               {/* Close Button */}
               {step !== 'generating' && (
                 <button
                   onClick={onClose}
-                  className="absolute top-6 right-6 p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-xl transition-all z-10"
+                  className="absolute top-6 right-6 rounded-md p-2 text-cue-muted hover:bg-white/5 hover:text-cue-text transition-all z-10"
                 >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
+                  <X className="w-6 h-6" />
                 </button>
               )}
 

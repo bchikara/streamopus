@@ -10,19 +10,20 @@
   --opus-dark-900: #0F172A;
 
   /* Cue design system — canonical tokens (mirror of tailwind `cue` namespace) */
-  --cue-bg: #0A0807;
-  --cue-surface: #121010;
-  --cue-raised: #1A1614;
+  --cue-bg: #0B0A0A;
+  --cue-surface: #161514;
+  --cue-raised: #1E1C1A;
+  --cue-overlay: #1E1C1A; /* modals, dropdowns, popovers — one notch above cards, same family */
   --cue-lime: #C7F000;
   --cue-lime-dim: #6B8000;
   --cue-text: #F5F4F2;
-  --cue-muted: #9C988F;
-  --cue-faint: #6B675F;
+  --cue-muted: #9A99A0;
+  --cue-faint: #69686F;
   --cue-success: #3FB950;
   --cue-danger: #FF6B60;
   --cue-warn: #F5A623;
   /* back-compat alias */
-  --cue-ink: #0A0807;
+  --cue-ink: #0B0A0A;
 }
 
 * {

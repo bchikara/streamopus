@@ -59,15 +59,15 @@ export default function MoveToProjectModal({
           >
             {/* Modal */}
             <div
-              className="w-full max-w-md bg-gray-900/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl mx-4"
+              className="w-full max-w-md bg-cue-overlay border border-white/10 rounded-cue-xl shadow-cue-panel mx-4"
               onClick={(e) => e.stopPropagation()}
             >
             {/* Header */}
             <div className="flex items-center justify-between p-6 border-b border-white/10">
-              <h2 className="text-xl font-bold text-white">Move to studio</h2>
+              <h2 className="text-xl font-bold text-cue-text">Move to studio</h2>
               <button
                 onClick={onClose}
-                className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-all"
+                className="p-1.5 text-cue-muted hover:text-cue-text hover:bg-white/10 rounded-lg transition-all"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -76,13 +76,13 @@ export default function MoveToProjectModal({
             {/* Search Bar */}
             <div className="p-4 border-b border-white/10">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cue-muted" />
                 <input
                   type="text"
                   placeholder="Search studios"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-opus-purple-500 transition-colors"
+                  className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-lg text-cue-text placeholder-cue-faint focus:outline-none focus:border-cue-lime/55 transition-colors"
                 />
               </div>
             </div>
@@ -96,10 +96,10 @@ export default function MoveToProjectModal({
                 }}
                 className="w-full flex items-center gap-3 px-6 py-4 hover:bg-white/5 transition-colors border-b border-white/10"
               >
-                <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-opus-purple-500/20 border border-opus-purple-500/30">
-                  <Plus className="w-5 h-5 text-opus-purple-400" />
+                <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-cue-lime/15 border border-cue-lime/30">
+                  <Plus className="w-5 h-5 text-cue-lime" />
                 </div>
-                <span className="text-white font-medium">New studio</span>
+                <span className="text-cue-text font-medium">New studio</span>
               </button>
 
               {/* Projects List */}
@@ -110,19 +110,19 @@ export default function MoveToProjectModal({
                     onClick={() => handleProjectClick(project.id)}
                     className="w-full flex items-center gap-3 px-6 py-4 hover:bg-white/5 transition-colors group"
                   >
-                    <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-white/5 border border-white/10 group-hover:border-opus-purple-500/50 transition-colors">
-                      <Folder className="w-5 h-5 text-gray-400 group-hover:text-opus-purple-400 transition-colors" />
+                    <div className="w-10 h-10 flex items-center justify-center rounded-lg bg-white/5 border border-white/10 group-hover:border-cue-lime/40 transition-colors">
+                      <Folder className="w-5 h-5 text-cue-muted group-hover:text-cue-lime transition-colors" />
                     </div>
                     <div className="flex-1 text-left">
-                      <div className="text-white font-medium">{project.name}</div>
-                      <div className="text-sm text-gray-400">
+                      <div className="text-cue-text font-medium">{project.name}</div>
+                      <div className="text-sm text-cue-muted">
                         {project.recordingCount} recording{project.recordingCount !== 1 ? 's' : ''}
                       </div>
                     </div>
                   </button>
                 ))
               ) : (
-                <div className="px-6 py-12 text-center text-gray-400">
+                <div className="px-6 py-12 text-center text-cue-muted">
                   {searchQuery ? 'No studios found' : 'No other studios available'}
                 </div>
               )}

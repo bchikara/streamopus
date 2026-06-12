@@ -142,8 +142,8 @@ export function MeshBackdrop() {
         className="absolute inset-0"
         style={{
           background: active
-            ? '#0A0807'
-            : 'radial-gradient(58% 44% at 42% 30%, rgba(199,240,0,0.06) 0%, rgba(120,150,40,0.03) 38%, #0A0807 72%), linear-gradient(180deg, #080A09 0%, #0A0807 60%)',
+            ? '#0B0A0A'
+            : 'radial-gradient(58% 44% at 42% 30%, rgba(199,240,0,0.06) 0%, rgba(120,150,40,0.03) 38%, #0B0A0A 72%), linear-gradient(180deg, #080A09 0%, #0B0A0A 60%)',
         }}
       />
 

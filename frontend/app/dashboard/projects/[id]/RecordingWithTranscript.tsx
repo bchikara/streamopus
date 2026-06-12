@@ -48,7 +48,7 @@ export function RecordingWithTranscript({
         return (
           <div
             key={recording.id}
-            className={`overflow-hidden rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-cue-raised'}`}
+            className={`overflow-hidden rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-white/[0.06]'}`}
           >
             <button
               onClick={() => setExpandedId(isExpanded ? null : recording.id)}

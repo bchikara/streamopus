@@ -201,22 +201,22 @@ export default function AITranslateModal({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-[#1e2936] rounded-2xl shadow-2xl max-w-md w-full"
+              className="bg-cue-overlay border border-white/10 rounded-cue-xl shadow-cue-panel max-w-md w-full"
             >
               {/* Header */}
-              <div className="flex items-center justify-between p-6 border-b border-gray-700">
+              <div className="flex items-center justify-between p-6 border-b border-white/[0.08]">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-opus-purple-500 to-opus-purple-600 flex items-center justify-center">
-                    <Globe className="w-5 h-5 text-white" />
+                  <div className="w-10 h-10 rounded-full bg-cue-lime/10 flex items-center justify-center">
+                    <Globe className="w-5 h-5 text-cue-lime" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-semibold text-white">AI Translate Audio</h2>
-                    <p className="text-sm text-gray-400">{recordingName}</p>
+                    <h2 className="font-display text-xl font-medium tracking-tight text-cue-text">AI Translate Audio</h2>
+                    <p className="text-sm text-cue-muted">{recordingName}</p>
                   </div>
                 </div>
                 <button
                   onClick={onClose}
-                  className="text-gray-400 hover:text-white transition-colors"
+                  className="rounded-md p-1 text-cue-muted transition-colors hover:bg-white/5 hover:text-cue-text"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -232,7 +232,7 @@ export default function AITranslateModal({
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: 20 }}
                     >
-                      <p className="text-gray-300 mb-4">
+                      <p className="text-cue-muted mb-4">
                         Select the target language for translation
                       </p>
 
@@ -240,7 +240,7 @@ export default function AITranslateModal({
                       <div ref={languageDropdownRef} className="relative mb-6">
                         <button
                           onClick={() => setLanguageDropdownOpen(!languageDropdownOpen)}
-                          className="w-full flex items-center justify-between px-4 py-3 bg-[#2d3748] border border-gray-600 rounded-lg text-white hover:border-opus-purple-500 transition-colors"
+                          className="w-full flex items-center justify-between px-4 py-3 bg-white/[0.04] border border-white/10 rounded-cue text-cue-text hover:border-cue-lime/55 transition-colors"
                         >
                           <span>
                             {selectedLanguage
@@ -260,24 +260,24 @@ export default function AITranslateModal({
                               initial={{ opacity: 0, y: -10 }}
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0, y: -10 }}
-                              className="absolute z-10 w-full mt-2 bg-[#2d3748] border border-gray-600 rounded-lg shadow-lg max-h-64 overflow-y-auto"
+                              className="absolute z-10 w-full mt-2 bg-cue-raised border border-white/10 rounded-cue shadow-cue-card max-h-64 overflow-y-auto"
                             >
                               {LANGUAGES.map((language) => (
                                 <button
                                   key={language.code}
                                   onClick={() => handleLanguageSelect(language)}
-                                  className="w-full flex items-center justify-between px-4 py-3 hover:bg-[#3d4758] transition-colors text-left"
+                                  className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/5 transition-colors text-left"
                                 >
                                   <div>
-                                    <div className="text-white font-medium">
+                                    <div className="text-cue-text font-medium">
                                       {language.name}
                                     </div>
-                                    <div className="text-gray-400 text-sm">
+                                    <div className="text-cue-muted text-sm">
                                       {language.nativeName}
                                     </div>
                                   </div>
                                   {selectedLanguage?.code === language.code && (
-                                    <Check className="w-5 h-5 text-opus-purple-500" />
+                                    <Check className="w-5 h-5 text-cue-lime" />
                                   )}
                                 </button>
                               ))}
@@ -290,7 +290,7 @@ export default function AITranslateModal({
                       <button
                         onClick={handleContinueToVoiceSelection}
                         disabled={!selectedLanguage}
-                        className="w-full py-3 bg-gradient-to-r from-opus-purple-600 to-opus-purple-500 text-white rounded-lg font-medium hover:from-opus-purple-700 hover:to-opus-purple-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-full rounded-full py-3 bg-cue-lime text-cue-bg font-medium hover:brightness-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         Continue to Voice Selection
                       </button>
@@ -304,7 +304,7 @@ export default function AITranslateModal({
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: 20 }}
                     >
-                      <p className="text-gray-300 mb-4">
+                      <p className="text-cue-muted mb-4">
                         Select a voice for the translated audio
                       </p>
 
@@ -312,7 +312,7 @@ export default function AITranslateModal({
                       <div ref={voiceDropdownRef} className="relative mb-6">
                         <button
                           onClick={() => setVoiceDropdownOpen(!voiceDropdownOpen)}
-                          className="w-full flex items-center justify-between px-4 py-3 bg-[#2d3748] border border-gray-600 rounded-lg text-white hover:border-opus-purple-500 transition-colors"
+                          className="w-full flex items-center justify-between px-4 py-3 bg-white/[0.04] border border-white/10 rounded-cue text-cue-text hover:border-cue-lime/55 transition-colors"
                         >
                           <span>
                             {selectedVoice ? selectedVoice.name : 'Select voice...'}
@@ -330,11 +330,11 @@ export default function AITranslateModal({
                               initial={{ opacity: 0, y: -10 }}
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0, y: -10 }}
-                              className="absolute z-10 w-full mt-2 bg-[#2d3748] border border-gray-600 rounded-lg shadow-lg max-h-80 overflow-y-auto"
+                              className="absolute z-10 w-full mt-2 bg-cue-raised border border-white/10 rounded-cue shadow-cue-card max-h-80 overflow-y-auto"
                             >
                               {/* Female Voices */}
-                              <div className="px-4 py-2 bg-[#1e2936] sticky top-0">
-                                <span className="text-xs text-gray-400 font-medium uppercase">
+                              <div className="px-4 py-2 bg-cue-overlay sticky top-0">
+                                <span className="text-xs text-cue-faint font-medium uppercase">
                                   Female Voices
                                 </span>
                               </div>
@@ -342,11 +342,11 @@ export default function AITranslateModal({
                                 <div
                                   key={voice.id}
                                   onClick={() => handleVoiceSelect(voice)}
-                                  className="w-full flex items-center justify-between px-4 py-3 hover:bg-[#3d4758] transition-colors cursor-pointer group"
+                                  className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/5 transition-colors cursor-pointer group"
                                 >
                                   <div className="flex-1">
-                                    <div className="text-white font-medium">{voice.name}</div>
-                                    <div className="text-gray-400 text-sm">
+                                    <div className="text-cue-text font-medium">{voice.name}</div>
+                                    <div className="text-cue-muted text-sm">
                                       {voice.description}
                                     </div>
                                   </div>
@@ -356,20 +356,20 @@ export default function AITranslateModal({
                                         e.stopPropagation();
                                         handlePlayPreview(voice.id);
                                       }}
-                                      className="p-2 rounded-lg bg-[#1e2936] hover:bg-[#2d3748] transition-colors opacity-0 group-hover:opacity-100"
+                                      className="p-2 rounded-cue bg-cue-overlay hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100"
                                     >
-                                      <Volume2 className="w-4 h-4 text-opus-purple-500" />
+                                      <Volume2 className="w-4 h-4 text-cue-lime" />
                                     </button>
                                     {selectedVoice?.id === voice.id && (
-                                      <Check className="w-5 h-5 text-opus-purple-500" />
+                                      <Check className="w-5 h-5 text-cue-lime" />
                                     )}
                                   </div>
                                 </div>
                               ))}
 
                               {/* Male Voices */}
-                              <div className="px-4 py-2 bg-[#1e2936] sticky top-0 mt-2">
-                                <span className="text-xs text-gray-400 font-medium uppercase">
+                              <div className="px-4 py-2 bg-cue-overlay sticky top-0 mt-2">
+                                <span className="text-xs text-cue-faint font-medium uppercase">
                                   Male Voices
                                 </span>
                               </div>
@@ -377,11 +377,11 @@ export default function AITranslateModal({
                                 <div
                                   key={voice.id}
                                   onClick={() => handleVoiceSelect(voice)}
-                                  className="w-full flex items-center justify-between px-4 py-3 hover:bg-[#3d4758] transition-colors cursor-pointer group"
+                                  className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/5 transition-colors cursor-pointer group"
                                 >
                                   <div className="flex-1">
-                                    <div className="text-white font-medium">{voice.name}</div>
-                                    <div className="text-gray-400 text-sm">
+                                    <div className="text-cue-text font-medium">{voice.name}</div>
+                                    <div className="text-cue-muted text-sm">
                                       {voice.description}
                                     </div>
                                   </div>
@@ -391,12 +391,12 @@ export default function AITranslateModal({
                                         e.stopPropagation();
                                         handlePlayPreview(voice.id);
                                       }}
-                                      className="p-2 rounded-lg bg-[#1e2936] hover:bg-[#2d3748] transition-colors opacity-0 group-hover:opacity-100"
+                                      className="p-2 rounded-cue bg-cue-overlay hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100"
                                     >
-                                      <Volume2 className="w-4 h-4 text-opus-purple-500" />
+                                      <Volume2 className="w-4 h-4 text-cue-lime" />
                                     </button>
                                     {selectedVoice?.id === voice.id && (
-                                      <Check className="w-5 h-5 text-opus-purple-500" />
+                                      <Check className="w-5 h-5 text-cue-lime" />
                                     )}
                                   </div>
                                 </div>
@@ -410,14 +410,14 @@ export default function AITranslateModal({
                       <div className="flex gap-3">
                         <button
                           onClick={() => setStep('language-selection')}
-                          className="flex-1 py-3 bg-[#2d3748] text-white rounded-lg font-medium hover:bg-[#3d4758] transition-colors"
+                          className="flex-1 rounded-full border border-white/15 py-3 text-cue-text font-medium hover:bg-white/5 transition-colors"
                         >
                           Back
                         </button>
                         <button
                           onClick={handleStartTranslation}
                           disabled={!selectedVoice}
-                          className="flex-1 py-3 bg-gradient-to-r from-opus-purple-600 to-opus-purple-500 text-white rounded-lg font-medium hover:from-opus-purple-700 hover:to-opus-purple-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="flex-1 rounded-full py-3 bg-cue-lime text-cue-bg font-medium hover:brightness-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           Start Translation
                         </button>
