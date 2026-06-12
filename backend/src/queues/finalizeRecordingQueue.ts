@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 
 import { Chunk, IChunk } from '../models/Chunk';
 import { Recording, Project } from '../models/Project';
+import Session from '../models/Session';
 import { getIO } from '../services/socketService';
 import { logger } from '../utils/logger';
 import { addRecordingProcessingJob } from './recordingProcessingQueue';
@@ -104,8 +105,25 @@ finalizeRecordingQueue.process('finalize', async (job) => {
       message: `Found ${chunks.length} chunks, creating recording`,
     });
 
+    // Resolve the studio (projectId) robustly. The client-supplied projectId
+    // comes from ephemeral state and is often missing/invalid on refresh,
+    // direct-join, or starting a scheduled session — which would orphan the
+    // recording. The session is the source of truth: fall back to its projectId.
+    let resolvedProjectId: mongoose.Types.ObjectId | null =
+      projectId && mongoose.Types.ObjectId.isValid(projectId) ? new mongoose.Types.ObjectId(projectId) : null;
+    if (!resolvedProjectId) {
+      const sess = await Session.findById(sessionId).select('projectId').lean();
+      const sp = (sess as { projectId?: unknown } | null)?.projectId;
+      if (sp && mongoose.Types.ObjectId.isValid(String(sp))) {
+        resolvedProjectId = new mongoose.Types.ObjectId(String(sp));
+        logger.info('Recording projectId resolved from session', { sessionId, projectId: String(resolvedProjectId) });
+      } else {
+        logger.warn('Could not resolve projectId for recording (no client value, session has none)', { sessionId, tempRecordingId });
+      }
+    }
+
     const recording = new Recording({
-      projectId: new mongoose.Types.ObjectId(projectId),
+      projectId: resolvedProjectId ?? new mongoose.Types.ObjectId(projectId),
       sessionId: new mongoose.Types.ObjectId(sessionId),
       tempRecordingId,
       name,
@@ -141,18 +159,28 @@ finalizeRecordingQueue.process('finalize', async (job) => {
       message: 'Adding recording to project', recordingId,
     });
 
-    const project = await Project.findById(projectId);
-    if (!project) throw new Error(`Project ${projectId} not found`);
-
-    project.recordings.push(recording._id as mongoose.Types.ObjectId);
-    await project.save();
+    // Use the resolved projectId (may have come from the session) and link the
+    // recording into the studio. If the studio truly can't be found, don't abort
+    // finalization — the recording is already saved with its projectId/sessionId
+    // and will still surface; just log it.
+    if (resolvedProjectId) {
+      const project = await Project.findById(resolvedProjectId);
+      if (project) {
+        project.recordings.push(recording._id as mongoose.Types.ObjectId);
+        await project.save();
+      } else {
+        logger.warn('Studio not found while linking recording — recording kept', { projectId: String(resolvedProjectId), recordingId });
+      }
+    } else {
+      logger.warn('No projectId resolved — recording saved but not linked to a studio', { recordingId, sessionId });
+    }
 
     io.to(`studio:${sessionId}`).emit('recording-finalization-progress', {
       tempRecordingId, stage: 'queuing-processing', progress: 90,
       message: 'Queuing for processing', recordingId,
     });
 
-    await addRecordingProcessingJob(recordingId, projectId.toString());
+    await addRecordingProcessingJob(recordingId, String(resolvedProjectId ?? projectId));
     await clearRecordingTracking(tempRecordingId);
 
     io.to(`studio:${sessionId}`).emit('recording-finalization-complete', {
