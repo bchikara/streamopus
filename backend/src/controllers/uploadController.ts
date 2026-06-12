@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { processUploadedFile, deleteUploadedFile, getUploadedFileInfo } from '../services/uploadService';
-import { Recording, Project, ITrack } from '../models/Project';
-import { v4 as uuidv4 } from 'uuid';
+import { Recording, Project } from '../models/Project';
+import { Track } from '../models/Track';
 import { Types } from 'mongoose';
 import path from 'path';
 import fs from 'fs';
@@ -44,26 +44,61 @@ export class UploadController {
       }
 
       const recordingName = req.body.name || result.file.originalName;
-      const primaryTrackId = uuidv4();
-      const tracks: ITrack[] = [];
+      const R2_BUCKET = process.env.R2_BUCKET_NAME || 'opus';
 
-      if (result.file.type === 'video') {
-        const videoTrackId = uuidv4();
-        const audioTrackId = uuidv4();
-        const audioFileName = `${recordingName.replace(/\.[^/.]+$/, '')}.mp3`;
-
-        tracks.push({ id: videoTrackId, name: result.file.originalName, type: 'video', url: result.file.path, duration: 0, status: 'ready' });
-        tracks.push({ id: audioTrackId, name: audioFileName, type: 'audio', url: '', duration: 0, status: 'processing' });
-      } else if (result.file.type === 'audio') {
-        tracks.push({ id: primaryTrackId, name: result.file.originalName, type: 'audio', url: result.file.path, duration: 0, status: 'ready' });
-      } else {
-        tracks.push({ id: primaryTrackId, name: result.file.originalName, type: 'video', url: result.file.path, duration: 0, status: 'ready' });
-      }
-
-      const recording = new Recording({ projectId, name: recordingName, duration: 0, tracks, status: 'ready' });
+      // Create the Recording, then real Track documents in the Track collection
+      // (NOT legacy embedded tracks) so the audio-extraction/waveform workers can
+      // findById the track, set its url/duration/status, and emit progress.
+      const recording = new Recording({ projectId, name: recordingName, duration: 0, status: 'ready' });
       await recording.save();
 
-      logger.info('Recording created from upload', { recordingId: recording._id, tracks: recording.tracks.length });
+      const trackIds: Types.ObjectId[] = [];
+
+      if (result.file.type === 'video') {
+        const audioFileName = `${recordingName.replace(/\.[^/.]+$/, '')}.mp3`;
+        const videoTrack = await Track.create({
+          recordingId: recording._id, participantId: userId,
+          sourceId: 'upload-video-1', sourceType: 'camera', sourceName: result.file.originalName,
+          type: 'video', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+          size: result.file.size || 0, codec: 'h264', bitrate: 0, duration: 0,
+          status: 'ready', format: result.file.mimeType || 'video/mp4',
+          chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
+        });
+        const audioTrack = await Track.create({
+          recordingId: recording._id, participantId: userId,
+          sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: audioFileName,
+          type: 'audio', s3Key: 'pending-extraction', s3Bucket: R2_BUCKET, url: 'pending-extraction',
+          size: 0, codec: 'mp3', bitrate: 128000, duration: 0,
+          status: 'processing', format: 'audio/mpeg',
+          chunkIds: [], chunkCount: 0, qualityProfile: 'high', isOriginalQuality: false, hidden: false,
+        });
+        trackIds.push(videoTrack._id as Types.ObjectId, audioTrack._id as Types.ObjectId);
+
+        await audioExtractionQueue.add({
+          recordingId: String(recording._id),
+          videoFilePath: path.join(process.cwd(), 'uploads', result.file.path),
+          recordingName,
+          trackId: String(audioTrack._id),
+          userId,
+        });
+        logger.debug('Audio extraction job queued', { recordingId: String(recording._id), trackId: String(audioTrack._id) });
+      } else {
+        // audio (or unknown → treat as audio playback source)
+        const audioTrack = await Track.create({
+          recordingId: recording._id, participantId: userId,
+          sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: result.file.originalName,
+          type: 'audio', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+          size: result.file.size || 0, codec: 'mp3', bitrate: 128000, duration: 0,
+          status: 'ready', format: result.file.mimeType || 'audio/mpeg',
+          chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
+        });
+        trackIds.push(audioTrack._id as Types.ObjectId);
+      }
+
+      recording.trackIds = trackIds;
+      await recording.save();
+
+      logger.info('Recording created from upload', { recordingId: recording._id, tracks: trackIds.length });
 
       const project = await Project.findById(projectId);
       if (project) {
@@ -73,28 +108,13 @@ export class UploadController {
         logger.warn('Project not found for upload', { projectId });
       }
 
-      if (result.file.type === 'video') {
-        const videoTrack = tracks[0];
-        const audioTrack = tracks[1];
-        const videoFilePath = path.join(process.cwd(), 'uploads', videoTrack.url);
-
-        await audioExtractionQueue.add({
-          recordingId: String(recording._id),
-          videoFilePath,
-          recordingName,
-          trackId: audioTrack.id,
-          userId,
-        });
-
-        logger.debug('Audio extraction job queued', { recordingId: String(recording._id) });
-      }
-
       if (result.file.type === 'audio') {
         const audioFilePath = path.join(process.cwd(), 'uploads', result.file.path);
+        const audioTrackId = String(trackIds[0]);
 
         const job = await waveformQueue.add({
           recordingId: String(recording._id),
-          trackId: primaryTrackId,
+          trackId: audioTrackId,
           audioFilePath,
         });
 
@@ -108,7 +128,7 @@ export class UploadController {
           const io = getIO();
           io.emit('queue-position-update', {
             recordingId: String(recording._id),
-            trackId: primaryTrackId,
+            trackId: audioTrackId,
             position: queuePosition,
             queueType: 'waveform',
             status: `Waveform generation queued - Position #${queuePosition}`,
@@ -148,51 +168,61 @@ export class UploadController {
         const result = processUploadedFile(file);
         if (!result.success || !result.file) continue;
 
-        const tracks: ITrack[] = [];
-
-        if (result.file.type === 'video') {
-          const videoTrackId = uuidv4();
-          const audioTrackId = uuidv4();
-          const audioFileName = `${result.file.originalName.replace(/\.[^/.]+$/, '')}.mp3`;
-          tracks.push({ id: videoTrackId, name: result.file.originalName, type: 'video', url: result.file.path, duration: 0, status: 'ready' });
-          tracks.push({ id: audioTrackId, name: audioFileName, type: 'audio', url: '', duration: 0, status: 'processing' });
-        } else if (result.file.type === 'audio') {
-          tracks.push({ id: uuidv4(), name: result.file.originalName, type: 'audio', url: result.file.path, duration: 0, status: 'ready' });
-        } else {
-          tracks.push({ id: uuidv4(), name: result.file.originalName, type: 'video', url: result.file.path, duration: 0, status: 'ready' });
-        }
-
-        const recording = new Recording({ projectId, name: result.file.originalName, duration: 0, tracks, status: 'ready' });
+        const R2_BUCKET = process.env.R2_BUCKET_NAME || 'opus';
+        const recording = new Recording({ projectId, name: result.file.originalName, duration: 0, status: 'ready' });
         await recording.save();
-        project.recordings.push(recording._id as Types.ObjectId);
+        const mTrackIds: Types.ObjectId[] = [];
 
         if (result.file.type === 'video') {
-          const videoTrack = tracks[0];
-          const audioTrack = tracks[1];
-          const videoFilePath = path.join(process.cwd(), 'uploads', videoTrack.url);
+          const audioFileName = `${result.file.originalName.replace(/\.[^/.]+$/, '')}.mp3`;
+          const videoTrack = await Track.create({
+            recordingId: recording._id, participantId: userId,
+            sourceId: 'upload-video-1', sourceType: 'camera', sourceName: result.file.originalName,
+            type: 'video', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+            size: result.file.size || 0, codec: 'h264', bitrate: 0, duration: 0,
+            status: 'ready', format: result.file.mimeType || 'video/mp4',
+            chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
+          });
+          const audioTrack = await Track.create({
+            recordingId: recording._id, participantId: userId,
+            sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: audioFileName,
+            type: 'audio', s3Key: 'pending-extraction', s3Bucket: R2_BUCKET, url: 'pending-extraction',
+            size: 0, codec: 'mp3', bitrate: 128000, duration: 0,
+            status: 'processing', format: 'audio/mpeg',
+            chunkIds: [], chunkCount: 0, qualityProfile: 'high', isOriginalQuality: false, hidden: false,
+          });
+          mTrackIds.push(videoTrack._id as Types.ObjectId, audioTrack._id as Types.ObjectId);
           await audioExtractionQueue.add({
-            recordingId: String(recording._id), videoFilePath,
-            recordingName: result.file.originalName, trackId: audioTrack.id, userId,
+            recordingId: String(recording._id),
+            videoFilePath: path.join(process.cwd(), 'uploads', result.file.path),
+            recordingName: result.file.originalName, trackId: String(audioTrack._id), userId,
           });
           logger.debug('Audio extraction job queued (multi-upload)', { recordingId: String(recording._id) });
-        }
+        } else {
+          const audioTrack = await Track.create({
+            recordingId: recording._id, participantId: userId,
+            sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: result.file.originalName,
+            type: 'audio', s3Key: result.file.path, s3Bucket: R2_BUCKET, url: result.file.path,
+            size: result.file.size || 0, codec: 'mp3', bitrate: 128000, duration: 0,
+            status: 'ready', format: result.file.mimeType || 'audio/mpeg',
+            chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
+          });
+          mTrackIds.push(audioTrack._id as Types.ObjectId);
 
-        if (result.file.type === 'audio') {
-          const audioTrack = tracks.find((t) => t.type === 'audio');
-          if (audioTrack) {
-            const audioFilePath = path.join(process.cwd(), 'uploads', result.file.path);
-            const job = await waveformQueue.add({ recordingId: String(recording._id), trackId: audioTrack.id, audioFilePath });
-            const waitingJobs = await waveformQueue.getWaiting();
-            const queuePosition = waitingJobs.findIndex((j) => j.id === job.id) + 1;
-            logger.debug('Waveform generation job queued (multi-upload)', { recordingId: String(recording._id), queuePosition });
-
-            if (queuePosition > 0) {
-              const { getIO } = await import('../services/socketService');
-              const io = getIO();
-              io.emit('queue-position-update', { recordingId: String(recording._id), trackId: audioTrack.id, position: queuePosition, queueType: 'waveform', status: `Waveform generation queued - Position #${queuePosition}` });
-            }
+          const audioFilePath = path.join(process.cwd(), 'uploads', result.file.path);
+          const job = await waveformQueue.add({ recordingId: String(recording._id), trackId: String(audioTrack._id), audioFilePath });
+          const waitingJobs = await waveformQueue.getWaiting();
+          const queuePosition = waitingJobs.findIndex((j) => j.id === job.id) + 1;
+          logger.debug('Waveform generation job queued (multi-upload)', { recordingId: String(recording._id), queuePosition });
+          if (queuePosition > 0) {
+            const { getIO } = await import('../services/socketService');
+            const io = getIO();
+            io.emit('queue-position-update', { recordingId: String(recording._id), trackId: String(audioTrack._id), position: queuePosition, queueType: 'waveform', status: `Waveform generation queued - Position #${queuePosition}` });
           }
         }
+
+        recording.trackIds = mTrackIds;
+        await recording.save();
 
         uploadedRecordings.push({ id: recording._id, name: recording.name, file: result.file });
       }
