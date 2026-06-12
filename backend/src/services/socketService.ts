@@ -87,3 +87,13 @@ export function getIO(): Server {
   if (!io) throw new Error('Socket.io not initialized');
   return io;
 }
+
+/**
+ * Socket.io accessor that never throws — returns null when uninitialized.
+ * Background jobs (extraction, waveform, transcription) emit progress as a
+ * best-effort UI nicety; a missing/uninitialized io must NEVER fail the job.
+ * Prefer this over getIO() anywhere outside the request/connection lifecycle.
+ */
+export function getIOSafe(): Server | null {
+  return io ?? null;
+}

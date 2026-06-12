@@ -6,7 +6,7 @@ import { WaveformService } from '../services/waveformService';
 import { R2FileManager } from '../services/r2Service';
 import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
-import { getIO } from '../services/socketService';
+import { getIO, getIOSafe } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { AudioExtractionJob } from '../types/jobs';
 
@@ -23,7 +23,7 @@ export const audioExtractionQueue = new Queue<AudioExtractionJob>('audio-extract
 // getIO() throws "Socket.io not initialized" in some worker contexts, which was
 // crashing extraction before it could set duration. Resolve io lazily + guard.
 function safeIO(): ReturnType<typeof getIO> | null {
-  try { return getIO(); } catch { return null; }
+  return getIOSafe();
 }
 
 function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefined, event: string, data: unknown): void {
@@ -42,7 +42,7 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
 audioExtractionQueue.process(async (job) => {
   const { recordingId, videoFilePath, recordingName, trackId, userId } = job.data;
 
-  logger.info('Audio extraction started', { jobId: job.id, recordingId, trackId });
+  logger.info('Audio extraction started [safeIO-build-v2]', { jobId: job.id, recordingId, trackId });
 
   const io = safeIO();
   let localVideoPath: string | null = null;
