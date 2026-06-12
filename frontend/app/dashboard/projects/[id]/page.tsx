@@ -579,8 +579,7 @@ export default function ProjectDetailPage() {
 
   return (
     <DashboardShell title="" action={headerAction}>
-      {/* Cap content width so rows/headers don't stretch sparsely on wide screens */}
-      <div className="relative z-10 mx-auto max-w-5xl">
+      <div className="relative z-10">
         {/* Breadcrumb */}
         <div className="mb-6 flex items-center gap-2 text-sm text-cue-muted">
           <button onClick={() => router.push('/dashboard/projects')} className="transition-colors hover:text-cue-text">

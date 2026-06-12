@@ -128,12 +128,17 @@ export function DashboardShell({
           <main>{children}</main>
         ) : (
           <>
-            {/* TOPBAR */}
-            <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-white/[0.06] bg-cue-bg/80 px-6 backdrop-blur-xl">
-              <h1 className="font-display text-2xl font-medium tracking-tight">{title}</h1>
-              <div className="flex items-center gap-3">{action}</div>
+            {/* TOPBAR — inner row capped to the shared content width so it lines
+                up with <main>; the bar/border still spans full width. */}
+            <header className="sticky top-0 z-20 border-b border-white/[0.06] bg-cue-bg/80 backdrop-blur-xl">
+              <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between px-6">
+                <h1 className="font-display text-2xl font-medium tracking-tight">{title}</h1>
+                <div className="flex items-center gap-3">{action}</div>
+              </div>
             </header>
-            <main className="px-6 py-8">{children}</main>
+            {/* One shared content width across all standard pages (list, detail,
+                schedule, …) so layouts stay consistent and don't sprawl wide. */}
+            <main className="mx-auto max-w-[1320px] px-6 py-8">{children}</main>
           </>
         )}
       </div>
