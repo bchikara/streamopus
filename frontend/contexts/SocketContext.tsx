@@ -92,10 +92,14 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // Initialize socket connection
+    // Initialize socket connection. Start on polling (the handshake that works
+    // reliably behind dev's self-signed HTTPS) and let Socket.io upgrade to
+    // websocket when it can — listing websocket first caused the wss upgrade to
+    // time out and the whole connection to fail instead of falling back.
     const socketInstance = io(API_BASE_URL, {
       withCredentials: true,
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
+      upgrade: true,
     });
 
     socketInstance.on('connect', () => {

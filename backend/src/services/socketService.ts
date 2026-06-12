@@ -21,7 +21,19 @@ let io: Server;
 export function initializeSocket(httpServer: HTTPServer): Server {
   io = new Server(httpServer, {
     cors: {
-      origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+      // Reflect the requesting origin in dev so LAN IPs (10.x / 192.168.x) and
+      // localhost all connect — a single fixed FRONTEND_URL blocked the ws
+      // upgrade from any other dev origin. Production should pin FRONTEND_URL.
+      origin: (origin, callback) => {
+        const allowed = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',').map((s) => s.trim());
+        if (!origin) return callback(null, true); // non-browser / same-origin
+        if (allowed.includes(origin)) return callback(null, true);
+        // Dev convenience: allow any localhost or private-LAN origin on :3000.
+        if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)[^/]*$/.test(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
       credentials: true,
     },
   });
