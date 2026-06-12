@@ -1,5 +1,38 @@
 # Project ↔ Session Flow Redesign
 
+> ## 🔬 Studio DETAIL + LIST redesign — research findings (synthesized 2026-06-12 from run wf_235adf9a-818, ~221 agents; verify phase interrupted, so these are verified-claim transcripts read directly, not a full adversarial synthesis — confidence noted per item)
+>
+> **Sources are primary (NN/g, Descript Help, Red Hat/PatternFly, Carbon) unless marked blog.**
+>
+> ### Recordings view: LIST, not card-grid (high confidence — NN/g, verbatim)
+> NN/g (Page Laubheimer, "Cards" + "Card View"): *"A standard vertical list view…is more scannable than cards because the positioning of the individual elements is fixed in size and more predictable for the eye."* And: *"Cards work best for collections of HETEROGENEOUS items… When presenting very homogenous items… consider using a standard vertical list instead of cards to support scannability and comparisons."*
+> → **Recordings inside a studio are homogeneous → use a scannable LIST (rows), not big cards.** This is the core fix for both the detail page's flat card list AND the Studios list grid (8 identical big empty cards). Reserve card-GRID only for heterogeneous/mixed browsing. The current giant-thumbnail grid is the wrong pattern for a same-type library.
+>
+> ### Asset types: sections in ONE view, not a horizontal tab bar (Descript precedent, high confidence)
+> Descript's Project panel is *"organized into several sections"* (Compositions, Files, Folders, AI Assets) in one right sidebar — NOT a horizontal tab bar to switch recordings/edits/exports. It separates **Compositions (editable edit documents — "pages in a binder")** from **Files (raw recorded/imported media)**. → StreamOpus's Recordings/Made-for-you/Edits/Exports tab bar is heavier than the leader's pattern. Consider collapsible **sections in one scroll** (Recordings, then Edits, then Exports) over tabs, OR keep tabs but make Recordings the clear default with the others secondary.
+>
+> ### Visual hierarchy (NN/g, verbatim, high confidence)
+> *"Bigger elements stand out more… Make the most important element biggest. Use no more than 3 sizes (small/medium/large). Limit how many elements are big to a maximum of 2."* → On the detail page pick ≤2 things to be big: the **studio title** + the **primary continue action** (Record / Edit). Everything else (metadata, counts, menus) is small. Today the per-recording inline players all compete at equal weight = no focus.
+>
+> ### Inline players are wrong for a list (blog: uxpatterns.dev, supporting)
+> A media library should be **thumbnail-driven rows that open a dedicated player/editor**, not N embedded players stacked in the list. Reserve a real player for the single-recording / opened state. → Remove the per-row embedded `MinimalMediaPlayer`; row = thumbnail + title + duration + date + status + a play affordance that opens the recording.
+>
+> ### Empty state (NN/g "Designing Empty States in Complex Apps", 3 guidelines — high confidence)
+> Three things an empty state must do: **(1) communicate system status**, **(2) learning cue — what will populate this space**, **(3) a direct pathway (button/link) to the key task.** NN/g example tone: *"Star your favorites to list them here."* UserOnboard (blog): empty states = *"two parts instruction, one part delight."* → A freshly-created empty studio should NOT show "0 Recordings • 0 Edits" (status-only, barren). It should say what goes here + a **Record** CTA. Keep it brief/contextual, not a tutorial.
+>
+> ### one / few / many states should differ
+> - **0 recordings:** inviting empty state (above) — big Record CTA, no empty metadata rows.
+> - **1 recording:** can expand it / lead with it (don't make the user hunt in a list of one).
+> - **many:** scannable list with date grouping; the "spine" of recording-events works here.
+>
+> ### Create-screen secondary actions (Red Hat/PatternFly + Carbon, high confidence)
+> *"Use secondary buttons for general actions… where there are multiple actions, like in toolbars or data lists."* One primary per region (reserved for Record), all others at lower emphasis. → The current Upload/Schedule/Edit text row is fine as "demoted," but giving them a consistent **secondary-button treatment** (grouped, equal weight to each other, visually one tier below the Record hero) reads more intentional than loose text links.
+>
+> ### Net redesign direction (build list)
+> 1. **Studios LIST page** (`/projects`): default to a **scannable list/row layout** (grid as opt-in), small generated cover per studio, drop empty "0•0" noise, one date in the meta row, hover Record CTA on empties.
+> 2. **Studio DETAIL page** (`/projects/[id]`): recordings as a **scannable list of rows** (thumbnail + title + duration + date + status + play→opens), NOT stacked inline players; ≤2 big elements (title + primary action); asset types as sections or a clearly-defaulted tab set; proper 0/1/many empty states.
+> 3. **Create screen:** secondary actions as a grouped secondary-button tier.
+
 > ## Studios LIST view (`/projects`) — design notes from 2026-06-11 screenshot review
 > The grid view of all studios has these weaknesses to fix in the design pass (research wc3vf303h covers card/scannability guidance that applies here):
 > - **Empty identical thumbnails** — all 8 cards show the same gray camera-icon placeholder; nothing to scan by. Need visual differentiation (generated cover from first frame/waveform, color/initial fallback, or a denser list).

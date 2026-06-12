@@ -2,16 +2,264 @@
 
 import { logger } from '@/lib/logger';
 
-import React, { useEffect } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@apollo/client/react';
-import { LayoutGrid, List, Plus, Video, MoreVertical, FolderOpen } from 'lucide-react';
-import { DashboardShell, Card, Select, Button } from '@/components/cue';
+import { LayoutGrid, List, Plus, Video, MoreVertical, FolderOpen, ChevronDown, Check } from 'lucide-react';
+import { DashboardShell, Card, Button } from '@/components/cue';
 import { useProject } from '@/contexts/ProjectContext';
 import { GET_PROJECTS } from '@/lib/graphql/projects';
 import { useToast } from '@/contexts/ToastContext';
 import type { Project, ProjectSortBy } from '@/types/project';
+
+// Deterministic cover for studios with no thumbnail: a hue derived from the id
+// drives a subtle gradient, with the studio's initial overlaid. Gives every
+// studio a distinct, scannable identity instead of an identical gray placeholder.
+function studioCover(id: string, name: string): { gradient: string; glow: string; initial: string } {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  const hue = hash % 360;
+  const hue2 = (hue + 38) % 360;
+  return {
+    // Diagonal base + a soft off-center radial glow so covers read crafted, not flat.
+    gradient: `radial-gradient(120% 120% at 30% 20%, hsl(${hue} 55% 26%), transparent 60%), linear-gradient(135deg, hsl(${hue} 42% 18%), hsl(${hue2} 48% 10%))`,
+    glow: `hsl(${hue} 55% 26%)`,
+    initial: (name?.trim()?.[0] || 'S').toUpperCase(),
+  };
+}
+
+// Bucket studios into time groups for a scannable, rhythmic list (NN/g: structure
+// beats an undifferentiated stream). Returns ordered [label, projects] pairs.
+function groupByTime(projects: Project[]): [string, Project[]][] {
+  const now = Date.now();
+  const day = 86400000;
+  const buckets: Record<string, Project[]> = { Today: [], 'This week': [], Older: [] };
+  for (const p of projects) {
+    const t = new Date(p.lastViewedAt || p.createdAt).getTime();
+    const age = now - t;
+    const key = isNaN(t) ? 'Older' : age < day ? 'Today' : age < 7 * day ? 'This week' : 'Older';
+    buckets[key].push(p);
+  }
+  return (['Today', 'This week', 'Older'] as const)
+    .filter((k) => buckets[k].length > 0)
+    .map((k) => [k, buckets[k]]);
+}
+
+const SORT_OPTIONS: { value: ProjectSortBy; label: string }[] = [
+  { value: 'lastCreated', label: 'Last created' },
+  { value: 'lastViewed', label: 'Last viewed' },
+  { value: 'az', label: 'A – Z' },
+  { value: 'za', label: 'Z – A' },
+];
+
+// Themed sort control — replaces the native <select> whose chevron spacing was
+// uneven and whose open menu used the unstyleable OS popover.
+function SortDropdown({ value, onChange }: { value: ProjectSortBy; onChange: (v: ProjectSortBy) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const current = SORT_OPTIONS.find((o) => o.value === value) ?? SORT_OPTIONS[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-cue border border-white/10 bg-white/[0.04] py-2 pl-3.5 pr-3 text-sm text-cue-text transition-colors hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/30"
+      >
+        <span>{current.label}</span>
+        <ChevronDown size={15} className={`text-cue-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: 0.15 }}
+            className="absolute right-0 top-full z-50 mt-2 w-44 overflow-hidden rounded-cue-lg border border-white/10 bg-cue-overlay shadow-cue-panel"
+          >
+            <div className="p-1">
+              {SORT_OPTIONS.map((opt) => {
+                const active = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    onClick={() => { onChange(opt.value); setOpen(false); }}
+                    className={`flex w-full items-center justify-between rounded-cue px-3 py-2 text-sm transition-colors ${
+                      active ? 'bg-cue-lime/10 text-cue-lime' : 'text-cue-muted hover:bg-white/[0.06] hover:text-cue-text'
+                    }`}
+                  >
+                    {opt.label}
+                    {active && <Check size={15} />}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// A single crafted studio row: glowing cover, status dot, meta, hover Record CTA.
+function StudioRow({
+  project, index, onOpen, formatDate,
+}: {
+  project: Project;
+  index: number;
+  onOpen: (p: Project) => void;
+  formatDate: (s: string) => string;
+}) {
+  const cover = studioCover(project.id, project.name);
+  const hasContent = project.recordingCount > 0 || project.editCount > 0;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, delay: Math.min(index, 8) * 0.03 }}
+    >
+      <Card
+        interactive
+        onClick={() => onOpen(project)}
+        className="group flex cursor-pointer items-center gap-4 px-4 py-3 hover:border-cue-lime/25"
+      >
+        {/* Cover — real thumbnail, else a glowing generated cover */}
+        <div
+          className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-cue ring-1 ring-inset ring-white/10 transition-shadow group-hover:shadow-[0_0_0_1px_rgba(199,240,0,0.18)]"
+          style={project.thumbnail ? undefined : { background: cover.gradient }}
+        >
+          {project.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element -- keep native img
+            <img src={project.thumbnail} alt={project.name} className="h-full w-full object-cover" />
+          ) : (
+            <span className="absolute inset-0 grid place-items-center font-display text-lg font-medium text-white/90">
+              {cover.initial}
+            </span>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-medium text-cue-text transition-colors group-hover:text-cue-lime">{project.name}</h3>
+          <div className="mt-0.5 flex items-center gap-2 text-sm text-cue-muted">
+            <span>{formatDate(project.lastViewedAt || project.createdAt)}</span>
+            <span className="text-cue-faint">·</span>
+            {hasContent ? (
+              <span>
+                {project.recordingCount > 0 && `${project.recordingCount} recording${project.recordingCount !== 1 ? 's' : ''}`}
+                {project.recordingCount > 0 && project.editCount > 0 && ' · '}
+                {project.editCount > 0 && `${project.editCount} edit${project.editCount !== 1 ? 's' : ''}`}
+              </span>
+            ) : (
+              <span className="text-cue-faint">Empty</span>
+            )}
+          </div>
+        </div>
+
+        {/* Status dot — lime when there's content, hollow when empty */}
+        <span
+          className={`h-2 w-2 flex-shrink-0 rounded-full ${hasContent ? 'bg-cue-lime shadow-[0_0_8px_rgba(199,240,0,0.6)]' : 'border border-cue-faint'}`}
+          aria-hidden
+        />
+
+        {/* Empty studios get a quiet Record affordance on hover */}
+        {!hasContent && (
+          <span className="hidden items-center gap-1.5 rounded-full border border-cue-lime/30 bg-cue-lime/[0.06] px-3 py-1.5 text-xs font-medium text-cue-lime opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex">
+            <Video size={13} /> Record
+          </span>
+        )}
+
+        <button
+          onClick={(e) => { e.stopPropagation(); }}
+          className="flex-shrink-0 rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/10 hover:text-cue-text"
+          aria-label="Studio options"
+        >
+          <MoreVertical size={18} />
+        </button>
+      </Card>
+    </motion.div>
+  );
+}
+
+// A single crafted studio grid card: glowing cover, watermark initial, status dot.
+function StudioGridCard({
+  project, index, onOpen, safeShortDate,
+}: {
+  project: Project;
+  index: number;
+  onOpen: (p: Project) => void;
+  safeShortDate: (s?: string | null) => string;
+}) {
+  const cover = studioCover(project.id, project.name);
+  const hasContent = project.recordingCount > 0 || project.editCount > 0;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, delay: Math.min(index, 8) * 0.03 }}
+    >
+      <Card interactive onClick={() => onOpen(project)} className="group cursor-pointer overflow-hidden transition-all hover:border-cue-lime/25 hover:shadow-[0_0_0_1px_rgba(199,240,0,0.12),0_18px_40px_-24px_rgba(0,0,0,0.9)]">
+        {/* Cover — real thumbnail, else a glowing generated cover */}
+        <div
+          className="relative h-36 overflow-hidden"
+          style={project.thumbnail ? undefined : { background: cover.gradient }}
+        >
+          {project.thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element -- next/image would alter fixed-cover layout; keep native img
+            <img src={project.thumbnail} alt={project.name} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+          ) : (
+            <span className="absolute -bottom-4 right-2 select-none font-display text-[7rem] font-semibold leading-none text-white/10 transition-transform duration-500 group-hover:scale-105">
+              {cover.initial}
+            </span>
+          )}
+
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+
+          {hasContent ? (
+            <div className="absolute left-3 top-3 flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 font-cockpit text-[11px] font-semibold text-white backdrop-blur-sm">
+              <Video size={12} /> {project.recordingCount}
+            </div>
+          ) : (
+            <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-cue-lime/30 bg-cue-lime/[0.08] px-2.5 py-1 text-[11px] font-medium text-cue-lime opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+              <Video size={12} /> Record
+            </span>
+          )}
+
+          <span className="absolute bottom-3 right-3 font-cockpit text-[11px] font-medium text-white/70">
+            {safeShortDate(project.lastViewedAt || project.createdAt)}
+          </span>
+        </div>
+
+        {/* Info */}
+        <div className="flex items-center gap-2 p-4">
+          <div className="min-w-0 flex-1">
+            <h3 className="mb-1 truncate font-medium text-cue-text transition-colors group-hover:text-cue-lime">{project.name}</h3>
+            <div className="truncate text-xs text-cue-muted">
+              {hasContent
+                ? `${project.recordingCount} recording${project.recordingCount !== 1 ? 's' : ''} · ${project.editCount} edit${project.editCount !== 1 ? 's' : ''}`
+                : 'Empty'}
+            </div>
+          </div>
+          <span
+            className={`h-2 w-2 flex-shrink-0 rounded-full ${hasContent ? 'bg-cue-lime shadow-[0_0_8px_rgba(199,240,0,0.6)]' : 'border border-cue-faint'}`}
+            aria-hidden
+          />
+        </div>
+      </Card>
+    </motion.div>
+  );
+}
 
 export default function ProjectsPage() {
   const router = useRouter();
@@ -82,16 +330,7 @@ export default function ProjectsPage() {
     <>
       {projects.length > 0 && (
         <>
-          <Select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as ProjectSortBy)}
-            className="w-auto py-2"
-          >
-            <option value="lastCreated">Last created</option>
-            <option value="lastViewed">Last viewed</option>
-            <option value="az">A - Z</option>
-            <option value="za">Z - A</option>
-          </Select>
+          <SortDropdown value={sortBy} onChange={(v) => setSortBy(v)} />
 
           <div className="flex items-center gap-0.5 rounded-cue border border-white/10 bg-white/[0.04] p-0.5">
             <button
@@ -125,101 +364,38 @@ export default function ProjectsPage() {
         </div>
       ) : projects.length > 0 ? (
         <>
-          {/* Grid View */}
-          {viewMode === 'grid' && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            >
-              {projects.map((project, index) => (
-                <motion.div
-                  key={project.id}
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: index * 0.05 }}
-                >
-                  <Card interactive onClick={() => handleProjectClick(project)} className="group cursor-pointer overflow-hidden">
-                    {/* Thumbnail */}
-                    <div className="relative h-44 overflow-hidden bg-gradient-to-br from-cue-raised to-cue-surface">
-                      {project.thumbnail ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- next/image would alter fixed-cover layout; keep native img
-                        <img src={project.thumbnail} alt={project.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <Video size={40} className="text-white/10" strokeWidth={1} />
-                        </div>
-                      )}
+          {/* Studios — grouped by time when date-sorted, flat under A–Z.
+              Both grid and list share the same grouping for consistency. */}
+          {(() => {
+            const renderItems = (items: Project[]) =>
+              viewMode === 'grid' ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {items.map((project, index) => (
+                    <StudioGridCard key={project.id} project={project} index={index} onOpen={handleProjectClick} safeShortDate={safeShortDate} />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {items.map((project, index) => (
+                    <StudioRow key={project.id} project={project} index={index} onOpen={handleProjectClick} formatDate={formatDate} />
+                  ))}
+                </div>
+              );
 
-                      {project.recordingCount > 0 && (
-                        <div className="absolute left-3 top-3 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 font-cockpit text-[11px] font-semibold text-white backdrop-blur-sm">
-                          <Video size={12} /> {project.recordingCount}
-                        </div>
-                      )}
-
-                      <div className="absolute bottom-3 right-3 rounded-md bg-black/70 px-2 py-1 font-cockpit text-[11px] font-semibold text-white backdrop-blur-sm">
-                        {safeShortDate(project.createdAt)}
+            const grouped = sortBy !== 'az' && sortBy !== 'za';
+            return (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                {grouped
+                  ? groupByTime(projects).map(([label, group]) => (
+                      <div key={label} className="mb-8 last:mb-0">
+                        <h2 className="mb-3 px-1 font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">{label}</h2>
+                        {renderItems(group)}
                       </div>
-                    </div>
-
-                    {/* Info */}
-                    <div className="p-4">
-                      <h3 className="mb-1 truncate font-medium text-cue-text transition-colors group-hover:text-cue-lime">{project.name}</h3>
-                      <div className="text-xs text-cue-muted">
-                        {project.recordingCount} Recording{project.recordingCount !== 1 ? 's' : ''} • {project.editCount} Edit{project.editCount !== 1 ? 's' : ''}
-                      </div>
-                    </div>
-                  </Card>
-                </motion.div>
-              ))}
-            </motion.div>
-          )}
-
-          {/* List View */}
-          {viewMode === 'list' && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-2">
-              {projects.map((project, index) => (
-                <motion.div
-                  key={project.id}
-                  initial={{ opacity: 0, x: -16 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.3, delay: index * 0.05 }}
-                >
-                  <Card interactive onClick={() => handleProjectClick(project)} className="group flex cursor-pointer items-center gap-4 p-4">
-                    <div className="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-cue bg-gradient-to-br from-cue-raised to-cue-surface">
-                      {project.thumbnail ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- keep native img
-                        <img src={project.thumbnail} alt={project.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <Video size={28} className="text-white/20" strokeWidth={1.5} />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <h3 className="mb-1 truncate font-medium text-cue-text transition-colors group-hover:text-cue-lime">{project.name}</h3>
-                      <div className="text-sm text-cue-muted">
-                        {project.recordingCount} Recording{project.recordingCount !== 1 ? 's' : ''} • {project.editCount} Edit{project.editCount !== 1 ? 's' : ''}
-                      </div>
-                    </div>
-
-                    <div className="hidden items-center gap-6 text-sm text-cue-muted md:flex">
-                      <span>{project.lastViewedAt ? `Last viewed ${formatDate(project.lastViewedAt)}` : formatDate(project.createdAt)}</span>
-                    </div>
-
-                    <button
-                      onClick={(e) => { e.stopPropagation(); }}
-                      className="flex-shrink-0 rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/10 hover:text-cue-text"
-                      aria-label="Studio options"
-                    >
-                      <MoreVertical size={18} />
-                    </button>
-                  </Card>
-                </motion.div>
-              ))}
-            </motion.div>
-          )}
+                    ))
+                  : renderItems(projects)}
+              </motion.div>
+            );
+          })()}
         </>
       ) : (
         // Empty State

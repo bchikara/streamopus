@@ -78,7 +78,7 @@ export default function NewProjectPage() {
 
   // Secondary ways to start — demoted beneath the Record hero.
   const secondary: { icon: LucideIcon; title: string; onClick: () => void }[] = [
-    { icon: Upload, title: 'Upload a file', onClick: () => setUploadModalOpen(true) },
+    { icon: Upload, title: 'Upload', onClick: () => setUploadModalOpen(true) },
     { icon: CalendarPlus, title: 'Schedule', onClick: () => setSessionModalOpen(true) },
     { icon: Scissors, title: 'Edit', onClick: () => router.push('/editor') },
   ];
@@ -118,12 +118,14 @@ export default function NewProjectPage() {
             </span>
           </motion.button>
 
-          {/* Secondary actions — quiet row */}
+          {/* Secondary actions — a grouped secondary-button tier, one emphasis
+              level below the Record hero (PatternFly/Carbon: secondary buttons
+              for multiple lower-emphasis actions, not loose text links). */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.15 }}
-            className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm"
+            className="mx-auto mt-7 flex max-w-sm items-center justify-center gap-2.5"
           >
             {secondary.map((s) => {
               const Icon = s.icon;
@@ -131,7 +133,7 @@ export default function NewProjectPage() {
                 <button
                   key={s.title}
                   onClick={s.onClick}
-                  className="flex items-center gap-2 text-cue-muted transition-colors hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-cue border border-white/[0.10] bg-cue-surface px-3 py-2.5 text-sm text-cue-muted transition-colors hover:border-white/20 hover:bg-cue-raised hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
                 >
                   <Icon size={16} strokeWidth={1.75} />
                   {s.title}
