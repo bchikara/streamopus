@@ -4,6 +4,8 @@ import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import { S3Client, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
+import fs from 'fs';
+import path from 'path';
 import { logger } from '../utils/logger';
 import type {
   FileInfo,
@@ -208,23 +210,69 @@ export class StreamService {
       return;
     }
 
+    const mimeType = this.getMimeTypeFromTrack(track);
+
     // 2. Get file info from R2
     const fileInfo: FileInfo = await this.getR2FileInfo(s3Key);
 
-    if (!fileInfo.exists) {
-      res.status(404).json({ error: 'File not found in R2' });
+    if (fileInfo.exists) {
+      // 3a. Stream from R2 (chunked recordings, extracted audio, multipart uploads)
+      if (range) {
+        await this.handleR2RangeRequest(res, s3Key, range, fileInfo, mimeType);
+      } else {
+        await this.handleR2FullFileRequest(res, s3Key, fileInfo, mimeType);
+      }
       return;
     }
 
-    // Use track's format to determine MIME type
-    const mimeType = this.getMimeTypeFromTrack(track);
+    // 3b. Local-disk fallback — REST uploads (and FFmpeg-extracted audio) land
+    // under uploads/ on disk and are not necessarily mirrored to R2.
+    const localPath = this.resolveLocalPath(s3Key);
+    if (localPath) {
+      this.streamLocalFile(res, localPath, range, mimeType);
+      return;
+    }
 
-    // 3. Handle range requests (chunked streaming)
-    if (range) {
-      await this.handleR2RangeRequest(res, s3Key, range, fileInfo, mimeType);
+    logger.warn('Track file not found in R2 or on disk', { s3Key });
+    res.status(404).json({ error: 'File not found' });
+  }
+
+  /** Resolve an s3Key to an existing local file under uploads/, or null. */
+  private resolveLocalPath(s3Key: string): string | null {
+    const uploadsRoot = path.join(process.cwd(), 'uploads');
+    const candidates = [
+      path.join(process.cwd(), s3Key),                                  // s3Key already includes uploads/
+      path.join(uploadsRoot, s3Key),                                    // uploads/ + s3Key
+      path.join(uploadsRoot, s3Key.replace(/^uploads\//, '')),          // strip duplicate uploads/
+    ];
+    for (const p of candidates) {
+      // Guard against path traversal: must stay within uploads/
+      const resolved = path.resolve(p);
+      if (resolved.startsWith(uploadsRoot) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+        return resolved;
+      }
+    }
+    return null;
+  }
+
+  /** Stream a local file with HTTP range support (mirrors the R2 range path). */
+  private streamLocalFile(res: Response, filePath: string, rangeHeader: string | undefined, mimeType: string): void {
+    const size = fs.statSync(filePath).size;
+    if (rangeHeader) {
+      const range = this.parseRange(rangeHeader, size);
+      if (!range) { res.status(416).send('Range Not Satisfiable'); return; }
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Length', range.end - range.start + 1);
+      res.setHeader('Content-Type', mimeType);
+      fs.createReadStream(filePath, { start: range.start, end: range.end }).pipe(res);
     } else {
-      // Full file request (fallback for older browsers)
-      await this.handleR2FullFileRequest(res, s3Key, fileInfo, mimeType);
+      res.status(200);
+      res.setHeader('Content-Length', size);
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      fs.createReadStream(filePath).pipe(res);
     }
   }
 
