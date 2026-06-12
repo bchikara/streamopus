@@ -387,6 +387,17 @@ export default function ProjectDetailPage() {
     return counts;
   }, [project?.recordings]);
 
+  // Recordings that have (or are generating) a transcript — drives the
+  // "Made for You" count so the section/tab hides only when truly empty.
+  const madeForYou = recordings.filter((r) =>
+    r.transcript ||
+    r.transcriptStatus === 'completed' ||
+    r.transcriptStatus === 'processing' ||
+    r.transcriptStatus === 'error' ||
+    queuePositions[r.id]?.type === 'transcription' ||
+    r.tracks?.some((t) => t.status === 'error' && t.name.includes('('))
+  );
+
   const tabs: DetailTabItem[] = [
     {
       id: 'recordings',
@@ -397,7 +408,7 @@ export default function ProjectDetailPage() {
     {
       id: 'made-for-you',
       label: 'Made for You',
-      count: 0,
+      count: madeForYou.length,
       isPro: true,
       icon: <Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} />,
     },
@@ -1107,7 +1118,7 @@ export default function ProjectDetailPage() {
 
             {/* Made for You */}
             {assetView === 'sections' && sectionVisible('made-for-you') && (
-              <SectionHeader id="made-for-you" label="Made for You" count={0} icon={<Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections['made-for-you']} onToggle={() => setCollapsedSections((s) => ({ ...s, 'made-for-you': !s['made-for-you'] }))} />
+              <SectionHeader id="made-for-you" label="Made for You" count={madeForYou.length} icon={<Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections['made-for-you']} onToggle={() => setCollapsedSections((s) => ({ ...s, 'made-for-you': !s['made-for-you'] }))} />
             )}
             {showBlock('made-for-you') && (
               <>
