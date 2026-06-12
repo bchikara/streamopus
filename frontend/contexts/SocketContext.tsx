@@ -38,6 +38,24 @@ export type {
   TranslationCancelledEvent,
 } from '@/types/socket';
 
+// Decode the userId from the JWT (localStorage 'token' or accessToken cookie),
+// matching where the socket auth/token comes from. Best-effort, no verification
+// (the server re-validates the token on the handshake + room join).
+function currentUserId(): string | null {
+  if (typeof window === 'undefined') return null;
+  let token = localStorage.getItem('token');
+  if (!token) {
+    const c = document.cookie.split(';').find((x) => x.trim().startsWith('accessToken='));
+    token = c ? c.split('=')[1]?.trim() || null : null;
+  }
+  if (!token) return null;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return payload.userId || payload.id || payload.sub || null;
+  } catch {
+    return null;
+  }
+}
 
 interface SocketContextValue {
   socket: Socket | null;
@@ -104,6 +122,12 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
 
     socketInstance.on('connect', () => {
       setIsConnected(true);
+      // Join the per-user room so user-targeted events (audio-extraction-complete,
+      // transcript-complete, progress) actually reach this client. Without this,
+      // the socket connects but never receives io.to(`user:<id>`) emits — the UI
+      // only updated on manual refresh. userId comes from the JWT payload.
+      const uid = currentUserId();
+      if (uid) socketInstance.emit('join-user-room', uid);
     });
 
     socketInstance.on('disconnect', () => {
