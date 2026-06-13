@@ -50,7 +50,12 @@ export function DashboardShell({
   const toggle = () => {
     setCollapsed((c) => {
       const next = !c;
-      try { localStorage.setItem(STORAGE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(STORAGE_KEY, next ? '1' : '0');
+        // Notify same-tab listeners (e.g. full-bleed modals that offset by the
+        // sidebar width); the native 'storage' event only fires across tabs.
+        window.dispatchEvent(new Event('cue:sidebar-toggle'));
+      } catch { /* ignore */ }
       return next;
     });
   };

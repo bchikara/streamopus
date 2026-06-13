@@ -2,7 +2,7 @@
 
 import { logger } from '@/lib/logger';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
@@ -18,7 +18,9 @@ import { TimePicker } from '@/components/ui/TimePicker';
 interface CreateSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
+  /** Fired after a session is created. Receives the linked studio id (when the
+   *  flow created/attached one) so callers can navigate into the new studio. */
+  onSuccess?: (info?: { projectId?: string }) => void;
 }
 
 type SocialPlatform = 'facebook' | 'youtube' | 'linkedin' | 'twitch' | 'twitter';
@@ -300,6 +302,23 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
 
   const defaultTimes = getDefaultTimes();
 
+  // Track the dashboard sidebar's collapsed state (shared via localStorage by
+  // DashboardShell) so the full-bleed schedule view offsets by the REAL sidebar
+  // width — 60 (240px) open, 17 (68px) collapsed — and never crops it.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  useEffect(() => {
+    const read = () => {
+      try { setSidebarCollapsed(localStorage.getItem('cue:sidebar-collapsed') === '1'); } catch { /* ignore */ }
+    };
+    read();
+    window.addEventListener('storage', read);
+    window.addEventListener('cue:sidebar-toggle', read);
+    return () => {
+      window.removeEventListener('storage', read);
+      window.removeEventListener('cue:sidebar-toggle', read);
+    };
+  }, []);
+
   const [name, setName] = useState('');
   const [date, setDate] = useState(getTodayDate());
   const [startTime, setStartTime] = useState(defaultTimes.start);
@@ -476,7 +495,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
 
     setIsCreating(true);
     try {
-      await createSession({
+      const createdSession = await createSession({
         name: finalName,
         date,
         startTime,
@@ -489,14 +508,16 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
         liveStreamDestinations,
       }, projectIdForSession || undefined);
 
+      const linkedProjectId = projectIdForSession || createdSession.projectId;
       showToast('success', 'Recording scheduled');
       resetForm();
       setProjectIdForSession(null); // Clear the projectId after successful creation
       onClose();
-      if (onSuccess) onSuccess();
+      if (onSuccess) onSuccess({ projectId: linkedProjectId });
     } catch (error) {
       logger.error('Session creation error:', error);
-      showToast('error', 'Failed to create session');
+      const detail = error instanceof Error ? error.message : '';
+      showToast('error', detail ? `Failed to create session: ${detail}` : 'Failed to create session');
     } finally {
       setIsCreating(false);
     }
@@ -562,7 +583,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={handleClose}
-            className="fixed inset-0 bg-black/80 z-[9998] ml-[80px]"
+            className={`fixed inset-y-0 right-0 left-0 bg-black/80 z-[9998] ${sidebarCollapsed ? 'lg:left-[68px]' : 'lg:left-60'}`}
           />
 
           <motion.div
@@ -570,7 +591,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 50 }}
             transition={{ type: 'spring', duration: 0.4 }}
-            className="fixed inset-0 z-[9999] ml-[80px] bg-cue-bg overflow-y-auto"
+            className={`fixed inset-y-0 right-0 left-0 z-[9999] bg-cue-bg overflow-y-auto ${sidebarCollapsed ? 'lg:left-[68px]' : 'lg:left-60'}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="max-w-2xl mx-auto pt-32 pb-12 px-8">
