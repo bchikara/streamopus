@@ -44,13 +44,13 @@ export function CustomDropdown({ options, value, onChange, onOpenChange }: Custo
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-1.5 bg-transparent text-white text-sm outline-none hover:bg-white/5 transition-all cursor-pointer flex items-center justify-between border-0"
+        className="w-full px-3 py-1.5 bg-transparent text-cue-text text-sm outline-none hover:bg-white/5 transition-all cursor-pointer flex items-center justify-between border-0"
       >
         <span>{selectedOption?.label}</span>
         <motion.svg
           animate={{ rotate: isOpen ? 180 : 0 }}
           transition={{ duration: 0.2 }}
-          className="w-4 h-4 shrink-0 text-gray-400 ml-2"
+          className="w-4 h-4 shrink-0 text-cue-muted ml-2"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -66,7 +66,7 @@ export function CustomDropdown({ options, value, onChange, onOpenChange }: Custo
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="absolute top-full mt-2 right-0 w-[280px] bg-gray-800/95 backdrop-blur-xl rounded-xl overflow-hidden z-50 border border-white/20 shadow-2xl"
+            className="absolute top-full mt-2 right-0 w-[280px] bg-cue-overlay backdrop-blur-xl rounded-xl overflow-hidden z-50 border border-white/10 shadow-2xl"
           >
             {options.map((option) => (
               <button
@@ -77,11 +77,11 @@ export function CustomDropdown({ options, value, onChange, onOpenChange }: Custo
                   setIsOpen(false);
                 }}
                 className={`w-full px-4 py-3 text-left text-sm transition-all cursor-pointer hover:bg-white/10 ${
-                  value === option.value ? 'bg-white/10 text-white' : 'text-gray-300'
+                  value === option.value ? 'bg-cue-lime/12 text-cue-lime' : 'text-cue-muted'
                 }`}
               >
                 <div className="font-medium">{option.label}</div>
-                <div className="text-xs text-gray-400 mt-0.5 leading-relaxed">{option.description}</div>
+                <div className="text-xs text-cue-muted mt-0.5 leading-relaxed">{option.description}</div>
               </button>
             ))}
           </motion.div>

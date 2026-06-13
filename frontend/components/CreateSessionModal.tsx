@@ -4,8 +4,11 @@ import { logger } from '@/lib/logger';
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQuery } from '@apollo/client/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Video, Info } from 'lucide-react';
+import { GET_PROJECT } from '@/lib/graphql/projects';
+import { API_BASE_URL } from '@/lib/api-config';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/auth';
@@ -14,6 +17,7 @@ import { CustomDropdown, type StudioRole, type RoleOption } from '@/components/u
 import { TimezoneDropdown } from '@/components/ui/TimezoneDropdown';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { TimePicker } from '@/components/ui/TimePicker';
+import { BrandIcon, type BrandName } from '@/components/dark/BrandIcon';
 
 interface CreateSessionModalProps {
   isOpen: boolean;
@@ -23,7 +27,7 @@ interface CreateSessionModalProps {
   onSuccess?: (info?: { projectId?: string }) => void;
 }
 
-type SocialPlatform = 'facebook' | 'youtube' | 'linkedin' | 'twitch' | 'twitter';
+type SocialPlatform = BrandName;
 
 interface PlatformConnectionModalProps {
   platform: SocialPlatform;
@@ -36,74 +40,14 @@ interface PlatformConnectionModalProps {
 function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: PlatformConnectionModalProps) {
   const [isAgreed, setIsAgreed] = useState(false);
 
-  const platformConfig: Record<SocialPlatform, {
-    name: string;
-    icon: React.ReactNode;
-    options: Array<{ id: string; label: string; icon: string }>;
-    description: string;
-    requiresAgreement?: boolean;
-  }> = {
-    facebook: {
-      name: 'Facebook',
-      icon: (
-        <div className="w-16 h-16 rounded-full bg-blue-600 flex items-center justify-center text-white text-2xl font-bold">
-          f
-        </div>
-      ),
-      options: [
-        { id: 'profile', label: 'Facebook Profile', icon: '👤' },
-        { id: 'page', label: 'Facebook Page', icon: '📄' }
-      ],
-      description: 'Choose what you want to connect'
-    },
-    youtube: {
-      name: 'YouTube',
-      icon: (
-        <div className="w-16 h-16 rounded-full bg-red-600 flex items-center justify-center">
-          <svg className="w-10 h-10 text-white" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-          </svg>
-        </div>
-      ),
-      options: [],
-      description: "Riverside's use and transfer of information from Google's API adheres to Google's API Services User Data Policy, including the Limited Use requirements.",
-      requiresAgreement: true
-    },
-    linkedin: {
-      name: 'LinkedIn',
-      icon: (
-        <div className="w-16 h-16 rounded-full bg-blue-700 flex items-center justify-center text-white text-2xl font-bold">
-          in
-        </div>
-      ),
-      options: [
-        { id: 'profile', label: 'LinkedIn Profile', icon: '👤' },
-        { id: 'page', label: 'LinkedIn Page', icon: '📄' }
-      ],
-      description: 'By connecting to LinkedIn, you give Riverside access to this account for 60 days to set up the streaming destination.'
-    },
-    twitch: {
-      name: 'Twitch',
-      icon: (
-        <div className="w-16 h-16 rounded-full bg-purple-600 flex items-center justify-center">
-          <svg className="w-10 h-10 text-white" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/>
-          </svg>
-        </div>
-      ),
-      options: [],
-      description: 'Connect your Twitch account to stream live'
-    },
-    twitter: {
-      name: 'Twitter',
-      icon: (
-        <div className="w-16 h-16 rounded-full bg-black flex items-center justify-center text-white text-3xl font-bold">
-          𝕏
-        </div>
-      ),
-      options: [],
-      description: 'Connect your Twitter/X account to stream live'
-    }
+  const platformConfig: Record<SocialPlatform, { name: string; description: string }> = {
+    youtube: { name: 'YouTube', description: 'Connect your YouTube channel to stream this event live.' },
+    tiktok: { name: 'TikTok', description: 'Connect your TikTok account to go live.' },
+    instagram: { name: 'Instagram', description: 'Connect Instagram to stream to your followers.' },
+    x: { name: 'X', description: 'Connect your X account to stream live.' },
+    twitch: { name: 'Twitch', description: 'Connect your Twitch channel to stream live.' },
+    linkedin: { name: 'LinkedIn', description: 'Connect LinkedIn to stream to your network.' },
+    spotify: { name: 'Spotify', description: 'Connect Spotify.' },
   };
 
   const config = platformConfig[platform];
@@ -136,7 +80,9 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
             </button>
 
             <div className="flex flex-col items-center text-center mb-6">
-              {config.icon}
+              <span className="grid h-16 w-16 place-items-center rounded-full border border-white/[0.08] bg-cue-raised text-cue-text">
+                <BrandIcon name={platform} size={28} brandColor />
+              </span>
               <h2 className="font-display text-2xl font-medium tracking-tight text-cue-text mt-4">
                 Connect your {config.name} account
               </h2>
@@ -145,42 +91,26 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
               </p>
             </div>
 
-            {config.options.length > 0 ? (
-              <div className="space-y-3 mb-6">
-                {config.options.map((option) => (
-                  <button
-                    key={option.id}
-                    className="w-full px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-cue text-cue-text text-left transition-all flex items-center gap-3"
-                  >
-                    <span className="text-2xl">{option.icon}</span>
-                    <span className="font-medium">{option.label}</span>
-                  </button>
-                ))}
+            <label className="mb-6 flex cursor-pointer items-start gap-3 group">
+              <div className="relative mt-1 flex items-center justify-center">
+                <input
+                  type="checkbox"
+                  checked={isAgreed}
+                  onChange={(e) => setIsAgreed(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="flex h-5 w-5 items-center justify-center rounded border-2 border-cue-lime transition-all peer-checked:border-cue-lime peer-checked:bg-cue-lime">
+                  {isAgreed && (
+                    <svg className="h-3 w-3 text-cue-bg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </div>
               </div>
-            ) : config.requiresAgreement ? (
-              <div className="mb-6">
-                <label className="flex items-start gap-3 cursor-pointer group">
-                  <div className="relative flex items-center justify-center mt-1">
-                    <input
-                      type="checkbox"
-                      checked={isAgreed}
-                      onChange={(e) => setIsAgreed(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-5 h-5 border-2 border-cue-lime rounded peer-checked:bg-cue-lime peer-checked:border-cue-lime transition-all flex items-center justify-center">
-                      {isAgreed && (
-                        <svg className="w-3 h-3 text-cue-bg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                        </svg>
-                      )}
-                    </div>
-                  </div>
-                  <span className="text-sm text-cue-muted group-hover:text-cue-text transition-colors">
-                    I agree & understand it's required to stream to YouTube.
-                  </span>
-                </label>
-              </div>
-            ) : null}
+              <span className="text-sm text-cue-muted transition-colors group-hover:text-cue-text">
+                I authorize streaming this event to my {config.name} account.
+              </span>
+            </label>
 
             <div className="flex items-center gap-3">
               <button
@@ -190,15 +120,11 @@ function PlatformConnectionModal({ platform, isOpen, onClose, onConnect }: Platf
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  if (config.requiresAgreement && !isAgreed) return;
-                  onConnect();
-                  onClose();
-                }}
-                disabled={config.requiresAgreement && !isAgreed}
+                onClick={() => { if (!isAgreed) return; onConnect(); onClose(); }}
+                disabled={!isAgreed}
                 className="flex-1 rounded-full bg-cue-lime px-6 py-3 text-sm font-medium text-cue-bg hover:brightness-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Continue
+                Connect
               </button>
             </div>
           </motion.div>
@@ -222,12 +148,15 @@ function Collapsible({
   onToggle: () => void;
   children: React.ReactNode;
 }) {
+  // Clip during the height animation (so it slides cleanly), but allow overflow
+  // once settled — otherwise dropdowns/pickers inside get cropped by the panel.
+  const [settled, setSettled] = React.useState(false);
   return (
-    <div className="rounded-cue-lg border border-white/[0.08] bg-cue-surface overflow-hidden">
+    <div className={`rounded-cue-lg border border-white/[0.08] bg-cue-surface ${settled ? '' : 'overflow-hidden'}`}>
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center justify-between px-6 py-4 text-left transition-colors hover:bg-white/[0.03]"
+        className="flex w-full items-center justify-between px-6 py-4 text-left transition-colors hover:bg-white/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cue-lime/40"
       >
         <span className="flex items-center gap-2">
           <span className="text-sm font-medium text-cue-text">{label}</span>
@@ -238,13 +167,16 @@ function Collapsible({
           className={`text-cue-muted transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} onExitComplete={() => setSettled(false)}>
         {open && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.25 }}
+            onAnimationStart={() => setSettled(false)}
+            onAnimationComplete={() => setSettled(true)}
+            className={settled ? 'overflow-visible' : 'overflow-hidden'}
           >
             <div className="px-6 pb-5 pt-1">{children}</div>
           </motion.div>
@@ -329,9 +261,22 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
   const [newInviteEmail, setNewInviteEmail] = useState('');
   const [newInviteRole, setNewInviteRole] = useState<StudioRole>('guest');
   const [preRecordedContent, setPreRecordedContent] = useState(false);
-  const [audienceRegistration, setAudienceRegistration] = useState(false);
   const [liveStreamDestinations, setLiveStreamDestinations] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  // Pre-recorded media chosen to play in this session (ids of studio recordings).
+  const [selectedMediaIds, setSelectedMediaIds] = useState<Set<string>>(new Set());
+  // Connected destinations selected to auto-stream to (highlight = selected).
+  const [selectedDestinations, setSelectedDestinations] = useState<Set<SocialPlatform>>(new Set());
+
+  // Load this studio's recordings so pre-recorded content can pick from them.
+  const studioId = projectIdForSession || undefined;
+  const { data: studioData } = useQuery<{ project?: { recordings?: Array<{ id: string; name: string; duration?: number; thumbnail?: string; tracks?: Array<{ status?: string }> }> } }>(
+    GET_PROJECT,
+    { variables: { id: studioId }, skip: !studioId, fetchPolicy: 'cache-and-network' }
+  );
+  const studioRecordings = (studioData?.project?.recordings || []).filter(
+    (r) => r.tracks?.some((t) => t.status === 'ready')
+  );
 
   // Refs for dropdown containers
   const dateContainerRef = useRef<HTMLDivElement>(null);
@@ -414,12 +359,14 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
     },
   ];
 
-  const socialPlatforms = [
-    { id: 'facebook' as SocialPlatform, name: 'Facebook', color: 'bg-blue-600', icon: 'f' },
-    { id: 'youtube' as SocialPlatform, name: 'YouTube', color: 'bg-red-600', icon: '▶' },
-    { id: 'linkedin' as SocialPlatform, name: 'LinkedIn', color: 'bg-blue-700', icon: 'in' },
-    { id: 'twitch' as SocialPlatform, name: 'Twitch', color: 'bg-purple-600', icon: 'T' },
-    { id: 'twitter' as SocialPlatform, name: 'X', color: 'bg-black', icon: '𝕏' },
+  // Match the dashboard Overview's brand set + real glyphs (BrandIcon).
+  const socialPlatforms: { id: SocialPlatform; name: string }[] = [
+    { id: 'youtube', name: 'YouTube' },
+    { id: 'tiktok', name: 'TikTok' },
+    { id: 'instagram', name: 'Instagram' },
+    { id: 'x', name: 'X' },
+    { id: 'twitch', name: 'Twitch' },
+    { id: 'linkedin', name: 'LinkedIn' },
   ];
 
   const handlePlatformClick = (platform: SocialPlatform) => {
@@ -435,9 +382,9 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
 
   const handlePlatformConnect = () => {
     if (connectionModalPlatform) {
-      const newConnected = new Set(connectedPlatforms);
-      newConnected.add(connectionModalPlatform);
-      setConnectedPlatforms(newConnected);
+      setConnectedPlatforms((prev) => new Set(prev).add(connectionModalPlatform));
+      // Auto-select the freshly connected destination to stream to.
+      setSelectedDestinations((prev) => new Set(prev).add(connectionModalPlatform));
       showToast('success', `Connected to ${connectionModalPlatform}`);
     }
   };
@@ -504,8 +451,9 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
         description: description.trim(),
         invitees,
         preRecordedContent,
-        audienceRegistration,
         liveStreamDestinations,
+        preRecordedMediaIds: preRecordedContent ? Array.from(selectedMediaIds) : [],
+        streamDestinations: liveStreamDestinations ? Array.from(selectedDestinations) : [],
       }, projectIdForSession || undefined);
 
       const linkedProjectId = projectIdForSession || createdSession.projectId;
@@ -554,9 +502,10 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
     setNewInviteEmail('');
     setNewInviteRole('guest');
     setPreRecordedContent(false);
-    setAudienceRegistration(false);
     setLiveStreamDestinations(false);
     setConnectedPlatforms(new Set());
+    setSelectedMediaIds(new Set());
+    setSelectedDestinations(new Set());
   };
 
   // Reset form with default values when modal opens
@@ -618,30 +567,32 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                 open={!!openSection.schedule}
                 onToggle={() => toggleSection('schedule')}
               >
-              {/* Date and Time Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-[1fr,auto,1fr,auto,1fr] gap-4 mb-4 items-center">
+              {/* Date and Time Grid — date column sized to its content (auto) so
+                  "Jun 11, 2026" never wraps; time pills share the rest. */}
+              <div className="grid grid-cols-1 md:grid-cols-[auto,auto,1fr,auto,1fr] gap-3 mb-4 items-center">
                 {/* Date */}
-                <div ref={dateContainerRef} className="flex items-center gap-3 px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
-                  <svg className="w-5 h-5 text-cue-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div ref={dateContainerRef} className="flex items-center gap-2.5 whitespace-nowrap px-4 py-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
+                  <svg className="w-[18px] h-[18px] text-cue-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
                   <DatePicker value={date} onChange={setDate} onOpenChange={handleDateOpenChange} />
                 </div>
 
-                <svg className="w-4 h-4 text-cue-faint shrink-0 hidden md:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                {/* Clock separator (larger + more visible than before) */}
+                <svg className="w-[18px] h-[18px] text-cue-muted shrink-0 hidden md:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
 
                 {/* Start Time */}
-                <div ref={startTimeContainerRef} className="flex items-center gap-3 px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
+                <div ref={startTimeContainerRef} className="flex items-center gap-3 px-4 py-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
                   <TimePicker value={startTime} onChange={setStartTime} placeholder="Start time" onOpenChange={handleStartTimeOpenChange} />
                 </div>
 
                 {/* Separator */}
-                <span className="text-cue-muted text-center hidden md:block">-</span>
+                <span className="text-cue-faint text-center hidden md:block">–</span>
 
                 {/* End Time */}
-                <div ref={endTimeContainerRef} className="flex items-center gap-3 px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
+                <div ref={endTimeContainerRef} className="flex items-center gap-3 px-4 py-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
                   <TimePicker value={endTime} onChange={setEndTime} placeholder="End time" onOpenChange={handleEndTimeOpenChange} />
                 </div>
               </div>
@@ -753,52 +704,83 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
               {/* Advanced Options */}
               <div>
                 <div className="space-y-4">
-                  {/* Pre-recorded Content */}
-                  <div className="flex items-center justify-between px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08]">
-                    <div className="flex items-center gap-3">
-                      <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                      </svg>
-                      <div>
-                        <div className="text-cue-text font-medium flex items-center gap-2">
-                          Pre-recorded content
-                          <span className="px-2 py-0.5 bg-cue-lime/15 text-cue-lime text-xs font-semibold rounded">⚡</span>
+                  {/* Pre-recorded Content — when on, pick existing studio media
+                      to play in the session (click a tile to select/highlight). */}
+                  <div className="bg-cue-raised rounded-cue-lg border border-white/[0.08]">
+                    <div className="flex items-center justify-between px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <Video size={20} className="text-cue-muted" strokeWidth={1.75} />
+                        <div>
+                          <div className="text-cue-text font-medium">Pre-recorded content</div>
+                          <div className="text-xs text-cue-muted">Play existing media during the session</div>
                         </div>
                       </div>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={preRecordedContent}
+                          onChange={(e) => setPreRecordedContent(e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
+                      </label>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={preRecordedContent}
-                        onChange={(e) => setPreRecordedContent(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
-                    </label>
-                  </div>
-
-                  {/* Audience Registration */}
-                  <div className="flex items-center justify-between px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08]">
-                    <div className="flex items-center gap-3">
-                      <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                      </svg>
-                      <div>
-                        <div className="text-cue-text font-medium flex items-center gap-2">
-                          Audience registration
-                          <span className="px-2 py-0.5 bg-cue-lime/15 text-cue-lime text-xs font-semibold rounded">⚡</span>
-                        </div>
-                      </div>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={audienceRegistration}
-                        onChange={(e) => setAudienceRegistration(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
-                    </label>
+                    <AnimatePresence>
+                      {preRecordedContent && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.25 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="border-t border-white/[0.06] px-6 py-4">
+                            {studioRecordings.length > 0 ? (
+                              <div className="space-y-2">
+                                {studioRecordings.map((r) => {
+                                  const sel = selectedMediaIds.has(r.id);
+                                  return (
+                                    <button
+                                      key={r.id}
+                                      type="button"
+                                      onClick={() => setSelectedMediaIds((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(r.id)) next.delete(r.id); else next.add(r.id);
+                                        return next;
+                                      })}
+                                      className={`flex w-full items-center gap-3 rounded-cue border px-3 py-2.5 text-left transition-colors ${
+                                        sel ? 'border-cue-lime/40 bg-cue-lime/10' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16]'
+                                      }`}
+                                    >
+                                      <span className="grid h-9 w-9 flex-none place-items-center overflow-hidden rounded bg-cue-raised text-cue-muted">
+                                        {r.thumbnail ? (
+                                          // eslint-disable-next-line @next/next/no-img-element
+                                          <img src={r.thumbnail.startsWith('http') ? r.thumbnail : `${API_BASE_URL}${r.thumbnail}`} alt="" className="h-full w-full object-cover" />
+                                        ) : (
+                                          <Video size={15} strokeWidth={1.75} />
+                                        )}
+                                      </span>
+                                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-cue-text">{r.name}</span>
+                                      <span className={`grid h-5 w-5 flex-none place-items-center rounded-full border ${sel ? 'border-cue-lime bg-cue-lime text-cue-bg' : 'border-white/20'}`}>
+                                        {sel && (
+                                          <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
+                                        )}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-sm text-cue-muted">No media in this studio yet.</p>
+                            )}
+                            <p className="mt-3 flex items-start gap-2 text-xs text-cue-faint">
+                              <Info size={13} className="mt-0.5 flex-none" />
+                              Need other media? Upload it to this studio before starting the session.
+                            </p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
 
                   {/* Live Stream Destinations */}
@@ -833,35 +815,48 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                           transition={{ duration: 0.3 }}
                         >
                           <p className="text-sm text-cue-muted my-4">
-                            Schedule and stream this event directly on your social platforms.
+                            Pick the connected accounts to go live on — the session
+                            will auto-stream to each. Tap a greyed-out platform to connect it.
                           </p>
-                          <div className="flex items-center gap-3 mb-3">
+                          <div className="flex flex-wrap items-center gap-2.5 mb-3">
                             {socialPlatforms.map((platform) => {
                               const isConnected = connectedPlatforms.has(platform.id);
+                              const isSelected = selectedDestinations.has(platform.id);
                               return (
                                 <button
                                   key={platform.id}
-                                  onClick={() => handlePlatformClick(platform.id)}
-                                  className={`relative w-12 h-12 rounded-full ${platform.color} flex items-center justify-center text-white font-bold text-lg transition-all hover:scale-110 ${
-                                    isConnected ? 'ring-2 ring-cue-success' : ''
+                                  type="button"
+                                  onClick={() => {
+                                    if (!isConnected) { handlePlatformClick(platform.id); return; }
+                                    // Connected → toggle selection (highlight = will stream).
+                                    setSelectedDestinations((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(platform.id)) next.delete(platform.id); else next.add(platform.id);
+                                      return next;
+                                    });
+                                  }}
+                                  title={isConnected ? `${platform.name} — ${isSelected ? 'streaming' : 'tap to stream'}` : `Connect ${platform.name}`}
+                                  className={`relative flex items-center gap-2 rounded-cue border px-3 py-2 text-sm font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
+                                    !isConnected
+                                      ? 'border-dashed border-white/12 bg-transparent text-cue-faint hover:border-cue-lime/30 hover:text-cue-muted'
+                                      : isSelected
+                                        ? 'border-cue-lime/50 bg-cue-lime/12 text-cue-lime'
+                                        : 'border-white/[0.10] bg-cue-surface text-cue-muted hover:border-white/20'
                                   }`}
-                                  title={platform.name}
                                 >
-                                  {platform.icon}
-                                  {isConnected && (
-                                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-cue-success rounded-full flex items-center justify-center">
-                                      <svg className="w-3 h-3 text-cue-bg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                                      </svg>
-                                    </div>
+                                  <BrandIcon name={platform.id} size={16} brandColor={isConnected} />
+                                  <span>{platform.name}</span>
+                                  {isSelected && (
+                                    <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                                   )}
+                                  {!isConnected && <span className="text-[11px]">Connect</span>}
                                 </button>
                               );
                             })}
                           </div>
-                          <p className="text-xs text-cue-faint">
-                            More streaming destinations coming soon.
-                          </p>
+                          {connectedPlatforms.size === 0 && (
+                            <p className="text-xs text-cue-faint">No platforms connected yet — tap one above to connect.</p>
+                          )}
                         </motion.div>
                       )}
                     </AnimatePresence>

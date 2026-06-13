@@ -50,6 +50,8 @@ export const sessionTypeDefs = gql`
     preRecordedContent: Boolean!
     audienceRegistration: Boolean!
     liveStreamDestinations: Boolean!
+    preRecordedMediaIds: [ID!]!
+    streamDestinations: [String!]!
     status: SessionStatus!
     startedAt: String
     endedAt: String
@@ -78,6 +80,8 @@ export const sessionTypeDefs = gql`
     preRecordedContent: Boolean
     audienceRegistration: Boolean
     liveStreamDestinations: Boolean
+    preRecordedMediaIds: [ID!]
+    streamDestinations: [String!]
     projectId: ID
   }
 
@@ -92,6 +96,8 @@ export const sessionTypeDefs = gql`
     preRecordedContent: Boolean
     audienceRegistration: Boolean
     liveStreamDestinations: Boolean
+    preRecordedMediaIds: [ID!]
+    streamDestinations: [String!]
     status: SessionStatus
     projectId: ID
   }

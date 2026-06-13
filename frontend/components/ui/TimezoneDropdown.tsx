@@ -114,13 +114,13 @@ export function TimezoneDropdown({ value, onChange, onOpenChange }: TimezoneDrop
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-6 py-4 bg-white/5 backdrop-blur-sm text-white text-base outline-none hover:bg-white/10 transition-all cursor-pointer flex items-center justify-between rounded-2xl border border-white/10"
+        className="w-full px-6 py-4 bg-white/5 backdrop-blur-sm text-cue-text text-base outline-none hover:bg-white/10 transition-all cursor-pointer flex items-center justify-between rounded-2xl border border-white/10"
       >
         <span>{selectedTimezone.offset} {selectedTimezone.label}</span>
         <motion.svg
           animate={{ rotate: isOpen ? 180 : 0 }}
           transition={{ duration: 0.2 }}
-          className="w-5 h-5 shrink-0 text-gray-400"
+          className="w-5 h-5 shrink-0 text-cue-muted"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -136,7 +136,7 @@ export function TimezoneDropdown({ value, onChange, onOpenChange }: TimezoneDrop
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="absolute top-full mt-2 left-0 w-full bg-gray-800/95 backdrop-blur-xl rounded-xl z-50 border border-white/20 shadow-2xl overflow-hidden"
+            className="absolute top-full mt-2 left-0 w-full bg-cue-overlay backdrop-blur-xl rounded-xl z-50 border border-white/10 shadow-2xl overflow-hidden"
           >
             <div className="p-3 border-b border-white/10">
               <input
@@ -145,7 +145,7 @@ export function TimezoneDropdown({ value, onChange, onOpenChange }: TimezoneDrop
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search timezone..."
-                className="w-full px-4 py-2 bg-white/5 backdrop-blur-sm text-white text-sm rounded-lg outline-none border border-white/10 focus:border-opus-purple-500 transition-colors"
+                className="w-full px-4 py-2 bg-white/5 backdrop-blur-sm text-cue-text text-sm rounded-lg outline-none border border-white/10 focus:border-cue-lime/55 transition-colors"
               />
             </div>
 
@@ -161,14 +161,14 @@ export function TimezoneDropdown({ value, onChange, onOpenChange }: TimezoneDrop
                       setSearchTerm('');
                     }}
                     className={`w-full px-4 py-3 text-left text-sm transition-all cursor-pointer hover:bg-white/10 ${
-                      value === tz.value ? 'bg-white/10 text-white' : 'text-gray-300'
+                      value === tz.value ? 'bg-cue-lime/12 text-cue-lime' : 'text-cue-muted'
                     }`}
                   >
                     <div className="font-medium">{tz.offset} {tz.label}</div>
                   </button>
                 ))
               ) : (
-                <div className="px-4 py-8 text-center text-gray-500 text-sm">
+                <div className="px-4 py-8 text-center text-cue-faint text-sm">
                   No timezones found
                 </div>
               )}

@@ -41,6 +41,8 @@ interface CreateSessionInput {
   preRecordedContent?: boolean;
   audienceRegistration?: boolean;
   liveStreamDestinations?: boolean;
+  preRecordedMediaIds?: string[];
+  streamDestinations?: string[];
 }
 
 interface UpdateSessionInput {

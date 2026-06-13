@@ -16,6 +16,10 @@ export interface ISession extends Document {
   preRecordedContent: boolean;
   audienceRegistration: boolean;
   liveStreamDestinations: boolean;
+  /** Recording ids chosen to play as pre-recorded content during the session. */
+  preRecordedMediaIds: mongoose.Types.ObjectId[];
+  /** Connected platforms selected to auto-stream this session to. */
+  streamDestinations: string[];
   status: 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled';
 
   // New fields for streaming
@@ -137,6 +141,15 @@ const SessionSchema = new Schema<ISession>(
       type: Boolean,
       default: false,
     },
+    preRecordedMediaIds: [{
+      type: Schema.Types.ObjectId,
+      ref: 'Recording',
+      default: [],
+    }],
+    streamDestinations: [{
+      type: String,
+      default: [],
+    }],
     status: {
       type: String,
       enum: ['scheduled', 'waiting', 'active', 'ended', 'cancelled'],

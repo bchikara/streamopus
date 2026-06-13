@@ -9,6 +9,7 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations,
+      preRecordedMediaIds, streamDestinations,
     } = req.body;
 
     if (!name || !date || !startTime || !endTime) {
@@ -53,6 +54,12 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
       preRecordedContent: preRecordedContent || false,
       audienceRegistration: audienceRegistration || false,
       liveStreamDestinations: liveStreamDestinations || false,
+      preRecordedMediaIds: Array.isArray(preRecordedMediaIds)
+        ? preRecordedMediaIds.filter((id: string) => mongoose.Types.ObjectId.isValid(id))
+        : [],
+      streamDestinations: Array.isArray(streamDestinations)
+        ? streamDestinations.filter((s: unknown) => typeof s === 'string')
+        : [],
       status: 'scheduled',
     });
 
@@ -134,7 +141,7 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations, status,
-      projectId,
+      projectId, preRecordedMediaIds, streamDestinations,
     } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -205,6 +212,14 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
     if (preRecordedContent !== undefined) session.preRecordedContent = preRecordedContent;
     if (audienceRegistration !== undefined) session.audienceRegistration = audienceRegistration;
     if (liveStreamDestinations !== undefined) session.liveStreamDestinations = liveStreamDestinations;
+    if (Array.isArray(preRecordedMediaIds)) {
+      session.preRecordedMediaIds = preRecordedMediaIds
+        .filter((mid: string) => mongoose.Types.ObjectId.isValid(mid))
+        .map((mid: string) => new mongoose.Types.ObjectId(mid));
+    }
+    if (Array.isArray(streamDestinations)) {
+      session.streamDestinations = streamDestinations.filter((s: unknown) => typeof s === 'string');
+    }
 
     await session.save();
     res.status(200).json({ success: true, message: 'Session updated successfully', session });
