@@ -11,13 +11,11 @@ import {
   Plus,
   ChevronDown,
   Clock,
-  Users,
   Video,
   Sparkles,
   Pencil,
   FileDown,
   Music,
-  Share2,
   Play,
   Download,
   RefreshCw,
@@ -27,16 +25,15 @@ import {
   Upload as UploadIcon,
   Rows3,
   Columns3,
+  X,
 } from 'lucide-react';
 import { DashboardShell, Button, Badge } from '@/components/cue';
 import UploadModal from '@/components/modals/UploadModal';
 import AIVoiceModal from '@/components/modals/AIVoiceModal';
 import AITranslateModal from '@/components/modals/AITranslateModal';
-import ShareDropdown from '@/components/dropdowns/ShareDropdown';
 import CreateDropdown from '@/components/dropdowns/CreateDropdown';
 import ProjectMenuDropdown from '@/components/dropdowns/ProjectMenuDropdown';
 import RecordingDropdownMenu from '@/components/dropdowns/RecordingDropdownMenu';
-import RecordingShareModal from '@/components/modals/RecordingShareModal';
 import CreateSessionModal from '@/components/CreateSessionModal';
 import MinimalMediaPlayer from '@/components/player/MinimalMediaPlayer';
 import { API_BASE_URL } from '@/lib/api-config';
@@ -186,15 +183,15 @@ export default function ProjectDetailPage() {
     translateAudioTrack,
   } = useProjectDetail(projectId);
 
-  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [createDropdownOpen, setCreateDropdownOpen] = useState(false);
   const [menuDropdownOpen, setMenuDropdownOpen] = useState(false);
   // Asset view: 'sections' (all non-empty stacked, default) or 'tabs' (one at a
   // time). Persisted. Empty asset types are hidden in BOTH modes.
   const [assetView, setAssetView] = useState<'sections' | 'tabs'>('sections');
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
-  // Per-session collapse in the spine (sessions expanded by default).
-  const [collapsedSessions, setCollapsedSessions] = useState<Record<string, boolean>>({});
+  // When a session is opened from the Sessions view, the Recordings view filters
+  // to that session and shows a dismissible chip. null = show all recordings.
+  const [sessionFilter, setSessionFilter] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? localStorage.getItem('studioAssetView') : null;
     if (saved === 'tabs' || saved === 'sections') setAssetView(saved);
@@ -209,8 +206,6 @@ export default function ProjectDetailPage() {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editingRecordingId, setEditingRecordingId] = useState<string | null>(null);
   const [editedRecordingName, setEditedRecordingName] = useState('');
-  const [recordingShareModalOpen, setRecordingShareModalOpen] = useState(false);
-  const [selectedRecordingForShare, setSelectedRecordingForShare] = useState<{ id: string; name: string } | null>(null);
   const [selectedTrackIds, setSelectedTrackIds] = useState<Record<string, string>>({});
   // Track ids the user pressed Play on — the player auto-starts when it mounts.
   const [autoPlayTrackIds, setAutoPlayTrackIds] = useState<Record<string, boolean>>({});
@@ -342,6 +337,21 @@ export default function ProjectDetailPage() {
     router.push(`/studio/setup/${sessionId}`);
   };
 
+  // Open an ended session's recordings: filter the Recordings view to it and
+  // surface it. In tabs mode switch the active tab; in sections mode just expand
+  // Recordings + scroll to it (the filter chip tells the user what's shown).
+  const openSessionRecordings = (sessionId: string, sessionName: string) => {
+    setSessionFilter({ id: sessionId, name: sessionName });
+    if (assetView === 'tabs') {
+      setActiveTab('recordings');
+    } else {
+      setCollapsedSections((s) => ({ ...s, recordings: false }));
+      if (typeof document !== 'undefined') {
+        document.getElementById('section-recordings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
+
   // Sections / Tabs view toggle — reused in both the tab bar (tabs mode) and
   // inline on the first section header (sections mode), so it's never floating.
   const viewToggle = (
@@ -390,7 +400,13 @@ export default function ProjectDetailPage() {
 
   // Group recordings under their session; everything without a session is an upload.
   const recordingsForSession = (sessionId: string) => recordings.filter((r) => r.sessionId === sessionId);
-  const uploadRecordings = recordings.filter((r) => !r.sessionId);
+  // Origin label for a recording in the flat Recordings list: which session it
+  // came from, or "Upload" if it wasn't tied to one.
+  const recordingOrigin = (r: DetailRecording): string => {
+    if (!r.sessionId) return 'Upload';
+    const s = sessions.find((x) => x.id === r.sessionId);
+    return s ? `from ${s.name?.trim() || 'session'}` : 'Recording';
+  };
 
   // Total runtime across all recordings, for the studio meta line.
   const totalDuration = recordings.reduce((sum, r) => sum + (r.duration || 0), 0);
@@ -407,6 +423,12 @@ export default function ProjectDetailPage() {
   );
 
   const tabs: DetailTabItem[] = [
+    {
+      id: 'sessions',
+      label: 'Sessions',
+      count: sessions.length,
+      icon: <Clock className="h-[18px] w-[18px]" strokeWidth={1.75} />,
+    },
     {
       id: 'recordings',
       label: 'Recordings',
@@ -436,7 +458,7 @@ export default function ProjectDetailPage() {
 
   // Hide empty asset types (no dead "Made for You"/empty Exports). Recordings
   // stays visible whenever the studio has any content so there's always a home.
-  const anyContent = recordings.length > 0 || edits.length > 0 || exports.length > 0;
+  const anyContent = recordings.length > 0 || edits.length > 0 || exports.length > 0 || sessions.length > 0;
   const visibleTabs = tabs.filter((t) => (t.count ?? 0) > 0 || (t.id === 'recordings' && anyContent));
 
   // Keep the active tab valid as content changes (e.g. all recordings deleted).
@@ -537,19 +559,11 @@ export default function ProjectDetailPage() {
   // Always show recordings tab (removed empty state)
   const showStartCreating = false;
 
+  // Header = ONE primary (Create) + ONE overflow menu (⋮). Share / Copy link /
+  // Rename / Delete all live in the ⋮ — no standalone Share button. "Share" and
+  // "Copy link" did the same thing (hand over a link), so only Copy link remains.
   const headerAction = (
     <>
-      <div className="relative">
-        <Button variant="ghost" size="sm" onClick={() => setShareModalOpen(!shareModalOpen)}>
-          Share
-        </Button>
-        <ShareDropdown
-          isOpen={shareModalOpen}
-          onClose={() => setShareModalOpen(false)}
-          projectId={projectId}
-          projectName={projectName}
-        />
-      </div>
       <div className="relative">
         <Button size="sm" onClick={() => setCreateDropdownOpen(!createDropdownOpen)}>
           <Plus size={16} />
@@ -560,7 +574,6 @@ export default function ProjectDetailPage() {
           isOpen={createDropdownOpen}
           onClose={() => setCreateDropdownOpen(false)}
           onSelect={handleCreateAction}
-          showPlanSession={!session}
         />
       </div>
       <div className="relative">
@@ -575,6 +588,7 @@ export default function ProjectDetailPage() {
           isOpen={menuDropdownOpen}
           onClose={() => setMenuDropdownOpen(false)}
           onCopyShareLink={handleCopyShareLink}
+          onRename={() => nameInputRef.current?.focus()}
           onRemove={handleRemoveProject}
         />
       </div>
@@ -611,8 +625,11 @@ export default function ProjectDetailPage() {
 
         {/* Studio meta — fills the header with useful info instead of dead space */}
         <div className="mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-cue-muted">
+          {sessions.length > 0 && (
+            <span>{sessions.length} session{sessions.length !== 1 ? 's' : ''}</span>
+          )}
           {recordings.length > 0 && (
-            <span>{recordings.length} recording{recordings.length !== 1 ? 's' : ''}</span>
+            <>{sessions.length > 0 && <span className="text-cue-faint">·</span>}<span>{recordings.length} recording{recordings.length !== 1 ? 's' : ''}</span></>
           )}
           {totalDuration > 0 && (
             <><span className="text-cue-faint">·</span><span>{formatDuration(totalDuration)} total</span></>
@@ -629,7 +646,7 @@ export default function ProjectDetailPage() {
             studio (Record starts immediately; Schedule plans one for later). */}
         {!showStartCreating && (
           <div className="mb-10">
-            <h2 className="mb-3 font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">Start a session</h2>
+            <h2 className="mb-3 font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">Add to this studio</h2>
             <div className="flex flex-wrap items-stretch gap-3">
               {/* Record — solid lime, the clear primary (subtle glow for depth) */}
               <button
@@ -656,6 +673,19 @@ export default function ProjectDetailPage() {
                 <span className="leading-tight">
                   <span className="block text-sm font-semibold">Schedule</span>
                   <span className="block text-[12.5px] text-cue-muted">Plan a time, invite guests</span>
+                </span>
+              </button>
+              {/* Upload — add existing media. Always available (not just empty state). */}
+              <button
+                onClick={() => setUploadModalOpen(true)}
+                className="group flex items-center gap-3 rounded-cue-lg border border-white/10 bg-cue-surface px-5 py-3 text-left text-cue-text transition-colors hover:border-cue-lime/30 hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-cue-raised text-cue-lime">
+                  <UploadIcon size={17} strokeWidth={1.75} />
+                </span>
+                <span className="leading-tight">
+                  <span className="block text-sm font-semibold">Upload</span>
+                  <span className="block text-[12.5px] text-cue-muted">Add existing media</span>
                 </span>
               </button>
             </div>
@@ -694,17 +724,30 @@ export default function ProjectDetailPage() {
                     </button>
                   ))
                 ) : (
-                  // Sections mode: the Recordings section header sits here so the
-                  // toggle aligns with it — no separate empty bar above.
-                  <button
-                    onClick={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))}
-                    className="flex items-center gap-2.5 text-sm font-medium"
-                  >
-                    <ChevronDown size={16} className={`text-cue-faint transition-transform ${collapsedSections.recordings ? '-rotate-90' : ''}`} />
-                    <span className="text-cue-lime"><Video className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
-                    <span className="text-cue-text">Recordings</span>
-                    <span className="text-cue-faint">{recordings.length}</span>
-                  </button>
+                  // Sections mode: the FIRST section's header sits inline here so
+                  // the toggle aligns with it. Sessions leads when present (it's
+                  // the timeline); otherwise Recordings is the home.
+                  sessions.length > 0 ? (
+                    <button
+                      onClick={() => setCollapsedSections((s) => ({ ...s, sessions: !s.sessions }))}
+                      className="flex items-center gap-2.5 text-sm font-medium"
+                    >
+                      <ChevronDown size={16} className={`text-cue-faint transition-transform ${collapsedSections.sessions ? '-rotate-90' : ''}`} />
+                      <span className="text-cue-lime"><Clock className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
+                      <span className="text-cue-text">Sessions</span>
+                      <span className="text-cue-faint">{sessions.length}</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))}
+                      className="flex items-center gap-2.5 text-sm font-medium"
+                    >
+                      <ChevronDown size={16} className={`text-cue-faint transition-transform ${collapsedSections.recordings ? '-rotate-90' : ''}`} />
+                      <span className="text-cue-lime"><Video className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
+                      <span className="text-cue-text">Recordings</span>
+                      <span className="text-cue-faint">{recordings.length}</span>
+                    </button>
+                  )
                 )}
               </div>
               {viewToggle}
@@ -723,21 +766,89 @@ export default function ProjectDetailPage() {
             />
           </div>
         ) : (
-          <div className={assetView === 'sections' ? 'space-y-10' : ''}>
-            {/* Recordings header now lives in the asset bar above (sections mode);
-                here we render only its content. */}
+          <div className={assetView === 'sections' ? 'flex flex-col gap-10' : ''}>
+            {/* Recordings — order-2 so Sessions (order-1) leads in sections mode.
+                Its header is the inline bar header when there are no sessions;
+                otherwise it gets its own SectionHeader below. */}
+            <div className={assetView === 'sections' ? 'order-2' : ''}>
+            {assetView === 'sections' && sessions.length > 0 && sectionVisible('recordings') && (
+              <SectionHeader id="recordings" label="Recordings" count={recordings.length} icon={<Video className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections.recordings} onToggle={() => setCollapsedSections((s) => ({ ...s, recordings: !s.recordings }))} />
+            )}
             {showBlock('recordings') && (() => {
                 // One recording row (used inside session groups + uploads).
                 const renderRecordingRow = (recording: DetailRecording) => {
                     const isExpanded = expandedRecordingId === recording.id;
                     const recReady = recording.tracks?.some((t) => t.status === 'ready');
                     const recProcessing = recording.tracks?.some((t) => t.status === 'processing');
+                    // All per-recording secondary actions live in ONE ⋮ menu
+                    // (rendered on the collapsed row). Defined once here so the
+                    // row needn't duplicate Edit/Share/Rename buttons.
+                    const menuProps = {
+                      recordingId: recording.id,
+                      recordingName: recording.name,
+                      currentProjectId: projectId,
+                      hasReadyAudioTrack: recording.tracks?.some((track) =>
+                        (track.type === 'audio' || track.type === 'video') && track.status === 'ready'
+                      ),
+                      transcriptStatus: recording.transcriptStatus,
+                      hasTranscript: !!recording.transcript,
+                      onEdit: () => router.push(`/editor/${recording.id}`),
+                      onRename: () => { setEditingRecordingId(recording.id); setEditedRecordingName(recording.name); },
+                      onAITranslate: () => {
+                        setSelectedRecordingForTranslation({ id: recording.id, name: recording.name });
+                        setAiTranslateModalOpen(true);
+                      },
+                      onMoveToProject: async (targetProjectId: string) => {
+                        try {
+                          await moveRecording({ variables: { recordingId: recording.id, targetProjectId } });
+                          showToast('success', 'Recording moved successfully');
+                        } catch (error) {
+                          logger.error('Failed to move recording:', error);
+                          showToast('error', 'Failed to move recording');
+                        }
+                      },
+                      onGenerateTranscript: async () => {
+                        if (recording.transcriptStatus === 'completed' || recording.transcript) {
+                          setActiveTab('made-for-you');
+                          showToast('success', 'Transcript is ready! Switched to Made for You view.');
+                          return;
+                        }
+                        if (recording.transcriptStatus === 'processing') {
+                          setActiveTab('made-for-you');
+                          showToast('info', 'Transcription is already in progress. Switched to Made for You view.');
+                          return;
+                        }
+                        try {
+                          await generateTranscript(recording.id);
+                          await refetch();
+                          showToast('success', 'Transcription started');
+                        } catch (error) {
+                          logger.error('Failed to generate transcript:', error);
+                          showToast('error', error instanceof Error ? error.message : 'Failed to generate transcript');
+                        }
+                      },
+                      onDelete: async () => {
+                        if (confirm('Are you sure you want to delete this recording?')) {
+                          try {
+                            await deleteRecording(recording.id);
+                            await refetch();
+                            showToast('success', 'Recording deleted successfully');
+                          } catch {
+                            showToast('error', 'Failed to delete recording');
+                          }
+                        }
+                      },
+                    };
                     return (
                   <div key={recording.id} className={`rounded-cue-lg border transition-colors ${isExpanded ? 'border-cue-lime/25 bg-cue-surface' : 'border-white/[0.08] bg-cue-surface hover:border-white/[0.16] hover:bg-white/[0.06]'}`}>
-                    {/* Compact scannable row header — click to expand */}
-                    <button
+                    {/* Compact scannable row header — click to expand. A div (not
+                        a button) so Edit + ⋮ can be real sibling controls. */}
+                    <div
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setExpandedRecordingId(isExpanded ? null : recording.id)}
-                      className="group flex w-full items-center gap-4 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/30"
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedRecordingId(isExpanded ? null : recording.id); } }}
+                      className="group flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/30"
                     >
                       <ChevronRight size={16} className={`flex-shrink-0 text-cue-faint transition-transform ${isExpanded ? 'rotate-90 text-cue-lime' : ''}`} />
                       <span className="grid h-9 w-9 flex-shrink-0 place-items-center overflow-hidden rounded-cue bg-cue-raised text-cue-muted">
@@ -752,6 +863,7 @@ export default function ProjectDetailPage() {
                         <span className="block truncate font-medium text-cue-text transition-colors group-hover:text-cue-lime">{recording.name}</span>
                         <span className="block text-sm text-cue-muted">
                           {recording.createdAt && `${formatDate(recording.createdAt)} · `}{formatDuration(recording.duration)}
+                          <span className="text-cue-faint"> · </span>{recordingOrigin(recording)}
                         </span>
                       </span>
                       {/* status */}
@@ -760,12 +872,14 @@ export default function ProjectDetailPage() {
                       ) : recReady ? (
                         <span className="hidden items-center gap-1.5 text-xs text-cue-success sm:flex"><CheckCircle2 size={13} /> Ready</span>
                       ) : null}
-                      <span className="flex-shrink-0">
-                        <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); router.push(`/editor/${recording.id}`); }}>
+                      {/* One Edit + one ⋮ — the only per-recording actions */}
+                      <div className="flex flex-shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <Button variant="ghost" size="sm" onClick={() => router.push(`/editor/${recording.id}`)}>
                           <Pencil size={15} /> Edit
                         </Button>
-                      </span>
-                    </button>
+                        <RecordingDropdownMenu {...menuProps} />
+                      </div>
+                    </div>
 
                     {/* Expanded body: player + details + tracks (all existing machinery) */}
                     {isExpanded && (
@@ -787,8 +901,9 @@ export default function ProjectDetailPage() {
                       })()}
                     </div>
 
-                    {/* Title, Info & Actions Row */}
-                    <div className="max-w-md flex items-start justify-between gap-4">
+                    {/* Title + meta. Actions (Edit + ⋮) live on the row header
+                        above — not duplicated here. Click the name to rename. */}
+                    <div className="max-w-md">
                       <div className="flex-1 min-w-0">
                         {editingRecordingId === recording.id ? (
                           <input
@@ -814,88 +929,6 @@ export default function ProjectDetailPage() {
                         <p className="text-sm text-cue-muted">
                           {recording.createdAt && `Created ${formatDate(recording.createdAt)}`} • {formatDuration(recording.duration)}
                         </p>
-                      </div>
-
-                      {/* Action Buttons */}
-                      <div className="flex flex-shrink-0 items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => router.push(`/editor/${recording.id}`)}>
-                          <Pencil size={16} />
-                          Edit
-                        </Button>
-                        <div className="relative">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => { setSelectedRecordingForShare({ id: recording.id, name: recording.name }); setRecordingShareModalOpen(true); }}
-                          >
-                            <Share2 size={16} />
-                            Share
-                          </Button>
-                          {selectedRecordingForShare?.id === recording.id && (
-                            <RecordingShareModal
-                              isOpen={recordingShareModalOpen}
-                              onClose={() => { setRecordingShareModalOpen(false); setSelectedRecordingForShare(null); }}
-                              recordingId={recording.id}
-                              recordingName={recording.name}
-                            />
-                          )}
-                        </div>
-                        <RecordingDropdownMenu
-                          recordingId={recording.id}
-                          recordingName={recording.name}
-                          currentProjectId={projectId}
-                          hasReadyAudioTrack={recording.tracks?.some((track) =>
-                            (track.type === 'audio' || track.type === 'video') && track.status === 'ready'
-                          )}
-                          transcriptStatus={recording.transcriptStatus}
-                          hasTranscript={!!recording.transcript}
-                          onEdit={() => router.push(`/editor/${recording.id}`)}
-                          onRename={() => { setEditingRecordingId(recording.id); setEditedRecordingName(recording.name); }}
-                          onAITranslate={() => {
-                            setSelectedRecordingForTranslation({ id: recording.id, name: recording.name });
-                            setAiTranslateModalOpen(true);
-                          }}
-                          onMoveToProject={async (targetProjectId) => {
-                            try {
-                              await moveRecording({ variables: { recordingId: recording.id, targetProjectId } });
-                              showToast('success', 'Recording moved successfully');
-                            } catch (error) {
-                              logger.error('Failed to move recording:', error);
-                              showToast('error', 'Failed to move recording');
-                            }
-                          }}
-                          onGenerateTranscript={async () => {
-                            if (recording.transcriptStatus === 'completed' || recording.transcript) {
-                              setActiveTab('made-for-you');
-                              showToast('success', 'Transcript is ready! Switched to Made for You view.');
-                              return;
-                            }
-                            if (recording.transcriptStatus === 'processing') {
-                              setActiveTab('made-for-you');
-                              showToast('info', 'Transcription is already in progress. Switched to Made for You view.');
-                              return;
-                            }
-                            try {
-                              await generateTranscript(recording.id);
-                              await refetch();
-                              showToast('success', 'Transcription started');
-                            } catch (error) {
-                              logger.error('Failed to generate transcript:', error);
-                              showToast('error', error instanceof Error ? error.message : 'Failed to generate transcript');
-                            }
-                          }}
-                          onDelete={async () => {
-                            if (confirm('Are you sure you want to delete this recording?')) {
-                              try {
-                                await deleteRecording(recording.id);
-                                await refetch();
-                                showToast('success', 'Recording deleted successfully');
-                              } catch {
-                                showToast('error', 'Failed to delete recording');
-                              }
-                            }
-                          }}
-                        />
                       </div>
                     </div>
 
@@ -1059,76 +1092,141 @@ export default function ProjectDetailPage() {
                   );
                 }
 
+                // RECORDINGS — a flat list of ALL recordings (session takes +
+                // uploads). When a session was opened from the Sessions view,
+                // filter to it and show a dismissible chip. Each row's origin
+                // (which session, or "Upload") is shown inline on the row.
+                const shown = sessionFilter
+                  ? recordings.filter((r) => r.sessionId === sessionFilter.id)
+                  : recordings;
                 return (
-                  <div className="space-y-6">
-                    {/* SESSIONS — each event, expandable to its recordings */}
-                    {sessions.map((s) => {
-                      const open = !collapsedSessions[s.id];
-                      const recs = recordingsForSession(s.id);
-                      const hasGuests = (s.invitees?.length || 0) > 0;
-                      const isLive = s.status === 'active' || s.recordingActive;
-                      const isPlanned = s.status === 'scheduled' || s.status === 'waiting' || !s.status;
-                      const isEnded = s.status === 'ended' || s.status === 'cancelled';
-                      return (
-                        <div key={s.id} className="rounded-cue-lg border border-white/[0.08] bg-cue-surface">
-                          {/* Session header row */}
-                          <div className="flex items-center gap-4 px-4 py-3">
-                            <button
-                              onClick={() => setCollapsedSessions((c) => ({ ...c, [s.id]: open }))}
-                              className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                            >
-                              <ChevronRight size={16} className={`flex-shrink-0 text-cue-faint transition-transform ${open ? 'rotate-90 text-cue-lime' : ''}`} />
-                              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-raised text-cue-lime">
-                                {hasGuests ? <Users size={16} strokeWidth={1.75} /> : <Video size={16} strokeWidth={1.75} />}
-                              </span>
-                              <span className="min-w-0">
-                                <span className="flex items-center gap-2">
-                                  <span className="truncate font-medium text-cue-text">{hasGuests ? 'Live room' : 'Recording'} · {formatSessionDate(s.date).month} {formatSessionDate(s.date).day}</span>
-                                  {isLive && <span className="flex items-center gap-1 rounded-full bg-cue-danger/15 px-2 py-0.5 text-[11px] font-semibold text-cue-danger"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cue-danger" /> Live</span>}
-                                  {isEnded && <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-cue-faint">Ended</span>}
-                                </span>
-                                <span className="block text-sm text-cue-muted">
-                                  {s.startTime} - {s.endTime} · {recs.length} recording{recs.length !== 1 ? 's' : ''}{hasGuests ? ` · ${s.invitees?.length} invited` : ''}
-                                </span>
-                              </span>
-                            </button>
-                            {(isLive || isPlanned) && (
-                              <Button variant={isLive ? 'primary' : 'subtle'} size="sm" onClick={() => handleStartSession(s.id)}>
-                                <Play size={15} /> {isLive ? 'Join' : 'Start'}
-                              </Button>
-                            )}
-                          </div>
-                          {/* Nested recordings for this session */}
-                          {open && (
-                            <div className="space-y-2 border-t border-white/[0.06] p-3">
-                              {recs.length > 0 ? (
-                                recs.map((r) => renderRecordingRow(r))
-                              ) : (
-                                <p className="px-1 py-3 text-sm text-cue-faint">No recordings from this session yet.</p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-
-                    {/* UPLOADS — recordings not tied to a session */}
-                    {uploadRecordings.length > 0 && (
-                      <div>
-                        {sessions.length > 0 && (
-                          <h3 className="mb-3 flex items-center gap-2 font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">
-                            <UploadIcon size={13} /> Uploads
-                          </h3>
-                        )}
-                        <div className="space-y-2">
-                          {uploadRecordings.map((r) => renderRecordingRow(r))}
-                        </div>
+                  <div className="space-y-3" id="section-recordings">
+                    {sessionFilter && (
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-2 rounded-full border border-cue-lime/30 bg-cue-lime/10 px-3 py-1.5 text-sm font-medium text-cue-lime">
+                          Showing recordings from <span className="font-semibold">{sessionFilter.name}</span>
+                          <button onClick={() => setSessionFilter(null)} aria-label="Clear filter" className="ml-0.5 text-cue-lime/70 transition-colors hover:text-cue-lime">
+                            <X size={14} />
+                          </button>
+                        </span>
                       </div>
+                    )}
+                    {shown.length > 0 ? (
+                      shown.map((r) => renderRecordingRow(r))
+                    ) : (
+                      <p className="py-10 text-center text-sm text-cue-faint">
+                        {sessionFilter ? 'No recordings captured in this session yet.' : 'No recordings yet.'}
+                      </p>
                     )}
                   </div>
                 );
             })()}
+            </div>
 
+            {/* SESSIONS — peer view: the event timeline (Upcoming + Past).
+                order-1 so it leads in sections mode. Its header is the inline
+                bar header (sections mode) so no SectionHeader here. */}
+            <div className={assetView === 'sections' ? 'order-1' : ''}>
+            {showBlock('sessions') && (() => {
+              const upcoming = sessions.filter((s) => s.status !== 'ended' && s.status !== 'cancelled');
+              const past = sessions.filter((s) => s.status === 'ended' || s.status === 'cancelled');
+
+              const sessionRow = (s: DetailSession) => {
+                const recs = recordingsForSession(s.id);
+                const guestCount = s.invitees?.length || 0;
+                const isLive = s.status === 'active' || s.recordingActive;
+                const isPlanned = s.status === 'scheduled' || s.status === 'waiting' || !s.status;
+                const isEnded = s.status === 'ended' || s.status === 'cancelled';
+                const d = formatSessionDate(s.date);
+                const title = s.name?.trim() || (guestCount > 0 ? 'Live room' : 'Recording session');
+                const relStart = (() => {
+                  if (!isPlanned || !s.date) return '';
+                  const start = new Date(s.date);
+                  if (s.startTime) { const [h, m] = s.startTime.split(':').map(Number); if (!isNaN(h)) start.setHours(h, m || 0, 0, 0); }
+                  const diff = start.getTime() - Date.now();
+                  if (isNaN(diff)) return '';
+                  // Past-due: say nothing — the Start button already conveys it.
+                  if (diff < 0) return '';
+                  const mins = Math.round(diff / 60000), hrs = Math.round(diff / 3600000), days = Math.round(diff / 86400000);
+                  if (mins < 60) return `starts in ${Math.max(1, mins)}m`;
+                  if (hrs < 24) return `starts in ${hrs}h`;
+                  return `starts in ${days}d`;
+                })();
+                // Ended sessions open their recordings (filtered Recordings view).
+                const clickable = isEnded;
+                const statusLabel = isLive ? 'Live' : isEnded ? 'Ended' : 'Scheduled';
+                return (
+                  <div
+                    key={s.id}
+                    role={clickable ? 'button' : undefined}
+                    tabIndex={clickable ? 0 : undefined}
+                    onClick={clickable ? () => openSessionRecordings(s.id, title) : undefined}
+                    onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSessionRecordings(s.id, title); } } : undefined}
+                    className={`flex items-stretch overflow-hidden rounded-cue-lg border border-white/[0.08] bg-cue-surface transition-colors ${clickable ? 'cursor-pointer hover:border-white/[0.16] hover:bg-white/[0.04]' : ''}`}
+                  >
+                    {/* Calendar tab — date as a connected block on the left */}
+                    <div className={`flex w-16 flex-none flex-col items-center justify-center border-r border-white/[0.06] leading-none ${isLive ? 'bg-cue-danger/10' : 'bg-cue-raised'}`}>
+                      {isLive ? (
+                        <>
+                          <span className="font-cockpit text-[9px] font-semibold tracking-wider text-cue-danger">LIVE</span>
+                          <span className="mt-1.5 h-2 w-2 animate-pulse rounded-full bg-cue-danger" />
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-cockpit text-[9px] font-semibold tracking-wider text-cue-lime">{d.month}</span>
+                          <span className="mt-0.5 font-display text-[24px] font-medium leading-none text-cue-text">{d.day}</span>
+                        </>
+                      )}
+                    </div>
+                    {/* Body */}
+                    <div className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium text-cue-text">{title}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm">
+                          <span className="font-medium text-cue-lime">{s.startTime}{s.endTime ? `–${s.endTime}` : ''}</span>
+                          <span className="text-cue-faint">·</span>
+                          <span className="text-cue-muted">{statusLabel}</span>
+                          {guestCount > 0 && <><span className="text-cue-faint">·</span><span className="text-cue-muted">{guestCount} guest{guestCount !== 1 ? 's' : ''}</span></>}
+                          {isEnded && <><span className="text-cue-faint">·</span><span className="text-cue-muted">{recs.length} recording{recs.length !== 1 ? 's' : ''}</span><span className="text-cue-faint">→</span></>}
+                          {relStart && <><span className="text-cue-faint">·</span><span className="text-cue-muted">{relStart}</span></>}
+                        </div>
+                      </div>
+                      {(isLive || isPlanned) && (
+                        <div className="flex-none" onClick={(e) => e.stopPropagation()}>
+                          <Button variant={isLive ? 'primary' : 'subtle'} size="sm" onClick={() => handleStartSession(s.id)}>
+                            <Play size={15} /> {isLive ? 'Join' : 'Start'}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              };
+
+              if (sessions.length === 0) {
+                return <p className="py-10 text-center text-sm text-cue-faint">No sessions yet — record now or schedule one above.</p>;
+              }
+              return (
+                <div className="space-y-6">
+                  {upcoming.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">Upcoming</h3>
+                      {upcoming.map(sessionRow)}
+                    </div>
+                  )}
+                  {past.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-faint">Past</h3>
+                      {past.map(sessionRow)}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            </div>
+
+            {/* Remaining sections — order-3 so they follow Sessions+Recordings. */}
+            <div className={assetView === 'sections' ? 'order-3 flex flex-col gap-10' : ''}>
             {/* Made for You */}
             {assetView === 'sections' && sectionVisible('made-for-you') && (
               <SectionHeader id="made-for-you" label="Made for You" count={madeForYou.length} icon={<Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} />} collapsed={!!collapsedSections['made-for-you']} onToggle={() => setCollapsedSections((s) => ({ ...s, 'made-for-you': !s['made-for-you'] }))} />
@@ -1214,10 +1312,6 @@ export default function ProjectDetailPage() {
                             <Pencil size={16} />
                             Edit
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setShareModalOpen(true)}>
-                            <Share2 size={16} />
-                            Share
-                          </Button>
                         </div>
                       </div>
                     ))}
@@ -1292,6 +1386,7 @@ export default function ProjectDetailPage() {
                 )}
               </div>
             )}
+            </div>
           </div>
         )}
       </div>
@@ -1326,7 +1421,13 @@ export default function ProjectDetailPage() {
       <CreateSessionModal
         isOpen={createSessionModalOpen}
         onClose={() => setCreateSessionModalOpen(false)}
-        onSuccess={() => { showToast('success', 'Recording scheduled'); window.location.reload(); }}
+        onSuccess={async () => {
+          // Refetch in place (no jarring reload) and surface the new session:
+          // jump to the Sessions view so the user sees what they just made.
+          await refetch();
+          if (assetView === 'tabs') setActiveTab('sessions');
+          else setCollapsedSections((s) => ({ ...s, sessions: false }));
+        }}
       />
     </DashboardShell>
   );

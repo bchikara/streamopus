@@ -92,4 +92,4 @@ export type ProjectViewMode = 'grid' | 'list';
 
 export type ProjectSortBy = 'lastViewed' | 'lastCreated' | 'az' | 'za';
 
-export type ProjectTab = 'recordings' | 'made-for-you' | 'edits' | 'exports';
+export type ProjectTab = 'sessions' | 'recordings' | 'made-for-you' | 'edits' | 'exports';
