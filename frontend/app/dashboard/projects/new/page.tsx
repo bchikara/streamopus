@@ -6,11 +6,12 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@apollo/client/react';
 import { CalendarPlus, Video, Upload, Scissors, ChevronRight, ChevronDown, Mic2, User, Users, Copy, FolderPlus, type LucideIcon } from 'lucide-react';
 import { DashboardShell } from '@/components/cue';
-import { useProject } from '@/contexts/ProjectContext';
 import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { GET_PROJECTS } from '@/lib/graphql/projects';
 import { logger } from '@/lib/logger';
+import UploadModal from '@/components/modals/UploadModal';
+import CreateSessionModal from '@/components/CreateSessionModal';
 
 const EASE = [0.22, 0.61, 0.36, 1] as const;
 
@@ -25,12 +26,15 @@ interface ProjectListItem { id: string; name: string; description?: string; reco
 
 export default function NewProjectPage() {
   const router = useRouter();
-  const { setSessionModalOpen, setUploadModalOpen } = useProject();
-  const { createQuickSession, createProject } = useSession();
+  const {
+    createQuickSession, createProject,
+    setProjectIdForSession, setCreateSessionModalOpen, createSessionModalOpen,
+  } = useSession();
   const { showToast } = useToast();
   const [isStartingRecording, setIsStartingRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const { data: projectsData } = useQuery<{ projects: ProjectListItem[] }>(GET_PROJECTS, {
     variables: { sortBy: 'lastCreated' },
@@ -56,12 +60,13 @@ export default function NewProjectPage() {
     }
   };
 
-  // Create a standalone studio (no recording yet) and open it.
-  const openNewStudio = async (name?: string, description?: string) => {
+  // Create a standalone studio and open it. Used by templates / duplicate where
+  // the intent IS "make a studio now".
+  const openNewStudio = async (opts?: { name?: string; description?: string }) => {
     if (busy) return;
     setBusy(true);
     try {
-      const id = await createProject(name, description);
+      const id = await createProject(opts?.name, opts?.description);
       router.push(`/dashboard/projects/${id}`);
     } catch (err) {
       logger.error('Failed to create studio:', err);
@@ -73,13 +78,20 @@ export default function NewProjectPage() {
   const handleDuplicateLast = () => {
     if (!lastProject) return;
     const base = lastProject.name.replace(/ \(copy\)$/i, '');
-    openNewStudio(`${base} (copy)`, lastProject.description);
+    openNewStudio({ name: `${base} (copy)`, description: lastProject.description });
   };
 
-  // Secondary ways to start — demoted beneath the Record hero.
+  // Create-on-submit: Upload/Schedule open the modal with NO studio yet. The
+  // studio is created only when the user actually commits (uploads a file /
+  // schedules), so cancelling never leaves an orphaned empty "Untitled".
+  const ensureStudioForUpload = async () => createProject();
+
+  // Secondary ways to start. Upload opens the modal locally (lazy create);
+  // Schedule opens the session modal with no projectId — createSession creates
+  // the studio on submit. Cancel = nothing created.
   const secondary: { icon: LucideIcon; title: string; onClick: () => void }[] = [
-    { icon: Upload, title: 'Upload', onClick: () => setUploadModalOpen(true) },
-    { icon: CalendarPlus, title: 'Schedule', onClick: () => setSessionModalOpen(true) },
+    { icon: Upload, title: 'Upload', onClick: () => setUploadOpen(true) },
+    { icon: CalendarPlus, title: 'Schedule', onClick: () => { setProjectIdForSession(null); setCreateSessionModalOpen(true); } },
     { icon: Scissors, title: 'Edit', onClick: () => router.push('/editor') },
   ];
 
@@ -167,7 +179,7 @@ export default function NewProjectPage() {
                         <button
                           key={tpl.id}
                           disabled={busy}
-                          onClick={() => openNewStudio(tpl.name)}
+                          onClick={() => openNewStudio({ name: tpl.name })}
                           className="flex items-center gap-2.5 rounded-cue border border-white/[0.08] bg-cue-surface px-4 py-2.5 text-sm text-cue-muted transition-colors hover:border-cue-lime/30 hover:text-cue-text disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
                         >
                           <Icon size={16} className="text-cue-lime" strokeWidth={1.75} />
@@ -202,6 +214,21 @@ export default function NewProjectPage() {
           </div>
         </div>
       </div>
+
+      {/* Create-on-submit modals. No studio exists yet — Upload creates it via
+          ensureProjectId at submit; Schedule's createSession creates it on
+          submit (projectIdForSession is null). Cancel leaves nothing behind. */}
+      <UploadModal
+        isOpen={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        ensureProjectId={ensureStudioForUpload}
+        onUploaded={(projectId) => router.push(`/dashboard/projects/${projectId}`)}
+      />
+      <CreateSessionModal
+        isOpen={createSessionModalOpen}
+        onClose={() => setCreateSessionModalOpen(false)}
+        onSuccess={(info) => router.push(info?.projectId ? `/dashboard/projects/${info.projectId}` : '/dashboard/projects')}
+      />
     </DashboardShell>
   );
 }

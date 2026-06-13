@@ -3,17 +3,104 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Lottie from 'lottie-react';
 import { X, UploadCloud, Video, Music, FileUp } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { ChunkUploader, type UploadProgress } from '@/lib/upload/ChunkUploader';
 
 
+/**
+ * Animated lime progress ring for the upload state. A soft track circle with a
+ * lime arc that fills to `progress`, the live % in the centre, a pulsing glow,
+ * and a rotating shimmer arc on top for life. When `indeterminate` (small
+ * direct uploads report no granular %), the whole ring spins instead.
+ */
+function UploadProgressRing({ progress, indeterminate, fileName }: { progress: number; indeterminate?: boolean; fileName?: string }) {
+  const pct = Math.max(0, Math.min(100, Math.round(progress)));
+  // Lottie upload animation (lime cloud + arrow flowing up), loaded from
+  // /public. Falls back gracefully if it can't load. Loops while uploading.
+  const [anim, setAnim] = useState<object | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/lottie/upload.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive) setAnim(d); })
+      .catch(() => { /* fall back to the glow + label below */ });
+    return () => { alive = false; };
+  }, []);
+
+  return (
+    <div className="mb-6 flex flex-col items-center justify-center py-6">
+      <div className="relative h-32 w-32">
+        {/* soft pulsing glow behind the animation */}
+        <motion.div
+          className="absolute inset-3 rounded-full bg-cue-lime/15 blur-xl"
+          animate={{ opacity: [0.3, 0.65, 0.3], scale: [0.9, 1.05, 0.9] }}
+          transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+        />
+        {anim ? (
+          <Lottie animationData={anim} loop className="relative h-full w-full" />
+        ) : (
+          // Fallback if the Lottie asset fails: a gentle pulsing cloud icon.
+          <motion.div
+            className="relative flex h-full w-full items-center justify-center text-cue-lime"
+            animate={{ y: [2, -2, 2] }}
+            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <UploadCloud className="h-12 w-12" strokeWidth={1.5} />
+          </motion.div>
+        )}
+      </div>
+      {/* live % (or 'Uploading' when the source reports no granular progress) +
+          a thin determinate progress bar so the number has visible motion. */}
+      <div className="mt-2 flex flex-col items-center">
+        {indeterminate ? (
+          <motion.span
+            className="font-display text-lg font-medium text-cue-text"
+            animate={{ opacity: [0.5, 1, 0.5] }}
+            transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            Uploading…
+          </motion.span>
+        ) : (
+          <span className="font-display text-2xl font-medium tracking-tight text-cue-text tabular-nums">
+            {pct}<span className="text-base text-cue-muted">%</span>
+          </span>
+        )}
+        {!indeterminate && (
+          <div className="mt-3 h-1.5 w-44 overflow-hidden rounded-full bg-white/10">
+            <motion.div
+              className="h-full rounded-full bg-cue-lime"
+              initial={{ width: 0 }}
+              animate={{ width: `${pct}%` }}
+              transition={{ type: 'spring', stiffness: 90, damping: 20 }}
+            />
+          </div>
+        )}
+      </div>
+      {fileName && (
+        <p className="mt-4 max-w-xs truncate text-center text-sm text-cue-muted">{fileName}</p>
+      )}
+    </div>
+  );
+}
+
+
 interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
-  projectId: string;
+  /** Existing studio to attach the upload to. Omit on the new-studio flow and
+   *  pass `ensureProjectId` instead, so the studio is created only on submit. */
+  projectId?: string;
+  /** Lazily resolve/create the studio id at submit time (create-on-submit:
+   *  cancelling the modal never leaves an orphaned empty studio). */
+  ensureProjectId?: () => Promise<string>;
+  /** Called after a successful upload with the studio id. When provided, the
+   *  modal lets the parent decide what happens next (e.g. navigate to the new
+   *  studio) instead of doing a full window.reload() in place. */
+  onUploaded?: (projectId: string) => void;
 }
 
 // Direct upload threshold - files larger than this use multipart upload
@@ -26,12 +113,10 @@ interface ResumeState {
   uploadedBytes: number;
 }
 
-export default function UploadModal({ isOpen, onClose, projectId }: UploadModalProps) {
+export default function UploadModal({ isOpen, onClose, projectId, ensureProjectId, onUploaded }: UploadModalProps) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [speakerCount, setSpeakerCount] = useState(1);
-  const [speakerName, setSpeakerName] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isChunkedUpload, setIsChunkedUpload] = useState(false);
   const [showResumeDialog, setShowResumeDialog] = useState(false);
@@ -97,8 +182,20 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
       return;
     }
 
-    if (speakerCount < 1) {
-      showToast('error', 'Speaker count must be at least 1');
+    // Resolve the studio to attach to — only NOW (on real submit) is a studio
+    // created in the new-studio flow, so cancelling never orphans an empty one.
+    let targetProjectId = projectId;
+    if (!targetProjectId && ensureProjectId) {
+      try {
+        targetProjectId = await ensureProjectId();
+      } catch (error) {
+        logger.error('Failed to create studio for upload:', error);
+        showToast('error', 'Could not create studio for this upload');
+        return;
+      }
+    }
+    if (!targetProjectId) {
+      showToast('error', 'No studio to upload to');
       return;
     }
 
@@ -112,7 +209,7 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
         // Use ChunkUploader for large files (multipart upload to R2)
         const uploader = new ChunkUploader({
           file: selectedFile,
-          projectId,
+          projectId: targetProjectId,
           onProgress: (progress: UploadProgress) => {
             setUploadProgress(progress.progress);
           },
@@ -120,7 +217,8 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
             showToast('success', 'File uploaded successfully');
             setIsChunkedUpload(false);
             handleClose();
-            window.location.reload();
+            if (onUploaded) onUploaded(targetProjectId);
+            else window.location.reload();
           },
           onError: (error) => {
             logger.error('Chunked upload error:', error);
@@ -152,7 +250,7 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
 
       const formData = new FormData();
       formData.append('file', selectedFile);
-      formData.append('projectId', projectId);
+      formData.append('projectId', targetProjectId);
       formData.append('name', selectedFile.name);
 
       const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -170,7 +268,8 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
 
       showToast('success', 'File uploaded successfully');
       handleClose();
-      window.location.reload();
+      if (onUploaded) onUploaded(targetProjectId);
+      else window.location.reload();
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to upload file';
       showToast('error', message);
@@ -187,8 +286,6 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
     }
 
     setSelectedFile(null);
-    setSpeakerCount(1);
-    setSpeakerName('');
     setUploadProgress(0);
     setIsChunkedUpload(false);
     onClose();
@@ -241,8 +338,8 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
                 </button>
               </div>
 
-              {/* File Drop Zone */}
-              {!selectedFile ? (
+              {/* File Drop Zone — hidden during upload (ring takes over) */}
+              {isUploading ? null : !selectedFile ? (
                 <div
                   onDrop={handleDrop}
                   onDragOver={handleDragOver}
@@ -290,100 +387,46 @@ export default function UploadModal({ isOpen, onClose, projectId }: UploadModalP
                 className="hidden"
               />
 
-              {/* Upload Progress Bar for Chunked Uploads */}
-              {isChunkedUpload && (
-                <div className="mb-6">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-cue-muted">Uploading…</span>
-                    <span className="text-sm font-medium text-cue-lime">{Math.round(uploadProgress)}%</span>
-                  </div>
-                  <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
-                    <motion.div
-                      className="h-full bg-cue-lime"
-                      initial={{ width: 0 }}
-                      animate={{ width: `${uploadProgress}%` }}
-                      transition={{ duration: 0.3 }}
-                    />
-                  </div>
-                </div>
+              {/* Upload progress — animated lime conic ring with the live %
+                  in the centre. Chunked uploads report a real %; small direct
+                  uploads have no granular progress, so we show an indeterminate
+                  spin (indeterminate = chunked flag off while uploading). */}
+              {isUploading && (
+                <UploadProgressRing
+                  progress={uploadProgress}
+                  indeterminate={!isChunkedUpload}
+                  fileName={selectedFile?.name}
+                />
               )}
 
-              {/* Speaker Configuration */}
-              {selectedFile && !isChunkedUpload && (
-                <div className="space-y-6 mb-6">
-                  {/* Speaker Count */}
-                  <div>
-                    <label className="block text-cue-text font-medium mb-3">
-                      How many speakers are in this recording?
-                    </label>
-                    <div className="flex items-center gap-4">
-                      <button
-                        onClick={() => setSpeakerCount(Math.max(1, speakerCount - 1))}
-                        className="w-12 h-12 rounded-cue bg-white/5 border border-white/10 hover:bg-white/10 transition-all flex items-center justify-center text-cue-text font-medium text-xl disabled:cursor-not-allowed disabled:opacity-50"
-                        disabled={speakerCount <= 1 || isUploading}
-                      >
-                        −
-                      </button>
-                      <div className="flex-1 text-center">
-                        <div className="font-display text-4xl font-medium text-cue-text">{speakerCount}</div>
-                        <div className="text-sm text-cue-muted">Speaker{speakerCount !== 1 ? 's' : ''}</div>
-                      </div>
-                      <button
-                        onClick={() => setSpeakerCount(Math.min(10, speakerCount + 1))}
-                        className="w-12 h-12 rounded-cue bg-white/5 border border-white/10 hover:bg-white/10 transition-all flex items-center justify-center text-cue-text font-medium text-xl disabled:cursor-not-allowed disabled:opacity-50"
-                        disabled={speakerCount >= 10 || isUploading}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Speaker Name (Optional) */}
-                  <div>
-                    <label className="block text-cue-text font-medium mb-3">
-                      Speaker name (optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={speakerName}
-                      onChange={(e) => setSpeakerName(e.target.value)}
-                      placeholder="Enter speaker name"
-                      className="w-full px-4 py-3 bg-white/[0.04] border border-white/10 rounded-cue text-cue-text placeholder-cue-faint focus:outline-none focus:ring-2 focus:ring-cue-lime/30 focus:border-cue-lime/55 transition-all"
-                      disabled={isUploading}
-                    />
-                    <p className="text-sm text-cue-faint mt-2">
-                      Leave blank to use default naming (Speaker 1, Speaker 2, etc.)
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Actions */}
-              <div className="flex items-center justify-end gap-3 pt-6 border-t border-white/10">
-                <button
-                  onClick={handleClose}
-                  className="rounded-full border border-white/15 px-5 py-2.5 text-sm font-medium text-cue-text hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={isUploading}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleUpload}
-                  disabled={!selectedFile || isUploading}
-                  className="rounded-full bg-cue-lime px-5 py-2.5 text-sm font-medium text-cue-bg hover:brightness-105 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isUploading ? (
-                    <>
-                      <div className="w-5 h-5 border-2 border-cue-bg/30 border-t-cue-bg rounded-full animate-spin" />
-                      <span className="font-medium">Uploading...</span>
-                    </>
-                  ) : (
-                    <>
+              {/* Actions — during upload the Lottie carries the state, so we show
+                  only a quiet "Cancel upload" (no competing spinner button). */}
+              <div className="flex items-center justify-center gap-3 pt-6 border-t border-white/10">
+                {isUploading ? (
+                  <button
+                    onClick={handleClose}
+                    className="rounded-full border border-white/15 px-5 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/5 hover:text-cue-text"
+                  >
+                    Cancel upload
+                  </button>
+                ) : (
+                  <div className="flex w-full items-center justify-end gap-3">
+                    <button
+                      onClick={handleClose}
+                      className="rounded-full border border-white/15 px-5 py-2.5 text-sm font-medium text-cue-text hover:bg-white/5"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleUpload}
+                      disabled={!selectedFile}
+                      className="flex items-center gap-2 rounded-full bg-cue-lime px-5 py-2.5 text-sm font-medium text-cue-bg hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
                       <UploadCloud className="w-5 h-5" />
                       <span className="font-medium">Upload</span>
-                    </>
-                  )}
-                </button>
+                    </button>
+                  </div>
+                )}
               </div>
             </motion.div>
           </div>
