@@ -49,11 +49,13 @@ interface MinimalMediaPlayerProps {
   onTimeUpdate?: (currentTime: number) => void;
   onSeekRequest?: (seekTo: (time: number) => void) => void;
   recordingId?: string;
+  autoPlay?: boolean;
 }
 
 export default function MinimalMediaPlayer({
   trackId,
   type = 'audio',
+  autoPlay = false,
   className = '',
   height = 'h-48',
   onTimeUpdate,
@@ -92,6 +94,14 @@ export default function MinimalMediaPlayer({
   const [primaryWaveformData, setPrimaryWaveformData] = useState<number[] | undefined>(undefined);
 
   const playbackSpeeds = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+  // Real first-frame poster for the recording — shown over the video box until
+  // playback starts, so the pre-ready state is the actual frame (calm, on-brand)
+  // instead of a dead black rectangle or a fake shimmer. Endpoint is unauthed
+  // (served as a plain <img>). Hidden once the user starts playing.
+  const posterUrl = recordingId ? `${API_BASE_URL}/api/stream/thumbnail/${recordingId}` : '';
+  const [posterFailed, setPosterFailed] = useState(false);
+  const showPoster = type === 'video' && !!posterUrl && !posterFailed && !isPlaying;
 
   const formatTime = (seconds: number): string => {
     if (isNaN(seconds)) return '0:00';
@@ -196,6 +206,18 @@ export default function MinimalMediaPlayer({
     setIsLoaded(true);
     setIsLoading(false);
   };
+
+  // Auto-start playback once the media is ready when the parent requested it
+  // (e.g. the user clicked a track's Play button). One-shot per mount.
+  const autoPlayedRef = useRef(false);
+  useEffect(() => {
+    if (autoPlay && isLoaded && !isPlaying && !autoPlayedRef.current) {
+      autoPlayedRef.current = true;
+      const el = type === 'video' ? videoRef.current : audioRef.current;
+      el?.play().catch((e) => logger.error('Autoplay blocked/failed:', e));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPlay, isLoaded]);
 
   const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!progressRef.current) return;
@@ -556,22 +578,29 @@ export default function MinimalMediaPlayer({
       <div className="w-full bg-cue-surface rounded-cue-lg border border-white/[0.08] overflow-hidden">
         {type === 'video' && (
           <div
-            className={`relative mx-auto bg-black ${videoAspect ? '' : `w-full ${height}`}`}
+            className="relative mx-auto bg-black"
             // Size the box to the video's real shape: landscape fills the column
             // width; portrait is capped to a modest height (so vertical phone
             // videos don't dominate the list) with width following the aspect,
-            // centered. object-contain handles any remaining gap.
-            style={videoAspect ? (
-              videoAspect >= 1
-                ? { aspectRatio: String(videoAspect), width: '100%' }
-                : { aspectRatio: String(videoAspect), height: '380px', maxWidth: '100%' }
-            ) : undefined}
+            // centered. object-contain handles any remaining gap. Before the real
+            // aspect is known (from the poster, then confirmed by video metadata)
+            // we reserve 16:9 rather than a fixed pixel height, so the box never
+            // jumps — at worst it eases from 16:9 to the true ratio.
+            style={
+              videoAspect
+                ? videoAspect >= 1
+                  ? { aspectRatio: String(videoAspect), width: '100%' }
+                  : { aspectRatio: String(videoAspect), height: '380px', maxWidth: '100%' }
+                : { aspectRatio: '16 / 9', width: '100%' }
+            }
             onClick={handleVideoClick}
           >
-            {/* Video Element */}
+            {/* Video Element — `poster` shows the real first frame natively
+                while the source buffers, so there's never a flash of black. */}
             <video
               ref={videoRef}
               src={videoSrc || undefined}
+              poster={posterUrl || undefined}
               className="w-full h-full object-contain bg-black"
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
@@ -583,15 +612,40 @@ export default function MinimalMediaPlayer({
               muted={selectedAudioTrackId ? true : false}
             />
 
+            {/* Poster layer — the recording's real first frame, sitting above the
+                video until playback begins. A soft top-to-bottom scrim keeps the
+                play button + controls legible over any frame. Fades out on play. */}
+            {showPoster && (
+              <div className="pointer-events-none absolute inset-0">
+                <img
+                  src={posterUrl}
+                  alt=""
+                  className="h-full w-full object-contain"
+                  // The poster loads well before the heavy video metadata, and it
+                  // carries the video's shape — so size the box from it to avoid
+                  // the box rendering at the fallback height then snapping. The
+                  // video's onLoadedMetadata still confirms it later.
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (!videoAspect && img.naturalWidth && img.naturalHeight) {
+                      setVideoAspect(img.naturalWidth / img.naturalHeight);
+                    }
+                  }}
+                  onError={() => setPosterFailed(true)}
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-black/25" />
+              </div>
+            )}
+
             {/* Play/Pause Overlay */}
             {!isPlaying && (
               <button
                 onClick={togglePlayPause}
                 disabled={!isLoaded}
-                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full transition-all shadow-cue-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
+                className={`group/play absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full transition-all duration-200 shadow-cue-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
                   isLoaded
-                    ? 'bg-cue-lime hover:brightness-105 cursor-pointer'
-                    : 'bg-cue-raised cursor-not-allowed opacity-50'
+                    ? 'bg-cue-lime hover:brightness-105 hover:scale-105 cursor-pointer'
+                    : 'bg-cue-lime/85 cursor-wait'
                 }`}
               >
                 {isLoading ? (
