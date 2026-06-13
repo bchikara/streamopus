@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { MoreVertical, Sparkles, Film, Globe, FolderInput, Edit2, Type, Trash2, Share2, FileText } from 'lucide-react';
+import { MoreVertical, Sparkles, Film, Globe, FolderInput, Edit2, Type, Trash2, FileText } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import RecordingShareModal from '../modals/RecordingShareModal';
 import MoveToProjectModal from '../modals/MoveToProjectModal';
 
 interface RecordingDropdownMenuProps {
@@ -40,7 +39,6 @@ export default function RecordingDropdownMenu({
   hasTranscript = false,
 }: RecordingDropdownMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [moveModalOpen, setMoveModalOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -62,15 +60,6 @@ export default function RecordingDropdownMenu({
   }, [isOpen]);
 
   const menuItems = [
-    {
-      icon: Share2,
-      label: 'Share',
-      onClick: () => {
-        setShareModalOpen(true);
-        setIsOpen(false);
-      },
-      color: 'text-cue-lime',
-    },
     {
       icon: Sparkles,
       label: 'Create Magic Clips',
@@ -202,14 +191,6 @@ export default function RecordingDropdownMenu({
           )}
         </AnimatePresence>
       </div>
-
-      {/* Share Modal */}
-      <RecordingShareModal
-        isOpen={shareModalOpen}
-        onClose={() => setShareModalOpen(false)}
-        recordingId={recordingId}
-        recordingName={recordingName}
-      />
 
       {/* Move to Project Modal */}
       <MoveToProjectModal
