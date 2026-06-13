@@ -6,12 +6,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import {
-  Plus, Clock, Users, MoreVertical, Pencil, FolderOpen,
+  Plus, MoreVertical, Pencil, FolderOpen,
   CalendarPlus, Trash2, CalendarRange,
 } from 'lucide-react';
-import { DashboardShell, Card, Button, Badge } from '@/components/cue';
+import { DashboardShell, Button, Badge } from '@/components/cue';
 import CreateSessionModal from '@/components/CreateSessionModal';
-import EditSessionModal from '@/components/EditSessionModal';
 import { useToast } from '@/contexts/ToastContext';
 import { useSession } from '@/contexts/SessionContext';
 
@@ -252,53 +251,50 @@ export default function SchedulePage() {
                   transition={{ duration: 0.3, delay: index * 0.05 }}
                   className={`relative ${openMenuId === session.id ? 'z-50' : 'z-10'}`}
                 >
-                  <Card className="flex items-center gap-6 p-5">
-                    {/* Date Badge */}
-                    <div className="flex w-20 shrink-0 flex-col items-center">
-                      <div className="font-cockpit text-[11px] font-medium uppercase tracking-wider text-cue-faint">
-                        {sessionDate.dayOfWeek}
-                      </div>
-                      <div className="my-0.5 text-4xl font-bold leading-none text-cue-text">
-                        {sessionDate.day}
-                      </div>
-                      <div className="font-cockpit text-xs font-semibold uppercase tracking-wider text-cue-muted">
-                        {sessionDate.month}
-                      </div>
+                  <div className="flex items-stretch overflow-hidden rounded-cue-lg border border-white/[0.08] bg-cue-surface">
+                    {/* Calendar tab — date as a connected block on the left */}
+                    <div className={`flex w-16 flex-none flex-col items-center justify-center border-r border-white/[0.06] leading-none ${session.status === 'live' ? 'bg-cue-danger/10' : 'bg-cue-raised'}`}>
+                      {session.status === 'live' ? (
+                        <>
+                          <span className="font-cockpit text-[9px] font-semibold tracking-wider text-cue-danger">LIVE</span>
+                          <span className="mt-1.5 h-2 w-2 animate-pulse rounded-full bg-cue-danger" />
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-cockpit text-[9px] font-semibold tracking-wider text-cue-lime">{sessionDate.month}</span>
+                          <span className="mt-0.5 font-display text-[24px] font-medium leading-none text-cue-text">{sessionDate.day}</span>
+                        </>
+                      )}
                     </div>
 
-                    {/* Session Details */}
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-2 flex items-center gap-3">
-                        <h3 className="truncate text-lg font-medium text-cue-text">
-                          {session.name}
-                        </h3>
-                        <Badge tone={STATUS_TONE[session.status]} dot={session.status === 'live'}>
-                          {session.status}
-                        </Badge>
+                    {/* Body */}
+                    <div className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="truncate font-medium text-cue-text">{session.name}</h3>
+                          <Badge tone={STATUS_TONE[session.status]} dot={session.status === 'live'}>
+                            {session.status}
+                          </Badge>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm">
+                          <span className="font-medium text-cue-lime">{formatTime(session.startTime)}–{formatTime(session.endTime)}</span>
+                          <span className="text-cue-faint">·</span>
+                          <span className="text-cue-muted">{getTimezoneAbbr(session.timezone)}</span>
+                          <span className="text-cue-faint">·</span>
+                          <span className="text-cue-muted">{session.invitees.length === 0 ? 'No guests' : `${session.invitees.length} guest${session.invitees.length !== 1 ? 's' : ''}`}</span>
+                          {getTimeUntilSession(session.date, session.startTime) && (
+                            <><span className="text-cue-faint">·</span><span className="text-cue-muted">{getTimeUntilSession(session.date, session.startTime)}</span></>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2 text-sm text-cue-muted">
-                        <Clock size={15} className="shrink-0" />
-                        <span>
-                          {formatTime(session.startTime)} - {formatTime(session.endTime)} ({getTimezoneAbbr(session.timezone)}) {getTimeUntilSession(session.date, session.startTime)}
-                        </span>
-                      </div>
-
-                      <div className="mt-1.5 flex items-center gap-2 text-sm text-cue-muted">
-                        <Users size={15} className="shrink-0" />
-                        <span>
-                          {session.invitees.length === 0 ? 'No-one invited' : `${session.invitees.length} invited`}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="flex shrink-0 items-center gap-3">
+                      {/* Actions */}
                       <Button
-                        variant="subtle"
+                        variant={session.status === 'live' ? 'primary' : 'subtle'}
+                        size="sm"
                         onClick={() => router.push(`/studio/setup/${session.id}`)}
                       >
-                        Start session
+                        {session.status === 'live' ? 'Join' : 'Start'}
                       </Button>
                       <div className="relative" ref={openMenuId === session.id ? menuRef : null}>
                         <button
@@ -360,7 +356,7 @@ export default function SchedulePage() {
                         </AnimatePresence>
                       </div>
                     </div>
-                  </Card>
+                  </div>
                 </motion.div>
               );
             })}
@@ -375,16 +371,16 @@ export default function SchedulePage() {
         onSuccess={refetchSessions}
       />
 
-      {/* Edit Session Modal */}
-      {editingSessionId && (
-        <EditSessionModal
+      {/* Edit Session — same drawer as create, in edit mode */}
+      {editingSessionId && isEditModalOpen && (
+        <CreateSessionModal
           isOpen={isEditModalOpen}
+          editSessionId={editingSessionId}
           onClose={() => {
             setIsEditModalOpen(false);
             setEditingSessionId(null);
           }}
           onSuccess={refetchSessions}
-          sessionId={editingSessionId}
         />
       )}
     </DashboardShell>

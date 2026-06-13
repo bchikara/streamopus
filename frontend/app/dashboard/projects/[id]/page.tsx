@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 
 import React, { useEffect, useState, useRef } from 'react';
 import { motion } from 'framer-motion';
+import Lottie from 'lottie-react';
 import { useRouter, useParams } from 'next/navigation';
 import {
   ChevronRight,
@@ -125,6 +126,29 @@ interface DetailTabItem {
 }
 
 // Collapsible section header used in the "sections" asset view.
+/** Friendly empty state with a looping Lottie (lime dashed ring + media card)
+ *  instead of a bare line of text. Falls back to nothing if the asset misses. */
+function EmptyMedia({ title, hint }: { title: string; hint?: string }) {
+  const [anim, setAnim] = useState<object | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/lottie/empty-media.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive) setAnim(d); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return (
+    <div className="flex flex-col items-center justify-center py-12 text-center">
+      <div className="h-28 w-28">
+        {anim && <Lottie animationData={anim} loop className="h-full w-full" />}
+      </div>
+      <p className="mt-2 text-sm font-medium text-cue-text">{title}</p>
+      {hint && <p className="mt-1 max-w-xs text-sm text-cue-muted">{hint}</p>}
+    </div>
+  );
+}
+
 function SectionHeader({
   label, count, icon, collapsed, onToggle,
 }: {
@@ -192,6 +216,8 @@ export default function ProjectDetailPage() {
   // When a session is opened from the Sessions view, the Recordings view filters
   // to that session and shows a dismissible chip. null = show all recordings.
   const [sessionFilter, setSessionFilter] = useState<{ id: string; name: string } | null>(null);
+  // Editing a scheduled session in place from the Sessions view.
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? localStorage.getItem('studioAssetView') : null;
     if (saved === 'tabs' || saved === 'sections') setAssetView(saved);
@@ -1114,9 +1140,10 @@ export default function ProjectDetailPage() {
                     {shown.length > 0 ? (
                       shown.map((r) => renderRecordingRow(r))
                     ) : (
-                      <p className="py-10 text-center text-sm text-cue-faint">
-                        {sessionFilter ? 'No recordings captured in this session yet.' : 'No recordings yet.'}
-                      </p>
+                      <EmptyMedia
+                        title={sessionFilter ? 'No recordings from this session' : 'No recordings yet'}
+                        hint={sessionFilter ? 'This session didn’t capture anything.' : 'Record or upload to add your first take.'}
+                      />
                     )}
                   </div>
                 );
@@ -1192,7 +1219,16 @@ export default function ProjectDetailPage() {
                         </div>
                       </div>
                       {(isLive || isPlanned) && (
-                        <div className="flex-none" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-none items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {isPlanned && (
+                            <button
+                              onClick={() => setEditingSessionId(s.id)}
+                              aria-label="Edit session"
+                              className="grid h-8 w-8 place-items-center rounded-cue text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                            >
+                              <Pencil size={15} strokeWidth={1.75} />
+                            </button>
+                          )}
                           <Button variant={isLive ? 'primary' : 'subtle'} size="sm" onClick={() => handleStartSession(s.id)}>
                             <Play size={15} /> {isLive ? 'Join' : 'Start'}
                           </Button>
@@ -1204,7 +1240,7 @@ export default function ProjectDetailPage() {
               };
 
               if (sessions.length === 0) {
-                return <p className="py-10 text-center text-sm text-cue-faint">No sessions yet — record now or schedule one above.</p>;
+                return <EmptyMedia title="No sessions yet" hint="Record now or schedule one above to get started." />;
               }
               return (
                 <div className="space-y-6">
@@ -1429,6 +1465,16 @@ export default function ProjectDetailPage() {
           else setCollapsedSections((s) => ({ ...s, sessions: false }));
         }}
       />
+
+      {/* Edit Session — same drawer as create, in edit mode */}
+      {editingSessionId && (
+        <CreateSessionModal
+          isOpen={!!editingSessionId}
+          editSessionId={editingSessionId}
+          onClose={() => setEditingSessionId(null)}
+          onSuccess={async () => { setEditingSessionId(null); await refetch(); }}
+        />
+      )}
     </DashboardShell>
   );
 }

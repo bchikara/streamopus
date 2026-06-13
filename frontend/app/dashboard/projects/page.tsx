@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@apollo/client/react';
-import { LayoutGrid, List, Plus, Video, MoreVertical, FolderOpen, ChevronDown, Check } from 'lucide-react';
+import { LayoutGrid, List, Plus, Video, MoreVertical, Clapperboard, ChevronDown, Check } from 'lucide-react';
 import { DashboardShell, Card, Button } from '@/components/cue';
 import { useProject } from '@/contexts/ProjectContext';
 import { GET_PROJECTS } from '@/lib/graphql/projects';
@@ -413,7 +413,7 @@ export default function ProjectsPage() {
           className="flex min-h-[calc(100vh-16rem)] flex-col items-center justify-center text-center"
         >
           <div className="mb-6 grid h-20 w-20 place-items-center rounded-full border border-cue-lime/25 bg-cue-lime/[0.06]">
-            <FolderOpen size={34} className="text-cue-lime" strokeWidth={1.5} />
+            <Clapperboard size={34} className="text-cue-lime" strokeWidth={1.5} />
           </div>
           <h3 className="font-display text-2xl font-medium tracking-tight">No studios yet</h3>
           <p className="mt-2 max-w-md text-cue-muted">

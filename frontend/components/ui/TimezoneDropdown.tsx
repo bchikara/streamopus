@@ -114,13 +114,13 @@ export function TimezoneDropdown({ value, onChange, onOpenChange }: TimezoneDrop
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-6 py-4 bg-white/5 backdrop-blur-sm text-cue-text text-base outline-none hover:bg-white/10 transition-all cursor-pointer flex items-center justify-between rounded-2xl border border-white/10"
+        className="w-full h-11 px-3.5 bg-cue-raised text-cue-text text-sm outline-none hover:bg-white/[0.06] transition-colors cursor-pointer flex items-center justify-between rounded-cue-lg border border-white/[0.08]"
       >
-        <span>{selectedTimezone.offset} {selectedTimezone.label}</span>
+        <span className="truncate">{selectedTimezone.offset} {selectedTimezone.label}</span>
         <motion.svg
           animate={{ rotate: isOpen ? 180 : 0 }}
           transition={{ duration: 0.2 }}
-          className="w-5 h-5 shrink-0 text-cue-muted"
+          className="w-4 h-4 shrink-0 text-cue-muted"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -136,7 +136,7 @@ export function TimezoneDropdown({ value, onChange, onOpenChange }: TimezoneDrop
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="absolute top-full mt-2 left-0 w-full bg-cue-overlay backdrop-blur-xl rounded-xl z-50 border border-white/10 shadow-2xl overflow-hidden"
+            className="absolute top-full mt-2 left-0 w-full bg-cue-overlay rounded-cue-lg z-50 border border-white/10 shadow-cue-panel overflow-hidden"
           >
             <div className="p-3 border-b border-white/10">
               <input

@@ -3,7 +3,6 @@
 import { logger } from '@/lib/logger';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { useQuery } from '@apollo/client/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, Video, Info } from 'lucide-react';
@@ -25,6 +24,10 @@ interface CreateSessionModalProps {
   /** Fired after a session is created. Receives the linked studio id (when the
    *  flow created/attached one) so callers can navigate into the new studio. */
   onSuccess?: (info?: { projectId?: string }) => void;
+  /** Pass an existing session id to open in EDIT mode (prefills the form;
+   *  primary button becomes "Save", disabled until a field changes). Omit for
+   *  CREATE mode (primary button is "Schedule"). */
+  editSessionId?: string;
 }
 
 type SocialPlatform = BrandName;
@@ -178,7 +181,7 @@ function Collapsible({
             onAnimationComplete={() => setSettled(true)}
             className={settled ? 'overflow-visible' : 'overflow-hidden'}
           >
-            <div className="px-6 pb-5 pt-1">{children}</div>
+            <div className="px-4 pb-4 pt-1">{children}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -186,12 +189,15 @@ function Collapsible({
   );
 }
 
-export default function CreateSessionModal({ isOpen, onClose, onSuccess }: CreateSessionModalProps) {
+export default function CreateSessionModal({ isOpen, onClose, onSuccess, editSessionId }: CreateSessionModalProps) {
+  const isEdit = !!editSessionId;
   const { t } = useLanguage();
   const { showToast } = useToast();
-  const router = useRouter();
   useAuth();
-  const { createSession, createQuickSession, projectIdForSession, setProjectIdForSession } = useSession();
+  const { createSession, updateSession, sessions, projectIdForSession, setProjectIdForSession } = useSession();
+  // Dirty tracking for edit mode — Save stays disabled until something changes.
+  const [dirty, setDirty] = useState(false);
+  const markDirty = () => { if (isEdit) setDirty(true); };
 
   // Which optional sections are expanded. Everything collapsed by default —
   // the only required input is the name.
@@ -234,22 +240,6 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
 
   const defaultTimes = getDefaultTimes();
 
-  // Track the dashboard sidebar's collapsed state (shared via localStorage by
-  // DashboardShell) so the full-bleed schedule view offsets by the REAL sidebar
-  // width — 60 (240px) open, 17 (68px) collapsed — and never crops it.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  useEffect(() => {
-    const read = () => {
-      try { setSidebarCollapsed(localStorage.getItem('cue:sidebar-collapsed') === '1'); } catch { /* ignore */ }
-    };
-    read();
-    window.addEventListener('storage', read);
-    window.addEventListener('cue:sidebar-toggle', read);
-    return () => {
-      window.removeEventListener('storage', read);
-      window.removeEventListener('cue:sidebar-toggle', read);
-    };
-  }, []);
 
   const [name, setName] = useState('');
   const [date, setDate] = useState(getTodayDate());
@@ -277,6 +267,24 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
   const studioRecordings = (studioData?.project?.recordings || []).filter(
     (r) => r.tracks?.some((t) => t.status === 'ready')
   );
+
+  // EDIT mode: prefill the form from the existing session (found in the list)
+  // when the drawer opens, and clear the dirty flag so Save starts disabled.
+  useEffect(() => {
+    if (!isOpen || !editSessionId) return;
+    const s = sessions.find((x) => x.id === editSessionId);
+    if (!s) return;
+    setName(s.name || '');
+    if (s.date) setDate(String(s.date).slice(0, 10));
+    if (s.startTime) setStartTime(s.startTime);
+    if (s.endTime) setEndTime(s.endTime);
+    if (s.timezone) setTimezone(s.timezone);
+    setDescription(s.description || '');
+    setInvitees((s.invitees || []).map((i) => ({ email: i.email, role: i.role as StudioRole })));
+    setOpenSection({ schedule: true });
+    setDirty(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefill once per open/session
+  }, [isOpen, editSessionId, sessions]);
 
   // Refs for dropdown containers
   const dateContainerRef = useRef<HTMLDivElement>(null);
@@ -439,52 +447,43 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
 
     // Name is the only hard requirement; date/time always carry sane defaults.
     const finalName = name.trim() || defaultSessionName();
+    const payload = {
+      name: finalName,
+      date,
+      startTime,
+      endTime,
+      timezone,
+      description: description.trim(),
+      invitees,
+      preRecordedContent,
+      liveStreamDestinations,
+      preRecordedMediaIds: preRecordedContent ? Array.from(selectedMediaIds) : [],
+      streamDestinations: liveStreamDestinations ? Array.from(selectedDestinations) : [],
+    };
 
     setIsCreating(true);
     try {
-      const createdSession = await createSession({
-        name: finalName,
-        date,
-        startTime,
-        endTime,
-        timezone,
-        description: description.trim(),
-        invitees,
-        preRecordedContent,
-        liveStreamDestinations,
-        preRecordedMediaIds: preRecordedContent ? Array.from(selectedMediaIds) : [],
-        streamDestinations: liveStreamDestinations ? Array.from(selectedDestinations) : [],
-      }, projectIdForSession || undefined);
-
-      const linkedProjectId = projectIdForSession || createdSession.projectId;
-      showToast('success', 'Recording scheduled');
-      resetForm();
-      setProjectIdForSession(null); // Clear the projectId after successful creation
-      onClose();
-      if (onSuccess) onSuccess({ projectId: linkedProjectId });
+      if (isEdit && editSessionId) {
+        // EDIT: update the existing session in place.
+        await updateSession(editSessionId, payload);
+        showToast('success', 'Session updated');
+        setDirty(false);
+        onClose();
+        if (onSuccess) onSuccess({});
+      } else {
+        const createdSession = await createSession(payload, projectIdForSession || undefined);
+        const linkedProjectId = projectIdForSession || createdSession.projectId;
+        showToast('success', 'Recording scheduled');
+        resetForm();
+        setProjectIdForSession(null);
+        onClose();
+        if (onSuccess) onSuccess({ projectId: linkedProjectId });
+      }
     } catch (error) {
-      logger.error('Session creation error:', error);
+      logger.error('Session save error:', error);
       const detail = error instanceof Error ? error.message : '';
-      showToast('error', detail ? `Failed to create session: ${detail}` : 'Failed to create session');
+      showToast('error', detail ? `Failed to save session: ${detail}` : 'Failed to save session');
     } finally {
-      setIsCreating(false);
-    }
-  };
-
-  // Skip scheduling entirely — create with current name (or default) + defaults
-  // and jump straight into the studio.
-  const handleRecordNow = async () => {
-    if (isCreating) return;
-    setIsCreating(true);
-    try {
-      const session = await createQuickSession(name, projectIdForSession || undefined);
-      resetForm();
-      setProjectIdForSession(null);
-      onClose();
-      router.push(`/studio/setup/${session.id}`);
-    } catch (error) {
-      logger.error('Quick session creation error:', error);
-      showToast('error', 'Could not start recording');
       setIsCreating(false);
     }
   };
@@ -527,39 +526,53 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
     <AnimatePresence>
       {isOpen && (
         <>
+          {/* Backdrop — covers the full viewport; click to dismiss. */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={handleClose}
-            className={`fixed inset-y-0 right-0 left-0 bg-black/80 z-[9998] ${sidebarCollapsed ? 'lg:left-[68px]' : 'lg:left-60'}`}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9998]"
           />
 
+          {/* Right-side drawer — used for BOTH create and edit. */}
           <motion.div
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 50 }}
-            transition={{ type: 'spring', duration: 0.4 }}
-            className={`fixed inset-y-0 right-0 left-0 z-[9999] bg-cue-bg overflow-y-auto ${sidebarCollapsed ? 'lg:left-[68px]' : 'lg:left-60'}`}
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+            className="fixed inset-y-0 right-0 z-[9999] flex w-full max-w-[480px] flex-col bg-cue-bg border-l border-white/[0.08] shadow-cue-panel"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="max-w-2xl mx-auto pt-32 pb-12 px-8">
+            {/* Drawer header */}
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-6 py-4">
+              <h2 className="font-display text-lg font-medium tracking-tight text-cue-text">
+                {isEdit ? 'Edit session' : 'Schedule a session'}
+              </h2>
+              <button
+                onClick={handleClose}
+                aria-label="Close"
+                className="rounded-cue p-2 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            {/* Scrollable body */}
+            <div className="flex-1 overflow-y-auto px-6 py-6">
               {/* Session Name — the only required field */}
-              <div className="mb-3">
+              <div className="mb-6">
                 <input
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => { setName(e.target.value); markDirty(); }}
                   placeholder={defaultSessionName()}
                   autoFocus
-                  className="w-full text-4xl font-display font-medium tracking-tight bg-transparent text-cue-text placeholder-cue-faint outline-none border-b-2 border-transparent hover:border-white/10 focus:border-cue-lime/55 pb-2 transition-colors"
+                  className="w-full text-2xl font-display font-medium tracking-tight bg-transparent text-cue-text placeholder-cue-faint outline-none border-b-2 border-transparent hover:border-white/10 focus:border-cue-lime/55 pb-2 transition-colors"
                 />
               </div>
-              <p className="mb-8 text-sm text-cue-muted">
-                Hit <span className="text-cue-text">Record now</span> to jump straight in — or add a time and guests below.
-              </p>
 
-              <div className="space-y-4 mb-10">
+              <div className="space-y-4 mb-2">
               {/* Schedule a time (optional) */}
               <Collapsible
                 label="Schedule a time"
@@ -569,36 +582,32 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
               >
               {/* Date and Time Grid — date column sized to its content (auto) so
                   "Jun 11, 2026" never wraps; time pills share the rest. */}
-              <div className="grid grid-cols-1 md:grid-cols-[auto,auto,1fr,auto,1fr] gap-3 mb-4 items-center">
-                {/* Date */}
-                <div ref={dateContainerRef} className="flex items-center gap-2.5 whitespace-nowrap px-4 py-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
-                  <svg className="w-[18px] h-[18px] text-cue-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              {/* Drawer-friendly: every field is a fixed h-11 box so date, time,
+                  and timezone line up with one consistent height + gap. */}
+              <div className="space-y-2.5">
+                {/* Date — full width */}
+                <div ref={dateContainerRef} className="flex h-11 items-center gap-2.5 whitespace-nowrap px-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
+                  <svg className="w-[17px] h-[17px] text-cue-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
-                  <DatePicker value={date} onChange={setDate} onOpenChange={handleDateOpenChange} />
+                  <DatePicker value={date} onChange={(v) => { setDate(v); markDirty(); }} onOpenChange={handleDateOpenChange} />
                 </div>
-
-                {/* Clock separator (larger + more visible than before) */}
-                <svg className="w-[18px] h-[18px] text-cue-muted shrink-0 hidden md:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-
-                {/* Start Time */}
-                <div ref={startTimeContainerRef} className="flex items-center gap-3 px-4 py-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
-                  <TimePicker value={startTime} onChange={setStartTime} placeholder="Start time" onOpenChange={handleStartTimeOpenChange} />
+                {/* Start – End times */}
+                <div className="flex items-center gap-2.5">
+                  <svg className="w-[17px] h-[17px] text-cue-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div ref={startTimeContainerRef} className="flex h-11 flex-1 items-center px-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
+                    <TimePicker value={startTime} onChange={(v) => { setStartTime(v); markDirty(); }} placeholder="Start" onOpenChange={handleStartTimeOpenChange} />
+                  </div>
+                  <span className="text-cue-faint">–</span>
+                  <div ref={endTimeContainerRef} className="flex h-11 flex-1 items-center px-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
+                    <TimePicker value={endTime} onChange={(v) => { setEndTime(v); markDirty(); }} placeholder="End" onOpenChange={handleEndTimeOpenChange} />
+                  </div>
                 </div>
-
-                {/* Separator */}
-                <span className="text-cue-faint text-center hidden md:block">–</span>
-
-                {/* End Time */}
-                <div ref={endTimeContainerRef} className="flex items-center gap-3 px-4 py-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08] relative z-0 data-[open=true]:z-20">
-                  <TimePicker value={endTime} onChange={setEndTime} placeholder="End time" onOpenChange={handleEndTimeOpenChange} />
-                </div>
+                {/* Timezone — same h-11 box, same gap as the rows above */}
+                <TimezoneDropdown value={timezone} onChange={(v) => { setTimezone(v); markDirty(); }} />
               </div>
-
-              {/* Timezone */}
-              <TimezoneDropdown value={timezone} onChange={setTimezone} />
               </Collapsible>
 
               {/* Invite guests (optional) */}
@@ -652,28 +661,32 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                   </div>
                 )}
 
-                {/* Add new invitee */}
-                <div ref={newInviteRoleContainerRef} className="flex items-center gap-2 p-3 bg-cue-surface rounded-cue-lg border border-white/[0.08] focus-within:ring-2 focus-within:ring-cue-lime/30 focus-within:border-cue-lime/55 relative z-0 data-[open=true]:z-20">
-                  <input
-                    type="email"
-                    value={newInviteEmail}
-                    onChange={(e) => setNewInviteEmail(e.target.value)}
-                    onKeyPress={(e) => e.key === 'Enter' && handleAddInvitee()}
-                    placeholder="example@email.com"
-                    className="flex-1 bg-transparent text-cue-text placeholder-cue-faint outline-none text-sm"
-                  />
-                  <div className="border-l border-white/10 pl-3">
-                    <CustomDropdown
-                      options={roleOptions}
-                      value={newInviteRole}
-                      onChange={setNewInviteRole}
-                      onOpenChange={handleNewInviteRoleOpenChange}
+                {/* Add new invitee — h-11 field + matching square add button so
+                    the row lines up with the date/time/timezone fields. */}
+                <div className="flex items-center gap-2">
+                  <div ref={newInviteRoleContainerRef} className="flex h-11 flex-1 items-center gap-2 pl-3.5 pr-2 bg-cue-surface rounded-cue-lg border border-white/[0.08] focus-within:ring-2 focus-within:ring-cue-lime/30 focus-within:border-cue-lime/55 relative z-0 data-[open=true]:z-20">
+                    <input
+                      type="email"
+                      value={newInviteEmail}
+                      onChange={(e) => setNewInviteEmail(e.target.value)}
+                      onKeyPress={(e) => e.key === 'Enter' && handleAddInvitee()}
+                      placeholder="example@email.com"
+                      className="flex-1 min-w-0 bg-transparent text-cue-text placeholder-cue-faint outline-none text-sm"
                     />
+                    <div className="border-l border-white/10 pl-2 shrink-0">
+                      <CustomDropdown
+                        options={roleOptions}
+                        value={newInviteRole}
+                        onChange={setNewInviteRole}
+                        onOpenChange={handleNewInviteRoleOpenChange}
+                      />
+                    </div>
                   </div>
                   <button
                     onClick={handleAddInvitee}
                     type="button"
-                    className="w-10 h-10 rounded-full bg-cue-lime hover:brightness-105 transition-all flex items-center justify-center text-cue-bg shrink-0"
+                    aria-label="Add guest"
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-cue-lg bg-cue-lime hover:brightness-105 transition-all text-cue-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -694,10 +707,10 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                 <label className="block text-sm font-medium text-cue-muted mb-2">Description</label>
                 <textarea
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => { setDescription(e.target.value); markDirty(); }}
                   placeholder="Description"
-                  rows={4}
-                  className="w-full px-6 py-4 bg-cue-raised border border-white/[0.08] rounded-cue-lg text-cue-text placeholder-cue-faint outline-none focus:ring-2 focus:ring-cue-lime/30 focus:border-cue-lime/55 transition-colors resize-none"
+                  rows={3}
+                  className="w-full px-3.5 py-3 bg-cue-raised border border-white/[0.08] rounded-cue-lg text-cue-text placeholder-cue-faint outline-none focus:ring-2 focus:ring-cue-lime/30 focus:border-cue-lime/55 transition-colors resize-none text-sm"
                 />
               </div>
 
@@ -707,7 +720,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                   {/* Pre-recorded Content — when on, pick existing studio media
                       to play in the session (click a tile to select/highlight). */}
                   <div className="bg-cue-raised rounded-cue-lg border border-white/[0.08]">
-                    <div className="flex items-center justify-between px-6 py-4">
+                    <div className="flex items-center justify-between px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <Video size={20} className="text-cue-muted" strokeWidth={1.75} />
                         <div>
@@ -719,7 +732,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                         <input
                           type="checkbox"
                           checked={preRecordedContent}
-                          onChange={(e) => setPreRecordedContent(e.target.checked)}
+                          onChange={(e) => { setPreRecordedContent(e.target.checked); markDirty(); }}
                           className="sr-only peer"
                         />
                         <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
@@ -734,7 +747,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                           transition={{ duration: 0.25 }}
                           className="overflow-hidden"
                         >
-                          <div className="border-t border-white/[0.06] px-6 py-4">
+                          <div className="border-t border-white/[0.06] px-4 py-3.5">
                             {studioRecordings.length > 0 ? (
                               <div className="space-y-2">
                                 {studioRecordings.map((r) => {
@@ -784,7 +797,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                   </div>
 
                   {/* Live Stream Destinations */}
-                  <div className="px-6 py-4 bg-cue-raised rounded-cue-lg border border-white/[0.08]">
+                  <div className="px-4 py-3.5 bg-cue-raised rounded-cue-lg border border-white/[0.08]">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <svg className="w-5 h-5 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -798,7 +811,7 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
                         <input
                           type="checkbox"
                           checked={liveStreamDestinations}
-                          onChange={(e) => setLiveStreamDestinations(e.target.checked)}
+                          onChange={(e) => { setLiveStreamDestinations(e.target.checked); markDirty(); }}
                           className="sr-only peer"
                         />
                         <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:bg-cue-lime peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:bg-cue-bg"></div>
@@ -866,40 +879,41 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess }: Creat
               </Collapsible>
               </div>
 
-              {/* Footer Buttons */}
-              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-between gap-3">
-                <button
-                  onClick={handleClose}
-                  className="rounded-full border border-white/15 px-8 py-3 text-sm font-medium text-cue-text hover:bg-white/5 transition-all"
+              {/* Edit-only: add this scheduled session to Google Calendar */}
+              {isEdit && (
+                <a
+                  href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(name)}&dates=${`${date}T${startTime}:00`.replace(/[-:]/g, '')}/${`${date}T${endTime}:00`.replace(/[-:]/g, '')}&details=${encodeURIComponent(description)}&ctz=${timezone}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-2 text-sm text-cue-muted transition-colors hover:text-cue-lime"
                 >
-                  Cancel
-                </button>
-                <div className="flex items-center gap-3">
-                  {/* Secondary: just save the scheduled session */}
-                  <button
-                    onClick={handleSubmit}
-                    disabled={isCreating}
-                    className="rounded-full border border-white/15 px-8 py-3 text-sm font-medium text-cue-text hover:bg-white/5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Schedule
-                  </button>
-                  {/* Primary: skip the form and start recording immediately */}
-                  <button
-                    onClick={handleRecordNow}
-                    disabled={isCreating}
-                    className="rounded-full bg-cue-lime px-8 py-3 text-sm font-medium text-cue-bg hover:brightness-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isCreating ? (
-                      <span className="flex items-center gap-2">
-                        <div className="w-4 h-4 border-2 border-cue-bg/30 border-t-cue-bg rounded-full animate-spin" />
-                        Starting…
-                      </span>
-                    ) : (
-                      'Record now'
-                    )}
-                  </button>
-                </div>
-              </div>
+                  <Info size={14} /> Add to Google Calendar
+                </a>
+              )}
+            </div>
+
+            {/* Fixed footer bar */}
+            <div className="flex items-center justify-end gap-3 border-t border-white/[0.06] px-6 py-4">
+              <button
+                onClick={handleClose}
+                className="rounded-full border border-white/15 px-6 py-2.5 text-sm font-medium text-cue-text hover:bg-white/5 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSubmit}
+                disabled={isCreating || (isEdit && !dirty)}
+                className="rounded-full bg-cue-lime px-6 py-2.5 text-sm font-medium text-cue-bg hover:brightness-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isCreating ? (
+                  <span className="flex items-center gap-2">
+                    <div className="w-4 h-4 border-2 border-cue-bg/30 border-t-cue-bg rounded-full animate-spin" />
+                    {isEdit ? 'Saving…' : 'Scheduling…'}
+                  </span>
+                ) : (
+                  isEdit ? 'Save' : 'Schedule'
+                )}
+              </button>
             </div>
           </motion.div>
 

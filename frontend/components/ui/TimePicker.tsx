@@ -57,7 +57,7 @@ export function TimePicker({ value, onChange, placeholder, onOpenChange }: TimeP
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full text-left bg-transparent outline-none cursor-pointer ${!value ? 'text-gray-500' : 'text-white'}`}
+        className={`w-full text-left bg-transparent outline-none cursor-pointer text-sm ${!value ? 'text-cue-faint' : 'text-cue-text'}`}
       >
         {formatDisplayTime()}
       </button>
@@ -69,7 +69,7 @@ export function TimePicker({ value, onChange, placeholder, onOpenChange }: TimeP
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="absolute top-full mt-2 left-0 bg-gray-800/95 backdrop-blur-xl rounded-xl z-50 border border-white/20 shadow-2xl overflow-hidden max-h-[300px] overflow-y-auto w-[200px]"
+            className="absolute top-full mt-2 left-0 bg-cue-overlay rounded-cue-lg z-50 border border-white/10 shadow-cue-panel overflow-hidden max-h-[260px] overflow-y-auto w-[160px]"
           >
             {timeSlots.map((slot) => (
               <button
@@ -79,8 +79,8 @@ export function TimePicker({ value, onChange, placeholder, onOpenChange }: TimeP
                   onChange(slot.value);
                   setIsOpen(false);
                 }}
-                className={`w-full px-4 py-2 text-left text-sm transition-all cursor-pointer hover:bg-white/10 ${
-                  value === slot.value ? 'bg-white/10 text-white' : 'text-gray-300'
+                className={`w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer hover:bg-white/[0.06] ${
+                  value === slot.value ? 'bg-cue-lime/12 text-cue-lime' : 'text-cue-muted'
                 }`}
               >
                 {slot.label}

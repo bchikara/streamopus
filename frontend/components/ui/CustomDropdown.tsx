@@ -66,7 +66,7 @@ export function CustomDropdown({ options, value, onChange, onOpenChange }: Custo
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="absolute top-full mt-2 right-0 w-[280px] bg-cue-overlay backdrop-blur-xl rounded-xl overflow-hidden z-50 border border-white/10 shadow-2xl"
+            className="absolute top-full mt-2 right-0 w-64 max-w-[calc(100vw-3rem)] max-h-[260px] overflow-y-auto bg-cue-overlay rounded-cue-lg z-50 border border-white/10 shadow-cue-panel"
           >
             {options.map((option) => (
               <button

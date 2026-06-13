@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutGrid, FolderOpen, Radio, BarChart3, Sprout, User, Settings, PanelLeftClose, PanelLeft, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Clapperboard, Radio, BarChart3, Sprout, User, Settings, PanelLeftClose, PanelLeft, type LucideIcon } from 'lucide-react';
 import { Avatar } from './Avatar';
 
 /**
@@ -16,7 +16,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: LayoutGrid },
-  { href: '/dashboard/projects', label: 'Studios', icon: FolderOpen },
+  { href: '/dashboard/projects', label: 'Studios', icon: Clapperboard },
   { href: '/dashboard/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/dashboard/grow', label: 'Grow', icon: Sprout },
   { href: '/dashboard/hosting', label: 'Hosting', icon: Radio },
