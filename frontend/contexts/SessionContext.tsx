@@ -27,6 +27,7 @@ interface Session {
   status: 'scheduled' | 'live' | 'completed' | 'cancelled';
   createdAt: string;
   updatedAt: string;
+  projectId?: string;
 }
 
 interface CreateSessionInput {
@@ -217,42 +218,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const createSession = async (input: CreateSessionInput, existingProjectId?: string): Promise<Session> => {
     try {
-      const session = await apiFetch<Session>('/api/sessions', {
+      // POST /api/sessions responds { success, message, session }. The session
+      // is a raw Mongoose doc serialized to JSON — it carries `_id`, not the
+      // virtual `id` (the model has no toJSON virtuals), so read either.
+      const created = await apiFetch<{ session: Session & { _id?: string } }>('/api/sessions', {
         method: 'POST',
         body: JSON.stringify(input),
       });
+      const raw = created.session;
+      const sessionId = raw?.id || raw?._id;
+      if (!sessionId) throw new Error('Session creation returned no id');
+      // Normalize so callers always get `.id`.
+      const session: Session = { ...raw, id: sessionId };
 
-      const sessionId = session.id;
-
-      if (existingProjectId) {
-        await apiFetch(`/api/sessions/${sessionId}`, {
-          method: 'PUT',
-          body: JSON.stringify({ projectId: existingProjectId }),
-        });
-      } else {
-        const { data: projectData } = await createProjectMutation({
-          variables: {
-            input: {
-              name: input.name,
-              description: input.description,
-              sessionId,
-            },
-          },
-        });
-
-        const projectId = (projectData as { createProject?: { project?: { id?: string } } })?.createProject?.project?.id;
-        if (projectId) {
+      // Link the session to a studio. The session itself is already created
+      // (above) — if linking fails we still return the session rather than
+      // throwing away a successful create. Each step logs precisely so a
+      // failure points at the studio link, not the (working) session POST.
+      try {
+        let linkProjectId = existingProjectId;
+        if (!linkProjectId) {
+          const { data: projectData } = await createProjectMutation({
+            variables: { input: { name: input.name, description: input.description || undefined, sessionId } },
+          });
+          linkProjectId = (projectData as { createProject?: { project?: { id?: string } } })?.createProject?.project?.id;
+        }
+        if (linkProjectId) {
           await apiFetch(`/api/sessions/${sessionId}`, {
             method: 'PUT',
-            body: JSON.stringify({ projectId }),
+            body: JSON.stringify({ projectId: linkProjectId }),
           });
+          session.projectId = linkProjectId; // surface for callers (navigate into studio)
         }
+      } catch (linkErr) {
+        logger.error('Session created but linking it to a studio failed:', linkErr);
+        // non-fatal — the session exists; surface but don't lose it
       }
 
       await refetchSessions();
       return session;
     } catch (err) {
-      logger.error('Failed to create session:', err);
+      logger.error('Failed to create session (POST /api/sessions):', err);
       throw err;
     }
   };
@@ -275,12 +281,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const updateSession = async (id: string, input: UpdateSessionInput): Promise<Session> => {
     try {
-      const session = await apiFetch<Session>(`/api/sessions/${id}`, {
+      // PUT also responds { success, message, session } — unwrap it.
+      const updated = await apiFetch<{ session: Session }>(`/api/sessions/${id}`, {
         method: 'PUT',
         body: JSON.stringify(input),
       });
       await refetchSessions();
-      return session;
+      return updated.session;
     } catch (err) {
       logger.error('Failed to update session:', err);
       throw err;

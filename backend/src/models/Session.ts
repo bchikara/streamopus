@@ -259,6 +259,11 @@ const SessionSchema = new Schema<ISession>(
   },
   {
     timestamps: true,
+    // Expose the virtual `id` (string form of `_id`) when serialized to JSON,
+    // so REST responses carry `id` — the whole frontend reads `session.id`,
+    // not `_id`. Without this, raw-doc responses only had `_id`.
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
   }
 );
 

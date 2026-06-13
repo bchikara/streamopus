@@ -134,6 +134,7 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations, status,
+      projectId,
     } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -190,6 +191,12 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
       session.status = status;
     }
 
+    // Link the session to a studio (Project). This is how the new-studio /
+    // detail Schedule flows attach a session — without it the session was
+    // orphaned and never appeared in the studio's Sessions tab.
+    if (projectId && mongoose.Types.ObjectId.isValid(projectId)) {
+      session.projectId = new mongoose.Types.ObjectId(projectId);
+    }
     if (name) session.name = name;
     if (startTime) session.startTime = startTime;
     if (endTime) session.endTime = endTime;
