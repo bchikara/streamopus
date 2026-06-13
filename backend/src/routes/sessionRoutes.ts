@@ -8,9 +8,14 @@ import {
   deleteSession,
   getSessionScript,
   updateSessionScript,
+  joinByToken,
 } from '../controllers/sessionController';
 
 const router = express.Router();
+
+// PUBLIC — resolve a share/join link (no auth). Declared before the protected
+// '/:id' routes so 'join' isn't captured as a session id.
+router.get('/join/:token', joinByToken);
 
 router.post('/', protect, createSession);
 router.get('/', protect, getSessions);

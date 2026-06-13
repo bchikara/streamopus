@@ -270,6 +270,8 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess, editSes
 
   // EDIT mode: prefill the form from the existing session (found in the list)
   // when the drawer opens, and clear the dirty flag so Save starts disabled.
+  const [shareToken, setShareToken] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   useEffect(() => {
     if (!isOpen || !editSessionId) return;
     const s = sessions.find((x) => x.id === editSessionId);
@@ -281,10 +283,19 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess, editSes
     if (s.timezone) setTimezone(s.timezone);
     setDescription(s.description || '');
     setInvitees((s.invitees || []).map((i) => ({ email: i.email, role: i.role as StudioRole })));
+    setShareToken(s.shareToken || null);
     setOpenSection({ schedule: true });
     setDirty(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- prefill once per open/session
   }, [isOpen, editSessionId, sessions]);
+
+  const copyJoinLink = () => {
+    if (!shareToken) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    navigator.clipboard.writeText(`${origin}/join/${shareToken}`);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
 
   // Refs for dropdown containers
   const dateContainerRef = useRef<HTMLDivElement>(null);
@@ -879,16 +890,36 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess, editSes
               </Collapsible>
               </div>
 
-              {/* Edit-only: add this scheduled session to Google Calendar */}
+              {/* Edit-only: shareable join link (Meet-style) + add to calendar */}
               {isEdit && (
-                <a
-                  href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(name)}&dates=${`${date}T${startTime}:00`.replace(/[-:]/g, '')}/${`${date}T${endTime}:00`.replace(/[-:]/g, '')}&details=${encodeURIComponent(description)}&ctz=${timezone}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-flex items-center gap-2 text-sm text-cue-muted transition-colors hover:text-cue-lime"
-                >
-                  <Info size={14} /> Add to Google Calendar
-                </a>
+                <div className="mt-4 space-y-3">
+                  {shareToken && (
+                    <div>
+                      <label className="mb-1.5 block text-sm font-medium text-cue-muted">Share join link</label>
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-11 flex-1 items-center truncate rounded-cue-lg border border-white/[0.08] bg-cue-raised px-3.5 text-sm text-cue-muted">
+                          {typeof window !== 'undefined' ? window.location.origin : ''}/join/{shareToken}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={copyJoinLink}
+                          className="h-11 shrink-0 rounded-cue-lg border border-white/15 px-4 text-sm font-medium text-cue-text transition-colors hover:bg-white/5"
+                        >
+                          {linkCopied ? 'Copied!' : 'Copy'}
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-xs text-cue-faint">Anyone with this link can join — no account needed.</p>
+                    </div>
+                  )}
+                  <a
+                    href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(name)}&dates=${`${date}T${startTime}:00`.replace(/[-:]/g, '')}/${`${date}T${endTime}:00`.replace(/[-:]/g, '')}&details=${encodeURIComponent(description)}&ctz=${timezone}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-sm text-cue-muted transition-colors hover:text-cue-lime"
+                  >
+                    <Info size={14} /> Add to Google Calendar
+                  </a>
+                </div>
               )}
             </div>
 

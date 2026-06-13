@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { randomBytes } from 'crypto';
 
 export interface ISession extends Document {
   userId: mongoose.Types.ObjectId;
@@ -20,6 +21,8 @@ export interface ISession extends Document {
   preRecordedMediaIds: mongoose.Types.ObjectId[];
   /** Connected platforms selected to auto-stream this session to. */
   streamDestinations: string[];
+  /** Public share token — guests open /join/<token> to enter without an account. */
+  shareToken: string;
   status: 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled';
 
   // New fields for streaming
@@ -150,6 +153,12 @@ const SessionSchema = new Schema<ISession>(
       type: String,
       default: [],
     }],
+    shareToken: {
+      type: String,
+      unique: true,
+      index: true,
+      default: () => randomBytes(9).toString('base64url'), // ~12-char URL-safe id
+    },
     status: {
       type: String,
       enum: ['scheduled', 'waiting', 'active', 'ended', 'cancelled'],

@@ -52,6 +52,7 @@ export const sessionTypeDefs = gql`
     liveStreamDestinations: Boolean!
     preRecordedMediaIds: [ID!]!
     streamDestinations: [String!]!
+    shareToken: String
     status: SessionStatus!
     startedAt: String
     endedAt: String

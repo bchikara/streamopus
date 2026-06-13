@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import {
   Plus, MoreVertical, Pencil, FolderOpen,
-  CalendarPlus, Trash2, CalendarRange,
+  CalendarPlus, Trash2, CalendarRange, Link2,
 } from 'lucide-react';
 import { DashboardShell, Button, Badge } from '@/components/cue';
 import CreateSessionModal from '@/components/CreateSessionModal';
@@ -32,6 +32,7 @@ interface Session {
   status: 'scheduled' | 'live' | 'completed' | 'cancelled';
   createdAt: string;
   updatedAt: string;
+  shareToken?: string;
 }
 
 const STATUS_TONE: Record<Session['status'], 'info' | 'danger' | 'success' | 'neutral'> = {
@@ -156,6 +157,14 @@ export default function SchedulePage() {
   const handleGoToProject = (sessionId: string) => {
     setOpenMenuId(null);
     router.push(`/dashboard/projects/${sessionId}`);
+  };
+
+  const handleCopyJoinLink = (session: Session) => {
+    setOpenMenuId(null);
+    if (!session.shareToken) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    navigator.clipboard.writeText(`${origin}/join/${session.shareToken}`);
+    showToast('success', 'Join link copied — anyone with it can join');
   };
 
   const handleCopyToCalendar = (session: Session) => {
@@ -318,6 +327,16 @@ export default function SchedulePage() {
                               transition={{ duration: 0.15 }}
                               className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-cue-lg border border-white/10 bg-cue-overlay shadow-cue-panel"
                             >
+                              {session.shareToken && (
+                                <button
+                                  onClick={() => handleCopyJoinLink(session)}
+                                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-cue-text transition-colors hover:bg-white/[0.06]"
+                                >
+                                  <Link2 size={16} className="text-cue-muted" />
+                                  Copy join link
+                                </button>
+                              )}
+
                               <button
                                 onClick={() => handleEditSession(session.id)}
                                 className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-cue-text transition-colors hover:bg-white/[0.06]"

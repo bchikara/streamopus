@@ -103,6 +103,7 @@ interface DetailSession {
   timezone: string;
   status?: 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled';
   recordingActive?: boolean;
+  shareToken?: string;
   invitees?: { email: string; role: string }[];
 }
 

@@ -28,6 +28,7 @@ interface Session {
   createdAt: string;
   updatedAt: string;
   projectId?: string;
+  shareToken?: string;
 }
 
 interface CreateSessionInput {

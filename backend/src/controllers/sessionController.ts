@@ -70,6 +70,43 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
   }
 };
 
+/**
+ * PUBLIC — resolve a session by its share token (the Google-Meet-style join
+ * link). No auth: anyone with the link can see the basic session info and the
+ * room id to join. Returns only safe fields (no invitee emails, no internals).
+ */
+export const joinByToken = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { token } = req.params;
+    if (!token) {
+      res.status(400).json({ success: false, message: 'Missing join token' });
+      return;
+    }
+    const session = await Session.findOne({ shareToken: token }).select(
+      'name date startTime endTime timezone status projectId'
+    );
+    if (!session) {
+      res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
+      return;
+    }
+    res.status(200).json({
+      success: true,
+      session: {
+        id: String(session._id),
+        name: session.name,
+        date: session.date,
+        startTime: session.startTime,
+        endTime: session.endTime,
+        timezone: session.timezone,
+        status: session.status,
+      },
+    });
+  } catch (error) {
+    logger.error('Join-by-token error', error as Error);
+    res.status(500).json({ success: false, message: 'Failed to resolve join link' });
+  }
+};
+
 export const getSessions = async (req: Request, res: Response): Promise<void> => {
   try {
     const { status, startDate, endDate, limit = 50, page = 1 } = req.query;

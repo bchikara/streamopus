@@ -132,6 +132,7 @@ export const GET_PROJECT = gql`
         timezone
         status
         recordingActive
+        shareToken
         invitees {
           email
           role
