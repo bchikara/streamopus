@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 
 interface JoinSession {
   id: string;
@@ -23,6 +24,7 @@ interface JoinSession {
 export default function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const router = useRouter();
+  const { user } = useUserProfile();
   const [session, setSession] = useState<JoinSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,12 +48,21 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     if (!session || !guestName.trim()) return;
     // Carry the guest name + flag into the setup/room flow.
     try { sessionStorage.setItem('guestName', guestName.trim()); } catch { /* ignore */ }
-    router.push(`/studio/setup/${session.id}?role=guest&guest=1&name=${encodeURIComponent(guestName.trim())}`);
+    router.push(`/studio/${session.id}/lobby?role=guest&guest=1&name=${encodeURIComponent(guestName.trim())}`);
+  };
+
+  // Signed-in visitor: enter through the authenticated studio route with no
+  // forced role, so the room resolves their actual role (host/producer/guest)
+  // from the session's invitee list — a producer invitee is no longer forced
+  // in as a guest (MC-8).
+  const joinAsMember = () => {
+    if (!session) return;
+    router.push(`/studio/${session.id}`);
   };
 
   const signInToJoin = () => {
     if (!session) return;
-    router.push(`/login?redirect=${encodeURIComponent(`/studio/${session.id}`)}`);
+    router.push(`/signin?redirect=${encodeURIComponent(`/studio/${session.id}`)}`);
   };
 
   return (
@@ -82,6 +93,19 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               {session.startTime}{session.endTime ? `–${session.endTime}` : ''}
             </p>
 
+            {user ? (
+            <div className="mt-6 space-y-3">
+              <button
+                onClick={joinAsMember}
+                className="h-11 w-full rounded-full bg-cue-lime text-sm font-medium text-cue-bg transition-all hover:brightness-105"
+              >
+                Continue as {user.name}
+              </button>
+              <p className="text-center text-sm text-cue-muted">
+                You&apos;ll join with the role the host gave you.
+              </p>
+            </div>
+            ) : (
             <div className="mt-6 space-y-3">
               <input
                 type="text"
@@ -100,13 +124,16 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
                 Join now
               </button>
             </div>
+            )}
 
-            <div className="mt-4 text-center text-sm text-cue-muted">
-              Have an account?{' '}
-              <button onClick={signInToJoin} className="font-medium text-cue-lime transition-colors hover:brightness-110">
-                Sign in to join
-              </button>
-            </div>
+            {!user && (
+              <div className="mt-4 text-center text-sm text-cue-muted">
+                Have an account?{' '}
+                <button onClick={signInToJoin} className="font-medium text-cue-lime transition-colors hover:brightness-110">
+                  Sign in to join
+                </button>
+              </div>
+            )}
           </>
         ) : null}
       </div>
