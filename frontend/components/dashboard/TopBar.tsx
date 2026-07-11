@@ -148,11 +148,11 @@ export default function TopBar() {
                         try {
                           await logout();
                           // Use replace to prevent back button from going to dashboard
-                          window.location.replace('/login');
+                          window.location.replace('/signin');
                         } catch (error) {
                           logger.error('Logout error:', error);
                           // Even if logout fails, clear state and redirect
-                          window.location.replace('/login');
+                          window.location.replace('/signin');
                         }
                       }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-red-400 hover:bg-white/5 transition-colors"

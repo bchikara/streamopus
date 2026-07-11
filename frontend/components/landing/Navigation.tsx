@@ -177,7 +177,7 @@ export function Navigation() {
                   </Link>
                 ) : (
                   <>
-                    <Link href="/login" className="text-gray-300 hover:text-white transition-colors font-medium text-sm">Login</Link>
+                    <Link href="/signin" className="text-gray-300 hover:text-white transition-colors font-medium text-sm">Login</Link>
                     <Link href="/signup">
                       <button className="btn-primary flex items-center gap-2 text-sm">
                         Get Started

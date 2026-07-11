@@ -30,8 +30,8 @@ export default function VerifyTokenPage() {
           } else {
             setStatus('success');
             setMessage('Email verified successfully!');
-            showToast('success', 'Email verified successfully! Redirecting to login...');
-            setTimeout(() => router.push('/login'), 3000);
+            showToast('success', 'Email verified successfully! Redirecting to sign in...');
+            setTimeout(() => router.push('/signin'), 3000);
           }
         } else {
           setStatus('error');
@@ -201,7 +201,7 @@ export default function VerifyTokenPage() {
               {status !== 'verifying' && (
                 <div className="flex gap-4 justify-center">
                   {(status === 'success' || status === 'already-verified') && (
-                    <Link href="/login">
+                    <Link href="/signin">
                       <button className="btn-primary py-3 px-8">
                         <span className="flex items-center gap-2">
                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

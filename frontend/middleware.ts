@@ -13,10 +13,12 @@ export function middleware(request: NextRequest) {
   const authRoutes = ['/signin', '/login', '/signup'];
   const isAuthRoute = authRoutes.some(route => pathname === route);
 
-  // If trying to access protected route without token, redirect to login
+  // If trying to access protected route without token, redirect to sign-in.
+  // `/signin` is the canonical auth route; `/login` is a legacy alias that
+  // redirects here (see app/login/page.tsx).
   if (isProtectedRoute && !token) {
     const url = request.nextUrl.clone();
-    url.pathname = '/login';
+    url.pathname = '/signin';
     url.searchParams.set('redirect', pathname);
     return NextResponse.redirect(url);
   }

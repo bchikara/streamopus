@@ -63,10 +63,10 @@ export function Overview() {
             </h1>
             <p className="mt-2 max-w-md text-[15px] text-white/55">What are you making today? Your studio is set and ready.</p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Link href="#" className="group inline-flex items-center gap-2.5 rounded-full bg-cue-lime px-6 py-3 text-base font-medium text-cue-bg transition-transform hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">
+              <Link href="/dashboard/projects/new" className="group inline-flex items-center gap-2.5 rounded-full bg-cue-lime px-6 py-3 text-base font-medium text-cue-bg transition-transform hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">
                 <Radio size={18} /> Go live <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
               </Link>
-              <Link href="#" className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-3 text-base font-medium text-white transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">
+              <Link href="/dashboard/projects/new" className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-3 text-base font-medium text-white transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">
                 <Video size={16} className="text-cue-lime" /> Record
               </Link>
             </div>
@@ -96,7 +96,7 @@ export function Overview() {
             {/* up next */}
             <div className="flex items-center justify-between px-4 pb-2 pt-3">
               <span className="font-cockpit text-[10px] uppercase tracking-wider text-white/40">Up next</span>
-              <Link href="#" className="inline-flex items-center gap-1 text-[11px] text-white/45 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">Schedule <ChevronRight size={12} /></Link>
+              <Link href="/dashboard/schedule" className="inline-flex items-center gap-1 text-[11px] text-white/45 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">Schedule <ChevronRight size={12} /></Link>
             </div>
             <div className="px-2 pb-3">
               {UPCOMING.map((u) => (
@@ -178,14 +178,14 @@ export function Overview() {
         </section>
 
         {/* RECENT WORK */}
-        <Section title="Recent work" cta="All studios">
+        <Section title="Recent work" cta="All studios" href="/dashboard/projects">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {WORK.map((w, i) => <WorkCard key={w.id} w={w} index={i} />)}
           </div>
         </Section>
 
         {/* FRESH CLIPS rail */}
-        <Section title="Fresh clips" cta="Clip library">
+        <Section title="Fresh clips" cta="Clip library" href="/dashboard/grow">
           <div className="flex gap-3 overflow-x-auto pb-1">
             {CLIPS.map((c, i) => (
               <motion.div
@@ -277,7 +277,7 @@ export function Overview() {
         </div>
 
         {/* AI TOOLS */}
-        <Section title="AI tools" cta="See all" sub="Turn one recording into a week of content.">
+        <Section title="AI tools" cta="See all" sub="Turn one recording into a week of content." href="/dashboard/grow">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {AI_TOOLS.map((t, i) => {
               const Icon = t.icon;
@@ -306,7 +306,7 @@ export function Overview() {
   );
 }
 
-function Section({ title, sub, cta, children }: { title: string; sub?: string; cta: string; children: React.ReactNode }) {
+function Section({ title, sub, cta, href, children }: { title: string; sub?: string; cta: string; href: string; children: React.ReactNode }) {
   return (
     <section>
       <div className="mb-4 flex items-end justify-between">
@@ -314,7 +314,7 @@ function Section({ title, sub, cta, children }: { title: string; sub?: string; c
           <h2 className="font-display text-xl font-medium tracking-tight text-cue-text">{title}</h2>
           {sub && <p className="mt-1 text-sm text-cue-muted">{sub}</p>}
         </div>
-        <Link href="#" className="inline-flex items-center gap-1 text-sm text-cue-muted transition-colors hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">{cta} <ChevronRight size={14} /></Link>
+        <Link href={href} className="inline-flex items-center gap-1 text-sm text-cue-muted transition-colors hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40">{cta} <ChevronRight size={14} /></Link>
       </div>
       {children}
     </section>
