@@ -23,11 +23,14 @@ FIXED + committed (`e94ef7b54`, tsc+eslint clean both sides):
 - MC-4/MC-5: record-now now single `createQuickSession()` (creates+bidirectionally links session↔studio); also fixed a leftover `/studio/setup/` route.
 - MC-7: schedule "Go to project" now uses `session.projectId` (was session id → 404).
 
+FIXED + committed since:
+- MC-2 (`fc23f89c9`): in-room `LiveStreamPanel` now seeds from the session's chosen platforms (host adds keys, doesn't re-pick); guards keyless enable; retired `#FF6600` → cue-lime. Caveat: `streamDestinations` stores platform names only (no keys), so keys are still entered once — full zero-setup needs the mock connect-account OAuth.
+- MC-8 (`9964cef80`): signed-in invitees enter with their real role via "Continue as <name>" (authenticated studio route); anonymous guest path preserved.
+
 OPEN (from the audit — next up):
-- [ ] MC-2 (High): in-room `LiveStreamPanel` ignores the session's saved `streamDestinations` — host re-enters stream keys. Bigger fix (wire scheduled config → live; "connect account" OAuth is currently mock). Also LiveStreamPanel is off-brand orange (`#FF6600`).
-- [ ] MC-8 (Med): `/join/[token]` hard-codes `role=guest`; producer invitees can't enter with their role via the share link.
-- [ ] MC-6 (Med): non-atomic 3-write session create; link step "non-fatal" → a session can end up with unset projectId.
-- [ ] Overview Record → opens a 2nd Record screen (`projects/new`) instead of recording directly (medium friction).
+- [ ] MC-6 (Med): non-atomic 3-write session create; link step "non-fatal" → a session can end up with unset projectId. (Robustness; MC-1 backend fallback + finalize-fails-loudly already mitigate the data-loss.)
+- [ ] Overview Record → opens a 2nd Record screen (`projects/new`) instead of recording directly (medium friction). Consider wiring Overview Record straight to handleRecordNow.
+- [ ] Streaming connect-account OAuth is mock (blocks true zero-setup streaming) — feature, not a fix.
 
 ## Kill-list (design consistency) — still to do
 
