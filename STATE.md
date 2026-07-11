@@ -32,6 +32,10 @@ OPEN (from the audit — next up):
 - [ ] Overview Record → opens a 2nd Record screen (`projects/new`) instead of recording directly (medium friction). Consider wiring Overview Record straight to handleRecordNow.
 - [ ] Streaming connect-account OAuth is mock (blocks true zero-setup streaming) — feature, not a fix.
 
+## Hygiene follow-ups (repo-wide, do as a sweep not piecemeal)
+
+- [ ] Queue layer reads `process.env.REDIS_HOST/PORT` directly (`finalizeRecordingQueue.ts:15`, `chunkUploadQueue.ts:7`, likely others) instead of `import { env }`. Consistent across queues, so fix all at once, not one file.
+
 ## Kill-list (design consistency) — still to do
 
 - [ ] Delete orphan tokens (`--opus-*`, `--ck-flame` orange) from globals.css; guard/remove `preview/*`, `/style`, `canvas-poc`; delete dead `Sidebar.tsx`; add Schedule to `DashboardShell` nav; merge `/about-us`; fix `/careers` + `#demo`.
