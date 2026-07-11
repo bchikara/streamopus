@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useRecording } from '@/contexts/RecordingContext';
+import { useSession } from '@/contexts/SessionContext';
 import { API_BASE_URL } from '@/lib/api-config';
 import { StudioRole } from '@/types/studio';
 
@@ -18,6 +19,7 @@ interface SessionParticipant {
 
 interface SessionData {
   userId: string;
+  projectId?: string;
   participants?: SessionParticipant[];
 }
 
@@ -42,6 +44,7 @@ export default function StudioPage({ params }: StudioPageProps) {
   const { user, loading: userLoading } = useUserProfile();
   const [userRole, setUserRole] = useState<StudioRole | null>(null);
   const { startSession } = useRecording();
+  const { setProjectIdForSession } = useSession();
   const [sessionData, setSessionData] = useState<{ session: SessionData } | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
 
@@ -57,18 +60,25 @@ export default function StudioPage({ params }: StudioPageProps) {
     })
       .then((r) => r.ok ? r.json() : null)
       .then((data) => {
-        if (data?.session) setSessionData({ session: data.session });
+        if (data?.session) {
+          setSessionData({ session: data.session });
+          // The session is the source of truth for the studio (projectId).
+          // Recording needs it and transient SessionContext state does not
+          // survive navigation into this route, so rehydrate it here — this
+          // is what lets Start Recording work for host and guest (MC-1).
+          if (data.session.projectId) setProjectIdForSession(data.session.projectId);
+        }
       })
       .catch(() => {})
       .finally(() => setSessionLoading(false));
-  }, [sessionId, user]);
+  }, [sessionId, user, setProjectIdForSession]);
 
   useEffect(() => {
     if (!userLoading && !user) {
       if (inviteRole) {
-        router.push(`/studio/setup/${sessionId}?role=${inviteRole}`);
+        router.push(`/studio/${sessionId}/lobby?role=${inviteRole}`);
       } else {
-        router.push(`/login?redirect=${encodeURIComponent(`/studio/${sessionId}`)}`);
+        router.push(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}`)}`);
       }
     }
   }, [user, userLoading, inviteRole, sessionId, router]);
@@ -95,7 +105,7 @@ export default function StudioPage({ params }: StudioPageProps) {
       }
 
       setHasHandledSetupRedirect(true);
-      router.push(`/studio/setup/${sessionId}${roleForSetup ? `?role=${roleForSetup}` : ''}`);
+      router.push(`/studio/${sessionId}/lobby${roleForSetup ? `?role=${roleForSetup}` : ''}`);
       return;
     }
 

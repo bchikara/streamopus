@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@apollo/client/react';
-import { CalendarPlus, Video, Upload, Scissors, ChevronRight, ChevronDown, Mic2, User, Users, Copy, FolderPlus, type LucideIcon } from 'lucide-react';
+import { CalendarPlus, Video, Upload, ChevronRight, ChevronDown, Mic2, User, Users, Copy, FolderPlus, type LucideIcon } from 'lucide-react';
 import { DashboardShell } from '@/components/cue';
 import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -50,9 +50,13 @@ export default function NewProjectPage() {
     if (isStartingRecording) return;
     setIsStartingRecording(true);
     try {
-      const projectId = await createProject();
-      const session = await createQuickSession(undefined, projectId);
-      router.push(`/studio/setup/${session.id}`);
+      // Single create: createQuickSession (no existing project) makes the
+      // session AND its studio in one step, linking them bidirectionally
+      // (the studio carries this sessionId). Avoids the previous double
+      // create-project, and the recording resolves projectId from the
+      // session server-side (see finalizeRecordingQueue).
+      const session = await createQuickSession();
+      router.push(`/studio/${session.id}/lobby`);
     } catch (err) {
       logger.error('Failed to start recording:', err);
       showToast('error', 'Could not start recording');
@@ -92,7 +96,6 @@ export default function NewProjectPage() {
   const secondary: { icon: LucideIcon; title: string; onClick: () => void }[] = [
     { icon: Upload, title: 'Upload', onClick: () => setUploadOpen(true) },
     { icon: CalendarPlus, title: 'Schedule', onClick: () => { setProjectIdForSession(null); setCreateSessionModalOpen(true); } },
-    { icon: Scissors, title: 'Edit', onClick: () => router.push('/editor') },
   ];
 
   return (

@@ -122,8 +122,18 @@ finalizeRecordingQueue.process('finalize', async (job) => {
       }
     }
 
+    // Fail loudly rather than mint a random ObjectId (new ObjectId(undefined)),
+    // which would orphan the recording under a project that does not exist.
+    if (!resolvedProjectId) {
+      io.to(`studio:${sessionId}`).emit('recording-finalization-failed', {
+        tempRecordingId,
+        error: 'Recording could not be linked to a studio (no projectId on client or session).',
+      });
+      throw new Error(`Cannot finalize recording ${tempRecordingId}: no resolvable projectId for session ${sessionId}`);
+    }
+
     const recording = new Recording({
-      projectId: resolvedProjectId ?? new mongoose.Types.ObjectId(projectId),
+      projectId: resolvedProjectId,
       sessionId: new mongoose.Types.ObjectId(sessionId),
       tempRecordingId,
       name,

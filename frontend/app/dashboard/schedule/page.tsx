@@ -32,6 +32,7 @@ interface Session {
   status: 'scheduled' | 'live' | 'completed' | 'cancelled';
   createdAt: string;
   updatedAt: string;
+  projectId?: string;
   shareToken?: string;
 }
 
@@ -154,9 +155,11 @@ export default function SchedulePage() {
     setIsEditModalOpen(true);
   };
 
-  const handleGoToProject = (sessionId: string) => {
+  const handleGoToProject = (session: Session) => {
     setOpenMenuId(null);
-    router.push(`/dashboard/projects/${sessionId}`);
+    // Route by the studio (project) id, not the session id. Fall back to the
+    // studios list if the session was never linked to a project.
+    router.push(session.projectId ? `/dashboard/projects/${session.projectId}` : '/dashboard/projects');
   };
 
   const handleCopyJoinLink = (session: Session) => {
@@ -301,7 +304,7 @@ export default function SchedulePage() {
                       <Button
                         variant={session.status === 'live' ? 'primary' : 'subtle'}
                         size="sm"
-                        onClick={() => router.push(`/studio/setup/${session.id}`)}
+                        onClick={() => router.push(`/studio/${session.id}/lobby`)}
                       >
                         {session.status === 'live' ? 'Join' : 'Start'}
                       </Button>
@@ -346,7 +349,7 @@ export default function SchedulePage() {
                               </button>
 
                               <button
-                                onClick={() => handleGoToProject(session.id)}
+                                onClick={() => handleGoToProject(session)}
                                 className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-cue-text transition-colors hover:bg-white/[0.06]"
                               >
                                 <FolderOpen size={16} className="text-cue-muted" />
