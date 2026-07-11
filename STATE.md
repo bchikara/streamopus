@@ -16,11 +16,26 @@ Design + user-journey quality pass. Locked the cue/lime system (kill the 12 prev
 - `docs/USER_JOURNEY.md` — 5-stage spine + verified flow-problem table.
 - **4 journey blockers FIXED** (tsc+eslint clean): dashboard Overview dead `href="#"` CTAs → real routes; removed bare `/editor` 404 link from create screen; deduped `/login`→`/signin` (middleware + 6 call sites + `/login` now a redirect page); `/verify-email` now exits to `/dashboard/projects`.
 
-## Next steps
+## Flow audit done (flow-auditor, 2026-07-11) — FIXED vs OPEN
 
-- [ ] Review `flow-auditor` results (running now) — feature-flow simplicity/correctness for create/live/schedule/join + session-vs-project model.
-- [ ] Execute remaining kill-list: delete orphan tokens (`--opus-*`, `--ck-flame`) from globals.css; guard/remove `preview/*`, `/style`, `canvas-poc`; delete dead `Sidebar.tsx`; add Schedule to `DashboardShell` nav; merge `/about-us`; fix `/careers` + `#demo`.
-- [ ] Commit scaffolding + blocker fixes (in progress this session).
+FIXED + committed (`e94ef7b54`, tsc+eslint clean both sides):
+- MC-1 (was CRITICAL — record-now threw, product couldn't record): studio page rehydrates `projectIdForSession` from the fetched session; backend finalize fails loudly instead of orphaning under a random ObjectId.
+- MC-4/MC-5: record-now now single `createQuickSession()` (creates+bidirectionally links session↔studio); also fixed a leftover `/studio/setup/` route.
+- MC-7: schedule "Go to project" now uses `session.projectId` (was session id → 404).
+
+OPEN (from the audit — next up):
+- [ ] MC-2 (High): in-room `LiveStreamPanel` ignores the session's saved `streamDestinations` — host re-enters stream keys. Bigger fix (wire scheduled config → live; "connect account" OAuth is currently mock). Also LiveStreamPanel is off-brand orange (`#FF6600`).
+- [ ] MC-8 (Med): `/join/[token]` hard-codes `role=guest`; producer invitees can't enter with their role via the share link.
+- [ ] MC-6 (Med): non-atomic 3-write session create; link step "non-fatal" → a session can end up with unset projectId.
+- [ ] Overview Record → opens a 2nd Record screen (`projects/new`) instead of recording directly (medium friction).
+
+## Kill-list (design consistency) — still to do
+
+- [ ] Delete orphan tokens (`--opus-*`, `--ck-flame` orange) from globals.css; guard/remove `preview/*`, `/style`, `canvas-poc`; delete dead `Sidebar.tsx`; add Schedule to `DashboardShell` nav; merge `/about-us`; fix `/careers` + `#demo`.
+
+## Not committed yet
+
+- Large pre-existing redesign + video-FX work (landing `redesign/`, `preview/*`, `lobby/`, `lib/video/`, mediapipe, Lottie) — still uncommitted, left for a separate pass. `.claude/` skills+agents are gitignored (personal); decide if they should be team-shared.
 
 ## Branch state
 
