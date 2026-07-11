@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   X, Trash2, Radio, Wifi, WifiOff, Loader2, AlertCircle,
 } from 'lucide-react';
@@ -138,6 +138,46 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
 
   const effectiveRoom = roomName || sessionId || 'default-room';
 
+  // Seed the panel with the platforms the host already chose at schedule time.
+  // Session.streamDestinations is a list of platform names (no stream keys are
+  // stored), so we pre-create a row per platform with an empty key — the host
+  // only fills in the key rather than re-selecting platforms from scratch (MC-2).
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen || !sessionId || seededRef.current) return;
+    seededRef.current = true;
+    apiFetch(`/api/sessions/${sessionId}`)
+      .then((data) => {
+        const saved: unknown = data?.session?.streamDestinations;
+        if (!Array.isArray(saved) || saved.length === 0) return;
+        const validPlatforms = saved.filter(
+          (p): p is Platform => typeof p === 'string' && p in PLATFORMS,
+        );
+        if (validPlatforms.length === 0) return;
+        setDestinations((prev) => {
+          const existing = new Set(prev.map((d) => d.platform));
+          const seeded = validPlatforms
+            .filter((p) => !existing.has(p))
+            .map((platform) => {
+              const preset = PLATFORMS[platform];
+              return {
+                id: `seed-${platform}`,
+                platform,
+                label: preset.label,
+                rtmpUrl: preset.rtmpUrl,
+                streamKey: '',
+                status: 'idle' as StreamStatus,
+                enabled: false,
+              };
+            });
+          return [...prev, ...seeded];
+        });
+      })
+      .catch(() => {
+        // Non-fatal: the host can still add destinations manually.
+      });
+  }, [isOpen, sessionId]);
+
   // ─── Add destination ───────────────────────────────────────────────────────
   const handleAdd = () => {
     if (!newDest.streamKey.trim() && newDest.platform !== 'custom') return;
@@ -210,7 +250,14 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
     const dest = destinations.find(d => d.id === id);
     if (!dest) return;
 
+    // Can't enable a destination that has no stream key (e.g. a seeded row).
+    if (!dest.enabled && !dest.streamKey.trim() && dest.platform !== 'custom') {
+      setGlobalError(`Add a stream key for ${dest.label} before enabling it.`);
+      return;
+    }
+
     if (!isStreaming) {
+      setGlobalError(null);
       setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: !d.enabled } : d));
       return;
     }
@@ -329,7 +376,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                 placeholder={`Name (e.g. ${PLATFORMS[newDest.platform].label})`}
                 value={newDest.label}
                 onChange={e => setNewDest(p => ({ ...p, label: e.target.value }))}
-                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50"
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-cue-lime/50"
               />
 
               {/* Custom RTMP URL (only shown for custom) */}
@@ -339,7 +386,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                   placeholder="RTMP URL (e.g. rtmp://a.rtmp.youtube.com/live2)"
                   value={newDest.rtmpUrl}
                   onChange={e => setNewDest(p => ({ ...p, rtmpUrl: e.target.value }))}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50 font-mono"
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-cue-lime/50 font-mono"
                 />
               )}
 
@@ -350,7 +397,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                   placeholder="Stream key"
                   value={newDest.streamKey}
                   onChange={e => setNewDest(p => ({ ...p, streamKey: e.target.value }))}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50 font-mono"
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-cue-lime/50 font-mono"
                 />
                 <p className="text-gray-500 text-xs mt-1">
                   {newDest.platform === 'youtube' && 'Get your stream key from YouTube Studio → Go Live → Stream'}
@@ -365,7 +412,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
               <button
                 onClick={handleAdd}
                 disabled={!newDest.streamKey.trim() && newDest.platform !== 'custom'}
-                className="w-full py-2 bg-[#FF6600] hover:bg-[#FF6600]/80 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors text-sm"
+                className="w-full py-2 bg-cue-lime hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed text-cue-bg font-semibold rounded-lg transition-colors text-sm"
               >
                 Add destination
               </button>
@@ -399,7 +446,10 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                     <div className="flex-1 min-w-0">
                       <div className="text-white text-sm font-medium truncate">{dest.label}</div>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        {dest.status === 'idle' && <span className="text-gray-500 text-xs">Ready</span>}
+                        {dest.status === 'idle' && !dest.streamKey.trim() && dest.platform !== 'custom' && (
+                          <span className="text-yellow-500/80 text-xs">Needs stream key</span>
+                        )}
+                        {dest.status === 'idle' && (dest.streamKey.trim() || dest.platform === 'custom') && <span className="text-gray-500 text-xs">Ready</span>}
                         {dest.status === 'connecting' && (
                           <span className="text-yellow-400 text-xs flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Connecting…</span>
                         )}
@@ -412,16 +462,30 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                       </div>
                     </div>
 
-                    {/* Toggle */}
-                    <button
-                      onClick={() => handleToggle(dest.id)}
-                      disabled={dest.status === 'connecting'}
-                      className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
-                        dest.enabled ? 'bg-[#FF6600]' : 'bg-gray-600'
-                      }`}
-                    >
-                      <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${dest.enabled ? 'right-0.5' : 'left-0.5'}`} />
-                    </button>
+                    {/* Keyless (seeded) row: prompt for a key instead of a toggle */}
+                    {!dest.streamKey.trim() && dest.platform !== 'custom' ? (
+                      <button
+                        onClick={() => {
+                          setNewDest({ platform: dest.platform, label: dest.label, rtmpUrl: dest.rtmpUrl, streamKey: '' });
+                          setShowAddForm(true);
+                          handleRemove(dest.id);
+                        }}
+                        disabled={isStreaming}
+                        className="flex-shrink-0 rounded-lg border border-cue-lime/40 bg-cue-lime/10 px-3 py-1.5 text-xs font-medium text-cue-lime transition-colors hover:bg-cue-lime/20 disabled:opacity-40"
+                      >
+                        Add key
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleToggle(dest.id)}
+                        disabled={dest.status === 'connecting'}
+                        className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
+                          dest.enabled ? 'bg-cue-lime' : 'bg-gray-600'
+                        }`}
+                      >
+                        <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${dest.enabled ? 'right-0.5' : 'left-0.5'}`} />
+                      </button>
+                    )}
 
                     {/* Remove */}
                     <button
@@ -462,7 +526,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
               <button
                 onClick={handleGoLive}
                 disabled={enabledCount === 0}
-                className="w-full py-3 bg-[#FF6600] hover:bg-[#FF6600]/80 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3 bg-cue-lime hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed text-cue-bg font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <Wifi className="w-5 h-5" />
                 Go Live {enabledCount > 0 ? `· ${enabledCount} destination${enabledCount > 1 ? 's' : ''}` : ''}
