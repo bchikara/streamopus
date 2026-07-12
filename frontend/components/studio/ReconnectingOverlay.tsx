@@ -45,27 +45,27 @@ export default function ReconnectingOverlay({
     <div className="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center z-[9999]">
       <div className="max-w-md w-full mx-4">
         {/* Card */}
-        <div className="bg-gray-900 border border-gray-700 rounded-2xl p-8 shadow-2xl">
+        <div className="bg-cue-surface border border-white/[0.08] rounded-cue-xl p-8 shadow-cue-panel">
           {/* Icon */}
           <div className="flex justify-center mb-6">
             {isLastAttempt ? (
-              <div className="w-20 h-20 rounded-full bg-red-500/20 border-2 border-red-500 flex items-center justify-center">
-                <AlertCircle className="w-10 h-10 text-red-500" />
+              <div className="w-20 h-20 rounded-full bg-cue-danger/20 border-2 border-cue-danger flex items-center justify-center">
+                <AlertCircle className="w-10 h-10 text-cue-danger" />
               </div>
             ) : (
-              <div className="w-20 h-20 rounded-full bg-purple-500/20 border-2 border-purple-500 flex items-center justify-center">
-                <Loader2 className="w-10 h-10 text-purple-500 animate-spin" />
+              <div className="w-20 h-20 rounded-full bg-cue-lime/15 border-2 border-cue-lime/25 flex items-center justify-center">
+                <Loader2 className="w-10 h-10 text-cue-lime animate-spin" />
               </div>
             )}
           </div>
 
           {/* Title */}
-          <h2 className="text-white text-2xl font-bold text-center mb-2">
+          <h2 className="text-cue-text text-2xl font-bold text-center mb-2">
             {isLastAttempt ? 'Connection Failed' : `Reconnecting${dots}`}
           </h2>
 
           {/* Description */}
-          <p className="text-gray-400 text-center mb-6">
+          <p className="text-cue-muted text-center mb-6">
             {isLastAttempt
               ? 'Unable to establish connection after multiple attempts'
               : 'Attempting to restore your connection...'}

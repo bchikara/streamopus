@@ -72,28 +72,28 @@ export default function CanvasSidebar() {
   };
 
   return (
-    <div className="w-80 bg-[#1a1d2e]/95 backdrop-blur-xl border-l border-white/10 flex flex-col overflow-hidden">
+    <div className="w-80 bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] flex flex-col overflow-hidden">
       {/* Sidebar Header */}
-      <div className="p-4 border-b border-white/10">
-        <h2 className="text-white font-bold text-lg flex items-center gap-2">
-          <Palette className="w-5 h-5 text-opus-purple-400" />
+      <div className="p-4 border-b border-white/[0.08]">
+        <h2 className="text-cue-text font-bold text-lg flex items-center gap-2">
+          <Palette className="w-5 h-5 text-cue-lime" />
           Block Controls
         </h2>
         {editingFrame && (
-          <div className="mt-2 px-2 py-1 bg-opus-purple-600/20 rounded-lg border border-opus-purple-600/30">
-            <p className="text-opus-purple-300 text-xs font-semibold">
+          <div className="mt-2 px-2 py-1 bg-cue-lime/15 rounded-cue border border-cue-lime/25">
+            <p className="text-cue-lime text-xs font-semibold">
               Editing: {editingFrame.name}
             </p>
           </div>
         )}
-        <p className="text-gray-400 text-xs mt-1">
+        <p className="text-cue-muted text-xs mt-1">
           Add and manage blocks in current frame
         </p>
       </div>
 
       {/* Add New Block Section */}
-      <div className="p-4 border-b border-white/10 bg-white/5">
-        <label className="text-white text-sm font-semibold mb-2 block">
+      <div className="p-4 border-b border-white/[0.08] bg-white/5">
+        <label className="text-cue-text text-sm font-semibold mb-2 block">
           Add Block
         </label>
 
@@ -103,10 +103,10 @@ export default function CanvasSidebar() {
             <button
               key={blockType.type}
               onClick={() => setSelectedBlockType(blockType.type)}
-              className={`p-2 rounded-lg transition-all flex flex-col items-center justify-center gap-1 ${
+              className={`p-2 rounded-cue transition-all flex flex-col items-center justify-center gap-1 ${
                 selectedBlockType === blockType.type
-                  ? 'bg-opus-purple-600 text-white ring-2 ring-opus-purple-400'
-                  : 'bg-white/5 text-gray-400 hover:bg-white/10'
+                  ? 'bg-cue-lime text-cue-bg ring-2 ring-cue-lime'
+                  : 'bg-white/5 text-cue-muted hover:bg-white/10'
               }`}
               title={blockType.label}
             >
@@ -124,11 +124,11 @@ export default function CanvasSidebar() {
             value={newBlockName}
             onChange={(e) => setNewBlockName(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && handleAddBlock()}
-            className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-opus-purple-500"
+            className="flex-1 bg-white/5 border border-white/[0.08] rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:ring-2 focus:ring-cue-lime"
           />
           <button
             onClick={handleAddBlock}
-            className="px-4 py-2 bg-opus-purple-600 hover:bg-opus-purple-700 text-white rounded-lg transition-colors flex items-center gap-2 font-semibold"
+            className="px-4 py-2 bg-cue-lime hover:bg-cue-lime text-cue-bg rounded-cue transition-colors flex items-center gap-2 font-semibold"
           >
             <Plus className="w-4 h-4" />
             Add
@@ -137,16 +137,16 @@ export default function CanvasSidebar() {
       </div>
 
       {/* Canvas Settings */}
-      <div className="p-4 border-b border-white/10 space-y-3">
-        <h3 className="text-white text-sm font-semibold mb-2">Settings</h3>
+      <div className="p-4 border-b border-white/[0.08] space-y-3">
+        <h3 className="text-cue-text text-sm font-semibold mb-2">Settings</h3>
 
         {/* Show Grid Toggle */}
         <label className="flex items-center justify-between cursor-pointer group">
-          <span className="text-gray-300 text-sm group-hover:text-white transition-colors">Show Grid</span>
+          <span className="text-cue-muted text-sm group-hover:text-cue-text transition-colors">Show Grid</span>
           <div
             onClick={() => setShowGrid(!showGrid)}
             className={`relative w-11 h-6 rounded-full transition-colors ${
-              showGrid ? 'bg-opus-purple-600' : 'bg-gray-600'
+              showGrid ? 'bg-cue-lime' : 'bg-cue-raised'
             }`}
           >
             <div
@@ -159,11 +159,11 @@ export default function CanvasSidebar() {
 
         {/* Snap to Grid Toggle */}
         <label className="flex items-center justify-between cursor-pointer group">
-          <span className="text-gray-300 text-sm group-hover:text-white transition-colors">Snap to Grid</span>
+          <span className="text-cue-muted text-sm group-hover:text-cue-text transition-colors">Snap to Grid</span>
           <div
             onClick={() => setSnapToGrid(!snapToGrid)}
             className={`relative w-11 h-6 rounded-full transition-colors ${
-              snapToGrid ? 'bg-opus-purple-600' : 'bg-gray-600'
+              snapToGrid ? 'bg-cue-lime' : 'bg-cue-raised'
             }`}
           >
             <div
@@ -176,11 +176,11 @@ export default function CanvasSidebar() {
 
         {/* Snap to Blocks Toggle */}
         <label className="flex items-center justify-between cursor-pointer group">
-          <span className="text-gray-300 text-sm group-hover:text-white transition-colors">Snap to Blocks</span>
+          <span className="text-cue-muted text-sm group-hover:text-cue-text transition-colors">Snap to Blocks</span>
           <div
             onClick={() => setSnapToBlocks(!snapToBlocks)}
             className={`relative w-11 h-6 rounded-full transition-colors ${
-              snapToBlocks ? 'bg-opus-purple-600' : 'bg-gray-600'
+              snapToBlocks ? 'bg-cue-lime' : 'bg-cue-raised'
             }`}
           >
             <div
@@ -193,7 +193,7 @@ export default function CanvasSidebar() {
 
         {/* Grid Size */}
         <div>
-          <label className="text-gray-300 text-sm block mb-1">Grid Size: {gridSize}px</label>
+          <label className="text-cue-muted text-sm block mb-1">Grid Size: {gridSize}px</label>
           <input
             type="range"
             min="10"
@@ -201,27 +201,27 @@ export default function CanvasSidebar() {
             step="5"
             value={gridSize}
             onChange={(e) => setGridSize(parseInt(e.target.value))}
-            className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-opus-purple-600"
+            className="w-full h-2 bg-cue-raised rounded-cue appearance-none cursor-pointer accent-cue-lime"
           />
         </div>
       </div>
 
       {/* Selected Block Properties */}
       {selectedBlockId && blocks.find(b => b.id === selectedBlockId) && (
-        <div className="p-4 border-b border-white/10 bg-opus-purple-600/10">
+        <div className="p-4 border-b border-white/[0.08] bg-cue-lime/10">
           {(() => {
             const selectedBlock = blocks.find(b => b.id === selectedBlockId)!;
             return (
               <>
-                <h3 className="text-white text-sm font-semibold mb-3">Block Timer</h3>
+                <h3 className="text-cue-text text-sm font-semibold mb-3">Block Timer</h3>
 
                 {/* Timer Toggle */}
                 <label className="flex items-center justify-between cursor-pointer group mb-3">
-                  <span className="text-gray-300 text-sm group-hover:text-white transition-colors">Enable Timer</span>
+                  <span className="text-cue-muted text-sm group-hover:text-cue-text transition-colors">Enable Timer</span>
                   <div
                     onClick={() => updateBlock(selectedBlock.id, { timerEnabled: !selectedBlock.timerEnabled })}
                     className={`relative w-11 h-6 rounded-full transition-colors ${
-                      selectedBlock.timerEnabled ? 'bg-opus-purple-600' : 'bg-gray-600'
+                      selectedBlock.timerEnabled ? 'bg-cue-lime' : 'bg-cue-raised'
                     }`}
                   >
                     <div
@@ -235,7 +235,7 @@ export default function CanvasSidebar() {
                 {/* Timer Duration */}
                 {selectedBlock.timerEnabled && (
                   <div>
-                    <label className="text-gray-300 text-sm block mb-1">
+                    <label className="text-cue-muted text-sm block mb-1">
                       Auto-hide after: {selectedBlock.timerDuration || 5}s
                     </label>
                     <input
@@ -245,9 +245,9 @@ export default function CanvasSidebar() {
                       step="1"
                       value={selectedBlock.timerDuration || 5}
                       onChange={(e) => updateBlock(selectedBlock.id, { timerDuration: parseInt(e.target.value) })}
-                      className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-opus-purple-600"
+                      className="w-full h-2 bg-cue-raised rounded-cue appearance-none cursor-pointer accent-cue-lime"
                     />
-                    <div className="flex justify-between text-xs text-gray-500 mt-1">
+                    <div className="flex justify-between text-xs text-cue-faint mt-1">
                       <span>3s</span>
                       <span>60s</span>
                     </div>
@@ -262,13 +262,13 @@ export default function CanvasSidebar() {
       {/* Blocks List */}
       <div className="flex-1 overflow-y-auto p-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-white text-sm font-semibold">
+          <h3 className="text-cue-text text-sm font-semibold">
             Blocks ({blocks.length})
           </h3>
           {blocks.length > 0 && (
             <button
               onClick={clearCanvas}
-              className="text-red-400 hover:text-red-300 text-xs flex items-center gap-1"
+              className="text-cue-danger hover:text-cue-danger text-xs flex items-center gap-1"
             >
               <Trash2 className="w-3 h-3" />
               Clear All
@@ -279,10 +279,10 @@ export default function CanvasSidebar() {
         {blocks.length === 0 ? (
           <div className="text-center py-8">
             <div className="w-16 h-16 mx-auto mb-3 bg-white/5 rounded-full flex items-center justify-center">
-              <Plus className="w-8 h-8 text-gray-500" />
+              <Plus className="w-8 h-8 text-cue-faint" />
             </div>
-            <p className="text-gray-400 text-sm">No blocks yet</p>
-            <p className="text-gray-500 text-xs mt-1">Add a block to get started</p>
+            <p className="text-cue-muted text-sm">No blocks yet</p>
+            <p className="text-cue-faint text-xs mt-1">Add a block to get started</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -297,10 +297,10 @@ export default function CanvasSidebar() {
                     bringToFront(block.id);
                   }}
                   className={`
-                    p-3 rounded-lg cursor-pointer transition-all group
+                    p-3 rounded-cue cursor-pointer transition-all group
                     ${
                       selectedBlockId === block.id
-                        ? 'bg-opus-purple-600/20 ring-2 ring-opus-purple-500'
+                        ? 'bg-cue-lime/15 ring-2 ring-cue-lime'
                         : 'bg-white/5 hover:bg-white/10'
                     }
                   `}
@@ -311,7 +311,7 @@ export default function CanvasSidebar() {
                         className="w-3 h-3 rounded-full flex-shrink-0"
                         style={{ background: block.color }}
                       ></div>
-                      <span className="text-white text-sm font-medium truncate">
+                      <span className="text-cue-text text-sm font-medium truncate">
                         {block.name}
                       </span>
                     </div>
@@ -325,9 +325,9 @@ export default function CanvasSidebar() {
                         title={block.visible ? 'Hide' : 'Show'}
                       >
                         {block.visible ? (
-                          <Eye className="w-4 h-4 text-gray-400" />
+                          <Eye className="w-4 h-4 text-cue-muted" />
                         ) : (
-                          <EyeOff className="w-4 h-4 text-gray-600" />
+                          <EyeOff className="w-4 h-4 text-cue-faint" />
                         )}
                       </button>
                       <button
@@ -339,9 +339,9 @@ export default function CanvasSidebar() {
                         title={block.locked ? 'Unlock' : 'Lock'}
                       >
                         {block.locked ? (
-                          <Lock className="w-4 h-4 text-yellow-400" />
+                          <Lock className="w-4 h-4 text-cue-warn" />
                         ) : (
-                          <Unlock className="w-4 h-4 text-gray-400" />
+                          <Unlock className="w-4 h-4 text-cue-muted" />
                         )}
                       </button>
                       <button
@@ -349,14 +349,14 @@ export default function CanvasSidebar() {
                           e.stopPropagation();
                           deleteBlock(block.id);
                         }}
-                        className="p-1 hover:bg-red-500/20 rounded transition-colors"
+                        className="p-1 hover:bg-cue-danger/20 rounded transition-colors"
                         title="Delete"
                       >
-                        <Trash2 className="w-4 h-4 text-red-400" />
+                        <Trash2 className="w-4 h-4 text-cue-danger" />
                       </button>
                     </div>
                   </div>
-                  <div className="text-xs text-gray-400 space-y-0.5">
+                  <div className="text-xs text-cue-muted space-y-0.5">
                     <div>Position: ({Math.round(block.x)}, {Math.round(block.y)})</div>
                     <div>Size: {Math.round(block.width)} × {Math.round(block.height)}</div>
                     <div className="flex items-center gap-2">
@@ -372,15 +372,15 @@ export default function CanvasSidebar() {
       </div>
 
       {/* Bottom Actions */}
-      <div className="p-4 border-t border-white/10 space-y-2">
+      <div className="p-4 border-t border-white/[0.08] space-y-2">
         <button
           onClick={updateCurrentFrame}
-          className="w-full px-4 py-2.5 bg-opus-purple-600 hover:bg-opus-purple-700 text-white rounded-lg transition-colors flex items-center justify-center gap-2 font-semibold"
+          className="w-full px-4 py-2.5 bg-cue-lime hover:bg-cue-lime text-cue-bg rounded-cue transition-colors flex items-center justify-center gap-2 font-semibold"
         >
           <Save className="w-4 h-4" />
           Save to Current Frame
         </button>
-        <div className="text-xs text-gray-400 text-center pt-2 border-t border-white/5">
+        <div className="text-xs text-cue-muted text-center pt-2 border-t border-white/5">
           Changes auto-save when switching frames
         </div>
       </div>

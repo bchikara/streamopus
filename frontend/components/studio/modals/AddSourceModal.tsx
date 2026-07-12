@@ -124,19 +124,19 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-            className="fixed right-0 top-0 bottom-0 w-full max-w-xl bg-[#1a1d2e]/90 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 overflow-y-auto"
+            className="fixed right-0 top-0 bottom-0 w-full max-w-xl bg-cue-overlay backdrop-blur-2xl border-l border-white/[0.08] shadow-cue-panel z-50 overflow-y-auto"
           >
         {/* Header */}
-        <div className="sticky top-0 bg-[#1a1d2e]/95 backdrop-blur-xl border-b border-white/10 p-6 flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-cue-overlay backdrop-blur-xl border-b border-white/[0.08] p-6 flex items-center justify-between z-10">
           <div>
-            <h2 className="text-xl font-bold text-white">Add Source</h2>
-            <p className="text-sm text-gray-400 mt-1">
+            <h2 className="text-xl font-bold text-cue-text">Add Source</h2>
+            <p className="text-sm text-cue-muted mt-1">
               {selectedSource ? 'Configure source settings' : 'Choose a source type'}
             </p>
           </div>
           <button
             onClick={handleClose}
-            className="text-gray-400 hover:text-white transition-colors p-2 hover:bg-white/10 rounded-lg"
+            className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-white/10 rounded-cue"
           >
             <X className="w-5 h-5" />
           </button>
@@ -163,17 +163,17 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                       onClick={() => handleSelectSource(source)}
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
-                      className="w-full p-4 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-opus-purple-600/50 rounded-xl transition-all text-left group"
+                      className="w-full p-4 bg-white/5 hover:bg-white/10 border border-white/[0.08] hover:border-cue-lime/25 rounded-cue-lg transition-all text-left group"
                     >
                       <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-opus-purple-600/20 to-opus-purple-700/20 border border-opus-purple-600/30 flex items-center justify-center group-hover:border-opus-purple-600/50 transition-all">
-                          <Icon className="w-6 h-6 text-opus-purple-400" />
+                        <div className="w-12 h-12 rounded-cue-lg bg-cue-lime/15 border border-cue-lime/25 flex items-center justify-center group-hover:border-cue-lime/30 transition-all">
+                          <Icon className="w-6 h-6 text-cue-lime" />
                         </div>
                         <div className="flex-1">
-                          <div className="text-white font-medium">{source.name}</div>
-                          <div className="text-sm text-gray-400 mt-0.5">{source.description}</div>
+                          <div className="text-cue-text font-medium">{source.name}</div>
+                          <div className="text-sm text-cue-muted mt-0.5">{source.description}</div>
                         </div>
-                        <div className="text-opus-purple-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="text-cue-lime opacity-0 group-hover:opacity-100 transition-opacity">
                           →
                         </div>
                       </div>
@@ -192,24 +192,24 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                 className="space-y-6"
               >
                 {/* Selected Source Info */}
-                <div className="p-4 bg-white/5 border border-white/10 rounded-xl">
+                <div className="p-4 bg-white/5 border border-white/[0.08] rounded-cue-lg">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-opus-purple-600/20 to-opus-purple-700/20 border border-opus-purple-600/30 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-cue bg-cue-lime/15 border border-cue-lime/25 flex items-center justify-center">
                       {(() => {
                         const Icon = selectedSource.icon;
-                        return <Icon className="w-5 h-5 text-opus-purple-400" />;
+                        return <Icon className="w-5 h-5 text-cue-lime" />;
                       })()}
                     </div>
                     <div>
-                      <div className="text-white font-medium">{selectedSource.name}</div>
-                      <div className="text-xs text-gray-400">{selectedSource.description}</div>
+                      <div className="text-cue-text font-medium">{selectedSource.name}</div>
+                      <div className="text-xs text-cue-muted">{selectedSource.description}</div>
                     </div>
                   </div>
                 </div>
 
                 {/* Source Name Input */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">
+                  <label className="block text-sm font-medium text-cue-text mb-2">
                     Source Name
                   </label>
                   <input
@@ -217,20 +217,20 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                     value={sourceName}
                     onChange={(e) => setSourceName(e.target.value)}
                     placeholder={selectedSource.name}
-                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:border-opus-purple-600 focus:ring-2 focus:ring-opus-purple-600/20 focus:outline-none transition-all"
+                    className="w-full px-4 py-3 bg-white/5 border border-white/[0.08] rounded-cue-lg text-cue-text placeholder-cue-faint focus:border-cue-lime focus:ring-2 focus:ring-cue-lime/20 focus:outline-none transition-all"
                   />
                 </div>
 
                 {/* Video Device Selection */}
                 {selectedSource.deviceKind === 'videoinput' && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">
+                    <label className="block text-sm font-medium text-cue-text mb-2">
                       Video Device
                     </label>
                     <select
                       value={selectedVideoDeviceId}
                       onChange={(e) => setSelectedVideoDeviceId(e.target.value)}
-                      className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:border-opus-purple-600 focus:ring-2 focus:ring-opus-purple-600/20 focus:outline-none transition-all appearance-none cursor-pointer"
+                      className="w-full px-4 py-3 bg-white/5 border border-white/[0.08] rounded-cue-lg text-cue-text focus:border-cue-lime focus:ring-2 focus:ring-cue-lime/20 focus:outline-none transition-all appearance-none cursor-pointer"
                       style={{
                         backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='white'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
                         backgroundRepeat: 'no-repeat',
@@ -248,7 +248,7 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                         ))
                       )}
                     </select>
-                    <p className="text-xs text-gray-500 mt-2">
+                    <p className="text-xs text-cue-faint mt-2">
                       Includes cameras, HDMI capture cards (Elgato, AverMedia), and webcams
                     </p>
                   </div>
@@ -261,16 +261,16 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                     animate={{ opacity: 1, height: 'auto' }}
                     transition={{ duration: 0.3, delay: 0.1 }}
                   >
-                    <div className="p-4 bg-white/5 border border-white/10 rounded-xl">
+                    <div className="p-4 bg-white/5 border border-white/[0.08] rounded-cue-lg">
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
-                          <div className="text-white font-medium mb-1">Include Audio</div>
-                          <div className="text-xs text-gray-400">Capture audio from selected device</div>
+                          <div className="text-cue-text font-medium mb-1">Include Audio</div>
+                          <div className="text-xs text-cue-muted">Capture audio from selected device</div>
                         </div>
                         <button
                           onClick={() => setIncludeAudio(!includeAudio)}
                           className={`relative w-12 h-7 rounded-full transition-all ${
-                            includeAudio ? 'bg-opus-purple-600' : 'bg-gray-600'
+                            includeAudio ? 'bg-cue-lime' : 'bg-cue-raised'
                           }`}
                         >
                           <motion.div
@@ -294,13 +294,13 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.3 }}
                     >
-                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                      <label className="block text-sm font-medium text-cue-text mb-2">
                         Audio Device
                       </label>
                       <select
                         value={selectedAudioDeviceId}
                         onChange={(e) => setSelectedAudioDeviceId(e.target.value)}
-                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:border-opus-purple-600 focus:ring-2 focus:ring-opus-purple-600/20 focus:outline-none transition-all appearance-none cursor-pointer"
+                        className="w-full px-4 py-3 bg-white/5 border border-white/[0.08] rounded-cue-lg text-cue-text focus:border-cue-lime focus:ring-2 focus:ring-cue-lime/20 focus:outline-none transition-all appearance-none cursor-pointer"
                         style={{
                           backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='white'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
                           backgroundRepeat: 'no-repeat',
@@ -318,7 +318,7 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                           ))
                         )}
                       </select>
-                      <p className="text-xs text-gray-500 mt-2">
+                      <p className="text-xs text-cue-faint mt-2">
                         Includes microphones and audio interfaces
                       </p>
                     </motion.div>
@@ -331,7 +331,7 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                     onClick={() => setSelectedSource(null)}
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    className="flex-1 px-6 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl transition-all font-medium"
+                    className="flex-1 px-6 py-3 bg-white/5 hover:bg-white/10 border border-white/[0.08] text-cue-text rounded-cue-lg transition-all font-medium"
                   >
                     Back
                   </motion.button>
@@ -339,7 +339,7 @@ export default function AddSourceModal({ isOpen, onClose, onAddSource }: AddSour
                     onClick={handleAddSource}
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-opus-purple-600 to-opus-purple-700 hover:from-opus-purple-700 hover:to-opus-purple-800 text-white rounded-xl transition-all font-medium shadow-lg shadow-opus-purple-600/20 flex items-center justify-center gap-2"
+                    className="flex-1 px-6 py-3 bg-cue-lime hover:bg-cue-lime text-cue-bg rounded-cue-lg transition-all font-medium shadow-cue-card flex items-center justify-center gap-2"
                   >
                     <Check className="w-4 h-4" />
                     Add Source

@@ -450,19 +450,19 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
           />
 
           {/* Sidebar Panel */}
-          <div className="fixed right-0 top-0 h-screen w-[420px] bg-[#1a1d2e]/95 backdrop-blur-xl border-l border-white/10 overflow-y-auto z-50 shadow-2xl animate-slide-in-right flex flex-col">
+          <div className="fixed right-0 top-0 h-screen w-[420px] bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] overflow-y-auto z-50 shadow-cue-panel animate-slide-in-right flex flex-col">
             {/* Header */}
-            <div className="p-4 border-b border-white/10 bg-[#1a1d2e]/95 backdrop-blur-xl">
+            <div className="p-4 border-b border-white/[0.08] bg-cue-surface/95 backdrop-blur-xl">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-white font-semibold text-lg">Media</h3>
+                <h3 className="text-cue-text font-semibold text-lg">Media</h3>
                 <button
                   onClick={onClose}
-                  className="text-gray-400 hover:text-white transition-colors p-2 hover:bg-white/10 rounded-lg"
+                  className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-white/10 rounded-cue"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <p className="text-gray-400 text-sm">
+              <p className="text-cue-muted text-sm">
                 Play audio and video files. Files played while recording are saved as a separated tracks.
               </p>
             </div>

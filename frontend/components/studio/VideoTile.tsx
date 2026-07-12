@@ -64,7 +64,7 @@ export function VideoTile({
   const shouldMirror = !isScreenShareTile;
 
   return (
-    <div className="group relative w-full h-full bg-gray-900 overflow-hidden rounded-2xl flex items-center justify-center">
+    <div className="group relative w-full h-full bg-cue-surface overflow-hidden rounded-cue-xl flex items-center justify-center">
       {hasStream && (isScreenShareTile || participant.isCameraOn) ? (
         <VideoPlayer
           stream={displayStream}
@@ -73,15 +73,15 @@ export function VideoTile({
           className="w-full h-full object-contain"
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-800 to-gray-900">
+        <div className="w-full h-full flex items-center justify-center bg-cue-raised">
           <div className="text-center">
-            <div className="w-24 h-24 mx-auto mb-3 bg-opus-purple-600/20 rounded-full flex items-center justify-center border-2 border-opus-purple-600/40">
-              <span className="text-white text-3xl font-bold">
+            <div className="w-24 h-24 mx-auto mb-3 bg-cue-lime/15 rounded-full flex items-center justify-center border-2 border-cue-lime/25">
+              <span className="text-cue-text text-3xl font-bold">
                 {participant.name.charAt(0).toUpperCase()}
               </span>
             </div>
-            <p className="text-white font-medium">{participant.name}</p>
-            <p className="text-gray-400 text-sm mt-1">
+            <p className="text-cue-text font-medium">{participant.name}</p>
+            <p className="text-cue-muted text-sm mt-1">
               {isLocal && participant.isCameraOn && !hasStream ? 'No stream - check console (F12)' : 'Camera off'}
             </p>
           </div>
@@ -89,27 +89,27 @@ export function VideoTile({
       )}
 
       {participant.connectionState === 'connecting' && (
-        <div className="absolute inset-0 bg-[#0A0A0A]/95 backdrop-blur-sm flex items-center justify-center z-10 rounded-2xl">
+        <div className="absolute inset-0 bg-cue-bg/95 backdrop-blur-sm flex items-center justify-center z-10 rounded-cue-xl">
           <div className="text-center">
-            <div className="w-12 h-12 border-3 border-gray-600 border-t-gray-300 rounded-full animate-spin mx-auto mb-3"></div>
-            <div className="text-gray-300 text-base font-medium mb-1">Connecting...</div>
-            <div className="text-gray-500 text-sm">{participant.name}</div>
+            <div className="w-12 h-12 border-3 border-cue-raised border-t-cue-text rounded-full animate-spin mx-auto mb-3"></div>
+            <div className="text-cue-muted text-base font-medium mb-1">Connecting...</div>
+            <div className="text-cue-faint text-sm">{participant.name}</div>
           </div>
         </div>
       )}
 
       {participant.connectionState === 'reconnecting' && (
-        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-10 rounded-2xl">
+        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-10 rounded-cue-xl">
           <div className="text-center">
-            <div className="w-12 h-12 border-4 border-opus-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-            <div className="text-white text-lg font-semibold">Reconnecting...</div>
+            <div className="w-12 h-12 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+            <div className="text-cue-text text-lg font-semibold">Reconnecting...</div>
           </div>
         </div>
       )}
 
       {participant.hasRaisedHand && (
-        <div className="absolute top-3 left-3 px-3 py-1.5 bg-[#FF6600] backdrop-blur-sm rounded-lg flex items-center gap-2 shadow-lg animate-pulse">
-          <Hand className="w-5 h-5 text-white" />
+        <div className="absolute top-3 left-3 px-3 py-1.5 bg-cue-lime backdrop-blur-sm rounded-cue flex items-center gap-2 shadow-lg animate-pulse">
+          <Hand className="w-5 h-5 text-cue-bg" />
         </div>
       )}
 
@@ -117,22 +117,22 @@ export function VideoTile({
         onClick={() => onTogglePin(participant.id)}
         className={`absolute top-3 right-3 w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-lg opacity-0 group-hover:opacity-100 ${
           pinnedParticipantId === participant.id
-            ? 'bg-opus-purple-600 hover:bg-opus-purple-700'
+            ? 'bg-cue-lime hover:bg-cue-lime/90'
             : 'bg-black/60 hover:bg-black/80 backdrop-blur-sm'
         }`}
         title={pinnedParticipantId === participant.id ? 'Unpin' : 'Pin'}
       >
-        <Pin className="w-5 h-5 text-white" />
+        <Pin className={`w-5 h-5 ${pinnedParticipantId === participant.id ? 'text-cue-bg' : 'text-white'}`} />
       </button>
 
-      <div className={`absolute bottom-3 left-3 px-3 py-1.5 bg-black/60 backdrop-blur-sm rounded-lg flex items-center gap-2 transition-opacity ${
+      <div className={`absolute bottom-3 left-3 px-3 py-1.5 bg-black/60 backdrop-blur-sm rounded-cue flex items-center gap-2 transition-opacity ${
         isScreenShareTile ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
       }`}>
         <span className="text-white text-sm font-medium">{participant.name}</span>
         {!isScreenShareTile && (
           participant.isMicOn
-            ? <Mic className="w-4 h-4 text-green-400" />
-            : <MicOff className="w-4 h-4 text-red-400" />
+            ? <Mic className="w-4 h-4 text-cue-success" />
+            : <MicOff className="w-4 h-4 text-cue-danger" />
         )}
       </div>
 

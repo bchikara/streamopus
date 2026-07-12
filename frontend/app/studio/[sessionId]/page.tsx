@@ -138,10 +138,10 @@ export default function StudioPage({ params }: StudioPageProps) {
 
   if (userLoading || sessionLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-opus-dark-900">
+      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-opus-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-400">Loading studio...</p>
+          <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-cue-muted">Loading studio...</p>
         </div>
       </div>
     );
@@ -149,10 +149,10 @@ export default function StudioPage({ params }: StudioPageProps) {
 
   if (!user) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-opus-dark-900">
+      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-opus-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-400">Redirecting to login...</p>
+          <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-cue-muted">Redirecting to login...</p>
         </div>
       </div>
     );
@@ -163,10 +163,10 @@ export default function StudioPage({ params }: StudioPageProps) {
   if (userRole === 'guest') return <GuestView sessionId={sessionId} />;
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-opus-dark-900">
+    <div className="flex items-center justify-center min-h-screen bg-cue-bg">
       <div className="text-center">
-        <div className="w-16 h-16 border-4 border-opus-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-        <p className="text-gray-400">Determining your role...</p>
+        <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+        <p className="text-cue-muted">Determining your role...</p>
       </div>
     </div>
   );

@@ -442,19 +442,19 @@ export default function ChatSidebar({
         animate={{ x: 0 }}
         exit={{ x: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="fixed right-0 top-0 bottom-0 w-full sm:w-[380px] max-w-[380px] bg-[#1a1d2e]/95 backdrop-blur-xl border-l border-white/10 shadow-2xl z-50 flex flex-col"
+        className="fixed right-0 top-0 bottom-0 w-full sm:w-[380px] max-w-[380px] bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] shadow-cue-panel z-50 flex flex-col"
         style={{ height: '100dvh' }}
       >
         {/* Header */}
-        <div className="flex-shrink-0 p-4 border-b border-white/10 bg-[#1a1d2e]/95 backdrop-blur-xl">
+        <div className="flex-shrink-0 p-4 border-b border-white/[0.08] bg-cue-surface/95 backdrop-blur-xl">
           <div className="flex items-center justify-between">
-            <h3 className="text-white font-semibold flex items-center gap-2">
-              <MessageCircle className="w-5 h-5 text-opus-purple-400" />
+            <h3 className="text-cue-text font-semibold flex items-center gap-2">
+              <MessageCircle className="w-5 h-5 text-cue-lime" />
               Chat
             </h3>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-white transition-colors p-1 hover:bg-white/10 rounded-lg"
+              className="text-cue-muted hover:text-cue-text transition-colors p-1 hover:bg-white/10 rounded-cue"
             >
               <X className="w-5 h-5" />
             </button>
@@ -475,8 +475,8 @@ export default function ChatSidebar({
         {/* Loading indicator at top - only for pagination */}
         {isLoadingMore && messages.length > 0 && (
           <div className="flex justify-center py-3 mb-2">
-            <div className="bg-black/40 backdrop-blur-sm px-4 py-2 rounded-full border border-white/10">
-              <Loader2 className="w-5 h-5 text-opus-purple-400 animate-spin" />
+            <div className="bg-black/40 backdrop-blur-sm px-4 py-2 rounded-full border border-white/[0.08]">
+              <Loader2 className="w-5 h-5 text-cue-lime animate-spin" />
             </div>
           </div>
         )}
@@ -484,18 +484,18 @@ export default function ChatSidebar({
         {/* Empty state - only show after initial load completes */}
         {messages.length === 0 && !isInitialLoad && (
           <div className="flex flex-col items-center justify-center h-full text-center px-6">
-            <div className="w-16 h-16 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center mb-4">
-              <MessageCircle className="w-8 h-8 text-gray-500" />
+            <div className="w-16 h-16 rounded-cue-lg bg-white/5 border border-white/[0.08] flex items-center justify-center mb-4">
+              <MessageCircle className="w-8 h-8 text-cue-faint" />
             </div>
-            <h4 className="text-white text-sm font-medium mb-1">No messages yet</h4>
-            <p className="text-gray-500 text-xs">Start the conversation!</p>
+            <h4 className="text-cue-text text-sm font-medium mb-1">No messages yet</h4>
+            <p className="text-cue-faint text-xs">Start the conversation!</p>
           </div>
         )}
 
         {/* Initial loading state */}
         {messages.length === 0 && isInitialLoad && (
           <div className="flex items-center justify-center h-full">
-            <Loader2 className="w-8 h-8 text-opus-purple-400 animate-spin" />
+            <Loader2 className="w-8 h-8 text-cue-lime animate-spin" />
           </div>
         )}
 
@@ -510,7 +510,7 @@ export default function ChatSidebar({
               {/* Sticky Day Header - shows only on scroll */}
               {showDateBadges && (
                 <div className="sticky top-0 z-10 flex items-center justify-center py-2 mb-4 transition-opacity duration-300">
-                  <div className="text-xs text-gray-400 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10">
+                  <div className="text-xs text-cue-muted bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/[0.08]">
                     {getDateLabel(firstMessageTime)}
                   </div>
                 </div>
@@ -528,7 +528,7 @@ export default function ChatSidebar({
               {/* User name for other users (not for current user) */}
               {group.userId !== currentUserId && (
                 <div className="pl-10 mb-1">
-                  <span className="text-xs font-semibold text-gray-400">{group.userName}</span>
+                  <span className="text-xs font-semibold text-cue-muted">{group.userName}</span>
                 </div>
               )}
 
@@ -569,7 +569,7 @@ export default function ChatSidebar({
                       {/* Avatar - only on last message */}
                       <div className="w-8 h-8 flex-shrink-0">
                         {isLastInGroup && (
-                          <div className="w-full h-full rounded-full bg-gradient-to-br from-opus-purple-600 to-opus-gold-500 flex items-center justify-center text-white text-xs font-semibold">
+                          <div className="w-full h-full rounded-full bg-cue-lime flex items-center justify-center text-cue-bg text-xs font-semibold">
                             {msg.userName.charAt(0).toUpperCase()}
                           </div>
                         )}
@@ -580,8 +580,8 @@ export default function ChatSidebar({
                         <div
                           className={`relative ${borderRadiusClass} ${
                             isFromCurrentUser
-                              ? 'bg-opus-purple-600 text-white px-2 pt-2 pb-2'
-                              : 'bg-white/5 text-white border border-white/10 px-3 pt-2 pb-2'
+                              ? 'bg-cue-lime text-cue-bg px-2 pt-2 pb-2'
+                              : 'bg-white/5 text-cue-text border border-white/[0.08] px-3 pt-2 pb-2'
                           }`}
                           style={{
                             maxWidth: isFromCurrentUser ? '70%' : '75%',
@@ -595,7 +595,7 @@ export default function ChatSidebar({
                               href={msg.linkPreview.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block mb-2 rounded-lg overflow-hidden bg-black/20 border border-white/10 hover:bg-black/30 transition-all cursor-pointer group"
+                              className="block mb-2 rounded-cue overflow-hidden bg-black/20 border border-white/[0.08] hover:bg-black/30 transition-all cursor-pointer group"
                             >
                               {msg.linkPreview.image && (
                                 // eslint-disable-next-line @next/next/no-img-element -- arbitrary remote preview URL with onError fallback; next/image would change layout and need remote-domain config
@@ -614,10 +614,10 @@ export default function ChatSidebar({
                                   <p className="text-xs font-semibold line-clamp-1 group-hover:underline">{msg.linkPreview.title}</p>
                                 )}
                                 {msg.linkPreview.description && (
-                                  <p className="text-xs text-gray-400 line-clamp-2 mt-1">{msg.linkPreview.description}</p>
+                                  <p className="text-xs text-cue-muted line-clamp-2 mt-1">{msg.linkPreview.description}</p>
                                 )}
                                 {msg.linkPreview.siteName && (
-                                  <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                                  <p className="text-xs text-cue-faint mt-1 flex items-center gap-1">
                                     <LinkIcon className="w-3 h-3" />
                                     {msg.linkPreview.siteName}
                                   </p>
@@ -683,12 +683,12 @@ export default function ChatSidebar({
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-2 text-gray-400 text-sm"
+            className="flex items-center gap-2 text-cue-muted text-sm"
           >
             <div className="flex gap-1">
-              <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
-              <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
-              <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+              <span className="w-2 h-2 bg-cue-muted rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+              <span className="w-2 h-2 bg-cue-muted rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+              <span className="w-2 h-2 bg-cue-muted rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
             </div>
             <span>
               {Array.from(typingUsers).slice(0, 2).join(', ')}
@@ -704,10 +704,10 @@ export default function ChatSidebar({
 
         {/* Input area */}
         <div
-          className="flex-shrink-0 p-4 border-t border-white/10 bg-[#1a1d2e]/95 backdrop-blur-xl"
+          className="flex-shrink-0 p-4 border-t border-white/[0.08] bg-cue-surface/95 backdrop-blur-xl"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
-          <div className="bg-white/5 rounded-lg border border-white/10 overflow-hidden hover:border-white/20 transition-all">
+          <div className="bg-white/5 rounded-cue border border-white/[0.08] overflow-hidden hover:border-white/[0.08] transition-all">
             <div className="flex items-center gap-2 px-3 py-3">
               {/* Input field */}
               <input
@@ -717,7 +717,7 @@ export default function ChatSidebar({
                 onChange={handleInputChange}
                 onKeyPress={handleKeyPress}
                 placeholder="Type a message..."
-                className="flex-1 bg-transparent text-white text-base sm:text-sm outline-none placeholder:text-gray-500"
+                className="flex-1 bg-transparent text-cue-text text-base sm:text-sm outline-none placeholder:text-cue-faint"
                 style={{ fontSize: 'max(16px, 1rem)' }}
               />
 
@@ -725,10 +725,10 @@ export default function ChatSidebar({
               <button
                 onClick={handleSendMessage}
                 disabled={!inputValue.trim()}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
+                className={`w-8 h-8 rounded-cue flex items-center justify-center transition-all ${
                   inputValue.trim()
-                    ? 'bg-opus-purple-600 hover:bg-opus-purple-700 text-white'
-                    : 'bg-white/5 text-gray-500 cursor-not-allowed'
+                    ? 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg'
+                    : 'bg-white/5 text-cue-faint cursor-not-allowed'
                 }`}
               >
                 <Send className="w-4 h-4" />

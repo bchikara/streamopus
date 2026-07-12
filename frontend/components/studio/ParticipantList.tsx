@@ -56,7 +56,7 @@ export default function ParticipantList({ localUserName, localUserId, localUserR
     <div className="space-y-2">
       {/* Header */}
       <div className="flex items-center justify-between mb-2 px-2">
-        <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">
+        <p className="text-cue-muted text-xs font-semibold uppercase tracking-wider">
           In Session ({allParticipants.length})
         </p>
       </div>
@@ -68,7 +68,7 @@ export default function ParticipantList({ localUserName, localUserId, localUserR
           className="bg-white/5 rounded-xl px-4 py-3 flex items-center gap-3 hover:bg-white/10 transition-all border border-white/10"
         >
           {/* Avatar */}
-          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-md relative">
+          <div className="w-10 h-10 rounded-cue bg-cue-lime flex items-center justify-center text-cue-bg font-bold text-sm shrink-0 shadow-md relative">
             {participant.userName[0].toUpperCase()}
             {participant.role === 'host' && (
               <div className="absolute -top-1 -right-1 w-4 h-4 bg-yellow-500 rounded-full flex items-center justify-center">

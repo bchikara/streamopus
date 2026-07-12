@@ -38,17 +38,17 @@ export default function ConnectionIndicator({
   const getColor = (): string => {
     switch (quality) {
       case ConnectionQuality.EXCELLENT:
-        return 'text-green-500';
+        return 'text-cue-success';
       case ConnectionQuality.GOOD:
-        return 'text-green-400';
+        return 'text-cue-success';
       case ConnectionQuality.FAIR:
-        return 'text-yellow-500';
+        return 'text-cue-warn';
       case ConnectionQuality.POOR:
-        return 'text-red-500';
+        return 'text-cue-danger';
       case ConnectionQuality.OFFLINE:
-        return 'text-gray-500';
+        return 'text-cue-faint';
       default:
-        return 'text-gray-400';
+        return 'text-cue-muted';
     }
   };
 
@@ -56,17 +56,17 @@ export default function ConnectionIndicator({
   const getBgColor = (): string => {
     switch (quality) {
       case ConnectionQuality.EXCELLENT:
-        return 'bg-green-500';
+        return 'bg-cue-success';
       case ConnectionQuality.GOOD:
-        return 'bg-green-400';
+        return 'bg-cue-success';
       case ConnectionQuality.FAIR:
-        return 'bg-yellow-500';
+        return 'bg-cue-warn';
       case ConnectionQuality.POOR:
-        return 'bg-red-500';
+        return 'bg-cue-danger';
       case ConnectionQuality.OFFLINE:
-        return 'bg-gray-500';
+        return 'bg-cue-faint';
       default:
-        return 'bg-gray-400';
+        return 'bg-cue-muted';
     }
   };
 
@@ -129,7 +129,7 @@ export default function ConnectionIndicator({
               <div
                 key={bar}
                 className={`${sizeClasses.bar} ${
-                  bar <= bars ? bgColor : 'bg-gray-600'
+                  bar <= bars ? bgColor : 'bg-cue-raised'
                 } rounded-sm`}
                 style={{ height: `${bar * (size === 'sm' ? 2 : size === 'lg' ? 4 : 3)}px` }}
               />
@@ -147,7 +147,7 @@ export default function ConnectionIndicator({
 
       {/* Details */}
       {showDetails && !isConnecting && quality !== ConnectionQuality.OFFLINE && (
-        <div className={`${sizeClasses.text} text-gray-400`}>
+        <div className={`${sizeClasses.text} text-cue-muted`}>
           {rtt}ms • {packetLoss.toFixed(1)}% loss
         </div>
       )}
@@ -155,7 +155,7 @@ export default function ConnectionIndicator({
       {/* Tooltip */}
       {showTooltip && (
         <div className="absolute top-full left-0 mt-2 z-50 w-64">
-          <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 shadow-xl">
+          <div className="bg-cue-overlay border border-white/[0.08] rounded-lg p-3 shadow-xl">
             {/* Header */}
             <div className="flex items-center gap-2 mb-2">
               <div className={`w-2 h-2 rounded-full ${bgColor}`} />
@@ -198,7 +198,7 @@ export default function ConnectionIndicator({
             )}
 
             {/* Tooltip arrow */}
-            <div className="absolute -top-1 left-4 w-2 h-2 bg-gray-900 border-l border-t border-gray-700 transform rotate-45" />
+            <div className="absolute -top-1 left-4 w-2 h-2 bg-cue-overlay border-l border-t border-white/[0.08] transform rotate-45" />
           </div>
         </div>
       )}

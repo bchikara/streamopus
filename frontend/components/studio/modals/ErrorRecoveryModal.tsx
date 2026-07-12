@@ -36,22 +36,22 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-gradient-to-b from-gray-900 to-black rounded-2xl shadow-2xl border border-gray-800 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-cue-surface rounded-cue-xl shadow-cue-panel border border-white/[0.08] max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className={`sticky top-0 backdrop-blur-sm border-b border-gray-800 p-6 z-10 ${style.bgColor}`}>
+        <div className={`sticky top-0 backdrop-blur-sm border-b border-white/[0.08] p-6 z-10 ${style.bgColor}`}>
           <div className="flex items-start gap-4">
             <div className="flex-shrink-0">
               <SeverityIcon />
             </div>
             <div className="flex-1">
-              <h2 className="text-2xl font-bold text-white mb-1">{error.title}</h2>
-              <p className="text-gray-300">{error.message}</p>
+              <h2 className="text-2xl font-bold text-cue-text mb-1">{error.title}</h2>
+              <p className="text-cue-muted">{error.message}</p>
             </div>
             <button
               onClick={onClose}
-              className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors flex-shrink-0"
+              className="p-2 rounded-cue bg-cue-raised hover:bg-cue-raised/70 transition-colors flex-shrink-0"
             >
-              <X className="w-5 h-5 text-gray-400" />
+              <X className="w-5 h-5 text-cue-muted" />
             </button>
           </div>
         </div>
@@ -60,7 +60,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
         <div className="p-6 space-y-6">
           {/* Recovery Suggestions */}
           <div>
-            <h3 className="text-lg font-semibold text-white mb-3 flex items-center gap-2">
+            <h3 className="text-lg font-semibold text-cue-text mb-3 flex items-center gap-2">
               <span className="text-2xl">💡</span>
               How to Fix This
             </h3>
@@ -68,12 +68,12 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
               {error.recoverySuggestions.map((suggestion, index) => (
                 <div
                   key={index}
-                  className="flex items-start gap-3 bg-gray-800/50 rounded-lg p-4 border border-gray-700/50 hover:border-gray-600/50 transition-colors"
+                  className="flex items-start gap-3 bg-cue-raised/50 rounded-cue p-4 border border-white/[0.06] hover:border-white/[0.08] transition-colors"
                 >
-                  <div className="flex-shrink-0 w-6 h-6 rounded-full bg-[#FF6600] text-white flex items-center justify-center text-sm font-bold mt-0.5">
+                  <div className="flex-shrink-0 w-6 h-6 rounded-full bg-cue-lime text-cue-bg flex items-center justify-center text-sm font-bold mt-0.5">
                     {index + 1}
                   </div>
-                  <p className="text-gray-300 flex-1">{suggestion}</p>
+                  <p className="text-cue-muted flex-1">{suggestion}</p>
                 </div>
               ))}
             </div>
@@ -81,30 +81,30 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
 
           {/* Technical Details (Expandable) */}
           {error.technicalDetails && (
-            <div className="border border-gray-700 rounded-lg overflow-hidden">
+            <div className="border border-white/[0.08] rounded-cue overflow-hidden">
               <button
                 onClick={() => setShowTechnicalDetails(!showTechnicalDetails)}
-                className="w-full flex items-center justify-between p-4 bg-gray-800/50 hover:bg-gray-800/70 transition-colors"
+                className="w-full flex items-center justify-between p-4 bg-cue-raised/50 hover:bg-cue-raised/70 transition-colors"
               >
-                <span className="text-sm font-medium text-gray-400">
+                <span className="text-sm font-medium text-cue-muted">
                   Technical Details (for support)
                 </span>
                 {showTechnicalDetails ? (
-                  <ChevronUp className="w-4 h-4 text-gray-400" />
+                  <ChevronUp className="w-4 h-4 text-cue-muted" />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                  <ChevronDown className="w-4 h-4 text-cue-muted" />
                 )}
               </button>
               {showTechnicalDetails && (
-                <div className="p-4 bg-gray-900/50 border-t border-gray-700">
-                  <pre className="text-xs text-gray-400 font-mono whitespace-pre-wrap break-words">
+                <div className="p-4 bg-cue-bg/50 border-t border-white/[0.08]">
+                  <pre className="text-xs text-cue-muted font-mono whitespace-pre-wrap break-words">
                     {error.technicalDetails}
                   </pre>
                   <button
                     onClick={() => {
                       navigator.clipboard.writeText(error.technicalDetails || '');
                     }}
-                    className="mt-3 text-xs text-[#FF6600] hover:text-[#FF6600]/80 transition-colors"
+                    className="mt-3 text-xs text-cue-lime hover:text-cue-lime/80 transition-colors"
                   >
                     📋 Copy to clipboard
                   </button>
@@ -119,7 +119,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
               {error.severity.toUpperCase()}
             </div>
             {canRetry && (
-              <div className="px-3 py-1 rounded-full text-xs font-medium bg-green-900/20 text-green-500 border border-green-700/30">
+              <div className="px-3 py-1 rounded-full text-xs font-medium bg-cue-success/15 text-cue-success border border-cue-success/30">
                 ✓ CAN RETRY
               </div>
             )}
@@ -127,7 +127,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="sticky bottom-0 bg-gradient-to-t from-gray-900 to-gray-900/95 backdrop-blur-sm border-t border-gray-800 p-6">
+        <div className="sticky bottom-0 bg-cue-surface backdrop-blur-sm border-t border-white/[0.08] p-6">
           <div className="flex items-center gap-3">
             {canRetry && onRetry && (
               <button
@@ -135,7 +135,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
                   onRetry();
                   onClose();
                 }}
-                className="flex-1 px-6 py-3 bg-[#FF6600] hover:bg-[#FF6600]/90 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
+                className="flex-1 px-6 py-3 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />
                 Try Again
@@ -145,7 +145,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
               onClick={onClose}
               className={`${
                 canRetry && onRetry ? 'flex-1' : 'w-full'
-              } px-6 py-3 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-lg transition-colors`}
+              } px-6 py-3 bg-cue-raised hover:bg-cue-raised/70 text-cue-text font-semibold rounded-cue transition-colors`}
             >
               {canRetry && onRetry ? 'Cancel' : 'Close'}
             </button>

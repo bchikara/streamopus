@@ -81,13 +81,13 @@ export function StudioControlBar({
 
   return (
     <div className="h-24 px-8 pb-6 flex items-center justify-center">
-      <div className="flex items-center gap-3 bg-[#2a2d45]/80 backdrop-blur-xl px-6 py-3 rounded-full border border-white/10 shadow-2xl">
+      <div className="flex items-center gap-3 bg-cue-surface/80 backdrop-blur-xl px-6 py-3 rounded-full border border-white/[0.08] shadow-cue-panel">
         {isHost && (
           <button
             onClick={isRecording ? onStopRecording : onStartRecording}
             disabled={isRecordingTransitioning}
             className={`px-6 py-3 rounded-full font-semibold text-white text-sm flex items-center gap-3 transition-all ${
-              isRecordingTransitioning ? 'bg-gray-600 cursor-not-allowed opacity-50' : 'bg-red-600 hover:bg-red-700'
+              isRecordingTransitioning ? 'bg-cue-raised cursor-not-allowed opacity-50' : 'bg-cue-danger hover:bg-cue-danger/90'
             }`}
             title={isRecordingTransitioning ? 'Processing...' : isRecording ? 'Stop Recording' : 'Start Recording'}
           >
@@ -115,7 +115,7 @@ export function StudioControlBar({
 
         <button
           onClick={onToggleMic}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isMicOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
+          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isMicOn ? 'bg-white/10 hover:bg-white/20 text-cue-text' : 'bg-cue-danger hover:bg-cue-danger/90 text-white'}`}
           title={isMicOn ? 'Mute' : 'Unmute'}
         >
           <Mic className="w-5 h-5" />
@@ -123,7 +123,7 @@ export function StudioControlBar({
 
         <button
           onClick={onToggleCamera}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isCameraOn ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
+          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isCameraOn ? 'bg-white/10 hover:bg-white/20 text-cue-text' : 'bg-cue-danger hover:bg-cue-danger/90 text-white'}`}
           title={isCameraOn ? 'Turn off camera' : 'Turn on camera'}
         >
           <Video className="w-5 h-5" />
@@ -132,22 +132,22 @@ export function StudioControlBar({
         <div className="relative speaker-menu-container">
           <button
             onClick={() => setShowSpeakerMenu(!showSpeakerMenu)}
-            className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-all"
+            className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-all"
             title="Audio settings"
           >
             <Volume2 className="w-5 h-5" />
           </button>
           {showSpeakerMenu && (
-            <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-gray-900/95 backdrop-blur-xl border border-white/20 rounded-lg shadow-xl w-[200px] overflow-hidden z-50">
+            <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-cue-overlay/95 backdrop-blur-xl border border-white/[0.08] rounded-cue shadow-cue-panel w-[200px] overflow-hidden z-50">
               <div className="max-h-64 overflow-y-auto py-1">
                 {audioOutputDevices.length === 0 ? (
-                  <div className="p-4 text-center text-gray-400 text-xs">No audio output devices found</div>
+                  <div className="p-4 text-center text-cue-muted text-xs">No audio output devices found</div>
                 ) : (
                   audioOutputDevices.map((device) => (
                     <button
                       key={device.deviceId}
                       onClick={() => onSelectSpeaker(device.deviceId)}
-                      className={`w-full px-3 py-2 text-left hover:bg-white/10 transition-all flex items-center gap-2 ${selectedSpeaker === device.deviceId ? 'bg-opus-purple-600/20 text-opus-purple-400' : 'text-white'}`}
+                      className={`w-full px-3 py-2 text-left hover:bg-white/10 transition-all flex items-center gap-2 ${selectedSpeaker === device.deviceId ? 'bg-cue-lime/15 text-cue-lime' : 'text-cue-text'}`}
                     >
                       <Volume2 className="w-3 h-3 flex-shrink-0" />
                       <p className="text-xs font-medium truncate">{device.label || `Speaker ${device.deviceId.slice(0, 8)}`}</p>
@@ -162,7 +162,7 @@ export function StudioControlBar({
         <div className="relative">
           <button
             onClick={() => setShowReactionPicker(!showReactionPicker)}
-            className={`w-12 h-12 rounded-full flex items-center justify-center text-white transition-all ${showReactionPicker ? 'bg-opus-purple-600 hover:bg-opus-purple-700' : 'bg-white/10 hover:bg-white/20'}`}
+            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${showReactionPicker ? 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg' : 'bg-white/10 hover:bg-white/20 text-cue-text'}`}
             title="Reactions"
           >
             <Smile className="w-5 h-5" />
@@ -176,7 +176,7 @@ export function StudioControlBar({
 
         <button
           onClick={onToggleRaiseHand}
-          className={`w-12 h-12 rounded-full flex items-center justify-center text-white transition-all ${hasRaisedHand ? 'bg-[#FF6600] hover:bg-[#FF6600]/90' : 'bg-white/10 hover:bg-white/20'}`}
+          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${hasRaisedHand ? 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg' : 'bg-white/10 hover:bg-white/20 text-cue-text'}`}
           title={hasRaisedHand ? 'Lower hand' : 'Raise hand'}
         >
           <Hand className="w-5 h-5" />
@@ -185,13 +185,13 @@ export function StudioControlBar({
         <div className="relative script-menu-container">
           <button
             onClick={() => setShowScriptMenu(!showScriptMenu)}
-            className={`w-12 h-12 rounded-full flex items-center justify-center text-white transition-all ${showScriptEditor || showTeleprompter ? 'bg-opus-purple-600 hover:bg-opus-purple-700' : 'bg-white/10 hover:bg-white/20'}`}
+            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${showScriptEditor || showTeleprompter ? 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg' : 'bg-white/10 hover:bg-white/20 text-cue-text'}`}
             title="Script"
           >
             <FileText className="w-5 h-5" />
           </button>
           {showScriptMenu && (
-            <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-gray-900/95 backdrop-blur-xl border border-white/20 rounded-lg shadow-xl w-[220px] overflow-hidden z-50">
+            <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-cue-overlay/95 backdrop-blur-xl border border-white/[0.08] rounded-cue shadow-cue-panel w-[220px] overflow-hidden z-50">
               <div className="py-1">
                 <button
                   onClick={() => {
@@ -199,23 +199,23 @@ export function StudioControlBar({
                     setShowScriptEditor(!showScriptEditor);
                     setShowScriptMenu(false);
                   }}
-                  className={`w-full px-4 py-3 text-left transition-all flex items-center gap-3 ${showScriptEditor ? 'bg-opus-purple-600/20 text-white hover:bg-opus-purple-600/30' : 'text-white hover:bg-white/10'}`}
+                  className={`w-full px-4 py-3 text-left transition-all flex items-center gap-3 ${showScriptEditor ? 'bg-cue-lime/15 text-cue-text hover:bg-cue-lime/20' : 'text-cue-text hover:bg-white/10'}`}
                 >
                   <FileText className="w-5 h-5 flex-shrink-0" />
                   <span className="text-sm font-medium">Script</span>
-                  {showScriptEditor && <div className="ml-auto w-2 h-2 rounded-full bg-opus-purple-500" />}
+                  {showScriptEditor && <div className="ml-auto w-2 h-2 rounded-full bg-cue-lime" />}
                 </button>
                 <button
                   onClick={() => { onOpenTeleprompter(); setShowScriptMenu(false); }}
-                  className={`w-full px-4 py-3 text-left transition-all flex items-center gap-3 ${showTeleprompter ? 'bg-opus-purple-600/20 text-white hover:bg-opus-purple-600/30' : 'text-white hover:bg-white/10'}`}
+                  className={`w-full px-4 py-3 text-left transition-all flex items-center gap-3 ${showTeleprompter ? 'bg-cue-lime/15 text-cue-text hover:bg-cue-lime/20' : 'text-cue-text hover:bg-white/10'}`}
                 >
                   <div className="relative flex items-center gap-3 flex-1">
                     <Play className="w-5 h-5 flex-shrink-0" />
                     <span className="text-sm font-medium">Present with Teleprompter</span>
                     <div className="ml-auto flex items-center gap-2">
-                      {showTeleprompter && <div className="w-2 h-2 rounded-full bg-opus-purple-500" />}
-                      <div className="w-6 h-6 rounded-full bg-green-600/20 flex items-center justify-center">
-                        <Zap className="w-3 h-3 text-green-400" />
+                      {showTeleprompter && <div className="w-2 h-2 rounded-full bg-cue-lime" />}
+                      <div className="w-6 h-6 rounded-full bg-cue-success/20 flex items-center justify-center">
+                        <Zap className="w-3 h-3 text-cue-success" />
                       </div>
                     </div>
                   </div>
@@ -228,45 +228,45 @@ export function StudioControlBar({
         <div className="relative share-menu-container">
           <button
             onClick={() => setShowShareMenu(!showShareMenu)}
-            className={`w-12 h-12 rounded-full flex items-center justify-center text-white transition-all ${isScreenSharing ? 'bg-opus-purple-600 hover:bg-opus-purple-700' : 'bg-white/10 hover:bg-white/20'}`}
+            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isScreenSharing ? 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg' : 'bg-white/10 hover:bg-white/20 text-cue-text'}`}
             title="Share content"
           >
             {isScreenSharing ? <MonitorOff className="w-5 h-5" /> : <Monitor className="w-5 h-5" />}
           </button>
           {showShareMenu && (
-            <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-gray-900/95 backdrop-blur-xl border border-white/20 rounded-lg shadow-xl w-[220px] overflow-hidden z-50">
+            <div className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-cue-overlay/95 backdrop-blur-xl border border-white/[0.08] rounded-cue shadow-cue-panel w-[220px] overflow-hidden z-50">
               <div className="py-1">
                 <button
                   onClick={() => { if (isScreenSharing) { onStopScreenShare(); } else { onStartScreenShare(); } setShowShareMenu(false); }}
-                  className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-white"
+                  className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-cue-text"
                 >
                   {isScreenSharing
-                    ? <><MonitorOff className="w-5 h-5 flex-shrink-0 text-opus-purple-400" /><span className="text-sm font-medium">Stop Screen Share</span></>
+                    ? <><MonitorOff className="w-5 h-5 flex-shrink-0 text-cue-lime" /><span className="text-sm font-medium">Stop Screen Share</span></>
                     : <><Monitor className="w-5 h-5 flex-shrink-0" /><span className="text-sm font-medium">Screen Share</span></>
                   }
                 </button>
                 <button
                   onClick={() => { onShowToast('info', 'Presentation mode coming soon', 2000); setShowShareMenu(false); }}
-                  className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-gray-400"
+                  className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-cue-muted"
                 >
                   <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
                   </svg>
                   <div className="flex-1">
                     <span className="text-sm font-medium">Presentation</span>
-                    <span className="text-xs text-gray-500 block">Coming soon</span>
+                    <span className="text-xs text-cue-faint block">Coming soon</span>
                   </div>
                 </button>
                 <button
                   onClick={() => { onShowToast('info', 'Additional sources coming soon', 2000); setShowShareMenu(false); }}
-                  className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-gray-400"
+                  className="w-full px-4 py-3 text-left hover:bg-white/10 transition-all flex items-center gap-3 text-cue-muted"
                 >
                   <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                   </svg>
                   <div className="flex-1">
                     <span className="text-sm font-medium">Other Sources</span>
-                    <span className="text-xs text-gray-500 block">HDMI, Camera, etc.</span>
+                    <span className="text-xs text-cue-faint block">HDMI, Camera, etc.</span>
                   </div>
                 </button>
               </div>
@@ -299,7 +299,7 @@ export function StudioControlBar({
                 router.push('/dashboard');
               }
             }}
-            className="flex items-center gap-2 px-4 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white transition-all"
+            className="flex items-center gap-2 px-4 h-12 rounded-full bg-cue-danger hover:bg-cue-danger/90 text-white transition-all"
             title="Leave session"
           >
             <PhoneOff className="w-5 h-5" />
@@ -325,14 +325,14 @@ function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1 px-3 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white transition-all"
+        className="flex items-center gap-1 px-3 h-12 rounded-full bg-cue-danger hover:bg-cue-danger/90 text-white transition-all"
         title="End session options"
       >
         <PhoneOff className="w-5 h-5" />
         <ChevronDown className="w-4 h-4" />
       </button>
       {open && (
-        <div className="absolute bottom-full right-0 mb-2 w-48 bg-[#1a1d2e]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden animate-slide-up z-50">
+        <div className="absolute bottom-full right-0 mb-2 w-48 bg-cue-overlay/95 backdrop-blur-xl border border-white/[0.08] rounded-cue-lg shadow-cue-panel overflow-hidden animate-slide-up z-50">
           <button
             onClick={() => {
               setOpen(false);
@@ -341,12 +341,12 @@ function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
                 router.push('/dashboard');
               }
             }}
-            className="w-full px-4 py-3 text-left text-white hover:bg-white/10 transition-all flex items-center gap-3 border-b border-white/10"
+            className="w-full px-4 py-3 text-left text-cue-text hover:bg-white/10 transition-all flex items-center gap-3 border-b border-white/[0.08]"
           >
             <ArrowLeft className="w-4 h-4" />
             <div>
               <div className="font-medium text-sm">Leave</div>
-              <div className="text-xs text-gray-400">Session continues</div>
+              <div className="text-xs text-cue-muted">Session continues</div>
             </div>
           </button>
           <button
@@ -359,12 +359,12 @@ function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
                 showToast('success', 'Session ended for all participants');
               }
             }}
-            className="w-full px-4 py-3 text-left text-red-400 hover:bg-red-500/10 transition-all flex items-center gap-3"
+            className="w-full px-4 py-3 text-left text-cue-danger hover:bg-cue-danger/10 transition-all flex items-center gap-3"
           >
             <PhoneOff className="w-4 h-4" />
             <div>
               <div className="font-medium text-sm">End for All</div>
-              <div className="text-xs text-red-400/70">Ends for everyone</div>
+              <div className="text-xs text-cue-danger/70">Ends for everyone</div>
             </div>
           </button>
         </div>

@@ -47,11 +47,11 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
 
   const getQualityColor = (quality: string) => {
     switch (quality) {
-      case 'excellent': return 'text-green-400';
-      case 'good': return 'text-blue-400';
-      case 'fair': return 'text-yellow-400';
-      case 'poor': return 'text-red-400';
-      default: return 'text-white/60';
+      case 'excellent': return 'text-cue-success';
+      case 'good': return 'text-cue-info';
+      case 'fair': return 'text-cue-warn';
+      case 'poor': return 'text-cue-danger';
+      default: return 'text-cue-muted';
     }
   };
 
@@ -62,11 +62,11 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
   };
 
   return (
-    <div className={`bg-[#0A0A0A] border border-white/10 rounded-lg p-3 space-y-3 ${className}`}>
+    <div className={`bg-cue-bg border border-white/[0.08] rounded-cue p-3 space-y-3 ${className}`}>
       {/* Header */}
       <div className="flex items-center gap-2">
-        <Activity className="w-4 h-4 text-[#FF6600]" />
-        <span className="text-sm font-medium text-white">Recording Quality</span>
+        <Activity className="w-4 h-4 text-cue-lime" />
+        <span className="text-sm font-medium text-cue-text">Recording Quality</span>
       </div>
 
       {/* Quality Badge */}
@@ -75,7 +75,7 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
           {getQualityIcon(metrics.videoQuality)}
         </div>
         <div>
-          <div className="text-xs text-white/40">Video Quality</div>
+          <div className="text-xs text-cue-faint">Video Quality</div>
           <div className={`text-sm font-medium capitalize ${getQualityColor(metrics.videoQuality)}`}>
             {metrics.videoQuality}
           </div>
@@ -85,12 +85,12 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
       {/* Audio Level Meter */}
       <div className="space-y-1">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-white/60">Audio Level</span>
-          <span className="text-white font-medium">{Math.round(metrics.audioLevel)}%</span>
+          <span className="text-cue-muted">Audio Level</span>
+          <span className="text-cue-text font-medium">{Math.round(metrics.audioLevel)}%</span>
         </div>
         <div className="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
           <div
-            className="h-full transition-all duration-150 bg-gradient-to-r from-green-500 via-yellow-500 to-red-500"
+            className="h-full transition-all duration-150 bg-gradient-to-r from-cue-success via-cue-warn to-cue-danger"
             style={{ width: `${metrics.audioLevel}%` }}
           />
         </div>
@@ -99,16 +99,16 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
       {/* Stats Grid */}
       <div className="grid grid-cols-3 gap-2 text-xs">
         <div>
-          <div className="text-white/40">FPS</div>
-          <div className="text-white font-medium">{metrics.fps}</div>
+          <div className="text-cue-faint">FPS</div>
+          <div className="text-cue-text font-medium">{metrics.fps}</div>
         </div>
         <div>
-          <div className="text-white/40">Bitrate</div>
-          <div className="text-white font-medium">{(metrics.bitrate / 1000).toFixed(1)}M</div>
+          <div className="text-cue-faint">Bitrate</div>
+          <div className="text-cue-text font-medium">{(metrics.bitrate / 1000).toFixed(1)}M</div>
         </div>
         <div>
-          <div className="text-white/40">Bandwidth</div>
-          <div className="text-white font-medium">{metrics.bandwidth.toFixed(1)} Mbps</div>
+          <div className="text-cue-faint">Bandwidth</div>
+          <div className="text-cue-text font-medium">{metrics.bandwidth.toFixed(1)} Mbps</div>
         </div>
       </div>
     </div>

@@ -48,17 +48,17 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
       />
 
       {/* Sidebar Panel */}
-      <div className="fixed right-0 top-0 h-screen w-[380px] bg-[#1a1d2e]/95 backdrop-blur-xl border-l border-white/10 overflow-y-auto z-50 shadow-2xl animate-slide-in-right">
+      <div className="fixed right-0 top-0 h-screen w-[380px] bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] overflow-y-auto z-50 shadow-cue-panel animate-slide-in-right">
         {/* Header */}
-        <div className="p-4 border-b border-white/10 sticky top-0 bg-[#1a1d2e]/95 backdrop-blur-xl z-10">
+        <div className="p-4 border-b border-white/[0.08] sticky top-0 bg-cue-surface/95 backdrop-blur-xl z-10">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-white font-semibold flex items-center gap-2">
-              <Package className="w-5 h-5 text-opus-purple-400" />
+            <h3 className="text-cue-text font-semibold flex items-center gap-2">
+              <Package className="w-5 h-5 text-cue-lime" />
               Brand Elements
             </h3>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-white transition-colors p-1 hover:bg-white/10 rounded-lg"
+              className="text-cue-muted hover:text-cue-text transition-colors p-1 hover:bg-white/10 rounded-cue"
             >
               <X className="w-5 h-5" />
             </button>
@@ -68,10 +68,10 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
           <div className="flex gap-2">
             <button
               onClick={() => setActiveTab('logo')}
-              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
+              className={`flex-1 px-3 py-2 rounded-cue text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
                 activeTab === 'logo'
-                  ? 'bg-opus-purple-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-cue-lime text-cue-bg'
+                  : 'text-cue-muted hover:text-cue-text hover:bg-white/5'
               }`}
             >
               <Award className="w-4 h-4" />
@@ -79,10 +79,10 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
             </button>
             <button
               onClick={() => setActiveTab('sticker')}
-              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
+              className={`flex-1 px-3 py-2 rounded-cue text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
                 activeTab === 'sticker'
-                  ? 'bg-opus-purple-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-cue-lime text-cue-bg'
+                  : 'text-cue-muted hover:text-cue-text hover:bg-white/5'
               }`}
             >
               <Smile className="w-4 h-4" />
@@ -90,10 +90,10 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
             </button>
             <button
               onClick={() => setActiveTab('watermark')}
-              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
+              className={`flex-1 px-3 py-2 rounded-cue text-sm font-medium transition-colors flex items-center justify-center gap-2 ${
                 activeTab === 'watermark'
-                  ? 'bg-opus-purple-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-cue-lime text-cue-bg'
+                  : 'text-cue-muted hover:text-cue-text hover:bg-white/5'
               }`}
             >
               <Droplet className="w-4 h-4" />
@@ -108,16 +108,16 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
           {activeTab === 'logo' && (
             <>
               <div className="text-center">
-                <p className="text-gray-400 text-sm mb-4">
+                <p className="text-cue-muted text-sm mb-4">
                   Upload your brand logo to display on your stream
                 </p>
 
                 {/* Upload Button */}
                 <label className="cursor-pointer">
-                  <div className="w-full p-8 border-2 border-dashed border-white/20 rounded-xl hover:border-opus-purple-500 transition-colors bg-white/5 hover:bg-white/10">
-                    <Upload className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                    <p className="text-white font-medium mb-1">Click to upload logo</p>
-                    <p className="text-gray-500 text-xs">PNG, JPG, SVG up to 5MB</p>
+                  <div className="w-full p-8 border-2 border-dashed border-white/[0.08] rounded-cue-lg hover:border-cue-lime/30 transition-colors bg-white/5 hover:bg-white/10">
+                    <Upload className="w-12 h-12 mx-auto mb-3 text-cue-muted" />
+                    <p className="text-cue-text font-medium mb-1">Click to upload logo</p>
+                    <p className="text-cue-faint text-xs">PNG, JPG, SVG up to 5MB</p>
                   </div>
                   <input
                     type="file"
@@ -131,12 +131,12 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
               {/* Uploaded Logos */}
               {uploadedLogos.length > 0 && (
                 <div className="space-y-3">
-                  <h4 className="text-white text-sm font-semibold">Your Logos</h4>
+                  <h4 className="text-cue-text text-sm font-semibold">Your Logos</h4>
                   <div className="grid grid-cols-2 gap-3">
                     {uploadedLogos.map((logo, idx) => (
                       <div
                         key={idx}
-                        className="aspect-square bg-white/5 rounded-xl border border-white/10 p-3 hover:border-opus-purple-500 cursor-pointer transition-all group"
+                        className="aspect-square bg-white/5 rounded-cue-lg border border-white/[0.08] p-3 hover:border-cue-lime/30 cursor-pointer transition-all group"
                         onClick={() => onAddElement?.('logo', { imageUrl: logo })}
                       >
                         <div className="w-full h-full flex items-center justify-center">
@@ -144,7 +144,7 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
                           <img src={logo} alt="Logo" className="max-w-full max-h-full object-contain" />
                         </div>
                         <div className="opacity-0 group-hover:opacity-100 transition-opacity text-center mt-2">
-                          <p className="text-xs text-opus-purple-400 font-medium">Click to add</p>
+                          <p className="text-xs text-cue-lime font-medium">Click to add</p>
                         </div>
                       </div>
                     ))}
@@ -154,14 +154,14 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
 
               {/* Preset Logos */}
               <div className="space-y-3">
-                <h4 className="text-white text-sm font-semibold">Preset Logos</h4>
+                <h4 className="text-cue-text text-sm font-semibold">Preset Logos</h4>
                 <div className="grid grid-cols-2 gap-3">
                   {[1, 2, 3, 4].map((idx) => (
                     <div
                       key={idx}
-                      className="aspect-square bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 rounded-xl border border-white/10 p-4 hover:border-opus-purple-500 cursor-pointer transition-all flex items-center justify-center"
+                      className="aspect-square bg-cue-lime/10 rounded-cue-lg border border-white/[0.08] p-4 hover:border-cue-lime/30 cursor-pointer transition-all flex items-center justify-center"
                     >
-                      <Star className="w-12 h-12 text-opus-purple-400" />
+                      <Star className="w-12 h-12 text-cue-lime" />
                     </div>
                   ))}
                 </div>
@@ -173,7 +173,7 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
           {activeTab === 'sticker' && (
             <>
               <div className="text-center">
-                <p className="text-gray-400 text-sm mb-4">
+                <p className="text-cue-muted text-sm mb-4">
                   Add emoji stickers to your stream
                 </p>
               </div>
@@ -184,9 +184,9 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
                   <button
                     key={idx}
                     onClick={() => setSelectedEmoji(emoji)}
-                    className={`aspect-square rounded-lg text-2xl hover:bg-white/10 transition-all flex items-center justify-center ${
+                    className={`aspect-square rounded-cue text-2xl hover:bg-white/10 transition-all flex items-center justify-center ${
                       selectedEmoji === emoji
-                        ? 'bg-opus-purple-600 ring-2 ring-opus-purple-400'
+                        ? 'bg-cue-lime ring-2 ring-cue-lime'
                         : 'bg-white/5'
                     }`}
                   >
@@ -196,12 +196,12 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
               </div>
 
               {/* Selected Preview */}
-              <div className="bg-white/5 rounded-xl p-6 border border-white/10">
-                <p className="text-gray-400 text-xs mb-3 text-center">Selected Sticker</p>
+              <div className="bg-white/5 rounded-cue-lg p-6 border border-white/[0.08]">
+                <p className="text-cue-muted text-xs mb-3 text-center">Selected Sticker</p>
                 <div className="text-center text-6xl mb-3">{selectedEmoji}</div>
                 <button
                   onClick={() => onAddElement?.('sticker', { emoji: selectedEmoji })}
-                  className="w-full px-4 py-2 bg-opus-purple-600 hover:bg-opus-purple-700 text-white rounded-lg transition-colors font-semibold text-sm"
+                  className="w-full px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg rounded-cue transition-colors font-semibold text-sm"
                 >
                   Add Sticker
                 </button>
@@ -213,16 +213,16 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
           {activeTab === 'watermark' && (
             <>
               <div className="text-center">
-                <p className="text-gray-400 text-sm mb-4">
+                <p className="text-cue-muted text-sm mb-4">
                   Add a subtle watermark to protect your content
                 </p>
 
                 {/* Upload Button */}
                 <label className="cursor-pointer">
-                  <div className="w-full p-8 border-2 border-dashed border-white/20 rounded-xl hover:border-opus-purple-500 transition-colors bg-white/5 hover:bg-white/10">
-                    <Droplet className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                    <p className="text-white font-medium mb-1">Upload watermark</p>
-                    <p className="text-gray-500 text-xs">PNG with transparency recommended</p>
+                  <div className="w-full p-8 border-2 border-dashed border-white/[0.08] rounded-cue-lg hover:border-cue-lime/30 transition-colors bg-white/5 hover:bg-white/10">
+                    <Droplet className="w-12 h-12 mx-auto mb-3 text-cue-muted" />
+                    <p className="text-cue-text font-medium mb-1">Upload watermark</p>
+                    <p className="text-cue-faint text-xs">PNG with transparency recommended</p>
                   </div>
                   <input
                     type="file"
@@ -236,19 +236,19 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
               {/* Watermark Settings */}
               {uploadedLogos.length > 0 && (
                 <div className="space-y-4">
-                  <h4 className="text-white text-sm font-semibold">Watermark Settings</h4>
+                  <h4 className="text-cue-text text-sm font-semibold">Watermark Settings</h4>
 
                   {/* Opacity Control */}
                   <div>
-                    <label className="text-gray-300 text-sm block mb-2">Opacity</label>
+                    <label className="text-cue-text text-sm block mb-2">Opacity</label>
                     <input
                       type="range"
                       min="10"
                       max="100"
                       defaultValue="30"
-                      className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-opus-purple-600"
+                      className="w-full h-2 bg-cue-raised rounded-cue appearance-none cursor-pointer accent-cue-lime"
                     />
-                    <div className="flex justify-between text-xs text-gray-500 mt-1">
+                    <div className="flex justify-between text-xs text-cue-faint mt-1">
                       <span>10%</span>
                       <span>100%</span>
                     </div>
@@ -256,12 +256,12 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
 
                   {/* Position Presets */}
                   <div>
-                    <label className="text-gray-300 text-sm block mb-2">Position</label>
+                    <label className="text-cue-text text-sm block mb-2">Position</label>
                     <div className="grid grid-cols-3 gap-2">
                       {['Top Left', 'Top Right', 'Center', 'Bottom Left', 'Bottom Right', 'Custom'].map((pos) => (
                         <button
                           key={pos}
-                          className="px-3 py-2 bg-white/5 hover:bg-opus-purple-600 text-gray-300 hover:text-white rounded-lg text-xs transition-all"
+                          className="px-3 py-2 bg-white/5 hover:bg-cue-lime text-cue-muted hover:text-cue-bg rounded-cue text-xs transition-all"
                         >
                           {pos}
                         </button>
@@ -275,7 +275,7 @@ export default function BrandSidebar({ isOpen, onClose, onAddElement }: BrandSid
                       opacity: 0.3,
                       position: 'bottom-right'
                     })}
-                    className="w-full px-4 py-2.5 bg-opus-purple-600 hover:bg-opus-purple-700 text-white rounded-lg transition-colors font-semibold"
+                    className="w-full px-4 py-2.5 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg rounded-cue transition-colors font-semibold"
                   >
                     Add Watermark
                   </button>

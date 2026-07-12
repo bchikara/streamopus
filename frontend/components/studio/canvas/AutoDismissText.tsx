@@ -24,12 +24,12 @@ export default function AutoDismissText({
   duration = 5000,
   onDismiss,
   show,
-  backgroundColor = '#7C3AED',
-  textColor = '#FFFFFF',
+  backgroundColor = '#C7F000',
+  textColor = '#0B0A0A',
   opacity = 0.9,
-  useGradient = true,
-  gradientFrom = '#7C3AED',
-  gradientTo = '#F59E0B',
+  useGradient = false,
+  gradientFrom = '#C7F000',
+  gradientTo = '#C7F000',
   link,
   linkText,
 }: AutoDismissTextProps) {
@@ -66,7 +66,7 @@ export default function AutoDismissText({
   return (
     <div className="fixed bottom-20 left-1/2 transform -translate-x-1/2 z-[100] animate-slide-up-fade">
       <div
-        className="backdrop-blur-xl rounded-2xl px-8 py-4 shadow-2xl border border-white/20 flex items-center gap-4 min-w-[400px]"
+        className="backdrop-blur-xl rounded-cue-xl px-8 py-4 shadow-cue-panel border border-white/[0.08] flex items-center gap-4 min-w-[400px]"
         style={bgStyle}
       >
         <div
@@ -80,7 +80,7 @@ export default function AutoDismissText({
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors flex items-center gap-2 text-sm font-semibold"
+            className="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-cue transition-colors flex items-center gap-2 text-sm font-semibold"
             style={{ color: textColor }}
           >
             {linkText || 'Link'}

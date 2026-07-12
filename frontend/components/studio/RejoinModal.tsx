@@ -58,12 +58,12 @@ export function RejoinModal({ sessionId, userId, onRejoin, onCancel }: RejoinMod
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="bg-[#0A0A0A] border border-[#FF6600] rounded-lg shadow-2xl max-w-md w-full mx-4 p-6">
+      <div className="bg-cue-overlay border border-cue-lime/25 rounded-cue shadow-cue-panel max-w-md w-full mx-4 p-6">
         {/* Header */}
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-12 h-12 bg-[#FF6600]/10 rounded-full flex items-center justify-center">
+          <div className="w-12 h-12 bg-cue-lime/15 rounded-full flex items-center justify-center">
             <svg
-              className="w-6 h-6 text-[#FF6600]"
+              className="w-6 h-6 text-cue-lime"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -77,29 +77,29 @@ export function RejoinModal({ sessionId, userId, onRejoin, onCancel }: RejoinMod
             </svg>
           </div>
           <div>
-            <h2 className="text-xl font-bold text-white">Rejoin Session?</h2>
-            <p className="text-sm text-gray-400">You were previously in this session</p>
+            <h2 className="text-xl font-bold text-cue-text">Rejoin Session?</h2>
+            <p className="text-sm text-cue-muted">You were previously in this session</p>
           </div>
         </div>
 
         {/* Session Info */}
-        <div className="bg-[#0A0A0A] border border-gray-800 rounded-lg p-4 mb-6 space-y-2">
+        <div className="bg-cue-raised border border-white/[0.08] rounded-cue p-4 mb-6 space-y-2">
           {participant && (
             <>
               <div className="flex justify-between text-sm">
-                <span className="text-gray-400">Your name:</span>
-                <span className="text-white font-medium">{participant.name}</span>
+                <span className="text-cue-muted">Your name:</span>
+                <span className="text-cue-text font-medium">{participant.name}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-gray-400">Role:</span>
-                <span className="text-white font-medium capitalize">{participant.role}</span>
+                <span className="text-cue-muted">Role:</span>
+                <span className="text-cue-text font-medium capitalize">{participant.role}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-gray-400">Last status:</span>
+                <span className="text-cue-muted">Last status:</span>
                 <span className={`font-medium ${
-                  participant.status === 'connected' ? 'text-green-400' :
-                  participant.status === 'disconnected' ? 'text-yellow-400' :
-                  'text-gray-400'
+                  participant.status === 'connected' ? 'text-cue-success' :
+                  participant.status === 'disconnected' ? 'text-cue-warn' :
+                  'text-cue-muted'
                 }`}>
                   {participant.status === 'connected' ? 'Connected' :
                    participant.status === 'disconnected' ? 'Disconnected' :
@@ -110,12 +110,12 @@ export function RejoinModal({ sessionId, userId, onRejoin, onCancel }: RejoinMod
           )}
 
           {sessionState && (
-            <div className="flex justify-between text-sm pt-2 border-t border-gray-800">
-              <span className="text-gray-400">Session status:</span>
+            <div className="flex justify-between text-sm pt-2 border-t border-white/[0.06]">
+              <span className="text-cue-muted">Session status:</span>
               <span className={`font-medium ${
-                sessionState.status === 'active' ? 'text-green-400' :
-                sessionState.status === 'waiting' ? 'text-yellow-400' :
-                'text-gray-400'
+                sessionState.status === 'active' ? 'text-cue-success' :
+                sessionState.status === 'waiting' ? 'text-cue-warn' :
+                'text-cue-muted'
               }`}>
                 {sessionState.status === 'active' ? '🟢 Active' :
                  sessionState.status === 'waiting' ? '🟡 Waiting' :
@@ -127,8 +127,8 @@ export function RejoinModal({ sessionId, userId, onRejoin, onCancel }: RejoinMod
 
         {/* Reason (if cannot rejoin) */}
         {reason && (
-          <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 mb-4">
-            <p className="text-sm text-red-300">{reason}</p>
+          <div className="bg-cue-danger/10 border border-cue-danger/50 rounded-cue p-3 mb-4">
+            <p className="text-sm text-cue-danger">{reason}</p>
           </div>
         )}
 
@@ -136,20 +136,20 @@ export function RejoinModal({ sessionId, userId, onRejoin, onCancel }: RejoinMod
         <div className="flex gap-3">
           <button
             onClick={handleRejoin}
-            className="flex-1 bg-[#FF6600] hover:bg-[#FF6600]/90 text-white font-medium py-3 px-4 rounded-lg transition-colors"
+            className="flex-1 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg font-medium py-3 px-4 rounded-cue transition-colors"
           >
             Rejoin Session
           </button>
           <button
             onClick={handleCancel}
-            className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-lg transition-colors"
+            className="flex-1 bg-cue-raised hover:bg-cue-raised/70 text-cue-text font-medium py-3 px-4 rounded-cue transition-colors"
           >
             Cancel
           </button>
         </div>
 
         {/* Help text */}
-        <p className="text-xs text-gray-500 text-center mt-4">
+        <p className="text-xs text-cue-faint text-center mt-4">
           Your camera and microphone settings will be restored
         </p>
       </div>

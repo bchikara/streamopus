@@ -38,7 +38,7 @@ export default function EndSessionModal({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
               transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              className="bg-gradient-to-br from-opus-dark-900 to-opus-dark-800 border border-white/10 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden"
+              className="bg-cue-surface border border-white/[0.08] rounded-cue-xl shadow-cue-panel max-w-md w-full overflow-hidden"
             >
               {/* Header */}
               <div className="relative bg-red-600/10 border-b border-red-500/20 px-6 py-5">

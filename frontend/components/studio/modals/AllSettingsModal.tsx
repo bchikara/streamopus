@@ -183,23 +183,23 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
       {/* Modal with glassmorphism */}
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
         <div
-          className="w-full max-w-5xl h-[85vh] backdrop-blur-2xl bg-gradient-to-br from-opus-dark-900/95 via-[#1a1d2e]/90 to-opus-dark-900/95 rounded-2xl shadow-2xl border border-white/10 pointer-events-auto overflow-hidden flex"
+          className="w-full max-w-5xl h-[85vh] backdrop-blur-2xl bg-cue-overlay rounded-cue-xl shadow-cue-panel border border-white/[0.08] pointer-events-auto overflow-hidden flex"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Glassy overlay */}
           <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
 
           {/* Sidebar */}
-          <div className="relative w-64 backdrop-blur-xl bg-opus-dark-900/80 border-r border-white/10 flex flex-col">
+          <div className="relative w-64 backdrop-blur-xl bg-cue-surface border-r border-white/[0.08] flex flex-col">
             {/* Header */}
-            <div className="p-6 border-b border-white/10">
+            <div className="p-6 border-b border-white/[0.08]">
               <div className="flex items-center gap-3 mb-2">
-                <div className="p-2 rounded-lg bg-opus-purple-600/10 border border-opus-purple-600/20">
-                  <Settings2 className="w-5 h-5 text-opus-purple-600" />
+                <div className="p-2 rounded-cue bg-cue-lime/15 border border-cue-lime/25">
+                  <Settings2 className="w-5 h-5 text-cue-lime" />
                 </div>
-                <h2 className="text-2xl font-bold text-white">Settings</h2>
+                <h2 className="text-2xl font-bold text-cue-text">Settings</h2>
               </div>
-              <p className="text-sm text-gray-400">Customize your studio</p>
+              <p className="text-sm text-cue-muted">Customize your studio</p>
             </div>
 
             {/* Tabs */}
@@ -211,16 +211,16 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id as TabType)}
-                    className={`relative w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all overflow-hidden ${
+                    className={`relative w-full flex items-center gap-3 px-4 py-3 rounded-cue-lg text-sm font-medium transition-all overflow-hidden ${
                       isActive
-                        ? 'bg-gradient-to-r from-opus-purple-600/20 to-opus-gold-500/10 text-white border border-opus-purple-600/30 shadow-lg'
-                        : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                        ? 'bg-cue-lime/15 text-cue-text border border-cue-lime/25 shadow-cue-card'
+                        : 'text-cue-muted hover:bg-white/5 hover:text-cue-text'
                     }`}
                   >
                     {isActive && (
-                      <div className="absolute inset-0 bg-gradient-to-r from-opus-purple-600/10 to-transparent animate-pulse" />
+                      <div className="absolute inset-0 bg-gradient-to-r from-cue-lime/10 to-transparent animate-pulse" />
                     )}
-                    <Icon className={`w-5 h-5 relative z-10 ${isActive ? 'text-opus-purple-300' : ''}`} />
+                    <Icon className={`w-5 h-5 relative z-10 ${isActive ? 'text-cue-lime' : ''}`} />
                     <span className="relative z-10">{tab.label}</span>
                   </button>
                 );
@@ -228,9 +228,9 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
             </nav>
 
             {/* Footer */}
-            <div className="p-4 border-t border-white/10">
-              <div className="text-xs text-gray-500">
-                <p>Opus Studio v1.0</p>
+            <div className="p-4 border-t border-white/[0.08]">
+              <div className="text-xs text-cue-faint">
+                <p>Cue Studio v1.0</p>
                 <p className="mt-1">Settings saved automatically</p>
               </div>
             </div>
@@ -239,12 +239,12 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
           {/* Content */}
           <div className="relative flex-1 flex flex-col">
             {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-white/10 backdrop-blur-xl bg-opus-dark-900/60">
+            <div className="flex items-center justify-between p-6 border-b border-white/[0.08] backdrop-blur-xl bg-cue-surface">
               <div>
-                <h3 className="text-xl font-bold text-white capitalize">
+                <h3 className="text-xl font-bold text-cue-text capitalize">
                   {tabs.find(t => t.id === activeTab)?.label}
                 </h3>
-                <p className="text-sm text-gray-400 mt-0.5">
+                <p className="text-sm text-cue-muted mt-0.5">
                   {activeTab === 'recording' && 'Configure recording and streaming quality settings'}
                   {activeTab === 'upload-queue' && 'Manage upload queue and monitor progress'}
                   {activeTab === 'general' && 'General studio preferences'}
@@ -255,7 +255,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
               </div>
               <button
                 onClick={onClose}
-                className="text-gray-400 hover:text-white transition-colors p-2 hover:bg-white/10 rounded-lg"
+                className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-white/10 rounded-cue"
               >
                 <X className="w-5 h-5" />
               </button>

@@ -40,29 +40,29 @@ export default function WaitingRoom({ userName, sessionId, onApproved: _onApprov
   }, [onTimeout]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0f] via-[#1a1d2e] to-[#0f0f14] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-cue-bg flex items-center justify-center p-6">
       {/* Background Glow Effects */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-opus-purple-600/20 rounded-full filter blur-3xl animate-pulse-slow"></div>
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-opus-gold-500/10 rounded-full filter blur-3xl animate-pulse-slow"></div>
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-cue-lime/15 rounded-full filter blur-3xl animate-pulse-slow"></div>
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-cue-lime/10 rounded-full filter blur-3xl animate-pulse-slow"></div>
       </div>
 
       {/* Waiting Room Card */}
       <div className="relative z-10 max-w-md w-full">
-        <div className="bg-white/5 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl p-8">
+        <div className="bg-cue-surface backdrop-blur-xl rounded-cue-xl border border-white/[0.08] shadow-cue-panel p-8">
           {/* Icon */}
-          <div className="w-20 h-20 mx-auto mb-6 bg-opus-purple-600/20 rounded-full flex items-center justify-center border-2 border-opus-purple-600/40 relative">
-            <Clock className="w-10 h-10 text-opus-purple-400 animate-pulse" />
-            <div className="absolute inset-0 border-2 border-opus-purple-600/40 rounded-full animate-ping"></div>
+          <div className="w-20 h-20 mx-auto mb-6 bg-cue-lime/15 rounded-full flex items-center justify-center border-2 border-cue-lime/25 relative">
+            <Clock className="w-10 h-10 text-cue-lime animate-pulse" />
+            <div className="absolute inset-0 border-2 border-cue-lime/25 rounded-full animate-ping"></div>
           </div>
 
           {/* Title */}
-          <h1 className="text-2xl font-bold text-white text-center mb-2">
+          <h1 className="text-2xl font-bold text-cue-text text-center mb-2">
             {sessionStarted ? 'Waiting for Host Approval' : 'Session Not Started'}
           </h1>
 
           {/* Subtitle with dots animation */}
-          <p className="text-gray-400 text-center mb-6">
+          <p className="text-cue-muted text-center mb-6">
             {sessionStarted
               ? `Please wait while the host reviews your request${dots}`
               : `The host will let you in once they start the session${dots}`
@@ -70,33 +70,33 @@ export default function WaitingRoom({ userName, sessionId, onApproved: _onApprov
           </p>
 
           {/* User Info */}
-          <div className="bg-white/5 rounded-xl p-4 mb-6 border border-white/10">
+          <div className="bg-cue-raised rounded-cue-lg p-4 mb-6 border border-white/[0.06]">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-opus-purple-600 rounded-full flex items-center justify-center">
-                <span className="text-white font-bold text-lg">
+              <div className="w-12 h-12 bg-cue-lime rounded-full flex items-center justify-center">
+                <span className="text-cue-bg font-bold text-lg">
                   {userName.charAt(0).toUpperCase()}
                 </span>
               </div>
               <div>
-                <p className="text-white font-medium">{userName}</p>
-                <p className="text-gray-400 text-sm">Requesting to join</p>
+                <p className="text-cue-text font-medium">{userName}</p>
+                <p className="text-cue-muted text-sm">Requesting to join</p>
               </div>
             </div>
           </div>
 
           {/* Status */}
-          <div className="flex items-center justify-center gap-2 text-sm text-gray-400">
-            <div className="w-2 h-2 bg-opus-purple-400 rounded-full animate-pulse"></div>
+          <div className="flex items-center justify-center gap-2 text-sm text-cue-muted">
+            <div className="w-2 h-2 bg-cue-lime rounded-full animate-pulse"></div>
             <span>Connected to session</span>
           </div>
 
           {/* Info Box */}
-          <div className="mt-6 p-4 bg-blue-500/10 border border-blue-500/20 rounded-lg">
+          <div className="mt-6 p-4 bg-cue-raised border border-white/[0.06] rounded-cue">
             <div className="flex gap-3">
-              <UserCheck className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+              <UserCheck className="w-5 h-5 text-cue-muted flex-shrink-0 mt-0.5" />
               <div>
-                <p className="text-blue-300 text-sm font-medium mb-1">What happens next?</p>
-                <p className="text-blue-200/70 text-xs">
+                <p className="text-cue-text text-sm font-medium mb-1">What happens next?</p>
+                <p className="text-cue-muted text-xs">
                   {sessionStarted
                     ? "The host will see your join request and can accept or decline. You'll automatically enter the studio once approved."
                     : "You'll be notified when the host starts the session. They'll then review your request to join."
@@ -108,7 +108,7 @@ export default function WaitingRoom({ userName, sessionId, onApproved: _onApprov
         </div>
 
         {/* Session ID (for debugging) */}
-        <p className="text-center text-gray-600 text-xs mt-4">
+        <p className="text-center text-cue-faint text-xs mt-4">
           Session: {sessionId.slice(0, 8)}...
         </p>
       </div>

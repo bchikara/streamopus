@@ -58,7 +58,7 @@ export default function FramePreview({ frame, isActive }: FramePreviewProps) {
       className={`
         relative rounded-lg overflow-hidden
         transition-all duration-200
-        ${isActive ? 'ring-2 ring-opus-purple-500 ring-offset-2 ring-offset-[#1a1d2e]' : ''}
+        ${isActive ? 'ring-2 ring-cue-lime ring-offset-2 ring-offset-cue-bg' : ''}
       `}
       style={{
         width: PREVIEW_WIDTH,

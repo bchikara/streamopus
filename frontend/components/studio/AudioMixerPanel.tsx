@@ -180,7 +180,7 @@ function AudioChannel({
       {/* Header */}
       <div className="px-5 py-4 flex items-center gap-4">
         {/* Avatar - Rounded square like in screenshot */}
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xl shrink-0 shadow-md">
+        <div className="w-14 h-14 rounded-cue-lg bg-cue-lime flex items-center justify-center text-cue-bg font-bold text-xl shrink-0 shadow-md">
           {participant.userName[0].toUpperCase()}
         </div>
 

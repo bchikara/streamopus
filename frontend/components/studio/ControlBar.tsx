@@ -96,10 +96,10 @@ export default function ControlBar({
           onClick={isRecording ? onStopRecording : onStartRecording}
           className={`px-8 py-4 rounded-full font-semibold transition-all flex items-center gap-3 ${
             recordingState === 'paused'
-              ? 'bg-yellow-600 hover:bg-yellow-700 text-white'
+              ? 'bg-cue-warn hover:brightness-105 text-cue-bg'
               : isRecording
-              ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-600/30'
-              : 'bg-gradient-to-r from-opus-purple-600 to-opus-gold-500 hover:from-opus-purple-700 hover:to-opus-gold-600 text-white shadow-lg shadow-opus-purple-600/20'
+              ? 'bg-cue-danger hover:brightness-105 text-white shadow-lg'
+              : 'bg-cue-lime hover:brightness-105 text-cue-bg shadow-lg'
           }`}
           title={isRecording ? 'Stop recording' : 'Start recording'}
         >

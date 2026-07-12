@@ -237,33 +237,33 @@ export function SourceAudioControls({
   return (
     <div className="mt-3">
       {/* Professional Mixing Console - Fully Functional Audio Processing */}
-      <div className="relative w-full max-w-md bg-gradient-to-br from-[#262836]/98 to-[#1e1f2e]/98 border border-[#3a3d4e]/60 rounded-2xl p-4 shadow-xl backdrop-blur-sm">
+      <div className="relative w-full max-w-md bg-cue-surface border border-white/[0.08] rounded-cue-xl p-4 shadow-cue-panel backdrop-blur-sm">
         {/* Source Label - Makes it clear this is independent audio control */}
-        <div className="absolute -top-2 -left-2 flex items-center gap-1 px-2 py-0.5 bg-opus-purple-500/20 border border-opus-purple-500/40 rounded-full shadow-lg">
-          <Volume2 className="w-3 h-3 text-opus-purple-300" />
-          <span className="text-[8px] font-bold text-opus-purple-300 uppercase tracking-wide" title="Independent audio mixer for this source only">
+        <div className="absolute -top-2 -left-2 flex items-center gap-1 px-2 py-0.5 bg-cue-lime/15 border border-cue-lime/25 rounded-full shadow-lg">
+          <Volume2 className="w-3 h-3 text-cue-lime" />
+          <span className="text-[8px] font-bold text-cue-lime uppercase tracking-wide" title="Independent audio mixer for this source only">
             {source.name.length > 15 ? `${source.name.substring(0, 15)}...` : source.name}
           </span>
         </div>
 
         {/* Clipping Warning Indicator */}
         {isClipping && (
-          <div className="absolute -top-2 -right-2 flex items-center gap-1 px-2 py-0.5 bg-red-500/30 border border-red-500/60 rounded-full shadow-lg animate-pulse z-10">
-            <div className="w-1.5 h-1.5 bg-red-500 rounded-full" />
-            <span className="text-[8px] font-bold text-red-400 uppercase tracking-wide">CLIP!</span>
+          <div className="absolute -top-2 -right-2 flex items-center gap-1 px-2 py-0.5 bg-cue-danger/30 border border-cue-danger/60 rounded-full shadow-lg animate-pulse z-10">
+            <div className="w-1.5 h-1.5 bg-cue-danger rounded-full" />
+            <span className="text-[8px] font-bold text-cue-danger uppercase tracking-wide">CLIP!</span>
           </div>
         )}
 
         {/* Active Processing Indicator */}
         {processedStream && !isClipping && (
-          <div className="absolute -top-2 -right-2 flex items-center gap-1 px-2 py-0.5 bg-green-500/20 border border-green-500/40 rounded-full shadow-lg">
-            <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-            <span className="text-[8px] font-bold text-green-400 uppercase tracking-wide">Processing</span>
+          <div className="absolute -top-2 -right-2 flex items-center gap-1 px-2 py-0.5 bg-cue-success/20 border border-cue-success/40 rounded-full shadow-lg">
+            <div className="w-1.5 h-1.5 bg-cue-success rounded-full animate-pulse" />
+            <span className="text-[8px] font-bold text-cue-success uppercase tracking-wide">Processing</span>
           </div>
         )}
         <div className="relative space-y-3">
           {/* Compact Waveform Display - Reactive to all audio parameters */}
-          <div className="relative bg-[#0f1117]/60 border border-[#2a2d3e]/80 rounded-xl p-3 shadow-inner">
+          <div className="relative bg-cue-raised border border-white/[0.06] rounded-cue-lg p-3 shadow-inner">
             {/* Waveform bars */}
             <div className="flex items-end justify-between gap-[1px] h-16">
               {Array.from({ length: 50 }).map((_, i) => {
@@ -319,7 +319,7 @@ export function SourceAudioControls({
 
             {/* Level indicator - Real-time audio level in dB scale */}
             <div className="flex items-center justify-between mt-2 px-0.5">
-              <span className="text-[8px] font-mono text-gray-500 uppercase tracking-wider" title="Real-time audio level from source stream">Level</span>
+              <span className="text-[8px] font-mono text-cue-muted uppercase tracking-wider" title="Real-time audio level from source stream">Level</span>
               <div className="flex items-center gap-1.5">
                 <div
                   className="w-1 h-1 rounded-full transition-all duration-75"
@@ -347,14 +347,14 @@ export function SourceAudioControls({
                 e.stopPropagation();
                 setActiveTab('basic');
               }}
-              className={`aspect-square rounded-lg flex items-center justify-center border transition-all ${
+              className={`aspect-square rounded-cue flex items-center justify-center border transition-all ${
                 activeTab === 'basic'
-                  ? 'bg-opus-purple-500/20 border-opus-purple-500/40'
-                  : 'bg-[#2a2d3e]/60 border-[#3a3d4e]/40 hover:border-opus-purple-500/40'
+                  ? 'bg-cue-lime/15 border-cue-lime/25'
+                  : 'bg-cue-raised border-white/[0.08] hover:border-cue-lime/25'
               }`}
               title="Basic Controls"
             >
-              <Volume2 className="w-4 h-4 text-gray-400" />
+              <Volume2 className="w-4 h-4 text-cue-muted" />
             </button>
 
             {/* EQ Button */}
@@ -363,14 +363,14 @@ export function SourceAudioControls({
                 e.stopPropagation();
                 setActiveTab('eq');
               }}
-              className={`aspect-square rounded-lg flex items-center justify-center border transition-all ${
+              className={`aspect-square rounded-cue flex items-center justify-center border transition-all ${
                 activeTab === 'eq'
-                  ? 'bg-opus-purple-500/20 border-opus-purple-500/40 shadow-md shadow-opus-purple-500/10'
-                  : 'bg-[#2a2d3e]/60 border-[#3a3d4e]/40 hover:border-opus-purple-500/40'
+                  ? 'bg-cue-lime/15 border-cue-lime/25 shadow-md shadow-cue-lime/10'
+                  : 'bg-cue-raised border-white/[0.08] hover:border-cue-lime/25'
               }`}
               title="Equalizer"
             >
-              <span className={`text-[9px] font-bold ${activeTab === 'eq' ? 'text-opus-purple-300' : 'text-gray-400'}`}>EQ</span>
+              <span className={`text-[9px] font-bold ${activeTab === 'eq' ? 'text-cue-lime' : 'text-cue-muted'}`}>EQ</span>
             </button>
 
             {/* Compressor Button */}
@@ -379,14 +379,14 @@ export function SourceAudioControls({
                 e.stopPropagation();
                 setActiveTab('compressor');
               }}
-              className={`aspect-square rounded-lg flex items-center justify-center border transition-all ${
+              className={`aspect-square rounded-cue flex items-center justify-center border transition-all ${
                 activeTab === 'compressor'
-                  ? 'bg-opus-purple-500/20 border-opus-purple-500/40 shadow-md shadow-opus-purple-500/10'
-                  : 'bg-[#2a2d3e]/60 border-[#3a3d4e]/40 hover:border-opus-purple-500/40'
+                  ? 'bg-cue-lime/15 border-cue-lime/25 shadow-md shadow-cue-lime/10'
+                  : 'bg-cue-raised border-white/[0.08] hover:border-cue-lime/25'
               }`}
               title="Compressor"
             >
-              <span className={`text-[9px] font-bold ${activeTab === 'compressor' ? 'text-opus-purple-300' : 'text-gray-400'}`}>CMP</span>
+              <span className={`text-[9px] font-bold ${activeTab === 'compressor' ? 'text-cue-lime' : 'text-cue-muted'}`}>CMP</span>
             </button>
 
             {/* FX Button */}
@@ -395,14 +395,14 @@ export function SourceAudioControls({
                 e.stopPropagation();
                 setActiveTab('fx');
               }}
-              className={`aspect-square rounded-lg flex items-center justify-center border transition-all ${
+              className={`aspect-square rounded-cue flex items-center justify-center border transition-all ${
                 activeTab === 'fx'
-                  ? 'bg-opus-purple-500/20 border-opus-purple-500/40 shadow-md shadow-opus-purple-500/10'
-                  : 'bg-[#2a2d3e]/60 border-[#3a3d4e]/40 hover:border-opus-purple-500/40'
+                  ? 'bg-cue-lime/15 border-cue-lime/25 shadow-md shadow-cue-lime/10'
+                  : 'bg-cue-raised border-white/[0.08] hover:border-cue-lime/25'
               }`}
               title="FX & Effects"
             >
-              <span className={`text-[9px] font-bold ${activeTab === 'fx' ? 'text-opus-purple-300' : 'text-gray-400'}`}>FX</span>
+              <span className={`text-[9px] font-bold ${activeTab === 'fx' ? 'text-cue-lime' : 'text-cue-muted'}`}>FX</span>
             </button>
           </div>
 
@@ -444,8 +444,8 @@ export function SourceAudioControls({
                 />
               </div>
               <div className="text-center">
-                <div className="text-[8px] font-bold text-gray-400 uppercase tracking-wider">Gain</div>
-                <div className="text-xs font-mono text-white mt-0.5" title="Audio amplification: 0% = silent, 50% = normal, 100% = 2x boost">
+                <div className="text-[8px] font-bold text-cue-muted uppercase tracking-wider">Gain</div>
+                <div className="text-xs font-mono text-cue-text mt-0.5" title="Audio amplification: 0% = silent, 50% = normal, 100% = 2x boost">
                   {gain}%
                 </div>
               </div>
@@ -481,8 +481,8 @@ export function SourceAudioControls({
                 />
               </div>
               <div className="text-center">
-                <div className="text-[8px] font-bold text-gray-400 uppercase tracking-wider">Pan</div>
-                <div className="text-xs font-mono text-white mt-0.5" title="Stereo positioning: L = left, C = center, R = right">
+                <div className="text-[8px] font-bold text-cue-muted uppercase tracking-wider">Pan</div>
+                <div className="text-xs font-mono text-cue-text mt-0.5" title="Stereo positioning: L = left, C = center, R = right">
                   {pan < 48 ? 'L' : pan > 52 ? 'R' : 'C'} {Math.abs(pan - 50) * 2}
                 </div>
               </div>
@@ -504,28 +504,28 @@ export function SourceAudioControls({
                     title={isMuted ? 'Unmute' : 'Mute'}
                   >
                     {isMuted ? (
-                      <VolumeX className="w-3.5 h-3.5 text-red-400" />
+                      <VolumeX className="w-3.5 h-3.5 text-cue-danger" />
                     ) : (
-                      <Volume2 className="w-3.5 h-3.5 text-gray-400 hover:text-gray-300" />
+                      <Volume2 className="w-3.5 h-3.5 text-cue-muted hover:text-cue-text" />
                     )}
                   </button>
-                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider" title="Output volume control">Volume</span>
+                  <span className="text-[9px] font-bold text-cue-muted uppercase tracking-wider" title="Output volume control">Volume</span>
                 </div>
-                <span className="text-[10px] font-mono font-bold text-white">
+                <span className="text-[10px] font-mono font-bold text-cue-text">
                   {volume}%
                 </span>
               </div>
-              <div className="relative h-2.5 bg-[#0f1117]/60 border border-[#3a3d4e]/40 rounded-lg overflow-hidden shadow-inner">
+              <div className="relative h-2.5 bg-cue-raised border border-white/[0.08] rounded-cue overflow-hidden shadow-inner">
                 {/* Volume fill */}
                 <div
                   className="absolute inset-y-0 left-0 transition-all duration-150"
                   style={{
                     width: `${volume}%`,
                     background: `linear-gradient(to right,
-                      ${volume > 85 ? '#ef4444' : volume > 70 ? '#f59e0b' : '#8b5cf6'},
-                      ${volume > 85 ? '#dc2626' : volume > 70 ? '#d97706' : '#7c3aed'}
+                      ${volume > 85 ? '#ef4444' : volume > 70 ? '#f59e0b' : '#C7F000'},
+                      ${volume > 85 ? '#dc2626' : volume > 70 ? '#d97706' : '#C7F000'}
                     )`,
-                    boxShadow: `0 0 8px ${volume > 85 ? '#ef444460' : volume > 70 ? '#f59e0b60' : '#8b5cf660'}`,
+                    boxShadow: `0 0 8px ${volume > 85 ? '#ef444460' : volume > 70 ? '#f59e0b60' : '#C7F00060'}`,
                   }}
                 />
                 {/* Slider thumb */}
@@ -552,10 +552,10 @@ export function SourceAudioControls({
             {/* Noise Gate Fader */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between px-0.5">
-                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider" title="Mutes audio below this threshold to reduce background noise">Noise Gate</span>
-                <span className="text-[10px] font-mono font-bold text-white">{noiseGate}%</span>
+                <span className="text-[9px] font-bold text-cue-muted uppercase tracking-wider" title="Mutes audio below this threshold to reduce background noise">Noise Gate</span>
+                <span className="text-[10px] font-mono font-bold text-cue-text">{noiseGate}%</span>
               </div>
-              <div className="relative h-2.5 bg-[#0f1117]/60 border border-[#3a3d4e]/40 rounded-lg overflow-hidden shadow-inner">
+              <div className="relative h-2.5 bg-cue-raised border border-white/[0.08] rounded-cue overflow-hidden shadow-inner">
                 {/* Gate fill */}
                 <div
                   className="absolute inset-y-0 left-0 bg-gradient-to-r from-gray-600 to-gray-500 transition-all duration-150"
@@ -591,9 +591,9 @@ export function SourceAudioControls({
             {/* EQ Tab */}
             {activeTab === 'eq' && (
               <div className="space-y-3">
-                <div className="bg-gradient-to-br from-white/5 to-white/[0.02] border border-white/10 rounded-xl p-4 backdrop-blur-sm">
+                <div className="bg-cue-raised border border-white/[0.08] rounded-cue-lg p-4 backdrop-blur-sm">
                   <div className="flex items-center justify-between mb-4">
-                    <span className="text-sm font-bold text-opus-purple-300 uppercase tracking-wide">
+                    <span className="text-sm font-bold text-cue-lime uppercase tracking-wide">
                       Equalizer
                     </span>
                     <button
@@ -606,10 +606,10 @@ export function SourceAudioControls({
                           },
                         });
                       }}
-                      className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wide transition-all ${
+                      className={`px-3 py-1 rounded-cue text-[10px] font-bold uppercase tracking-wide transition-all ${
                         currentSettings.eq?.enabled
-                          ? 'bg-opus-purple-500/30 text-opus-purple-200 border border-opus-purple-500/50 shadow-lg shadow-opus-purple-500/20'
-                          : 'bg-white/5 text-gray-500 border border-white/10 hover:border-white/20'
+                          ? 'bg-cue-lime text-cue-bg border border-cue-lime shadow-lg shadow-cue-lime/20'
+                          : 'bg-white/5 text-cue-faint border border-white/[0.08] hover:border-white/[0.12]'
                       }`}
                     >
                       {currentSettings.eq?.enabled ? '● ON' : 'OFF'}
@@ -618,7 +618,7 @@ export function SourceAudioControls({
 
                   <div className={`space-y-4 ${!currentSettings.eq?.enabled && 'opacity-40 pointer-events-none'}`}>
                     {/* Frequency Response Curve Visualization */}
-                      <div className="h-24 bg-black/30 rounded-lg border border-white/5 p-2 relative overflow-hidden">
+                      <div className="h-24 bg-black/30 rounded-cue border border-white/[0.06] p-2 relative overflow-hidden">
                         <svg className="w-full h-full" viewBox="0 0 300 80" preserveAspectRatio="none">
                           {/* Grid lines */}
                           <line x1="0" y1="40" x2="300" y2="40" stroke="rgba(255,255,255,0.1)" strokeWidth="1" strokeDasharray="4"/>
@@ -635,16 +635,16 @@ export function SourceAudioControls({
                           />
                           <defs>
                             <linearGradient id="eqGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                              <stop offset="0%" stopColor="rgba(124, 58, 237, 0.8)" />
-                              <stop offset="50%" stopColor="rgba(245, 158, 11, 0.8)" />
-                              <stop offset="100%" stopColor="rgba(59, 130, 246, 0.8)" />
+                              <stop offset="0%" stopColor="rgba(199, 240, 0, 0.8)" />
+                              <stop offset="50%" stopColor="rgba(199, 240, 0, 0.8)" />
+                              <stop offset="100%" stopColor="rgba(199, 240, 0, 0.8)" />
                             </linearGradient>
                           </defs>
                         </svg>
                         <div className="absolute bottom-1 left-0 right-0 flex justify-between px-3">
-                          <span className="text-[8px] text-gray-500">200Hz</span>
-                          <span className="text-[8px] text-gray-500">1kHz</span>
-                          <span className="text-[8px] text-gray-500">3kHz</span>
+                          <span className="text-[8px] text-cue-faint">200Hz</span>
+                          <span className="text-[8px] text-cue-faint">1kHz</span>
+                          <span className="text-[8px] text-cue-faint">3kHz</span>
                         </div>
                       </div>
 
@@ -657,7 +657,7 @@ export function SourceAudioControls({
                               <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
                                 {/* Rotating indicator */}
                                 <div
-                                  className="absolute top-2 left-1/2 w-0.5 h-5 bg-gradient-to-b from-purple-500 to-purple-600 rounded-full shadow-md shadow-purple-500/40"
+                                  className="absolute top-2 left-1/2 w-0.5 h-5 bg-cue-lime rounded-full shadow-md shadow-cue-lime/40"
                                   style={{
                                     transform: `translateX(-50%) rotate(${((currentSettings.eq?.low || 0) + 40) * 135 / 80 - 135}deg)`,
                                     transformOrigin: 'bottom center',
@@ -684,11 +684,11 @@ export function SourceAudioControls({
                             />
                           </div>
                           <div className="text-center">
-                            <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Low</div>
-                            <div className="text-xs font-mono text-opus-purple-300 font-bold mt-0.5">
+                            <div className="text-[9px] font-bold text-cue-muted uppercase tracking-wide">Low</div>
+                            <div className="text-xs font-mono text-cue-lime font-bold mt-0.5">
                               {currentSettings.eq?.low > 0 ? '+' : ''}{currentSettings.eq?.low?.toFixed(0) || 0}dB
                             </div>
-                            <div className="text-[8px] text-gray-500">200Hz</div>
+                            <div className="text-[8px] text-cue-faint">200Hz</div>
                           </div>
                         </div>
 
@@ -726,11 +726,11 @@ export function SourceAudioControls({
                             />
                           </div>
                           <div className="text-center">
-                            <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Mid</div>
-                            <div className="text-xs font-mono text-opus-gold-400 font-bold mt-0.5">
+                            <div className="text-[9px] font-bold text-cue-muted uppercase tracking-wide">Mid</div>
+                            <div className="text-xs font-mono text-cue-lime font-bold mt-0.5">
                               {currentSettings.eq?.mid > 0 ? '+' : ''}{currentSettings.eq?.mid?.toFixed(0) || 0}dB
                             </div>
-                            <div className="text-[8px] text-gray-500">1kHz</div>
+                            <div className="text-[8px] text-cue-faint">1kHz</div>
                           </div>
                         </div>
 
@@ -768,11 +768,11 @@ export function SourceAudioControls({
                             />
                           </div>
                           <div className="text-center">
-                            <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">High</div>
-                            <div className="text-xs font-mono text-blue-400 font-bold mt-0.5">
+                            <div className="text-[9px] font-bold text-cue-muted uppercase tracking-wide">High</div>
+                            <div className="text-xs font-mono text-cue-lime font-bold mt-0.5">
                               {currentSettings.eq?.high > 0 ? '+' : ''}{currentSettings.eq?.high?.toFixed(0) || 0}dB
                             </div>
-                            <div className="text-[8px] text-gray-500">3kHz</div>
+                            <div className="text-[8px] text-cue-faint">3kHz</div>
                           </div>
                         </div>
                       </div>
@@ -784,9 +784,9 @@ export function SourceAudioControls({
             {/* Compressor Tab */}
             {activeTab === 'compressor' && (
               <div className="space-y-3">
-                <div className="bg-gradient-to-br from-white/5 to-white/[0.02] border border-white/10 rounded-xl p-4 backdrop-blur-sm">
+                <div className="bg-cue-raised border border-white/[0.08] rounded-cue-lg p-4 backdrop-blur-sm">
                   <div className="flex items-center justify-between mb-4">
-                    <span className="text-sm font-bold text-opus-purple-300 uppercase tracking-wide">
+                    <span className="text-sm font-bold text-cue-lime uppercase tracking-wide">
                       Compressor
                     </span>
                       <button
@@ -799,10 +799,10 @@ export function SourceAudioControls({
                             },
                           });
                         }}
-                        className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wide transition-all ${
+                        className={`px-3 py-1 rounded-cue text-[10px] font-bold uppercase tracking-wide transition-all ${
                           currentSettings.compressor?.enabled
-                            ? 'bg-opus-purple-500/30 text-opus-purple-200 border border-opus-purple-500/50 shadow-lg shadow-opus-purple-500/20'
-                            : 'bg-white/5 text-gray-500 border border-white/10 hover:border-white/20'
+                            ? 'bg-cue-lime text-cue-bg border border-cue-lime shadow-lg shadow-cue-lime/20'
+                            : 'bg-white/5 text-cue-faint border border-white/[0.08] hover:border-white/[0.12]'
                         }`}
                       >
                         {currentSettings.compressor?.enabled ? '● ON' : 'OFF'}
@@ -811,16 +811,16 @@ export function SourceAudioControls({
 
                     <div className={`space-y-4 ${!currentSettings.compressor?.enabled && 'opacity-40 pointer-events-none'}`}>
                       {/* Visual Meter Display with Dynamic Waveform */}
-                      <div className="h-16 bg-black/40 rounded-lg border border-white/10 p-2 relative overflow-hidden">
-                        <div className="absolute inset-0 bg-gradient-to-r from-opus-purple-500/10 via-opus-purple-400/5 to-opus-gold-500/10" />
+                      <div className="h-16 bg-black/40 rounded-cue border border-white/[0.08] p-2 relative overflow-hidden">
+                        <div className="absolute inset-0 bg-cue-lime/10" />
 
                         {/* Dynamic Waveform Visualization */}
                         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 300 60" preserveAspectRatio="none">
                           <defs>
                             <linearGradient id="waveGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                              <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.6" />
-                              <stop offset="50%" stopColor="#A78BFA" stopOpacity="0.4" />
-                              <stop offset="100%" stopColor="#F59E0B" stopOpacity="0.6" />
+                              <stop offset="0%" stopColor="#C7F000" stopOpacity="0.6" />
+                              <stop offset="50%" stopColor="#C7F000" stopOpacity="0.4" />
+                              <stop offset="100%" stopColor="#C7F000" stopOpacity="0.6" />
                             </linearGradient>
                           </defs>
 
@@ -881,7 +881,7 @@ export function SourceAudioControls({
 
                         {/* Label overlay */}
                         <div className="absolute top-1 left-2">
-                          <span className="text-[8px] text-gray-500 font-mono tracking-wider">COMPRESSION</span>
+                          <span className="text-[8px] text-cue-faint font-mono tracking-wider">COMPRESSION</span>
                         </div>
                       </div>
 
@@ -893,7 +893,7 @@ export function SourceAudioControls({
                               <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
                                 <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
                                   <div
-                                    className="absolute top-2 left-1/2 w-0.5 h-4 bg-gradient-to-b from-purple-500 to-purple-600 rounded-full shadow-md shadow-purple-500/40"
+                                    className="absolute top-2 left-1/2 w-0.5 h-4 bg-cue-lime rounded-full shadow-md shadow-cue-lime/40"
                                     style={{
                                       transform: `translateX(-50%) rotate(${((currentSettings.compressor?.threshold || -24) + 100) * 270 / 100 - 135}deg)`,
                                       transformOrigin: 'bottom center',
@@ -920,8 +920,8 @@ export function SourceAudioControls({
                               />
                             </div>
                             <div className="text-center">
-                              <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Threshold</div>
-                              <div className="text-xs font-mono text-opus-purple-300 font-bold mt-0.5">
+                              <div className="text-[9px] font-bold text-cue-muted uppercase tracking-wide">Threshold</div>
+                              <div className="text-xs font-mono text-cue-lime font-bold mt-0.5">
                                 {currentSettings.compressor?.threshold?.toFixed(0) || -24}dB
                               </div>
                             </div>
@@ -961,8 +961,8 @@ export function SourceAudioControls({
                               />
                             </div>
                             <div className="text-center">
-                              <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Ratio</div>
-                              <div className="text-xs font-mono text-opus-gold-400 font-bold mt-0.5">
+                              <div className="text-[9px] font-bold text-cue-muted uppercase tracking-wide">Ratio</div>
+                              <div className="text-xs font-mono text-cue-lime font-bold mt-0.5">
                                 {currentSettings.compressor?.ratio?.toFixed(1) || 12}:1
                               </div>
                             </div>
@@ -1002,7 +1002,7 @@ export function SourceAudioControls({
                               />
                             </div>
                             <div className="text-center">
-                              <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Attack</div>
+                              <div className="text-[9px] font-bold text-cue-muted uppercase tracking-wide">Attack</div>
                               <div className="text-xs font-mono text-green-400 font-bold mt-0.5">
                                 {((currentSettings.compressor?.attack || 0.003) * 1000).toFixed(0)}ms
                               </div>
@@ -1043,8 +1043,8 @@ export function SourceAudioControls({
                               />
                             </div>
                             <div className="text-center">
-                              <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wide">Release</div>
-                              <div className="text-xs font-mono text-blue-400 font-bold mt-0.5">
+                              <div className="text-[9px] font-bold text-cue-muted uppercase tracking-wide">Release</div>
+                              <div className="text-xs font-mono text-cue-lime font-bold mt-0.5">
                                 {((currentSettings.compressor?.release || 0.25) * 1000).toFixed(0)}ms
                               </div>
                             </div>
@@ -1059,9 +1059,9 @@ export function SourceAudioControls({
             {activeTab === 'fx' && (
               <div className="space-y-3">
                 {/* Limiter Section */}
-                  <div className="bg-gradient-to-br from-white/5 to-white/[0.02] border border-white/10 rounded-xl p-4 backdrop-blur-sm">
+                  <div className="bg-cue-raised border border-white/[0.08] rounded-cue-lg p-4 backdrop-blur-sm">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-sm font-bold text-opus-purple-300 uppercase tracking-wide">
+                      <span className="text-sm font-bold text-cue-lime uppercase tracking-wide">
                         Limiter
                       </span>
                       <button
@@ -1074,10 +1074,10 @@ export function SourceAudioControls({
                             },
                           });
                         }}
-                        className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wide transition-all ${
+                        className={`px-3 py-1 rounded-cue text-[10px] font-bold uppercase tracking-wide transition-all ${
                           currentSettings.limiter?.enabled
-                            ? 'bg-opus-purple-500/30 text-opus-purple-200 border border-opus-purple-500/50 shadow-lg shadow-opus-purple-500/20'
-                            : 'bg-white/5 text-gray-500 border border-white/10 hover:border-white/20'
+                            ? 'bg-cue-lime text-cue-bg border border-cue-lime shadow-lg shadow-cue-lime/20'
+                            : 'bg-white/5 text-cue-faint border border-white/[0.08] hover:border-white/[0.12]'
                         }`}
                       >
                         {currentSettings.limiter?.enabled ? '● ON' : 'OFF'}
@@ -1086,7 +1086,7 @@ export function SourceAudioControls({
 
                     <div className={`${!currentSettings.limiter?.enabled && 'opacity-40 pointer-events-none'}`}>
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] text-gray-400 uppercase tracking-wide">Threshold</span>
+                        <span className="text-[10px] text-cue-muted uppercase tracking-wide">Threshold</span>
                         <span className="text-[11px] font-mono text-red-400 font-bold">
                           {currentSettings.limiter?.threshold?.toFixed(1) || -1} dB
                         </span>
@@ -1131,9 +1131,9 @@ export function SourceAudioControls({
                   </div>
 
                   {/* Reverb Section */}
-                  <div className="bg-gradient-to-br from-white/5 to-white/[0.02] border border-white/10 rounded-xl p-4 backdrop-blur-sm">
+                  <div className="bg-cue-raised border border-white/[0.08] rounded-cue-lg p-4 backdrop-blur-sm">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-sm font-bold text-opus-purple-300 uppercase tracking-wide">
+                      <span className="text-sm font-bold text-cue-lime uppercase tracking-wide">
                         Reverb
                       </span>
                       <button
@@ -1148,8 +1148,8 @@ export function SourceAudioControls({
                         }}
                         className={`px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wide transition-all ${
                           currentSettings.reverb?.enabled
-                            ? 'bg-opus-purple-500/30 text-opus-purple-200 border border-opus-purple-500/50'
-                            : 'bg-white/5 text-gray-500 border border-white/10'
+                            ? 'bg-cue-lime text-cue-bg border border-cue-lime'
+                            : 'bg-white/5 text-cue-faint border border-white/[0.08]'
                         }`}
                       >
                         {currentSettings.reverb?.enabled ? 'ON' : 'OFF'}
@@ -1162,7 +1162,7 @@ export function SourceAudioControls({
                           <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
                             {/* Rotating indicator */}
                             <div
-                              className="absolute top-2 left-1/2 w-0.5 h-6 bg-gradient-to-b from-purple-500 to-purple-600 rounded-full shadow-md shadow-purple-500/40"
+                              className="absolute top-2 left-1/2 w-0.5 h-6 bg-cue-lime rounded-full shadow-md shadow-cue-lime/40"
                               style={{
                                 transform: `translateX(-50%) rotate(${(currentSettings.reverb?.mix || 30) * 2.7 - 135}deg)`,
                                 transformOrigin: 'bottom center',
@@ -1189,8 +1189,8 @@ export function SourceAudioControls({
                         />
                       </div>
                       <div className="text-center mt-3">
-                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Mix</div>
-                        <div className="text-sm font-mono text-opus-purple-300 font-bold mt-1">
+                        <div className="text-[10px] font-bold text-cue-muted uppercase tracking-wide">Mix</div>
+                        <div className="text-sm font-mono text-cue-lime font-bold mt-1">
                           {currentSettings.reverb?.mix || 30}%
                         </div>
                       </div>
@@ -1198,9 +1198,9 @@ export function SourceAudioControls({
                   </div>
 
                   {/* Echo Section */}
-                  <div className="bg-gradient-to-br from-white/5 to-white/[0.02] border border-white/10 rounded-xl p-4 backdrop-blur-sm">
+                  <div className="bg-cue-raised border border-white/[0.08] rounded-cue-lg p-4 backdrop-blur-sm">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-sm font-bold text-opus-gold-300 uppercase tracking-wide">
+                      <span className="text-sm font-bold text-cue-lime uppercase tracking-wide">
                         Echo
                       </span>
                       <button
@@ -1215,8 +1215,8 @@ export function SourceAudioControls({
                         }}
                         className={`px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wide transition-all ${
                           currentSettings.echo?.enabled
-                            ? 'bg-opus-gold-500/30 text-opus-gold-200 border border-opus-gold-500/50'
-                            : 'bg-white/5 text-gray-500 border border-white/10'
+                            ? 'bg-cue-lime text-cue-bg border border-cue-lime'
+                            : 'bg-white/5 text-cue-faint border border-white/[0.08]'
                         }`}
                       >
                         {currentSettings.echo?.enabled ? 'ON' : 'OFF'}
@@ -1259,8 +1259,8 @@ export function SourceAudioControls({
                           />
                         </div>
                         <div className="text-center mt-3">
-                          <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Delay</div>
-                          <div className="text-sm font-mono text-opus-gold-400 font-bold mt-1">
+                          <div className="text-[10px] font-bold text-cue-muted uppercase tracking-wide">Delay</div>
+                          <div className="text-sm font-mono text-cue-lime font-bold mt-1">
                             {currentSettings.echo?.delay || 300}ms
                           </div>
                         </div>
@@ -1300,8 +1300,8 @@ export function SourceAudioControls({
                           />
                         </div>
                         <div className="text-center mt-3">
-                          <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Mix</div>
-                          <div className="text-sm font-mono text-blue-400 font-bold mt-1">
+                          <div className="text-[10px] font-bold text-cue-muted uppercase tracking-wide">Mix</div>
+                          <div className="text-sm font-mono text-cue-lime font-bold mt-1">
                             {currentSettings.echo?.mix || 30}%
                           </div>
                         </div>

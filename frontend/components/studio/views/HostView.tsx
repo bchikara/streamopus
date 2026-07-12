@@ -220,12 +220,12 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-black">
+      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
         <div className="text-center">
-          <div className="text-red-500 text-xl mb-4">⚠️ {error}</div>
+          <div className="text-cue-danger text-xl mb-4">⚠️ {error}</div>
           <button
             onClick={() => window.location.reload()}
-            className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+            className="px-6 py-2 bg-cue-lime text-cue-bg rounded-cue hover:bg-cue-lime/90"
           >
             Retry
           </button>
@@ -236,13 +236,13 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   if (!isJoined) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-black">
+      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-white text-lg">Joining studio...</p>
+          <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-cue-text text-lg">Joining studio...</p>
           {error && (
-            <div className="mt-4 p-4 bg-red-500/20 border border-red-500 rounded-lg max-w-md mx-auto">
-              <p className="text-red-300 text-sm">{error}</p>
+            <div className="mt-4 p-4 bg-cue-danger/20 border border-cue-danger rounded-cue max-w-md mx-auto">
+              <p className="text-cue-danger text-sm">{error}</p>
             </div>
           )}
         </div>
@@ -252,7 +252,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
 
   return (
-    <div className="flex h-screen bg-opus-dark-900 relative overflow-hidden">
+    <div className="flex h-screen bg-cue-bg relative overflow-hidden">
       <MediaAudioReceiver />
 
       {Array.from(participants.values()).map((p) => (
@@ -274,9 +274,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         ))}
 
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-opus-purple-600/20 rounded-full filter blur-3xl"></div>
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-opus-gold-500/10 rounded-full filter blur-3xl"></div>
-        <div className="absolute top-1/2 left-1/2 w-96 h-96 bg-opus-purple-600/10 rounded-full filter blur-3xl"></div>
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-cue-lime/15 rounded-full filter blur-3xl"></div>
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-cue-lime/10 rounded-full filter blur-3xl"></div>
+        <div className="absolute top-1/2 left-1/2 w-96 h-96 bg-cue-lime/10 rounded-full filter blur-3xl"></div>
       </div>
 
       <SidebarIconRail
@@ -298,9 +298,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       <div className="flex-1 flex relative z-10">
         <div className="flex-1 flex flex-col min-h-0">
           {isJoined && !session.isReconnecting && (
-            <div className="h-12 bg-opus-purple-600 flex items-center justify-center gap-3 relative z-20" style={{ display: 'none' }}>
-              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              <span className="text-white font-semibold">Connection lost - Reconnecting...</span>
+            <div className="h-12 bg-cue-lime flex items-center justify-center gap-3 relative z-20" style={{ display: 'none' }}>
+              <div className="w-4 h-4 border-2 border-cue-bg border-t-transparent rounded-full animate-spin"></div>
+              <span className="text-cue-bg font-semibold">Connection lost - Reconnecting...</span>
             </div>
           )}
 

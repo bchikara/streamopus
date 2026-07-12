@@ -37,12 +37,12 @@ export function MediaAudioPlayer({
   formatTime,
 }: MediaAudioPlayerProps) {
   return (
-    <div className="border-t border-white/10 bg-[#1a1d2e] p-4 space-y-3">
+    <div className="border-t border-white/[0.08] bg-cue-surface p-4 space-y-3">
       {/* Track Info and Controls */}
       <div className="flex items-center justify-between">
         <div className="flex-1 min-w-0">
-          <p className="text-white text-sm font-medium truncate">{selectedTrack.name}</p>
-          <p className="text-gray-400 text-xs">
+          <p className="text-cue-text text-sm font-medium truncate">{selectedTrack.name}</p>
+          <p className="text-cue-muted text-xs">
             {formatTime(currentTime)} / {formatTime(duration)}
           </p>
         </div>
@@ -60,7 +60,7 @@ export function MediaAudioPlayer({
           <button
             onClick={() => setIsLooping(!isLooping)}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-              isLooping ? 'bg-opus-purple-600 text-white' : 'bg-white/10 text-gray-400 hover:text-white'
+              isLooping ? 'bg-cue-lime text-cue-bg' : 'bg-white/10 text-cue-muted hover:text-cue-text'
             }`}
             title={isLooping ? 'Loop enabled' : 'Loop disabled'}
           >
@@ -83,14 +83,14 @@ export function MediaAudioPlayer({
           className="w-full h-2 rounded-lg appearance-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow-lg [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:hover:scale-110 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:shadow-lg [&::-moz-range-thumb]:transition-transform [&::-moz-range-thumb]:hover:scale-110"
           style={{
             background: duration && !isNaN(duration) && duration > 0
-              ? `linear-gradient(to right, #a855f7 0%, #a855f7 ${Math.min(100, (currentTime / duration) * 100)}%, #374151 ${Math.min(100, (currentTime / duration) * 100)}%, #374151 100%)`
-              : '#374151',
+              ? `linear-gradient(to right, #C7F000 0%, #C7F000 ${Math.min(100, (currentTime / duration) * 100)}%, #1E1C1A ${Math.min(100, (currentTime / duration) * 100)}%, #1E1C1A 100%)`
+              : '#1E1C1A',
           }}
         />
         {/* Duration tooltip on hover */}
         {duration && !isNaN(duration) && (
           <div className="absolute -top-8 left-0 right-0 text-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-cue-muted">
               {formatTime(currentTime)} / {formatTime(duration)}
             </span>
           </div>
@@ -102,20 +102,20 @@ export function MediaAudioPlayer({
         <div className="flex items-center gap-2">
           <button
             onClick={() => onTogglePlayMode('preview')}
-            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
+            className={`flex-1 py-2 rounded-cue text-sm font-medium transition-colors ${
               playMode === 'preview'
-                ? 'bg-opus-purple-600 text-white'
-                : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10'
+                ? 'bg-cue-lime text-cue-bg'
+                : 'bg-white/5 text-cue-muted hover:text-cue-text hover:bg-white/10'
             }`}
           >
             Preview
           </button>
           <button
             onClick={() => onTogglePlayMode(playMode === 'live' ? 'preview' : 'live')}
-            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
+            className={`flex-1 py-2 rounded-cue text-sm font-medium transition-colors ${
               playMode === 'live'
-                ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10'
+                ? 'bg-cue-danger text-white hover:bg-cue-danger/90'
+                : 'bg-white/5 text-cue-muted hover:text-cue-text hover:bg-white/10'
             }`}
           >
             {playMode === 'live' ? '🔴 Stop Live' : 'Go Live'}

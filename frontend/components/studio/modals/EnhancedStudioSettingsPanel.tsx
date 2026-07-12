@@ -65,17 +65,17 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
 
       {/* Side Panel - Slide from right with glassy effect */}
       <div
-        className={`fixed right-0 top-0 bottom-0 w-full max-w-md bg-opus-dark-900/80 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
+        className={`fixed right-0 top-0 bottom-0 w-full max-w-md bg-cue-bg/80 backdrop-blur-2xl border-l border-white/[0.08] shadow-cue-panel z-50 overflow-y-auto transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
         {/* Header */}
-        <div className="sticky top-0 bg-opus-dark-900/90 backdrop-blur-xl border-b border-white/10 p-5 flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-cue-bg/90 backdrop-blur-xl border-b border-white/[0.08] p-5 flex items-center justify-between z-10">
           <div className="flex items-center gap-3">
-            <Settings2 className="w-5 h-5 text-white" />
-            <h2 className="text-lg font-bold text-white">Studio Settings</h2>
+            <Settings2 className="w-5 h-5 text-cue-text" />
+            <h2 className="text-lg font-bold text-cue-text">Studio Settings</h2>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
+          <button onClick={onClose} className="text-cue-muted hover:text-cue-text transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -88,31 +88,31 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
               type="text"
               value={recordingTitle}
               onChange={(e) => setRecordingTitle(e.target.value)}
-              className="w-full bg-transparent text-xl font-bold text-gray-400 outline-none border-none focus:text-white transition-colors"
+              className="w-full bg-transparent text-xl font-bold text-cue-muted outline-none border-none focus:text-cue-text transition-colors"
               placeholder="Untitled Recording"
             />
           </div>
 
           {/* Recording Type */}
           <div className="space-y-2.5">
-            <label className="text-white font-medium text-sm">Recording Type</label>
+            <label className="text-cue-text font-medium text-sm">Recording Type</label>
             <div className="flex gap-2">
               <button
                 onClick={() => setRecordingType('audio-video')}
-                className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                className={`flex-1 px-4 py-2.5 rounded-cue-lg text-sm font-medium transition-all ${
                   recordingType === 'audio-video'
-                    ? 'bg-white/15 text-white border border-white/20'
-                    : 'bg-white/5 text-gray-400 border border-transparent hover:bg-white/10'
+                    ? 'bg-white/15 text-cue-text border border-white/[0.08]'
+                    : 'bg-white/5 text-cue-muted border border-transparent hover:bg-white/10'
                 }`}
               >
                 Audio & Video
               </button>
               <button
                 onClick={() => setRecordingType('audio-only')}
-                className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                className={`flex-1 px-4 py-2.5 rounded-cue-lg text-sm font-medium transition-all ${
                   recordingType === 'audio-only'
-                    ? 'bg-white/15 text-white border border-white/20'
-                    : 'bg-white/5 text-gray-400 border border-transparent hover:bg-white/10'
+                    ? 'bg-white/15 text-cue-text border border-white/[0.08]'
+                    : 'bg-white/5 text-cue-muted border border-transparent hover:bg-white/10'
                 }`}
               >
                 Audio only
@@ -121,13 +121,13 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
           </div>
 
           {/* Divider */}
-          <div className="border-t border-white/10" />
+          <div className="border-t border-white/[0.08]" />
 
           {/* Recording Quality Section */}
           <div className="space-y-3">
             <button
               onClick={() => toggleSection('quality')}
-              className="w-full flex items-center justify-between text-white hover:text-purple-400 transition-colors"
+              className="w-full flex items-center justify-between text-cue-text hover:text-cue-lime transition-colors"
             >
               <div className="flex items-center gap-2">
                 <Video className="w-4 h-4" />
@@ -157,13 +157,13 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
           </div>
 
           {/* Divider */}
-          <div className="border-t border-white/10" />
+          <div className="border-t border-white/[0.08]" />
 
           {/* Storage Estimate Section */}
           <div className="space-y-3">
             <button
               onClick={() => toggleSection('storage')}
-              className="w-full flex items-center justify-between text-white hover:text-purple-400 transition-colors"
+              className="w-full flex items-center justify-between text-cue-text hover:text-cue-lime transition-colors"
             >
               <div className="flex items-center gap-2">
                 <HardDrive className="w-4 h-4" />
@@ -190,19 +190,19 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
           </div>
 
           {/* Divider */}
-          <div className="border-t border-white/10" />
+          <div className="border-t border-white/[0.08]" />
 
           {/* Upload Controls Section */}
           <div className="space-y-3">
             <button
               onClick={() => toggleSection('upload')}
-              className="w-full flex items-center justify-between text-white hover:text-purple-400 transition-colors"
+              className="w-full flex items-center justify-between text-cue-text hover:text-cue-lime transition-colors"
             >
               <div className="flex items-center gap-2">
                 <Upload className="w-4 h-4" />
                 <span className="font-medium text-sm">Upload Queue</span>
                 {(uploadStats.queued > 0 || uploadStats.uploading > 0) && (
-                  <span className="px-2 py-0.5 bg-purple-500/20 text-purple-300 text-xs font-medium rounded-full">
+                  <span className="px-2 py-0.5 bg-cue-lime/15 text-cue-lime text-xs font-medium rounded-full">
                     {uploadStats.queued + uploadStats.uploading}
                   </span>
                 )}
@@ -230,13 +230,13 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
           </div>
 
           {/* Divider */}
-          <div className="border-t border-white/10" />
+          <div className="border-t border-white/[0.08]" />
 
           {/* Transcription Section */}
           <div className="space-y-3">
             <button
               onClick={() => toggleSection('transcription')}
-              className="w-full flex items-center justify-between text-white hover:text-purple-400 transition-colors"
+              className="w-full flex items-center justify-between text-cue-text hover:text-cue-lime transition-colors"
             >
               <div className="flex items-center gap-2">
                 <Mic className="w-4 h-4" />
@@ -253,12 +253,12 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
               <div className="pl-1 space-y-2.5">
                 {/* Transcript Language */}
                 <div className="space-y-2.5">
-                  <label className="text-white font-medium text-sm">Transcript language</label>
+                  <label className="text-cue-text font-medium text-sm">Transcript language</label>
                   <div className="relative">
                     <select
                       value={transcriptLanguage}
                       onChange={(e) => setTranscriptLanguage(e.target.value)}
-                      className="w-full bg-white/5 text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-purple-500 transition-colors appearance-none cursor-pointer text-sm"
+                      className="w-full bg-white/5 text-cue-text px-4 py-3 rounded-cue-lg border border-white/[0.08] outline-none focus:border-cue-lime transition-colors appearance-none cursor-pointer text-sm"
                     >
                       <option value="english">English</option>
                       <option value="spanish">Spanish</option>
@@ -266,17 +266,17 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
                       <option value="german">German</option>
                       <option value="hindi">Hindi</option>
                     </select>
-                    <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-cue-muted pointer-events-none" />
                   </div>
                 </div>
 
                 {/* Noise Reduction */}
                 <div className="flex items-center justify-between">
-                  <label className="text-white font-medium text-sm">Noise reduction</label>
+                  <label className="text-cue-text font-medium text-sm">Noise reduction</label>
                   <button
                     onClick={() => setNoiseReduction(!noiseReduction)}
                     className={`relative w-14 h-7 rounded-full transition-colors ${
-                      noiseReduction ? 'bg-opus-purple-600' : 'bg-gray-600'
+                      noiseReduction ? 'bg-cue-lime' : 'bg-cue-raised'
                     }`}
                   >
                     <div
@@ -291,7 +291,7 @@ export default function EnhancedStudioSettingsPanel({ isOpen, onClose }: Enhance
           </div>
 
           {/* All Settings Button */}
-          <button className="w-full bg-white/5 hover:bg-white/10 border border-white/10 text-white px-5 py-3 rounded-xl transition-all flex items-center justify-center gap-2 mt-2 text-sm font-medium">
+          <button className="w-full bg-white/5 hover:bg-white/10 border border-white/[0.08] text-cue-text px-5 py-3 rounded-cue-lg transition-all flex items-center justify-center gap-2 mt-2 text-sm font-medium">
             <Settings2 className="w-4 h-4" />
             <span>All settings</span>
           </button>

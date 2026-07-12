@@ -50,20 +50,20 @@ export function MediaTrackList({
             placeholder="Search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 focus:outline-none focus:border-opus-purple-500"
+            className="flex-1 bg-white/5 border border-white/[0.08] rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:border-cue-lime/25"
           />
           <button
             onClick={() => setViewMode('grid')}
-            className={`p-2 rounded-lg transition-colors ${
-              viewMode === 'grid' ? 'bg-opus-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:text-white'
+            className={`p-2 rounded-cue transition-colors ${
+              viewMode === 'grid' ? 'bg-cue-lime text-cue-bg' : 'bg-white/5 text-cue-muted hover:text-cue-text'
             }`}
           >
             <Grid3x3 className="w-5 h-5" />
           </button>
           <button
             onClick={() => setViewMode('list')}
-            className={`p-2 rounded-lg transition-colors ${
-              viewMode === 'list' ? 'bg-opus-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:text-white'
+            className={`p-2 rounded-cue transition-colors ${
+              viewMode === 'list' ? 'bg-cue-lime text-cue-bg' : 'bg-white/5 text-cue-muted hover:text-cue-text'
             }`}
           >
             <List className="w-5 h-5" />
@@ -74,10 +74,10 @@ export function MediaTrackList({
         <button
           onClick={() => playMode !== 'live' && onUploadClick()}
           disabled={playMode === 'live'}
-          className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg transition-colors font-medium text-sm ${
+          className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-cue transition-colors font-medium text-sm ${
             playMode === 'live'
-              ? 'bg-gray-700 text-gray-500 cursor-not-allowed opacity-50'
-              : 'bg-opus-purple-600 hover:bg-opus-purple-700 text-white'
+              ? 'bg-cue-raised text-cue-faint cursor-not-allowed opacity-50'
+              : 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg'
           }`}
           title={playMode === 'live' ? 'Stop streaming to upload media' : 'Upload media'}
         >
@@ -98,13 +98,13 @@ export function MediaTrackList({
       <div className="flex-1 overflow-y-auto p-4">
         {/* Live Mode Lock Banner */}
         {playMode === 'live' && (
-          <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg flex items-start gap-3">
-            <svg className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="mb-4 p-3 bg-cue-danger/10 border border-cue-danger/30 rounded-cue flex items-start gap-3">
+            <svg className="w-5 h-5 text-cue-danger flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
             <div>
-              <p className="text-red-400 text-sm font-medium">Track selection locked</p>
-              <p className="text-red-300/80 text-xs mt-1">
+              <p className="text-cue-danger text-sm font-medium">Track selection locked</p>
+              <p className="text-cue-danger/80 text-xs mt-1">
                 Click "Stop Live" to change tracks
               </p>
             </div>
@@ -113,11 +113,11 @@ export function MediaTrackList({
 
         {filteredTracks.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center py-12">
-            <Music className="w-16 h-16 text-gray-600 mb-4" />
-            <p className="text-gray-400 text-sm">
+            <Music className="w-16 h-16 text-cue-faint mb-4" />
+            <p className="text-cue-muted text-sm">
               {searchQuery ? 'No tracks found' : 'No audio tracks available'}
             </p>
-            <p className="text-gray-500 text-xs mt-1">
+            <p className="text-cue-faint text-xs mt-1">
               {searchQuery ? 'Try a different search' : 'Upload audio files to get started'}
             </p>
           </div>
@@ -126,7 +126,7 @@ export function MediaTrackList({
             {/* Preset Tracks Section */}
             {filteredTracks.some(t => t.isPreset) && (
               <div>
-                <h4 className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2 px-1">
+                <h4 className="text-cue-muted text-xs font-semibold uppercase tracking-wider mb-2 px-1">
                   Preset Audio
                 </h4>
                 <div className={viewMode === 'grid' ? 'grid grid-cols-3 gap-3' : 'space-y-2'}>
@@ -152,7 +152,7 @@ export function MediaTrackList({
             {/* User Uploaded Tracks Section */}
             {filteredTracks.some(t => !t.isPreset) && (
               <div>
-                <h4 className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2 px-1">
+                <h4 className="text-cue-muted text-xs font-semibold uppercase tracking-wider mb-2 px-1">
                   Your Uploads
                 </h4>
                 <div className={viewMode === 'grid' ? 'grid grid-cols-3 gap-3' : 'space-y-2'}>

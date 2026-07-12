@@ -270,7 +270,7 @@ export default function DraggableVideoBlock({ block }: Props) {
       <div
         className={`
           relative w-full h-full transition-all duration-200
-          ${isSelected ? 'ring-4 ring-opus-purple-500 ring-opacity-75' : ''}
+          ${isSelected ? 'ring-4 ring-cue-lime ring-opacity-75' : ''}
           ${block.locked ? 'cursor-not-allowed' : 'cursor-move'}
         `}
         style={{
@@ -280,7 +280,7 @@ export default function DraggableVideoBlock({ block }: Props) {
           opacity: block.opacity || 1,
           transform: `rotate(${block.rotation || 0}deg)`,
           boxShadow: isSelected
-            ? '0 20px 40px rgba(139, 92, 246, 0.3), 0 0 0 1px rgba(139, 92, 246, 0.5)'
+            ? '0 20px 40px rgba(199, 240, 0, 0.3), 0 0 0 1px rgba(199, 240, 0, 0.5)'
             : '0 10px 30px rgba(0, 0, 0, 0.5)',
         }}
         onClick={(e) => {
@@ -335,7 +335,7 @@ export default function DraggableVideoBlock({ block }: Props) {
         {/* Control Bar (visible on hover or when selected) */}
         {isSelected && (
           <div className="absolute -top-12 left-0 right-0 flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-            <div className="bg-black/90 backdrop-blur-xl rounded-lg px-2 py-1.5 flex gap-1 border border-white/10 shadow-2xl">
+            <div className="bg-cue-overlay backdrop-blur-xl rounded-cue px-2 py-1.5 flex gap-1 border border-white/[0.08] shadow-cue-panel">
               {/* Shape Controls */}
               <button
                 onClick={(e) => {
@@ -344,8 +344,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'rectangle'
-                    ? 'bg-opus-purple-600 text-white'
-                    : 'hover:bg-white/10 text-gray-400'
+                    ? 'bg-cue-lime text-cue-bg'
+                    : 'hover:bg-white/10 text-cue-muted'
                 }`}
                 title="Rectangle"
               >
@@ -358,8 +358,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'rounded'
-                    ? 'bg-opus-purple-600 text-white'
-                    : 'hover:bg-white/10 text-gray-400'
+                    ? 'bg-cue-lime text-cue-bg'
+                    : 'hover:bg-white/10 text-cue-muted'
                 }`}
                 title="Rounded"
               >
@@ -372,8 +372,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'circle'
-                    ? 'bg-opus-purple-600 text-white'
-                    : 'hover:bg-white/10 text-gray-400'
+                    ? 'bg-cue-lime text-cue-bg'
+                    : 'hover:bg-white/10 text-cue-muted'
                 }`}
                 title="Circle"
               >
@@ -386,8 +386,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'hexagon'
-                    ? 'bg-opus-purple-600 text-white'
-                    : 'hover:bg-white/10 text-gray-400'
+                    ? 'bg-cue-lime text-cue-bg'
+                    : 'hover:bg-white/10 text-cue-muted'
                 }`}
                 title="Hexagon"
               >
@@ -400,8 +400,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'star'
-                    ? 'bg-opus-purple-600 text-white'
-                    : 'hover:bg-white/10 text-gray-400'
+                    ? 'bg-cue-lime text-cue-bg'
+                    : 'hover:bg-white/10 text-cue-muted'
                 }`}
                 title="Star"
               >
@@ -414,8 +414,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'diamond'
-                    ? 'bg-opus-purple-600 text-white'
-                    : 'hover:bg-white/10 text-gray-400'
+                    ? 'bg-cue-lime text-cue-bg'
+                    : 'hover:bg-white/10 text-cue-muted'
                 }`}
                 title="Diamond"
               >
@@ -428,8 +428,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'triangle'
-                    ? 'bg-opus-purple-600 text-white'
-                    : 'hover:bg-white/10 text-gray-400'
+                    ? 'bg-cue-lime text-cue-bg'
+                    : 'hover:bg-white/10 text-cue-muted'
                 }`}
                 title="Triangle"
               >
@@ -444,7 +444,7 @@ export default function DraggableVideoBlock({ block }: Props) {
                   e.stopPropagation();
                   toggleLock(block.id);
                 }}
-                className="p-1.5 hover:bg-white/10 rounded transition-colors text-gray-400"
+                className="p-1.5 hover:bg-white/10 rounded transition-colors text-cue-muted"
                 title={block.locked ? 'Unlock' : 'Lock'}
               >
                 {block.locked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
@@ -456,7 +456,7 @@ export default function DraggableVideoBlock({ block }: Props) {
                   e.stopPropagation();
                   duplicateBlock(block.id);
                 }}
-                className="p-1.5 hover:bg-white/10 rounded transition-colors text-gray-400"
+                className="p-1.5 hover:bg-white/10 rounded transition-colors text-cue-muted"
                 title="Duplicate"
               >
                 <Copy className="w-4 h-4" />
@@ -468,7 +468,7 @@ export default function DraggableVideoBlock({ block }: Props) {
                   e.stopPropagation();
                   deleteBlock(block.id);
                 }}
-                className="p-1.5 hover:bg-red-500/20 rounded transition-colors text-red-400"
+                className="p-1.5 hover:bg-cue-danger/20 rounded transition-colors text-cue-danger"
                 title="Delete"
               >
                 <Trash2 className="w-4 h-4" />
@@ -480,15 +480,15 @@ export default function DraggableVideoBlock({ block }: Props) {
         {/* Lock Indicator */}
         {block.locked && (
           <div className="absolute top-2 right-2 bg-black/70 backdrop-blur-sm rounded-full p-1.5">
-            <Lock className="w-3 h-3 text-yellow-400" />
+            <Lock className="w-3 h-3 text-cue-warn" />
           </div>
         )}
 
         {/* Timer Indicator */}
         {block.timerEnabled && timeRemaining !== null && timeRemaining > 0 && (
           <div className="absolute top-2 left-2 bg-black/70 backdrop-blur-sm rounded-lg px-2 py-1 flex items-center gap-1.5">
-            <Clock className="w-3 h-3 text-opus-purple-400 animate-pulse" />
-            <span className="text-white text-xs font-semibold">{timeRemaining}s</span>
+            <Clock className="w-3 h-3 text-cue-lime animate-pulse" />
+            <span className="text-cue-text text-xs font-semibold">{timeRemaining}s</span>
           </div>
         )}
 
@@ -496,10 +496,10 @@ export default function DraggableVideoBlock({ block }: Props) {
         {isSelected && !block.locked && (
           <>
             {/* Corner handles with visual indicators */}
-            <div className="absolute -top-1 -left-1 w-3 h-3 bg-opus-purple-500 rounded-full border-2 border-white"></div>
-            <div className="absolute -top-1 -right-1 w-3 h-3 bg-opus-purple-500 rounded-full border-2 border-white"></div>
-            <div className="absolute -bottom-1 -left-1 w-3 h-3 bg-opus-purple-500 rounded-full border-2 border-white"></div>
-            <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-opus-purple-500 rounded-full border-2 border-white"></div>
+            <div className="absolute -top-1 -left-1 w-3 h-3 bg-cue-lime rounded-full border-2 border-white"></div>
+            <div className="absolute -top-1 -right-1 w-3 h-3 bg-cue-lime rounded-full border-2 border-white"></div>
+            <div className="absolute -bottom-1 -left-1 w-3 h-3 bg-cue-lime rounded-full border-2 border-white"></div>
+            <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-cue-lime rounded-full border-2 border-white"></div>
           </>
         )}
       </div>
