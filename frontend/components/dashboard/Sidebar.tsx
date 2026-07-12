@@ -113,7 +113,7 @@ export default function Sidebar() {
                   transition={{ duration: 0.2 }}
                   className="text-xl font-bold gradient-text whitespace-nowrap"
                 >
-                  Opus
+                  Cue
                 </motion.span>
               )}
             </AnimatePresence>

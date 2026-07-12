@@ -307,7 +307,7 @@ export default function ProjectDetailPage() {
     setIsStartingRecording(true);
     try {
       const session = await createQuickSession(undefined, projectId);
-      router.push(`/studio/setup/${session.id}`);
+      router.push(`/studio/${session.id}/lobby`);
     } catch (err) {
       logger.error('Failed to start recording:', err);
       showToast('error', 'Could not start recording');
@@ -361,7 +361,7 @@ export default function ProjectDetailPage() {
 
   // Task B: enter the studio for a recording event (scheduled, waiting, or live).
   const handleStartSession = (sessionId: string) => {
-    router.push(`/studio/setup/${sessionId}`);
+    router.push(`/studio/${sessionId}/lobby`);
   };
 
   // Open an ended session's recordings: filter the Recordings view to it and

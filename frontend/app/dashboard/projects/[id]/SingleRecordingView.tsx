@@ -49,10 +49,10 @@ export function SingleRecordingView({ recording, transcriptProgress, queuePositi
     <div className="space-y-4">
       {/* Recording Title */}
       <div>
-        <h3 className="text-white font-semibold text-xl mb-1">
+        <h3 className="mb-1 font-display text-xl font-medium tracking-tight text-cue-text">
           {recording.name}
         </h3>
-        <p className="text-gray-400 text-sm">
+        <p className="text-sm text-cue-muted">
           {recording.createdAt && `Created ${formatDate(recording.createdAt)}`} • {formatDuration(recording.duration)}
         </p>
       </div>
