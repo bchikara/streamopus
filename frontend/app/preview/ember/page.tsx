@@ -85,7 +85,7 @@ export default function EmberPreview() {
       <nav className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <div className="flex items-center gap-2">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-[#FF7A18] to-[#FF3D00] font-display text-base font-extrabold text-white shadow-[0_0_24px_-2px_rgba(255,90,0,0.8)]">O</span>
-          <span className="font-display text-xl font-bold">Opus</span>
+          <span className="font-display text-xl font-bold">Cue</span>
         </div>
         <div className="hidden items-center gap-8 font-sans text-sm text-white/55 md:flex">
           <span>Product</span><span>Pricing</span><span>FAQ</span>

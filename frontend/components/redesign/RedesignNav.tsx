@@ -37,7 +37,7 @@ export function RedesignNav() {
             O
           </span>
           <span className="font-display text-lg font-bold tracking-tight text-ink-100">
-            StreamOpus
+            Cue
           </span>
         </Link>
 

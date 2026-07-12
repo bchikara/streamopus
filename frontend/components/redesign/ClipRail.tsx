@@ -3,7 +3,7 @@
 /**
  * ClipRail — a horizontal rail of auto-generated clip thumbnails with a render
  * progress state. Represents the "record → auto reel/post" capability
- * (//replaces Opus Clip + an editor).
+ * (//replaces Cue Clip + an editor).
  */
 interface Clip {
   id: string;
