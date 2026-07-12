@@ -9,7 +9,7 @@ export function Pricing() {
       name: 'Free',
       price: '$0',
       period: 'forever',
-      description: 'Perfect for trying out Opus',
+      description: 'Perfect for trying out Cue',
       features: [
         '2 hours recording/month',
         '720p quality',

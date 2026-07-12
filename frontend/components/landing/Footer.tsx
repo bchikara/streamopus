@@ -23,7 +23,7 @@ export function Footer() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
                 </svg>
               </div>
-              <span className="text-2xl font-bold gradient-text">Opus</span>
+              <span className="text-2xl font-bold gradient-text">Cue</span>
             </div>
             <p className="text-gray-400 mb-6 leading-relaxed max-w-sm">
               Professional recording platform for podcasters, gamers, educators, and creators. Record like a pro, edit at the speed of thought.
@@ -125,7 +125,7 @@ export function Footer() {
         {/* Bottom Bar */}
         <div className="flex flex-col md:flex-row justify-between items-center gap-6 pt-8 border-t border-white/5">
           <div className="text-gray-400 text-sm text-center md:text-left">
-            © 2025 Opus. All rights reserved. Made with passion for creators worldwide.
+            © 2025 Cue. All rights reserved. Made with passion for creators worldwide.
           </div>
           <div className="flex gap-8 text-sm">
             <Link href="/privacy" className="text-gray-400 hover:text-white transition-colors">

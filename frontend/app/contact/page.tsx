@@ -65,7 +65,7 @@ export default function ContactPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
                   </svg>
                 </div>
-                <span className="text-2xl font-bold gradient-text">Opus</span>
+                <span className="text-2xl font-bold gradient-text">Cue</span>
               </Link>
               <Link href="/">
                 <button className="btn-secondary text-sm">Back to Home</button>
@@ -345,12 +345,12 @@ export default function ContactPage() {
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-opus-purple-600 to-opus-gold-500 shadow-2xl" />
               <div>
-                <div className="text-xl font-bold gradient-text">Opus</div>
+                <div className="text-xl font-bold gradient-text">Cue</div>
                 <div className="text-sm text-gray-500">Your creative masterpiece begins here</div>
               </div>
             </div>
             <div className="text-gray-400 text-sm">
-              © 2025 Opus. All rights reserved. Made with passion for creators worldwide.
+              © 2025 Cue. All rights reserved. Made with passion for creators worldwide.
             </div>
           </div>
         </footer>

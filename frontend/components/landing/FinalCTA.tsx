@@ -19,7 +19,7 @@ export function FinalCTA() {
                 <span className="gradient-text">Masterpiece</span>?
               </h2>
               <p className="text-2xl text-gray-300 mb-12 max-w-3xl mx-auto leading-relaxed">
-                Join thousands of creators who've switched to Opus for faster, better, and more affordable recording.
+                Join thousands of creators who've switched to Cue for faster, better, and more affordable recording.
               </p>
               <Link href="/signup">
                 <button className="btn-primary text-xl px-16 py-6 shadow-2xl">

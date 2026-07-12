@@ -19,7 +19,7 @@ export function Stats() {
               <span className="gradient-text">Explosive</span> Growth
             </h2>
             <p className="text-2xl text-gray-300 max-w-3xl mx-auto">
-              Join thousands of creators who've switched to Opus for faster, better content creation
+              Join thousands of creators who've switched to Cue for faster, better content creation
             </p>
           </div>
         </AnimatedSection>

@@ -5,14 +5,14 @@ import { AnimatedSection } from './AnimatedSection';
 export function Testimonials() {
   const testimonials = [
     {
-      quote: "Opus cut my post-production time from 3 hours to 30 minutes. The AI director is insane!",
+      quote: "Cue cut my post-production time from 3 hours to 30 minutes. The AI director is insane!",
       author: "Sarah Chen",
       role: "Tech Podcast Host",
       avatar: "SC",
       rating: 5,
     },
     {
-      quote: "Opus is incredibly fast and affordable. The real-time preview is a total game-changer for my workflow.",
+      quote: "Cue is incredibly fast and affordable. The real-time preview is a total game-changer for my workflow.",
       author: "Marcus Johnson",
       role: "YouTube Creator",
       avatar: "MJ",

@@ -345,12 +345,12 @@ export default function PricingPage() {
               </svg>
             </div>
             <div>
-              <div className="text-xl font-bold gradient-text">Opus</div>
+              <div className="text-xl font-bold gradient-text">Cue</div>
               <div className="text-sm text-gray-500">Your creative masterpiece begins here</div>
             </div>
           </div>
           <div className="text-gray-400 text-sm">
-            © 2025 Opus. All rights reserved. Made with passion for creators worldwide.
+            © 2025 Cue. All rights reserved. Made with passion for creators worldwide.
           </div>
         </div>
       </footer>

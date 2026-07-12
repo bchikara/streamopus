@@ -44,7 +44,7 @@ export default function AboutPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
                   </svg>
                 </div>
-                <span className="text-2xl font-bold gradient-text">Opus</span>
+                <span className="text-2xl font-bold gradient-text">Cue</span>
               </Link>
               <Link href="/">
                 <button className="btn-secondary text-sm">Back to Home</button>
@@ -100,7 +100,7 @@ export default function AboutPage() {
                 <div className="glass-dark rounded-3xl p-12 border-2 border-white/10">
                   <h2 className="text-4xl font-bold mb-6">Our Story</h2>
                   <p className="text-gray-300 leading-relaxed mb-6">
-                    Opus was born from frustration. As content creators ourselves, we experienced the pain of slow exports, expensive pricing, and clunky interfaces. We knew there had to be a better way.
+                    Cue was born from frustration. As content creators ourselves, we experienced the pain of slow exports, expensive pricing, and clunky interfaces. We knew there had to be a better way.
                   </p>
                   <p className="text-gray-300 leading-relaxed mb-6">
                     So we built it. A platform that processes your recordings in real-time, exports in minutes instead of hours, and costs half the price of alternatives — without compromising on quality.
@@ -229,7 +229,7 @@ export default function AboutPage() {
                 <span className="text-sm font-semibold text-opus-gold-400">MEET THE TEAM</span>
               </div>
               <h2 className="text-5xl md:text-6xl font-bold mb-6">
-                The Minds Behind <span className="gradient-text">Opus</span>
+                The Minds Behind <span className="gradient-text">Cue</span>
               </h2>
               <p className="text-xl text-gray-300 max-w-3xl mx-auto">
                 A passionate team of creators, engineers, and designers united by one goal: making content creation effortless.
@@ -313,12 +313,12 @@ export default function AboutPage() {
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-opus-purple-600 to-opus-gold-500 shadow-2xl" />
               <div>
-                <div className="text-xl font-bold gradient-text">Opus</div>
+                <div className="text-xl font-bold gradient-text">Cue</div>
                 <div className="text-sm text-gray-500">Your creative masterpiece begins here</div>
               </div>
             </div>
             <div className="text-gray-400 text-sm">
-              © 2025 Opus. All rights reserved. Made with passion for creators worldwide.
+              © 2025 Cue. All rights reserved. Made with passion for creators worldwide.
             </div>
           </div>
         </footer>

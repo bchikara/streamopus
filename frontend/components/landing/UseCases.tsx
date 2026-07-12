@@ -56,7 +56,7 @@ export function UseCases() {
               Built for <span className="gradient-text">Every Creator</span>
             </h2>
             <p className="text-2xl text-gray-300 max-w-3xl mx-auto">
-              Whether you're a podcaster, gamer, educator, or business professional — Opus has you covered.
+              Whether you're a podcaster, gamer, educator, or business professional — Cue has you covered.
             </p>
           </div>
         </AnimatedSection>
@@ -98,7 +98,7 @@ export function UseCases() {
                 And so much more: <span className="text-white font-semibold">Interviews</span>, <span className="text-white font-semibold">Video Calls</span>, <span className="text-white font-semibold">Content Creation</span>, <span className="text-white font-semibold">Live Streaming</span>, <span className="text-white font-semibold">Webinars</span>...
               </p>
               <p className="text-gray-400">
-                Whatever you create, Opus makes it better.
+                Whatever you create, Cue makes it better.
               </p>
             </div>
           </div>

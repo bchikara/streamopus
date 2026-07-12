@@ -5,8 +5,8 @@ import { AnimatedSection } from './AnimatedSection';
 export function FAQ() {
   const faqs = [
     {
-      q: "How is Opus so fast?",
-      a: "Opus uses progressive processing - we process your recording in chunks as you record, so 90% of the work is done before you even finish. Traditional platforms wait until you're done, then upload everything, then process. That's why we're 10x faster.",
+      q: "How is Cue so fast?",
+      a: "Cue uses progressive processing - we process your recording in chunks as you record, so 90% of the work is done before you even finish. Traditional platforms wait until you're done, then upload everything, then process. That's why we're 10x faster.",
     },
     {
       q: "Can I really export in 5 minutes?",
@@ -14,7 +14,7 @@ export function FAQ() {
     },
     {
       q: "What's included in the free plan?",
-      a: "2 hours of recording per month, 720p quality, 2 participants, basic AI features, and 5GB storage. Perfect for trying Opus risk-free!",
+      a: "2 hours of recording per month, 720p quality, 2 participants, basic AI features, and 5GB storage. Perfect for trying Cue risk-free!",
     },
     {
       q: "Can I cancel anytime?",

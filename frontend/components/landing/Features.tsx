@@ -59,7 +59,7 @@ export function Features() {
               <span className="text-sm font-semibold text-opus-gold-400">✨ PREMIUM FEATURES</span>
             </div>
             <h2 className="text-6xl md:text-7xl font-bold mb-6">
-              Why Choose <span className="gradient-text">Opus</span>?
+              Why Choose <span className="gradient-text">Cue</span>?
             </h2>
             <p className="text-2xl text-gray-300 max-w-3xl mx-auto">
               Features that make us the #1 choice for professional creators
