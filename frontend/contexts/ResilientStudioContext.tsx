@@ -136,7 +136,7 @@ export function useResilientStudio(): ResilientStudioContextValue {
 // Convert the MediaSettings.videoEffect shape (UI-facing) into the LiveKitManager
 // BackgroundEffect shape (track-processor-facing).
 function mediaSettingsToEffect(
-  saved: { type: 'blur' | 'background'; value: string | null } | null | undefined,
+  saved: import('@/types/media').VideoEffect | null | undefined,
 ): BackgroundEffect {
   if (!saved) return { type: 'none' };
   if (saved.type === 'blur') {
@@ -146,6 +146,9 @@ function mediaSettingsToEffect(
   }
   if (saved.type === 'background' && saved.value) {
     return { type: 'virtual', imageUrl: saved.value };
+  }
+  if (saved.type === 'chroma') {
+    return { type: 'chroma', chroma: saved.chroma };
   }
   return { type: 'none' };
 }

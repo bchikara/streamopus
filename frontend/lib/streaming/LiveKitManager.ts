@@ -90,7 +90,8 @@ const QUALITY_PRESETS = {
 export type BackgroundEffect =
   | { type: 'none' }
   | { type: 'blur'; radius?: number }
-  | { type: 'virtual'; imageUrl: string };
+  | { type: 'virtual'; imageUrl: string }
+  | { type: 'chroma'; chroma?: import('@/types/media').ChromaSettings };
 
 export class LiveKitManager {
   private room: Room;
@@ -99,6 +100,7 @@ export class LiveKitManager {
   private participantStreams = new Map<string, ParticipantStream>();
   private apiBase: string;
   private backgroundProcessor: BackgroundProcessorWrapper | null = null;
+  private chromaProcessor: import('@/lib/video/ChromaKeyProcessor').ChromaKeyProcessor | null = null;
   private currentBackgroundEffect: BackgroundEffect = { type: 'none' };
   // Retained for token refresh on long reconnects (token TTL can expire mid-outage).
   private joinContext: { roomName: string; identity: string; participantName: string; wsUrl: string } | null = null;
@@ -267,13 +269,38 @@ export class LiveKitManager {
   }
 
   async setBackgroundEffect(effect: BackgroundEffect): Promise<void> {
-    if (!supportsBackgroundProcessors()) {
-      throw new Error('Background processors are not supported in this browser');
-    }
     this.currentBackgroundEffect = effect;
 
     const cameraPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
     const videoTrack = cameraPub?.track as LocalVideoTrack | undefined;
+
+    // GREEN SCREEN — our own WebGL processor (not gated behind the WASM/MediaPipe
+    // support check, which only covers BackgroundProcessor). Mutually exclusive
+    // with blur/virtual, so tear down the AI processor first.
+    if (effect.type === 'chroma') {
+      if (videoTrack && this.backgroundProcessor) { await videoTrack.stopProcessor().catch(() => {}); }
+      this.backgroundProcessor = null;
+      const cfg = { ...effect.chroma, backgroundUrl: effect.chroma?.backgroundUrl ?? null };
+      if (this.chromaProcessor) {
+        await this.chromaProcessor.update(cfg);
+      } else {
+        const { ChromaKeyProcessor } = await import('@/lib/video/ChromaKeyProcessor');
+        this.chromaProcessor = new ChromaKeyProcessor(cfg);
+        if (videoTrack) await videoTrack.setProcessor(this.chromaProcessor as never);
+      }
+      return;
+    }
+
+    // Leaving chroma → tear it down before any AI processor work.
+    if (this.chromaProcessor) {
+      if (videoTrack) { await videoTrack.stopProcessor().catch(() => {}); }
+      try { await this.chromaProcessor.destroy(); } catch { /* ignore */ }
+      this.chromaProcessor = null;
+    }
+
+    if (effect.type !== 'none' && !supportsBackgroundProcessors()) {
+      throw new Error('Background processors are not supported in this browser');
+    }
 
     if (effect.type === 'none') {
       if (videoTrack && this.backgroundProcessor) {
@@ -311,6 +338,16 @@ export class LiveKitManager {
 
   private async applyBackgroundProcessorIfNeeded(track: LocalVideoTrack): Promise<void> {
     if (this.currentBackgroundEffect.type === 'none') return;
+
+    // Chroma key re-applies on a fresh track (e.g. after reconnect/republish).
+    if (this.currentBackgroundEffect.type === 'chroma') {
+      const cfg = { ...this.currentBackgroundEffect.chroma, backgroundUrl: this.currentBackgroundEffect.chroma?.backgroundUrl ?? null };
+      const { ChromaKeyProcessor } = await import('@/lib/video/ChromaKeyProcessor');
+      this.chromaProcessor = new ChromaKeyProcessor(cfg);
+      await track.setProcessor(this.chromaProcessor as never);
+      return;
+    }
+
     if (!supportsBackgroundProcessors()) return;
     if (!this.backgroundProcessor) {
       this.backgroundProcessor = BackgroundProcessor(

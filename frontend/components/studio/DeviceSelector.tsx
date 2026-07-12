@@ -53,68 +53,47 @@ export default function DeviceSelector({
 
   return (
     <div ref={dropdownRef} className="relative">
-      {/* Selector Button */}
+      {/* Selector Button — compact h-10, cue-themed to match the lobby fields */}
       <button
         onClick={() => !disabled && setIsOpen(!isOpen)}
         disabled={disabled}
-        className={`w-full flex items-center justify-between px-4 py-3.5 bg-white/5 backdrop-blur-xl border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all rounded-xl text-left ${
-          disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+        className={`flex h-10 w-full items-center justify-between gap-2 rounded-cue border border-white/[0.08] bg-cue-raised px-3 text-left transition-colors hover:border-white/[0.16] ${
+          disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
         }`}
       >
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className={`p-2 rounded-lg ${disabled ? 'bg-red-500/20' : 'bg-white/10'}`}>
-            <Icon className={`w-5 h-5 ${disabled ? 'text-red-400' : 'text-gray-300'}`} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-white truncate">{displayLabel}</div>
-          </div>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Icon className={`h-4 w-4 flex-shrink-0 ${disabled ? 'text-cue-danger' : 'text-cue-muted'}`} strokeWidth={1.75} />
+          <span className="truncate text-sm text-cue-text">{displayLabel}</span>
         </div>
-        <ChevronDown
-          className={`w-5 h-5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-        />
+        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-cue-faint transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {/* Dropdown */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
+            initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="absolute z-50 w-full mt-2 bg-[#1a1f2e]/95 backdrop-blur-2xl rounded-xl shadow-2xl overflow-hidden border border-white/20 max-h-64 overflow-y-auto"
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.15 }}
+            className="absolute z-50 mt-2 max-h-64 w-full overflow-y-auto rounded-cue-lg border border-white/10 bg-cue-overlay shadow-cue-panel"
           >
             {devices.length === 0 ? (
-              <div className="px-4 py-3 text-sm text-gray-400">
-                No {type}s found
-              </div>
+              <div className="px-4 py-3 text-sm text-cue-faint">No {type}s found</div>
             ) : (
               devices.map((device) => (
                 <button
                   key={device.deviceId}
-                  onClick={() => {
-                    onSelect(device.deviceId);
-                    setIsOpen(false);
-                  }}
-                  className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/10 transition-colors text-left border-b border-white/5 last:border-0"
+                  onClick={() => { onSelect(device.deviceId); setIsOpen(false); }}
+                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.06] ${
+                    selectedDevice === device.deviceId ? 'text-cue-lime' : 'text-cue-muted'
+                  }`}
                 >
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <Icon className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                    <span className="text-sm text-white truncate">{device.label}</span>
-                  </div>
-                  {selectedDevice === device.deviceId && (
-                    <Check className="w-5 h-5 text-opus-purple-400 flex-shrink-0" />
-                  )}
+                  <span className="truncate text-sm">{device.label}</span>
+                  {selectedDevice === device.deviceId && <Check className="h-4 w-4 flex-shrink-0 text-cue-lime" />}
                 </button>
               ))
             )}
-
-            {/* Help Link */}
-            <div className="px-4 py-3 border-t border-white/10 bg-white/5">
-              <button className="text-sm text-opus-purple-400 hover:text-opus-purple-300 transition-colors font-medium">
-                Don't see your {type}? Get help
-              </button>
-            </div>
           </motion.div>
         )}
       </AnimatePresence>
