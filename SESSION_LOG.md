@@ -1,0 +1,48 @@
+# Session Log — handoff for the next session
+
+Plain record of what got done, so any session (any model) continues without re-deriving. Read this after `CLAUDE.md` and `STATE.md`. Newest session at the top. Nothing here is at risk — it's all committed; this is the *narrative*, not the source of truth (that's the code + `STATE.md`).
+
+---
+
+## Session — 2026-07-11/12 (branch `redesign-foundation`)
+
+### What we built (in order)
+
+**1. Claude Code scaffolding — so every session lands ready.**
+- `CLAUDE.md` (root + `frontend/` + `backend/`), `STATE.md` (living status), `ONBOARDING.md` (teammates), `docs/USER_JOURNEY.md` (intended flow).
+- Skills (`.claude/skills/`): `scope-check`, `verify-recording-flow`, `studio-ui`, `local-boot`, `ship-state`, `journey-map`, `flow-simplicity`.
+- Agents (`.claude/agents/`): `studio-reviewer`, `scope-auditor`, `recording-debugger`, `clip-engine-architect`, `journey-auditor`, `flow-auditor`.
+- Hooks (`.claude/settings.json`): lint-on-edit, `any`-warning, SessionStart → read CLAUDE.md/STATE.md. (`.claude/` is gitignored — personal, not team-shared. See "Open decision".)
+- Memory: added `project-streamopus-full-scope` correcting the under-scoped vision.
+
+**2. Two visual artifacts (private, shareable):**
+- Product map: https://claude.ai/code/artifact/c276974c-99e5-4a57-8c79-36ae98ad5ece
+- Design system + user journey: https://claude.ai/code/artifact/eec8b3d4-88d3-44a2-ac2d-fb4a766c4229
+
+**3. User-journey work — verified the flow with agents, then fixed it.**
+- `journey-auditor` found 4 blockers (dead Record CTA, `/editor` 404, `/login`+`/signin` dupe, `/verify-email` dead-end) → all FIXED (`1c2cbbab`).
+- `flow-auditor` found the flows were BROKEN, not just unwired. **Critical: record-now threw and the app couldn't record.** Fixed MC-1, MC-4, MC-5, MC-7 (`e94ef7b4`), MC-2 (`fc23f89c`), MC-8 (`9964cef8`). Independently re-verified all fixed, tsc+eslint clean.
+
+**4. Design consistency — retheme to cue/lime, kill "Opus" brand.**
+- Connect-screen PermissionModal rethemed (`909afc0f`).
+- Full studio swept: 49 components off purple/gold/orange → cue/lime (`89b0ca56`), via a parallel workflow. tsc + studio eslint clean.
+- Brand: visible "Opus"/"StreamOpus" → "Cue" across 32 files (legal pages committed `4de664ea`; landing/marketing shipped with their pre-existing work in the 4 feature commits).
+
+**5. Committed the pile.** The large pre-existing redesign (landing, studio lobby, video-FX, preview themes, redesign components) was uncommitted for the whole session; committed it in 4 logical commits (`496a98b6`, `71a1817f`, `e8bb763f`, `684ab5bc`) after a full-frontend tsc + eslint pass. Working tree now CLEAN.
+
+### The big-picture truth (don't lose this)
+StreamOpus/Cue is an **AI content engine** — record once → AI clips → social posts → auto-publish. The **capture layer is built**; the **AI clip/social engine (the actual product) is mock UI** (`app/dashboard/grow`, `components/redesign/ClipRail.tsx`) with no backend. See `docs/PRODUCT_VISION.md` + `docs/COMPLETE_PRODUCT_REQUIREMENTS.md`. Building that engine is the biggest open work — the `clip-engine-architect` agent exists for it.
+
+### What's NEXT (pick up here)
+Open items live in `STATE.md`. Highest-value:
+1. **Build the AI clip engine** (the real product) — use `clip-engine-architect`; start with the transcript → candidate clips → one rendered clip vertical slice.
+2. **Verify the app runs end-to-end** — never done since the LiveKit restructure. Use `/local-boot` then `/verify-recording-flow`. This is the launch blocker.
+3. **Remaining flow findings:** MC-6 (non-atomic session create), Overview 2-hop friction.
+4. **Kill-list finish:** delete orphan `--opus-*`/`--ck-flame` tokens from `globals.css`; guard/remove `preview/*`+`/style`+`canvas-poc`; delete dead `Sidebar.tsx`; add Schedule to `DashboardShell` nav; merge `/about-us`; fix `/careers`+`#demo`.
+5. **Hygiene sweep:** queue layer reads `process.env.REDIS_*` directly — move to `import { env }` across all queues at once.
+
+### Open decision for the user
+`.claude/` (skills + agents + hooks) is **gitignored = personal only**. To share the toolkit with teammates, force-add it (`git add -f .claude/skills .claude/agents .claude/settings.json`) or relax the ignore — but keep `settings.local.json` ignored. Not done yet; user's call.
+
+### How to continue on ANY model
+Everything above is on disk/git — switching models loses none of it. A new session should: read `CLAUDE.md` → `STATE.md` → this file, then run `/scope-check` if unsure what's real. Run `/ship-state` at the end of a session to keep `STATE.md` + this log current.

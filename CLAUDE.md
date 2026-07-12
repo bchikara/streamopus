@@ -2,7 +2,7 @@
 
 This file loads automatically every session. Read it before doing anything. It is the fastest path to "I understand what this is and where it stands."
 
-**New here? Read in this order:** this file → `STATE.md` (where we are / what's next) → `docs/PRODUCT_VISION.md` + `docs/COMPLETE_PRODUCT_REQUIREMENTS.md` (the real scope) → `ENGINEERING_STANDARDS.md` + `API_DESIGN.md` (how we write code).
+**New here? Read in this order:** this file → `STATE.md` (where we are / what's next) → `SESSION_LOG.md` (what recent sessions did, chronologically) → `docs/PRODUCT_VISION.md` + `docs/COMPLETE_PRODUCT_REQUIREMENTS.md` (the real scope) → `ENGINEERING_STANDARDS.md` + `API_DESIGN.md` (how we write code).
 
 ---
 
