@@ -36,9 +36,15 @@ OPEN (from the audit — next up):
 
 - [ ] Queue layer reads `process.env.REDIS_HOST/PORT` directly (`finalizeRecordingQueue.ts:15`, `chunkUploadQueue.ts:7`, likely others) instead of `import { env }`. Consistent across queues, so fix all at once, not one file.
 
-## Kill-list (design consistency) — still to do
+## Kill-list (design consistency)
 
-- [ ] Delete orphan tokens (`--opus-*`, `--ck-flame` orange) from globals.css; guard/remove `preview/*`, `/style`, `canvas-poc`; delete dead `Sidebar.tsx`; add Schedule to `DashboardShell` nav; merge `/about-us`; fix `/careers` + `#demo`.
+DONE:
+- [x] Studio fully rethemed to cue/lime (`89b0ca56a`): 49 components swept off opus-purple/gold/orange → cue tokens. Connect-screen PermissionModal too (`earlier`). tsc + studio eslint clean.
+
+STILL TO DO:
+- [ ] Delete orphan tokens (`--opus-*`, `--ck-flame` orange) from globals.css (now that studio no longer references them — verify nothing else does first). NOTE: `opus-purple/gold/dark` weren't even in tailwind config, so those classes were rendering as nothing.
+- [ ] Guard/remove `preview/*`, `/style`, `canvas-poc`; delete dead `Sidebar.tsx`; add Schedule to `DashboardShell` nav; merge `/about-us`; fix `/careers` + `#demo`.
+- [ ] Retheme the 3 excluded studio files (DeviceSelector/VideoPreview/VisualEffectsModal) once their in-progress redesign work is settled.
 
 ## Not committed yet
 
