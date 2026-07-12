@@ -94,4 +94,4 @@ Two-persona audit of Cue (2026-07-12): first as a **user** walking the real flow
 
 ---
 
-*Maintained alongside `STATE.md`. When an item ships, mark it here and log it in `SESSION_LOG.md`.*
+*Maintained alongside `STATE.md`. **To re-run this audit anytime, invoke `/ux-audit`** — it dispatches the `ux-auditor` agent (two-persona audit with proven detection methods: zero-fetch mock pages, hardcoded data consts, dead affordances, missing safety/growth/instrumentation surfaces) and updates this doc with what's fixed, still open, or new. When an item ships, mark it ✅ here (keep it — it's the progress record) and log it in `SESSION_LOG.md`.*

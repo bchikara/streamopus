@@ -59,8 +59,8 @@ Follow **`docs/local-dev.md`** (or ask Claude Code to run `/local-boot`). Short 
 ## Working with Claude Code in this repo
 
 The repo ships tooling so any session lands ready:
-- **Skills** (type `/name`): `/scope-check`, `/verify-recording-flow`, `/studio-ui`, `/local-boot`, `/ship-state`.
-- **Subagents**: `studio-reviewer` (standards review), `scope-auditor` (real-vs-claimed build state), and more in `.claude/agents/`.
+- **Skills** (type `/name`): `/scope-check`, `/verify-recording-flow`, `/studio-ui`, `/local-boot`, `/ship-state`, `/journey-map`, `/flow-simplicity`, `/ux-audit`.
+- **Subagents** (`.claude/agents/`): `studio-reviewer` (standards review), `scope-auditor` (real-vs-claimed build state), `journey-auditor` (route wiring), `flow-auditor` (flow simplicity/correctness), `ux-auditor` (two-persona UX/product audit → `docs/UX_IMPROVEMENT_BACKLOG.md`), `recording-debugger`, `clip-engine-architect`.
 - **Hooks**: auto-lint changed files, warn on `any`, and point each session at CLAUDE.md → STATE.md.
 
 When you finish meaningful work, run `/ship-state` so `STATE.md` reflects reality for the next person.
