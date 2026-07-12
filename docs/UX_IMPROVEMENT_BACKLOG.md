@@ -1,0 +1,97 @@
+# UX & Product Improvement Backlog
+
+Two-persona audit of Cue (2026-07-12): first as a **user** walking the real flows, then as a **UX/product designer** auditing against enterprise-grade patterns (Linear, Notion, Figma, Riverside, Loom). Every finding is grounded in the actual code (file refs inline). Prioritized list at the bottom.
+
+**The connecting insight:** the biggest UX problem isn't design — it's *fiction*. Several screens perform features that don't exist (fake data presented as real). For a product whose category runs on trust ("your recording is safe with us"), honesty design is the highest-leverage fix and the cheapest.
+
+---
+
+## Persona 1 — The User
+
+*Maya, weekly podcaster, pays ~$70/mo across Riverside + Descript + Buffer. Saw "record once, distribute everywhere" and signed up.*
+
+### Her first session, and where she flinches
+
+| # | Moment | What happens | Evidence |
+|---|---|---|---|
+| 1 | First login | Dashboard greets her as **"Maya Okafor"** with a fake live show ("Weekly show · streaming to 4 platforms · 1.2k") and mock upcoming/clips. She has recorded nothing. First thought: "is this someone else's account?" **Trust broken in minute one.** | `components/cue/dashboard/Overview.tsx:27-94` — hardcoded `user={{name:'Maya Okafor'}}`, `UPCOMING`, `CLIPS` consts |
+| 2 | Recording | Record → lobby → room is smooth (fixed in flow-audit). But mid-recording there is **zero safety reassurance** — no per-participant upload health, no "your audio is recorded locally" badge. Refresh genuinely loses everything (single-blob model). | `LAUNCH_READINESS.md` §4.3/4.4 — spec'd, never built |
+| 3 | Stopping | No "uploading — don't close this tab" guard; then a dead redirect with no guidance on what happens next. | no `beforeunload` in `RecordingContext`/`useHostSession` |
+| 4 | Clips (the reason she came) | Grow says "3 clips found · virality 94". Clicks Review → **fake**. Churn moment. | `app/dashboard/grow/page.tsx:21` "All data is MOCK" |
+| 5 | Publishing | "Connect account" is mock; she downloads and uploads to YouTube manually — the exact workflow the product promised to kill. | `CreateSessionModal.tsx:308` local-state "connected" |
+| 6 | Next week's episode | Schedule flow is genuinely good (2 required steps) but **no "repeat weekly"** — a weekly show must be recreated every week forever. | `backend/src/models/Session.ts` — no recurrence fields |
+| 7 | Her guest | Join link works, but no calendar invite (.ics), no tech-check, and after the session no "claim your recording / start your own show." Guests are free distribution left on the table. | `app/join/[token]/page.tsx` — no signup CTA |
+| 8 | A week later | No email that the transcript finished, no digest — no reason to return except memory. | no lifecycle email surface |
+
+### Maya's list (her words)
+- "Don't show me fake data — show me *my* stuff or teach me"
+- "Prove my recording is safe" (upload bars per person, crash recovery, close-tab warning)
+- "Repeat weekly" on sessions
+- Calendar invites + guest tech-check
+- Email me when processing/clips are done
+- Real publishing, or don't advertise it
+- Keyboard shortcuts in the room (M = mute), Cmd+K to find anything
+- Let my guest join from a phone
+
+---
+
+## Persona 2 — UX / Product Designer
+
+### A. Trust & data-safety UX (for a recording product, this IS the product)
+1. **Recording assurance system**: local-recording badge, per-participant upload progress, `beforeunload` guard while uploading, crash-recovery banner. (LAUNCH_READINESS §4.3/4.4.)
+2. **Honesty design**: every mock surface (Grow, Analytics, Hosting, publisher connect) gets a "Preview — coming soon" label + **waitlist button**. Converts distrust into a demand signal that also prioritizes the roadmap.
+
+### B. Activation (funnel: signup → first recording → first clip → first publish)
+3. Kill the fake Overview → new-user state = **activation checklist** (the Grow page's `STEPS` pattern is the right UI — make it real, move it home).
+4. **Demo studio**: pre-loaded sample recording + transcript so users feel the edit/clip magic before recording anything (Loom/Descript playbook).
+5. **Post-stop "next best action"** screen instead of a dead redirect: "Transcribing… meanwhile: name it / invite editor / schedule next week."
+6. Use the signup `useCase`/`teamSize` fields (already on the User model, `backend/src/models/User.ts:90-95`) to tailor default templates.
+
+### C. Growth loops (the cheapest enterprise trick in the book)
+7. **Guest → user conversion**: branded join page + post-session "claim your recording" CTA — every episode recruits. (Zoom/Calendly playbook.)
+8. "Made with Cue" watermark on free-tier clips = clip-native distribution loop.
+9. Lifecycle emails: recording ready, weekly digest, win-back. (Nodemailer infra already exists on the backend.)
+
+### D. IA & efficiency
+10. Nav: hide/demote mock pages (Analytics, Hosting — both have **zero data fetches**) until real; add Schedule to `DashboardShell` nav (known gap).
+11. **Cmd+K command palette** + global search (Linear/Notion table stakes).
+12. **Recurring sessions**; templates that configure the *room* (brand, layout), not just a name.
+13. Studio keyboard shortcuts + `?` cheatsheet overlay.
+
+### E. Enterprise table stakes (what closes the $299/mo tier)
+14. Teams: roles (Owner/Editor/Viewer), shared workspaces. (Spec'd `docs/COMPLETE_PRODUCT_REQUIREMENTS.md` §6 — not started.)
+15. Usage & billing meters in Settings (storage, minutes) + upgrade prompts at limits (usage-based upsell).
+16. SSO/SAML + SCIM; audit log; session/device management.
+17. Self-serve data export (GDPR); API keys + webhooks (spec §12).
+18. Status page + in-app incident banner.
+
+### F. Quality systems (invisible until missing)
+19. **Product analytics instrumentation — there is currently none.** No events, no funnel visibility. (PostHog fits the stack.) You can't improve a funnel you can't see.
+20. Accessibility pass: modal focus traps, icon-button aria-labels, `prefers-reduced-motion` (Framer Motion is everywhere), contrast audit.
+21. Performance: lazy-load MediaPipe/TF (multi-MB), exclude `app/preview/*` from prod bundles, route-level budgets.
+22. i18n decision: `next-intl` is installed and **0% used** — wire it or remove it.
+23. Standardize optimistic UI + skeletons; error states with retry + support code.
+
+---
+
+## Prioritized synthesis
+
+| P | Item | Why | Size |
+|---|---|---|---|
+| **P0-1** | Kill fake data: truthful new-user Overview (activation checklist) + "Preview / coming soon + waitlist" labels on Grow, Analytics, Hosting, publisher connect | Trust breaks in minute one for every user; cheapest high-impact fix | S–M |
+| **P0-2** | Recording safety UX: per-participant upload progress, `beforeunload` guard, crash-recovery banner | Data loss is the one unforgivable sin in this category | M |
+| **P0-3** | Run the app end-to-end (`/local-boot` → `/verify-recording-flow`) — still never done since restructure | Everything above assumes it works | M |
+| **P1-1** | Activation: checklist + demo studio + post-stop next-action screen | Converts signups into habits | M |
+| **P1-2** | Guest→user loop: branded join page CTA + "claim your recording" + .ics invites | Free growth engine | S–M |
+| **P1-3** | Lifecycle emails (recording ready, digest) | Retention | S |
+| **P1-4** | Recurring sessions | Weekly shows are the core persona | M |
+| **P1-5** | Cmd+K palette; nav cleanup (hide mock pages, add Schedule); studio shortcuts | Daily-driver feel | S–M |
+| **P1-6** | Product analytics instrumentation (activation funnel events) | Can't steer blind | S |
+| **P2-1** | Teams/roles → usage meters → SSO + audit log → API/webhooks | The enterprise ladder, in revenue order | L each |
+| **P2-2** | A11y pass, perf budgets (lazy MediaPipe, drop preview/* from prod), i18n decision | Compounding quality | M |
+
+**Recommended first bite: P0-1** — contained, fast, and flips the mock UI from liability to asset.
+
+---
+
+*Maintained alongside `STATE.md`. When an item ships, mark it here and log it in `SESSION_LOG.md`.*

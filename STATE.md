@@ -36,6 +36,10 @@ OPEN (from the audit — next up):
 
 - [ ] Queue layer reads `process.env.REDIS_HOST/PORT` directly (`finalizeRecordingQueue.ts:15`, `chunkUploadQueue.ts:7`, likely others) instead of `import { env }`. Consistent across queues, so fix all at once, not one file.
 
+## UX & product backlog (2026-07-12)
+
+Two-persona audit (user + UX designer) → prioritized in `docs/UX_IMPROVEMENT_BACKLOG.md`. Headline: the biggest UX problem is *fiction* — fake data on Overview ("Maya Okafor" for every user), Grow, Analytics, Hosting. **P0-1: truthful new-user Overview + "Preview/coming soon + waitlist" labels on mock surfaces.** Then recording-safety UX (P0-2) and E2E run (P0-3).
+
 ## Kill-list (design consistency)
 
 DONE:
