@@ -34,14 +34,14 @@ export default function TermsPage() {
             <section>
               <h2 className="text-2xl font-bold text-white mb-4">1. Acceptance of Terms</h2>
               <p className="text-gray-300 leading-relaxed">
-                By accessing and using Opus, you accept and agree to be bound by the terms and provision of this agreement.
+                By accessing and using Cue, you accept and agree to be bound by the terms and provision of this agreement.
               </p>
             </section>
 
             <section>
               <h2 className="text-2xl font-bold text-white mb-4">2. Use License</h2>
               <p className="text-gray-300 leading-relaxed mb-4">
-                Permission is granted to temporarily use Opus for personal or commercial purposes. This is the grant of a license, not a transfer of title, and under this license you may not:
+                Permission is granted to temporarily use Cue for personal or commercial purposes. This is the grant of a license, not a transfer of title, and under this license you may not:
               </p>
               <ul className="list-disc list-inside text-gray-300 space-y-2 ml-4">
                 <li>Modify or copy the materials</li>
@@ -61,7 +61,7 @@ export default function TermsPage() {
             <section>
               <h2 className="text-2xl font-bold text-white mb-4">4. Content</h2>
               <p className="text-gray-300 leading-relaxed">
-                You retain all rights to any content you submit, post, or display on or through Opus. By submitting content, you grant us a worldwide, non-exclusive, royalty-free license to use, copy, reproduce, process, adapt, and modify your content.
+                You retain all rights to any content you submit, post, or display on or through Cue. By submitting content, you grant us a worldwide, non-exclusive, royalty-free license to use, copy, reproduce, process, adapt, and modify your content.
               </p>
             </section>
 

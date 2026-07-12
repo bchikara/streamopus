@@ -142,19 +142,19 @@ export default function AboutPage() {
             <div className="glass-dark rounded-3xl p-10 border-2 border-white/10">
               <div className="space-y-6 text-gray-300 text-lg leading-relaxed">
                 <p>
-                  <strong className="text-white">Opus was born from frustration.</strong> In 2024, our founder was working on a podcast project and spent weeks evaluating recording platforms. Every option had the same problems: either they were prohibitively expensive ($30-50/month), had clunky interfaces that required hours of tutorials, or lacked basic features like AI transcription and noise cancellation.
+                  <strong className="text-white">Cue was born from frustration.</strong> In 2024, our founder was working on a podcast project and spent weeks evaluating recording platforms. Every option had the same problems: either they were prohibitively expensive ($30-50/month), had clunky interfaces that required hours of tutorials, or lacked basic features like AI transcription and noise cancellation.
                 </p>
                 <p>
                   The industry seemed stuck in the past, charging premium prices for mediocre experiences. There had to be a better way.
                 </p>
                 <p>
-                  <strong className="text-white">That's when Opus was conceived.</strong> We set out with a clear mission: build a recording platform that combines professional-grade capabilities with consumer-friendly pricing and design. No compromises.
+                  <strong className="text-white">That's when Cue was conceived.</strong> We set out with a clear mission: build a recording platform that combines professional-grade capabilities with consumer-friendly pricing and design. No compromises.
                 </p>
                 <p>
                   We spent months talking to content creators—podcasters, streamers, educators, marketers—to understand their pain points. The feedback was consistent: they wanted 4K quality, AI-powered editing, real-time collaboration, and reliable performance, all without breaking the bank.
                 </p>
                 <p>
-                  <strong className="text-white">Today, Opus serves over 10,000 creators worldwide.</strong> From solo podcasters to enterprise marketing teams, our platform powers millions of hours of content every month. We've helped creators save hundreds of hours in editing time and thousands of dollars in software costs.
+                  <strong className="text-white">Today, Cue serves over 10,000 creators worldwide.</strong> From solo podcasters to enterprise marketing teams, our platform powers millions of hours of content every month. We've helped creators save hundreds of hours in editing time and thousands of dollars in software costs.
                 </p>
                 <p className="text-opus-purple-400 italic">
                   But we're just getting started. Our vision is to make professional content creation accessible to everyone, everywhere.
@@ -307,7 +307,7 @@ export default function AboutPage() {
           </motion.div>
         </section>
 
-        {/* Why Choose Opus Section */}
+        {/* Why Choose Cue Section */}
         <section className="max-w-6xl mx-auto px-6 py-20">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -316,7 +316,7 @@ export default function AboutPage() {
             className="glass-dark rounded-3xl p-12 border-2 border-opus-purple-500/30 text-center"
           >
             <h2 className="text-4xl md:text-5xl font-bold mb-6">
-              Why Choose <span className="gradient-text">Opus</span>?
+              Why Choose <span className="gradient-text">Cue</span>?
             </h2>
             <p className="text-xl text-gray-300 mb-8 max-w-3xl mx-auto leading-relaxed">
               Join thousands of creators who've already made the switch. Experience the perfect balance of power, simplicity, and affordability.
@@ -366,12 +366,12 @@ export default function AboutPage() {
               </svg>
             </div>
             <div>
-              <div className="text-xl font-bold gradient-text">Opus</div>
+              <div className="text-xl font-bold gradient-text">Cue</div>
               <div className="text-sm text-gray-500">Your creative masterpiece begins here</div>
             </div>
           </div>
           <div className="text-gray-400 text-sm">
-            © 2025 Opus. All rights reserved. Made with passion for creators worldwide.
+            © 2025 Cue. All rights reserved. Made with passion for creators worldwide.
           </div>
         </div>
       </footer>

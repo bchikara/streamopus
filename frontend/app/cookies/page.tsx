@@ -41,7 +41,7 @@ export default function CookiesPage() {
             <section>
               <h2 className="text-2xl font-bold text-white mb-4">2. How We Use Cookies</h2>
               <p className="text-gray-300 leading-relaxed mb-4">
-                When you use and access Opus, we may place a number of cookie files in your web browser. We use cookies for the following purposes:
+                When you use and access Cue, we may place a number of cookie files in your web browser. We use cookies for the following purposes:
               </p>
               <ul className="list-disc list-inside text-gray-300 space-y-2 ml-4">
                 <li>To enable certain functions of the Service</li>
