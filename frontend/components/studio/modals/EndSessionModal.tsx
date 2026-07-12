@@ -53,7 +53,7 @@ export default function EndSessionModal({
                 </div>
                 <button
                   onClick={onClose}
-                  className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                  className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-cue-muted hover:text-white transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -61,7 +61,7 @@ export default function EndSessionModal({
 
               {/* Content */}
               <div className="px-6 py-6">
-                <p className="text-gray-300 text-base leading-relaxed mb-4">
+                <p className="text-cue-text text-base leading-relaxed mb-4">
                   {participantCount > 0 ? (
                     <>
                       Ending the session will <span className="font-semibold text-white">disconnect all {participantCount} participant{participantCount !== 1 ? 's' : ''}</span> and they will be redirected to the dashboard.

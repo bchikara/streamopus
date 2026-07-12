@@ -124,7 +124,7 @@ export function MediaAudioPlayer({
             onClick={() => setVolume(volume > 0 ? 0 : 1)}
             className="p-2 bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
           >
-            <Volume2 className={`w-5 h-5 ${volume === 0 ? 'text-gray-600' : 'text-white'}`} />
+            <Volume2 className={`w-5 h-5 ${volume === 0 ? 'text-cue-faint' : 'text-white'}`} />
           </button>
         </div>
       )}

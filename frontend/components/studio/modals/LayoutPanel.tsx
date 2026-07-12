@@ -21,7 +21,7 @@ export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout 
       // Image #2 - Full screen layout
       id: 'fullscreen',
       icon: (
-        <div className="w-full h-full bg-gray-500/70 rounded-lg"></div>
+        <div className="w-full h-full bg-white/25 rounded-lg"></div>
       ),
     },
     {
@@ -29,8 +29,8 @@ export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout 
       id: 'split-50-50',
       icon: (
         <div className="w-full h-full flex gap-2">
-          <div className="flex-1 bg-gray-500/70 rounded-lg"></div>
-          <div className="flex-1 bg-gray-500/70 rounded-lg"></div>
+          <div className="flex-1 bg-white/25 rounded-lg"></div>
+          <div className="flex-1 bg-white/25 rounded-lg"></div>
         </div>
       ),
     },
@@ -39,8 +39,8 @@ export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout 
       id: 'split-70-30',
       icon: (
         <div className="w-full h-full flex gap-2">
-          <div className="w-[68%] bg-gray-500/70 rounded-lg"></div>
-          <div className="flex-1 bg-gray-500/70 rounded-lg"></div>
+          <div className="w-[68%] bg-white/25 rounded-lg"></div>
+          <div className="flex-1 bg-white/25 rounded-lg"></div>
         </div>
       ),
     },
@@ -50,8 +50,8 @@ export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout 
       icon: (
         <div className="w-full h-full flex items-center justify-center px-2">
           <div className="w-full h-[70%] flex gap-2">
-            <div className="flex-1 bg-gray-500/70 rounded-md"></div>
-            <div className="flex-1 bg-gray-500/70 rounded-md"></div>
+            <div className="flex-1 bg-white/25 rounded-md"></div>
+            <div className="flex-1 bg-white/25 rounded-md"></div>
           </div>
         </div>
       ),
@@ -60,8 +60,8 @@ export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout 
       // Image #6 - Full width with circular PiP on bottom right
       id: 'pip-circle-bottom',
       icon: (
-        <div className="w-full h-full bg-gray-500/70 rounded-lg relative">
-          <div className="absolute bottom-2 right-2 w-[28%] h-[45%] bg-gray-400/90 rounded-full"></div>
+        <div className="w-full h-full bg-white/25 rounded-lg relative">
+          <div className="absolute bottom-2 right-2 w-[28%] h-[45%] bg-white/40 rounded-full"></div>
         </div>
       ),
     },
@@ -70,8 +70,8 @@ export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout 
       id: 'overlay-top-right',
       icon: (
         <div className="w-full h-full flex items-center justify-start pl-1">
-          <div className="w-[90%] h-[85%] bg-gray-500/70 rounded-lg relative">
-            <div className="absolute top-2 -right-3 w-[22%] h-[45%] bg-gray-400/90 rounded-md"></div>
+          <div className="w-[90%] h-[85%] bg-white/25 rounded-lg relative">
+            <div className="absolute top-2 -right-3 w-[22%] h-[45%] bg-white/40 rounded-md"></div>
           </div>
         </div>
       ),
@@ -81,8 +81,8 @@ export default function LayoutPanel({ isOpen, onClose: _onClose, onSelectLayout 
       id: 'split-70-30-reduced',
       icon: (
         <div className="w-full h-full flex gap-2 items-center">
-          <div className="w-[68%] h-full bg-gray-500/70 rounded-lg"></div>
-          <div className="flex-1 h-[65%] bg-gray-500/70 rounded-lg"></div>
+          <div className="w-[68%] h-full bg-white/25 rounded-lg"></div>
+          <div className="flex-1 h-[65%] bg-white/25 rounded-lg"></div>
         </div>
       ),
     },

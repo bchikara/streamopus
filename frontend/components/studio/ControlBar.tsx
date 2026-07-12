@@ -49,7 +49,7 @@ export default function ControlBar({
       <button
         onClick={onToggleMic}
         className={`p-4 rounded-full transition-colors ${
-          isMicOn ? 'bg-gray-700 hover:bg-gray-600' : 'bg-red-600 hover:bg-red-700'
+          isMicOn ? 'bg-cue-raised hover:bg-white/10' : 'bg-cue-danger hover:brightness-110'
         }`}
         title={isMicOn ? 'Mute microphone' : 'Unmute microphone'}
       >
@@ -74,7 +74,7 @@ export default function ControlBar({
       <button
         onClick={onToggleCamera}
         className={`p-4 rounded-full transition-colors ${
-          isCameraOn ? 'bg-gray-700 hover:bg-gray-600' : 'bg-red-600 hover:bg-red-700'
+          isCameraOn ? 'bg-cue-raised hover:bg-white/10' : 'bg-cue-danger hover:brightness-110'
         }`}
         title={isCameraOn ? 'Turn off camera' : 'Turn on camera'}
       >
@@ -144,7 +144,7 @@ export default function ControlBar({
       {onLeave && (
         <button
           onClick={onLeave}
-          className="px-6 py-4 rounded-full bg-gray-700 hover:bg-gray-600 text-white font-semibold transition-colors"
+          className="px-6 py-4 rounded-full bg-cue-raised hover:bg-white/10 text-white font-semibold transition-colors"
           title="Leave studio"
         >
           Leave

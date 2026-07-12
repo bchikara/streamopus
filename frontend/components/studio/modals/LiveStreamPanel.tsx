@@ -305,12 +305,12 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
     <>
       <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40" onClick={onClose} />
 
-      <div className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-[#0f1117]/95 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 flex flex-col">
+      <div className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-cue-surface/95 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 flex flex-col">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className={`w-2.5 h-2.5 rounded-full ${isStreaming ? 'bg-red-500 animate-pulse' : 'bg-gray-500'}`} />
+            <div className={`w-2.5 h-2.5 rounded-full ${isStreaming ? 'bg-red-500 animate-pulse' : 'bg-cue-faint'}`} />
             <h2 className="text-lg font-bold text-white">Live Stream</h2>
             {isStreaming && (
               <span className="px-2 py-0.5 bg-red-500/20 border border-red-500/40 rounded text-red-400 text-xs font-semibold">
@@ -318,7 +318,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
               </span>
             )}
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10">
+          <button onClick={onClose} className="text-cue-muted hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -337,7 +337,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
           {/* Platform quick-add buttons */}
           {!showAddForm && (
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-3">Add destination</p>
+              <p className="text-xs text-cue-faint uppercase tracking-wider font-semibold mb-3">Add destination</p>
               <div className="grid grid-cols-3 gap-2">
                 {(Object.entries(PLATFORMS) as [Platform, typeof PLATFORMS[Platform]][]).map(([key, p]) => {
                   const Icon = p.icon;
@@ -365,7 +365,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
             <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-white font-semibold text-sm">{PLATFORMS[newDest.platform].label}</span>
-                <button onClick={() => setShowAddForm(false)} className="text-gray-400 hover:text-white p-1">
+                <button onClick={() => setShowAddForm(false)} className="text-cue-muted hover:text-white p-1">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -399,7 +399,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                   onChange={e => setNewDest(p => ({ ...p, streamKey: e.target.value }))}
                   className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-cue-lime/50 font-mono"
                 />
-                <p className="text-gray-500 text-xs mt-1">
+                <p className="text-cue-faint text-xs mt-1">
                   {newDest.platform === 'youtube' && 'Get your stream key from YouTube Studio → Go Live → Stream'}
                   {newDest.platform === 'twitch' && 'Get your stream key from Twitch → Dashboard → Settings → Stream'}
                   {newDest.platform === 'facebook' && 'Get your stream key from Facebook → Live Producer'}
@@ -422,7 +422,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
           {/* Destination list */}
           {destinations.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold">Destinations</p>
+              <p className="text-xs text-cue-faint uppercase tracking-wider font-semibold">Destinations</p>
               {destinations.map(dest => {
                 const platform = PLATFORMS[dest.platform];
                 const Icon = platform.icon;
@@ -449,7 +449,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                         {dest.status === 'idle' && !dest.streamKey.trim() && dest.platform !== 'custom' && (
                           <span className="text-yellow-500/80 text-xs">Needs stream key</span>
                         )}
-                        {dest.status === 'idle' && (dest.streamKey.trim() || dest.platform === 'custom') && <span className="text-gray-500 text-xs">Ready</span>}
+                        {dest.status === 'idle' && (dest.streamKey.trim() || dest.platform === 'custom') && <span className="text-cue-faint text-xs">Ready</span>}
                         {dest.status === 'connecting' && (
                           <span className="text-yellow-400 text-xs flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Connecting…</span>
                         )}
@@ -480,7 +480,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                         onClick={() => handleToggle(dest.id)}
                         disabled={dest.status === 'connecting'}
                         className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
-                          dest.enabled ? 'bg-cue-lime' : 'bg-gray-600'
+                          dest.enabled ? 'bg-cue-lime' : 'bg-white/20'
                         }`}
                       >
                         <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${dest.enabled ? 'right-0.5' : 'left-0.5'}`} />
@@ -491,7 +491,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                     <button
                       onClick={() => handleRemove(dest.id)}
                       disabled={isStreaming}
-                      className="text-gray-500 hover:text-red-400 transition-colors p-1 disabled:opacity-30 disabled:cursor-not-allowed"
+                      className="text-cue-faint hover:text-red-400 transition-colors p-1 disabled:opacity-30 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -504,9 +504,9 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
           {/* Empty state */}
           {destinations.length === 0 && !showAddForm && (
             <div className="text-center py-12">
-              <Wifi className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-400 text-sm font-medium">No destinations yet</p>
-              <p className="text-gray-600 text-xs mt-1">Pick a platform above to add a stream destination</p>
+              <Wifi className="w-10 h-10 text-cue-faint mx-auto mb-3" />
+              <p className="text-cue-muted text-sm font-medium">No destinations yet</p>
+              <p className="text-cue-faint text-xs mt-1">Pick a platform above to add a stream destination</p>
             </div>
           )}
         </div>
@@ -517,7 +517,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
             {isStreaming ? (
               <button
                 onClick={handleStopLive}
-                className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3 bg-cue-danger hover:brightness-110 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <WifiOff className="w-5 h-5" />
                 Stop Streaming
@@ -532,7 +532,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                 Go Live {enabledCount > 0 ? `· ${enabledCount} destination${enabledCount > 1 ? 's' : ''}` : ''}
               </button>
             )}
-            <p className="text-center text-gray-600 text-xs">
+            <p className="text-center text-cue-faint text-xs">
               Powered by LiveKit Egress · Low-latency composite stream
             </p>
           </div>

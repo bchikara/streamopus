@@ -417,8 +417,8 @@ export function SourceAudioControls({
             {/* Gain Knob */}
             <div className="space-y-1.5">
               <div className="relative w-full aspect-square max-w-[80px] mx-auto">
-                <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                  <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                  <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                     <div
                       className="absolute top-1.5 left-1/2 w-0.5 h-4 bg-gradient-to-b from-orange-500 to-orange-600 rounded-full shadow-md shadow-orange-500/40"
                       style={{
@@ -427,7 +427,7 @@ export function SourceAudioControls({
                       }}
                     />
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                      <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                     </div>
                   </div>
                 </div>
@@ -454,8 +454,8 @@ export function SourceAudioControls({
             {/* Pan Knob */}
             <div className="space-y-1.5">
               <div className="relative w-full aspect-square max-w-[80px] mx-auto">
-                <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                  <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                  <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                     <div
                       className="absolute top-1.5 left-1/2 w-0.5 h-4 bg-gradient-to-b from-cyan-500 to-cyan-600 rounded-full shadow-md shadow-cyan-500/40"
                       style={{
@@ -464,7 +464,7 @@ export function SourceAudioControls({
                       }}
                     />
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                      <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                     </div>
                   </div>
                 </div>
@@ -533,7 +533,7 @@ export function SourceAudioControls({
                   className="absolute top-1/2 -translate-y-1/2 w-4 h-4 transition-all duration-150"
                   style={{ left: `calc(${volume}% - 8px)` }}
                 >
-                  <div className="w-full h-full rounded-full bg-gradient-to-br from-white to-gray-300 border-2 border-gray-600 shadow-lg" />
+                  <div className="w-full h-full rounded-full bg-gradient-to-br from-white to-gray-300 border-2 border-white/[0.08] shadow-lg" />
                 </div>
                 <input
                   type="range"
@@ -569,7 +569,7 @@ export function SourceAudioControls({
                   className="absolute top-1/2 -translate-y-1/2 w-4 h-4 transition-all duration-150"
                   style={{ left: `calc(${noiseGate}% - 8px)` }}
                 >
-                  <div className="w-full h-full rounded-full bg-gradient-to-br from-white to-gray-300 border border-gray-600 shadow-lg" />
+                  <div className="w-full h-full rounded-full bg-gradient-to-br from-white to-gray-300 border border-white/[0.08] shadow-lg" />
                 </div>
                 <input
                   type="range"
@@ -653,8 +653,8 @@ export function SourceAudioControls({
                         {/* Low Band Knob */}
                         <div className="space-y-2">
                           <div className="relative w-full aspect-square max-w-[100px] mx-auto">
-                            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                              <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                              <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                                 {/* Rotating indicator */}
                                 <div
                                   className="absolute top-2 left-1/2 w-0.5 h-5 bg-cue-lime rounded-full shadow-md shadow-cue-lime/40"
@@ -664,7 +664,7 @@ export function SourceAudioControls({
                                   }}
                                 />
                                 <div className="absolute inset-0 flex items-center justify-center">
-                                  <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                  <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                                 </div>
                               </div>
                             </div>
@@ -695,8 +695,8 @@ export function SourceAudioControls({
                         {/* Mid Band Knob */}
                         <div className="space-y-2">
                           <div className="relative w-full aspect-square max-w-[100px] mx-auto">
-                            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                              <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                              <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                                 {/* Rotating indicator */}
                                 <div
                                   className="absolute top-2 left-1/2 w-0.5 h-5 bg-gradient-to-b from-orange-500 to-orange-600 rounded-full shadow-md shadow-orange-500/40"
@@ -706,7 +706,7 @@ export function SourceAudioControls({
                                   }}
                                 />
                                 <div className="absolute inset-0 flex items-center justify-center">
-                                  <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                  <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                                 </div>
                               </div>
                             </div>
@@ -737,8 +737,8 @@ export function SourceAudioControls({
                         {/* High Band Knob */}
                         <div className="space-y-2">
                           <div className="relative w-full aspect-square max-w-[100px] mx-auto">
-                            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                              <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                              <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                                 {/* Rotating indicator */}
                                 <div
                                   className="absolute top-2 left-1/2 w-0.5 h-5 bg-gradient-to-b from-cyan-500 to-cyan-600 rounded-full shadow-md shadow-cyan-500/40"
@@ -748,7 +748,7 @@ export function SourceAudioControls({
                                   }}
                                 />
                                 <div className="absolute inset-0 flex items-center justify-center">
-                                  <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                  <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                                 </div>
                               </div>
                             </div>
@@ -890,8 +890,8 @@ export function SourceAudioControls({
                           {/* Threshold Knob */}
                           <div className="space-y-2">
                             <div className="relative w-full aspect-square max-w-[90px] mx-auto">
-                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                                   <div
                                     className="absolute top-2 left-1/2 w-0.5 h-4 bg-cue-lime rounded-full shadow-md shadow-cue-lime/40"
                                     style={{
@@ -900,7 +900,7 @@ export function SourceAudioControls({
                                     }}
                                   />
                                   <div className="absolute inset-0 flex items-center justify-center">
-                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                                   </div>
                                 </div>
                               </div>
@@ -930,8 +930,8 @@ export function SourceAudioControls({
                           {/* Ratio Knob */}
                           <div className="space-y-2">
                             <div className="relative w-full aspect-square max-w-[90px] mx-auto">
-                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                                   <div
                                     className="absolute top-2 left-1/2 w-0.5 h-4 bg-gradient-to-b from-orange-500 to-orange-600 rounded-full shadow-md shadow-orange-500/40"
                                     style={{
@@ -940,7 +940,7 @@ export function SourceAudioControls({
                                     }}
                                   />
                                   <div className="absolute inset-0 flex items-center justify-center">
-                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                                   </div>
                                 </div>
                               </div>
@@ -971,8 +971,8 @@ export function SourceAudioControls({
                           {/* Attack Knob */}
                           <div className="space-y-2">
                             <div className="relative w-full aspect-square max-w-[90px] mx-auto">
-                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                                   <div
                                     className="absolute top-2 left-1/2 w-0.5 h-4 bg-gradient-to-b from-green-500 to-green-600 rounded-full shadow-md shadow-green-500/40"
                                     style={{
@@ -981,7 +981,7 @@ export function SourceAudioControls({
                                     }}
                                   />
                                   <div className="absolute inset-0 flex items-center justify-center">
-                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                                   </div>
                                 </div>
                               </div>
@@ -1012,8 +1012,8 @@ export function SourceAudioControls({
                           {/* Release Knob */}
                           <div className="space-y-2">
                             <div className="relative w-full aspect-square max-w-[90px] mx-auto">
-                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                                <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                                   <div
                                     className="absolute top-2 left-1/2 w-0.5 h-4 bg-gradient-to-b from-cyan-500 to-cyan-600 rounded-full shadow-md shadow-cyan-500/40"
                                     style={{
@@ -1022,7 +1022,7 @@ export function SourceAudioControls({
                                     }}
                                   />
                                   <div className="absolute inset-0 flex items-center justify-center">
-                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                    <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                                   </div>
                                 </div>
                               </div>
@@ -1158,8 +1158,8 @@ export function SourceAudioControls({
 
                     <div className={`${!currentSettings.reverb?.enabled && 'opacity-40 pointer-events-none'}`}>
                       <div className="relative w-full aspect-square max-w-[120px] mx-auto">
-                        <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                          <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                        <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                          <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                             {/* Rotating indicator */}
                             <div
                               className="absolute top-2 left-1/2 w-0.5 h-6 bg-cue-lime rounded-full shadow-md shadow-cue-lime/40"
@@ -1169,7 +1169,7 @@ export function SourceAudioControls({
                               }}
                             />
                             <div className="absolute inset-0 flex items-center justify-center">
-                              <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                              <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                             </div>
                           </div>
                         </div>
@@ -1227,8 +1227,8 @@ export function SourceAudioControls({
                       {/* Delay Knob */}
                       <div>
                         <div className="relative w-full aspect-square max-w-[120px] mx-auto">
-                          <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                          <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                               {/* Rotating indicator */}
                               <div
                                 className="absolute top-2 left-1/2 w-0.5 h-6 bg-gradient-to-b from-orange-500 to-orange-600 rounded-full shadow-md shadow-orange-500/40"
@@ -1238,7 +1238,7 @@ export function SourceAudioControls({
                                 }}
                               />
                               <div className="absolute inset-0 flex items-center justify-center">
-                                <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                               </div>
                             </div>
                           </div>
@@ -1269,8 +1269,8 @@ export function SourceAudioControls({
                       {/* Mix Knob */}
                       <div>
                         <div className="relative w-full aspect-square max-w-[120px] mx-auto">
-                          <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#3a3d4e]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
-                            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1a1d2e] to-[#0f1117] border border-[#3a3d4e]/30">
+                          <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#2C2926]/60 to-[#2a2d3e]/60 border border-[#4a4d5e]/40 shadow-lg">
+                            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1E1C1A] to-[#0B0A0A] border border-white/10">
                               {/* Rotating indicator */}
                               <div
                                 className="absolute top-2 left-1/2 w-0.5 h-6 bg-gradient-to-b from-cyan-500 to-cyan-600 rounded-full shadow-md shadow-cyan-500/40"
@@ -1280,7 +1280,7 @@ export function SourceAudioControls({
                                 }}
                               />
                               <div className="absolute inset-0 flex items-center justify-center">
-                                <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1a1d2e] border border-[#4a4d5e]/50" />
+                                <div className="w-2 h-2 rounded-full bg-gradient-to-br from-[#2a2d3e] to-[#1E1C1A] border border-[#4a4d5e]/50" />
                               </div>
                             </div>
                           </div>

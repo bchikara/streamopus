@@ -27,18 +27,18 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
       />
 
       {/* Side Panel - Slide from right with glassy effect */}
-      <div className={`fixed right-0 top-0 bottom-0 w-full max-w-md bg-[#1a1d2e]/80 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
+      <div className={`fixed right-0 top-0 bottom-0 w-full max-w-md bg-[#1E1C1A]/80 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ease-out ${
         isOpen ? 'translate-x-0' : 'translate-x-full'
       }`}>
         {/* Header */}
-        <div className="sticky top-0 bg-[#1a1d2e]/90 backdrop-blur-xl border-b border-white/10 p-5 flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-[#1E1C1A]/90 backdrop-blur-xl border-b border-white/10 p-5 flex items-center justify-between z-10">
           <div className="flex items-center gap-3">
             <Settings2 className="w-5 h-5 text-white" />
             <h2 className="text-lg font-bold text-white">Studio Settings</h2>
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-white transition-colors"
+            className="text-cue-muted hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -52,7 +52,7 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
               type="text"
               value={recordingTitle}
               onChange={(e) => setRecordingTitle(e.target.value)}
-              className="w-full bg-transparent text-xl font-bold text-gray-400 outline-none border-none focus:text-white transition-colors"
+              className="w-full bg-transparent text-xl font-bold text-cue-muted outline-none border-none focus:text-white transition-colors"
               placeholder="Untitled Recording"
             />
           </div>
@@ -66,7 +66,7 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
                 className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   recordingType === 'audio-video'
                     ? 'bg-white/15 text-white border border-white/20'
-                    : 'bg-[#2a2d45] text-gray-400 border border-transparent hover:bg-white/10'
+                    : 'bg-[#2a2d45] text-cue-muted border border-transparent hover:bg-white/10'
                 }`}
               >
                 Audio & Video
@@ -76,7 +76,7 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
                 className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   recordingType === 'audio-only'
                     ? 'bg-white/15 text-white border border-white/20'
-                    : 'bg-[#2a2d45] text-gray-400 border border-transparent hover:bg-white/10'
+                    : 'bg-[#2a2d45] text-cue-muted border border-transparent hover:bg-white/10'
                 }`}
               >
                 Audio only
@@ -91,13 +91,13 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
               <select
                 value={recordingResolution}
                 onChange={(e) => setRecordingResolution(e.target.value)}
-                className="w-full bg-[#2a2d45] text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-purple-500 transition-colors appearance-none cursor-pointer text-sm"
+                className="w-full bg-[#2a2d45] text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-cue-lime/40 transition-colors appearance-none cursor-pointer text-sm"
               >
                 <option value="1080p">1080p HD</option>
                 <option value="720p">720p HD</option>
                 <option value="480p">480p SD</option>
               </select>
-              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-cue-muted pointer-events-none" />
             </div>
           </div>
 
@@ -108,13 +108,13 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
               <select
                 value={streamingResolution}
                 onChange={(e) => setStreamingResolution(e.target.value)}
-                className="w-full bg-[#2a2d45] text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-purple-500 transition-colors appearance-none cursor-pointer text-sm"
+                className="w-full bg-[#2a2d45] text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-cue-lime/40 transition-colors appearance-none cursor-pointer text-sm"
               >
                 <option value="1080p">1080p HD</option>
                 <option value="720p">720p HD</option>
                 <option value="480p">480p SD</option>
               </select>
-              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-cue-muted pointer-events-none" />
             </div>
           </div>
 
@@ -125,7 +125,7 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
               <select
                 value={transcriptLanguage}
                 onChange={(e) => setTranscriptLanguage(e.target.value)}
-                className="w-full bg-[#2a2d45] text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-purple-500 transition-colors appearance-none cursor-pointer text-sm"
+                className="w-full bg-[#2a2d45] text-white px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-cue-lime/40 transition-colors appearance-none cursor-pointer text-sm"
               >
                 <option value="english">English</option>
                 <option value="spanish">Spanish</option>
@@ -133,7 +133,7 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
                 <option value="german">German</option>
                 <option value="hindi">Hindi</option>
               </select>
-              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-cue-muted pointer-events-none" />
             </div>
           </div>
 
@@ -143,7 +143,7 @@ export default function StudioSettingsPanel({ isOpen, onClose }: StudioSettingsP
             <button
               onClick={() => setNoiseReduction(!noiseReduction)}
               className={`relative w-14 h-7 rounded-full transition-colors ${
-                noiseReduction ? 'bg-[#8b5cf6]' : 'bg-gray-600'
+                noiseReduction ? 'bg-[#8b5cf6]' : 'bg-white/20'
               }`}
             >
               <div

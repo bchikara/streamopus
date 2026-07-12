@@ -49,7 +49,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
             <h2 className="text-3xl font-bold text-white">Invite people</h2>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-white transition-colors"
+              className="text-cue-muted hover:text-white transition-colors"
             >
               <X className="w-6 h-6" />
             </button>
@@ -58,7 +58,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
           {/* Content */}
           <div className="px-8 pb-8 space-y-8">
             {/* Subtitle */}
-            <p className="text-gray-400 text-base">
+            <p className="text-cue-muted text-base">
               Invite people to join you for a recording session.{' '}
               <a href="#" className="text-[#8b5cf6] hover:text-[#a78bfa]">About studio roles</a>
             </p>
@@ -69,7 +69,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
                 <LinkIcon className="w-5 h-5 text-white" />
                 <h3 className="text-xl font-semibold text-white">Share a link</h3>
               </div>
-              <p className="text-gray-400 text-sm">
+              <p className="text-cue-muted text-sm">
                 Copy the link below and share with others.
               </p>
 
@@ -79,12 +79,12 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
                     type="text"
                     value={inviteLink}
                     readOnly
-                    className="flex-1 bg-transparent text-gray-300 text-sm outline-none font-mono"
+                    className="flex-1 bg-transparent text-cue-text text-sm outline-none font-mono"
                   />
                   <select
                     value={selectedRole}
                     onChange={(e) => setSelectedRole(e.target.value as 'guest' | 'producer' | 'host')}
-                    className="bg-[#383b52] text-white text-sm px-4 py-2.5 rounded-lg border border-white/10 outline-none focus:border-purple-500 transition-colors cursor-pointer"
+                    className="bg-[#383b52] text-white text-sm px-4 py-2.5 rounded-lg border border-white/10 outline-none focus:border-cue-lime/40 transition-colors cursor-pointer"
                   >
                     <option value="guest">Guest</option>
                     <option value="producer">Producer</option>
@@ -106,7 +106,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
                 <div className="w-full border-t border-white/10"></div>
               </div>
               <div className="relative flex justify-center">
-                <span className="px-4 bg-[#22253a] text-gray-500 text-sm">Or</span>
+                <span className="px-4 bg-[#22253a] text-cue-faint text-sm">Or</span>
               </div>
             </div>
 
@@ -116,7 +116,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
                 <Mail className="w-5 h-5 text-white" />
                 <h3 className="text-xl font-semibold text-white">Invite via email</h3>
               </div>
-              <p className="text-gray-400 text-sm">
+              <p className="text-cue-muted text-sm">
                 An email with instructions on how to join will be sent to all invitees.
               </p>
 
@@ -127,12 +127,12 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
                     placeholder="example@email.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="flex-1 bg-[#383b52] text-white text-sm px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-purple-500 transition-colors placeholder:text-gray-500"
+                    className="flex-1 bg-[#383b52] text-white text-sm px-4 py-3 rounded-xl border border-white/10 outline-none focus:border-cue-lime/40 transition-colors placeholder:text-cue-faint"
                   />
                   <select
                     value={emailRole}
                     onChange={(e) => setEmailRole(e.target.value as 'guest' | 'producer' | 'host')}
-                    className="bg-[#383b52] text-white text-sm px-4 py-2.5 rounded-lg border border-white/10 outline-none focus:border-purple-500 transition-colors cursor-pointer"
+                    className="bg-[#383b52] text-white text-sm px-4 py-2.5 rounded-lg border border-white/10 outline-none focus:border-cue-lime/40 transition-colors cursor-pointer"
                   >
                     <option value="guest">Guest</option>
                     <option value="producer">Producer</option>

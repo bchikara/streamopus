@@ -124,9 +124,9 @@ export default function AudioMixerPanel({
       {allParticipants.length === 0 && (
         <div className="text-center py-8 px-4">
           <div className="w-16 h-16 mx-auto mb-3 bg-white/5 rounded-full flex items-center justify-center">
-            <Volume2 className="w-8 h-8 text-gray-500" />
+            <Volume2 className="w-8 h-8 text-cue-faint" />
           </div>
-          <p className="text-gray-400 text-sm">No participants yet</p>
+          <p className="text-cue-muted text-sm">No participants yet</p>
         </div>
       )}
     </div>
@@ -176,7 +176,7 @@ function AudioChannel({
   const visualLevel = participant.isMicOn && !muted ? (audioLevel * localVolume) / 100 : 0;
 
   return (
-    <div className="bg-[#2a2d3a] rounded-2xl border border-gray-700/50 overflow-hidden hover:border-purple-500/50 transition-all shadow-lg">
+    <div className="bg-cue-raised rounded-2xl border border-white/[0.08] overflow-hidden hover:border-cue-lime/40 transition-all shadow-lg">
       {/* Header */}
       <div className="px-5 py-4 flex items-center gap-4">
         {/* Avatar - Rounded square like in screenshot */}
@@ -187,17 +187,17 @@ function AudioChannel({
         {/* Name & Role */}
         <div className="flex-1 min-w-0">
           <div className="text-white font-semibold text-base truncate">{participant.userName}</div>
-          <div className="text-gray-400 text-sm capitalize mt-0.5">{participant.role}</div>
+          <div className="text-cue-muted text-sm capitalize mt-0.5">{participant.role}</div>
         </div>
 
         {/* Mic Status - Circular with green bg like screenshot */}
         <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-          participant.isMicOn ? 'bg-green-600/90' : 'bg-gray-700/80'
+          participant.isMicOn ? 'bg-cue-success/90' : 'bg-cue-raised/80'
         } shadow-lg`}>
           {participant.isMicOn ? (
             <Mic className="w-5 h-5 text-white" />
           ) : (
-            <MicOff className="w-5 h-5 text-gray-400" />
+            <MicOff className="w-5 h-5 text-cue-muted" />
           )}
         </div>
       </div>
@@ -205,7 +205,7 @@ function AudioChannel({
       {/* Audio Level Meter */}
       <div className="px-5 py-5 bg-black/30">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Level</span>
+          <span className="text-cue-muted text-xs font-semibold uppercase tracking-wider">Level</span>
           <span className="text-green-400 text-sm font-bold font-mono">
             {muted ? 'MUTED' : participant.isMicOn ? `${Math.round(visualLevel)}%` : 'OFF'}
           </span>
@@ -220,7 +220,7 @@ function AudioChannel({
       {/* Volume Control */}
       <div className="px-5 py-5">
         <div className="flex items-center justify-between mb-4">
-          <label className="text-gray-400 text-xs font-semibold uppercase tracking-wider flex items-center gap-2">
+          <label className="text-cue-muted text-xs font-semibold uppercase tracking-wider flex items-center gap-2">
             <Volume2 className="w-4 h-4" />
             Volume
           </label>
@@ -236,24 +236,24 @@ function AudioChannel({
             value={localVolume}
             onChange={(e) => handleVolumeChange(Number(e.target.value))}
             disabled={muted}
-            className="w-full h-2.5 bg-gray-700 rounded-full appearance-none cursor-pointer
+            className="w-full h-2.5 bg-cue-raised rounded-full appearance-none cursor-pointer
               [&::-webkit-slider-thumb]:appearance-none
               [&::-webkit-slider-thumb]:w-5
               [&::-webkit-slider-thumb]:h-5
               [&::-webkit-slider-thumb]:rounded-full
-              [&::-webkit-slider-thumb]:bg-purple-500
+              [&::-webkit-slider-thumb]:bg-cue-lime
               [&::-webkit-slider-thumb]:cursor-pointer
               [&::-webkit-slider-thumb]:shadow-lg
-              [&::-webkit-slider-thumb]:hover:bg-purple-400
+              [&::-webkit-slider-thumb]:hover:bg-cue-lime
               [&::-webkit-slider-thumb]:transition-all
               [&::-moz-range-thumb]:w-5
               [&::-moz-range-thumb]:h-5
               [&::-moz-range-thumb]:rounded-full
-              [&::-moz-range-thumb]:bg-purple-500
+              [&::-moz-range-thumb]:bg-cue-lime
               [&::-moz-range-thumb]:border-0
               [&::-moz-range-thumb]:cursor-pointer
               [&::-moz-range-thumb]:shadow-lg
-              [&::-moz-range-thumb]:hover:bg-purple-400
+              [&::-moz-range-thumb]:hover:bg-cue-lime
               disabled:opacity-40 disabled:cursor-not-allowed"
             style={{
               background: `linear-gradient(to right, rgb(168 85 247) 0%, rgb(168 85 247) ${localVolume}%, rgb(55 65 81) ${localVolume}%, rgb(55 65 81) 100%)`
@@ -262,7 +262,7 @@ function AudioChannel({
         </div>
 
         {/* Scale markers */}
-        <div className="flex justify-between mt-2 text-xs text-gray-500 font-mono">
+        <div className="flex justify-between mt-2 text-xs text-cue-faint font-mono">
           <span>0</span>
           <span>50</span>
           <span>100</span>
@@ -278,7 +278,7 @@ function AudioChannel({
             ${
               muted
                 ? 'bg-red-500/25 text-red-400 border-2 border-red-500/50 hover:bg-red-500/35 shadow-lg shadow-red-500/20'
-                : 'bg-gray-700/40 text-gray-300 border-2 border-gray-600/50 hover:bg-gray-600/50 hover:border-gray-500/50'
+                : 'bg-cue-raised/40 text-cue-muted border-2 border-white/[0.08] hover:bg-white/10 hover:border-white/20'
             }
           `}
         >

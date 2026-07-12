@@ -63,7 +63,7 @@ export default function FramePreview({ frame, isActive }: FramePreviewProps) {
       style={{
         width: PREVIEW_WIDTH,
         height: PREVIEW_HEIGHT,
-        background: 'linear-gradient(135deg, #1a1d2e 0%, #0a0a0f 100%)',
+        background: 'linear-gradient(135deg, #1E1C1A 0%, #0B0A0A 100%)',
       }}
     >
       {/* Grid background */}
@@ -103,7 +103,7 @@ export default function FramePreview({ frame, isActive }: FramePreviewProps) {
       {/* Empty state */}
       {frame.blocks.length === 0 && (
         <div className="absolute inset-0 flex items-center justify-center">
-          <div className="text-gray-500 text-xs">Empty</div>
+          <div className="text-cue-faint text-xs">Empty</div>
         </div>
       )}
 

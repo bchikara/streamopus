@@ -74,7 +74,7 @@ export default function UploadControls({
       <div className="bg-[#2a2d45] border border-white/10 rounded-xl p-4">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <Upload className="w-5 h-5 text-purple-400" />
+            <Upload className="w-5 h-5 text-cue-lime" />
             <h3 className="text-white font-medium text-sm">Upload Queue</h3>
           </div>
 
@@ -84,7 +84,7 @@ export default function UploadControls({
             disabled={!isActive}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
               !isActive
-                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                ? 'bg-cue-raised text-cue-faint cursor-not-allowed'
                 : stats.paused
                 ? 'bg-green-500/20 text-green-300 hover:bg-green-500/30 border border-green-500/30'
                 : 'bg-yellow-500/20 text-yellow-300 hover:bg-yellow-500/30 border border-yellow-500/30'
@@ -110,16 +110,16 @@ export default function UploadControls({
             <div className="w-full h-2 bg-black/20 rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all ${
-                  stats.paused ? 'bg-gray-500' : 'bg-purple-500'
+                  stats.paused ? 'bg-cue-faint' : 'bg-cue-lime'
                 }`}
                 style={{ width: `${progress}%` }}
               />
             </div>
             <div className="flex items-center justify-between mt-2 text-xs">
-              <span className="text-gray-400">
+              <span className="text-cue-muted">
                 {formatBytes(stats.uploadedSize)} / {formatBytes(stats.totalSize)}
               </span>
-              <span className="text-purple-400">{progress.toFixed(1)}%</span>
+              <span className="text-cue-lime">{progress.toFixed(1)}%</span>
             </div>
           </div>
         )}
@@ -127,37 +127,37 @@ export default function UploadControls({
         {/* Stats Grid */}
         <div className="grid grid-cols-2 gap-3 mb-3">
           {/* Queued */}
-          <div className="bg-[#1a1d2e]/50 rounded-lg p-3">
+          <div className="bg-[#1E1C1A]/50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-1">
-              <Clock className="w-4 h-4 text-gray-400" />
-              <span className="text-xs text-gray-400">Queued</span>
+              <Clock className="w-4 h-4 text-cue-muted" />
+              <span className="text-xs text-cue-muted">Queued</span>
             </div>
             <div className="text-lg font-bold text-white">{stats.queued}</div>
           </div>
 
           {/* Uploading */}
-          <div className="bg-[#1a1d2e]/50 rounded-lg p-3">
+          <div className="bg-[#1E1C1A]/50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-1">
-              <Upload className="w-4 h-4 text-purple-400" />
-              <span className="text-xs text-gray-400">Uploading</span>
+              <Upload className="w-4 h-4 text-cue-lime" />
+              <span className="text-xs text-cue-muted">Uploading</span>
             </div>
-            <div className="text-lg font-bold text-purple-400">{stats.uploading}</div>
+            <div className="text-lg font-bold text-cue-lime">{stats.uploading}</div>
           </div>
 
           {/* Completed */}
-          <div className="bg-[#1a1d2e]/50 rounded-lg p-3">
+          <div className="bg-[#1E1C1A]/50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-1">
               <CheckCircle2 className="w-4 h-4 text-green-400" />
-              <span className="text-xs text-gray-400">Completed</span>
+              <span className="text-xs text-cue-muted">Completed</span>
             </div>
             <div className="text-lg font-bold text-green-400">{stats.completed}</div>
           </div>
 
           {/* Failed */}
-          <div className="bg-[#1a1d2e]/50 rounded-lg p-3">
+          <div className="bg-[#1E1C1A]/50 rounded-lg p-3">
             <div className="flex items-center gap-2 mb-1">
               <AlertCircle className="w-4 h-4 text-red-400" />
-              <span className="text-xs text-gray-400">Failed</span>
+              <span className="text-xs text-cue-muted">Failed</span>
             </div>
             <div className="text-lg font-bold text-red-400">{stats.failed}</div>
           </div>
@@ -167,11 +167,11 @@ export default function UploadControls({
         {isActive && !stats.paused && (
           <div className="flex items-center justify-between text-sm pt-3 border-t border-white/10">
             <div className="flex items-center gap-2">
-              <span className="text-gray-400">Speed:</span>
+              <span className="text-cue-muted">Speed:</span>
               <span className="text-white font-medium">{formatSpeed(stats.uploadSpeed)}</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-gray-400">ETA:</span>
+              <span className="text-cue-muted">ETA:</span>
               <span className="text-white font-medium">{getETA()}</span>
             </div>
           </div>
@@ -210,18 +210,18 @@ export default function UploadControls({
               className={`px-3 py-2.5 rounded-lg text-left transition-all ${
                 uploadSchedule === 'always'
                   ? 'bg-white/15 border border-white/30'
-                  : 'bg-[#1a1d2e]/50 border border-white/10 hover:bg-white/10'
+                  : 'bg-[#1E1C1A]/50 border border-white/10 hover:bg-white/10'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm font-medium text-white">Always Upload</div>
-                  <div className="text-xs text-gray-400 mt-0.5">
+                  <div className="text-xs text-cue-muted mt-0.5">
                     Upload immediately (uses mobile data)
                   </div>
                 </div>
                 {uploadSchedule === 'always' && (
-                  <div className="w-2 h-2 bg-purple-500 rounded-full" />
+                  <div className="w-2 h-2 bg-cue-lime rounded-full" />
                 )}
               </div>
             </button>
@@ -231,18 +231,18 @@ export default function UploadControls({
               className={`px-3 py-2.5 rounded-lg text-left transition-all ${
                 uploadSchedule === 'wifi-only'
                   ? 'bg-white/15 border border-white/30'
-                  : 'bg-[#1a1d2e]/50 border border-white/10 hover:bg-white/10'
+                  : 'bg-[#1E1C1A]/50 border border-white/10 hover:bg-white/10'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm font-medium text-white">WiFi Only</div>
-                  <div className="text-xs text-gray-400 mt-0.5">
+                  <div className="text-xs text-cue-muted mt-0.5">
                     Save mobile data, upload when on WiFi
                   </div>
                 </div>
                 {uploadSchedule === 'wifi-only' && (
-                  <div className="w-2 h-2 bg-purple-500 rounded-full" />
+                  <div className="w-2 h-2 bg-cue-lime rounded-full" />
                 )}
               </div>
             </button>
@@ -252,18 +252,18 @@ export default function UploadControls({
               className={`px-3 py-2.5 rounded-lg text-left transition-all ${
                 uploadSchedule === 'scheduled'
                   ? 'bg-white/15 border border-white/30'
-                  : 'bg-[#1a1d2e]/50 border border-white/10 hover:bg-white/10'
+                  : 'bg-[#1E1C1A]/50 border border-white/10 hover:bg-white/10'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm font-medium text-white">Scheduled</div>
-                  <div className="text-xs text-gray-400 mt-0.5">
+                  <div className="text-xs text-cue-muted mt-0.5">
                     Upload during specific hours
                   </div>
                 </div>
                 {uploadSchedule === 'scheduled' && (
-                  <div className="w-2 h-2 bg-purple-500 rounded-full" />
+                  <div className="w-2 h-2 bg-cue-lime rounded-full" />
                 )}
               </div>
             </button>
@@ -295,7 +295,7 @@ export default function UploadControls({
         {stats.completed > 0 && (
           <button
             onClick={onClearCompleted}
-            className="flex-1 bg-gray-700/50 hover:bg-gray-700 border border-white/10 text-gray-300 px-4 py-2.5 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2"
+            className="flex-1 bg-cue-raised/50 hover:bg-cue-raised border border-white/10 text-cue-muted px-4 py-2.5 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2"
           >
             <Trash2 className="w-4 h-4" />
             Clear Completed

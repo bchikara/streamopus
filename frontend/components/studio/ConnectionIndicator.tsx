@@ -166,7 +166,7 @@ export default function ConnectionIndicator({
 
             {/* Stats */}
             {!isConnecting && quality !== ConnectionQuality.OFFLINE && (
-              <div className="space-y-1 text-xs text-gray-400">
+              <div className="space-y-1 text-xs text-cue-muted">
                 <div className="flex justify-between">
                   <span>Latency:</span>
                   <span className="text-white">{rtt}ms</span>
@@ -186,13 +186,13 @@ export default function ConnectionIndicator({
 
             {/* State message */}
             {isConnecting && (
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-cue-muted">
                 Establishing connection...
               </p>
             )}
 
             {quality === ConnectionQuality.OFFLINE && (
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-cue-muted">
                 No connection detected
               </p>
             )}

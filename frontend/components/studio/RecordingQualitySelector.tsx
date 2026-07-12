@@ -135,24 +135,24 @@ export default function RecordingQualitySelector({
               <button
                 onMouseEnter={() => setShowInfo('separate')}
                 onMouseLeave={() => setShowInfo(null)}
-                className="text-gray-400 hover:text-white transition-colors relative"
+                className="text-cue-muted hover:text-white transition-colors relative"
               >
                 <Info className="w-4 h-4" />
                 {showInfo === 'separate' && (
-                  <div className="absolute left-0 top-6 w-64 bg-[#1a1d2e] border border-white/20 rounded-lg p-3 text-xs text-gray-300 z-10 shadow-xl">
+                  <div className="absolute left-0 top-6 w-64 bg-[#1E1C1A] border border-white/20 rounded-lg p-3 text-xs text-cue-text z-10 shadow-xl">
                     Use lower quality for live preview (saves bandwidth) and higher quality for saved recordings (better for editing)
                   </div>
                 )}
               </button>
             </div>
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-cue-muted mt-1">
               Save bandwidth during streaming while recording at high quality
             </p>
           </div>
           <button
             onClick={() => onSeparateQualityChange(!separateQuality)}
             className={`relative w-14 h-7 rounded-full transition-colors flex-shrink-0 ${
-              separateQuality ? 'bg-[#8b5cf6]' : 'bg-gray-600'
+              separateQuality ? 'bg-[#8b5cf6]' : 'bg-white/20'
             }`}
           >
             <div
@@ -164,8 +164,8 @@ export default function RecordingQualitySelector({
         </div>
 
         {separateQuality && (
-          <div className="mt-3 p-3 bg-purple-500/10 border border-purple-500/20 rounded-lg">
-            <div className="flex items-center gap-2 text-xs text-purple-300">
+          <div className="mt-3 p-3 bg-cue-lime/10 border border-cue-lime/20 rounded-lg">
+            <div className="flex items-center gap-2 text-xs text-cue-lime">
               <HardDrive className="w-4 h-4" />
               <span>
                 Bandwidth savings: <strong>{calculateBandwidthSavings(streamingVideoQuality, videoQuality)}</strong>
@@ -183,11 +183,11 @@ export default function RecordingQualitySelector({
             <button
               onMouseEnter={() => setShowInfo('streaming')}
               onMouseLeave={() => setShowInfo(null)}
-              className="text-gray-400 hover:text-white transition-colors relative"
+              className="text-cue-muted hover:text-white transition-colors relative"
             >
               <Info className="w-4 h-4" />
               {showInfo === 'streaming' && (
-                <div className="absolute left-0 top-6 w-64 bg-[#1a1d2e] border border-white/20 rounded-lg p-3 text-xs text-gray-300 z-10 shadow-xl">
+                <div className="absolute left-0 top-6 w-64 bg-[#1E1C1A] border border-white/20 rounded-lg p-3 text-xs text-cue-text z-10 shadow-xl">
                   Quality used for live preview during session. Lower quality saves bandwidth for real-time streaming.
                 </div>
               )}
@@ -212,12 +212,12 @@ export default function RecordingQualitySelector({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium text-white truncate">{preset.label}</div>
-                      <div className="text-xs text-gray-400 mt-0.5">
+                      <div className="text-xs text-cue-muted mt-0.5">
                         {preset.resolution} • {preset.bitrate}
                       </div>
                     </div>
                     {isSelected && (
-                      <div className="w-2 h-2 bg-purple-500 rounded-full flex-shrink-0 mt-1.5" />
+                      <div className="w-2 h-2 bg-cue-lime rounded-full flex-shrink-0 mt-1.5" />
                     )}
                   </div>
                 </button>
@@ -236,11 +236,11 @@ export default function RecordingQualitySelector({
           <button
             onMouseEnter={() => setShowInfo('recording')}
             onMouseLeave={() => setShowInfo(null)}
-            className="text-gray-400 hover:text-white transition-colors relative"
+            className="text-cue-muted hover:text-white transition-colors relative"
           >
             <Info className="w-4 h-4" />
             {showInfo === 'recording' && (
-              <div className="absolute left-0 top-6 w-64 bg-[#1a1d2e] border border-white/20 rounded-lg p-3 text-xs text-gray-300 z-10 shadow-xl">
+              <div className="absolute left-0 top-6 w-64 bg-[#1E1C1A] border border-white/20 rounded-lg p-3 text-xs text-cue-text z-10 shadow-xl">
                 Quality used for saved recordings. Higher quality gives better results for editing but uses more storage.
               </div>
             )}
@@ -267,20 +267,20 @@ export default function RecordingQualitySelector({
                     <div className="flex items-center gap-2">
                       <div className="text-sm font-medium text-white truncate">{preset.label}</div>
                       {preset.recommended && (
-                        <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-300 text-[10px] font-medium rounded">
+                        <span className="px-1.5 py-0.5 bg-cue-lime/20 text-cue-lime text-[10px] font-medium rounded">
                           Recommended
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
+                    <div className="text-xs text-cue-muted mt-0.5">
                       {preset.resolution} • {preset.fps}fps
                     </div>
-                    <div className="text-xs text-gray-500 mt-1">
+                    <div className="text-xs text-cue-faint mt-1">
                       {preset.bitrate} • {preset.estimatedSize}
                     </div>
                   </div>
                   {isSelected && (
-                    <div className="w-2 h-2 bg-purple-500 rounded-full flex-shrink-0 mt-1.5" />
+                    <div className="w-2 h-2 bg-cue-lime rounded-full flex-shrink-0 mt-1.5" />
                   )}
                 </div>
               </button>
@@ -290,7 +290,7 @@ export default function RecordingQualitySelector({
 
         {/* Selected quality info */}
         <div className="bg-[#2a2d45]/50 border border-white/10 rounded-lg p-3">
-          <div className="text-xs text-gray-400">
+          <div className="text-xs text-cue-muted">
             {selectedVideoPreset.description}
           </div>
         </div>
@@ -303,11 +303,11 @@ export default function RecordingQualitySelector({
           <button
             onMouseEnter={() => setShowInfo('audio')}
             onMouseLeave={() => setShowInfo(null)}
-            className="text-gray-400 hover:text-white transition-colors relative"
+            className="text-cue-muted hover:text-white transition-colors relative"
           >
             <Info className="w-4 h-4" />
             {showInfo === 'audio' && (
-              <div className="absolute left-0 top-6 w-64 bg-[#1a1d2e] border border-white/20 rounded-lg p-3 text-xs text-gray-300 z-10 shadow-xl">
+              <div className="absolute left-0 top-6 w-64 bg-[#1E1C1A] border border-white/20 rounded-lg p-3 text-xs text-cue-text z-10 shadow-xl">
                 Audio recording quality. Higher quality preserves more detail for podcasts and music.
               </div>
             )}
@@ -334,20 +334,20 @@ export default function RecordingQualitySelector({
                     <div className="flex items-center gap-2">
                       <div className="text-sm font-medium text-white truncate">{preset.label}</div>
                       {preset.recommended && (
-                        <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-300 text-[10px] font-medium rounded">
+                        <span className="px-1.5 py-0.5 bg-cue-lime/20 text-cue-lime text-[10px] font-medium rounded">
                           Recommended
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
+                    <div className="text-xs text-cue-muted mt-0.5">
                       {preset.bitrate}
                     </div>
-                    <div className="text-xs text-gray-500 mt-1">
+                    <div className="text-xs text-cue-faint mt-1">
                       {preset.estimatedSize}
                     </div>
                   </div>
                   {isSelected && (
-                    <div className="w-2 h-2 bg-purple-500 rounded-full flex-shrink-0 mt-1.5" />
+                    <div className="w-2 h-2 bg-cue-lime rounded-full flex-shrink-0 mt-1.5" />
                   )}
                 </div>
               </button>
@@ -357,7 +357,7 @@ export default function RecordingQualitySelector({
 
         {/* Selected quality info */}
         <div className="bg-[#2a2d45]/50 border border-white/10 rounded-lg p-3">
-          <div className="text-xs text-gray-400">
+          <div className="text-xs text-cue-muted">
             {selectedAudioPreset.description}
           </div>
         </div>

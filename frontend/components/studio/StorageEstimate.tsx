@@ -132,9 +132,9 @@ export default function StorageEstimate({
       {/* Main Storage Card */}
       <div className="bg-[#2a2d45] border border-white/10 rounded-xl p-4">
         <div className="flex items-center gap-2 mb-4">
-          <HardDrive className="w-5 h-5 text-purple-400" />
+          <HardDrive className="w-5 h-5 text-cue-lime" />
           <h3 className="text-white font-medium text-sm">Storage Estimate</h3>
-          <div className="ml-auto text-xs text-gray-400">
+          <div className="ml-auto text-xs text-cue-muted">
             {estimatedDuration} min • {participants} participant{participants > 1 ? 's' : ''}
           </div>
         </div>
@@ -143,24 +143,24 @@ export default function StorageEstimate({
         <div className="space-y-3">
           {/* Per Participant */}
           <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-400">Per participant</span>
+            <span className="text-cue-muted">Per participant</span>
             <span className="text-white font-medium">{formatBytes(storageData.totalPerParticipant)}</span>
           </div>
 
           {/* Video */}
           <div className="flex items-center justify-between text-xs pl-4">
-            <span className="text-gray-500">
+            <span className="text-cue-faint">
               Video ({videoQuality}){separateStreams && ' × 2 streams'}
             </span>
-            <span className="text-gray-400">
+            <span className="text-cue-muted">
               {formatBytes(storageData.videoSize * (separateStreams ? 2 : 1))}
             </span>
           </div>
 
           {/* Audio */}
           <div className="flex items-center justify-between text-xs pl-4">
-            <span className="text-gray-500">Audio ({audioQuality})</span>
-            <span className="text-gray-400">{formatBytes(storageData.audioSize)}</span>
+            <span className="text-cue-faint">Audio ({audioQuality})</span>
+            <span className="text-cue-muted">{formatBytes(storageData.audioSize)}</span>
           </div>
 
           <div className="border-t border-white/10 pt-3">
@@ -215,7 +215,7 @@ export default function StorageEstimate({
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-400">
+                <span className="text-cue-muted">
                   {formatBytes(storageData.totalSession)} of {formatBytes(storageData.availableSpace)} available
                 </span>
                 <span className={
@@ -248,17 +248,17 @@ export default function StorageEstimate({
 
       {/* Storage Tips */}
       <div className="bg-[#2a2d45]/50 border border-white/10 rounded-lg p-3">
-        <div className="text-xs text-gray-400 space-y-2">
+        <div className="text-xs text-cue-muted space-y-2">
           <div className="flex items-start gap-2">
-            <span className="text-purple-400">•</span>
+            <span className="text-cue-lime">•</span>
             <span>Chunks are uploaded in the background and auto-deleted after upload</span>
           </div>
           <div className="flex items-start gap-2">
-            <span className="text-purple-400">•</span>
+            <span className="text-cue-lime">•</span>
             <span>If storage fills up, uploads will pause recording to preserve data</span>
           </div>
           <div className="flex items-start gap-2">
-            <span className="text-purple-400">•</span>
+            <span className="text-cue-lime">•</span>
             <span>Lower quality uses less storage and uploads faster</span>
           </div>
         </div>

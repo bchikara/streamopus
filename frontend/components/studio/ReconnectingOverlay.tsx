@@ -73,17 +73,17 @@ export default function ReconnectingOverlay({
 
           {/* Progress bar */}
           <div className="mb-6">
-            <div className="flex justify-between text-sm text-gray-400 mb-2">
+            <div className="flex justify-between text-sm text-cue-muted mb-2">
               <span>
                 Attempt {attempt} of {maxAttempts}
               </span>
               <span>{Math.round(progress)}%</span>
             </div>
 
-            <div className="h-2 bg-gray-800 rounded-full overflow-hidden">
+            <div className="h-2 bg-cue-raised rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  isLastAttempt ? 'bg-red-500' : 'bg-purple-500'
+                  isLastAttempt ? 'bg-red-500' : 'bg-cue-lime'
                 }`}
                 style={{ width: `${progress}%` }}
               />
@@ -92,8 +92,8 @@ export default function ReconnectingOverlay({
 
           {/* Reason (if provided) */}
           {reason && (
-            <div className="mb-6 p-3 bg-gray-800 border border-gray-700 rounded-lg">
-              <p className="text-xs text-gray-400 text-center">{reason}</p>
+            <div className="mb-6 p-3 bg-cue-raised border border-white/[0.08] rounded-lg">
+              <p className="text-xs text-cue-muted text-center">{reason}</p>
             </div>
           )}
 
@@ -103,14 +103,14 @@ export default function ReconnectingOverlay({
               <>
                 <button
                   onClick={() => window.location.reload()}
-                  className="flex-1 py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-semibold transition-colors"
+                  className="flex-1 py-3 px-4 bg-cue-lime hover:brightness-105 text-cue-bg rounded-lg font-semibold transition-colors"
                 >
                   Reload Page
                 </button>
                 {onCancel && (
                   <button
                     onClick={onCancel}
-                    className="flex-1 py-3 px-4 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-semibold transition-colors"
+                    className="flex-1 py-3 px-4 bg-cue-raised hover:bg-white/10 text-white rounded-lg font-semibold transition-colors"
                   >
                     Cancel
                   </button>
@@ -120,7 +120,7 @@ export default function ReconnectingOverlay({
               onCancel && (
                 <button
                   onClick={onCancel}
-                  className="w-full py-3 px-4 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-semibold transition-colors"
+                  className="w-full py-3 px-4 bg-cue-raised hover:bg-white/10 text-white rounded-lg font-semibold transition-colors"
                 >
                   Cancel
                 </button>
@@ -130,12 +130,12 @@ export default function ReconnectingOverlay({
 
           {/* Tips */}
           {isLastAttempt && (
-            <div className="mt-6 p-4 bg-gray-800/50 rounded-lg">
+            <div className="mt-6 p-4 bg-cue-raised/50 rounded-lg">
               <h3 className="text-white text-sm font-semibold mb-2 flex items-center gap-2">
                 <WifiOff className="w-4 h-4" />
                 Troubleshooting Tips
               </h3>
-              <ul className="space-y-1 text-xs text-gray-400">
+              <ul className="space-y-1 text-xs text-cue-muted">
                 <li>• Check your internet connection</li>
                 <li>• Disable VPN if enabled</li>
                 <li>• Clear browser cache and try again</li>
@@ -147,7 +147,7 @@ export default function ReconnectingOverlay({
 
         {/* Status indicator */}
         <div className="mt-4 text-center">
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-cue-faint">
             {isLastAttempt
               ? 'Connection could not be established'
               : 'Please wait while we restore your connection'}

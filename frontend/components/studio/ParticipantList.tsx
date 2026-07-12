@@ -81,9 +81,9 @@ export default function ParticipantList({ localUserName, localUserId, localUserR
           <div className="flex-1 min-w-0">
             <div className="text-white font-medium text-sm truncate flex items-center gap-2">
               {participant.userName}
-              {participant.isLocal && <span className="text-gray-400 text-xs">(You)</span>}
+              {participant.isLocal && <span className="text-cue-muted text-xs">(You)</span>}
             </div>
-            <div className="text-gray-400 text-xs capitalize mt-0.5">{participant.role}</div>
+            <div className="text-cue-muted text-xs capitalize mt-0.5">{participant.role}</div>
           </div>
 
           {/* Status Indicators */}
@@ -91,26 +91,26 @@ export default function ParticipantList({ localUserName, localUserId, localUserR
             {/* Camera Status */}
             <div
               className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                participant.isCameraOn ? 'bg-blue-600/80' : 'bg-gray-700/80'
+                participant.isCameraOn ? 'bg-cue-success/80' : 'bg-cue-raised/80'
               }`}
             >
               {participant.isCameraOn ? (
                 <Video className="w-4 h-4 text-white" />
               ) : (
-                <VideoOff className="w-4 h-4 text-gray-400" />
+                <VideoOff className="w-4 h-4 text-cue-muted" />
               )}
             </div>
 
             {/* Mic Status */}
             <div
               className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                participant.isMicOn ? 'bg-green-600/80' : 'bg-gray-700/80'
+                participant.isMicOn ? 'bg-cue-success/80' : 'bg-cue-raised/80'
               }`}
             >
               {participant.isMicOn ? (
                 <Mic className="w-4 h-4 text-white" />
               ) : (
-                <MicOff className="w-4 h-4 text-gray-400" />
+                <MicOff className="w-4 h-4 text-cue-muted" />
               )}
             </div>
           </div>
@@ -121,9 +121,9 @@ export default function ParticipantList({ localUserName, localUserId, localUserR
       {allParticipants.length === 0 && (
         <div className="text-center py-8 px-4">
           <div className="w-16 h-16 mx-auto mb-3 bg-white/5 rounded-full flex items-center justify-center">
-            <Video className="w-8 h-8 text-gray-500" />
+            <Video className="w-8 h-8 text-cue-faint" />
           </div>
-          <p className="text-gray-400 text-sm">No participants yet</p>
+          <p className="text-cue-muted text-sm">No participants yet</p>
         </div>
       )}
     </div>
