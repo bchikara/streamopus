@@ -7,6 +7,7 @@ import {
   Plug, Video, Zap, TrendingUp, type LucideIcon,
 } from 'lucide-react';
 import { DashboardShell, Badge, Button } from '@/components/cue';
+import { PreviewBanner } from '@/components/cue/dashboard/PreviewBanner';
 import { BrandIcon, type BrandName } from '@/components/dark/BrandIcon';
 import { ScrollLottie } from '@/components/dark/ScrollLottie';
 
@@ -94,6 +95,12 @@ export default function GrowPage() {
 
   return (
     <DashboardShell title="Grow">
+      <div className="mx-auto max-w-2xl">
+        <PreviewBanner
+          feature="Grow"
+          note="The Grow workers (Clipper, Publisher, Engager) aren’t live yet — this page is a preview with illustrative sample data. Nothing here reflects your account."
+        />
+      </div>
       <AnimatePresence mode="wait">
         {!setUp ? (
           /* ---------- STATE A: readiness hub ---------- */

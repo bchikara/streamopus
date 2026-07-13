@@ -1,7 +1,8 @@
 import { Overview } from '@/components/cue/dashboard/Overview';
 
-// Public preview of the dashboard Overview (no auth). Same component as the
-// real /dashboard so they never drift.
+// Public design showcase of the dashboard Overview (no auth), rendered with
+// labeled sample data. The real /dashboard renders <Overview /> which shows
+// only the signed-in user's actual data.
 export default function DashboardPreview() {
-  return <Overview />;
+  return <Overview demo />;
 }

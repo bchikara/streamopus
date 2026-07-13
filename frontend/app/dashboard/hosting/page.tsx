@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Youtube, Music2, Podcast, Zap, UserPlus } from 'lucide-react';
-import { DashboardShell, Button } from '@/components/cue';
+import { DashboardShell } from '@/components/cue';
 
 const PLATFORMS = [
   { icon: Youtube, label: 'YouTube' },
@@ -47,20 +48,20 @@ export default function HostingPage() {
             Distribute directly to Spotify, YouTube and Apple Podcasts to reach audiences everywhere.
           </p>
 
-          {/* Primary CTA */}
+          {/* Honest status: hosting isn't built yet — don't fake a setup flow */}
           <div className="mb-6 flex justify-center">
-            <Button size="lg">
-              <Zap size={20} /> Set up podcast
-            </Button>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 font-cockpit text-[11px] uppercase tracking-[0.16em] text-cue-muted">
+              <Zap size={13} className="text-cue-lime" /> Coming soon
+            </span>
           </div>
 
-          {/* Waitlist Link */}
+          {/* Real interest capture */}
           <div className="flex items-center justify-center gap-2 text-sm text-cue-muted">
             <UserPlus size={16} />
-            <span>Already have a podcast?</span>
-            <button className="font-semibold text-cue-lime transition-colors hover:text-cue-lime-dim">
-              Join waitlist
-            </button>
+            <span>Want hosting early?</span>
+            <Link href="/contact" className="font-semibold text-cue-lime transition-colors hover:text-cue-lime-dim">
+              Tell us
+            </Link>
           </div>
         </motion.div>
       </div>
