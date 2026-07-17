@@ -4,6 +4,21 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 ---
 
+## Session — 2026-07-12→17 (continuation; model switched to Fable 5 mid-stream — nothing lost)
+
+**Studio retheme truly finished.** User asked "is the studio all revamped?" — fresh scan caught a second tier the sweep missed (bare purples, generic grays, navy hexes incl. LiveStreamPanel panel + mixer knobs, ~14 files). Purged tree-wide; 0 off-theme signals (`d12b3389`).
+
+**Two-persona UX/product audit** (as user "Maya" + as UX designer) → `docs/UX_IMPROVEMENT_BACKLOG.md` (prioritized P0→P2). Headline: the product's biggest UX problem is *fiction* — fake data presented as real. New reusable tooling: **`ux-auditor` agent + `/ux-audit` skill** (re-runs the audit with proven detection methods and maintains the backlog doc).
+
+**P0-1 "honesty design" SHIPPED + independently verified** (`14b19b411`, `f78d72e9e`):
+- Overview: Maya killed — LiveOverview shows real name/sessions/studios (GET_PROJECTS), loading skeleton, 3-step activation checklist for empty accounts; fake tiles/todos/clips/analytics removed; "AI tools" → honest "What's coming". Demo survives only on `/preview/dashboard`, labeled "design showcase · sample data" (split: Overview/OverviewDemo/Section, all ≤600 lines).
+- Grow: PreviewBanner (workers not live, sample data, real /contact CTA). Hosting + Settings Subscription: dead CTAs → honest coming-soon pills + real links; 3 dead `#` links removed. Analytics was already honest.
+- ux-audit verdict: *"dashboard home is now honest — zero fake data reachable from /dashboard."*
+
+**NEXT:** P0-1b — Settings toggles persist nowhere (`settings/page.tsx:21`, `NotificationsTab.tsx:32`): wire to API or label. Then P0-2 recording-safety UX, P0-3 E2E run. Full ladder in the backlog doc.
+
+---
+
 ## Session — 2026-07-11/12 (branch `redesign-foundation`)
 
 ### What we built (in order)
