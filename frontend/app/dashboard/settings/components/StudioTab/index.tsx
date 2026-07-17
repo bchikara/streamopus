@@ -63,8 +63,7 @@ export default function StudioTab({ settings, updateSettings }: StudioTabProps) 
       />
 
       <p className="mb-6 text-sm text-cue-muted">
-        {getSubTabDescription()}.{' '}
-        <a href="#" className="text-cue-lime hover:underline">{t.settings.studio.live.learnMore}</a>
+        {getSubTabDescription()}.
       </p>
 
       {renderContent()}

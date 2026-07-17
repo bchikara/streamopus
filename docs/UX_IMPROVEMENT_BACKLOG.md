@@ -2,6 +2,8 @@
 
 Two-persona audit of Cue (2026-07-12): first as a **user** walking the real flows, then as a **UX/product designer** auditing against enterprise-grade patterns (Linear, Notion, Figma, Riverside, Loom). Every finding is grounded in the actual code (file refs inline). Prioritized list at the bottom.
 
+**Last re-audit: 2026-07-12** — `ux-auditor` verified **P0-1 FIXED** (commit `14b19b411` + follow-up): zero fake data reachable from `/dashboard`; demo confined to `/preview/dashboard` and labeled. Verdict: *"The dashboard home is now honest."* New finding promoted to **P0-1b**: the Settings area was the last dishonest surface — dead Upgrade CTA and `#` links fixed same-day; **non-persisting settings toggles remain open**.
+
 **The connecting insight:** the biggest UX problem isn't design — it's *fiction*. Several screens perform features that don't exist (fake data presented as real). For a product whose category runs on trust ("your recording is safe with us"), honesty design is the highest-leverage fix and the cheapest.
 
 ---
@@ -78,7 +80,8 @@ Two-persona audit of Cue (2026-07-12): first as a **user** walking the real flow
 
 | P | Item | Why | Size |
 |---|---|---|---|
-| **P0-1** | Kill fake data: truthful new-user Overview (activation checklist) + "Preview / coming soon + waitlist" labels on Grow, Analytics, Hosting, publisher connect | Trust breaks in minute one for every user; cheapest high-impact fix | S–M |
+| **P0-1** ✅ | ~~Kill fake data: truthful new-user Overview (activation checklist) + "Preview / coming soon" labels on Grow, Analytics, Hosting~~ **Shipped `14b19b411`, verified by ux-audit 2026-07-12.** Real Overview (name, sessions, studios, skeleton, activation checklist); demo confined to `/preview/dashboard`; Grow PreviewBanner; Hosting + Subscription dead CTAs → honest pills + real links; `#` links removed | Trust breaks in minute one for every user; cheapest high-impact fix | S–M |
+| **P0-1b** | Settings honesty, remaining piece: Studio/Notifications toggles live only in `useState` — every change silently lost on navigation while presenting as saved (`settings/page.tsx:21`, `NotificationsTab.tsx:32`). Persist to API or label as not yet functional | Same trust class as P0-1 — a control that lies | M |
 | **P0-2** | Recording safety UX: per-participant upload progress, `beforeunload` guard, crash-recovery banner | Data loss is the one unforgivable sin in this category | M |
 | **P0-3** | Run the app end-to-end (`/local-boot` → `/verify-recording-flow`) — still never done since restructure | Everything above assumes it works | M |
 | **P1-1** | Activation: checklist + demo studio + post-stop next-action screen | Converts signups into habits | M |
@@ -89,6 +92,7 @@ Two-persona audit of Cue (2026-07-12): first as a **user** walking the real flow
 | **P1-6** | Product analytics instrumentation (activation funnel events) | Can't steer blind | S |
 | **P2-1** | Teams/roles → usage meters → SSO + audit log → API/webhooks | The enterprise ladder, in revenue order | L each |
 | **P2-2** | A11y pass, perf budgets (lazy MediaPipe, drop preview/* from prod), i18n decision | Compounding quality | M |
+| **P2-3** | `next/dynamic`-import `DemoOverview` in the Overview dispatcher — the showcase (+MediaTiles) currently ships in every /dashboard visitor's bundle (honesty intact; perf only) | Bundle hygiene | S |
 
 **Recommended first bite: P0-1** — contained, fast, and flips the mock UI from liability to asset.
 

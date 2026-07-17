@@ -20,8 +20,7 @@ export default function LiveStreamContent({ settings, updateSettings }: LiveStre
   return (
     <div className="space-y-8">
       <p className="text-sm text-cue-muted">
-        {t.settings.studio.live.description}{' '}
-        <a href="#" className="text-cue-lime hover:underline">{t.settings.studio.live.learnMore}</a>
+        {t.settings.studio.live.description}
       </p>
 
       {/* Livestream Section */}
@@ -107,8 +106,7 @@ export default function LiveStreamContent({ settings, updateSettings }: LiveStre
               />
             </div>
             <p className="text-sm text-cue-muted">
-              {t.settings.studio.live.publicChatDesc}{' '}
-              <a href="#" className="text-cue-lime hover:underline">{t.settings.studio.live.learnMore}</a>
+              {t.settings.studio.live.publicChatDesc}
             </p>
           </div>
         </div>

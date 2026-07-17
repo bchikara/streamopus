@@ -36,9 +36,12 @@ OPEN (from the audit — next up):
 
 - [ ] Queue layer reads `process.env.REDIS_HOST/PORT` directly (`finalizeRecordingQueue.ts:15`, `chunkUploadQueue.ts:7`, likely others) instead of `import { env }`. Consistent across queues, so fix all at once, not one file.
 
-## UX & product backlog (2026-07-12)
+## UX & product backlog
 
-Two-persona audit (user + UX designer) → prioritized in `docs/UX_IMPROVEMENT_BACKLOG.md`. Headline: the biggest UX problem is *fiction* — fake data on Overview ("Maya Okafor" for every user), Grow, Analytics, Hosting. **P0-1: truthful new-user Overview + "Preview/coming soon + waitlist" labels on mock surfaces.** Then recording-safety UX (P0-2) and E2E run (P0-3).
+Two-persona audit (user + UX designer) → prioritized in `docs/UX_IMPROVEMENT_BACKLOG.md`. Re-run anytime with `/ux-audit`.
+
+- **P0-1 ✅ SHIPPED** (`14b19b411` + settings follow-up, verified by ux-audit): dashboard is honest — real Overview (name/sessions/studios/skeleton/activation checklist, Maya killed), demo confined to labeled `/preview/dashboard`, Grow PreviewBanner, Hosting/Subscription dead CTAs → honest pills + real links, `#` links removed.
+- **Next: P0-1b** — Settings toggles don't persist (silently lost; `settings/page.tsx:21`, `NotificationsTab.tsx:32`): wire to API or label. Then **P0-2** recording-safety UX, **P0-3** E2E run.
 
 ## Kill-list (design consistency)
 
