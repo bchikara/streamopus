@@ -1,0 +1,164 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { AlertTriangle, CloudUpload, CheckCircle2, X } from 'lucide-react';
+import { useRecording } from '@/contexts/RecordingContext';
+import { RecordingState } from '@/lib/recording/RecordingStateMachine';
+import { ACTIVE_RECORDING_KEY, type ActiveRecordingMarker } from '@/lib/recording/activeRecordingMarker';
+import { logger } from '@/lib/logger';
+
+const MARKER_MAX_AGE_MS = 6 * 60 * 60 * 1000; // markers older than 6h are stale, not a crash
+
+/**
+ * App-wide recording safety UI, mounted once by RecordingProvider:
+ *
+ * 1. Interrupted-recording banner — if a previous page load died mid-recording
+ *    (crash/refresh), the persisted marker survives; on return we say so
+ *    honestly instead of pretending nothing happened. (Single-blob model:
+ *    the interrupted footage itself is not recoverable — see LAUNCH_READINESS.)
+ * 2. Upload assurance pill — after Stop, blobs are still flying to R2. The
+ *    pill shows saving progress and warns not to close the tab, then confirms.
+ *    It follows the user across routes because the orchestrator is a singleton.
+ */
+export function RecordingSafetyOverlays() {
+  const { isRecording, recordingState, uploadStats } = useRecording();
+
+  /* ── 1. interrupted-recording banner ─────────────────────────────── */
+  const [interrupted, setInterrupted] = useState<ActiveRecordingMarker | null>(null);
+
+  useEffect(() => {
+    // Evaluate once on mount. A marker with no live recording means the last
+    // session died mid-recording; a stale marker is silently cleaned up.
+    if (isRecording) return;
+    try {
+      const raw = localStorage.getItem(ACTIVE_RECORDING_KEY);
+      if (!raw) return;
+      const marker = JSON.parse(raw) as ActiveRecordingMarker;
+      if (!marker?.startTime || Date.now() - marker.startTime > MARKER_MAX_AGE_MS) {
+        localStorage.removeItem(ACTIVE_RECORDING_KEY);
+        return;
+      }
+      setInterrupted(marker);
+    } catch (err) {
+      logger.warn('Could not read interrupted-recording marker', err);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only check; isRecording is handled by the effect below
+  }, []);
+
+  // Starting a fresh recording supersedes the old marker and the banner.
+  useEffect(() => {
+    if (isRecording) setInterrupted(null);
+  }, [isRecording]);
+
+  const dismissInterrupted = () => {
+    try { localStorage.removeItem(ACTIVE_RECORDING_KEY); } catch { /* ignore */ }
+    setInterrupted(null);
+  };
+
+  /* ── 2. upload assurance pill ────────────────────────────────────── */
+  const pending = uploadStats.queued + uploadStats.uploading;
+  const stopping = recordingState === RecordingState.STOPPING;
+  const saving = !isRecording && (stopping || pending > 0);
+  const percent = uploadStats.totalSize > 0
+    ? Math.min(100, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100))
+    : null;
+
+  // Flash a confirmation once saving finishes (pending returns to 0).
+  const [justSaved, setJustSaved] = useState(false);
+  useEffect(() => {
+    if (saving) { setJustSaved(false); return; }
+    if (uploadStats.completed > 0) {
+      setJustSaved(true);
+      const t = setTimeout(() => setJustSaved(false), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [saving, uploadStats.completed]);
+
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-full max-w-sm flex-col items-end gap-2">
+      <AnimatePresence>
+        {interrupted && (
+          <motion.div
+            key="interrupted"
+            role="status"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="pointer-events-auto w-full rounded-cue-lg border border-cue-warn/30 bg-cue-surface p-4 shadow-cue-panel"
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-warn/15 text-cue-warn">
+                <AlertTriangle size={17} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-cue-text">A recording was interrupted</p>
+                <p className="mt-1 text-xs leading-relaxed text-cue-muted">
+                  {interrupted.title ? `“${interrupted.title}” from` : 'A recording from'}{' '}
+                  {new Date(interrupted.startTime).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' })}{' '}
+                  didn’t finish — the page closed mid-recording, and that footage couldn’t be saved.
+                  Your earlier completed recordings are unaffected. You can start a new take anytime.
+                </p>
+              </div>
+              <button
+                onClick={dismissInterrupted}
+                aria-label="Dismiss interrupted recording notice"
+                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+
+        {saving && (
+          <motion.div
+            key="saving"
+            role="status"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="pointer-events-auto w-full rounded-cue-lg border border-cue-lime/25 bg-cue-surface p-4 shadow-cue-panel"
+          >
+            <div className="flex items-center gap-3">
+              <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-lime/10 text-cue-lime">
+                <CloudUpload size={17} />
+                <span className="absolute inset-0 animate-ping rounded-cue bg-cue-lime/10" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-cue-text">
+                  Saving your recording{percent !== null ? ` — ${percent}%` : '…'}
+                </p>
+                <p className="text-xs text-cue-muted">Keep this tab open until it finishes.</p>
+              </div>
+            </div>
+            {percent !== null && (
+              <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.08]">
+                <div className="h-full rounded-full bg-cue-lime transition-[width] duration-300" style={{ width: `${percent}%` }} />
+              </div>
+            )}
+          </motion.div>
+        )}
+
+        {!saving && justSaved && (
+          <motion.div
+            key="saved"
+            role="status"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="pointer-events-auto flex w-full items-center gap-3 rounded-cue-lg border border-cue-success/30 bg-cue-surface p-4 shadow-cue-panel"
+          >
+            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-success/15 text-cue-success">
+              <CheckCircle2 size={17} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-cue-text">Recording saved</p>
+              <p className="text-xs text-cue-muted">Every track reached the cloud — safe to close.</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

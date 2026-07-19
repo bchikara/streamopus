@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
 import { RecordingState } from '@/lib/recording/RecordingStateMachine';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { writeActiveRecordingMarker, clearActiveRecordingMarker } from '@/lib/recording/activeRecordingMarker';
+import { RecordingSafetyOverlays } from '@/components/studio/RecordingSafetyOverlays';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
 import { logger } from '@/lib/logger';
@@ -182,6 +184,17 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
       qualitySettings,
     });
 
+    // Persist the crash marker: if this page dies before a clean stop, the
+    // next load finds it and surfaces the interrupted-recording banner.
+    writeActiveRecordingMarker({
+      recordingId,
+      sessionId: currentSession.sessionId,
+      projectId: projectIdForSession,
+      participantId,
+      startTime: startTimeRef.current,
+      title: recordingTitle || undefined,
+    });
+
     setIsRecording(true);
     setRecordingState(RecordingState.RECORDING);
     return { recordingId };
@@ -194,6 +207,8 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     // Don't tear down until every blob has reached R2 — closing the tab earlier
     // orphans R2 multipart parts and loses the recording.
     await recordingOrchestrator.waitForUploads();
+    // Every blob is in R2 — only now is the crash marker safe to clear.
+    clearActiveRecordingMarker();
     setRecordingState(RecordingState.STOPPED);
     if (currentRecording) {
       const completed = { ...currentRecording, status: 'stopped' as const, endTime: Date.now() };
@@ -291,6 +306,10 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
   return (
     <RecordingContext.Provider value={value}>
       {children}
+      {/* App-wide safety UI: interrupted-recording banner + upload assurance
+          pill. Lives here so it follows the user across routes while the
+          singleton orchestrator finishes uploads. */}
+      <RecordingSafetyOverlays />
     </RecordingContext.Provider>
   );
 }
