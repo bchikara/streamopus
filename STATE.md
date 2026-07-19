@@ -41,7 +41,8 @@ OPEN (from the audit — next up):
 Two-persona audit (user + UX designer) → prioritized in `docs/UX_IMPROVEMENT_BACKLOG.md`. Re-run anytime with `/ux-audit`.
 
 - **P0-1 ✅ SHIPPED** (`14b19b411` + settings follow-up, verified by ux-audit): dashboard is honest — real Overview (name/sessions/studios/skeleton/activation checklist, Maya killed), demo confined to labeled `/preview/dashboard`, Grow PreviewBanner, Hosting/Subscription dead CTAs → honest pills + real links, `#` links removed.
-- **Next: P0-1b** — Settings toggles don't persist (silently lost; `settings/page.tsx:21`, `NotificationsTab.tsx:32`): wire to API or label. Then **P0-2** recording-safety UX, **P0-3** E2E run.
+- **P0-2 ✅ SHIPPED** (`7f3ddb6d0`, code-verified): recording safety UX — crash marker + interrupted-recording banner + post-stop "Saving — N%" upload pill, app-wide via RecordingProvider. beforeunload/waitForUploads already existed. Remaining piece → P1: cross-participant upload visibility (socket relay).
+- **Next: P0-3** — E2E run (`/local-boot` → `/verify-recording-flow`) — also exercises the new safety UI live (start recording → refresh → banner; stop → pill). Then **P0-1b** settings persistence.
 
 ## Kill-list (design consistency)
 
