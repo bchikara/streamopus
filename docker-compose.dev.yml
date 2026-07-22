@@ -22,11 +22,20 @@ services:
   livekit:
     image: livekit/livekit-server:latest
     container_name: opus-livekit
-    command: --dev --bind 0.0.0.0
+    # --node-ip 127.0.0.1: advertise a host-reachable ICE candidate. Without it,
+    # --dev advertises the container's internal Docker IP (172.x.x.x), which the
+    # browser on the host can't route to, so media never connects (signaling is
+    # fine, the peer connection fails). Pin single-port UDP mux to 7882 so the one
+    # mapped UDP port carries all media.
+    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    environment:
+      LIVEKIT_RTC_UDP_PORT: "7882"
+      LIVEKIT_RTC_PORT_RANGE_START: "7882"
+      LIVEKIT_RTC_PORT_RANGE_END: "7882"
     ports:
       - "7880:7880"      # signaling (WebSocket)
       - "7881:7881"      # TCP fallback
-      - "7882:7882/udp"  # ICE/UDP media
+      - "7882:7882/udp"  # ICE/UDP media (single-port mux)
 
 volumes:
   mongo-data:

@@ -38,16 +38,23 @@ export type {
   TranslationCancelledEvent,
 } from '@/types/socket';
 
-// Decode the userId from the JWT (localStorage 'token' or accessToken cookie),
-// matching where the socket auth/token comes from. Best-effort, no verification
-// (the server re-validates the token on the handshake + room join).
-function currentUserId(): string | null {
+// The JWT the socket handshake authenticates with. Prefer localStorage (the
+// authoritative bearer); fall back to the readable cookie. Passing this in the
+// handshake auth avoids depending on cookie-header ordering server-side, which
+// is ambiguous when a client-set and a server-set cookie share a name.
+function currentToken(): string | null {
   if (typeof window === 'undefined') return null;
-  let token = localStorage.getItem('token');
-  if (!token) {
-    const c = document.cookie.split(';').find((x) => x.trim().startsWith('accessToken='));
-    token = c ? c.split('=')[1]?.trim() || null : null;
-  }
+  const token = localStorage.getItem('token');
+  if (token) return token;
+  const c = document.cookie.split(';').find((x) => x.trim().startsWith('accessToken='));
+  return c ? c.split('=')[1]?.trim() || null : null;
+}
+
+// Decode the userId from the JWT, matching where the socket auth/token comes
+// from. Best-effort, no verification (the server re-validates the token on the
+// handshake + room join).
+function currentUserId(): string | null {
+  const token = currentToken();
   if (!token) return null;
   try {
     const payload = JSON.parse(atob(token.split('.')[1]));
@@ -114,11 +121,25 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     // reliably behind dev's self-signed HTTPS) and let Socket.io upgrade to
     // websocket when it can — listing websocket first caused the wss upgrade to
     // time out and the whole connection to fail instead of falling back.
+    // autoConnect: false so we never fire a doomed handshake before a token
+    // exists. Connecting without a token fails auth server-side, logs an error,
+    // and drops the socket into backoff — and if auth lands during that window
+    // (or before this provider mounts) the retry can miss it. Instead we connect
+    // explicitly once a token is present (now, or on auth-token-changed).
     const socketInstance = io(API_BASE_URL, {
       withCredentials: true,
+      autoConnect: false,
+      auth: { token: currentToken() ?? undefined },
       transports: ['polling', 'websocket'],
       upgrade: true,
     });
+
+    const connectWithToken = () => {
+      const token = currentToken();
+      if (!token || socketInstance.connected) return;
+      socketInstance.auth = { token };
+      socketInstance.connect();
+    };
 
     socketInstance.on('connect', () => {
       setIsConnected(true);
@@ -141,8 +162,21 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
 
     setSocket(socketInstance);
 
+    // Connect now if a token already exists (page refresh while signed in);
+    // otherwise wait for sign-in to dispatch auth-token-changed.
+    connectWithToken();
+    const onAuthChange = () => {
+      socketInstance.auth = { token: currentToken() ?? undefined };
+      if (socketInstance.connected) {
+        socketInstance.disconnect();
+      }
+      connectWithToken();
+    };
+    window.addEventListener('auth-token-changed', onAuthChange);
+
     // Cleanup on unmount
     return () => {
+      window.removeEventListener('auth-token-changed', onAuthChange);
       socketInstance.disconnect();
     };
   }, []);

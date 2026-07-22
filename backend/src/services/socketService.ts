@@ -40,9 +40,12 @@ export function initializeSocket(httpServer: HTTPServer): Server {
 
   io.use((socket: Socket, next) => {
     try {
+      // Prefer the explicit handshake token (unambiguous); fall back to the
+      // cookie. Cookie order is unreliable when a client-set and a server-set
+      // accessToken cookie share a name, so it must not be the primary source.
       const cookie = socket.request.headers.cookie || '';
       const cookieMatch = cookie.match(/(?:^|;\s*)accessToken=([^;]+)/);
-      const token = cookieMatch?.[1] || (socket.handshake.auth?.token as string | undefined);
+      const token = (socket.handshake.auth?.token as string | undefined) || cookieMatch?.[1];
 
       if (!token) return next(new Error('Authentication required'));
 
