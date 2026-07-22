@@ -80,32 +80,31 @@ export function StudioControlBar({
   const router = useRouter();
 
   return (
-    <div className="h-24 px-8 pb-6 flex items-center justify-center">
-      <div className="flex items-center gap-3 bg-cue-surface/80 backdrop-blur-xl px-6 py-3 rounded-full border border-white/[0.08] shadow-cue-panel">
+    <div className="h-20 px-8 pb-6 flex items-center justify-center">
+      <div className="flex items-center gap-2.5 bg-cue-surface/80 backdrop-blur-xl px-5 py-2.5 rounded-full border border-white/[0.08] shadow-cue-panel">
         {isHost && (
           <button
             onClick={isRecording ? onStopRecording : onStartRecording}
             disabled={isRecordingTransitioning}
-            className={`px-6 py-3 rounded-full font-semibold text-white text-sm flex items-center gap-3 transition-all ${
+            className={`px-5 py-2.5 rounded-full font-semibold text-white text-sm flex items-center gap-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
               isRecordingTransitioning ? 'bg-cue-raised cursor-not-allowed opacity-50' : 'bg-cue-danger hover:bg-cue-danger/90'
             }`}
             title={isRecordingTransitioning ? 'Processing...' : isRecording ? 'Stop Recording' : 'Start Recording'}
           >
+            {!isRecording && !isRecordingTransitioning && (
+              <span className="w-2.5 h-2.5 rounded-full bg-white" />
+            )}
             {isRecording && !isRecordingTransitioning && (
-              <span className="relative font-mono text-xs font-semibold px-2.5 py-1 rounded overflow-hidden">
-                <span className="absolute inset-0 bg-white/20 backdrop-blur-md border border-white/30 rounded"></span>
-                <span className="absolute inset-0 bg-gradient-to-br from-white/30 to-white/10"></span>
-                <span className="relative text-white drop-shadow-lg">
-                  {(() => {
-                    const seconds = Math.floor(recordingDuration / 1000);
-                    const hours = Math.floor(seconds / 3600);
-                    const minutes = Math.floor((seconds % 3600) / 60);
-                    const secs = seconds % 60;
-                    return hours > 0
-                      ? `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-                      : `${minutes}:${secs.toString().padStart(2, '0')}`;
-                  })()}
-                </span>
+              <span className="font-mono text-xs font-semibold tabular-nums px-2 py-0.5 rounded bg-black/20 text-white/95">
+                {(() => {
+                  const seconds = Math.floor(recordingDuration / 1000);
+                  const hours = Math.floor(seconds / 3600);
+                  const minutes = Math.floor((seconds % 3600) / 60);
+                  const secs = seconds % 60;
+                  return hours > 0
+                    ? `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+                    : `${minutes}:${secs.toString().padStart(2, '0')}`;
+                })()}
               </span>
             )}
             {isRecordingTransitioning && <div className="w-2 h-2 rounded-full bg-white animate-spin"></div>}

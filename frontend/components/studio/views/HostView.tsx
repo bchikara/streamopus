@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useScriptTeleprompter } from '@/hooks/useScriptTeleprompter';
@@ -220,14 +221,18 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
-        <div className="text-center">
-          <div className="text-cue-danger text-xl mb-4">⚠️ {error}</div>
+      <div className="flex items-center justify-center min-h-screen bg-cue-bg px-6">
+        <div className="w-full max-w-md bg-cue-surface border border-cue-danger/30 rounded-cue-lg p-8 text-center shadow-cue-card">
+          <div className="w-12 h-12 rounded-cue-xl bg-cue-danger/15 flex items-center justify-center mx-auto mb-4">
+            <AlertTriangle className="w-6 h-6 text-cue-danger" />
+          </div>
+          <p className="text-cue-text text-base font-medium mb-1">Couldn&apos;t join the studio</p>
+          <p className="text-cue-muted text-sm mb-6">{error}</p>
           <button
             onClick={() => window.location.reload()}
-            className="px-6 py-2 bg-cue-lime text-cue-bg rounded-cue hover:bg-cue-lime/90"
+            className="px-6 py-2.5 bg-cue-lime text-cue-bg text-sm font-semibold rounded-cue hover:bg-cue-lime/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
           >
-            Retry
+            Try again
           </button>
         </div>
       </div>
@@ -236,15 +241,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   if (!isJoined) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
+      <div className="flex items-center justify-center min-h-screen bg-cue-bg px-6">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-cue-text text-lg">Joining studio...</p>
-          {error && (
-            <div className="mt-4 p-4 bg-cue-danger/20 border border-cue-danger rounded-cue max-w-md mx-auto">
-              <p className="text-cue-danger text-sm">{error}</p>
-            </div>
-          )}
+          <Loader2 className="w-8 h-8 text-cue-lime animate-spin mx-auto mb-4" />
+          <p className="text-cue-text text-base font-medium">Joining studio…</p>
+          <p className="text-cue-muted text-sm mt-1">Setting up your camera and mic</p>
         </div>
       </div>
     );
@@ -272,12 +273,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
             stream={p.screenStream}
           />
         ))}
-
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-cue-lime/15 rounded-full filter blur-3xl"></div>
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-cue-lime/10 rounded-full filter blur-3xl"></div>
-        <div className="absolute top-1/2 left-1/2 w-96 h-96 bg-cue-lime/10 rounded-full filter blur-3xl"></div>
-      </div>
 
       <SidebarIconRail
         isHost={isHost}

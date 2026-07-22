@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Plus, HelpCircle, Settings, Facebook } from 'lucide-react';
+import { ArrowLeft, Radio, HelpCircle, Settings } from 'lucide-react';
 
 interface StudioNavbarProps {
   userName: string;
@@ -13,53 +13,50 @@ interface StudioNavbarProps {
 
 export function StudioNavbar({ userName, isHost, onBack, onSettings, onInvite, onLiveStream }: StudioNavbarProps) {
   return (
-    <div className="h-20 bg-cue-bg/50 backdrop-blur-xl border-b border-white/[0.06] relative z-10">
-      <div className="h-full px-8 py-4 flex items-center justify-between">
+    <div className="h-14 bg-cue-bg/70 backdrop-blur-xl border-b border-white/[0.06] relative z-10">
+      <div className="h-full px-6 flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="text-cue-muted hover:text-cue-text transition-colors">
+          <button
+            onClick={onBack}
+            className="w-9 h-9 -ml-1.5 rounded-full flex items-center justify-center text-cue-muted hover:text-cue-text hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
+            title="Back to dashboard"
+          >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-cue-lg bg-cue-lime flex items-center justify-center shadow-lg relative overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent" />
-              <svg className="w-5 h-5 text-cue-bg relative z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-cue-lg bg-cue-lime flex items-center justify-center">
+              <svg className="w-4 h-4 text-cue-bg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
               </svg>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-cue-lime">Cue</span>
-              <span className="text-cue-muted">|</span>
-              <span className="text-cue-muted">{userName}'s studio</span>
+            <div className="flex items-center gap-2 text-sm">
+              <span className="font-display font-semibold text-cue-text">Cue</span>
+              <span className="text-cue-faint">/</span>
+              <span className="text-cue-muted truncate max-w-[200px]">{userName}&apos;s studio</span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {isHost && (
-            <>
-              <button className="w-9 h-9 rounded-full bg-blue-600 hover:bg-blue-700 flex items-center justify-center text-white transition-colors" title="Facebook">
-                <Facebook className="w-4 h-4" />
-              </button>
-              <button className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-colors" title="Custom Platform">
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2L2 7v10c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-10-5z"/>
-                </svg>
-              </button>
-              <button
-                onClick={onLiveStream}
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-colors"
-                title="Add streaming destination"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </>
+            <button
+              onClick={onLiveStream}
+              className="h-9 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center gap-2 text-cue-text text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
+              title="Go live / add streaming destination"
+            >
+              <Radio className="w-4 h-4" />
+              Go live
+            </button>
           )}
-          <button className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-colors" title="Help">
+          <button
+            className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-cue-muted hover:text-cue-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
+            title="Help"
+          >
             <HelpCircle className="w-4 h-4" />
           </button>
           <button
             onClick={onSettings}
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-colors"
+            className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-cue-muted hover:text-cue-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
             title="Settings"
           >
             <Settings className="w-4 h-4" />
@@ -67,7 +64,7 @@ export function StudioNavbar({ userName, isHost, onBack, onSettings, onInvite, o
           {isHost && (
             <button
               onClick={onInvite}
-              className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-sm font-medium rounded-cue transition-colors"
+              className="px-4 h-9 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-sm font-semibold rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
             >
               Invite
             </button>
