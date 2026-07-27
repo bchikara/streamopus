@@ -6,9 +6,9 @@ Scope note: this doc is about the *feedback layer*, not the room layout. Room la
 
 **Progress:** ✅ **shipped** — reconnect ladder (D-1 → D-5) · analyser (D-6 → D-8) · per-tile connection state (D-19) · join/loading skeleton (D-9) · z-index ladder (D-11) · duplicate/orphan overlay deletion (D-13) · native-dialog + emoji purge (D-15) · reduced-motion (D-16) · focus traps/a11y (D-17) · destructive-confirm redesign (part of D-18). tsc clean, eslint 0 errors throughout.
 
-**◐ D-12 in progress** — the primitives now exist (`cue/Modal` upgraded, plus new `Sheet`, `StatusPill`, `ConfirmDialog`, and shared `overlay.ts`); 1 of 7 sheets migrated (`ParticipantsSidebar`) and 1 of 6 modals (`EndSessionModal`). **Open:** remaining 6 sheet + 5 modal migrations, **D-10** final motion sweep, **D-14** ("Recording saved" pill signal), **D-18** remaining token drift.
+**✅ D-12 complete** — every overlay shell in the studio is on the shared primitives (`cue/Modal`, `Sheet`, `StatusPill`, `ConfirmDialog`, `overlay.ts`), so Esc, focus trap, focus restore, scroll lock, reduced motion and the z-index ladder are defined once. 14 files migrated. Three files still contain `fixed inset-0` and all three are correct: `CleanStudioSettingsPanel`'s internal dropdown catchers, `ErrorRecoveryModal` (already compliant), and `ReconnectingOverlay`'s deliberately non-dismissable terminal dialog.
 
-**Every shipped surface names its reference product in a header comment** (`design-inspiration` skill, mandatory before any UI work) so the reasoning survives and nobody "simplifies" a pattern back into a modal.
+**Open:** D-10 final motion sweep (largely handled surface-by-surface), D-14 ("Recording saved" pill completion signal), D-18 remaining token drift outside the overlays (`StorageEstimate`, `UploadControls`, `RecordingQualitySelector` still carry `bg-[#2a2d45]` raw hex).
 
 **Every shipped surface names its reference product in a header comment** (`design-inspiration` skill, mandatory before any UI work) so the reasoning survives and nobody "simplifies" a pattern back into a modal.
 
@@ -191,7 +191,7 @@ The exact moments where the user is anxious are the ones with no polish. That in
 
 ## P1 — the rest of the transient-state layer
 
-### D-12. ◐ Consolidate every studio overlay onto `cue/Modal` + declare the z-index ladder
+### D-12. ✅ Consolidate every studio overlay onto `cue/Modal` + declare the z-index ladder
 
 **Primitives built** (`components/cue/`, all exported from `index.ts`):
 - `overlay.ts` — `useOverlayBehavior` (Esc, focus trap, focus restore, scroll lock) + `useOverlayMotion` (reduced-motion-aware variants) + `CUE_EASE`. **This is what closes D-16 and D-17 for every consumer at once** — the previous state was that exactly 1 of 19 overlays had Esc, and *zero* had a focus trap or `aria-modal`, so an open dialog wasn't really modal for keyboard/SR users.
