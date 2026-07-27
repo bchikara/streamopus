@@ -11,6 +11,7 @@ import { useMediaDevices } from '@/hooks/useMediaDevices';
 import VideoPreview from '@/components/studio/VideoPreview';
 import DeviceSelector from '@/components/studio/DeviceSelector';
 import PermissionModal from '@/components/studio/PermissionModal';
+import { StudioLoading } from '@/components/studio/StudioLoading';
 import { LivingBackground } from '@/components/redesign/LivingBackground';
 import { LocalVideoTrack } from 'livekit-client';
 import { BackgroundProcessor, supportsModernBackgroundProcessors } from '@livekit/track-processors';
@@ -264,12 +265,11 @@ export default function LobbyPage({ params }: LobbyPageProps) {
 
   if (isLoading || sessionLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-cue-bg">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-white/15 border-t-cue-lime" />
-          <p className="text-cue-muted">Preparing the green room…</p>
-        </div>
-      </div>
+      <StudioLoading
+        variant="lobby"
+        label="Preparing the green room"
+        detail="Checking your camera and mic before you go in"
+      />
     );
   }
 

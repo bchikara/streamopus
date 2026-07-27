@@ -8,6 +8,7 @@ import { useSession } from '@/contexts/SessionContext';
 import { API_BASE_URL } from '@/lib/api-config';
 import { StudioRole } from '@/types/studio';
 
+import { StudioLoading } from '@/components/studio/StudioLoading';
 import HostView from '@/components/studio/views/HostView';
 import ProducerView from '@/components/studio/views/ProducerView';
 import GuestView from '@/components/studio/views/GuestView';
@@ -137,37 +138,18 @@ export default function StudioPage({ params }: StudioPageProps) {
   }, [sessionId, userRole, fromSetup, startSession]);
 
   if (userLoading || sessionLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-cue-muted">Loading studio...</p>
-        </div>
-      </div>
-    );
+    return <StudioLoading label="Opening the studio" detail="Loading this session’s setup" />;
   }
 
   if (!user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-cue-bg">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-cue-muted">Redirecting to login...</p>
-        </div>
-      </div>
-    );
+    return <StudioLoading label="Taking you to sign in" detail="You need an account to host or produce" />;
   }
 
   if (userRole === 'host') return <HostView sessionId={sessionId} />;
   if (userRole === 'producer') return <ProducerView sessionId={sessionId} />;
   if (userRole === 'guest') return <GuestView sessionId={sessionId} />;
 
-  return (
-    <div className="flex items-center justify-center min-h-screen bg-cue-bg">
-      <div className="text-center">
-        <div className="w-16 h-16 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-        <p className="text-cue-muted">Determining your role...</p>
-      </div>
-    </div>
-  );
+  // Role always resolves (the effect above falls through to 'guest'), so this is
+  // a single frame at most — same skeleton rather than a distinct screen.
+  return <StudioLoading label="Opening the studio" detail="Getting your seat ready" />;
 }

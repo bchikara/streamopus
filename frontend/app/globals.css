@@ -24,6 +24,30 @@
   --cue-warn: #F5A623;
   /* back-compat alias */
   --cue-ink: #0B0A0A;
+
+  /* ── Layer ladder ─────────────────────────────────────────────────────
+     One declared order for everything that stacks. Before this, surfaces
+     picked arbitrary values (two different things both sat at 9999) and
+     collisions were undefined-order. Pick the rung by ROLE, and don't
+     invent values in between.
+
+       50   in-room panels, sidebars, popovers, dropdowns
+       60   ambient status (reconnect pill) — informs, never blocks
+       70   assurance pills (upload/save) — bottom-right stack
+       80   dialogs: modals, alertdialogs, confirms
+       90   toasts — must clear dialogs to confirm actions taken in them
+      100   transient delight (floating emoji, canvas flourishes)
+      110   reserved: full-app blockers (session ended, forced update)
+
+     Rule of thumb: if two things can be on screen at once and overlap
+     physically, they belong on different rungs AND different corners. */
+  --z-panel: 50;
+  --z-ambient: 60;
+  --z-assurance: 70;
+  --z-dialog: 80;
+  --z-toast: 90;
+  --z-delight: 100;
+  --z-blocker: 110;
 }
 
 * {

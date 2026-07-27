@@ -74,7 +74,9 @@ export function FloatingEmojiContainer({ emojis, onEmojiComplete }: FloatingEmoj
               marginLeft: '-28px', // Center the emoji (half of fontSize)
               fontSize: '56px',
               pointerEvents: 'none',
-              zIndex: 9999 + index, // Very high z-index to stay above everything
+              // Absolute inside the tile, so this only orders emoji against each
+              // other and the tile's own chrome — not against app-level layers.
+              zIndex: 10 + index,
               willChange: 'transform, opacity',
               filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.3))', // Subtle shadow for depth
             }}
