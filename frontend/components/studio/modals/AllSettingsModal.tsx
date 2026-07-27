@@ -8,6 +8,7 @@ import { X, Sliders, Palette, Radio, Disc, Zap, Upload, Settings2 } from 'lucide
 import { useRecording } from '@/contexts/RecordingContext';
 import type { RecordingStreams } from '@/contexts/RecordingContext';
 import { useResilientStudio as useStudio } from '@/contexts/ResilientStudioContext';
+import { useToast } from '@/contexts/ToastContext';
 import type { ChunkDetail, Recording } from '@/types/recording';
 
 import { RecordingSettingsPanel } from './settings/RecordingSettingsPanel';
@@ -48,6 +49,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
   } = useRecording();
 
   const { localStream, screenStream, audioStream, role } = useStudio();
+  const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<TabType>('recording');
   const [uploadPaused, setUploadPaused] = useState(false);
@@ -144,7 +146,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
       await startRecording(streams);
     } catch (error) {
       logger.error('Failed to start recording:', error);
-      alert(error instanceof Error ? error.message : 'Failed to start recording');
+      showToast('error', error instanceof Error ? error.message : 'Couldn’t start recording. Try again.');
     } finally {
       setIsStarting(false);
     }
@@ -155,7 +157,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
       await stopRecording();
     } catch (error) {
       logger.error('Failed to stop recording:', error);
-      alert('Failed to stop recording');
+      showToast('error', 'Couldn’t stop the recording cleanly. Your footage is still saved locally.');
     }
   };
 

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Source, AdvancedAudioSettings, SourceAudioControls } from './SourceAudioControls';
+import { useConfirm } from '@/components/cue/ConfirmDialog';
 
 interface ExpandableParticipantCardProps {
   participantId: string;
@@ -61,6 +62,7 @@ export default function ExpandableParticipantCard({
 }: ExpandableParticipantCardProps) {
   const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   const handleStartEdit = (source: Source) => {
     setEditingSourceId(source.id);
@@ -140,6 +142,7 @@ export default function ExpandableParticipantCard({
 
   return (
     <div className="group/card relative">
+      {dialog}
       <div className="relative bg-cue-surface border border-white/[0.08] rounded-cue-xl overflow-hidden shadow-cue-card hover:border-white/[0.14] transition-colors duration-200">
         {/* Main Participant Info */}
         <div className="p-4 relative">
@@ -354,11 +357,14 @@ export default function ExpandableParticipantCard({
                                     {/* Remove - Don't show for main stream */}
                                     {onRemoveSource && !source.id.includes('-main') && (
                                       <button
-                                        onClick={(e) => {
+                                        onClick={async (e) => {
                                           e.stopPropagation();
-                                          if (confirm(`Remove "${source.name}"? The stream will be stopped.`)) {
-                                            onRemoveSource(source.id);
-                                          }
+                                          const ok = await confirm({
+                                            title: `Remove “${source.name}”?`,
+                                            body: 'This stops the stream from that source. You can add it back afterwards.',
+                                            confirmLabel: 'Remove',
+                                          });
+                                          if (ok) onRemoveSource(source.id);
                                         }}
                                         className="w-7 h-7 flex items-center justify-center text-cue-muted hover:text-cue-danger bg-white/5 hover:bg-cue-danger/10 border border-white/[0.08] hover:border-cue-danger/30 rounded-cue transition-all"
                                         title="Remove"

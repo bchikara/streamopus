@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useCanvas } from '@/contexts/CanvasContext';
 import FramePreview from './FramePreview';
+import { useConfirm } from '@/components/cue/ConfirmDialog';
 import {
   Layers,
   Plus,
@@ -12,7 +13,8 @@ import {
   Edit2,
   Check,
   X,
-  LayoutGrid
+  LayoutGrid,
+  Lightbulb
 } from 'lucide-react';
 
 export default function FrameManager() {
@@ -30,6 +32,7 @@ export default function FrameManager() {
   const [newFrameName, setNewFrameName] = useState('');
   const [editingFrameId, setEditingFrameId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   const handleCreateFrame = () => {
     const name = newFrameName.trim() || `Frame ${frames.length + 1}`;
@@ -57,6 +60,7 @@ export default function FrameManager() {
 
   return (
     <div className="w-80 bg-cue-surface/95 backdrop-blur-xl border-r border-white/[0.08] flex flex-col overflow-hidden">
+      {dialog}
       {/* Header */}
       <div className="p-4 border-b border-white/[0.08]">
         <h2 className="text-cue-text font-bold text-lg flex items-center gap-2">
@@ -230,10 +234,13 @@ export default function FrameManager() {
 
                       {frames.length > 1 && (
                         <button
-                          onClick={() => {
-                            if (confirm(`Delete frame "${frame.name}"?`)) {
-                              deleteFrame(frame.id);
-                            }
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: `Delete “${frame.name}”?`,
+                              body: 'This layout is removed from the session. Other frames are unaffected.',
+                              confirmLabel: 'Delete',
+                            });
+                            if (ok) deleteFrame(frame.id);
                           }}
                           className="p-1.5 hover:bg-cue-danger/20 rounded transition-colors"
                           title="Delete frame"
@@ -252,9 +259,12 @@ export default function FrameManager() {
 
       {/* Info Footer */}
       <div className="p-4 border-t border-white/[0.08] bg-white/5">
-        <div className="text-xs text-cue-muted">
-          💡 <span className="font-semibold">Tip:</span> Create different frames for various scenarios
-          (Interview, Panel, Presentation, etc.)
+        <div className="flex items-start gap-2 text-xs text-cue-muted">
+          <Lightbulb className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-cue-lime" />
+          <span>
+            <span className="font-semibold">Tip:</span> Create different frames for various scenarios
+            (Interview, Panel, Presentation, etc.)
+          </span>
         </div>
       </div>
     </div>

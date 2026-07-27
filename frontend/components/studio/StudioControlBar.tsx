@@ -6,6 +6,7 @@ import type { Socket } from 'socket.io-client';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import ConnectionIndicator from '@/components/studio/ConnectionIndicator';
+import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { ConnectionQuality, ConnectionState } from '@/lib/connection/types';
 import {
   Mic, Video, Smile, Hand, FileText, PhoneOff,
@@ -78,9 +79,11 @@ export function StudioControlBar({
   socket, leaveSession,
 }: StudioControlBarProps) {
   const router = useRouter();
+  const { confirm, dialog } = useConfirm();
 
   return (
     <div className="h-20 px-8 pb-6 flex items-center justify-center">
+      {dialog}
       <div className="flex items-center gap-2.5 bg-cue-surface/80 backdrop-blur-xl px-5 py-2.5 rounded-full border border-white/[0.08] shadow-cue-panel">
         {isHost && (
           <button
@@ -292,8 +295,14 @@ export function StudioControlBar({
 
         {!isHost && (
           <button
-            onClick={() => {
-              if (confirm('Leave the session?')) {
+            onClick={async () => {
+              const ok = await confirm({
+                title: 'Leave this session?',
+                body: 'The session continues without you. Anything you’ve recorded keeps uploading.',
+                confirmLabel: 'Leave',
+                tone: 'neutral',
+              });
+              if (ok) {
                 leaveSession();
                 router.push('/dashboard');
               }
@@ -319,9 +328,11 @@ function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const { confirm, dialog } = useConfirm();
 
   return (
     <div className="relative" ref={ref}>
+      {dialog}
       <button
         onClick={() => setOpen(!open)}
         className="flex items-center gap-1 px-3 h-12 rounded-full bg-cue-danger hover:bg-cue-danger/90 text-white transition-all"
@@ -333,9 +344,15 @@ function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
       {open && (
         <div className="absolute bottom-full right-0 mb-2 w-48 bg-cue-overlay/95 backdrop-blur-xl border border-white/[0.08] rounded-cue-lg shadow-cue-panel overflow-hidden animate-slide-up z-50">
           <button
-            onClick={() => {
+            onClick={async () => {
               setOpen(false);
-              if (confirm('Leave the session? Others can continue without you.')) {
+              const ok = await confirm({
+                title: 'Leave this session?',
+                body: 'Everyone else stays in the room. Anything you’ve recorded keeps uploading.',
+                confirmLabel: 'Leave',
+                tone: 'neutral',
+              });
+              if (ok) {
                 leaveSession();
                 router.push('/dashboard');
               }
@@ -349,9 +366,14 @@ function EndDropdown({ sessionId, socket, leaveSession, router, showToast }: {
             </div>
           </button>
           <button
-            onClick={() => {
+            onClick={async () => {
               setOpen(false);
-              if (confirm('End session for everyone? This cannot be undone.')) {
+              const ok = await confirm({
+                title: 'End this session?',
+                body: 'This closes the room for everyone and stops any recording in progress. Footage already captured keeps uploading.',
+                confirmLabel: 'End session',
+              });
+              if (ok) {
                 socket?.emit('end-session', sessionId);
                 leaveSession();
                 router.push('/dashboard');

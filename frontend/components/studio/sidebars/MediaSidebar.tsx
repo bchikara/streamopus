@@ -7,6 +7,7 @@ import { X } from 'lucide-react';
 import { PRESET_AUDIO_TRACKS } from '@/lib/presetAudio';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSocket } from '@/contexts/SocketContext';
+import { useToast } from '@/contexts/ToastContext';
 import { AudioTrack } from './TrackTile';
 import { MediaTrackList } from './MediaTrackList';
 import { MediaAudioPlayer } from './MediaAudioPlayer';
@@ -20,6 +21,7 @@ interface MediaSidebarProps {
 export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarProps) {
   const { startMediaAudioStream, stopMediaAudioStream } = useResilientStudio();
   const { socket } = useSocket();
+  const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [userTracks, setUserTracks] = useState<AudioTrack[]>([]);
   const [selectedTrack, setSelectedTrack] = useState<AudioTrack | null>(null);
@@ -137,7 +139,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
   // Handle track selection - lazy load on demand
   const handleTrackSelect = async (track: AudioTrack) => {
     if (playMode === 'live') {
-      alert('⚠️ Please click "Stop Live" before changing tracks.\n\nThis prevents streaming issues and ensures smooth playback.');
+      showToast('warning', 'Stop Live before changing tracks — switching mid-stream causes playback glitches.');
       return;
     }
 
@@ -195,8 +197,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         }, 500);
       }
     } catch (error) {
-      logger.error('❌ [Media] Failed to load track:', error);
-      alert(`Failed to load audio: ${track.name}. Make sure the file exists in /public/audio/`);
+      logger.error('[Media] Failed to load track:', error);
+      showToast('error', `Couldn’t load “${track.name}”. The file may be missing or unsupported.`);
     }
   };
 
@@ -230,8 +232,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
           });
         }
       } catch (error) {
-        logger.error('❌ [Media] Failed to play audio:', error);
-        alert('Failed to play audio. Please try again or check browser permissions.');
+        logger.error('[Media] Failed to play audio:', error);
+        showToast('error', 'Couldn’t play that track. Check your browser’s audio permissions and try again.');
       }
     }
   };
@@ -245,8 +247,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
 
     if (mode === 'live') {
       if (audioRef.current.paused) {
-        logger.error('❌ [Media] Audio is not playing! User must start playback first.');
-        alert('⚠️ Please play the audio first, then click "Go Live".\n\n(Browser security prevents auto-playing audio)');
+        logger.warn('[Media] Go Live blocked: audio is paused (browsers block autoplay)');
+        showToast('warning', 'Press play first, then Go Live — browsers block audio from starting on its own.');
         setPlayMode(previousMode);
         return;
       }
