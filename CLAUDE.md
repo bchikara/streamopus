@@ -81,6 +81,7 @@ From `API_DESIGN.md`:
 
 **Brand / design:**
 - Accent is **LIME `#C7F000`** via the `cue-*` design system (`frontend/app/globals.css`), NOT the orange in the global `~/.claude/CLAUDE.md`. This is intentional and final — do not raise the conflict. Match new UI to `cue-lime`.
+- **Before building or restyling ANY UI, run the `design-inspiration` skill first** — establish how best-in-class products (Discord, FaceTime, Meet, Linear, Riverside, Loom, Figma) solve that exact problem, extract the behavioral pattern, *then* build it in cue/lime via `studio-ui`. Not optional, and not just for big surfaces. Name the reference in a comment on the component so the reasoning survives. Skipping this is how the studio got a full-screen blocking modal for routine reconnects — a pattern no real-time product uses.
 
 **Git:** work on a branch (current: `redesign-foundation`), commit/push only when asked.
 
