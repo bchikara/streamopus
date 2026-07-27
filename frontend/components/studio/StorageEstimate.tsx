@@ -130,10 +130,10 @@ export default function StorageEstimate({
   return (
     <div className="space-y-4">
       {/* Main Storage Card */}
-      <div className="bg-[#2a2d45] border border-white/10 rounded-xl p-4">
+      <div className="bg-cue-raised border border-white/[0.08] rounded-cue-lg p-4">
         <div className="flex items-center gap-2 mb-4">
           <HardDrive className="w-5 h-5 text-cue-lime" />
-          <h3 className="text-white font-medium text-sm">Storage Estimate</h3>
+          <h3 className="text-cue-text font-medium text-sm">Storage Estimate</h3>
           <div className="ml-auto text-xs text-cue-muted">
             {estimatedDuration} min • {participants} participant{participants > 1 ? 's' : ''}
           </div>
@@ -144,7 +144,7 @@ export default function StorageEstimate({
           {/* Per Participant */}
           <div className="flex items-center justify-between text-sm">
             <span className="text-cue-muted">Per participant</span>
-            <span className="text-white font-medium">{formatBytes(storageData.totalPerParticipant)}</span>
+            <span className="text-cue-text font-medium">{formatBytes(storageData.totalPerParticipant)}</span>
           </div>
 
           {/* Video */}
@@ -163,11 +163,11 @@ export default function StorageEstimate({
             <span className="text-cue-muted">{formatBytes(storageData.audioSize)}</span>
           </div>
 
-          <div className="border-t border-white/10 pt-3">
+          <div className="border-t border-white/[0.08] pt-3">
             {/* Total Session */}
             <div className="flex items-center justify-between">
-              <span className="text-white font-medium text-sm">Total Session</span>
-              <span className="text-white font-bold text-lg">{formatBytes(storageData.totalSession)}</span>
+              <span className="text-cue-text font-medium text-sm">Total Session</span>
+              <span className="text-cue-text font-bold text-lg">{formatBytes(storageData.totalSession)}</span>
             </div>
           </div>
         </div>
@@ -175,24 +175,24 @@ export default function StorageEstimate({
 
       {/* Browser Storage Status */}
       {storageData.browserQuota > 0 && (
-        <div className={`border rounded-xl p-4 ${
+        <div className={`border rounded-cue-lg p-4 ${
           warningLevel === 'critical'
-            ? 'bg-red-500/10 border-red-500/30'
+            ? 'bg-cue-danger/10 border-cue-danger/30'
             : warningLevel === 'warning'
-            ? 'bg-yellow-500/10 border-yellow-500/30'
-            : 'bg-green-500/10 border-green-500/30'
+            ? 'bg-cue-warn/10 border-cue-warn/30'
+            : 'bg-cue-success/10 border-cue-success/30'
         }`}>
           <div className="flex items-start gap-3">
             {warningLevel === 'critical' ? (
-              <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-cue-danger flex-shrink-0 mt-0.5" />
             ) : warningLevel === 'warning' ? (
-              <Clock className="w-5 h-5 text-yellow-400 flex-shrink-0 mt-0.5" />
+              <Clock className="w-5 h-5 text-cue-warn flex-shrink-0 mt-0.5" />
             ) : (
-              <TrendingUp className="w-5 h-5 text-green-400 flex-shrink-0 mt-0.5" />
+              <TrendingUp className="w-5 h-5 text-cue-success flex-shrink-0 mt-0.5" />
             )}
 
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-white mb-1">
+              <div className="text-sm font-medium text-cue-text mb-1">
                 {warningLevel === 'critical'
                   ? 'Not Enough Storage'
                   : warningLevel === 'warning'
@@ -205,10 +205,10 @@ export default function StorageEstimate({
                 <div
                   className={`h-full transition-all ${
                     warningLevel === 'critical'
-                      ? 'bg-red-500'
+                      ? 'bg-cue-danger'
                       : warningLevel === 'warning'
-                      ? 'bg-yellow-500'
-                      : 'bg-green-500'
+                      ? 'bg-cue-warn'
+                      : 'bg-cue-success'
                   }`}
                   style={{ width: `${Math.min(percentUsed, 100)}%` }}
                 />
@@ -220,10 +220,10 @@ export default function StorageEstimate({
                 </span>
                 <span className={
                   warningLevel === 'critical'
-                    ? 'text-red-400'
+                    ? 'text-cue-danger'
                     : warningLevel === 'warning'
-                    ? 'text-yellow-400'
-                    : 'text-green-400'
+                    ? 'text-cue-warn'
+                    : 'text-cue-success'
                 }>
                   {percentUsed.toFixed(1)}%
                 </span>
@@ -231,13 +231,13 @@ export default function StorageEstimate({
 
               {/* Warning Messages */}
               {!canRecord && (
-                <div className="mt-2 text-xs text-red-300">
+                <div className="mt-2 text-xs text-cue-danger">
                   Not enough space to record. Free up {formatBytes(storageData.totalSession - storageData.availableSpace)} or reduce quality.
                 </div>
               )}
 
               {warningLevel === 'warning' && canRecord && (
-                <div className="mt-2 text-xs text-yellow-300">
+                <div className="mt-2 text-xs text-cue-warn">
                   Recording will use {percentUsed.toFixed(0)}% of available storage. Consider lowering quality for longer recordings.
                 </div>
               )}
@@ -247,7 +247,7 @@ export default function StorageEstimate({
       )}
 
       {/* Storage Tips */}
-      <div className="bg-[#2a2d45]/50 border border-white/10 rounded-lg p-3">
+      <div className="bg-cue-raised/50 border border-white/[0.08] rounded-cue p-3">
         <div className="text-xs text-cue-muted space-y-2">
           <div className="flex items-start gap-2">
             <span className="text-cue-lime">•</span>
