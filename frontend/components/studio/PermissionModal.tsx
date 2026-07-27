@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Modal } from '@/components/cue/Modal';
 
 interface PermissionModalProps {
   isOpen: boolean;
@@ -10,29 +10,29 @@ interface PermissionModalProps {
 
 export default function PermissionModal({ isOpen, onClose }: PermissionModalProps) {
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-cue-surface backdrop-blur-2xl rounded-cue-xl shadow-cue-panel max-w-xl w-full overflow-hidden border border-white/[0.08]"
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      title="Allow mic and camera access"
+      maxWidth="max-w-xl"
+      footer={
+        <>
+          <button
+            onClick={onClose}
+            className="rounded-cue border border-white/[0.08] px-5 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
-            {/* Header */}
-            <div className="p-6 border-b border-white/[0.06]">
-              <h2 className="font-display text-xl font-medium tracking-tight text-cue-text">Allow mic and cam access</h2>
-            </div>
-
-            {/* Content */}
-            <div className="p-6 space-y-6">
+            Close
+          </button>
+          <button
+            onClick={() => window.location.reload()}
+            className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+          >
+            Refresh page
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-6">
               {/* Browser Permission Illustration */}
               <div className="bg-cue-raised border border-white/[0.06] rounded-cue-lg p-6 space-y-4">
                 {/* Mock Browser Bar */}
@@ -120,28 +120,7 @@ export default function PermissionModal({ isOpen, onClose }: PermissionModalProp
                   <span className="font-semibold text-cue-text">Tip:</span> If you don&apos;t see the permission dialog, check your browser settings to ensure camera and microphone access is not blocked for this site.
                 </p>
               </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-white/[0.06] flex justify-center gap-3">
-              <button
-                onClick={onClose}
-                className="px-6 py-2.5 bg-cue-raised hover:bg-white/[0.06] border border-white/[0.08] text-cue-text rounded-cue-lg transition-colors font-medium"
-              >
-                Close
-              </button>
-              <button
-                onClick={() => {
-                  window.location.reload();
-                }}
-                className="px-6 py-2.5 bg-cue-lime hover:brightness-105 text-cue-bg rounded-cue-lg transition-all font-medium"
-              >
-                Refresh Page
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </Modal>
   );
 }

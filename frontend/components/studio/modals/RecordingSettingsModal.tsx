@@ -17,6 +17,7 @@ import {
   NetworkSpeedDetector
 } from '@/lib/network/NetworkSpeedDetector';
 import { DualQualityCapture } from '@/lib/recording/DualQualityCapture';
+import { Modal } from '@/components/cue/Modal';
 
 interface RecordingSettingsModalProps {
   isOpen: boolean;
@@ -72,7 +73,9 @@ export function RecordingSettingsModal({
     }
   };
 
-  if (!isOpen) return null;
+  // Note: this used to be undismissable — the scrim styling sat on the flex
+  // container with no onClick and there was no Esc handler, so the X button was
+  // the only exit. Modal wires both.
 
   const handleSave = () => {
     onSave(settings);
@@ -91,18 +94,29 @@ export function RecordingSettingsModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="relative w-full max-w-2xl bg-cue-overlay rounded-cue shadow-cue-panel border border-white/[0.08] p-6 max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold text-cue-text">Recording Settings</h2>
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      title="Recording settings"
+      maxWidth="max-w-2xl"
+      footer={
+        <>
           <button
             onClick={onClose}
-            className="text-cue-muted hover:text-cue-text transition-colors"
+            className="rounded-cue border border-white/[0.08] px-5 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
-            <X size={24} />
+            Cancel
           </button>
-        </div>
+          <button
+            onClick={handleSave}
+            className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+          >
+            Save settings
+          </button>
+        </>
+      }
+    >
+      <div className="max-h-[70vh] overflow-y-auto">
 
         {/* Network Speed Indicator */}
         {networkSpeed && (
@@ -338,22 +352,7 @@ export function RecordingSettingsModal({
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-3">
-          <button
-            onClick={onClose}
-            className="flex-1 px-6 py-3 border-2 border-white/[0.08] rounded-cue text-cue-text hover:border-white/[0.12] transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            className="flex-1 px-6 py-3 bg-cue-lime rounded-cue text-cue-bg font-semibold hover:bg-cue-lime/90 transition-colors"
-          >
-            Save Settings
-          </button>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

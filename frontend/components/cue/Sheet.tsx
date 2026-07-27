@@ -23,6 +23,7 @@ export function Sheet({
   modal = false,
   header,
   footer,
+  bodyClassName = 'min-h-0 flex-1 overflow-y-auto',
   children,
 }: {
   open: boolean;
@@ -35,6 +36,12 @@ export function Sheet({
   /** Replaces the default title row entirely. */
   header?: React.ReactNode;
   footer?: React.ReactNode;
+  /**
+   * Overrides the body wrapper's classes. Use when the content manages its own
+   * scrolling — e.g. chat, which needs a flex column with its own scroll
+   * container plus a pinned composer, and must not be double-scrolled.
+   */
+  bodyClassName?: string;
   children: React.ReactNode;
 }) {
   const panelRef = useOverlayBehavior({ open: open && modal, onClose });
@@ -103,7 +110,7 @@ export function Sheet({
               )
             )}
 
-            <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+            <div className={bodyClassName}>{children}</div>
 
             {footer && (
               <div className="flex-shrink-0 border-t border-white/[0.06] p-4">{footer}</div>

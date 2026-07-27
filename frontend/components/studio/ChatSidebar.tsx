@@ -6,6 +6,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Loader2, Link as LinkIcon, MessageCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Socket } from 'socket.io-client';
+import { Sheet } from '@/components/cue/Sheet';
 import { useChatContext } from '@/contexts/ChatContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { ChatMessage } from '@/types/chat';
@@ -426,41 +427,34 @@ export default function ChatSidebar({
     }
   };
 
-  if (!isOpen) return null;
-
+  // A reference surface: you read and post chat *while* running the room, so
+  // this is a non-modal Sheet — no dimming, no focus trap. (It used to dim the
+  // whole room with bg-black/30 just to show a message list, and the
+  // `if (!isOpen) return null` guard meant its exit animation never played.)
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40"
-        onClick={onClose}
-      />
-
-      {/* Sidebar Panel */}
-      <motion.div
-        initial={{ x: '100%' }}
-        animate={{ x: 0 }}
-        exit={{ x: '100%' }}
-        transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="fixed right-0 top-0 bottom-0 w-full sm:w-[380px] max-w-[380px] bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] shadow-cue-panel z-50 flex flex-col"
-        style={{ height: '100dvh' }}
-      >
-        {/* Header */}
-        <div className="flex-shrink-0 p-4 border-b border-white/[0.08] bg-cue-surface/95 backdrop-blur-xl">
-          <div className="flex items-center justify-between">
-            <h3 className="text-cue-text font-semibold flex items-center gap-2">
-              <MessageCircle className="w-5 h-5 text-cue-lime" />
-              Chat
-            </h3>
-            <button
-              onClick={onClose}
-              className="text-cue-muted hover:text-cue-text transition-colors p-1 hover:bg-white/10 rounded-cue"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+    <Sheet
+      open={isOpen}
+      onClose={onClose}
+      side="right"
+      width="w-full sm:w-[380px] sm:max-w-[380px]"
+      header={
+        <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-4">
+          <h2 id="cue-sheet-title" className="flex items-center gap-2 font-display text-base font-medium tracking-tight text-cue-text">
+            <MessageCircle className="h-4 w-4 text-cue-lime" />
+            Chat
+          </h2>
+          <button
+            onClick={onClose}
+            aria-label="Close chat"
+            className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-
+      }
+      // Chat owns its own scrolling: a scroll container plus a pinned composer.
+      bodyClassName="flex min-h-0 flex-1 flex-col"
+    >
         {/* Messages container with scroll */}
         <div
           ref={messagesContainerRef}
@@ -736,7 +730,6 @@ export default function ChatSidebar({
             </div>
           </div>
         </div>
-      </motion.div>
-    </>
+    </Sheet>
   );
 }

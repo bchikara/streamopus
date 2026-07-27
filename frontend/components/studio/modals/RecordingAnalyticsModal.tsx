@@ -1,7 +1,8 @@
 import { logger } from '@/lib/logger';
 import React, { useEffect, useState } from 'react';
-import { X, CheckCircle, AlertCircle, TrendingUp, Clock, HardDrive, Users, Wifi } from 'lucide-react';
+import { CheckCircle, AlertCircle, Clock, HardDrive, Users, Wifi } from 'lucide-react';
 import { indexedDBManager, StoredChunk } from '@/lib/storage/IndexedDBManager';
+import { Modal } from '@/components/cue/Modal';
 
 interface RecordingAnalytics {
   recordingId: string;
@@ -155,26 +156,24 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
     return `${formatBytes(bytesPerSecond)}/s`;
   };
 
-  if (!isOpen) return null;
-
+  // Note: this used to be undismissable — scrim styling on the flex container
+  // with no onClick, and no Esc handler, so the footer button was the only exit.
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-cue-overlay rounded-cue-xl shadow-cue-panel border border-white/[0.08] max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="sticky top-0 bg-cue-overlay backdrop-blur-sm border-b border-white/[0.08] p-6 z-10">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <TrendingUp className="w-6 h-6 text-cue-lime" />
-              <h2 className="text-2xl font-bold text-cue-text">Recording Analytics</h2>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-cue bg-cue-raised hover:bg-cue-surface transition-colors"
-            >
-              <X className="w-5 h-5 text-cue-muted" />
-            </button>
-          </div>
-        </div>
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      title="Recording analytics"
+      maxWidth="max-w-4xl"
+      footer={
+        <button
+          onClick={onClose}
+          className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+        >
+          Close
+        </button>
+      }
+    >
+      <div className="max-h-[70vh] overflow-y-auto">
 
         {/* Content */}
         <div className="p-6 space-y-6">
@@ -389,16 +388,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
           )}
         </div>
 
-        {/* Footer */}
-        <div className="sticky bottom-0 bg-cue-overlay backdrop-blur-sm border-t border-white/[0.08] p-6">
-          <button
-            onClick={onClose}
-            className="w-full px-6 py-3 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg font-semibold rounded-cue transition-colors"
-          >
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 };
