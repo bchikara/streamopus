@@ -75,6 +75,16 @@ export function RecordingSafetyOverlays() {
     }
   }, [saving, uploadStats.completed]);
 
+  // A failed upload must say so and STAY said. Previously the pill just
+  // disappeared when uploads stopped being in-flight, so a failure looked
+  // exactly like a success — the one outcome a recording product cannot be
+  // ambiguous about. No auto-dismiss: this needs acknowledging.
+  const [failed, setFailed] = useState(0);
+  useEffect(() => {
+    if (saving) { setFailed(0); return; }
+    if (uploadStats.failed > 0) setFailed(uploadStats.failed);
+  }, [saving, uploadStats.failed]);
+
   return (
     <div
       aria-live="polite"
@@ -144,7 +154,7 @@ export function RecordingSafetyOverlays() {
           </motion.div>
         )}
 
-        {!saving && justSaved && (
+        {!saving && justSaved && failed === 0 && (
           <motion.div
             key="saved"
             role="status"
@@ -159,6 +169,42 @@ export function RecordingSafetyOverlays() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-cue-text">Recording saved</p>
               <p className="text-xs text-cue-muted">Every track reached the cloud — safe to close.</p>
+            </div>
+          </motion.div>
+        )}
+
+        {!saving && failed > 0 && (
+          <motion.div
+            key="upload-failed"
+            role="alert"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="pointer-events-auto w-full rounded-cue-lg border border-cue-danger/30 bg-cue-surface p-4 shadow-cue-panel"
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-danger/15 text-cue-danger">
+                <AlertTriangle size={17} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-cue-text">
+                  {failed === 1 ? "A track didn't finish uploading" : `${failed} tracks didn't finish uploading`}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-cue-muted">
+                  {uploadStats.completed > 0
+                    ? 'The rest of the recording saved. '
+                    : ''}
+                  Keep this tab open and check your connection — you can retry from the recording’s
+                  upload queue in Settings.
+                </p>
+              </div>
+              <button
+                onClick={() => setFailed(0)}
+                aria-label="Dismiss upload failure notice"
+                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <X size={15} />
+              </button>
             </div>
           </motion.div>
         )}

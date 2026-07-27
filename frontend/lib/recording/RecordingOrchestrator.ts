@@ -160,6 +160,11 @@ class RecordingOrchestratorImpl {
         entry.progress.error = error.message;
         logger.error('[RecordingOrchestrator] upload failed', error);
         this.emitProgress();
+        // A failure is also a settled outcome, so it has to re-check for
+        // all-done. Without this, a failure on the LAST outstanding track left
+        // the run permanently unsettled: no complete event, no final stats, and
+        // the UI stuck on "Saving your recording" indefinitely.
+        this.checkAllComplete(options.recordingId);
       },
     });
 
@@ -188,21 +193,31 @@ class RecordingOrchestratorImpl {
   }
 
   /**
-   * Resolves once every active stream has finished uploading (completed or failed).
-   * Call after stop() to guarantee blobs are flushed to R2 before tearing down the tab.
-   * Resolves immediately if there is no in-flight work.
+   * Resolves once every active stream has settled — uploaded OR failed. Call
+   * after stop() to guarantee blobs are flushed to R2 before tearing down the
+   * tab. Resolves immediately if there is no in-flight work.
+   *
+   * Returns the number of streams that FAILED. Settling is not the same as
+   * succeeding, and callers that treat it that way lose data: clearing the
+   * crash marker on a failed run destroys the only record that footage never
+   * reached R2.
    */
-  async waitForUploads(): Promise<void> {
+  async waitForUploads(): Promise<number> {
+    const countFailed = () =>
+      Array.from(this.active.values()).filter(({ progress }) => progress.status === 'failed').length;
     const pending = () =>
       Array.from(this.active.values()).some(
         ({ progress }) => progress.status === 'recording' || progress.status === 'uploading',
       );
-    if (!pending()) return;
-    await new Promise<void>((resolve) => {
-      const unsubscribe = this.onStatsChange(() => {
+    if (!pending()) return countFailed();
+
+    // checkAllComplete clears `active` once everything settles, so capture the
+    // failure count at the moment we observe settlement rather than after.
+    return new Promise<number>((resolve) => {
+      const unsubscribe = this.onStatsChange((stats) => {
         if (!pending()) {
           unsubscribe();
-          resolve();
+          resolve(stats.failed);
         }
       });
     });
@@ -243,11 +258,20 @@ class RecordingOrchestratorImpl {
       }
     });
 
-    // All streams uploaded — clear the map so the next recording starts clean.
+    // Emit the SETTLED totals before clearing. Clearing first (the previous
+    // order) meant the last stats event was computed from an empty map, so
+    // `completed` went straight to 0 and the UI could never distinguish
+    // "finished" from "nothing happened" — which is why the upload pill sat on
+    // "Saving your recording" forever instead of confirming.
+    this.emitProgress();
+
+    // Now reset so the next recording starts clean. This deliberately does NOT
+    // emit again: a zeroed stats event would immediately overwrite the settled
+    // one above. Listeners keep the final numbers until the next recording
+    // starts and emits its own.
     this.active.clear();
     this.currentRecordingId = null;
     this.currentParticipantId = null;
-    this.emitProgress();
   }
 
   private emitProgress(): void {

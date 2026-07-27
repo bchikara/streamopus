@@ -206,9 +206,16 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     setRecordingState(RecordingState.STOPPING);
     // Don't tear down until every blob has reached R2 — closing the tab earlier
     // orphans R2 multipart parts and loses the recording.
-    await recordingOrchestrator.waitForUploads();
-    // Every blob is in R2 — only now is the crash marker safe to clear.
-    clearActiveRecordingMarker();
+    const failedUploads = await recordingOrchestrator.waitForUploads();
+    // Only clear the crash marker when every blob actually LANDED. waitForUploads
+    // resolves on settled (uploaded or failed), so clearing unconditionally — the
+    // previous behaviour — wiped the one durable record that footage never
+    // reached R2, on exactly the runs where that record matters most.
+    if (failedUploads === 0) {
+      clearActiveRecordingMarker();
+    } else {
+      logger.error('[RecordingContext] uploads failed; keeping crash marker', { failedUploads });
+    }
     setRecordingState(RecordingState.STOPPED);
     if (currentRecording) {
       const completed = { ...currentRecording, status: 'stopped' as const, endTime: Date.now() };
