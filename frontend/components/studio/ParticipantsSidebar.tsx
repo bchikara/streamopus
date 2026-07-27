@@ -1,6 +1,7 @@
 'use client';
 
 import { Users, Mic, MicOff, Video, VideoOff, Plus, X } from 'lucide-react';
+import { Sheet } from '@/components/cue/Sheet';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 
 interface SidebarUser {
@@ -37,54 +38,43 @@ export function ParticipantsSidebar({
   onRejectRequest,
   onInvite,
 }: ParticipantsSidebarProps) {
-  if (!isOpen) return null;
-
+  // A reference surface: you check who's in the room *while* running it, so this
+  // is a non-modal Sheet — no dimming, no focus trap stranding you away from the
+  // call controls. (It used to dim the room with bg-black/30 to read a list.)
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 animate-fade-in"
-        onClick={onClose}
-      />
-
-      {/* Sidebar Panel */}
-      <div className="fixed right-0 top-0 h-screen w-[380px] bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] overflow-y-auto z-50 shadow-cue-panel animate-slide-in-right">
-        {/* Sticky Header */}
-        <div className="p-4 border-b border-white/[0.08] sticky top-0 bg-cue-surface/60 backdrop-blur-xl z-10">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-cue-text font-semibold flex items-center gap-2">
-              <Users className="w-5 h-5" />
-              Participants
-              <span className="text-xs text-cue-muted">({participants.size + 1})</span>
-            </h3>
-            <div className="flex items-center gap-2">
-              {isHost && (
-                <button
-                  onClick={onInvite}
-                  className="px-3 py-1.5 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-xs font-semibold rounded-cue transition-all"
-                >
-                  Invite
-                </button>
-              )}
-              <button onClick={onClose} className="text-cue-muted hover:text-cue-text transition-colors">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+    <Sheet
+      open={isOpen}
+      onClose={onClose}
+      side="right"
+      width="w-[380px]"
+      header={
+        <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-4">
+          <h2 id="cue-sheet-title" className="flex items-center gap-2 font-display text-base font-medium tracking-tight text-cue-text">
+            <Users className="h-4 w-4" />
+            Participants
+            <span className="text-xs text-cue-muted">({participants.size + 1})</span>
+          </h2>
+          <div className="flex items-center gap-2">
+            {isHost && (
+              <button
+                onClick={onInvite}
+                className="rounded-cue bg-cue-lime px-3 py-1.5 text-xs font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+              >
+                Invite
               </button>
-            </div>
-          </div>
-          <div className="flex gap-2">
+            )}
             <button
-              className="flex-1 px-3 py-2 rounded-cue text-sm font-medium transition-colors bg-white/10 text-cue-text"
+              onClick={onClose}
+              aria-label="Close participants"
+              className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
             >
-              <Users className="w-4 h-4 inline mr-2" />
-              People
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
-
-        {/* Body */}
-        <div className="p-4 space-y-3">
+      }
+    >
+      <div className="space-y-3 p-4">
           {/* Join Requests — host only */}
           {isHost && joinRequests.length > 0 && (
             <div className="space-y-2">
@@ -185,8 +175,7 @@ export function ParticipantsSidebar({
               )}
             </div>
           )}
-        </div>
       </div>
-    </>
+    </Sheet>
   );
 }

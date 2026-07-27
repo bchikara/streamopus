@@ -1,54 +1,75 @@
 'use client';
 
-import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { Panel } from './Card';
+import { useOverlayBehavior, useOverlayMotion } from './overlay';
 
 /**
- * Cue Modal — centered dialog over a dimmed backdrop. Closes on Esc / backdrop
- * click. Reduced-motion safe (AnimatePresence opacity only on the backdrop).
+ * Cue Modal — centered dialog over a dimmed backdrop.
+ *
+ * Behaviour (Esc, focus trap, focus restore, scroll lock, reduced motion) comes
+ * from `useOverlayBehavior`/`useOverlayMotion` so it is identical here, in
+ * `Sheet`, and in every studio overlay migrated onto these primitives.
  */
 export function Modal({
-  open, onClose, title, children, footer, maxWidth = 'max-w-lg',
+  open, onClose, title, description, children, footer, maxWidth = 'max-w-lg',
+  role = 'dialog',
 }: {
   open: boolean;
   onClose: () => void;
   title?: string;
+  /** Optional sub-line; also wired to aria-describedby. */
+  description?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
   maxWidth?: string;
+  /** Use 'alertdialog' for destructive confirms and error states. */
+  role?: 'dialog' | 'alertdialog';
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const panelRef = useOverlayBehavior({ open, onClose });
+  const motionProps = useOverlayMotion();
+
+  const titleId = title ? 'cue-modal-title' : undefined;
+  const descId = description ? 'cue-modal-desc' : undefined;
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center p-6"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          style={{ zIndex: 'var(--z-dialog)' }}
+          className="fixed inset-0 flex items-center justify-center p-6"
+          {...motionProps.backdrop}
         >
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+          <div className="absolute inset-0 bg-cue-bg/80 backdrop-blur-md" onClick={onClose} />
           <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.99 }}
-            transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-            className={`relative w-full ${maxWidth}`}
+            ref={panelRef}
+            role={role}
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={descId}
+            tabIndex={-1}
+            className={`relative w-full ${maxWidth} focus:outline-none`}
+            {...motionProps.panel}
           >
             <Panel className="p-6">
               {title && (
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="font-display text-xl font-medium tracking-tight text-cue-text">{title}</h2>
-                  <button onClick={onClose} aria-label="Close" className="rounded-md p-1 text-cue-muted transition-colors hover:bg-white/5 hover:text-cue-text">
+                <div className="mb-4 flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h2 id={titleId} className="font-display text-xl font-medium tracking-tight text-cue-text">
+                      {title}
+                    </h2>
+                    {description && (
+                      <p id={descId} className="mt-1 text-sm leading-relaxed text-cue-muted">
+                        {description}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    onClick={onClose}
+                    aria-label="Close"
+                    className="-mr-1 -mt-1 flex-shrink-0 rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                  >
                     <X size={18} />
                   </button>
                 </div>
