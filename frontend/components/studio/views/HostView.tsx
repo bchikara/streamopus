@@ -30,6 +30,10 @@ import { SidebarIconRail } from '@/components/studio/SidebarIconRail';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import '../../../app/studio/script-editor.css';
 
+/** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
+ *  defer state teardown that would otherwise unmount a modal mid-animation. */
+const MODAL_EXIT_MS = 250;
+
 interface HostViewProps {
   sessionId: string;
   role?: 'host' | 'guest' | 'producer';
@@ -343,13 +347,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   copiedLink={copiedInviteLink}
                   onCopyLink={handleCopyInviteLink}
                 />
-                {showTeleprompter && (
-                  <Teleprompter
-                    isOpen={showTeleprompter}
-                    onClose={handleCloseTeleprompter}
-                    scriptContent={scriptContent}
-                  />
-                )}
+                <Teleprompter
+                  isOpen={showTeleprompter}
+                  onClose={handleCloseTeleprompter}
+                  scriptContent={scriptContent}
+                />
               </div>
             </div>
 
@@ -413,23 +415,18 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onInvite={() => setShowInvitePeople(true)}
       />
 
-      {/* Modals */}
-      {showInvitePeople && (
-        <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
-      )}
-      {showStudioSettings && (
-        <CleanStudioSettingsPanel
-          isOpen={showStudioSettings}
-          onClose={() => setShowStudioSettings(false)}
-          onOpenAllSettings={() => { setShowStudioSettings(false); setShowAllSettings(true); }}
-        />
-      )}
-      {showAllSettings && (
-        <AllSettingsModal isOpen={showAllSettings} onClose={() => setShowAllSettings(false)} />
-      )}
-      {showLiveStreamPanel && (
-        <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} />
-      )}
+      {/* Modals — mounted unconditionally and driven by `isOpen`. Do NOT wrap
+          these in `{showX && ...}`: each one owns an AnimatePresence keyed on
+          isOpen, and an outer gate unmounts that wrapper the instant the flag
+          flips, so the exit animation never plays and the modal hard-cuts out. */}
+      <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
+      <CleanStudioSettingsPanel
+        isOpen={showStudioSettings}
+        onClose={() => setShowStudioSettings(false)}
+        onOpenAllSettings={() => { setShowStudioSettings(false); setShowAllSettings(true); }}
+      />
+      <AllSettingsModal isOpen={showAllSettings} onClose={() => setShowAllSettings(false)} />
+      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} />
 
       <BrandSidebar isOpen={showBrandSidebar} onClose={() => setShowBrandSidebar(false)} onAddElement={() => setShowBrandSidebar(false)} />
       <TextSidebar isOpen={showTextSidebar} onClose={() => setShowTextSidebar(false)} onAddElement={() => setShowTextSidebar(false)} />
@@ -458,16 +455,16 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onCancel={() => router.push('/dashboard')}
       />
 
-      {showRecordingSettings && (
-        <RecordingSettingsModal
-          isOpen={showRecordingSettings}
-          onClose={() => setShowRecordingSettings(false)}
-          currentSettings={recordingSettings}
-          onSave={updateRecordingSettings}
-        />
-      )}
+      <RecordingSettingsModal
+        isOpen={showRecordingSettings}
+        onClose={() => setShowRecordingSettings(false)}
+        currentSettings={recordingSettings}
+        onSave={updateRecordingSettings}
+      />
 
-      {showRecordingAnalytics && completedRecordingData && (
+      {/* These two still need their DATA guard — the props would deref null —
+          but the `showX &&` flag is dropped so isOpen drives the exit. */}
+      {completedRecordingData && (
         <RecordingAnalyticsModal
           isOpen={showRecordingAnalytics}
           onClose={() => setShowRecordingAnalytics(false)}
@@ -478,13 +475,18 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         />
       )}
 
-      {showErrorRecovery && currentError && (
+      {currentError && (
         <ErrorRecoveryModal
           isOpen={showErrorRecovery}
           onClose={() => {
             setShowErrorRecovery(false);
-            setCurrentError(null);
-            setErrorRetryAction(null);
+            // Clearing the error unmounts this modal, so defer it until the
+            // exit animation has played — otherwise the close still hard-cuts
+            // even with the outer flag gate removed.
+            setTimeout(() => {
+              setCurrentError(null);
+              setErrorRetryAction(null);
+            }, MODAL_EXIT_MS);
           }}
           error={currentError}
           onRetry={errorRetryAction || undefined}

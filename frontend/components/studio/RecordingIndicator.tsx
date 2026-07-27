@@ -3,10 +3,13 @@
 import { useRecording } from '@/contexts/RecordingContext';
 import { Circle, Pause } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { CUE_EASE } from '@/components/cue/overlay';
 
 export default function RecordingIndicator() {
   const { isRecording, recordingState, getRecordingDuration } = useRecording();
   const [duration, setDuration] = useState(0);
+  const reduced = useReducedMotion();
 
   // Update duration every second when recording (freeze when paused)
   useEffect(() => {
@@ -41,49 +44,59 @@ export default function RecordingIndicator() {
     return `${minutes}:${secs.toString().padStart(2, '0')}`;
   };
 
-  if (!isRecording && recordingState !== 'paused') return null;
+  const visible = isRecording || recordingState === 'paused';
+  const paused = recordingState === 'paused';
 
   return (
-    <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50">
-      <div className={`flex items-center gap-3 px-6 py-3 rounded-full backdrop-blur-xl border shadow-2xl transition-all ${
-        recordingState === 'paused'
-          ? 'bg-yellow-600/20 border-yellow-500/30'
-          : 'bg-red-600/20 border-red-500/30'
-      }`}>
-        {/* Recording Icon with Pulse Animation */}
-        <div className="relative flex items-center justify-center">
-          <Circle className={`w-3 h-3 fill-current ${
-            recordingState === 'paused' ? 'text-yellow-500' : 'text-red-500'
-          }`} />
-          {recordingState === 'recording' && (
-            <>
-              <span className="absolute inset-0 rounded-full bg-red-500 opacity-75 animate-ping"></span>
-              <span className="absolute inset-0 rounded-full bg-red-500 opacity-50 animate-pulse"></span>
-            </>
-          )}
-        </div>
-
-        {/* Status Text */}
-        <div className="flex items-center gap-3">
-          <span className={`font-semibold text-sm ${
-            recordingState === 'paused' ? 'text-yellow-300' : 'text-red-300'
+    <AnimatePresence>
+      {visible && (
+        <motion.div
+          role="status"
+          aria-live="polite"
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.96 }}
+          animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.96 }}
+          transition={reduced ? { duration: 0.15 } : { duration: 0.25, ease: CUE_EASE }}
+          style={{ zIndex: 'var(--z-ambient)' }}
+          className="pointer-events-none fixed left-1/2 top-6 -translate-x-1/2"
+        >
+          <div className={`flex items-center gap-3 rounded-full border px-6 py-3 shadow-cue-card backdrop-blur-xl transition-colors ${
+            paused
+              ? 'border-cue-warn/30 bg-cue-warn/15'
+              : 'border-cue-danger/30 bg-cue-danger/15'
           }`}>
-            {recordingState === 'paused' ? (
-              <span className="flex items-center gap-2">
-                <Pause className="w-4 h-4" />
-                Paused
-              </span>
-            ) : (
-              'Recording'
-            )}
-          </span>
+            {/* Recording dot. The ping/pulse halo is a deliberate idle loop —
+                it reads as "live" at a glance — but it is suppressed under
+                prefers-reduced-motion. */}
+            <div className="relative flex items-center justify-center">
+              <Circle className={`h-3 w-3 fill-current ${paused ? 'text-cue-warn' : 'text-cue-danger'}`} />
+              {!paused && !reduced && (
+                <>
+                  <span className="absolute inset-0 animate-ping rounded-full bg-cue-danger opacity-75" />
+                  <span className="absolute inset-0 animate-pulse rounded-full bg-cue-danger opacity-50" />
+                </>
+              )}
+            </div>
 
-          {/* Duration */}
-          <span className="text-white font-mono text-sm">
-            {formatDuration(duration)}
-          </span>
-        </div>
-      </div>
-    </div>
+            <div className="flex items-center gap-3">
+              <span className={`text-sm font-semibold ${paused ? 'text-cue-warn' : 'text-cue-danger'}`}>
+                {paused ? (
+                  <span className="flex items-center gap-2">
+                    <Pause className="h-4 w-4" />
+                    Paused
+                  </span>
+                ) : (
+                  'Recording'
+                )}
+              </span>
+
+              <span className="font-mono text-sm text-cue-text">
+                {formatDuration(duration)}
+              </span>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

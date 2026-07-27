@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Play, Pause, RotateCcw, Settings2 } from 'lucide-react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { CUE_EASE } from '@/components/cue/overlay';
 
 interface TeleprompterProps {
   isOpen: boolean;
@@ -10,6 +12,7 @@ interface TeleprompterProps {
 }
 
 export default function Teleprompter({ isOpen, onClose, scriptContent }: TeleprompterProps) {
+  const reduced = useReducedMotion();
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(2); // pixels per frame (60fps)
   const [fontSize, setFontSize] = useState(40); // px - larger default for overlay
@@ -95,10 +98,16 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
     setFontSize((prev) => Math.max(prev - 4, 16)); // Min 16px
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.99 }}
+          animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.99 }}
+          transition={reduced ? { duration: 0.15 } : { duration: 0.22, ease: CUE_EASE }}
+          className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center"
+        >
       {/* Dark Overlay Background */}
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm pointer-events-none" />
 
@@ -235,6 +244,8 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           )}
         </div>
       </div>
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
