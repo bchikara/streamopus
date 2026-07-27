@@ -126,15 +126,9 @@ const config: Config = {
         'opus-gradient-dark': 'linear-gradient(135deg, #4C1D95 0%, #D97706 100%)',
       },
       animation: {
-        'fade-in': 'fadeIn 0.5s ease-in',
         'slide-up': 'slideUp 0.5s ease-out',
         'slide-up-fade': 'slideUpFade 0.4s ease-out',
-        'slide-in-right': 'slideInRight 0.3s ease-out',
-        'slide-out-right': 'slideOutRight 0.3s ease-in',
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'shimmer': 'shimmer 2s linear infinite',
-        'scan': 'scan 3s linear infinite',
-        'gradient-xy': 'gradient-xy 3s ease infinite',
         // ── Cockpit choreography: assemble / dim / lift ──
         'assemble': 'assemble 0.55s cubic-bezier(0.16, 1, 0.3, 1) both',
         'lift': 'lift 0.4s cubic-bezier(0.16, 1, 0.3, 1) both',
@@ -147,10 +141,6 @@ const config: Config = {
         cockpit: 'cubic-bezier(0.16, 1, 0.3, 1)', // the assemble/lift easing
       },
       keyframes: {
-        fadeIn: {
-          '0%': { opacity: '0' },
-          '100%': { opacity: '1' },
-        },
         slideUp: {
           '0%': { transform: 'translateY(20px)', opacity: '0' },
           '100%': { transform: 'translateY(0)', opacity: '1' },
@@ -158,32 +148,6 @@ const config: Config = {
         slideUpFade: {
           '0%': { transform: 'translateY(30px) translateX(-50%)', opacity: '0' },
           '100%': { transform: 'translateY(0) translateX(-50%)', opacity: '1' },
-        },
-        slideInRight: {
-          '0%': { transform: 'translateX(100%)', opacity: '0' },
-          '100%': { transform: 'translateX(0)', opacity: '1' },
-        },
-        slideOutRight: {
-          '0%': { transform: 'translateX(0)', opacity: '1' },
-          '100%': { transform: 'translateX(100%)', opacity: '0' },
-        },
-        shimmer: {
-          '0%': { backgroundPosition: '200% 0' },
-          '100%': { backgroundPosition: '-200% 0' },
-        },
-        scan: {
-          '0%': { transform: 'translateY(-100%)' },
-          '100%': { transform: 'translateY(100%)' },
-        },
-        'gradient-xy': {
-          '0%, 100%': {
-            'background-size': '400% 400%',
-            'background-position': 'left center',
-          },
-          '50%': {
-            'background-size': '200% 200%',
-            'background-position': 'right center',
-          },
         },
         // Cockpit panels snap into place from slightly below + scaled down.
         assemble: {
