@@ -8,7 +8,11 @@ Scope note: this doc is about the *feedback layer*, not the room layout. Room la
 
 **✅ D-12 complete** — every overlay shell in the studio is on the shared primitives (`cue/Modal`, `Sheet`, `StatusPill`, `ConfirmDialog`, `overlay.ts`), so Esc, focus trap, focus restore, scroll lock, reduced motion and the z-index ladder are defined once. 14 files migrated. Three files still contain `fixed inset-0` and all three are correct: `CleanStudioSettingsPanel`'s internal dropdown catchers, `ErrorRecoveryModal` (already compliant), and `ReconnectingOverlay`'s deliberately non-dismissable terminal dialog.
 
-**Open:** D-10 final motion sweep (largely handled surface-by-surface), D-14 ("Recording saved" pill completion signal), D-18 remaining token drift outside the overlays (`StorageEstimate`, `UploadControls`, `RecordingQualitySelector` still carry `bg-[#2a2d45]` raw hex).
+**✅ D-14 complete** — and it was three bugs, not one. (1) `checkAllComplete` cleared `active` *before* emitting, so the final stats event was computed from an empty map (`completed:0`, `totalSize:0`) and the pill's `completed > 0` gate could never fire. (2) `onError` never re-checked for all-done, so a failure on the **last** outstanding track left the run permanently unsettled — pill stuck indefinitely. (3) `waitForUploads()` resolves on *settled* (uploaded **or** failed, per its own doc) but `stopRecording` treated it as success and cleared the crash marker unconditionally, destroying the only durable record that footage never reached R2. Failed uploads now get their own persistent `role="alert"` pill instead of the pill silently vanishing — a failure previously looked identical to a success. Verified by replaying the settle path against a harness mirroring the real class: 11 assertions pass, and reverting to the old ordering fails 4.
+
+**✅ D-18 complete** — `UploadControls`, `StorageEstimate`, `RecordingQualitySelector` swept off `bg-[#2a2d45]` (cold blue-grey against warm-black surfaces — the actual source of the clash), `bg-[#1E1C1A]` (that IS `cue-raised`, just spelled as hex), a `#8b5cf6` purple toggle, and their traffic-light status colors.
+
+**Open:** D-10 final motion sweep — largely handled surface-by-surface as each was rebuilt; worth one pass to confirm nothing hard-cuts. Everything else in this doc is shipped.
 
 **Every shipped surface names its reference product in a header comment** (`design-inspiration` skill, mandatory before any UI work) so the reasoning survives and nobody "simplifies" a pattern back into a modal.
 
@@ -222,7 +226,7 @@ Then define **one z-index ladder** in `globals.css` and delete every arbitrary `
 ### D-13. ✅ Delete the duplicate settings panels
 `CleanStudioSettingsPanel`, `EnhancedStudioSettingsPanel`, `StudioSettingsPanel`, `AllSettingsModal` — four overlapping surfaces; the sweep found the two `*SettingsPanel` variants appear **orphaned** while `CleanStudioSettingsPanel` is the mounted one. "Clean" and "Enhanced" as names are the smell. Verify mounts from `HostView.tsx:424-500`, delete the rest.
 
-### D-14. "Recording saved" pill never confirms
+### D-14. ✅ "Recording saved" pill never confirms
 Known loose end from P0-3 (`STATE.md:49`): the upload completes server-side but the pill stays "Saving your recording — N%". The user is left believing the save may have failed. Wire the completion signal (`uploadStats.completed` / worker `onComplete`) and add a settled "Recorded safely" state that dismisses itself. Note `RecordingSafetyOverlays.tsx` is otherwise the **best** transient surface in the studio (`aria-live`, `role="status"`, per-state accents) — use it as the reference for D-2's pill.
 
 ### D-15. ✅ Emoji-as-icon, native dialogs, stray debug text

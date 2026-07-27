@@ -43,7 +43,18 @@ New backlog: **`docs/STUDIO_DESIGN_IMPROVEMENTS.md`** (18 items, D-1…D-18, all
 - **`InvitePeopleModal` rebuilt**: carried 10 raw hex colors including `#8b5cf6` purple as its primary button. Its "Send invite" button called an **empty function** — looked functional, silently did nothing. Now honestly labelled "not yet available", pointing at the link that works.
 - `LiveStreamPanel` token drift swept (`bg-red-500`/`text-yellow-400`/`text-white`/`placeholder-gray-500` → tokens).
 
-**Next (open, in order):** **D-14** the P0-3 "Recording saved" pill completion signal (`uploadStats.completed`/worker `onComplete` never fires → pill sticks at "Saving…"; the one remaining runtime loose end from the E2E verification). **D-18 remainder** — raw `bg-[#2a2d45]` hex still in `StorageEstimate`, `UploadControls`, `RecordingQualitySelector`. **D-10** final motion sweep (largely handled surface-by-surface as each was rebuilt). Non-studio `alert()` cleanup stays out of scope: `components/modals/UploadFileModal.tsx` (3), `app/contact`, `app/components/GoogleOneTap.tsx`, `app/editor/[id]/components/TrackList.tsx`.
+**D-14 ✅ — the "Recording saved" pill. Was THREE bugs in the same path, and two were worse than the reported one:**
+1. `checkAllComplete` called `active.clear()` *then* `emitProgress()`, so the final stats event was computed from an empty map — `completed:0`, `totalSize:0`. The pill gates on `completed > 0`, so it could never confirm. (The reported symptom.)
+2. `onError` set `status:'failed'` but never called `checkAllComplete`. A failure on the **last** outstanding track therefore left the run permanently unsettled: no complete event, no final stats, pill stuck indefinitely.
+3. **The serious one.** `waitForUploads()` resolves on *settled* — uploaded **or** failed, as its own docstring said — but `stopRecording()` treated it as success and called `clearActiveRecordingMarker()` unconditionally. That wiped the only durable record that footage never reached R2, on exactly the runs where it matters. It now returns the failure count; the marker survives a failed run.
+
+Failed uploads also get their own persistent `role="alert"` pill (no auto-dismiss, manual close) — previously the pill just vanished, so a failed save looked identical to a successful one. The success pill is gated on `failed === 0` too, since "Every track reached the cloud" was a lie on a partial failure.
+
+**Verification method worth reusing:** no test runner exists in this repo, so the settle path was replayed against a harness mirroring the real class (`scratchpad/settle.mjs`) — 11 assertions across all-succeed / last-track-fails / all-fail. Reverting to the old ordering fails 4 of them, which is what confirmed the fix addressed the actual bug rather than a plausible-looking one.
+
+**D-18 ✅ — token sweep done.** `UploadControls`, `StorageEstimate`, `RecordingQualitySelector` off `bg-[#2a2d45]` (a *cold* blue-grey — that's why it clashed with the warm `#0B0A0A` surfaces), `bg-[#1E1C1A]` (which is `cue-raised` spelled as hex), a `#8b5cf6` purple toggle, and traffic-light status colors. **Gotcha:** those three files are CRLF; a naive Python rewrite normalized them to LF and showed all 964 lines as changed. Restore endings after scripted edits, or the diff is unreviewable.
+
+**Next:** **D-10** final motion sweep — largely handled surface-by-surface as each was rebuilt, worth one pass to confirm nothing hard-cuts. That closes out `docs/STUDIO_DESIGN_IMPROVEMENTS.md` entirely; after it, the studio design pass is done and the next real work is the **AI clip/social engine** (still mock UI — the actual product, per `CLAUDE.md`). Non-studio `alert()` cleanup remains out of scope: `components/modals/UploadFileModal.tsx` (3), `app/contact`, `app/components/GoogleOneTap.tsx`, `app/editor/[id]/components/TrackList.tsx`.
 
 ## Current focus
 
