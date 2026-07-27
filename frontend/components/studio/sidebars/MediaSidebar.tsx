@@ -8,6 +8,7 @@ import { PRESET_AUDIO_TRACKS } from '@/lib/presetAudio';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
+import { Sheet } from '@/components/cue/Sheet';
 import { AudioTrack } from './TrackTile';
 import { MediaTrackList } from './MediaTrackList';
 import { MediaAudioPlayer } from './MediaAudioPlayer';
@@ -442,32 +443,36 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         className="hidden"
       />
 
-      {!isOpen && null}
-      {isOpen && (
-        <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 animate-fade-in"
-            onClick={onClose}
-          />
-
-          {/* Sidebar Panel */}
-          <div className="fixed right-0 top-0 h-screen w-[420px] bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] overflow-y-auto z-50 shadow-cue-panel animate-slide-in-right flex flex-col">
-            {/* Header */}
-            <div className="p-4 border-b border-white/[0.08] bg-cue-surface/95 backdrop-blur-xl">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-cue-text font-semibold text-lg">Media</h3>
-                <button
-                  onClick={onClose}
-                  className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-white/10 rounded-cue"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <p className="text-cue-muted text-sm">
-                Play audio and video files. Files played while recording are saved as a separated tracks.
-              </p>
+      {/* Asset library: a reference surface you pull from while running the room,
+          so non-modal. The <audio> element above stays mounted outside this
+          block on purpose — it is the playback engine, and unmounting it on
+          close would cut whatever is currently going out to the stream. */}
+      <Sheet
+        open={isOpen}
+        onClose={onClose}
+        side="right"
+        width="w-[420px]"
+        bodyClassName="flex min-h-0 flex-1 flex-col"
+        header={
+          <div className="flex-shrink-0 border-b border-white/[0.08] p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 id="cue-sheet-title" className="font-display text-base font-medium tracking-tight text-cue-text">
+                Media
+              </h2>
+              <button
+                onClick={onClose}
+                aria-label="Close media"
+                className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
+            <p className="text-xs leading-relaxed text-cue-muted">
+              Play audio and video files. Anything played while recording is saved as a separate track.
+            </p>
+          </div>
+        }
+      >
 
             <MediaTrackList
               viewMode={viewMode}
@@ -506,9 +511,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
                 formatTime={formatTime}
               />
             )}
-          </div>
-        </>
-      )}
+      </Sheet>
     </>
   );
 }

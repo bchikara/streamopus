@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Type, AlignLeft, AlignCenter, AlignRight, Bold, Italic, Underline, X, BarChart3, Heading1, Heading2 } from 'lucide-react';
+import { Sheet } from '@/components/cue/Sheet';
 
 interface TextSidebarProps {
   isOpen: boolean;
@@ -60,30 +61,27 @@ export default function TextSidebar({ isOpen, onClose, onAddElement }: TextSideb
     onAddElement?.(activeTab, commonData);
   };
 
-  if (!isOpen) return null;
-
+  // Asset library: a reference surface you pull from while running the room, so
+  // non-modal — it used to dim the whole room with bg-black/30 to add a caption.
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 animate-fade-in"
-        onClick={onClose}
-      />
-
-      {/* Sidebar Panel */}
-      <div className="fixed right-0 top-0 h-screen w-[380px] bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] overflow-y-auto z-50 shadow-cue-panel animate-slide-in-right">
-        {/* Header */}
-        <div className="p-4 border-b border-white/[0.08] sticky top-0 bg-cue-surface/95 backdrop-blur-xl z-10">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-cue-text font-semibold flex items-center gap-2">
-              <Type className="w-5 h-5 text-cue-lime" />
-              Text Elements
-            </h3>
+    <Sheet
+      open={isOpen}
+      onClose={onClose}
+      side="right"
+      width="w-[380px]"
+      header={
+        <div className="flex-shrink-0 border-b border-white/[0.08] p-4">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 id="cue-sheet-title" className="flex items-center gap-2 font-display text-base font-medium tracking-tight text-cue-text">
+              <Type className="h-4 w-4 text-cue-lime" />
+              Text elements
+            </h2>
             <button
               onClick={onClose}
-              className="text-cue-muted hover:text-cue-text transition-colors p-1 hover:bg-white/10 rounded-cue"
+              aria-label="Close text elements"
+              className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
             >
-              <X className="w-5 h-5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
 
@@ -135,9 +133,9 @@ export default function TextSidebar({ isOpen, onClose, onAddElement }: TextSideb
             </button>
           </div>
         </div>
-
-        {/* Content */}
-        <div className="p-4 space-y-4">
+      }
+    >
+      <div className="space-y-4 p-4">
           {/* Text Input */}
           <div>
             <label className="text-cue-text text-sm font-medium block mb-2">
@@ -358,8 +356,7 @@ export default function TextSidebar({ isOpen, onClose, onAddElement }: TextSideb
             <Type className="w-4 h-4" />
             Add {activeTab === 'text' ? 'Text' : activeTab === 'title' ? 'Title' : activeTab === 'subtitle' ? 'Subtitle' : 'Lower Third'}
           </button>
-        </div>
       </div>
-    </>
+    </Sheet>
   );
 }
