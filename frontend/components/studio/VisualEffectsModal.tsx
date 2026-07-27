@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Plus, Sparkles, Wand2, Layers } from 'lucide-react';
 import { useCallback } from 'react';
 import { supportsModernBackgroundProcessors } from '@livekit/track-processors';
+import { Modal } from '@/components/cue/Modal';
 import type { VideoEffect, ChromaSettings } from '@/types/media';
 
 
@@ -205,23 +206,12 @@ export default function VisualEffectsModal({
 
   const allBgs = [...VIRTUAL_BACKGROUNDS, ...customBackgrounds];
 
+  // `bare`: this is a two-pane layout (live preview beside scrolling controls)
+  // with its own internal overflow, so Modal's Panel padding and title row would
+  // fight it. Esc, focus trap, scroll lock and motion still come from Modal.
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ scale: 0.96, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.96, opacity: 0 }}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-cue-overlay rounded-cue-xl shadow-cue-panel w-full max-w-5xl max-h-[90vh] overflow-hidden border border-white/10 flex flex-col"
-          >
+    <Modal open={isOpen} onClose={onClose} maxWidth="max-w-5xl" bare>
+          <div className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-cue-xl border border-white/10 bg-cue-overlay shadow-cue-panel">
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-5 border-b border-white/10">
               <div className="flex items-center gap-2.5">
@@ -403,10 +393,8 @@ export default function VisualEffectsModal({
                 </section>
               </div>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+    </Modal>
   );
 }
 

@@ -9,6 +9,7 @@ import { useRecording } from '@/contexts/RecordingContext';
 import type { RecordingStreams } from '@/contexts/RecordingContext';
 import { useResilientStudio as useStudio } from '@/contexts/ResilientStudioContext';
 import { useToast } from '@/contexts/ToastContext';
+import { Modal } from '@/components/cue/Modal';
 import type { ChunkDetail, Recording } from '@/types/recording';
 
 import { RecordingSettingsPanel } from './settings/RecordingSettingsPanel';
@@ -163,8 +164,6 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
 
   const totalSize = getTotalSize();
 
-  if (!isOpen) return null;
-
   const tabs = [
     { id: 'recording', label: 'Recording', icon: Disc },
     { id: 'upload-queue', label: 'Upload Queue', icon: Upload },
@@ -174,20 +173,12 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
     { id: 'advanced', label: 'Advanced', icon: Zap },
   ] as const;
 
+  // `bare`: fixed-height split layout (nav rail beside scrolling content) that
+  // Modal's Panel padding and title row would fight. Behaviour (Esc, focus trap,
+  // scroll lock, motion, z-index rung) still comes from Modal.
   return (
-    <>
-      {/* Backdrop with enhanced blur */}
-      <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-lg z-50 transition-opacity duration-300"
-        onClick={onClose}
-      />
-
-      {/* Modal with glassmorphism */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-        <div
-          className="w-full max-w-5xl h-[85vh] backdrop-blur-2xl bg-cue-overlay rounded-cue-xl shadow-cue-panel border border-white/[0.08] pointer-events-auto overflow-hidden flex"
-          onClick={(e) => e.stopPropagation()}
-        >
+    <Modal open={isOpen} onClose={onClose} maxWidth="max-w-5xl" bare>
+        <div className="relative flex h-[85vh] w-full overflow-hidden rounded-cue-xl border border-white/[0.08] bg-cue-overlay shadow-cue-panel backdrop-blur-2xl">
           {/* Glassy overlay */}
           <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
 
@@ -313,7 +304,6 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
             </div>
           </div>
         </div>
-      </div>
-    </>
+    </Modal>
   );
 }
