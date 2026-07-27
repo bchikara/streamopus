@@ -18,7 +18,7 @@ export default function AudioWaveform({
   height = 64,
   barWidth = 2,
   barGap = 1,
-  barColor = 'rgba(168, 85, 247, 0.6)', // Purple color
+  barColor = 'rgba(199, 240, 0, 0.6)',
   className = '',
 }: AudioWaveformProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -117,7 +117,7 @@ export default function AudioWaveform({
           {[...Array(20)].map((_, i) => (
             <div
               key={i}
-              className="w-0.5 bg-purple-500/30 animate-pulse rounded"
+              className="w-0.5 bg-cue-lime/30 animate-pulse rounded"
               style={{
                 height: `${Math.random() * 100}%`,
                 animationDelay: `${i * 0.05}s`,

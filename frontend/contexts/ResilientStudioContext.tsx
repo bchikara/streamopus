@@ -47,6 +47,7 @@ export interface StudioParticipant {
   isScreenSharing: boolean;
   connectionState: string;
   reconnectingSince?: number;
+  connectionQuality?: ConnectionQuality;
 }
 
 export interface GlobalAudioSetting {
@@ -276,10 +277,27 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           else if (state === 'reconnecting') setLivekitState('reconnecting');
           else setLivekitState('disconnected');
         },
-        onConnectionQualityChanged: (_pid, quality) => {
-          if (quality === 'excellent' || quality === 'good') setConnectionQuality(quality);
-          else if (quality === 'poor') setConnectionQuality('poor');
-          else setConnectionQuality('fair');
+        onConnectionQualityChanged: (pid, quality) => {
+          const normalized: ConnectionQuality =
+            quality === 'excellent' || quality === 'good' ? quality
+            : quality === 'poor' ? 'poor'
+            : 'fair';
+
+          // Only OUR quality is the room-level indicator. Attributing every
+          // participant's quality to the room (the previous behaviour, which
+          // dropped the id) made one guest's poor link read as the host's own.
+          if (pid === userInfoRef.current?.userId) {
+            setConnectionQuality(normalized);
+            return;
+          }
+
+          setParticipants((prev) => {
+            const existing = prev.get(pid);
+            if (!existing || existing.connectionQuality === normalized) return prev;
+            const next = new Map(prev);
+            next.set(pid, { ...existing, connectionQuality: normalized });
+            return next;
+          });
         },
         onError: (err) => {
           logger.error('[ResilientStudio] LiveKit error', err);

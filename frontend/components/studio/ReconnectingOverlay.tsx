@@ -1,17 +1,31 @@
-/**
- * ReconnectingOverlay - Full-screen overlay shown during reconnection
- * Provides feedback about reconnection progress
- */
-
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, WifiOff, AlertCircle } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Loader2, WifiOff, RotateCw, LogOut } from 'lucide-react';
+import { StatusPill } from '@/components/cue/StatusPill';
+import { useOverlayMotion } from '@/components/cue/overlay';
+
+/**
+ * Connection-state surface for the studio — the single one. Deliberately an
+ * escalation ladder rather than one modal, because a reconnect at attempt 1 is
+ * routine and usually resolves in under two seconds:
+ *
+ *   attempts 1-2   silent (the ControlBar's ConnectionIndicator already shows it)
+ *   attempts 3+    non-blocking pill, top-center — the room stays visible, which
+ *                  is what an anxious host needs to see
+ *   gave up        full-screen — the only state that has earned blocking the view
+ *
+ * Blocking the room for a routine retry is what made this read as a fatal error.
+ */
+
+const QUIET_ATTEMPTS = 2; // resolve-in-silence window
 
 interface ReconnectingOverlayProps {
   isVisible: boolean;
   attempt: number;
   maxAttempts: number;
+  /** Real cause when known (offline / server drop / ICE). Never restate the title. */
   reason?: string;
   onCancel?: () => void;
 }
@@ -23,137 +37,126 @@ export default function ReconnectingOverlay({
   reason,
   onCancel,
 }: ReconnectingOverlayProps) {
-  const [dots, setDots] = useState('');
-
-  // Animated dots
-  useEffect(() => {
-    if (!isVisible) return;
-
-    const interval = setInterval(() => {
-      setDots((prev) => (prev.length >= 3 ? '' : prev + '.'));
-    }, 500);
-
-    return () => clearInterval(interval);
-  }, [isVisible]);
-
-  if (!isVisible) return null;
-
-  const progress = (attempt / maxAttempts) * 100;
-  const isLastAttempt = attempt >= maxAttempts;
+  const gaveUp = isVisible && attempt >= maxAttempts;
+  const showPill = isVisible && !gaveUp && attempt > QUIET_ATTEMPTS;
 
   return (
-    <div className="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center z-[9999]">
-      <div className="max-w-md w-full mx-4">
-        {/* Card */}
-        <div className="bg-cue-surface border border-white/[0.08] rounded-cue-xl p-8 shadow-cue-panel">
-          {/* Icon */}
-          <div className="flex justify-center mb-6">
-            {isLastAttempt ? (
-              <div className="w-20 h-20 rounded-full bg-cue-danger/20 border-2 border-cue-danger flex items-center justify-center">
-                <AlertCircle className="w-10 h-10 text-cue-danger" />
-              </div>
-            ) : (
-              <div className="w-20 h-20 rounded-full bg-cue-lime/15 border-2 border-cue-lime/25 flex items-center justify-center">
-                <Loader2 className="w-10 h-10 text-cue-lime animate-spin" />
-              </div>
-            )}
-          </div>
+    <>
+      <StatusPill
+        open={showPill}
+        tone="warn"
+        icon={<Loader2 size={15} className="animate-spin" />}
+        label="Reconnecting"
+        detail={`attempt ${attempt} of ${maxAttempts}`}
+        action={onCancel ? { label: 'Leave', onClick: onCancel } : undefined}
+      />
 
-          {/* Title */}
-          <h2 className="text-cue-text text-2xl font-bold text-center mb-2">
-            {isLastAttempt ? 'Connection Failed' : `Reconnecting${dots}`}
-          </h2>
+      <ConnectionLostDialog gaveUp={gaveUp} reason={reason} onCancel={onCancel} />
+    </>
+  );
+}
 
-          {/* Description */}
-          <p className="text-cue-muted text-center mb-6">
-            {isLastAttempt
-              ? 'Unable to establish connection after multiple attempts'
-              : 'Attempting to restore your connection...'}
-          </p>
+/**
+ * Terminal state only. Full-screen is appropriate here: the session is over
+ * until the user acts, so the room behind it is no longer useful information.
+ *
+ * Deliberately NOT built on `cue/Modal`: this is the one dialog that must not be
+ * dismissable. Modal always wires Esc + backdrop-click + a close button, which
+ * would drop the user into a dead room with no way back in. Terminal states
+ * require a decision (rejoin or leave), so escape hatches are the wrong default.
+ */
+function ConnectionLostDialog({
+  gaveUp,
+  reason,
+  onCancel,
+}: {
+  gaveUp: boolean;
+  reason?: string;
+  onCancel?: () => void;
+}) {
+  const [reloading, setReloading] = useState(false);
+  const motionProps = useOverlayMotion();
 
-          {/* Progress bar */}
-          <div className="mb-6">
-            <div className="flex justify-between text-sm text-cue-muted mb-2">
-              <span>
-                Attempt {attempt} of {maxAttempts}
-              </span>
-              <span>{Math.round(progress)}%</span>
-            </div>
+  useEffect(() => {
+    if (!gaveUp) setReloading(false);
+  }, [gaveUp]);
 
-            <div className="h-2 bg-cue-raised rounded-full overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  isLastAttempt ? 'bg-red-500' : 'bg-cue-lime'
-                }`}
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          </div>
+  return (
+    <AnimatePresence>
+      {gaveUp && (
+        <motion.div
+          style={{ zIndex: 'var(--z-dialog)' }}
+          className="fixed inset-0 flex items-center justify-center p-6"
+          {...motionProps.backdrop}
+        >
+          <div className="absolute inset-0 bg-cue-bg/80 backdrop-blur-md" />
 
-          {/* Reason (if provided) */}
-          {reason && (
-            <div className="mb-6 p-3 bg-cue-raised border border-white/[0.08] rounded-lg">
-              <p className="text-xs text-cue-muted text-center">{reason}</p>
-            </div>
-          )}
+          <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="connection-lost-title"
+            className="relative w-full max-w-md rounded-cue-xl border border-white/[0.08] bg-cue-surface p-7 shadow-cue-panel"
+            {...motionProps.panel}
+          >
+            <span className="grid h-11 w-11 place-items-center rounded-cue bg-cue-danger/15 text-cue-danger">
+              <WifiOff size={20} />
+            </span>
 
-          {/* Actions */}
-          <div className="flex gap-3">
-            {isLastAttempt ? (
-              <>
-                <button
-                  onClick={() => window.location.reload()}
-                  className="flex-1 py-3 px-4 bg-cue-lime hover:brightness-105 text-cue-bg rounded-lg font-semibold transition-colors"
-                >
-                  Reload Page
-                </button>
-                {onCancel && (
-                  <button
-                    onClick={onCancel}
-                    className="flex-1 py-3 px-4 bg-cue-raised hover:bg-white/10 text-white rounded-lg font-semibold transition-colors"
-                  >
-                    Cancel
-                  </button>
-                )}
-              </>
-            ) : (
-              onCancel && (
-                <button
-                  onClick={onCancel}
-                  className="w-full py-3 px-4 bg-cue-raised hover:bg-white/10 text-white rounded-lg font-semibold transition-colors"
-                >
-                  Cancel
-                </button>
-              )
-            )}
-          </div>
+            <h2
+              id="connection-lost-title"
+              className="mt-5 font-display text-xl font-medium tracking-tight text-cue-text"
+            >
+              We lost the connection
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-cue-muted">
+              We couldn’t get you back into the studio.{' '}
+              {reason
+                ? reason
+                : 'This is usually your network rather than anything on your side of the recording.'}
+            </p>
 
-          {/* Tips */}
-          {isLastAttempt && (
-            <div className="mt-6 p-4 bg-cue-raised/50 rounded-lg">
-              <h3 className="text-white text-sm font-semibold mb-2 flex items-center gap-2">
-                <WifiOff className="w-4 h-4" />
-                Troubleshooting Tips
-              </h3>
-              <ul className="space-y-1 text-xs text-cue-muted">
-                <li>• Check your internet connection</li>
-                <li>• Disable VPN if enabled</li>
-                <li>• Clear browser cache and try again</li>
-                <li>• Contact support if problem persists</li>
+            <div className="mt-5 rounded-cue border border-white/[0.06] bg-cue-raised/60 p-4">
+              <p className="text-xs font-medium text-cue-text">Worth trying, in order</p>
+              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-cue-muted">
+                <li>Check your internet connection, then rejoin</li>
+                <li>Turn off any VPN or proxy and try again</li>
+                <li>Switch to a wired network or a different Wi-Fi band</li>
               </ul>
             </div>
-          )}
-        </div>
 
-        {/* Status indicator */}
-        <div className="mt-4 text-center">
-          <p className="text-xs text-cue-faint">
-            {isLastAttempt
-              ? 'Connection could not be established'
-              : 'Please wait while we restore your connection'}
-          </p>
-        </div>
-      </div>
-    </div>
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => {
+                  setReloading(true);
+                  window.location.reload();
+                }}
+                disabled={reloading}
+                className="flex flex-1 items-center justify-center gap-2 rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-70"
+              >
+                {reloading ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <RotateCw size={15} />
+                )}
+                {reloading ? 'Rejoining…' : 'Rejoin studio'}
+              </button>
+              {onCancel && (
+                <button
+                  onClick={onCancel}
+                  className="flex items-center justify-center gap-2 rounded-cue border border-white/[0.08] px-4 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                >
+                  <LogOut size={15} />
+                  Leave
+                </button>
+              )}
+            </div>
+
+            <p className="mt-4 text-center text-xs text-cue-faint">
+              Anything already recorded is stored locally and still uploads.
+            </p>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

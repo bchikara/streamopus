@@ -14,7 +14,7 @@ interface SimpleAudioWaveformProps {
 export default function SimpleAudioWaveform({
   audioElement,
   height = 64,
-  barColor = 'rgba(168, 85, 247, 0.6)',
+  barColor = 'rgba(199, 240, 0, 0.6)',
   className = '',
 }: SimpleAudioWaveformProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -114,16 +114,12 @@ export default function SimpleAudioWaveform({
     } catch (error) {
       logger.error('Error setting up audio visualization:', error);
 
-      // Draw static placeholder waveform
-      ctx.fillStyle = barColor;
-      const numBars = 50;
-      const barWidth = width / numBars;
-
-      for (let i = 0; i < numBars; i++) {
-        const barHeight = Math.random() * height * 0.6 + height * 0.2;
-        const y = (height - barHeight) / 2;
-        ctx.fillRect(i * barWidth, y, barWidth - 2, barHeight);
-      }
+      // Never synthesize a signal: a meter that invents activity while the
+      // analyser is dead tells the user their audio is fine when we don't know
+      // that. Draw an explicit flat baseline instead.
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.fillRect(0, height / 2 - 0.5, width, 1);
     }
   }, [audioElement, height, barColor]);
 

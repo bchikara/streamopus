@@ -206,7 +206,11 @@ function AudioChannel({
       <div className="px-5 py-5 bg-black/30">
         <div className="mb-3 flex items-center justify-between">
           <span className="text-cue-muted text-xs font-semibold uppercase tracking-wider">Level</span>
-          <span className="text-green-400 text-sm font-bold font-mono">
+          <span
+            className={`text-sm font-bold font-mono ${
+              muted || !participant.isMicOn ? 'text-cue-faint' : 'text-cue-lime'
+            }`}
+          >
             {muted ? 'MUTED' : participant.isMicOn ? `${Math.round(visualLevel)}%` : 'OFF'}
           </span>
         </div>
@@ -214,6 +218,7 @@ function AudioChannel({
         {/* Audio bars (threshold visualization) */}
         <AudioMeter
           level={visualLevel}
+          inactive={muted || !participant.isMicOn}
         />
       </div>
 

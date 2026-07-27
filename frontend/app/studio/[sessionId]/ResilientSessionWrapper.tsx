@@ -3,12 +3,12 @@
 /**
  * Resilient Session Wrapper
  *
- * Wraps session pages with resilience features:
- * - Connection status banner
- * - Automatic reconnection (no modal - like Google Meet)
+ * Automatic rejoin is handled by ResilientStudioContext. Connection-state UI is
+ * owned solely by ReconnectingOverlay (mounted in the studio views) — this
+ * wrapper used to add a second, competing banner that rendered at the same time
+ * from a different state source. Kept as the session-scoped boundary for future
+ * resilience concerns.
  */
-
-import { ReconnectionBanner } from '@/components/studio/ReconnectionBanner';
 
 interface ResilientSessionWrapperProps {
   sessionId: string;
@@ -16,16 +16,5 @@ interface ResilientSessionWrapperProps {
 }
 
 export function ResilientSessionWrapper({ sessionId: _sessionId, children }: ResilientSessionWrapperProps) {
-  // Automatic rejoin is handled by ResilientStudioContext
-  // No modal needed - just like Google Meet, it automatically rejoins
-
-  return (
-    <>
-      {/* Connection status banner - only shows when there are issues */}
-      <ReconnectionBanner />
-
-      {/* Session content */}
-      {children}
-    </>
-  );
+  return <>{children}</>;
 }

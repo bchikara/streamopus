@@ -17,6 +17,7 @@ interface ParticipantTile {
   hasRaisedHand?: boolean;
   connectionState?: string;
   reconnectingSince?: number;
+  connectionQuality?: string;
   isScreenShareTile?: boolean;
   originalParticipantId?: string;
 }
@@ -90,6 +91,7 @@ export function ParticipantGrid({
       hasRaisedHand: p.hasRaisedHand || false,
       connectionState: p.connectionState || 'connecting',
       reconnectingSince: p.reconnectingSince,
+      connectionQuality: p.connectionQuality,
     })),
     ...Array.from(participants.values())
       .filter((p) => p.isScreenSharing === true)

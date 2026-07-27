@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useScriptTeleprompter } from '@/hooks/useScriptTeleprompter';
@@ -18,6 +18,7 @@ import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
 import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
+import { StudioLoading } from '@/components/studio/StudioLoading';
 import { RecordingSettingsModal } from '@/components/studio/modals/RecordingSettingsModal';
 import { RecordingAnalyticsModal } from '@/components/studio/modals/RecordingAnalyticsModal';
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
@@ -241,13 +242,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   if (!isJoined) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-cue-bg px-6">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 text-cue-lime animate-spin mx-auto mb-4" />
-          <p className="text-cue-text text-base font-medium">Joining studio…</p>
-          <p className="text-cue-muted text-sm mt-1">Setting up your camera and mic</p>
-        </div>
-      </div>
+      <StudioLoading
+        label="Joining the studio"
+        detail="Setting up your camera and mic"
+        slowHint="Still connecting. If this doesn’t clear, reload the page — nothing is recording yet."
+      />
     );
   }
 
@@ -292,13 +291,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       {/* Main Content */}
       <div className="flex-1 flex relative z-10">
         <div className="flex-1 flex flex-col min-h-0">
-          {isJoined && !session.isReconnecting && (
-            <div className="h-12 bg-cue-lime flex items-center justify-center gap-3 relative z-20" style={{ display: 'none' }}>
-              <div className="w-4 h-4 border-2 border-cue-bg border-t-transparent rounded-full animate-spin"></div>
-              <span className="text-cue-bg font-semibold">Connection lost - Reconnecting...</span>
-            </div>
-          )}
-
           <StudioNavbar
             userName={user?.name || 'Host'}
             isHost={isHost}
@@ -463,7 +455,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         isVisible={isReconnecting}
         attempt={reconnectAttempt}
         maxAttempts={maxRetries}
-        reason="Connection lost. Attempting to reconnect..."
+        onCancel={() => router.push('/dashboard')}
       />
 
       {showRecordingSettings && (

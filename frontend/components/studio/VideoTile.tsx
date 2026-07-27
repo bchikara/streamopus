@@ -3,6 +3,7 @@
 import VideoPlayer from '@/components/studio/VideoPlayer';
 import { InviteCard } from '@/components/studio/InviteCard';
 import { FloatingEmojiContainer } from '@/components/studio/FloatingEmoji';
+import { TileConnectionState, type TileConnection } from '@/components/studio/TileConnectionState';
 import { Mic, MicOff, Hand, Pin } from 'lucide-react';
 
 interface VideoTileParticipant {
@@ -13,6 +14,7 @@ interface VideoTileParticipant {
   isMicOn: boolean;
   hasRaisedHand?: boolean;
   connectionState?: string;
+  connectionQuality?: string;
   isScreenShareTile?: boolean;
   originalParticipantId?: string;
 }
@@ -33,6 +35,19 @@ interface VideoTileProps {
     copiedLink: boolean;
     onCopy: () => void;
   };
+}
+
+/**
+ * A live-but-degraded link is a different state from a dropped one: it earns a
+ * corner badge, not a dimmed tile. Connection state always outranks quality.
+ */
+function resolveTileConnection(participant: VideoTileParticipant): TileConnection {
+  const state = participant.connectionState ?? 'connected';
+  if (state === 'connecting' || state === 'reconnecting' || state === 'lost') {
+    return state;
+  }
+  if (participant.connectionQuality === 'poor') return 'weak';
+  return 'connected';
 }
 
 export function VideoTile({
@@ -82,30 +97,17 @@ export function VideoTile({
             </div>
             <p className="text-cue-text font-medium">{participant.name}</p>
             <p className="text-cue-muted text-sm mt-1">
-              {isLocal && participant.isCameraOn && !hasStream ? 'No stream - check console (F12)' : 'Camera off'}
+              {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : 'Camera off'}
             </p>
           </div>
         </div>
       )}
 
-      {participant.connectionState === 'connecting' && (
-        <div className="absolute inset-0 bg-cue-bg/95 backdrop-blur-sm flex items-center justify-center z-10 rounded-cue-xl">
-          <div className="text-center">
-            <div className="w-12 h-12 border-3 border-cue-raised border-t-cue-text rounded-full animate-spin mx-auto mb-3"></div>
-            <div className="text-cue-muted text-base font-medium mb-1">Connecting...</div>
-            <div className="text-cue-faint text-sm">{participant.name}</div>
-          </div>
-        </div>
-      )}
-
-      {participant.connectionState === 'reconnecting' && (
-        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-10 rounded-cue-xl">
-          <div className="text-center">
-            <div className="w-12 h-12 border-4 border-cue-lime border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-            <div className="text-cue-text text-lg font-semibold">Reconnecting...</div>
-          </div>
-        </div>
-      )}
+      <TileConnectionState
+        state={resolveTileConnection(participant)}
+        name={participant.name}
+        isLocal={isLocal}
+      />
 
       {participant.hasRaisedHand && (
         <div className="absolute top-3 left-3 px-3 py-1.5 bg-cue-lime backdrop-blur-sm rounded-cue flex items-center gap-2 shadow-lg animate-pulse">
