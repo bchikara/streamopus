@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { X, Settings2, ChevronDown, AlertCircle } from 'lucide-react';
 import { useRecording } from '@/contexts/RecordingContext';
+import { Sheet } from '@/components/cue/Sheet';
 
 interface CleanStudioSettingsPanelProps {
   isOpen: boolean;
@@ -58,41 +59,41 @@ export default function CleanStudioSettingsPanel({
     { value: 'japanese', label: 'Japanese' },
   ];
 
-  if (!isOpen) return null;
-
+  // Modal Sheet: you change capture settings here and commit, rather than
+  // referencing it while running the room.
+  //
+  // Its three custom dropdowns use `fixed inset-0` click-catchers at z-40 with
+  // the menu above them at z-50. That pairing is safe here even though the
+  // Sheet sits at --z-dialog (80): Sheet's panel is transform-animated, which
+  // creates both a containing block and a stacking context, so these values
+  // resolve relative to the panel and never race the app-level ladder. Keep
+  // them local — promoting them to ladder tokens would put them in a different
+  // context from the menu and break the dismiss behaviour.
   return (
-    <>
-      {/* Backdrop with enhanced blur */}
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-md z-40 transition-opacity duration-300"
-        onClick={onClose}
-      />
-
-      {/* Side Panel - Glassmorphism Design */}
-      <div className={`fixed right-0 top-0 bottom-0 w-full max-w-md backdrop-blur-2xl bg-cue-surface border-l border-white/[0.08] shadow-cue-panel z-50 overflow-y-auto transition-transform duration-300 ease-out ${
-        isOpen ? 'translate-x-0' : 'translate-x-full'
-      }`}>
-        {/* Glassy overlay */}
-        <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
-
-        {/* Content */}
-        <div className="relative">
-          {/* Header with glassy effect */}
-          <div className="sticky top-0 backdrop-blur-xl bg-cue-surface border-b border-white/[0.08] p-5 flex items-center justify-between z-10">
+    <Sheet
+      open={isOpen}
+      onClose={onClose}
+      side="right"
+      width="w-full max-w-md"
+      modal
+      header={
+        <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.08] p-5">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-cue bg-cue-lime/10 border border-cue-lime/25">
                 <Settings2 className="w-5 h-5 text-cue-lime" />
               </div>
-              <h2 className="text-lg font-bold text-cue-text">Quick Settings</h2>
+              <h2 id="cue-sheet-title" className="font-display text-base font-medium tracking-tight text-cue-text">Quick settings</h2>
             </div>
             <button
               onClick={onClose}
-              className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-white/10 rounded-cue"
+              aria-label="Close quick settings"
+              className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-white/10 rounded-cue focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
             >
               <X className="w-5 h-5" />
             </button>
-          </div>
-
+        </div>
+      }
+    >
           {/* Content with padding */}
           <div className="p-6 space-y-6">
             {/* Recording Indicator with glassy design */}
@@ -292,8 +293,6 @@ export default function CleanStudioSettingsPanel({
               <span>All Settings</span>
             </button>
           </div>
-        </div>
-      </div>
-    </>
+    </Sheet>
   );
 }
