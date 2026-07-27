@@ -12,7 +12,13 @@ Scope note: this doc is about the *feedback layer*, not the room layout. Room la
 
 **✅ D-18 complete** — `UploadControls`, `StorageEstimate`, `RecordingQualitySelector` swept off `bg-[#2a2d45]` (cold blue-grey against warm-black surfaces — the actual source of the clash), `bg-[#1E1C1A]` (that IS `cue-raised`, just spelled as hex), a `#8b5cf6` purple toggle, and their traffic-light status colors.
 
-**Open:** D-10 final motion sweep — largely handled surface-by-surface as each was rebuilt; worth one pass to confirm nothing hard-cuts. Everything else in this doc is shipped.
+**◐ D-10 — the high-stakes half is done, the rest is logged.** A motion audit found the D-12 migration wasn't fully landing: `cue/Modal` and `cue/Sheet` animate correctly, but `HostView` mounted **seven** of them behind a second `{showX && ...}` gate that unmounts the `AnimatePresence` before `exit` can run — so they faded in and hard-cut out. Fixed, plus the two largest hard cuts: `RecordingIndicator` (the top-center "am I recording?" pill — the most important state signal in the room) and `Teleprompter` (full-screen scrim). See `cc75614cf`.
+
+**Two patterns worth knowing, since they'll recur:**
+1. An outer `{flag && <Modal isOpen={flag}/>}` silently defeats the modal's own exit animation. Mount unconditionally; let `isOpen` drive it.
+2. Clearing the *data* a modal renders (`setCurrentError(null)`) unmounts it just as effectively as the flag. Defer teardown past the exit duration (`MODAL_EXIT_MS`).
+
+**Remaining D-10 (low stakes, in-panel, safe to batch):** hard cuts on `RecordingQualityIndicator`, `RecordingSettingsPanel`'s locked-settings banner, `LiveStreamPanel`'s error banner, `UploadQueuePanel` / `RecordingUploadSidebar` / `UploadControls` / `StorageEstimate` status rows, `SourceAudioControls`' CLIP↔Processing badge swap, several empty states (`AudioMixerPanel`, `MediaTrackList`, `ChatSidebar`), the `VideoTile`/`VideoPreview` camera-off↔live swap, the lobby name-validation message, and the loading→studio handoff at `app/studio/[sessionId]/page.tsx`. Also: `ChatSidebar`'s typing indicator is enter-only (no `exit`, not inside `AnimatePresence`), and `JoinRequestNotification`'s `if (requests.length === 0) return null` sits *above* its `AnimatePresence`, so dismissing the **last** request hard-cuts while any other animates out.
 
 **Every shipped surface names its reference product in a header comment** (`design-inspiration` skill, mandatory before any UI work) so the reasoning survives and nobody "simplifies" a pattern back into a modal.
 

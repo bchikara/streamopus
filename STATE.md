@@ -54,7 +54,27 @@ Failed uploads also get their own persistent `role="alert"` pill (no auto-dismis
 
 **D-18 ✅ — token sweep done.** `UploadControls`, `StorageEstimate`, `RecordingQualitySelector` off `bg-[#2a2d45]` (a *cold* blue-grey — that's why it clashed with the warm `#0B0A0A` surfaces), `bg-[#1E1C1A]` (which is `cue-raised` spelled as hex), a `#8b5cf6` purple toggle, and traffic-light status colors. **Gotcha:** those three files are CRLF; a naive Python rewrite normalized them to LF and showed all 964 lines as changed. Restore endings after scripted edits, or the diff is unreviewable.
 
-**Next:** **D-10** final motion sweep — largely handled surface-by-surface as each was rebuilt, worth one pass to confirm nothing hard-cuts. That closes out `docs/STUDIO_DESIGN_IMPROVEMENTS.md` entirely; after it, the studio design pass is done and the next real work is the **AI clip/social engine** (still mock UI — the actual product, per `CLAUDE.md`). Non-studio `alert()` cleanup remains out of scope: `components/modals/UploadFileModal.tsx` (3), `app/contact`, `app/components/GoogleOneTap.tsx`, `app/editor/[id]/components/TrackList.tsx`.
+**D-10 ◐ — high-stakes half done (`cc75614cf`).** The audit caught my own D-12 migration not fully landing: `HostView` mounted **7** migrated modals behind a second `{showX && …}` gate, which unmounts the `AnimatePresence` before `exit` runs — they animated in and hard-cut out. **Two gotchas that will recur:** (1) an outer `{flag && <Modal isOpen={flag}/>}` defeats the modal's own exit — mount unconditionally, let `isOpen` drive it; (2) clearing the *data* a modal renders unmounts it just as effectively as the flag, so defer teardown past `MODAL_EXIT_MS`. Also fixed the two largest hard cuts: `RecordingIndicator` (the top-center "am I recording?" pill) and `Teleprompter` (full-screen scrim). Remaining items are low-stakes in-panel states, itemised in `docs/STUDIO_DESIGN_IMPROVEMENTS.md` D-10 — safe to batch, no need to block on them.
+
+---
+
+## THE DECISION POINT (2026-07-27)
+
+The studio design pass is effectively done. `LAUNCH_READINESS.md` and `CLAUDE.md` disagree about what comes next, and it should be settled deliberately rather than by drift:
+
+**Option A — build the AI engine (the moat).** Per `CLAUDE.md` this *is* the product; capture is just the front door. Verified state of the ground: **no `Clip`/`Post`/`SocialAccount` model, no clip or publish route — zero backend.** But the foundation is better than the docs imply:
+- `Transcript` already stores **word-level timestamps** (`ITranscriptWord{start,end,text,confidence}`) — exactly the input a moment-detector needs, and it means clips can cut on real word boundaries.
+- `fluent-ffmpeg` is already a backend dependency and ffmpeg is installed.
+- There's a working BullMQ cascade to extend (`finalizeRecording → audioExtraction → waveform → transcription → …`); a `clipDetection` queue follows the existing `waveformQueue` pattern.
+- `Track` rows carry real R2 keys + `duration` + `status:'ready'`, so a cutter has a source file.
+- The mock UI already specifies the build order (`app/dashboard/grow/page.tsx:22`): **Clipper first** — "real-ish now (we own recordings + the clip pipeline)" — then Publisher, then Engager.
+→ First real slice: `Clip` model + `clipDetectionQueue` that scores transcript windows and cuts with ffmpeg, replacing `ClipRail`'s fake virality scores with real ones.
+
+**Option B — ship the studio.** `LAUNCH_READINESS.md` lists remaining reliability edge cases; P0-3 verified only the happy path.
+
+Recommendation: **A**. The studio is verified end-to-end and now well-designed; the engine is the differentiator and is still 100% mock, which is also the biggest honesty gap left in the product (`ClipRail` shows invented virality numbers).
+
+**Also open, unrelated to either:** `--opus-*` retheme (~100 refs, see kill-list), non-studio `alert()` cleanup (`components/modals/UploadFileModal.tsx` ×3, `app/contact`, `app/components/GoogleOneTap.tsx`, `app/editor/[id]/components/TrackList.tsx`), and the queue-layer `process.env.REDIS_HOST` hygiene sweep.
 
 ## Current focus
 
@@ -106,9 +126,10 @@ DONE:
 - [x] Studio fully rethemed to cue/lime (`89b0ca56a`): 49 components swept off opus-purple/gold/orange → cue tokens. Connect-screen PermissionModal too (`earlier`). tsc + studio eslint clean.
 
 STILL TO DO:
-- [ ] Delete orphan tokens (`--opus-*`, `--ck-flame` orange) from globals.css (now that studio no longer references them — verify nothing else does first). NOTE: `opus-purple/gold/dark` weren't even in tailwind config, so those classes were rendering as nothing.
+- [x] ~~Delete orphan tokens (`--opus-*`, `--ck-flame`)~~ **CORRECTED 2026-07-27 — do NOT do this as a cleanup.** The old note claimed `opus-purple/gold` "weren't even in tailwind config, so those classes were rendering as nothing." Both halves are false: they ARE in `tailwind.config.ts`, and they're referenced **~100 times** across the landing pages, marketing pages (`about`/`about-us`/`pricing`/`contact`/`terms`/`privacy`/`cookies`/`verify`), `app/editor/*`, and the old `components/dashboard/` tree. Deleting the tokens breaks all of it. Retheming those surfaces to cue is a real project, not hygiene — file it as one when the landing direction is settled. (`--ck-flame` is genuinely unreferenced and can go with it.)
+- [x] Orphaned animations removed (`d8f882e9d`): `fade-in`, `slide-in-right`, `slide-out-right`, `shimmer`, `scan`, `gradient-xy` — plus their keyframes. Also fixed `.spinner` in globals.css, which was rendering **purple** in `app/editor/[id]`.
 - [ ] Guard/remove `preview/*`, `/style`, `canvas-poc`; delete dead `Sidebar.tsx`; add Schedule to `DashboardShell` nav; merge `/about-us`; fix `/careers` + `#demo`.
-- [ ] Retheme the 3 excluded studio files (DeviceSelector/VideoPreview/VisualEffectsModal) once their in-progress redesign work is settled.
+- [x] ~~Retheme the 3 excluded studio files~~ — `DeviceSelector` and `VisualEffectsModal` were already on-token (verified); `VisualEffectsModal` now also runs on `cue/Modal`.
 
 ## Not committed yet
 
