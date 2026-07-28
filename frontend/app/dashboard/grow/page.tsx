@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import { DashboardShell, Badge, Button } from '@/components/cue';
 import { PreviewBanner } from '@/components/cue/dashboard/PreviewBanner';
+import { ClipReviewSheet } from '@/components/cue/dashboard/ClipReviewSheet';
+import { useClips } from '@/hooks/useClips';
 import { BrandIcon, type BrandName } from '@/components/dark/BrandIcon';
 import { ScrollLottie } from '@/components/dark/ScrollLottie';
 
@@ -19,10 +21,17 @@ import { ScrollLottie } from '@/components/dark/ScrollLottie';
  * propose, the user approves — except pre-approved "safe" replies
  * which auto-send.
  *
- * All data is MOCK. Real services slot in later, in this build order:
- *   1. Clipper   — real-ish now (we own recordings + the clip pipeline)
- *   2. Publisher — manual scheduling UI now; platform posting later
- *   3. Engager   — safe-template auto-send + draft-for-approval; last
+ * Build order, and what is REAL as of 2026-07-28:
+ *   1. Clipper   — REAL. Reads GET /api/clips; count, summary and the Review
+ *                  CTA all come from detected clips. Rendering media is not
+ *                  built yet, so the review sheet offers keep/discard only.
+ *   2. Publisher — still mock (scheduling UI only; posting APIs deferred)
+ *   3. Engager   — still mock, gated 'soon'
+ *
+ * The Publisher/Engager summaries in INITIAL_WORKERS below are placeholder
+ * copy. Do not add numbers to them that the product cannot back — the Clipper
+ * card used to claim "Found 3 clips from Episode 12" with an inert button,
+ * which is the same class of problem as the fake dashboard data in P0-1.
  * ------------------------------------------------------------------ */
 
 type Mode = 'manual' | 'auto';
@@ -33,7 +42,9 @@ const PLATFORMS: BrandName[] = ['youtube', 'tiktok', 'instagram', 'x'];
 const STEPS: { id: string; icon: LucideIcon; label: string; detail: string; done: boolean }[] = [
   { id: 'connect', icon: Plug, label: 'Connect a platform', detail: 'YouTube, Instagram connected', done: true },
   { id: 'record', icon: Video, label: 'Record something', detail: '12 recordings in your studios', done: true },
-  { id: 'clips', icon: Scissors, label: 'Find your best clips', detail: '3 clips ready to schedule', done: true },
+  // `detail`/`done` are replaced at render time from real clip data (see
+  // `steps` in the component) — these are the pre-fetch fallback.
+  { id: 'clips', icon: Scissors, label: 'Find your best clips', detail: 'Checking your recordings…', done: false },
   { id: 'autopilot', icon: Zap, label: 'Turn on autopilot', detail: 'Workers draft clips, posts & replies — you approve', done: false },
 ];
 
@@ -49,7 +60,9 @@ interface Worker {
 }
 
 const INITIAL_WORKERS: Worker[] = [
-  { id: 'clipper', icon: Scissors, lottie: 'ai-brain-lime', name: 'Clipper', rollout: 'live', mode: 'auto', summary: 'Found 3 clips from “Episode 12” — scored for shareability.', cta: { label: 'Review 3', kind: 'review' } },
+  // Clipper's summary and CTA are overridden at render time from real API data;
+  // these values are only the pre-fetch fallback.
+  { id: 'clipper', icon: Scissors, lottie: 'ai-brain-lime', name: 'Clipper', rollout: 'live', mode: 'auto', summary: 'Looking for clips in your recordings…', cta: { label: 'Review', kind: 'review' } },
   { id: 'publisher', icon: Send, lottie: 'rocket-lime', name: 'Publisher', rollout: 'beta', mode: 'manual', summary: '5 posts drafted for Tue & Thu, 6–8 PM (your best windows).', cta: { label: 'Approve', kind: 'approve' } },
   { id: 'engager', icon: MessageCircle, lottie: 'chat-lime', name: 'Engager', rollout: 'soon', mode: 'manual', summary: 'Auto-reply to comments & DMs. Safe templates send instantly; the rest you approve.', cta: { label: 'Review 8', kind: 'review' } },
 ];
@@ -88,9 +101,36 @@ function ModeToggle({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
 export default function GrowPage() {
   const [setUp, setSetUp] = useState(false);
   const [workers, setWorkers] = useState<Worker[]>(INITIAL_WORKERS);
+  const [showClips, setShowClips] = useState(false);
 
-  const doneCount = STEPS.filter((s) => s.done).length + (setUp ? 1 : 0);
-  const total = STEPS.length;
+  // Clipper is the one worker with a real backend, so its card reads from the
+  // API instead of the mock consts above.
+  const { clips, loading: clipsLoading, loaded: clipsLoaded, updateClip } = useClips();
+
+  const clipperSummary = clipsLoading || !clipsLoaded
+    ? 'Looking for clips in your recordings…'
+    : clips.length > 0
+      ? `Found ${clips.length} clip${clips.length === 1 ? '' : 's'} across your recordings — ranked by transcript signals.`
+      : 'No clips yet. Record something with speech and Clipper will suggest cuts once the transcript is ready.';
+
+  // The clips step is the one with a real backend behind it, so it reports
+  // actual state rather than a hardcoded "3 clips ready".
+  const steps = STEPS.map((s) =>
+    s.id === 'clips'
+      ? {
+          ...s,
+          done: clips.length > 0,
+          detail: !clipsLoaded
+            ? 'Checking your recordings…'
+            : clips.length > 0
+              ? `${clips.length} clip${clips.length === 1 ? '' : 's'} suggested`
+              : 'Record something with speech to get suggestions',
+        }
+      : s,
+  );
+
+  const doneCount = steps.filter((s) => s.done).length + (setUp ? 1 : 0);
+  const total = steps.length;
   const setMode = (id: string, mode: Mode) => setWorkers((ws) => ws.map((w) => (w.id === id ? { ...w, mode } : w)));
 
   return (
@@ -127,7 +167,7 @@ export default function GrowPage() {
             </p>
 
             <div className="space-y-2.5">
-              {STEPS.map((s, i) => {
+              {steps.map((s, i) => {
                 const Icon = s.icon;
                 const isNext = !s.done;
                 return (
@@ -223,7 +263,9 @@ export default function GrowPage() {
                       <span className="font-medium text-cue-text">{w.name}</span>
                       <Badge tone={badge.tone}>{badge.label}</Badge>
                     </div>
-                    <p className="mt-2 min-h-[2.5rem] text-sm text-cue-muted">{w.summary}</p>
+                    <p className="mt-2 min-h-[2.5rem] text-sm text-cue-muted">
+                      {w.id === 'clipper' ? clipperSummary : w.summary}
+                    </p>
                     <div className="mt-4 flex items-center justify-between gap-2">
                       {locked ? (
                         <>
@@ -233,9 +275,21 @@ export default function GrowPage() {
                       ) : (
                         <>
                           <ModeToggle mode={w.mode} onChange={(m) => setMode(w.id, m)} />
-                          <Button size="sm" variant={w.cta.kind === 'approve' ? 'primary' : 'subtle'}>
-                            {w.cta.label} <ChevronRight size={14} />
-                          </Button>
+                          {w.id === 'clipper' ? (
+                            <Button
+                              size="sm"
+                              variant="subtle"
+                              disabled={clips.length === 0}
+                              onClick={() => setShowClips(true)}
+                            >
+                              {clips.length > 0 ? `Review ${clips.length}` : 'No clips yet'}
+                              {clips.length > 0 && <ChevronRight size={14} />}
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant={w.cta.kind === 'approve' ? 'primary' : 'subtle'}>
+                              {w.cta.label} <ChevronRight size={14} />
+                            </Button>
+                          )}
                         </>
                       )}
                     </div>
@@ -298,6 +352,13 @@ export default function GrowPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ClipReviewSheet
+        open={showClips}
+        onClose={() => setShowClips(false)}
+        clips={clips}
+        onUpdate={updateClip}
+      />
     </DashboardShell>
   );
 }
