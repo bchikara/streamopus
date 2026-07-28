@@ -58,6 +58,20 @@ Failed uploads also get their own persistent `role="alert"` pill (no auto-dismis
 
 ---
 
+## STUDIO — functional gaps audited (2026-07-28)
+
+New: **`docs/STUDIO_FUNCTIONAL_GAPS.md`** (S-1…S-9, every claim with file:line). The design pass covered how the studio *looks*; this covers what it *does*. Key framing: now that the UI is polished, the product **feels more capable than it is**, which makes the gaps more dangerous, not less.
+
+**S-1 is a correctness defect, not a missing feature — a mid-recording reconnect silently TRUNCATES the recording.** `LocalRecorder` runs with no timeslice (`LocalRecorder.ts:166`), so when a stream goes inactive `handleStreamInactive()` calls `stop()`, and the orchestrator treats that partial blob as the **final** segment and finalizes on it. A tab crash loses the recording entirely (chunks are memory-only). `replaceStream()` correctly **throws** rather than corrupt, so nothing replaces the stream on reconnect at all. The polished reconnect overlays + `query-recording-state` resync actively disguise this — resync only helps if the JS context survived. Fix = timeslice → segment uploads → ffmpeg stitch (LAUNCH_READINESS 4.2, ~6-10h); it also unblocks in-room device switching, real pause/resume, and overlay burn-in.
+
+**Complete-looking UI whose payload is discarded** (same class as the "Review 3" button that had no `onClick`): Brand/Text overlay sidebars throw the picked element away (`HostView.tsx:431-432`); `update-layout` backend handler has zero frontend emitters and `DynamicLayoutRenderer`/`LayoutPanel` have zero importers; `lobbyWaitingRoom` toggle controls nothing (`Session.waitingRoomEnabled` never read); host-mute handler built but unreachable (no emitter, no listener); `Participant.permissions` written on approval, never enforced.
+
+**Done immediately (`5697d5182`):** deleted `pauseRecording`/`resumeRecording` from `RecordingContext` — they only called `setRecordingState`, flipping the label to PAUSED while the MediaRecorder kept rolling. Zero consumers so never user-visible, but a loaded gun for whoever added a pause button next.
+
+**Recommended order** (full table in the doc): S-4 keyboard shortcuts + `?` overlay (cheapest real win, frontend-only) → S-3 make overlays honest → S-6 host mute/remove (backend half-built) → **S-1 if shipping to users matters most** → S-7/S-8 plumbing.
+
+---
+
 ## AI ENGINE — Clipper backend STARTED (2026-07-28)
 
 Took Option A below and built the first real backend for the AI engine. **The Clipper now has a working detection pipeline** — no longer mock. Two commits: `4cec1baae` (model + detector) and `d457a30e1` (queue + REST).
