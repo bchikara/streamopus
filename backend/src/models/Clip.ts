@@ -1,0 +1,141 @@
+import mongoose, { Document, Schema } from 'mongoose';
+
+/**
+ * A candidate short-form cut detected inside a Recording.
+ *
+ * Clips are PROPOSALS, not artifacts. Detection scores transcript windows and
+ * writes rows with `status:'suggested'` and no media; rendering to a real file
+ * happens later, only for clips a human keeps. That ordering is deliberate —
+ * cutting video is the expensive step, and most suggestions are discarded.
+ *
+ * Boundaries come from word-level transcript timestamps, so a clip starts and
+ * ends on an actual word rather than an arbitrary second.
+ */
+
+export type ClipStatus =
+  | 'suggested'   // detector proposed it; no media rendered
+  | 'rendering'   // ffmpeg cut in flight
+  | 'ready'       // media exists at s3Key
+  | 'error'       // render failed; see error
+  | 'discarded';  // human rejected it
+
+/** Why the detector thought this window was worth cutting. */
+export interface IClipSignals {
+  /** Words per minute over the window vs. the recording's median. >1 = faster. */
+  paceRatio: number;
+  /** Count of hook/opinion phrases ("the thing is", "here's why", "nobody talks about"). */
+  hookCount: number;
+  /** Count of question marks — questions tend to open shareable answers. */
+  questionCount: number;
+  /** Mean word-level ASR confidence. Low = likely garbled, penalise it. */
+  meanConfidence: number;
+  /** Window length in seconds. */
+  durationSec: number;
+}
+
+export interface IClip extends Document {
+  recordingId: mongoose.Types.ObjectId;
+  projectId: mongoose.Types.ObjectId;
+  /** Denormalised for "my clips" queries without joining through Project. */
+  userId: mongoose.Types.ObjectId;
+
+  /** Cut boundaries, seconds from the start of the source track. */
+  startSec: number;
+  endSec: number;
+
+  /** Verbatim transcript text inside the window. */
+  transcript: string;
+  /** Detector-generated title. Human-editable. */
+  title: string;
+
+  /**
+   * 0-100. Deliberately NOT called "virality" — it is a heuristic ranking over
+   * transcript signals, not a prediction of performance. The mock UI showed
+   * invented virality numbers; this replaces them with something explainable.
+   */
+  score: number;
+  /** The inputs behind `score`, kept so the UI can justify the ranking. */
+  signals: IClipSignals;
+
+  status: ClipStatus;
+
+  /** Rendered media — only present once status is 'ready'. */
+  s3Key?: string;
+  s3Bucket?: string;
+  url?: string;
+  size?: number;
+  /** Aspect the clip was rendered for, e.g. '9:16' (Shorts/Reels/TikTok). */
+  aspectRatio?: string;
+
+  error?: string;
+
+  /** Which detector version produced this, so old rows are re-scorable. */
+  detectorVersion: string;
+
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const ClipSignalsSchema = new Schema<IClipSignals>({
+  paceRatio: { type: Number, required: true },
+  hookCount: { type: Number, required: true, default: 0 },
+  questionCount: { type: Number, required: true, default: 0 },
+  meanConfidence: { type: Number, required: true, min: 0, max: 1 },
+  durationSec: { type: Number, required: true },
+}, { _id: false });
+
+const ClipSchema = new Schema<IClip>(
+  {
+    recordingId: { type: Schema.Types.ObjectId, ref: 'Recording', required: true, index: true },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+
+    startSec: { type: Number, required: true, min: 0 },
+    endSec: { type: Number, required: true, min: 0 },
+
+    transcript: { type: String, required: true },
+    title: { type: String, required: true, trim: true },
+
+    score: { type: Number, required: true, min: 0, max: 100, index: true },
+    signals: { type: ClipSignalsSchema, required: true },
+
+    status: {
+      type: String,
+      enum: ['suggested', 'rendering', 'ready', 'error', 'discarded'],
+      default: 'suggested',
+      required: true,
+      index: true,
+    },
+
+    s3Key: { type: String },
+    s3Bucket: { type: String },
+    url: { type: String },
+    size: { type: Number },
+    aspectRatio: { type: String },
+
+    error: { type: String },
+
+    detectorVersion: { type: String, required: true },
+  },
+  { timestamps: true },
+);
+
+// The primary read: best clips for a recording, highest score first.
+ClipSchema.index({ recordingId: 1, score: -1 });
+// "My clips" across the library, newest first.
+ClipSchema.index({ userId: 1, createdAt: -1 });
+// Re-detection is idempotent: one clip per (recording, window, detector).
+ClipSchema.index(
+  { recordingId: 1, startSec: 1, endSec: 1, detectorVersion: 1 },
+  { unique: true },
+);
+
+ClipSchema.pre('validate', function (next) {
+  if (this.endSec <= this.startSec) {
+    next(new Error('Clip endSec must be greater than startSec'));
+    return;
+  }
+  next();
+});
+
+export const Clip = mongoose.models.Clip || mongoose.model<IClip>('Clip', ClipSchema);
