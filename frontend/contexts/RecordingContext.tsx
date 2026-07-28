@@ -44,8 +44,6 @@ interface RecordingContextValue {
 
   startRecording: (streams: RecordingStreams) => Promise<{ recordingId: string }>;
   stopRecording: () => Promise<void>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   startSession: (sessionId: string) => void;
 
   updateQualitySettings: (settings: Partial<RecordingQualitySettings>) => void;
@@ -224,13 +222,20 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     }
   }, [currentRecording]);
 
-  const pauseRecording = useCallback(() => {
-    setRecordingState(RecordingState.PAUSED);
-  }, []);
-
-  const resumeRecording = useCallback(() => {
-    setRecordingState(RecordingState.RECORDING);
-  }, []);
+  /*
+   * pauseRecording / resumeRecording were removed deliberately (2026-07-28).
+   *
+   * They only called setRecordingState — flipping the label to PAUSED while the
+   * MediaRecorder kept rolling. Nothing consumed them, so it was never
+   * user-visible, but it was a loaded gun: the next person to add a pause button
+   * would have shipped a UI that says PAUSED while still recording.
+   *
+   * `LocalRecorder.pause()/resume()` are real and the state machine declares the
+   * transitions. Wiring them properly needs the multi-segment recording model
+   * (LAUNCH_READINESS 4.2 / docs/STUDIO_FUNCTIONAL_GAPS.md S-1) so the paused
+   * gap can be represented in the output, plus a `pause-recording` socket event
+   * so a pause propagates to guests. Until then, absent beats lying.
+   */
 
   const updateQualitySettings = useCallback((settings: Partial<RecordingQualitySettings>) => {
     setQualitySettings(prev => ({ ...prev, ...settings }));
@@ -292,8 +297,6 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     recordingTitle,
     startRecording,
     stopRecording,
-    pauseRecording,
-    resumeRecording,
     startSession,
     updateQualitySettings,
     setUploadTiming,
