@@ -74,10 +74,18 @@ Took Option A below and built the first real backend for the AI engine. **The Cl
 
 **Measured limitation, recorded in the code:** hook phrases are tuned for opinion/creator speech and scored **0** on every real transcript here (technical walkthrough, interview practice). Pace/confidence/length still rank those, but the hook component contributes nothing on expository content. Widening that signal is the next tuning step — not reweighting.
 
+**Slice 3 ✅ SHIPPED (`550f5d0e4`) — the Grow page reads real clips.** `hooks/useClips.ts` + `types/clip.ts` + `components/cue/dashboard/ClipReviewSheet.tsx`. The Clipper card's count, summary and CTA all come from `GET /api/clips`; the activation checklist's clips step likewise. Found while doing it: the "Review 3" button had **no `onClick` at all** — a dead affordance asserting work the product hadn't done.
+
+Design rule established here, worth keeping: **the score is never shown alone.** The sheet renders pace / hooks / questions / transcript-confidence alongside it, and the copy says it ranks what's worth reviewing, not how a clip will perform. A bare number invites reading it as a prediction, which is exactly what "virality 94" did. Keep/discard only — no Download or Post button, because rendering isn't built and offering it would repeat the same lie one level down.
+
+**Verified against a live stack** (seeded a real recording to the test user): detection queue → detector → Mongo (10 clips, top score 57); `GET` returns them with full signals; `PATCH` discard 200 and list drops 10→9; rename 200; empty patch 400; **re-detect created 0 / updated 10** and the discarded clip stayed discarded — which is the point of keeping the row rather than deleting it.
+
+Note: `components/redesign/ClipRail.tsx` is landing-page marketing art on the abandoned `flame`/`ink` tokens — NOT a product surface. Leave it to the landing retheme; it isn't part of the engine.
+
 **Next slices, in order:**
-1. **Frontend: replace the fake scores.** `components/redesign/ClipRail.tsx` + `app/dashboard/grow/page.tsx` currently show mock clips with invented virality. Wire them to `GET /api/clips`. This is the honesty fix and makes the work visible.
-2. **Render on keep.** A `clipRenderQueue` that cuts with ffmpeg (already a dependency) to 9:16 and uploads to R2, flipping `status: suggested -> rendering -> ready`. Only for clips a human keeps.
-3. **Then Publisher** (posting APIs), per the build order the mock UI itself specifies (`app/dashboard/grow/page.tsx:22`).
+1. **Render on keep.** A `clipRenderQueue` that cuts with ffmpeg (already a dependency) to 9:16 and uploads to R2, flipping `status: suggested → rendering → ready`. Only for clips a human keeps. This is what unlocks a real Download/Post affordance in the review sheet.
+2. **Widen the hook signal** before more weight tuning — measured at 0 on every real transcript in this DB (see the limitation note in `clipDetectionService.ts`).
+3. **Then Publisher** (posting APIs), per the build order the mock UI itself specifies.
 
 ---
 
