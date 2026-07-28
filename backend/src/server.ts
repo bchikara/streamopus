@@ -32,6 +32,7 @@ import waveformChunkRoutes from './routes/waveformChunkRoutes';
 import livekitRoutes from './routes/livekitRoutes';
 import projectRoutes from './routes/projectRoutes';
 import recordingRoutes from './routes/recordingRoutes';
+import clipRoutes from './routes/clipRoutes';
 import voiceRoutes from './routes/voiceRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
@@ -45,6 +46,7 @@ import './queues/waveformQueue';
 import './queues/chunkUploadQueue';
 import './queues/finalizeRecordingQueue';
 import './queues/recordingProcessingQueue';
+import './queues/clipDetectionQueue';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;
@@ -165,6 +167,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/recordings', recordingRoutes);
   app.use('/api/voices', voiceRoutes);
   app.use('/api/transcripts', transcriptRoutes);
+  app.use('/api/clips', clipRoutes);
   app.use('/api/edits', editRoutes);
   app.use('/api/exports', exportRoutes);
 

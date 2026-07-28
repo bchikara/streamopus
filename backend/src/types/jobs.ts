@@ -52,3 +52,8 @@ export interface TranscriptionJob {
   language?: string;
   userId?: string;
 }
+
+export interface ClipDetectionJob {
+  recordingId: string;
+  userId?: string;
+}

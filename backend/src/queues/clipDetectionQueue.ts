@@ -1,0 +1,164 @@
+import Queue from 'bull';
+import { Project, Recording } from '../models/Project';
+import { Transcript } from '../models/Transcript';
+import { Clip } from '../models/Clip';
+import { detectClips, DETECTOR_VERSION } from '../services/clipDetectionService';
+import { getIO } from '../services/socketService';
+import { env } from '../config/env';
+import { logger } from '../utils/logger';
+
+import type { ClipDetectionJob } from '../types/jobs';
+
+export type { ClipDetectionJob } from '../types/jobs';
+
+/**
+ * Detects clip candidates once a recording has a transcript.
+ *
+ * Runs at the tail of the existing cascade (finalizeRecording -> audioExtraction
+ * -> waveform -> transcription -> HERE), because word-level timestamps are the
+ * detector's only input.
+ *
+ * Detection writes proposals only — no media is cut. Rendering is a separate,
+ * later step, triggered per clip the user actually keeps.
+ */
+
+const MAX_CLIPS_PER_RECORDING = 10;
+
+export const clipDetectionQueue = new Queue<ClipDetectionJob>('clip-detection', {
+  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+});
+
+/** Best-effort UI emit — a socket failure must never fail detection. */
+function emitToUser(userId: string | undefined, event: string, data: unknown): void {
+  if (!userId) return;
+  try {
+    getIO().to(`user:${userId}`).emit(event, data);
+  } catch {
+    // Socket.io not initialised (e.g. worker-only boot) — nothing to do.
+  }
+}
+
+clipDetectionQueue.process(async (job) => {
+  const { recordingId, userId } = job.data;
+
+  const transcript = await Transcript.findOne({ recordingId });
+  if (!transcript) {
+    logger.warn('Clip detection skipped: no transcript', { jobId: job.id, recordingId });
+    return { success: false, reason: 'no-transcript', clipsCreated: 0 };
+  }
+  if (!Array.isArray(transcript.words) || transcript.words.length === 0) {
+    // A transcript with full text but no word timings can't be cut on word
+    // boundaries, so there is nothing safe to propose.
+    logger.warn('Clip detection skipped: transcript has no word timings', { jobId: job.id, recordingId });
+    return { success: false, reason: 'no-word-timings', clipsCreated: 0 };
+  }
+
+  const recording = await Recording.findById(recordingId).select('projectId');
+  if (!recording) {
+    logger.warn('Clip detection skipped: recording missing', { jobId: job.id, recordingId });
+    return { success: false, reason: 'no-recording', clipsCreated: 0 };
+  }
+
+  const candidates = detectClips(
+    transcript.words,
+    transcript.duration,
+    MAX_CLIPS_PER_RECORDING,
+  );
+
+  if (candidates.length === 0) {
+    logger.info('Clip detection found no candidates', {
+      jobId: job.id, recordingId, duration: transcript.duration,
+    });
+    emitToUser(userId, 'clips-detected', { recordingId, clips: [], count: 0 });
+    return { success: true, clipsCreated: 0 };
+  }
+
+  // Resolve the owner from the project so "my clips" works without a join.
+  const project = await Project.findById(recording.projectId).select('userId');
+  const ownerId = project?.userId;
+  if (!ownerId) {
+    logger.warn('Clip detection skipped: project owner unresolved', { jobId: job.id, recordingId });
+    return { success: false, reason: 'no-owner', clipsCreated: 0 };
+  }
+
+  // Idempotent: the unique (recordingId, startSec, endSec, detectorVersion)
+  // index means a re-run updates rather than duplicating, so this job is safe
+  // to retry and safe to trigger manually.
+  const ops = candidates.map((c) => ({
+    updateOne: {
+      filter: {
+        recordingId: recording._id,
+        startSec: c.startSec,
+        endSec: c.endSec,
+        detectorVersion: DETECTOR_VERSION,
+      },
+      update: {
+        $set: {
+          transcript: c.transcript,
+          title: c.title,
+          score: c.score,
+          signals: c.signals,
+        },
+        $setOnInsert: {
+          recordingId: recording._id,
+          projectId: recording.projectId,
+          userId: ownerId,
+          startSec: c.startSec,
+          endSec: c.endSec,
+          detectorVersion: DETECTOR_VERSION,
+          status: 'suggested',
+        },
+      },
+      upsert: true,
+    },
+  }));
+
+  const result = await Clip.bulkWrite(ops, { ordered: false });
+  const created = result.upsertedCount ?? 0;
+
+  logger.info('Clip detection complete', {
+    jobId: job.id,
+    recordingId,
+    candidates: candidates.length,
+    created,
+    updated: result.modifiedCount ?? 0,
+    topScore: candidates[0]?.score,
+  });
+
+  emitToUser(userId, 'clips-detected', {
+    recordingId,
+    count: candidates.length,
+    clips: candidates.map((c) => ({
+      startSec: c.startSec,
+      endSec: c.endSec,
+      title: c.title,
+      score: c.score,
+    })),
+  });
+
+  return { success: true, clipsCreated: created, candidates: candidates.length };
+});
+
+clipDetectionQueue.on('failed', (job, err) => {
+  logger.error('Clip detection job failed', {
+    jobId: job?.id,
+    recordingId: job?.data?.recordingId,
+    error: err.message,
+  });
+});
+
+clipDetectionQueue.on('stalled', (job) => {
+  logger.warn('Clip detection job stalled', { jobId: job.id });
+});
+
+export async function addClipDetectionJob(
+  recordingId: string,
+  userId?: string,
+): Promise<Queue.Job<ClipDetectionJob>> {
+  const job = await clipDetectionQueue.add(
+    { recordingId, userId },
+    { attempts: 2, backoff: { type: 'exponential', delay: 5000 }, timeout: 120000 },
+  );
+  logger.info('Clip detection job queued', { jobId: job.id, recordingId });
+  return job;
+}

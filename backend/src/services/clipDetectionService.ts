@@ -30,6 +30,13 @@ const MAX_OVERLAP = 0.5;
 /**
  * Phrases that tend to precede a self-contained point. Matched as substrings on
  * lowercased text, so they catch mid-sentence use too.
+ *
+ * KNOWN LIMITATION, measured against real transcripts in this DB: these are
+ * tuned for opinion/creator speech and score 0 on technical walkthroughs and
+ * interview practice. Pace, confidence and length still rank those sensibly, but
+ * the hook component contributes nothing — so ranking is weaker exactly where
+ * the content is more expository. Widening this list (or adding a semantic
+ * signal) is the highest-value next tuning step, not more weight tinkering.
  */
 const HOOK_PHRASES = [
   'the thing is', 'here is why', "here's why", 'the problem with', 'nobody talks about',

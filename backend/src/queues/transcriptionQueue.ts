@@ -150,6 +150,18 @@ transcriptionQueue.process(async (job) => {
 
     logger.info('Transcription complete', { jobId: job.id, recordingId, wordCount: transcript.words.length });
 
+    // Tail of the cascade: word-level timings now exist, so clip candidates can
+    // be detected. Imported lazily to avoid a circular queue import, and kept
+    // best-effort — a detection failure must never fail the transcript itself.
+    try {
+      const { addClipDetectionJob } = await import('./clipDetectionQueue');
+      await addClipDetectionJob(String(recording._id), userId);
+    } catch (clipErr) {
+      logger.warn('Clip detection could not be queued', {
+        recordingId, error: (clipErr as Error).message,
+      });
+    }
+
     return { success: true, recordingId, wordCount: transcript.words.length };
   } catch (error) {
     logger.error('Transcription failed', { jobId: job.id, recordingId, error: (error as Error).message });

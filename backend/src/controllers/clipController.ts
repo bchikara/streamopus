@@ -1,0 +1,125 @@
+import { Request, Response } from 'express';
+import { Clip } from '../models/Clip';
+import { Project, Recording } from '../models/Project';
+import { Transcript } from '../models/Transcript';
+import { addClipDetectionJob } from '../queues/clipDetectionQueue';
+import { logger } from '../utils/logger';
+
+/**
+ * Clips REST surface. Per API_DESIGN.md these are flat list reads, simple
+ * status mutations, and an async job trigger — so REST, not GraphQL.
+ *
+ * Every handler scopes by the authenticated user's id. Clips carry a
+ * denormalised `userId`, so ownership is enforced in the query itself rather
+ * than by a follow-up join that could be forgotten.
+ */
+
+/** GET /api/clips?recordingId=&status=&limit= — best clips first. */
+export const listClips = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = req.user!;
+    const { recordingId, status } = req.query;
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+
+    const filter: Record<string, unknown> = { userId: user.userId };
+    if (typeof recordingId === 'string' && recordingId) filter.recordingId = recordingId;
+    if (typeof status === 'string' && status) filter.status = status;
+    // Rejected clips are kept for re-scoring but never listed by default.
+    else filter.status = { $ne: 'discarded' };
+
+    const clips = await Clip.find(filter).sort({ score: -1, createdAt: -1 }).limit(limit);
+
+    res.json({ success: true, clips, count: clips.length });
+  } catch (error) {
+    logger.error('GET /api/clips failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not load clips' });
+  }
+};
+
+/**
+ * POST /api/clips/detect — (re)run detection for a recording.
+ *
+ * Async trigger: returns 202 with the job id rather than blocking, matching the
+ * other pipeline triggers. Safe to call repeatedly — detection upserts against a
+ * unique (recording, window, detectorVersion) index.
+ */
+export const detectClipsForRecording = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = req.user!;
+    const { recordingId } = req.body as { recordingId?: string };
+
+    if (!recordingId) {
+      res.status(400).json({ success: false, message: 'recordingId is required' });
+      return;
+    }
+
+    const recording = await Recording.findById(recordingId).select('projectId');
+    if (!recording) {
+      res.status(404).json({ success: false, message: 'Recording not found' });
+      return;
+    }
+
+    // Ownership is on the project, so verify there rather than trusting the body.
+    const project = await Project.findOne({ _id: recording.projectId, userId: user.userId });
+    if (!project) {
+      res.status(404).json({ success: false, message: 'Recording not found or unauthorized' });
+      return;
+    }
+
+    // Fail informatively instead of queueing a job that can only no-op.
+    const transcript = await Transcript.findOne({ recordingId }).select('words');
+    if (!transcript || !transcript.words?.length) {
+      res.status(409).json({
+        success: false,
+        message: 'This recording has no transcript yet — clips are detected from word timings.',
+      });
+      return;
+    }
+
+    const job = await addClipDetectionJob(recordingId, String(user.userId));
+    res.status(202).json({ success: true, jobId: job.id, recordingId });
+  } catch (error) {
+    logger.error('POST /api/clips/detect failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not start clip detection' });
+  }
+};
+
+/**
+ * PATCH /api/clips/:id — human curation. Only the fields a user owns:
+ * the title, and keeping vs. discarding.
+ *
+ * Discarding is a status change, not a delete: the row is what makes
+ * re-detection idempotent, and keeping it stops a rejected clip reappearing on
+ * every re-run.
+ */
+export const updateClip = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = req.user!;
+    const { title, status } = req.body as { title?: string; status?: string };
+
+    const update: Record<string, unknown> = {};
+    if (typeof title === 'string' && title.trim()) update.title = title.trim();
+    if (status === 'suggested' || status === 'discarded') update.status = status;
+
+    if (Object.keys(update).length === 0) {
+      res.status(400).json({ success: false, message: 'Nothing to update' });
+      return;
+    }
+
+    const clip = await Clip.findOneAndUpdate(
+      { _id: req.params.id, userId: user.userId },
+      { $set: update },
+      { new: true },
+    );
+
+    if (!clip) {
+      res.status(404).json({ success: false, message: 'Clip not found' });
+      return;
+    }
+
+    res.json({ success: true, clip });
+  } catch (error) {
+    logger.error('PATCH /api/clips/:id failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not update clip' });
+  }
+};
