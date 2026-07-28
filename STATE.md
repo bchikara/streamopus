@@ -58,7 +58,30 @@ Failed uploads also get their own persistent `role="alert"` pill (no auto-dismis
 
 ---
 
-## THE DECISION POINT (2026-07-27)
+## AI ENGINE — Clipper backend STARTED (2026-07-28)
+
+Took Option A below and built the first real backend for the AI engine. **The Clipper now has a working detection pipeline** — no longer mock. Two commits: `4cec1baae` (model + detector) and `d457a30e1` (queue + REST).
+
+**What exists now:**
+- `models/Clip.ts` — clips are **proposals**, not artifacts: rows land `status:'suggested'` with no media, because cutting video is the expensive step and most suggestions get discarded. Unique index on `(recordingId, startSec, endSec, detectorVersion)` makes re-detection idempotent.
+- `services/clipDetectionService.ts` — pure, deterministic, no I/O. Scores transcript windows: pace 30 / hooks 30 / questions 15 / confidence 15 / length-fit 10, then greedy NMS drops >50% overlaps (without it you get N near-identical windows over one good 30 seconds). Boundaries snap to **word edges** from the existing word-level transcript timestamps.
+- `queues/clipDetectionQueue.ts` — tail of the cascade, chained from `transcriptionQueue` via lazy import, best-effort so it can't fail a transcript. Uses `env` not `process.env.REDIS_*`.
+- `controllers/clipController.ts` + `routes/clipRoutes.ts` — `GET /api/clips`, `POST /api/clips/detect` (202 + jobId), `PATCH /api/clips/:id`. Ownership enforced in-query via denormalised `userId`.
+
+**Deliberate naming:** the field is `score`, not `virality`. It ranks transcript signals; it does not predict performance. The mock UI's invented "virality 94" is what this replaces, and overclaiming again would repeat the P0-1 honesty problem.
+
+**Verified at runtime, not just tsc:** server boots with the queue registered; routes 401/400/404/200 correctly; detector run against the **real transcripts in the local DB** produced sensible word-aligned non-overlapping clips (top scores 57 and 54 on two real recordings) and correctly returned zero for a 60s recording containing two words. Standalone check: `npx tsx src/services/__checks__/clip-detection.check.ts` (10 invariants; caught two real bugs on first run — `toFixed(2)` rounding moved cuts off the word boundaries snapping had just established, and titles were taken from a window's first sentence so a clip whose hook landed mid-window got titled with its filler opening).
+
+**Measured limitation, recorded in the code:** hook phrases are tuned for opinion/creator speech and scored **0** on every real transcript here (technical walkthrough, interview practice). Pace/confidence/length still rank those, but the hook component contributes nothing on expository content. Widening that signal is the next tuning step — not reweighting.
+
+**Next slices, in order:**
+1. **Frontend: replace the fake scores.** `components/redesign/ClipRail.tsx` + `app/dashboard/grow/page.tsx` currently show mock clips with invented virality. Wire them to `GET /api/clips`. This is the honesty fix and makes the work visible.
+2. **Render on keep.** A `clipRenderQueue` that cuts with ffmpeg (already a dependency) to 9:16 and uploads to R2, flipping `status: suggested -> rendering -> ready`. Only for clips a human keeps.
+3. **Then Publisher** (posting APIs), per the build order the mock UI itself specifies (`app/dashboard/grow/page.tsx:22`).
+
+---
+
+## THE DECISION POINT (2026-07-27) — resolved: took Option A
 
 The studio design pass is effectively done. `LAUNCH_READINESS.md` and `CLAUDE.md` disagree about what comes next, and it should be settled deliberately rather than by drift:
 
