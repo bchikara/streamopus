@@ -85,6 +85,16 @@ export function RecordingSafetyOverlays() {
     if (uploadStats.failed > 0) setFailed(uploadStats.failed);
   }, [saving, uploadStats.failed]);
 
+  // Latched the same way as `failed`: the orchestrator clears its entries once
+  // everything settles, so reading uploadStats directly at render time would
+  // lose the count right as we need to show it.
+  const [truncatedCount, setTruncatedCount] = useState(0);
+  useEffect(() => {
+    if (saving) { setTruncatedCount(0); return; }
+    const t = uploadStats.truncated ?? 0;
+    if (t > 0) setTruncatedCount(t);
+  }, [saving, uploadStats.truncated]);
+
   return (
     <div
       aria-live="polite"
@@ -154,7 +164,35 @@ export function RecordingSafetyOverlays() {
           </motion.div>
         )}
 
-        {!saving && justSaved && failed === 0 && (
+        {/* A truncated take uploaded fine but is INCOMPLETE, so it gets its own
+            message. Showing "Recording saved · every track reached the cloud"
+            here would be true about the upload and a lie about the recording. */}
+        {!saving && justSaved && failed === 0 && truncatedCount > 0 && (
+          <motion.div
+            key="truncated"
+            role="alert"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="pointer-events-auto w-full rounded-cue-lg border border-cue-warn/30 bg-cue-surface p-4 shadow-cue-panel"
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-warn/15 text-cue-warn">
+                <AlertTriangle size={17} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-cue-text">Recording saved, but cut short</p>
+                <p className="mt-1 text-xs leading-relaxed text-cue-muted">
+                  {truncatedCount === 1 ? 'A track' : `${truncatedCount} tracks`} stopped early
+                  because the camera or mic feed dropped mid-recording. What was captured up to
+                  that point is safe in the cloud — the rest wasn’t recorded.
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {!saving && justSaved && failed === 0 && truncatedCount === 0 && (
           <motion.div
             key="saved"
             role="status"

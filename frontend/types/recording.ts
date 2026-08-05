@@ -141,6 +141,13 @@ export interface UploadStats {
   uploading: number;
   completed: number;
   failed: number;
+  /**
+   * Tracks that uploaded successfully but hold an INCOMPLETE recording, because
+   * the media stream died mid-take. Not the same as `failed` (nothing landed) —
+   * these need their own message, since "saved" would be a lie.
+   * See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+   */
+  truncated?: number;
   uploadSpeed: number;
   uploadedSize: number;
   totalSize: number;

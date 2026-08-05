@@ -209,10 +209,15 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     // resolves on settled (uploaded or failed), so clearing unconditionally — the
     // previous behaviour — wiped the one durable record that footage never
     // reached R2, on exactly the runs where that record matters most.
-    if (failedUploads === 0) {
+    // A truncated take is also not a clean save — footage never made it into any
+    // blob — so the marker stays for that too.
+    const truncatedTracks = recordingOrchestrator.getStats().truncated ?? 0;
+    if (failedUploads === 0 && truncatedTracks === 0) {
       clearActiveRecordingMarker();
     } else {
-      logger.error('[RecordingContext] uploads failed; keeping crash marker', { failedUploads });
+      logger.error('[RecordingContext] recording incomplete; keeping crash marker', {
+        failedUploads, truncatedTracks,
+      });
     }
     setRecordingState(RecordingState.STOPPED);
     if (currentRecording) {

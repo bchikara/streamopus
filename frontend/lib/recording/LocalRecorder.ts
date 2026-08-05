@@ -22,10 +22,14 @@ export interface RecorderOptions {
   streamType: 'camera' | 'screen' | 'audio';
   qualitySettings: RecordingQualitySettings;
   /**
-   * Called once with the complete recording Blob when recording stops.
-   * Replace the old per-chunk callback — upload happens in Web Worker.
+   * Called once with the recording Blob when recording stops. Upload happens in
+   * a Web Worker.
+   *
+   * `truncated` = the stream died mid-take, so this blob is an INCOMPLETE
+   * recording rather than a finished one. Callers must not report it as a clean
+   * save. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
    */
-  onComplete: (blob: Blob, durationMs: number) => Promise<void>;
+  onComplete: (blob: Blob, durationMs: number, truncated: boolean) => Promise<void>;
   onError?: (error: Error) => void;
   sourceStartOffset?: number;
   recordingId?: string;
@@ -39,7 +43,7 @@ export class LocalRecorder {
   private participantId: string;
   private streamType: 'camera' | 'screen' | 'audio';
   private qualitySettings: RecordingQualitySettings;
-  private onComplete: (blob: Blob, durationMs: number) => Promise<void>;
+  private onComplete: (blob: Blob, durationMs: number, truncated: boolean) => Promise<void>;
   private onError?: (error: Error) => void;
   private sourceStartOffset: number;
   private waveformGenerator: StreamWaveformGenerator | null = null;
@@ -49,6 +53,15 @@ export class LocalRecorder {
   private collectedChunks: Blob[] = [];
   private startedAt: number = 0;
   private stopResolve: (() => void) | null = null;
+  /**
+   * Set when recording ended because the media stream died rather than because
+   * the user asked to stop. The blob is then a TRUNCATED take, not a complete
+   * one, and callers must be able to tell the difference — reporting a
+   * truncated recording as a clean save is the worst outcome available here.
+   * See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+   */
+  private truncated = false;
+  private truncationReason: string | null = null;
   // Tracks in-flight async work so stop() waits for everything
   private pendingWork: Promise<void>[] = [];
 
@@ -136,7 +149,7 @@ export class LocalRecorder {
       this.collectedChunks = [];
 
       // Bug 5 fix: track the promise and clean up immediately when resolved
-      const work = this.onComplete(blob, durationMs).finally(() => {
+      const work = this.onComplete(blob, durationMs, this.truncated).finally(() => {
         this.pendingWork = this.pendingWork.filter((p) => p !== work);
       });
       this.pendingWork.push(work);
@@ -218,10 +231,28 @@ export class LocalRecorder {
   }
 
   private handleStreamInactive(): void {
+    // Flag BEFORE stopping: onstop reads `truncated` to mark the blob, and stop()
+    // resolves only after onComplete has run.
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+      this.truncated = true;
+      this.truncationReason = `The ${this.streamType} stream ended mid-recording`;
+      logger.warn('[LocalRecorder] stream went inactive mid-recording — take will be truncated', {
+        streamType: this.streamType,
+        recordingId: this.recordingId,
+        recordedMs: Date.now() - this.startedAt,
+      });
       this.stop();
     }
     this.onError?.(new Error(`Media stream for ${this.streamType} became inactive`));
+  }
+
+  /** True when the take ended because the stream died, not because stop() was asked for. */
+  wasTruncated(): boolean {
+    return this.truncated;
+  }
+
+  getTruncationReason(): string | null {
+    return this.truncationReason;
   }
 
   destroy(): void {

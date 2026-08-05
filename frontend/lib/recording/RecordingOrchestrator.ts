@@ -24,6 +24,13 @@ export interface PerStreamProgress {
   speed: number;
   status: 'recording' | 'uploading' | 'completed' | 'failed';
   error?: string;
+  /**
+   * The stream died mid-take, so this track uploaded successfully but holds an
+   * INCOMPLETE recording. Distinct from `failed` (nothing landed) and from a
+   * clean `completed` — silently reporting a truncated take as saved is the
+   * worst outcome available. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+   */
+  truncated?: boolean;
 }
 
 type ProgressListener = (entries: PerStreamProgress[]) => void;
@@ -104,7 +111,13 @@ class RecordingOrchestratorImpl {
       streamType,
       qualitySettings: options.qualitySettings,
       recordingId: options.recordingId,
-      onComplete: async (blob, _durationMs) => {
+      onComplete: async (blob, _durationMs, truncated) => {
+        if (truncated) {
+          progress.truncated = true;
+          logger.warn('[RecordingOrchestrator] track truncated mid-recording', {
+            streamType, recordingId: options.recordingId, bytes: blob.size,
+          });
+        }
         await this.handleBlobReady(streamType, blob, options);
       },
       onError: (error) => {
@@ -298,6 +311,7 @@ class RecordingOrchestratorImpl {
     let uploading = 0;
     let completed = 0;
     let failed = 0;
+    let truncated = 0;
     let uploadedSize = 0;
     let totalSize = 0;
     let speed = 0;
@@ -306,6 +320,7 @@ class RecordingOrchestratorImpl {
       if (e.status === 'uploading' || e.status === 'recording') uploading++;
       else if (e.status === 'completed') completed++;
       else if (e.status === 'failed') failed++;
+      if (e.truncated) truncated++;
       uploadedSize += e.uploadedBytes;
       totalSize += e.totalBytes;
       speed += e.speed;
@@ -316,6 +331,7 @@ class RecordingOrchestratorImpl {
       uploading,
       completed,
       failed,
+      truncated,
       uploadSpeed: speed,
       uploadedSize,
       totalSize,
