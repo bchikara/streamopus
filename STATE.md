@@ -70,6 +70,18 @@ New: **`docs/STUDIO_FUNCTIONAL_GAPS.md`** (S-1…S-9, every claim with file:line
 
 **Recommended order** (full table in the doc): S-4 keyboard shortcuts + `?` overlay (cheapest real win, frontend-only) → S-3 make overlays honest → S-6 host mute/remove (backend half-built) → **S-1 if shipping to users matters most** → S-7/S-8 plumbing.
 
+### S-1 started (2026-08-06)
+
+**Step 1 ✅ SHIPPED (`627c4ce67`) — truncation is now LOUD, though not yet fixed.** A dying stream mid-take used to finalize the recording and the UI reported "Recording saved · every track reached the cloud" — true about the upload, a lie about the recording. Now the flag rides `LocalRecorder → onComplete → PerStreamProgress → UploadStats → RecordingSafetyOverlays`, which shows a distinct "Recording saved, but cut short" pill; the plain success pill is gated on `truncated === 0`; and `stopRecording` keeps the crash marker on a truncated take too. The **flag-before-stop** ordering is load-bearing (`onstop` reads it when handing off the blob) so `__checks__/truncation-signal.check.mjs` asserts it, including a wrong-order case that must fail.
+
+**Full plan reviewed and written into the doc — it corrected two of my earlier claims:**
+1. **R2 keys do NOT collide.** `r2Service.ts:80` keys by uuid and ignores the worker's filename, so segments already can't overwrite. What collides is `fileName` → `Recording.name`, so N segments would produce N *identically named* Recordings. **The problem is grouping, not keys.**
+2. **`recordingClientId` already exists, is already indexed, and is already written on every recording upload** (`MultipartUpload.ts:14,48`) — read by nothing. It's the grouping key, already plumbed end to end. The single bug site is `multipartUploadResolvers.ts:78`.
+
+**Slice 1 (timeslice) attempted and DELIBERATELY REVERTED — do not re-apply without runtime proof.** The "concatenation is byte-identical" reasoning is sound but unproven, and that line runs on *every* recording, so a wrong assumption corrupts all captures instead of failing loudly. `playwright` isn't a dependency and headless Chrome with a fake device recorded **0 chunks**, so my harness proved nothing. Verification recipe is in the doc: real app over `dev:https`, real camera, `ffprobe` the R2 blob, check Chrome *and* Safari.
+
+**Next on S-1:** slice 2 (segment lifecycle, frontend only — `flushSegment`/`buildRecorder`, a `closingSegment` discriminator, and an authoritative `onRecordingEnd`, since `isFinal` alone races). Then slice 3, which is the one that actually fixes truncation. Note honestly: slices 1–3b fix truncation only — **crash survival needs slice 4 (IndexedDB)**; with no reconnects there's exactly one in-memory segment, so a tab crash is still total loss.
+
 ---
 
 ## AI ENGINE — Clipper backend STARTED (2026-07-28)

@@ -21,7 +21,31 @@ Two distinct failure modes:
 
 **What makes this worse than a plain limitation:** the reconnect overlays (D-1…D-5), per-tile connection state (D-19), and `query-recording-state` resync all make the product *feel* resilient. `query-recording-state` only helps if the JS context survived — it cannot resume a recorder that already stopped or a page that reloaded. `activeRecordingMarker` is a breadcrumb for the warning banner; it carries no media.
 
-**Fix path** (LAUNCH_READINESS 4.2, ~6-10h): timeslice the recorder → upload segments as they close → stitch server-side with ffmpeg. That also unlocks `replaceStream`, in-room device switching (S-5), and real pause/resume (S-3), all of which are blocked on the same multi-segment capability. **This is the single highest-leverage backend change in the studio.**
+### S-1 progress
+
+**Step 1 ✅ SHIPPED (`627c4ce67`) — truncation is now LOUD.** The defect remains, but it is no longer invisible, which was the dangerous part. `LocalRecorder` flags truncation *before* calling `stop()` (`onstop` reads the flag when handing off the blob), passes it through `onComplete`, and the orchestrator counts it in `UploadStats`. `RecordingSafetyOverlays` shows a distinct `cue-warn` pill — "Recording saved, but cut short" — and the plain success pill is gated on `truncated === 0`. `stopRecording` also keeps the crash marker on a truncated take, not just a failed upload. Guarded by `frontend/lib/recording/__checks__/truncation-signal.check.mjs`, which includes a wrong-order case so the load-bearing flag-before-stop sequence can't be silently regressed.
+
+### S-1 fix path — plan reviewed, two of my earlier claims were WRONG
+
+Corrections, verified in code (don't re-derive these):
+
+1. **R2 keys do NOT collide.** I claimed `recording.worker.js:48`'s `participantId_streamType_recordingId` filename would make segments overwrite each other. It wouldn't — `r2Service.ts:80` ignores that filename for keying and uses `uploads/{fileType}/{fileType}_{uuid}.{ext}`. Keys are already unique. What actually collides is `fileName`, which becomes `Recording.name` and `Track.sourceName`, so N segments produce N *identically named* Recordings. **The problem is grouping and identity, not key collision.** (A deterministic key is still worth doing — a uuid key is un-idempotent under retry — but that's quality, not correctness.)
+2. **`recordingClientId` already exists and is already indexed** (`MultipartUpload.ts:14,48`), threaded through `InitiateUploadParams` and the GraphQL input, written on every recording upload, and read by nothing. That is the grouping key the whole design needs, already plumbed end to end.
+3. The single bug site is **`multipartUploadResolvers.ts:78`** — `finalizeMultipartUpload` unconditionally calls `createRecordingFromUpload`, so every segment finalize mints a Recording. That one call becomes conditional.
+
+**Slices, smallest first** (full plan reviewed 2026-08-05):
+- **Slice 1 — timeslice only.** `mediaRecorder.start(5000)`. Believed to be zero behaviour change: `onstop` already concatenates chunks, and concatenating in order should yield a byte-identical WebM. **ATTEMPTED AND DELIBERATELY REVERTED 2026-08-06 — do not re-apply without runtime proof.** The reasoning is sound but unproven, and this line executes on *every* recording, so a wrong assumption corrupts all captures rather than failing loudly. I could not verify it locally: `playwright` isn't a dependency here, and driving system Chrome headlessly via CDP with `--use-fake-device-for-media-stream` recorded **0 chunks** (fake device yields no frames in that config), so the harness proved nothing either way.
+  **To actually verify:** run the real app (`npm run dev:https`), record ~15s through the studio with a real camera, download the resulting blob from R2 and `ffprobe` it — expect duration ≈ wall clock, one video + one audio stream, plays to the end, and byte size within a few percent of a pre-change recording of the same length. Check Chrome *and* Safari; the concat-is-identical property is browser behaviour, not spec.
+- **Slice 2 — segment lifecycle, frontend only.** `flushSegment`/`buildRecorder`, a `closingSegment: 'rotate' | 'final'` discriminator (this is what makes `replaceStream` safe — a rotation flushes a *non-final* segment so the orchestrator won't finalize), and **two** callbacks: `onSegment` plus an authoritative `onRecordingEnd` that fires exactly once. `isFinal` alone is a race, since segments upload out of order.
+- **Slice 3 — backend one-Recording-per-take. This is the slice that fixes the truncation.** New `RecordingSegment` model; unique index on `Recording.tempRecordingId` (reuse it — it already means exactly this; adding `recordingClientId` alongside would create two fields with one meaning); **atomic `findOneAndUpdate` upsert** for `ensureRecording`, because camera and screen segments finalize in parallel and find-then-create just narrows the window; `$addToSet` for `Project.recordings`.
+- **Slice 3b — real ffmpeg concat.** Must use the **demuxer** (`-f concat -safe 0 -i list.txt -c copy`), *not* the `concat:` protocol at `ffmpegService.ts:49` — that works for MPEG-TS and silently produces a first-segment-only file for WebM. Highest-risk trap in this work.
+- **Slice 4 — IndexedDB. This is the only slice that changes the crash story.**
+
+**Be honest about scope:** slices 1–3b fix truncation (failure mode 1). They give **almost no** crash survival — with no reconnects there is exactly one segment, entirely in memory until `stop()`, so a tab crash is still total loss. Only slice 4 addresses that, and even then loss is bounded by one timeslice rather than zero.
+
+Completeness detection must use a **client-declared expected count plus a contiguity check**, not the stability-polling heuristic in `finalizeRecordingQueue.ts:57-90` — that loop is wrong in both directions (a slow upload looks complete; a fast retry looks incomplete) and its retry cap produces exactly the truncated output we're fixing. Never stitch across a gap: a gapped stitch looks fine and is silently wrong.
+
+Unlocks once done: in-room device switching (S-5), real pause/resume (S-2), overlay burn-in (S-3).
 
 ---
 
