@@ -4,6 +4,8 @@ import {
   listClips,
   detectClipsForRecording,
   updateClip,
+  renderClipById,
+  getClipDownloadUrl,
 } from '../controllers/clipController';
 
 const router = Router();
@@ -16,5 +18,11 @@ router.post('/detect', protect, detectClipsForRecording);
 
 // PATCH /api/clips/:id — rename, or keep vs. discard
 router.patch('/:id', protect, updateClip);
+
+// POST /api/clips/:id/render — cut the kept clip to a real 9:16 file
+router.post('/:id/render', protect, renderClipById);
+
+// GET /api/clips/:id/download — short-lived signed URL for a rendered clip
+router.get('/:id/download', protect, getClipDownloadUrl);
 
 export default router;

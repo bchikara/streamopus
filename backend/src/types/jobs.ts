@@ -57,3 +57,10 @@ export interface ClipDetectionJob {
   recordingId: string;
   userId?: string;
 }
+
+export interface ClipRenderJob {
+  clipId: string;
+  userId?: string;
+  /** Horizontal crop position, 0=left .. 0.5=center .. 1=right. */
+  cropBias?: number;
+}

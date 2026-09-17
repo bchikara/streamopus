@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Scissors, Trash2, Check, X, Gauge, HelpCircle, Quote } from 'lucide-react';
+import {
+  Scissors, Trash2, Check, X, Gauge, HelpCircle, Quote,
+  Download, Loader2, AlertCircle, RotateCw,
+} from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import type { Clip } from '@/types/clip';
 
@@ -14,8 +17,17 @@ import type { Clip } from '@/types/clip';
  * ranking explainable and keeps the claim honest: this is "why we surfaced it",
  * not "how it will perform".
  *
- * Curation is keep-or-discard only. Rendering media is a later slice, so this
- * surface deliberately does not offer a Download or Post button it can't honour.
+ * Keep -> render -> download, per clip, inline. Reference: Vercel's deploy
+ * states and Descript's export — the job's state lives ON the item and the page
+ * stays usable while it runs, so committing to a clip never blocks reviewing the
+ * next one. Download appears only once media genuinely exists (Riverside);
+ * offering it earlier would repeat the overclaiming this surface exists to undo.
+ *
+ * No percentage bar: ffmpeg gives us no progress for a cut this short, and a bar
+ * filling toward an unknown finish is the anti-pattern the design checklist
+ * names. An indeterminate, honest "Rendering…" is the truthful affordance.
+ *
+ * There is still no Post button — publishing isn't built.
  */
 
 function fmtTime(sec: number): string {
@@ -40,16 +52,66 @@ function SignalChip({ icon, label }: { icon: React.ReactNode; label: string }) {
   );
 }
 
+/** Per-clip action row: the keep -> rendering -> ready/error ladder. */
+function ClipActions({
+  clip, busy, onKeep, onDownload,
+}: {
+  clip: Clip;
+  busy: boolean;
+  onKeep: () => void;
+  onDownload: () => void;
+}) {
+  const btn = 'inline-flex items-center gap-1.5 rounded-cue px-2.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 disabled:opacity-50';
+
+  if (clip.status === 'rendering') {
+    return (
+      <span className={`${btn} text-cue-muted`} role="status" aria-live="polite">
+        <Loader2 size={13} className="animate-spin" />
+        Rendering…
+      </span>
+    );
+  }
+
+  if (clip.status === 'ready') {
+    return (
+      <button onClick={onDownload} disabled={busy} className={`${btn} bg-cue-lime/10 text-cue-lime hover:bg-cue-lime/15`}>
+        <Download size={13} />
+        Download
+      </button>
+    );
+  }
+
+  if (clip.status === 'error') {
+    return (
+      <button onClick={onKeep} disabled={busy} className={`${btn} text-cue-warn hover:bg-white/[0.06]`}>
+        <RotateCw size={13} />
+        Try again
+      </button>
+    );
+  }
+
+  return (
+    <button onClick={onKeep} disabled={busy} className={`${btn} bg-cue-lime/10 text-cue-lime hover:bg-cue-lime/15`}>
+      <Scissors size={13} />
+      Keep
+    </button>
+  );
+}
+
 export function ClipReviewSheet({
   open,
   onClose,
   clips,
   onUpdate,
+  onRender,
+  onDownload,
 }: {
   open: boolean;
   onClose: () => void;
   clips: Clip[];
   onUpdate: (id: string, patch: { title?: string; status?: 'suggested' | 'discarded' }) => Promise<boolean>;
+  onRender: (id: string) => Promise<boolean>;
+  onDownload: (id: string) => Promise<string | null>;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -57,6 +119,21 @@ export function ClipReviewSheet({
     setBusyId(id);
     await onUpdate(id, { status: 'discarded' });
     setBusyId(null);
+  };
+
+  const keep = async (id: string) => {
+    setBusyId(id);
+    await onRender(id);
+    setBusyId(null);
+  };
+
+  const download = async (id: string) => {
+    setBusyId(id);
+    const url = await onDownload(id);
+    setBusyId(null);
+    // Signed URL opens in a new tab: the bucket is private, so a stored path
+    // can't be linked directly, and the link expires.
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -71,7 +148,8 @@ export function ClipReviewSheet({
         <p className="text-xs leading-relaxed text-cue-faint">
           Ranked by transcript signals — speaking pace, hook phrases, questions and
           transcription confidence. It’s a ranking of what’s worth reviewing, not a
-          prediction of how a clip will perform.
+          prediction of how a clip will perform. Keep one to cut it to a vertical
+          9:16 file you can download.
         </p>
 
         {clips.length === 0 && (
@@ -133,10 +211,14 @@ export function ClipReviewSheet({
               {clip.transcript}
             </p>
 
+            {clip.status === 'error' && clip.error && (
+              <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-cue-warn">
+                <AlertCircle size={12} className="mt-px flex-shrink-0" />
+                {clip.error}
+              </p>
+            )}
+
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
-              <span className="text-[11px] text-cue-faint">
-                {clip.status === 'ready' ? 'Rendered' : 'Not rendered yet'}
-              </span>
               <button
                 onClick={() => discard(clip._id)}
                 disabled={busyId === clip._id}
@@ -145,6 +227,12 @@ export function ClipReviewSheet({
                 {busyId === clip._id ? <X size={13} /> : <Trash2 size={13} />}
                 Discard
               </button>
+              <ClipActions
+                clip={clip}
+                busy={busyId === clip._id}
+                onKeep={() => keep(clip._id)}
+                onDownload={() => download(clip._id)}
+              />
             </div>
           </article>
         ))}

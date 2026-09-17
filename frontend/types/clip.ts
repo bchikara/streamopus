@@ -37,8 +37,13 @@ export interface Clip {
   /** Present only once status is 'ready'. */
   url?: string;
   aspectRatio?: string;
+  size?: number;
+
+  /** Present when status is 'error' — why the render failed. */
+  error?: string;
 
   detectorVersion: string;
+  rendererVersion?: string;
   createdAt: string;
   updatedAt: string;
 }

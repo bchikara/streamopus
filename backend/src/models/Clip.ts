@@ -71,6 +71,8 @@ export interface IClip extends Document {
 
   /** Which detector version produced this, so old rows are re-scorable. */
   detectorVersion: string;
+  /** Which renderer produced the media, so old cuts are re-renderable. */
+  rendererVersion?: string;
 
   createdAt: Date;
   updatedAt: Date;
@@ -116,6 +118,7 @@ const ClipSchema = new Schema<IClip>(
     error: { type: String },
 
     detectorVersion: { type: String, required: true },
+    rendererVersion: { type: String },
   },
   { timestamps: true },
 );

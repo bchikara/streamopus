@@ -47,6 +47,7 @@ import './queues/chunkUploadQueue';
 import './queues/finalizeRecordingQueue';
 import './queues/recordingProcessingQueue';
 import './queues/clipDetectionQueue';
+import './queues/clipRenderQueue';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;

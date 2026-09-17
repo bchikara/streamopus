@@ -105,7 +105,10 @@ export default function GrowPage() {
 
   // Clipper is the one worker with a real backend, so its card reads from the
   // API instead of the mock consts above.
-  const { clips, loading: clipsLoading, loaded: clipsLoaded, updateClip } = useClips();
+  const {
+    clips, loading: clipsLoading, loaded: clipsLoaded,
+    updateClip, renderClip, getDownloadUrl,
+  } = useClips();
 
   const clipperSummary = clipsLoading || !clipsLoaded
     ? 'Looking for clips in your recordings…'
@@ -358,6 +361,8 @@ export default function GrowPage() {
         onClose={() => setShowClips(false)}
         clips={clips}
         onUpdate={updateClip}
+        onRender={renderClip}
+        onDownload={getDownloadUrl}
       />
     </DashboardShell>
   );

@@ -3,6 +3,8 @@ import { Clip } from '../models/Clip';
 import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { addClipDetectionJob } from '../queues/clipDetectionQueue';
+import { addClipRenderJob } from '../queues/clipRenderQueue';
+import { getPresignedDownloadUrl } from '../services/r2Service';
 import { logger } from '../utils/logger';
 
 /**
@@ -121,5 +123,95 @@ export const updateClip = async (req: Request, res: Response): Promise<void> => 
   } catch (error) {
     logger.error('PATCH /api/clips/:id failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not update clip' });
+  }
+};
+
+/**
+ * POST /api/clips/:id/render — cut the clip to a real 9:16 file.
+ *
+ * This is the "keep" action. Detection proposes; rendering costs real compute,
+ * so it runs only once a human has chosen the clip. Async trigger returning 202,
+ * matching the other pipeline triggers.
+ */
+export const renderClipById = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = req.user!;
+    const { cropBias } = req.body as { cropBias?: number };
+
+    // Reject out-of-range rather than letting the renderer clamp it: silently
+    // "correcting" a value the caller chose hides their bug behind our default.
+    if (cropBias !== undefined
+      && (typeof cropBias !== 'number' || Number.isNaN(cropBias) || cropBias < 0 || cropBias > 1)) {
+      res.status(400).json({ success: false, message: 'cropBias must be a number between 0 and 1' });
+      return;
+    }
+
+    const clip = await Clip.findOne({ _id: req.params.id, userId: user.userId });
+    if (!clip) {
+      res.status(404).json({ success: false, message: 'Clip not found' });
+      return;
+    }
+    if (clip.status === 'rendering') {
+      // Not an error — the user pressed twice. Report the in-flight render
+      // rather than queueing a duplicate cut of the same clip.
+      res.status(202).json({ success: true, clipId: String(clip._id), alreadyRendering: true });
+      return;
+    }
+
+    // Flip to 'rendering' BEFORE queueing: the worker can start immediately, and
+    // a job that observed 'suggested' would race this write and lose it.
+    const previousStatus = clip.status;
+    clip.status = 'rendering';
+    clip.error = undefined;
+    await clip.save();
+
+    let job: Awaited<ReturnType<typeof addClipRenderJob>>;
+    try {
+      job = await addClipRenderJob(String(clip._id), String(user.userId), cropBias);
+    } catch (queueError) {
+      // If queueing fails (Redis down, connection reset) the row is already
+      // 'rendering' with no job to ever move it, and the duplicate-press guard
+      // above would then reject every retry — stuck forever, not just until
+      // reload. Put the status back so the clip stays actionable.
+      await Clip.updateOne({ _id: clip._id }, { $set: { status: previousStatus } });
+      throw queueError;
+    }
+
+    res.status(202).json({ success: true, jobId: job.id, clipId: String(clip._id) });
+  } catch (error) {
+    logger.error('POST /api/clips/:id/render failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not start clip render' });
+  }
+};
+
+/**
+ * GET /api/clips/:id/download — a short-lived signed URL for the rendered file.
+ *
+ * The stored `url` is a bare bucket path and is not publicly readable, so the
+ * UI cannot link to it directly. Presigning here keeps the bucket private.
+ */
+export const getClipDownloadUrl = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = req.user!;
+    const clip = await Clip.findOne({ _id: req.params.id, userId: user.userId }).select('status s3Key title');
+
+    if (!clip) {
+      res.status(404).json({ success: false, message: 'Clip not found' });
+      return;
+    }
+    if (clip.status !== 'ready' || !clip.s3Key) {
+      res.status(409).json({
+        success: false,
+        message: 'This clip has not been rendered yet.',
+        status: clip.status,
+      });
+      return;
+    }
+
+    const url = await getPresignedDownloadUrl(clip.s3Key, 3600);
+    res.json({ success: true, url, expiresIn: 3600, title: clip.title });
+  } catch (error) {
+    logger.error('GET /api/clips/:id/download failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not create download link' });
   }
 };
