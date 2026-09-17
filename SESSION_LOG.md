@@ -4,6 +4,23 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 ---
 
+## Session — 2026-09-17 (Clipper slice 4 — render on keep)
+
+**Asked "what next?", picked Clipper slice 4 over the other two open threads and built it.** The reasoning, so it isn't re-litigated: slice 4 was the only remaining work that turns mock into product — detection already wrote real `Clip` rows, but the review sheet deliberately had no Download button because rendering didn't exist. S-1 (mid-recording truncation) is more serious but is **blocked on hands-on verification** — real camera over `dev:https`, ffprobe the R2 blob in Chrome AND Safari; headless recorded 0 chunks last attempt and playwright isn't a dependency. The cheap studio wins (S-4/S-3/S-6) polish the strongest part of the product.
+
+**SHIPPED:** `clipRenderService.ts`, `clipRenderQueue.ts`, `POST /api/clips/:id/render`, `GET /api/clips/:id/download`, `useClips.renderClip/getDownloadUrl` with polling, and the sheet's Keep → Rendering… → Download ladder. Both sides tsc + eslint clean (frontend's 3 lint items are pre-existing at HEAD — confirmed by stashing and re-running). Full detail + the design calls are in `STATE.md`.
+
+**Three real bugs, each pinned by a check that fails when the fix is reverted:**
+1. Unescaped commas in the ffmpeg filtergraph — **every render would have failed**. My own manual test had hand-escaped them in the shell, so it passed while the service was broken. A harness that runs the real code found in one run what the manual test hid.
+2. A cut past end-of-source exits 0 with a 261-byte MP4 containing no frames — would have been uploaded and offered as ready.
+3. Clip stuck in `rendering` forever on enqueue failure — **found by `studio-reviewer`, not by me.** The controller flips status before queueing; a Redis failure left no job, and the duplicate-press guard then rejected every retry. Worth noting the review earned its keep here: the bug contradicted a design comment I'd written two functions away.
+
+**Method worth reusing:** verify the check fails against the unfixed code before trusting it. Twice this session a test passed for the wrong reason — the first ffmpeg test (shell escaping masked the bug) and the first stuck-path test (monkeypatching a module export does nothing, because the controller already holds a binding to the original function; patch the Bull queue's own `add()` instead).
+
+**NEXT:** widen the hook signal (scores 0 on every real transcript here), inline clip preview in the sheet, then Publisher — still zero backend.
+
+---
+
 ## Session — 2026-07-12→17 (continuation; model switched to Fable 5 mid-stream — nothing lost)
 
 **Studio retheme truly finished.** User asked "is the studio all revamped?" — fresh scan caught a second tier the sweep missed (bare purples, generic grays, navy hexes incl. LiveStreamPanel panel + mixer knobs, ~14 files). Purged tree-wide; 0 off-theme signals (`d12b3389`).

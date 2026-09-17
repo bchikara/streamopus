@@ -2,7 +2,7 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-07-27_
+_Last updated: 2026-09-17_
 
 ---
 
@@ -108,10 +108,30 @@ Design rule established here, worth keeping: **the score is never shown alone.**
 
 Note: `components/redesign/ClipRail.tsx` is landing-page marketing art on the abandoned `flame`/`ink` tokens — NOT a product surface. Leave it to the landing retheme; it isn't part of the engine.
 
+**Slice 4 ✅ SHIPPED (2026-09-17) — render on keep. The review sheet now has a Download button that works.**
+
+`services/clipRenderService.ts` (ffmpeg cut to 1080x1920) + `queues/clipRenderQueue.ts` (R2 download → cut → R2 upload → `ready`) + `POST /api/clips/:id/render` + `GET /api/clips/:id/download` (presigned; the bucket stays private) + `useClips.renderClip/getDownloadUrl` + the sheet's per-clip Keep → Rendering… → Download ladder.
+
+Design reference (Vercel deploy states / Descript export / Linear optimistic actions): the job's state lives ON the clip row and the sheet stays usable while it runs. **No percentage bar** — ffmpeg gives no progress for a cut this short and a bar filling toward an unknown finish is on the anti-pattern list. **Still no Post button** — publishing isn't built, and offering it would repeat the overclaiming this surface exists to undo.
+
+Calls made, worth keeping:
+- **Re-encode, don't stream-copy.** `-c copy` would snap the cut to the previous keyframe (up to a GOP late) and lose the hook the detector selected the window for. Paying the encode IS the feature. ~570ms for a 5s clip.
+- **Camera track preferred over screen share** as the render source: a vertical crop of a screen share is usually unreadable, a camera framing survives it. Falls back to any ready video track.
+- **Center crop, `cropBias` adjustable.** Speaker-aware framing needs face/active-speaker data we don't have; a confident auto-crop framing the empty half of a two-person recording is worse than a predictable one. Auto-framing is its own slice.
+
+**THREE real bugs found while building, all now pinned by checks that fail when the fix is reverted (verified):**
+1. **Unescaped commas in the ffmpeg filter.** `min(iw,ih*9/16)` — a comma separates filters in a filtergraph, so ffmpeg parsed `min(iw` as a filter name: "No such filter". **Every render would have failed.** My earlier manual test passed only because I'd hand-escaped it in the shell; the service hadn't. Escape commas inside any `min()`/`max()` in a filter expression.
+2. **A cut starting past the end of the source exits 0** and writes a valid ~261-byte MP4 with no frames. Without `assertUsableOutput` that empty file would be uploaded and offered as a ready clip. ffmpeg's exit code is not proof of media.
+3. **Clip stuck in `rendering` forever** (caught by `studio-reviewer`, not by me): the controller flips status before queueing, so a Redis failure left the row `rendering` with no job — and the duplicate-press guard then rejected every retry. Now reverted on enqueue failure.
+
+**Verified against a live stack, twice** (before and after the review refactor): real R2 upload → real Bull queue → ffmpeg → R2 → Mongo `ready` → downloaded back and ffprobed at **1080x1920, 5.000s, audio intact** → presigned URL valid. Failure path too: a clip with no ready video track lands in `error` with a reason instead of sitting in `rendering`. Test artifacts removed from the bucket.
+
+Checks: `src/services/__checks__/clip-render.check.mjs` (16 assertions; bundles and runs the REAL service against generated media — no fixtures, no Mongo, no R2) and `src/controllers/__checks__/clip-render-enqueue.check.ts` (the stuck-rendering state machine; needs local mongod + Redis).
+
 **Next slices, in order:**
-1. **Render on keep.** A `clipRenderQueue` that cuts with ffmpeg (already a dependency) to 9:16 and uploads to R2, flipping `status: suggested → rendering → ready`. Only for clips a human keeps. This is what unlocks a real Download/Post affordance in the review sheet.
-2. **Widen the hook signal** before more weight tuning — measured at 0 on every real transcript in this DB (see the limitation note in `clipDetectionService.ts`).
-3. **Then Publisher** (posting APIs), per the build order the mock UI itself specifies.
+1. **Widen the hook signal** before more weight tuning — measured at 0 on every real transcript in this DB (see the limitation note in `clipDetectionService.ts`).
+2. **Clip preview in the sheet.** The file exists and is presignable, but the only way to see a cut is to download it. A small inline player is cheap now.
+3. **Then Publisher** (posting APIs), per the build order the mock UI itself specifies. Still zero backend: no `Post`/`SocialAccount` model, no posting route.
 
 ---
 
