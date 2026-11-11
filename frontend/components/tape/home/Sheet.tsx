@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AlertTriangle, CalendarPlus, Check, Loader2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { takeFrame, type Booking, type Take, type TakeGroup } from './data';
+import { takeFrame, type Booking, type InFlight, type Take, type TakeGroup } from './data';
 import { Editable } from './Editable';
 
 export interface Renames { show: (id: string, name: string) => Promise<boolean>; take: (id: string, name: string) => Promise<boolean> }
@@ -48,7 +48,7 @@ function inWords(at: number): string {
   return day(at);
 }
 
-export function Sheet({ upcoming, groups, momentsByTake, onReview, renames }: { upcoming: Booking[]; groups: TakeGroup[]; momentsByTake: Map<string, number>; onReview: (takeId: string, title: string) => void; renames: Renames }) {
+export function Sheet({ upcoming, groups, inFlight, momentsByTake, onReview, renames }: { upcoming: Booking[]; groups: TakeGroup[]; inFlight: InFlight[]; momentsByTake: Map<string, number>; onReview: (takeId: string, title: string) => void; renames: Renames }) {
   return (
     <section aria-label="Your studio's call sheet">
       <ol className="border-l-2 border-black">
@@ -58,6 +58,7 @@ export function Sheet({ upcoming, groups, momentsByTake, onReview, renames }: { 
           <span className="rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[12px] font-semibold text-white">Now</span>
           <span className="h-[2px] flex-1 bg-[#FF3B1F]/25" />
         </li>
+        {inFlight.length > 0 && <UploadingLine rows={inFlight} />}
         {groups.map((g) => <GroupLine key={g.key} g={g} momentsByTake={momentsByTake} onReview={onReview} renames={renames} />)}
       </ol>
     </section>
@@ -178,4 +179,44 @@ function GroupSafety({ takes }: { takes: Take[] }) {
   if (bad) return <span className="flex items-center gap-1.5 font-medium text-[#C42A14]"><AlertTriangle size={15} /> {bad} take{bad === 1 ? '' : 's'} need attention</span>;
   if (busy) return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Loader2 size={15} className="animate-spin" /> {busy} still uploading</span>;
   return <span className="flex items-center gap-1.5 font-medium"><span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} /></span> Every track safe</span>;
+}
+
+/**
+ * Takes still on their way up, per person (Riverside's per-person upload %):
+ * the one place the home says plainly whether everyone's work is safe yet,
+ * and what to do when it isn't.
+ */
+function UploadingLine({ rows }: { rows: InFlight[] }) {
+  const bad = rows.some((r) => r.state !== 'uploading');
+  return (
+    <Line when={<><span className="block font-tape-display text-[22px] font-medium text-black">Now</span>{bad ? 'Needs attention' : 'Uploading'}</>}>
+      <div className={`rounded-[18px] p-4 ${bad ? 'border-2 border-[#FF3B1F] bg-[#FFF1EE]' : 'bg-[#F6F7F8]'}`} aria-live="polite">
+        <p className="text-[17px] font-medium">{bad ? 'Some takes are not safe yet' : 'Takes are still uploading'}</p>
+        <ul className="mt-3 space-y-3">
+          {rows.slice(0, 5).map((r) => {
+            const pct = r.bytesTotal ? Math.min(99, Math.floor((r.bytesDone / r.bytesTotal) * 100)) : 0;
+            const mins = Math.max(1, Math.round((Date.now() - +new Date(r.lastActivity)) / 60000));
+            return (
+              <li key={r.takeKey}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px]">
+                  <span><b className="font-semibold">{r.person}</b> <span className="text-[#4A4E55]">in {r.showName}</span></span>
+                  <span className={`tabular-nums ${r.state === 'uploading' ? 'text-[#4A4E55]' : 'font-semibold text-[#C42A14]'}`}>
+                    {r.state === 'uploading' ? `${pct}%` : r.state === 'failed' ? 'Upload failed' : `Stalled ${mins} min at ${pct}%`}
+                  </span>
+                </div>
+                <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-white" role="progressbar" aria-label={`${r.person}'s upload`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <span className={`block h-full rounded-full ${r.state === 'uploading' ? 'bg-black' : 'bg-[#FF3B1F]'}`} style={{ width: `${pct}%` }} />
+                </span>
+                {r.state !== 'uploading' && (
+                  <p className="mt-1.5 text-[13px] text-[#4A4E55]">
+                    If {r.person}&apos;s Cue tab is still open, it keeps trying on its own. If the tab was closed, the part that did not upload cannot be recovered yet.
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Line>
+  );
 }

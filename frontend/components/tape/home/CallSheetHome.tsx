@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Radio, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { tapeFontVars } from '../fonts';
@@ -101,13 +101,13 @@ export function CallSheetHome() {
                   ))}
                 </div>
               )}
-              <Sheet upcoming={upcoming} groups={groups} momentsByTake={home.momentsByTake} onReview={onReview} renames={{ show: m.renameShow, take: m.renameTake }} />
+              <Sheet upcoming={upcoming} groups={groups} inFlight={showFilter ? home.inFlight.filter((f) => f.projectId === showFilter) : home.inFlight} momentsByTake={home.momentsByTake} onReview={onReview} renames={{ show: m.renameShow, take: m.renameTake }} />
             </div>
           )}
           <aside className="order-first space-y-8 lg:order-none lg:sticky lg:top-24 lg:self-start">
             <Console onRecord={actions.record} onInvite={actions.invite} busy={actions.busy} />
             <NeedsYou needs={home.needs} onReview={onReview} />
-            <div className="hidden lg:block"><Crew name={user?.name} picture={user?.picture} /></div>
+            <div className="hidden lg:block"><Crew name={user?.name} picture={user?.picture} present={home.present} /></div>
             <div className="hidden lg:block"><Shows shows={home.shows} onCleanup={m.deleteShows} /></div>
           </aside>
         </div>
@@ -129,16 +129,16 @@ function Summary({ safe, waiting, next }: { safe: number; waiting: number; next?
   return <p className="mt-3 text-[18px] text-[#4A4E55]">{bits.join(', ')}.</p>;
 }
 
-/** Live takes the top of the page, with a red tally edge: the one thing that matters while it runs. */
+/** A session in progress takes the top of the page. Black, not red, and "in the studio", not "on air": joining is not recording or streaming. */
 function LiveNow({ b }: { b: Booking }) {
   return (
-    <Link href={`/studio/${b.id}`} className={`mb-10 flex flex-wrap items-center gap-4 rounded-[24px] border-2 border-black bg-[#FF3B1F] p-6 text-white shadow-[0_6px_0_0_#000] ${FOCUS}`}>
-      <Radio size={28} />
+    <Link href={`/studio/${b.id}`} className={`mb-10 flex flex-wrap items-center gap-4 rounded-[24px] border-2 border-black bg-black p-6 text-white shadow-[0_6px_0_0_#C7F000] ${FOCUS}`}>
+      <span className="relative flex h-4 w-4"><span className="absolute inset-0 animate-ping rounded-full bg-[#C7F000] opacity-60 motion-reduce:animate-none" /><span className="relative h-4 w-4 rounded-full bg-[#C7F000]" /></span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold">On air now</span>
+        <span className="block text-[15px] font-semibold">In the studio now</span>
         <span className="block truncate font-tape-display text-[30px] font-medium leading-tight">{b.name}</span>
       </span>
-      <span className="rounded-full bg-white px-5 py-2.5 text-[16px] font-semibold text-black">Rejoin</span>
+      <span className="rounded-full bg-[#C7F000] px-5 py-2.5 text-[16px] font-semibold text-black">Rejoin</span>
     </Link>
   );
 }

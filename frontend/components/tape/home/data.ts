@@ -42,10 +42,56 @@ function startOf(date: string, time?: string): number {
 }
 
 interface ClipRow { _id: string; recordingId: string }
+/** A take still uploading, per person (from /api/upload/in-flight). */
+export interface InFlight { takeKey: string; sessionId: string | null; projectId: string; showName: string; person: string; bytesDone: number; bytesTotal: number; state: 'uploading' | 'stalled' | 'failed'; lastActivity: string }
+
+/** Someone in one of your sessions right now, as the call server (LiveKit) sees it. */
+export interface Present { sessionId: string; sessionName: string; name: string; camera: boolean; mic: boolean; since: string | null }
+
+/** Who is in your studio: refreshed every 15 seconds while the page is visible. */
+function usePresence() {
+  const [people, setPeople] = useState<Present[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const r = await api.get('/api/sessions/presence');
+      const list = (r as { people?: Present[] }).people;
+      if (alive && Array.isArray(list)) setPeople(list);
+    };
+    void load();
+    const id = window.setInterval(load, 15000);
+    document.addEventListener('visibilitychange', load);
+    return () => { alive = false; window.clearInterval(id); document.removeEventListener('visibilitychange', load); };
+  }, []);
+  return people;
+}
+
+/** Polls only while something is uploading; one fetch otherwise. */
+function useInFlight() {
+  const [rows, setRows] = useState<InFlight[]>([]);
+  useEffect(() => {
+    let alive = true;
+    let timer = 0;
+    const load = async () => {
+      const r = await api.get('/api/upload/in-flight');
+      const list = (r as { takes?: InFlight[] }).takes;
+      if (!alive) return;
+      const next = Array.isArray(list) ? list : [];
+      setRows(next);
+      if (next.some((x) => x.state === 'uploading')) timer = window.setTimeout(load, 10000);
+    };
+    void load();
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, []);
+  return rows;
+}
 
 export function useHome() {
   const { data, loading } = useQuery<{ projects: Show[] }>(HOME_SHOWS, { fetchPolicy: 'cache-and-network' });
   const { sessions } = useSession();
+  const inFlight = useInFlight();
+  const present = usePresence();
   const [clips, setClips] = useState<ClipRow[]>([]);
   useEffect(() => {
     void api.get('/api/clips?status=suggested&limit=200').then((r) => {
@@ -66,7 +112,9 @@ export function useHome() {
     // session dated right now; those are takes in progress, not bookings.
     planned: (s.invitees?.length ?? 0) > 0 || startOf(s.date, s.startTime) - +new Date(s.createdAt) > 30 * 60000,
   }));
-  const live = all.filter((b) => b.status === 'live' || b.status === 'active');
+  // In progress = someone is in the call right now (LiveKit), not the stored status, which the studio never updates.
+  const occupied = new Set(present.map((p) => p.sessionId));
+  const live = all.filter((b) => occupied.has(b.id));
   // Real bookings ahead of now, plus anything that started in the last 15 minutes (so you can still walk in).
   const upcoming = all
     .filter((b) => b.status === 'scheduled' && b.planned && b.at >= now - 15 * 60000)
@@ -82,6 +130,11 @@ export function useHome() {
     if (n) needs.push({ key: `m-${t.id}`, tone: 'lime', text: `${n} moment${n === 1 ? '' : 's'} to review from ${t.showName}`, action: 'Review', href: `/dashboard/projects/${t.showId}`, review: { takeId: t.id, title: t.showName } });
     if (t.tracks.some((k) => k.status === 'error')) needs.push({ key: `e-${t.id}`, tone: 'red', text: `A track in ${t.showName} did not finish`, action: 'Check', href: `/dashboard/projects/${t.showId}` });
   });
+  inFlight.filter((f) => f.state !== 'uploading').forEach((f) => needs.unshift({
+    key: `u-${f.takeKey}`, tone: 'red', action: 'See',
+    text: f.state === 'failed' ? `${f.person}'s upload failed in ${f.showName}` : `${f.person}'s upload stalled in ${f.showName}`,
+    href: `/dashboard/projects/${f.projectId}`,
+  }));
   upcoming.filter((b) => !b.started && b.invitees === 0 && b.at - now > 30 * 60000 && b.at - now < 7 * 86400000).forEach((b) => needs.push({ key: `g-${b.id}`, tone: 'grey', text: `No guest invited to ${b.name}`, action: 'Invite', href: '/dashboard/schedule' }));
 
   const groups: TakeGroup[] = [];
@@ -99,5 +152,5 @@ export function useHome() {
   // "copy guest link" never creates a pile of empty sessions.
   const openLink = all.filter((b) => b.shareToken && (b.status === 'scheduled' || b.status === 'active' || b.status === 'live')).sort((a, b) => b.at - a.at)[0];
 
-  return { openLink, loading: loading && !shows.length, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting };
+  return { present, inFlight, openLink, loading: loading && !shows.length, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting };
 }

@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { CalendarPlus, ChevronRight, Clock, Link2, Loader2, Radio, Trash2 } from 'lucide-react';
+import { CalendarPlus, ChevronRight, Clock, Link2, Loader2, Mic, MicOff, Radio, Trash2, Video, VideoOff } from 'lucide-react';
 import { Avatar } from '@/components/cue/Avatar';
 import { API_BASE_URL } from '@/lib/api-config';
-import type { Need, Show } from './data';
+import type { Need, Present, Show } from './data';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
@@ -96,16 +96,45 @@ export function NeedsYou({ needs, onReview }: { needs: Need[]; onReview: (takeId
   );
 }
 
-/** Crew: who is in the studio. Live presence across sessions is not built yet, so it shows you and says so. */
-export function Crew({ name, picture }: { name?: string; picture?: string }) {
+/**
+ * In the studio (Discord voice-channel pattern): who is inside each of your
+ * sessions right now, with their camera and mic state and one click to join
+ * them. Read from the call server itself, so it never shows ghosts.
+ */
+export function Crew({ name, picture, present }: { name?: string; picture?: string; present: Present[] }) {
+  const bySession = new Map<string, Present[]>();
+  present.forEach((p) => bySession.set(p.sessionId, [...(bySession.get(p.sessionId) ?? []), p]));
   return (
-    <section aria-labelledby="crew-title">
-      <h2 id="crew-title" className="text-[17px] font-semibold">In the studio</h2>
-      <div className="mt-3 flex items-center gap-3 rounded-[14px] bg-[#F6F7F8] p-3">
-        <span className="relative"><Avatar name={name || 'You'} src={picture} size="sm" /><span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#F6F7F8] bg-[#C7F000]" /></span>
-        <span className="min-w-0 flex-1 text-[14px]"><span className="font-medium">{name || 'You'}</span><span className="block text-[#6B6F76]">Here now</span></span>
-        <Link href="/dashboard/settings" className={`rounded text-[13px] font-medium underline underline-offset-4 ${FOCUS}`}>Add teammate</Link>
-      </div>
+    <section aria-labelledby="crew-title" aria-live="polite">
+      <h2 id="crew-title" className="text-[17px] font-semibold">In the studio <span className="font-normal text-[#6B6F76]">{present.length || ''}</span></h2>
+      {bySession.size ? (
+        <ul className="mt-3 space-y-2">
+          {[...bySession.entries()].map(([sid, list]) => (
+            <li key={sid} className="rounded-[14px] border-2 border-black bg-white p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[14px] font-semibold">{list[0].sessionName}</span>
+                <Link href={`/studio/${sid}`} className={`shrink-0 rounded-full bg-black px-3 py-1 text-[13px] font-medium text-white ${FOCUS}`}>Join</Link>
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {list.map((p) => (
+                  <li key={p.name + (p.since ?? '')} className="flex items-center gap-2 text-[14px]">
+                    <span className="relative"><Avatar name={p.name} size="sm" /><span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-[#C7F000]" /></span>
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    <span className="flex gap-1 text-[#6B6F76]" aria-label={`${p.camera ? 'Camera on' : 'Camera off'}, ${p.mic ? 'mic on' : 'mic off'}`}>
+                      {p.camera ? <Video size={14} /> : <VideoOff size={14} />}{p.mic ? <Mic size={14} /> : <MicOff size={14} className="text-[#C42A14]" />}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="mt-3 flex items-center gap-3 rounded-[14px] bg-[#F6F7F8] p-3">
+          <Avatar name={name || 'You'} src={picture} size="sm" />
+          <span className="min-w-0 flex-1 text-[14px] text-[#4A4E55]">Nobody is in a session right now.</span>
+        </div>
+      )}
     </section>
   );
 }

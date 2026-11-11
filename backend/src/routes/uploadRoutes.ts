@@ -3,6 +3,7 @@ import { uploadController } from '../controllers/uploadController';
 import { chunkUploadController } from '../controllers/chunkUploadController';
 import { upload, chunkUpload } from '../services/uploadService';
 import { protect } from '../middleware/authMiddleware';
+import { listInFlight } from '../controllers/inFlightController';
 
 const router = Router();
 
@@ -13,6 +14,9 @@ const router = Router();
 
 // Health check (no auth required)
 router.get('/health', uploadController.health.bind(uploadController));
+
+// Takes still uploading in the caller's shows, per person (home "safe" status)
+router.get('/in-flight', protect, listInFlight);
 
 // Upload single file (requires auth)
 router.post(
