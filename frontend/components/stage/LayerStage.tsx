@@ -27,7 +27,7 @@ const Placeholder = ({ label }: { label: string }) => (
 
 function NameTag({ name, accent, scale }: { name: string; accent: string; scale: number }) {
   return (
-    <span className="absolute flex items-center" style={{ left: '3%', bottom: '5%', gap: '0.4cqw', padding: '0.35cqw 0.8cqw', borderRadius: '0.5cqw', background: 'rgba(11,10,10,0.72)', color: '#fff', fontSize: `${Math.max(0.9, scale * 0.028)}cqw`, fontWeight: 600, whiteSpace: 'nowrap' }}>
+    <span className="absolute flex items-center" style={{ left: '3%', bottom: '5%', gap: '0.4cqw', padding: '0.35cqw 0.8cqw', borderRadius: '0.5cqw', background: 'rgba(11,10,10,0.72)', color: '#fff', fontSize: `${Math.min(1.6, Math.max(1.05, scale * 0.032))}cqw`, fontWeight: 600, whiteSpace: 'nowrap' }}>
       <span style={{ width: '0.3cqw', alignSelf: 'stretch', background: accent, borderRadius: '0.2cqw' }} />{name}
     </span>
   );
@@ -38,7 +38,7 @@ function PersonView({ p, accent, nameTag, scale, fit = 'cover' }: { p: StagePers
     <div className="relative h-full w-full overflow-hidden" style={{ background: '#2B2E33', boxShadow: p.speaking ? `inset 0 0 0 0.25cqw ${accent}` : 'none' }}>
       {p.stream && p.cameraOn
         ? <Video stream={p.stream} fit={fit} />
-        : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square w-[22%] place-items-center rounded-full font-semibold" style={{ background: accent, color: '#0B0A0A', fontSize: `${scale * 0.09}cqw` }}>{p.name.charAt(0).toUpperCase()}</span></div>}
+        : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square place-items-center rounded-full font-semibold" style={{ width: `${scale * 0.22}cqw`, background: accent, color: '#0B0A0A', fontSize: `${scale * 0.09}cqw` }}>{p.name.charAt(0).toUpperCase()}</span></div>}
       {nameTag && <NameTag name={p.name} accent={accent} scale={scale} />}
     </div>
   );
@@ -73,11 +73,14 @@ function PeopleGrid({ layer, box, ctx }: { layer: Layer; box: Rect; ctx: Ctx }) 
   // The grid's own frame follows the room it was given; tiles are placed inside it.
   const frame = { left: `${((box.x - layer.x) / layer.w) * 100}%`, top: `${((box.y - layer.y) / layer.h) * 100}%`, width: `${(box.w / layer.w) * 100}%`, height: `${(box.h / layer.h) * 100}%` };
   const radius = edge ? 0 : 0.625;
+  // Avatar and name tag follow each tile's 16:9-equivalent size in canvas % (a tile's height in % is the
+  // width of a 16:9 box that tall), so a spotlit person is big and a small side tile stays tidy.
+  const scaleOf = (r: Rect) => Math.min((box.w * r.w) / 100, (box.h * r.h) / 100);
   return (
     <div className="absolute" style={frame}>
       {list.map((person, i) => rects[i].w > 0 && (
         <div key={person.key} className="absolute overflow-hidden transition-all duration-300" style={{ left: `${rects[i].x}%`, top: `${rects[i].y}%`, width: `${rects[i].w}%`, height: `${rects[i].h}%`, borderRadius: `${radius}cqw` }}>
-          <PersonView p={person} accent={ctx.accent} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 240} scale={((box.h * rects[i].h) / 100) * (16 / 9)} fit={p.fit === 'fit' ? 'contain' : 'cover'} />
+          <PersonView p={person} accent={ctx.accent} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 200} scale={scaleOf(rects[i])} fit={p.fit === 'fit' ? 'contain' : 'cover'} />
         </div>
       ))}
       {extra > 0 && (
@@ -140,7 +143,7 @@ function LayerContent({ layer, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'screen': return ctx.screen ? <div className="h-full w-full bg-black"><Video stream={ctx.screen} fit={String(p.fit)} /></div> : ctx.mode === 'edit' ? <Placeholder label="Screen share" /> : null;
     case 'person': {
       const who = ctx.people.get(layer.id)?.[0];
-      return who ? <PersonView p={who} accent={ctx.accent} nameTag={Boolean(p.nameTag)} scale={layer.w} /> : ctx.mode === 'edit' ? <Placeholder label={BIND_LABEL(String(p.bind))} /> : null;
+      return who ? <PersonView p={who} accent={ctx.accent} nameTag={Boolean(p.nameTag)} scale={Math.min(layer.w, layer.h)} /> : ctx.mode === 'edit' ? <Placeholder label={BIND_LABEL(String(p.bind))} /> : null;
     }
     case 'camera': {
       const stream = ctx.sources.get(layer.id) ?? ctx.sources.get(sourceKey(layer) ?? '');
