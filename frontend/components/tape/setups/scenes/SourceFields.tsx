@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Layer } from '@/lib/stage/scene';
+import { WidgetFields } from './WidgetFields';
 
 /** The settings that belong to one kind of source (OBS's Properties dialog). */
 
@@ -43,12 +44,23 @@ function FilePick({ accept, multiple, label, onFiles }: { accept: string; multip
   );
 }
 
-/** Cameras or microphones on this computer. Names appear once the browser has been allowed to use them. */
-function useDevices(kind: MediaDeviceKind) {
+type DeviceState = 'ready' | 'ask' | 'blocked' | 'none' | 'unsupported';
+
+/**
+ * Cameras or microphones on this computer. Browsers hide their names until the
+ * site may use them, so the first step is asking; a refusal is explained with
+ * how to undo it, never left as a button that does nothing.
+ */
+function useDevices(kind: 'videoinput' | 'audioinput') {
   const [list, setList] = useState<MediaDeviceInfo[]>([]);
+  const [state, setState] = useState<DeviceState>('ask');
   const refresh = useCallback(async () => {
-    const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []);
-    setList((all ?? []).filter((d) => d.kind === kind));
+    if (!navigator.mediaDevices?.enumerateDevices) { setState('unsupported'); return; }
+    const all = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === kind);
+    // "default" and "communications" are aliases of a real device on Chrome and Windows.
+    const real = all.filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    setList(real.length ? real : all);
+    setState((cur) => (all.some((d) => d.label) ? (all.length ? 'ready' : 'none') : cur === 'blocked' ? 'blocked' : all.length ? 'ask' : 'none'));
   }, [kind]);
   useEffect(() => {
     void refresh();
@@ -56,24 +68,54 @@ function useDevices(kind: MediaDeviceKind) {
     return () => navigator.mediaDevices?.removeEventListener('devicechange', refresh);
   }, [refresh]);
   const allow = async () => {
-    const s = await navigator.mediaDevices.getUserMedia(kind === 'videoinput' ? { video: true } : { audio: true }).catch(() => null);
-    s?.getTracks().forEach((t) => t.stop());
+    try {
+      const s = await navigator.mediaDevices.getUserMedia(kind === 'videoinput' ? { video: true } : { audio: true });
+      s.getTracks().forEach((t) => t.stop());
+    } catch (e) {
+      const name = e instanceof DOMException ? e.name : '';
+      setState(name === 'NotFoundError' || name === 'OverconstrainedError' ? 'none' : 'blocked');
+      return;
+    }
     await refresh();
   };
-  return { list, named: list.some((d) => d.label), allow };
+  return { list, state, allow };
 }
 
-function DevicePick({ kind, layer, set }: { kind: 'videoinput' | 'audioinput'; layer: Layer; set: (p: Layer['props']) => void }) {
-  const { list, named, allow } = useDevices(kind);
+const NOTE = 'rounded-[8px] bg-[#FFF6E5] p-2 text-[12px] leading-snug text-[#5C4100]';
+
+function DevicePick({ kind, value, label, onPick, optional }: {
+  kind: 'videoinput' | 'audioinput'; value: string; label: string; onPick: (id: string, name: string) => void; optional?: string;
+}) {
+  const { list, state, allow } = useDevices(kind);
   const word = kind === 'videoinput' ? 'camera' : 'microphone';
-  if (!named) return <button type="button" onClick={() => void allow()} className={BTN}>Allow {word} access to choose one</button>;
+  if (state === 'unsupported') return <p className={NOTE}>This browser can’t use devices here. Open Cue in Chrome, Edge or Safari over https.</p>;
+  if (state === 'ask') return <button type="button" onClick={() => void allow()} className={BTN}>Allow {word} access to see your devices</button>;
+  if (state === 'blocked') return (
+    <div className="space-y-1.5">
+      <p className={NOTE}>Your browser is blocking the {word} for Cue. Click the icon left of the address bar, set {kind === 'videoinput' ? 'Camera' : 'Microphone'} to Allow, then try again. On a Mac also check System Settings, Privacy and Security.</p>
+      <button type="button" onClick={() => void allow()} className={BTN}>Try again</button>
+    </div>
+  );
+  if (state === 'none') return <p className={NOTE}>No {kind === 'videoinput' ? 'camera or capture card' : 'microphone or audio input'} is connected. Plug one in and it appears here.</p>;
+  const missing = value && !list.some((d) => d.deviceId === value);
   return (
-    <label className={LABEL}>{kind === 'videoinput' ? 'Camera' : 'Input'}
-      <select value={String(layer.props.deviceId)} onChange={(e) => { const d = list.find((x) => x.deviceId === e.target.value); set({ deviceId: e.target.value, device: d?.label ?? '' }); }} className={`${FIELD} mt-0.5`}>
-        <option value="">Choose a {word}</option>
-        {list.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}
+    <label className={LABEL}>{label}
+      <select value={missing ? '' : value} onChange={(e) => { const d = list.find((x) => x.deviceId === e.target.value); onPick(e.target.value, d?.label ?? ''); }} className={`${FIELD} mt-0.5`}>
+        <option value="">{optional ?? `Choose a ${word}`}</option>
+        {list.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${word} ${d.deviceId.slice(0, 6)}`}</option>)}
       </select>
+      {missing && <span className="mt-1 block text-[12px] text-[#C42A14]">The saved device isn’t connected. Pick one again.</span>}
     </label>
+  );
+}
+
+function CaptureTest({ kind, onTest }: { kind: 'display' | 'desktop'; onTest: (k: 'display' | 'desktop') => Promise<string | null> }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <>
+      <button type="button" onClick={() => void onTest(kind).then(setMsg)} className={BTN}>{kind === 'display' ? 'Preview it here' : 'Test the sound here'}</button>
+      {msg && <p role="status" className={NOTE}>{msg}</p>}
+    </>
   );
 }
 
@@ -132,12 +174,14 @@ function WebFields({ layer, set }: { layer: Layer; set: (p: Layer['props']) => v
     <>
       <label className={LABEL}>Address<input value={v} onChange={(e) => setV(e.target.value)} onBlur={() => !bad && set({ url: v })} onKeyDown={(e) => e.key === 'Enter' && !bad && set({ url: v })} placeholder="https://" className={`${FIELD} mt-0.5`} /></label>
       {bad && <p className="text-[12px] text-[#C42A14]">Use an address that starts with https://</p>}
-      <p className="text-[12px] text-[#6B6F76]">Alert boxes and widgets from StreamElements or Streamlabs work here. The page runs in a sandbox.</p>
+      {layer.props.widget ? (
+        <p className="text-[12px] leading-snug text-[#4A4E55]">Paste this widget’s link. <b>Streamlabs:</b> dashboard, open the widget, copy its Widget URL. <b>StreamElements:</b> My overlays, open the overlay, Copy URL. Keep the link private: it is tied to your account.</p>
+      ) : <p className="text-[12px] text-[#6B6F76]">Alert boxes and widgets from StreamElements or Streamlabs work here. The page runs in a sandbox.</p>}
     </>
   );
 }
 
-export function SourceFields({ layer, preview, commit, onPreviewScreen }: { layer: Layer; preview: Edit; commit: Edit; onPreviewScreen: () => void }) {
+export function SourceFields({ layer, preview, commit, onTest }: { layer: Layer; preview: Edit; commit: Edit; onTest: (k: 'display' | 'desktop') => Promise<string | null> }) {
   const p = layer.props;
   const set = (props: Layer['props']) => commit({ props });
   switch (layer.type) {
@@ -156,7 +200,9 @@ export function SourceFields({ layer, preview, commit, onPreviewScreen }: { laye
     case 'screen': return <><Fit value={p.fit} set={(v) => set({ fit: v })} /><p className="text-[12px] text-[#6B6F76]">Shows a screen shared by anyone on stage.</p></>;
     case 'camera': return (
       <>
-        <DevicePick kind="videoinput" layer={layer} set={set} />
+        <DevicePick kind="videoinput" label="Camera or capture card" value={String(p.deviceId)} onPick={(id, name) => set({ deviceId: id, device: name })} />
+        <DevicePick kind="audioinput" label="Sound from this device" optional="No sound (most webcams)" value={String(p.audioDeviceId ?? '')} onPick={(id, name) => set({ audioDeviceId: id, audioDevice: name })} />
+        <p className="text-[12px] text-[#6B6F76]">For a console or a second PC through a capture card, pick the card here and its sound. It appears in the mixer.</p>
         <Fit value={p.fit} set={(v) => set({ fit: v })} />
         <label className={CHECK}><input type="checkbox" checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror</label>
       </>
@@ -164,12 +210,18 @@ export function SourceFields({ layer, preview, commit, onPreviewScreen }: { laye
     case 'display': return (
       <>
         <Fit value={p.fit} set={(v) => set({ fit: v })} />
-        <label className={CHECK}><input type="checkbox" checked={Boolean(p.audio)} onChange={(e) => set({ audio: e.target.checked })} /> Include its sound (tabs and, on Windows, the whole screen)</label>
-        <p className="text-[12px] text-[#6B6F76]">When you go live, your browser asks which screen, window or tab to show here.</p>
-        <button type="button" onClick={onPreviewScreen} className={BTN}>Preview it here</button>
+        <label className={CHECK}><input type="checkbox" checked={Boolean(p.audio)} onChange={(e) => set({ audio: e.target.checked })} /> Include its sound</label>
+        <p className="text-[12px] text-[#6B6F76]">When you go live, your browser asks which screen, window or tab to show. Turn on “Share audio” to bring the game’s sound.</p>
+        <CaptureTest kind="display" onTest={onTest} />
       </>
     );
-    case 'audio': return <><DevicePick kind="audioinput" layer={layer} set={set} /><p className="text-[12px] text-[#6B6F76]">Heard in the stream, not shown on screen.</p></>;
+    case 'audio': return <><DevicePick kind="audioinput" label="Microphone or audio input" value={String(p.deviceId)} onPick={(id, name) => set({ deviceId: id, device: name })} /><p className="text-[12px] text-[#6B6F76]">Heard in the stream, not shown on screen. Set its level in the mixer.</p></>;
+    case 'desktop': return (
+      <>
+        <p className="text-[12px] leading-snug text-[#4A4E55]">The sound of your game, music or apps. When you go live, your browser asks what to capture: pick the game’s screen, window or tab and turn on “Share audio”. Windows can share all system sound; on a Mac browsers share a tab’s sound, so for a console use a capture card on a Webcam source.</p>
+        <CaptureTest kind="desktop" onTest={onTest} />
+      </>
+    );
     case 'image': case 'video': return (
       <>
         <FilePick accept={layer.type === 'image' ? 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml' : 'video/mp4,video/webm'} label={p.src ? 'Replace file' : `Choose ${layer.type === 'image' ? 'an image' : 'a video'}`} onFiles={([u]) => set({ src: u })} />
@@ -181,5 +233,6 @@ export function SourceFields({ layer, preview, commit, onPreviewScreen }: { laye
     case 'text': return <TextFields layer={layer} preview={preview} commit={commit} />;
     case 'color': return <label className={LABEL}>Colour<input type="color" value={String(p.color).slice(0, 7)} onChange={(e) => set({ color: e.target.value })} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>;
     case 'web': return <WebFields key={layer.id} layer={layer} set={set} />;
+    case 'widget': return <WidgetFields layer={layer} preview={preview} commit={commit} />;
   }
 }

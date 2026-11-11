@@ -1,45 +1,100 @@
-import { Camera, Grid2x2, Image as ImageIcon, Images, Mic, Monitor, MonitorUp, Palette, Play, Globe, Type, User, type LucideIcon } from 'lucide-react';
-import type { LayerType } from '@/lib/stage/scene';
+import {
+  AlarmClock, Bell, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
+  Mic, Monitor, MonitorUp, Palette, Play, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
+} from 'lucide-react';
+import type { Layer, LayerType } from '@/lib/stage/scene';
 
 /**
- * The "Add source" catalogue, Streamlabs/OBS-style (docs/setups/06): every
- * kind of thing a scene can show, grouped the way creators look for it.
- * Only sources that really work are listed; widgets arrive with S1b and S3.
+ * The Add source catalogue, modelled on Streamlabs Desktop's (docs/setups/07):
+ * tabs, groups, a one-line hint per tile and a detail pane with what each
+ * source supports. Everything listed works today: Cue draws its own widgets,
+ * and widgets that need platform events come from a pasted Streamlabs or
+ * StreamElements link until Cue's own arrive with platform sign-in.
  */
 
-export interface SourceKind { type: LayerType; label: string; description: string; Icon: LucideIcon }
+export type CatalogTab = 'all' | 'capture' | 'media' | 'widgets';
+export interface SourceKind {
+  id: string; type: LayerType; label: string; hint: string; description: string; supports: string[]; Icon: LucideIcon;
+  tab: Exclude<CatalogTab, 'all'>; props?: Layer['props'];
+}
 export interface SourceGroup { title: string; items: SourceKind[] }
 
-export const SOURCE_GROUPS: SourceGroup[] = [
-  {
-    title: 'From your computer',
-    items: [
-      { type: 'camera', label: 'Webcam', description: 'Any camera connected to this computer: built-in, USB, capture card or virtual camera.', Icon: Camera },
-      { type: 'display', label: 'Screen or window', description: 'Your whole screen, one window or a browser tab. Use it for games, slides or apps.', Icon: Monitor },
-      { type: 'audio', label: 'Audio input', description: 'An extra microphone or audio interface, mixed into the stream.', Icon: Mic },
-    ],
-  },
-  {
-    title: 'People in the call',
-    items: [
-      { type: 'person', label: 'Person', description: 'The host, a specific guest, or whoever is speaking, in a box you place.', Icon: User },
-      { type: 'grid', label: 'Everyone on stage', description: 'An automatic grid of everyone on stage who isn’t placed elsewhere.', Icon: Grid2x2 },
-      { type: 'screen', label: 'Shared screen', description: 'A screen shared by anyone on stage from the studio.', Icon: MonitorUp },
-    ],
-  },
-  {
-    title: 'Media and graphics',
-    items: [
-      { type: 'image', label: 'Image', description: 'A logo, overlay or frame. PNG, JPG, GIF, WebP or SVG.', Icon: ImageIcon },
-      { type: 'slideshow', label: 'Image slideshow', description: 'Several images that change every few seconds, like sponsor logos.', Icon: Images },
-      { type: 'video', label: 'Video', description: 'An intro, a loop or a BRB clip. MP4 or WebM.', Icon: Play },
-      { type: 'text', label: 'Text', description: 'Titles, labels and messages in your own words.', Icon: Type },
-      { type: 'color', label: 'Colour', description: 'A solid background or a coloured block.', Icon: Palette },
-      { type: 'web', label: 'Web page', description: 'Any https page, like a browser source in OBS. Bring alerts or widgets you already use.', Icon: Globe },
-    ],
-  },
+const capture: SourceKind[] = [
+  { id: 'camera', type: 'camera', tab: 'capture', label: 'Video capture', hint: 'Webcam or capture card', Icon: Camera, description: 'Any camera or capture card on this computer: built-in, USB, Elgato or similar for a PS5, Xbox, Switch or second PC.', supports: ['Any camera or capture card', 'Its own sound, in the mixer', 'Mirror, crop, rounded corners'] },
+  { id: 'display', type: 'display', tab: 'capture', label: 'Screen or window', hint: 'Game, app or browser tab', Icon: Monitor, description: 'Your whole screen, one window or a browser tab. Use it for PC games, slides or apps.', supports: ['Screen, window or tab', 'Game sound with “Share audio”', 'Chosen when you go live'] },
+  { id: 'desktop', type: 'desktop', tab: 'capture', label: 'Game or desktop audio', hint: 'Capture desktop sound', Icon: Gamepad2, description: 'The sound of your game, music or apps, without the picture.', supports: ['Windows: all system sound', 'Mac: a tab’s sound', 'Own level in the mixer'] },
+  { id: 'audio', type: 'audio', tab: 'capture', label: 'Audio input', hint: 'Capture a microphone', Icon: Mic, description: 'An extra microphone, mixer or audio interface, mixed into the stream.', supports: ['Any input device', 'Level, mute and meter in the mixer'] },
+  { id: 'web', type: 'web', tab: 'capture', label: 'Browser source', hint: 'Any web page', Icon: Globe, description: 'Any https page drawn into the scene, like a browser source in OBS.', supports: ['Overlays and widgets you already use', 'Runs in a sandbox'] },
+];
+const people: SourceKind[] = [
+  { id: 'person', type: 'person', tab: 'capture', label: 'Person', hint: 'Host, a guest or the speaker', Icon: User, description: 'The host, a specific guest, or whoever is speaking, in a box you place.', supports: ['Follows the active speaker', 'Name tag'] },
+  { id: 'grid', type: 'grid', tab: 'capture', label: 'Everyone on stage', hint: 'Automatic guest grid', Icon: Grid2x2, description: 'An automatic grid of everyone on stage who isn’t placed elsewhere.', supports: ['Re-flows as guests join', 'Name tags'] },
+  { id: 'screen', type: 'screen', tab: 'capture', label: 'Shared screen', hint: 'From anyone on stage', Icon: MonitorUp, description: 'A screen shared by anyone on stage from the studio.', supports: ['Guests’ screens', 'Fit or fill'] },
+];
+const media: SourceKind[] = [
+  { id: 'video', type: 'video', tab: 'media', label: 'Media file', hint: 'Videos or sound clips', Icon: Play, description: 'An intro, a loop, a BRB clip or a sound. MP4 or WebM.', supports: ['Loop', 'Volume in the mixer'] },
+  { id: 'image', type: 'image', tab: 'media', label: 'Image', hint: 'Logo, frame or overlay', Icon: ImageIcon, description: 'A logo, overlay or frame. PNG, JPG, GIF, WebP or SVG.', supports: ['Transparent PNG and GIF'] },
+  { id: 'slideshow', type: 'slideshow', tab: 'media', label: 'Image slideshow', hint: 'Rotating images', Icon: Images, description: 'Several images that change every few seconds.', supports: ['Up to 20 images', 'Seconds per image'] },
+  { id: 'text', type: 'text', tab: 'media', label: 'Text', hint: 'Titles and labels', Icon: Type, description: 'Titles, labels and messages in your own words.', supports: ['Font size, weight, colour', 'Background'] },
+  { id: 'color', type: 'color', tab: 'media', label: 'Colour block', hint: 'Solid colour', Icon: Palette, description: 'A solid background or a coloured block.', supports: ['Any colour'] },
+];
+const W = (kind: string, label: string, hint: string, Icon: LucideIcon, description: string, supports: string[]): SourceKind =>
+  ({ id: `w-${kind}`, type: 'widget', tab: 'widgets', label, hint, Icon, description, supports, props: { kind } });
+const cueWidgets: SourceKind[] = [
+  W('countdown', 'Countdown', 'Starting soon timer', AlarmClock, 'Counts down to the time you set, then shows your message.', ['Any date and time', 'Message when it ends']),
+  W('clock', 'Clock', 'Local time on screen', Clock, 'The current time in your time zone.', ['12 or 24 hour']),
+  W('lowerThird', 'Lower third', 'Name and title', Rows3, 'A name and a line under it, for guests, topics or links.', ['Accent colour', 'Two lines']),
+  W('ticker', 'Ticker', 'Scrolling banner', ScrollText, 'A line of text that scrolls across the screen.', ['Speed', 'Colours']),
+  W('goal', 'Goal bar', 'Progress to a goal', Goal, 'A progress bar towards a goal you update yourself, like a charity drive.', ['Title, current and target', 'Bar colour']),
+  W('custom', 'Custom widget', 'Your HTML, CSS and JS', Code, 'Your own HTML, CSS and JavaScript, run in a sandbox.', ['Anything a web page can draw']),
+];
+const L = (kind: string, label: string, hint: string, Icon: LucideIcon, description: string): SourceKind =>
+  ({ id: `l-${kind}`, type: 'web', tab: 'widgets', label, hint, Icon, description, supports: ['Paste its link from Streamlabs or StreamElements', 'Twitch, YouTube, Kick, Facebook (through that service)'], props: { url: '', widget: kind } });
+const linkedWidgets: SourceKind[] = [
+  L('alertbox', 'Alert box', 'Dynamic live alerts', Bell, 'On-screen thanks for follows, subs, tips, bits and raids.'),
+  L('chatbox', 'Chat box', 'Chat on screen', MessageSquare, 'Your live chat drawn on the stream.'),
+  L('eventlist', 'Event list', 'Recent supporters', ListOrdered, 'The latest follows, subs and tips.'),
+  L('viewercount', 'Viewer count', 'Live viewers', Eye, 'How many people are watching.'),
+  L('goals', 'Tip, sub or follower goal', 'Platform goals', Goal, 'A goal that fills from real tips, subs or follows.'),
+  L('tipticker', 'Tip ticker', 'Scrolling supporters', Wallet, 'Recent tips scrolling across the screen.'),
+  L('credits', 'Credits', 'End-of-stream roll', Sparkles, 'A credits roll of everyone who supported the stream.'),
+  L('spinwheel', 'Spin wheel', 'Chat-triggered wheel', Disc3, 'A wheel that spins on tips or commands.'),
+  L('streamboss', 'Stream boss', 'Viewers fight a boss', Swords, 'A boss with a health bar that supporters damage.'),
+  L('emotewall', 'Emote wall', 'Emotes on screen', Smile, 'Chat emotes bouncing across the screen.'),
+  L('poll', 'Poll', 'Chat votes', Vote, 'A live poll your chat votes in.'),
+  L('sponsor', 'Sponsor banner', 'Rotating sponsors', Heart, 'Sponsor logos that rotate. Or use Image slideshow in Cue.'),
 ];
 
-export const SOURCE_BY_TYPE: Record<LayerType, SourceKind> = Object.fromEntries(
-  SOURCE_GROUPS.flatMap((g) => g.items).map((k) => [k.type, k]),
-) as Record<LayerType, SourceKind>;
+export const SOURCE_GROUPS: SourceGroup[] = [
+  { title: 'Essentials', items: [capture[0], capture[1], capture[2], media[0], cueWidgets[0], linkedWidgets[0]] },
+  { title: 'Capture', items: capture },
+  { title: 'People in the call', items: people },
+  { title: 'Media', items: media },
+  { title: 'Cue widgets', items: cueWidgets },
+  { title: 'Widgets from Streamlabs or StreamElements', items: linkedWidgets },
+];
+export const CATALOG_TABS: Array<{ id: CatalogTab; label: string }> = [{ id: 'all', label: 'All sources' }, { id: 'capture', label: 'Capture' }, { id: 'media', label: 'Media' }, { id: 'widgets', label: 'Widgets' }];
+
+const ALL = [...capture, ...people, ...media, ...cueWidgets, ...linkedWidgets];
+export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.map((k) => [k.id, k]));
+
+/** Label and icon for a layer already in a scene (widgets by their kind). */
+export function kindOf(l: Pick<Layer, 'type' | 'props'>): SourceKind {
+  if (l.type === 'widget') return SOURCE_BY_ID[`w-${String(l.props.kind)}`] ?? cueWidgets[0];
+  if (l.type === 'web' && l.props.widget) return SOURCE_BY_ID[`l-${String(l.props.widget)}`] ?? capture[4];
+  return SOURCE_BY_ID[l.type] ?? capture[4];
+}
+
+/** Where a newly added widget lands and what it starts with, so it looks right at once. */
+export function widgetStart(kind: string): Partial<Layer> {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  switch (kind) {
+    case 'countdown': return { x: 25, y: 35, w: 50, h: 30, props: { title: 'Starting in', until: Date.now() + 10 * 60_000, size: 7, text: 'Starting now' } };
+    case 'clock': return { x: 82, y: 3, w: 15, h: 8, props: { tz, size: 2.4 } };
+    case 'lowerThird': return { x: 4, y: 76, w: 40, h: 14, props: { title: 'Your name', subtitle: 'What you do or where to find you', size: 2.6 } };
+    case 'ticker': return { x: 0, y: 92, w: 100, h: 8, props: { text: 'Follow for more. New episodes every week.', size: 2.2, speed: 25, background: '#0A0A0Add' } };
+    case 'goal': return { x: 60, y: 4, w: 36, h: 12, props: { title: 'Charity goal', current: 0, target: 500, size: 2.6 } };
+    case 'custom': return { x: 30, y: 30, w: 40, h: 30, props: { html: '<style>body{margin:0;display:grid;place-items:center;height:100vh;font:700 8vw system-ui;color:#C7F000}</style><div id="t">Hello</div><script>setInterval(()=>{t.textContent=new Date().toLocaleTimeString()},1000)</script>' } };
+    default: return {};
+  }
+}

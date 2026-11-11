@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { autoLayout } from '@/lib/stage/layout';
+import { WidgetView } from './WidgetView';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
 
 /**
@@ -88,14 +89,15 @@ function LayerContent({ layer, ctx }: { layer: Layer; ctx: Ctx }) {
       if (stream) return <div className="h-full w-full bg-black"><Video stream={stream} fit={String(p.fit)} /></div>;
       return ctx.mode === 'edit' ? <Placeholder label="Screen or window: you choose which when you go live" /> : null;
     }
-    case 'audio': return null; // heard, never drawn; it lives in the mixer
+    case 'audio': case 'desktop': return null; // heard, never drawn; they live in the mixer
     case 'slideshow': {
       const srcs = String(p.srcs).split('|').filter(Boolean);
       return srcs.length ? <Slideshow srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} /> : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images" /> : null;
     }
     case 'web': return p.url
       ? <iframe src={String(p.url)} title={layer.name} sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
-      : ctx.mode === 'edit' ? <Placeholder label="Web page: paste an https address" /> : null;
+      : ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: paste ${p.widget ? 'its widget link' : 'an https address'}`} /> : null;
+    case 'widget': return <WidgetView layer={layer} edit={ctx.mode === 'edit'} />;
     case 'grid': {
       const list = ctx.people.get(layer.id) ?? [];
       if (list.length === 0) return ctx.mode === 'edit' ? <Placeholder label="Everyone on stage" /> : null;

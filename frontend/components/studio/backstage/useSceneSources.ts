@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Track, type LocalTrackPublication, type Room } from 'livekit-client';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
 import { logger } from '@/lib/logger';
+import { deviceConstraints, pickCapture } from '@/lib/stage/capture';
 
 /**
  * Captures the host's own scene sources (any webcam, an extra mic, a screen
- * or window) and publishes each once as a LiveKit track named `src:<key>`,
+ * or window, game or desktop sound, a capture card with its sound) and publishes each once as a LiveKit track named `src:<key>`,
  * which the stream renderer draws into the layers that use it. Webcams and
  * mics follow the live scene; the screen needs the host to pick it (browser
  * rule), then stays until they stop it, so switching scenes never re-asks.
@@ -15,10 +16,15 @@ import { logger } from '@/lib/logger';
 
 interface Captured { stream: MediaStream; pubs: LocalTrackPublication[] }
 
+/** Sources the browser makes the host choose by hand (screen picker), kept across scene switches. */
+export const PICKED = ['display', 'desktop'] as const;
+export type Picked = (typeof PICKED)[number];
+
 async function publish(room: Room, key: string, stream: MediaStream): Promise<LocalTrackPublication[]> {
   const pubs: LocalTrackPublication[] = [];
   for (const t of stream.getTracks()) {
-    const name = t.kind === 'audio' && key === 'display' ? 'src:display:audio' : `src:${key}`;
+    // A source's sound is published next to its picture as src:<key>:audio (screen, capture card).
+    const name = t.kind === 'audio' && stream.getVideoTracks().length ? `src:${key}:audio` : `src:${key}`;
     pubs.push(await room.localParticipant.publishTrack(t, { name, source: Track.Source.Unknown, stopMicTrackOnMute: false }));
   }
   return pubs;
@@ -34,8 +40,8 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
   const [streams, setStreams] = useState<Map<string, MediaStream>>(new Map());
   const changed = () => setStreams(new Map(Array.from(live.current, ([k, c]) => [k, c.stream])));
   const keys = enabled && scene ? Array.from(new Set(scene.layers.filter((l) => l.visible).map(sourceKey).filter((k): k is string => k !== null))).sort() : [];
-  const devices = keys.filter((k) => k !== 'display').join(',');
-  const needsScreen = keys.includes('display') && !live.current.has('display');
+  const devices = keys.filter((k) => !(PICKED as readonly string[]).includes(k)).join(',');
+  const needs = PICKED.filter((k) => keys.includes(k) && !live.current.has(k));
 
   useEffect(() => {
     const room = getRoom();
@@ -43,12 +49,11 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
     const want = devices ? devices.split(',') : [];
     let alive = true;
     void (async () => {
-      for (const [k, c] of live.current) if (k !== 'display' && !want.includes(k)) { live.current.delete(k); await release(room, c); changed(); }
+      for (const [k, c] of live.current) if (!(PICKED as readonly string[]).includes(k) && !want.includes(k)) { live.current.delete(k); await release(room, c); changed(); }
       for (const k of want) {
         if (live.current.has(k)) continue;
-        const [kind, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
         try {
-          const stream = await navigator.mediaDevices.getUserMedia(kind === 'camera' ? { video: { deviceId: { exact: id }, width: 1280, height: 720 } } : { audio: { deviceId: { exact: id } } });
+          const stream = await navigator.mediaDevices.getUserMedia(deviceConstraints(k));
           if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
           live.current.set(k, { stream, pubs: await publish(room, k, stream) });
           changed();
@@ -58,25 +63,28 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
     return () => { alive = false; };
   }, [devices, getRoom]);
 
-  const stopScreen = useCallback(() => {
-    const c = live.current.get('display');
+  const stop = useCallback((key: Picked) => {
+    const c = live.current.get(key);
     if (!c) return;
-    live.current.delete('display');
+    live.current.delete(key);
     void release(getRoom(), c);
     changed();
   }, [getRoom]);
 
-  const pickScreen = useCallback(async () => {
+  /** Returns a message when nothing usable was shared, for the strip to show. */
+  const pick = useCallback(async (key: Picked): Promise<string | null> => {
     const room = getRoom();
-    if (!room) return;
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true }).catch(() => null);
-    if (!stream) return;
-    stream.getVideoTracks()[0]?.addEventListener('ended', stopScreen);
-    live.current.set('display', { stream, pubs: await publish(room, 'display', stream) });
+    if (!room) return 'Not connected yet.';
+    const stream = await pickCapture(key === 'desktop');
+    if (!stream) return null;
+    if (key === 'desktop' && !stream.getAudioTracks().length) return 'No sound was shared. Choose again and turn on “Share audio”.';
+    stream.getTracks()[0]?.addEventListener('ended', () => stop(key));
+    live.current.set(key, { stream, pubs: await publish(room, key, stream) });
     changed();
-  }, [getRoom, stopScreen]);
+    return null;
+  }, [getRoom, stop]);
 
   useEffect(() => () => { const room = getRoom(); live.current.forEach((c) => void release(room, c)); live.current.clear(); }, [getRoom]);
 
-  return { streams, needsScreen, sharingScreen: streams.has('display'), pickScreen, stopScreen };
+  return { streams, needs, sharing: PICKED.filter((k) => streams.has(k)), pick, stop };
 }

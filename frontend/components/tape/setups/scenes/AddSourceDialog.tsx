@@ -2,89 +2,92 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { Layer, LayerType, Scene } from '@/lib/stage/scene';
-import { SOURCE_BY_TYPE, SOURCE_GROUPS } from './sources';
+import type { Layer, Scene } from '@/lib/stage/scene';
+import { CATALOG_TABS, SOURCE_BY_ID, SOURCE_GROUPS, kindOf, type CatalogTab, type SourceKind } from './sources';
 
 /**
- * Add source, the Streamlabs Desktop flow (docs/setups/07): a catalogue of
- * every source type grouped by where it comes from, the picked type explained
- * on the right with a name field, and "add an existing source" to reuse one
- * already set up in another scene. Double-click a type to add it at once.
+ * Add source, the Streamlabs Desktop window (docs/setups/07): tabs, search,
+ * grouped tiles with a hint line, and a detail pane (picture, description,
+ * what it supports, name). "Add existing" reuses a source already set up in
+ * another scene. Double-click a tile to add it at once.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, onReuse }: {
   open: boolean; scenes: Scene[]; currentSceneId: string; onClose: () => void;
-  onAdd: (type: LayerType, name: string) => void; onReuse: (layer: Layer) => void;
+  onAdd: (kind: SourceKind, name: string) => void; onReuse: (layer: Layer) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [q, setQ] = useState('');
-  const [picked, setPicked] = useState<LayerType>('camera');
+  const [tab, setTab] = useState<CatalogTab>('all');
+  const [picked, setPicked] = useState('camera');
   const [name, setName] = useState('');
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) { d.showModal(); setQ(''); setName(''); }
+    if (open && !d.open) { d.showModal(); setQ(''); setName(''); setTab('all'); }
     if (!open && d.open) d.close();
   }, [open]);
 
   const groups = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return SOURCE_GROUPS;
-    return SOURCE_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => `${i.label} ${i.description}`.toLowerCase().includes(s)) })).filter((g) => g.items.length);
-  }, [q]);
-  const existing = useMemo(() => scenes.filter((s) => s.id !== currentSceneId).flatMap((s) => s.layers.filter((l) => l.type === picked).map((l) => ({ l, scene: s.name }))), [scenes, currentSceneId, picked]);
-  const kind = SOURCE_BY_TYPE[picked];
-  const add = (type = picked, n = name) => { onAdd(type, n.trim() || SOURCE_BY_TYPE[type].label); onClose(); };
+    return SOURCE_GROUPS
+      .filter((g) => !(tab === 'all' && !s ? false : g.title === 'Essentials'))
+      .map((g) => ({ ...g, items: g.items.filter((i) => (tab === 'all' || i.tab === tab) && (!s || `${i.label} ${i.hint} ${i.description}`.toLowerCase().includes(s))) }))
+      .filter((g) => g.items.length);
+  }, [q, tab]);
+  const kind = SOURCE_BY_ID[picked];
+  const existing = useMemo(() => scenes.filter((s) => s.id !== currentSceneId).flatMap((s) => s.layers.filter((l) => kindOf(l).id === picked).map((l) => ({ l, scene: s.name }))), [scenes, currentSceneId, picked]);
+  const add = (k = kind, n = name) => { onAdd(k, n.trim() || k.label); onClose(); };
 
   return (
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-label="Add a source"
-      className="m-auto w-[min(920px,calc(100vw-32px))] rounded-[20px] border border-[#E3E5E8] bg-white p-0 text-black shadow-[0_24px_80px_rgba(0,0,0,0.18)] backdrop:bg-black/30">
-      <div className="flex items-center gap-3 border-b border-[#E3E5E8] px-5 py-4">
-        <h2 className="text-[18px] font-semibold">Add a source</h2>
-        <label className="ml-auto flex w-[260px] items-center gap-2 rounded-full border border-[#C9CDD2] px-3 py-1.5 focus-within:border-black">
-          <Search size={15} className="text-[#6B6F76]" /><span className="sr-only">Search sources</span>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sources" className="w-full bg-transparent text-[14px] outline-none" />
-        </label>
-        <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} /></button>
-      </div>
-      <div className="grid max-h-[70vh] grid-cols-1 md:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="overflow-y-auto p-5">
+      className="m-auto h-[min(760px,calc(100vh-48px))] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-[20px] border border-[#E3E5E8] bg-white p-0 text-black shadow-[0_24px_80px_rgba(0,0,0,0.18)] backdrop:bg-black/30">
+      <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex items-center gap-1 border-b border-[#E3E5E8] px-4 py-3">
+          <div role="tablist" aria-label="Source types" className="flex gap-1">
+            {CATALOG_TABS.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${tab === t.id ? 'bg-black text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>{t.label}</button>)}
+          </div>
+          <label className="ml-auto flex w-[220px] items-center gap-2 rounded-full border border-[#C9CDD2] px-3 py-1.5 focus-within:border-black">
+            <Search size={15} className="text-[#6B6F76]" /><span className="sr-only">Search sources</span>
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="w-full bg-transparent text-[13px] outline-none" />
+          </label>
+        </div>
+        <aside className="row-span-2 hidden flex-col gap-3 overflow-y-auto border-l border-[#E3E5E8] bg-[#FAFAFB] p-5 md:flex">
+          <div className="flex justify-end"><button type="button" onClick={onClose} aria-label="Close" className={`grid h-8 w-8 place-items-center rounded-full hover:bg-[#EEF0F2] ${FOCUS}`}><X size={18} /></button></div>
+          <div className="grid aspect-video place-items-center rounded-[14px] bg-[#0F1012] text-[#C7F000]"><kind.Icon size={48} strokeWidth={1.4} /></div>
+          <div><p className="text-[17px] font-semibold">{kind.label}</p><p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{kind.description}</p></div>
+          <div><p className="text-[12px] font-medium text-[#6B6F76]">Supports</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px] text-[#2B2E33]">{kind.supports.map((s) => <li key={s}>{s}</li>)}</ul></div>
+          <label className="block text-[12px] text-[#6B6F76]">Name
+            <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={kind.label} className="mt-0.5 w-full rounded-[10px] border border-[#C9CDD2] bg-white px-3 py-2 text-[14px] text-black outline-none focus:border-black" />
+          </label>
+          <button type="button" onClick={() => add()} className={`rounded-full bg-[#C7F000] px-4 py-2.5 text-[14px] font-semibold hover:brightness-95 ${FOCUS}`}>Add source</button>
+          {existing.length > 0 && (
+            <div>
+              <p className="mb-1 text-[12px] text-[#6B6F76]">Or add an existing one</p>
+              <ul className="space-y-0.5">{existing.map(({ l, scene }) => <li key={l.id}><button type="button" onClick={() => { onReuse(l); onClose(); }} className={`w-full truncate rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-white hover:shadow-[0_0_0_1px_#E3E5E8] ${FOCUS}`}>{l.name} <span className="text-[#9AA0A8]">in {scene}</span></button></li>)}</ul>
+            </div>
+          )}
+        </aside>
+        <div className="overflow-y-auto p-4">
           {groups.length === 0 && <p className="text-[14px] text-[#6B6F76]">No source matches “{q}”.</p>}
           {groups.map((g) => (
             <section key={g.title} className="mb-5 last:mb-0">
-              <h3 className="mb-2 text-[13px] font-medium text-[#6B6F76]">{g.title}</h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {g.items.map(({ type, label, Icon }) => (
-                  <button key={type} type="button" aria-pressed={picked === type} onClick={() => setPicked(type)} onDoubleClick={() => add(type, '')}
-                    className={`flex items-center gap-3 rounded-[14px] border p-3 text-left text-[14px] font-medium transition-colors ${picked === type ? 'border-black bg-[#F5F6F7]' : 'border-[#E3E5E8] hover:border-[#9AA0A8]'} ${FOCUS}`}>
-                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] ${picked === type ? 'bg-[#C7F000]' : 'bg-[#F1F2F4]'}`}><Icon size={18} /></span>{label}
+              <h3 className="mb-2 text-[14px] font-semibold">{g.title}</h3>
+              <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+                {g.items.map((k) => (
+                  <button key={`${g.title}-${k.id}`} type="button" aria-pressed={picked === k.id} onClick={() => setPicked(k.id)} onDoubleClick={() => add(k, '')}
+                    className={`flex items-start gap-2.5 rounded-[12px] border p-2.5 text-left transition-colors ${picked === k.id ? 'border-black bg-[#F5F6F7]' : 'border-[#E3E5E8] hover:border-[#9AA0A8]'} ${FOCUS}`}>
+                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] ${picked === k.id ? 'bg-[#C7F000]' : 'bg-[#F1F2F4]'}`}><k.Icon size={16} /></span>
+                    <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{k.label}</span><span className="block truncate text-[12px] text-[#6B6F76]">{k.hint}</span></span>
                   </button>
                 ))}
               </div>
             </section>
           ))}
         </div>
-        <aside className="flex flex-col gap-4 border-t border-[#E3E5E8] bg-[#FAFAFB] p-5 md:border-l md:border-t-0">
-          <div className="grid aspect-video place-items-center rounded-[14px] bg-[#0F1012] text-[#C7F000]"><kind.Icon size={44} strokeWidth={1.5} /></div>
-          <div><p className="text-[16px] font-semibold">{kind.label}</p><p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{kind.description}</p></div>
-          <label className="block text-[12px] text-[#6B6F76]">Name
-            <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={kind.label} className="mt-0.5 w-full rounded-[10px] border border-[#C9CDD2] bg-white px-3 py-2 text-[14px] text-black outline-none focus:border-black" />
-          </label>
-          <button type="button" onClick={() => add()} className={`rounded-full bg-black px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}>Add {kind.label.toLowerCase()}</button>
-          {existing.length > 0 && (
-            <div>
-              <p className="mb-1.5 text-[12px] text-[#6B6F76]">Or reuse one from another scene</p>
-              <ul className="max-h-[140px] space-y-1 overflow-y-auto">
-                {existing.map(({ l, scene }) => (
-                  <li key={l.id}><button type="button" onClick={() => { onReuse(l); onClose(); }} className={`w-full truncate rounded-[10px] px-2.5 py-1.5 text-left text-[13px] hover:bg-white hover:shadow-[0_0_0_1px_#E3E5E8] ${FOCUS}`}>{l.name} <span className="text-[#9AA0A8]">in {scene}</span></button></li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </aside>
       </div>
     </dialog>
   );

@@ -1,61 +1,67 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Scene } from '@/lib/stage/scene';
+import { sourceKey, type Layer, type Scene } from '@/lib/stage/scene';
+import { deviceConstraints, pickCapture } from '@/lib/stage/capture';
 
 /**
- * Live previews of the host's own devices inside the editor, so a webcam
- * source shows the real camera while it is being placed (Streamlabs shows
- * every source live). Cameras start once one is chosen; the screen preview
- * starts only when asked, because the browser makes you pick it each time.
+ * Live previews of the host's own devices inside the editor, so a webcam or
+ * capture card shows the real picture and every sound source moves its meter
+ * (Streamlabs shows every source live). Devices start once one is chosen; a
+ * screen or desktop sound starts only when asked, because the browser makes
+ * you pick it each time.
  */
-/** Keep one open stream per wanted device id; close the ones no longer used. */
-function sync(map: Map<string, MediaStream>, wanted: string, constraints: (id: string) => MediaStreamConstraints, changed: () => void) {
-  const ids = wanted ? wanted.split(',') : [];
+
+/** Keep one open stream per wanted device key; close the ones no longer used. */
+function sync(map: Map<string, MediaStream>, wanted: string, changed: () => void) {
+  const keys = wanted ? wanted.split(',') : [];
   let alive = true;
-  for (const [id, s] of map) if (!ids.includes(id)) { s.getTracks().forEach((t) => t.stop()); map.delete(id); }
-  for (const id of ids) {
-    if (map.has(id)) continue;
-    void navigator.mediaDevices?.getUserMedia(constraints(id)).then((s) => {
+  for (const [k, s] of map) if (!keys.includes(k)) { s.getTracks().forEach((t) => t.stop()); map.delete(k); changed(); }
+  for (const k of keys) {
+    if (map.has(k)) continue;
+    void navigator.mediaDevices?.getUserMedia(deviceConstraints(k)).then((s) => {
       if (!alive) { s.getTracks().forEach((t) => t.stop()); return; }
-      map.set(id, s); changed();
+      map.set(k, s); changed();
     }).catch(() => undefined);
   }
   return () => { alive = false; };
 }
 
 export function useLocalSources(scenes: Scene[]) {
-  const cams = useRef(new Map<string, MediaStream>());
-  const mics = useRef(new Map<string, MediaStream>());
+  const devices = useRef(new Map<string, MediaStream>());
   const [screen, setScreen] = useState<MediaStream | null>(null);
+  const [desktop, setDesktop] = useState<MediaStream | null>(null);
   const [, bump] = useState(0);
 
-  const devices = (type: 'camera' | 'audio') => Array.from(new Set(scenes.flatMap((s) => s.layers).filter((l) => l.type === type && l.props.deviceId).map((l) => String(l.props.deviceId)))).sort().join(',');
-  const wantedCams = devices('camera');
-  const wantedMics = devices('audio');
-  useEffect(() => sync(cams.current, wantedCams, (id) => ({ video: { deviceId: { exact: id }, width: 1280, height: 720 } }), () => bump((n) => n + 1)), [wantedCams]);
-  useEffect(() => sync(mics.current, wantedMics, (id) => ({ audio: { deviceId: { exact: id } } }), () => bump((n) => n + 1)), [wantedMics]);
-  useEffect(() => () => { [cams.current, mics.current].forEach((m) => m.forEach((s) => s.getTracks().forEach((t) => t.stop()))); }, []);
+  const wanted = Array.from(new Set(scenes.flatMap((s) => s.layers).map(sourceKey).filter((k): k is string => Boolean(k) && k !== 'display' && k !== 'desktop'))).sort().join(',');
+  useEffect(() => sync(devices.current, wanted, () => bump((n) => n + 1)), [wanted]);
+  useEffect(() => () => { devices.current.forEach((s) => s.getTracks().forEach((t) => t.stop())); }, []);
   useEffect(() => () => screen?.getTracks().forEach((t) => t.stop()), [screen]);
+  useEffect(() => () => desktop?.getTracks().forEach((t) => t.stop()), [desktop]);
 
-  const previewScreen = useCallback(async () => {
-    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }).catch(() => null);
-    if (!s) return;
-    s.getVideoTracks()[0]?.addEventListener('ended', () => setScreen(null));
-    setScreen(s);
+  /** Returns a message when the pick gave no sound, so the inspector can say what to do. */
+  const preview = useCallback(async (kind: 'display' | 'desktop'): Promise<string | null> => {
+    const s = await pickCapture(kind === 'desktop');
+    if (!s) return 'Nothing was shared.';
+    const end = () => (kind === 'display' ? setScreen(null) : setDesktop(null));
+    s.getTracks()[0]?.addEventListener('ended', end);
+    if (kind === 'display') setScreen(s); else setDesktop(s);
+    return s.getAudioTracks().length ? null : 'No sound was shared. Pick again and turn on “Share audio” (or “Share system audio”).';
   }, []);
 
+  const streamOf = (l: Layer): MediaStream | null => {
+    if (l.type === 'display') return screen;
+    if (l.type === 'desktop') return desktop;
+    const k = sourceKey(l);
+    return k ? devices.current.get(k) ?? null : null;
+  };
   /** Streams for one scene's layers, by layer id, for the renderer. */
   const forScene = (scene: Scene) => {
     const m = new Map<string, MediaStream>();
-    for (const l of scene.layers) {
-      if (l.type === 'camera') { const s = cams.current.get(String(l.props.deviceId)); if (s) m.set(l.id, s); }
-      if (l.type === 'display' && screen) m.set(l.id, screen);
-    }
+    for (const l of scene.layers) { const s = l.type === 'camera' || l.type === 'display' ? streamOf(l) : null; if (s) m.set(l.id, s); }
     return m;
   };
   /** The stream whose sound a layer carries, for the mixer's meter. */
-  const audioOf = (l: Scene['layers'][number]): MediaStream | null =>
-    l.type === 'audio' ? mics.current.get(String(l.props.deviceId)) ?? null : l.type === 'display' ? screen : null;
-  return { forScene, previewScreen, audioOf };
+  const audioOf = (l: Layer): MediaStream | null => { const s = streamOf(l); return s && s.getAudioTracks().length ? s : null; };
+  return { forScene, audioOf, preview };
 }

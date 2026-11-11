@@ -2,8 +2,8 @@
 
 import { Fragment } from 'react';
 import { AlignCenter, Maximize, RotateCw } from 'lucide-react';
-import type { Layer, Scene } from '@/lib/stage/scene';
-import { SOURCE_BY_TYPE } from './sources';
+import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
+import { kindOf } from './sources';
 import { FIELD, LABEL, SourceFields, type Edit } from './SourceFields';
 
 /**
@@ -43,12 +43,12 @@ function SceneInfo({ scene, onRename }: { scene: Scene; onRename: (n: string) =>
   );
 }
 
-export function Inspector({ layer, scene, preview, commit, onRenameScene, onPreviewScreen }: {
-  layer: Layer | null; scene: Scene; preview: Edit; commit: Edit; onRenameScene: (n: string) => void; onPreviewScreen: () => void;
+export function Inspector({ layer, scene, preview, commit, onRenameScene, onTest }: {
+  layer: Layer | null; scene: Scene; preview: Edit; commit: Edit; onRenameScene: (n: string) => void; onTest: (k: 'display' | 'desktop') => Promise<string | null>;
 }) {
   if (!layer) return <SceneInfo scene={scene} onRename={onRenameScene} />;
-  const kind = SOURCE_BY_TYPE[layer.type];
-  const shows = layer.type !== 'audio';
+  const kind = kindOf(layer);
+  const shows = !AUDIO_ONLY.includes(layer.type);
   const t = (k: 'x' | 'y' | 'w' | 'h' | 'rotation' | 'opacity' | 'radius', label: string, extra: { step?: number; min?: number; max?: number } = {}) => (
     <Num label={label} value={k === 'opacity' ? layer[k] * 100 : layer[k]} {...extra} onPreview={(v) => preview({ [k]: k === 'opacity' ? v / 100 : v })} onCommit={() => commit({})} />
   );
@@ -59,7 +59,7 @@ export function Inspector({ layer, scene, preview, commit, onRenameScene, onPrev
         <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#C7F000]"><kind.Icon size={15} /></span>
         <input aria-label="Source name" value={layer.name} onChange={(e) => preview({ name: e.target.value })} onBlur={() => commit({})} className="min-w-0 flex-1 rounded-[6px] px-1 py-1 text-[14px] font-semibold outline-none hover:bg-[#F1F2F4] focus:bg-white focus:outline-2 focus:outline-black" />
       </div>
-      <Section title={`${kind.label} settings`}><SourceFields layer={layer} preview={preview} commit={commit} onPreviewScreen={onPreviewScreen} /></Section>
+      <Section title={`${kind.label} settings`}><SourceFields layer={layer} preview={preview} commit={commit} onTest={onTest} /></Section>
       {shows && (
         <Section title="Layout">
           <div className="flex gap-1.5">

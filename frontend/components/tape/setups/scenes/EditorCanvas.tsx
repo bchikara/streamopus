@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
-import type { Layer, Scene } from '@/lib/stage/scene';
+import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
 import { snapEdge, snapLines, snapMove } from './snap';
 
 /**
@@ -98,12 +98,12 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
     drag.current = null; last.current = null; setGuides({ x: null, y: null });
   };
 
-  const sel = scene.layers.find((l) => l.id === selected && l.visible && l.type !== 'audio');
+  const sel = scene.layers.find((l) => l.id === selected && l.visible && !AUDIO_ONLY.includes(l.type));
   return (
     <div className="relative select-none bg-[#121316] shadow-[0_1px_2px_rgba(0,0,0,0.08),0_12px_40px_rgba(0,0,0,0.12)]">
       <SceneRenderer tiles={SAMPLE} scene={scene} mode="edit" asset={assetUrl} sources={sources} />
       <div ref={box} className="absolute inset-0" onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => onSelect(null)} onContextMenu={(e) => { e.preventDefault(); onMenu?.(null, e.clientX, e.clientY); }}>
-        {[...scene.layers].filter((l) => l.visible && l.type !== 'audio').map((l) => (
+        {[...scene.layers].filter((l) => l.visible && !AUDIO_ONLY.includes(l.type)).map((l) => (
           <div key={l.id} role="button" aria-label={`Select ${l.name}`} tabIndex={-1} onPointerDown={(e) => { if (e.button === 0) start(e, l, 'move'); else e.stopPropagation(); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onSelect(l.id); onMenu?.(l.id, e.clientX, e.clientY); }} className="absolute" style={{ left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: `${l.h}%`, transform: l.rotation ? `rotate(${l.rotation}deg)` : undefined, cursor: l.locked ? 'default' : 'move' }} />
         ))}
         {sel && (

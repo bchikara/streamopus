@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { newId, newLayer, type Layer, type LayerType, type Scene } from '@/lib/stage/scene';
 import type { MenuCommand } from './ContextMenu';
 import { blankScene, type SceneTemplate } from './templates';
+import { widgetStart, type SourceKind } from './sources';
 import { transform, type TransformAction } from './transform';
 import { cloneLayer, editScene, patchLayer, useSceneDoc } from './useSceneDoc';
 
@@ -50,6 +51,12 @@ export function useWorkspace(setupId: string, initial: Scene[], firstScene?: str
   };
   const layerOps = {
     add: (type: LayerType, name?: string) => addLayer(newLayer(type, name ? { name } : {})),
+    /** From the catalogue: the kind's preset props (a widget's kind, a platform widget's name) on top of the type's. */
+    addKind: (k: SourceKind, name: string) => {
+      const base = newLayer(k.type);
+      const start = k.type === 'widget' ? widgetStart(String(k.props?.kind)) : {};
+      addLayer({ ...base, ...start, name, props: { ...base.props, ...(k.props ?? {}), ...(start.props ?? {}) } });
+    },
     reuse: (l: Layer) => addLayer({ ...cloneLayer(l), name: l.name, x: l.x, y: l.y }),
     toggle: (id: string, k: 'visible' | 'locked') => patch(id, { [k]: !find(id)![k] }),
     rename: (id: string, name: string) => patch(id, { name }),

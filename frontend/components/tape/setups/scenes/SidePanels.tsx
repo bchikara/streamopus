@@ -6,7 +6,7 @@ import { Copy, Eye, EyeOff, GripVertical, LayoutTemplate, Lock, Plus, Trash2, Un
 import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Layer, Scene } from '@/lib/stage/scene';
-import { SOURCE_BY_TYPE } from './sources';
+import { kindOf } from './sources';
 
 /**
  * Scenes and Sources docks (Streamlabs/OBS, Figma's layer panel): drag a row
@@ -33,16 +33,14 @@ function SceneRow({ s, current, only, onPick, onRename, onDuplicate, onDelete, o
   return (
     <Reorder.Item value={s} onDragEnd={onDragEnd} className="group relative list-none" whileDrag={{ scale: 1.03, zIndex: 10 }}>
       <div role="button" tabIndex={0} aria-current={current || undefined} onClick={onPick} onKeyDown={(e) => e.key === 'Enter' && onPick()} onDoubleClick={() => setEditing(true)}
-        className={`cursor-grab rounded-[12px] p-1.5 active:cursor-grabbing ${current ? 'bg-white shadow-[0_0_0_2px_#0A0A0A]' : 'hover:bg-white'} ${FOCUS}`}>
-        <div className="pointer-events-none overflow-hidden rounded-[8px]"><SceneRenderer tiles={THUMB_TILES} scene={s} mode="edit" asset={assetUrl} /></div>
-        <div className="mt-1.5 flex items-center gap-1 px-0.5">
-          {editing ? <Rename value={s.name} className="min-w-0 flex-1 text-[13px] font-medium" onDone={(n) => { setEditing(false); onRename(n); }} />
-            : <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>}
-          <span className="flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-            <button type="button" aria-label={`Duplicate ${s.name}`} onClick={(e) => { e.stopPropagation(); onDuplicate(); }} className={ICON}><Copy size={13} /></button>
-            <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={(e) => { e.stopPropagation(); onDelete(); }} className={ICON}><Trash2 size={13} /></button>
-          </span>
-        </div>
+        className={`flex cursor-grab items-center gap-2.5 rounded-[10px] p-1 pr-1.5 active:cursor-grabbing ${current ? 'bg-white shadow-[0_0_0_1.5px_#0A0A0A]' : 'hover:bg-white'} ${FOCUS}`}>
+        <div className="pointer-events-none w-[72px] shrink-0 overflow-hidden rounded-[6px]"><SceneRenderer tiles={THUMB_TILES} scene={s} mode="edit" asset={assetUrl} /></div>
+        {editing ? <Rename value={s.name} className="min-w-0 flex-1 text-[13px] font-medium" onDone={(n) => { setEditing(false); onRename(n); }} />
+          : <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>}
+        <span className="hidden gap-0.5 group-hover:flex group-focus-within:flex">
+          <button type="button" aria-label={`Duplicate ${s.name}`} onClick={(e) => { e.stopPropagation(); onDuplicate(); }} className={ICON}><Copy size={13} /></button>
+          <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={(e) => { e.stopPropagation(); onDelete(); }} className={ICON}><Trash2 size={13} /></button>
+        </span>
       </div>
     </Reorder.Item>
   );
@@ -59,7 +57,7 @@ export function SceneList({ scenes, current, onPick, onAdd, onTemplates, onRenam
         <button type="button" onClick={onTemplates} aria-label="Add scenes from a template" title="Add scenes from a template" className={ICON}><LayoutTemplate size={15} /></button>
         <button type="button" onClick={onAdd} aria-label="Add a blank scene" title="Add a blank scene" className={ICON}><Plus size={15} /></button>
       </div>
-      <Reorder.Group axis="y" values={scenes} onReorder={onReorder} className="space-y-1.5">
+      <Reorder.Group axis="y" values={scenes} onReorder={onReorder} className="space-y-1">
         {scenes.map((s) => (
           <SceneRow key={s.id} s={s} current={s.id === current} only={scenes.length === 1} onPick={() => onPick(s.id)} onRename={(n) => onRename(s.id, n)} onDuplicate={() => onDuplicate(s.id)} onDelete={() => onDelete(s.id)} onDragEnd={onReorderEnd} />
         ))}
@@ -74,7 +72,7 @@ function LayerRow({ l, selected, onSelect, onToggle, onRename, onDuplicate, onDe
 }) {
   const controls = useDragControls();
   const [editing, setEditing] = useState(false);
-  const { Icon } = SOURCE_BY_TYPE[l.type];
+  const { Icon } = kindOf(l);
   return (
     <Reorder.Item value={l} dragListener={false} dragControls={controls} onDragEnd={onDragEnd} onContextMenu={(e: React.MouseEvent) => { e.preventDefault(); onSelect(); onMenu(e.clientX, e.clientY); }} whileDrag={{ scale: 1.02, zIndex: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
       className={`group flex list-none items-center gap-1 rounded-[10px] pr-1 ${selected ? 'bg-white shadow-[0_0_0_1.5px_#0A0A0A]' : 'hover:bg-white'}`}>

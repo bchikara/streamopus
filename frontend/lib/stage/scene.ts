@@ -6,8 +6,8 @@
 
 export const LAYER_TYPES = [
   'person', 'grid', 'screen',
-  'camera', 'display', 'audio',
-  'image', 'slideshow', 'video', 'text', 'color', 'web',
+  'camera', 'display', 'audio', 'desktop',
+  'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget',
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -60,12 +60,22 @@ export function cropBox(c: Crop): { left: string; top: string; width: string; he
  * once as a LiveKit track named `src:<key>`, so several layers and scenes can
  * share one webcam. Null for layers that need no capture.
  */
+/** Layers that are heard but never drawn. */
+export const AUDIO_ONLY: readonly LayerType[] = ['audio', 'desktop'];
+
 export function sourceKey(l: Layer): string | null {
-  if (l.type === 'camera' && l.props.deviceId) return `camera:${String(l.props.deviceId)}`;
+  if (l.type === 'camera' && l.props.deviceId) return `camera:${String(l.props.deviceId)}${l.props.audioDeviceId ? `+${String(l.props.audioDeviceId)}` : ''}`;
   if (l.type === 'audio' && l.props.deviceId) return `audio:${String(l.props.deviceId)}`;
   if (l.type === 'display') return 'display';
+  if (l.type === 'desktop') return 'desktop';
   return null;
 }
+
+/** Every widget prop with its default; kind-specific values are set when one is added. */
+export const WIDGET_DEFAULTS: Layer['props'] = {
+  kind: 'countdown', title: '', subtitle: '', text: '', until: 0, hour12: false, tz: 'UTC', current: 0, target: 100,
+  color: '#ffffff', accent: '#C7F000', background: '#0A0A0Acc', size: 3, speed: 40, html: '',
+};
 
 let counter = 0;
 export const newId = () => `l${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -80,11 +90,13 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     video: { name: 'Video', w: 40, h: 40, props: { src: '', loop: true, muted: true, fit: 'cover' } },
     text: { name: 'Text', x: 5, y: 80, w: 50, h: 10, props: { text: 'Your text', size: 3, color: '#ffffff', weight: 600, align: 'left', background: '#00000000' } },
     color: { name: 'Background', x: 0, y: 0, w: 100, h: 100, props: { color: '#121316' } },
-    camera: { name: 'Webcam', x: 66, y: 60, w: 30, h: 33.75, radius: 16, props: { device: '', deviceId: '', mirror: false, fit: 'cover' } },
+    camera: { name: 'Webcam', x: 66, y: 60, w: 30, h: 33.75, radius: 16, props: { device: '', deviceId: '', audioDevice: '', audioDeviceId: '', mirror: false, fit: 'cover' } },
+    desktop: { name: 'Game or desktop audio', x: 2, y: 88, w: 14, h: 8, props: {} },
     display: { name: 'Screen capture', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain', audio: true } },
     audio: { name: 'Audio input', x: 2, y: 88, w: 14, h: 8, props: { device: '', deviceId: '' } },
     slideshow: { name: 'Slideshow', w: 40, h: 40, props: { srcs: '', seconds: 8, fit: 'contain' } },
-    web: { name: 'Web page', w: 40, h: 40, props: { url: '' } },
+    web: { name: 'Web page', w: 40, h: 40, props: { url: '', widget: '' } },
+    widget: { name: 'Widget', x: 30, y: 40, w: 40, h: 20, props: { ...WIDGET_DEFAULTS } },
   };
   return { ...base, ...byType[type], ...at };
 }

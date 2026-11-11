@@ -28,7 +28,9 @@ function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>): Array
   const seen = new Set<string>();
   return scene.layers.flatMap((l) => {
     if (!l.visible || l.muted) return [];
-    const key = l.type === 'display' ? (l.props.audio ? 'display:audio' : null) : l.type === 'audio' ? sourceKey(l) : null;
+    const k = sourceKey(l);
+    // Sound-only sources publish under their key; a picture's own sound under <key>:audio.
+    const key = !k ? null : l.type === 'audio' || l.type === 'desktop' ? k : l.type === 'display' ? (l.props.audio ? `${k}:audio` : null) : l.type === 'camera' && l.props.audioDeviceId ? `${k}:audio` : null;
     const stream = key ? audio.get(key) : undefined;
     if (!key || !stream || seen.has(key)) return [];
     seen.add(key);

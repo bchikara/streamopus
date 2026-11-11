@@ -2,7 +2,7 @@
 
 import { Volume2, VolumeX } from 'lucide-react';
 import type { Layer, Scene } from '@/lib/stage/scene';
-import { SOURCE_BY_TYPE } from './sources';
+import { kindOf } from './sources';
 import { useLevel } from './useLevel';
 
 /**
@@ -13,7 +13,7 @@ import { useLevel } from './useLevel';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
-export const hasSound = (l: Layer) => l.type === 'audio' || l.type === 'video' || (l.type === 'display' && Boolean(l.props.audio));
+export const hasSound = (l: Layer) => l.type === 'audio' || l.type === 'desktop' || l.type === 'video' || (l.type === 'display' && Boolean(l.props.audio)) || (l.type === 'camera' && Boolean(l.props.audioDeviceId));
 
 function Meter({ stream }: { stream: MediaStream | null }) {
   const level = useLevel(stream);
@@ -25,17 +25,19 @@ function Meter({ stream }: { stream: MediaStream | null }) {
   );
 }
 
+const db = (v: number) => (v <= 0.001 ? '-inf dB' : `${(20 * Math.log10(v)).toFixed(1)} dB`);
+
 function Channel({ l, stream, preview, commit }: { l: Layer; stream: MediaStream | null; preview: (p: Partial<Layer>) => void; commit: (p: Partial<Layer>) => void }) {
-  const { Icon } = SOURCE_BY_TYPE[l.type];
+  const { Icon } = kindOf(l);
   const muted = Boolean(l.muted) || (l.type === 'video' && Boolean(l.props.muted));
-  const vol = Math.round((l.volume ?? 1) * 100);
+  const vol = l.volume ?? 1;
   return (
-    <li className="flex w-[200px] shrink-0 flex-col gap-1.5 rounded-[12px] border border-[#E3E5E8] bg-white p-2.5">
-      <div className="flex items-center gap-1.5"><Icon size={13} className="shrink-0 text-[#6B6F76]" /><span className="min-w-0 flex-1 truncate text-[12px] font-medium">{l.name}</span><span className="text-[11px] tabular-nums text-[#6B6F76]">{muted ? 'Muted' : `${vol}%`}</span></div>
+    <li className="space-y-1 rounded-[10px] px-2 py-1.5 hover:bg-white">
+      <div className="flex items-center gap-1.5"><Icon size={13} className="shrink-0 text-[#6B6F76]" /><span className="min-w-0 flex-1 truncate text-[13px] font-medium">{l.name}</span><span className="text-[12px] tabular-nums text-[#6B6F76]">{muted ? 'Muted' : db(vol)}</span></div>
       <Meter stream={muted ? null : stream} />
       <div className="flex items-center gap-1.5">
+        <input type="range" min={0} max={100} value={Math.round(vol * 100)} aria-label={`${l.name} volume`} onChange={(e) => preview({ volume: Number(e.target.value) / 100 })} onPointerUp={() => commit({})} onKeyUp={() => commit({})} className="w-full accent-black" />
         <button type="button" aria-label={muted ? `Unmute ${l.name}` : `Mute ${l.name}`} aria-pressed={muted} onClick={() => commit(muted ? { muted: false, ...(l.type === 'video' ? { props: { muted: false } } : {}) } : { muted: true })} className={`grid h-7 w-7 shrink-0 place-items-center rounded-[8px] ${muted ? 'bg-[#FFF1EE] text-[#C42A14]' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>{muted ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
-        <input type="range" min={0} max={100} value={vol} aria-label={`${l.name} volume`} onChange={(e) => preview({ volume: Number(e.target.value) / 100 })} onPointerUp={() => commit({})} onKeyUp={() => commit({})} className="w-full accent-black" />
       </div>
     </li>
   );
@@ -44,11 +46,13 @@ function Channel({ l, stream, preview, commit }: { l: Layer; stream: MediaStream
 export function Mixer({ scene, streamOf, preview, commit }: { scene: Scene; streamOf: (l: Layer) => MediaStream | null; preview: (id: string, p: Partial<Layer>) => void; commit: (id: string, p: Partial<Layer>) => void }) {
   const channels = scene.layers.filter(hasSound);
   return (
-    <section aria-label="Audio mixer" className="border-t border-[#E3E5E8] bg-[#F7F8F9] px-4 py-3">
-      <div className="mb-2 flex items-baseline gap-2"><h3 className="text-[13px] font-semibold">Mixer</h3><p className="text-[12px] text-[#6B6F76]">Voices of everyone on stage are always in the mix.</p></div>
-      {channels.length === 0 ? <p className="text-[12px] text-[#6B6F76]">No other sound in this scene. Add an audio input, a video or a screen with sound.</p> : (
-        <ul className="flex gap-2 overflow-x-auto pb-1">{channels.map((l) => <Channel key={l.id} l={l} stream={streamOf(l)} preview={(p) => preview(l.id, p)} commit={(p) => commit(l.id, p)} />)}</ul>
-      )}
+    <section aria-label="Audio mixer" className="flex h-full min-h-0 flex-col">
+      <h3 className="mb-1.5 text-[13px] font-semibold">Mixer</h3>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <p className="mb-1.5 px-2 text-[12px] text-[#6B6F76]">Everyone’s mic on stage is always in the mix.</p>
+        {channels.length === 0 ? <p className="px-2 text-[12px] text-[#6B6F76]">No other sound in this scene yet. Add game or desktop audio, a mic, a capture card or a video.</p>
+          : <ul className="space-y-0.5">{channels.map((l) => <Channel key={l.id} l={l} stream={streamOf(l)} preview={(p) => preview(l.id, p)} commit={(p) => commit(l.id, p)} />)}</ul>}
+      </div>
     </section>
   );
 }

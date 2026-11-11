@@ -10,8 +10,8 @@ import { randomUUID } from 'crypto';
 
 export const LAYER_TYPES = [
   'person', 'grid', 'screen', // people in the call
-  'camera', 'display', 'audio', // the host's own devices: any webcam, screen/window/tab capture, extra mic
-  'image', 'slideshow', 'video', 'text', 'color', 'web', // media and graphics
+  'camera', 'display', 'audio', 'desktop', // the host's own devices: any webcam or capture card, screen/window/tab, extra mic, game or desktop sound
+  'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', // media, graphics and widgets
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -24,6 +24,9 @@ export interface Layer {
   props: Record<string, string | number | boolean>;
 }
 export interface Scene { id: string; name: string; layers: Layer[] }
+
+/** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
+export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom'] as const;
 
 const MAX_SCENES = 30;
 const MAX_LAYERS = 40;
@@ -55,7 +58,8 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       background: colour(p.background, '#00000000'),
     };
     case 'color': return { color: colour(p.color, '#121316') };
-    case 'camera': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200), mirror: bool(p.mirror, false), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
+    case 'camera': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200), audioDevice: str(p.audioDevice, 120), audioDeviceId: str(p.audioDeviceId, 200), mirror: bool(p.mirror, false), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
+    case 'desktop': return {};
     case 'display': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), audio: bool(p.audio, true) };
     case 'audio': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200) };
     case 'slideshow': {
@@ -64,8 +68,14 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
     }
     case 'web': {
       const url = str(p.url, 500);
-      return { url: /^https:\/\/\S+$/.test(url) ? url : '' };
+      return { url: /^https:\/\/\S+$/.test(url) ? url : '', widget: str(p.widget, 40) };
     }
+    case 'widget': return {
+      kind: oneOf(p.kind, WIDGET_KINDS, 'countdown'), title: str(p.title, 120), subtitle: str(p.subtitle, 160), text: str(p.text, 500),
+      until: num(p.until, 0, 9e15, 0), hour12: bool(p.hour12, false), tz: /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(String(p.tz)) ? String(p.tz) : 'UTC', current: num(p.current, -1e9, 1e9, 0), target: num(p.target, 1, 1e9, 100),
+      color: colour(p.color, '#ffffff'), accent: colour(p.accent, '#C7F000'), background: colour(p.background, '#0A0A0Acc'),
+      size: num(p.size, 0.5, 20, 3), speed: num(p.speed, 5, 200, 40), html: str(p.html, 20000),
+    };
   }
 }
 
