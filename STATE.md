@@ -2,9 +2,21 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-10_
+_Last updated: 2026-11-11_
 
 ---
+
+## Studio Phase 1 — guests can join, roles are real (2026-11-11, BUILT + browser-verified, committed)
+Verified with two and three real browsers (fake media): host + account-free guest + producer in one LiveKit room; host and producer can record; guest sees REC; every person's tracks land in the host's recording.
+- **Access list:** `Session.crew[{userId,name,role,joinedAt}]` + `services/sessionAccess.ts` (`roleInSession`, `findSessionRole`, `canUploadTo`). Owner = host; crew = their role; everyone else has no access.
+- **Entering:** `POST /api/sessions/join/:token/enter` (`sessionEntryController`). Signed in → joins crew; not signed in → a guest identity (`provider:'guest'`, `guest-…@guest.cue.invalid`, no password) with normal cookies + token. Rate limit 30/h/IP.
+- **Two links:** the guest link (`shareToken`) and a producer link (`producerToken`, made on first `GET /api/sessions/:id/invite-links`, host only). No host link exists. Invite modal and empty-room card share `components/studio/InviteLinks.tsx`; the fake "Send invite" email form is gone.
+- **Server decides role everywhere:** `getSession` (crew get a trimmed view + `role`), LiveKit token (403 if not on the session; identity forced to the caller's userId; role in metadata), egress start (host/producer), socket `join-studio` (ignores payload userId/role), recording + playback socket events (host or producer).
+- **Security gaps closed:** upload IDOR (GraphQL initiate + REST upload require project owner or crew of that project's session; part/finalize/abort/status require own upload; REST track info/download/delete require project owner).
+- **Studio:** `/studio/:id` and lobby take role from the server (no `?role=`); lobby CTA "Enter studio" (was "Go live"); producers get Record/Invite/Media but not Go live/End; guests get a REC status pill; tiles show names (from the LiveKit token), header shows the session name; studio emits `join-studio`/`leave-studio`, so session status becomes `active` and guests receive recording-started.
+- **One panel system:** single `panel` state (people/chat/media), rail is a tablist, panels open beside the rail (`Sheet` `edge` prop). Brand/Text fake panels deleted, plus 18 dead components/hooks.
+- **B2 guest readiness (BUILT + verified 2026-11-11):** each crew entry stores the green room's `check {camera, mic, at}` (`POST /api/sessions/:id/check`, sent by `hooks/useDeviceCheckReport.ts`; mic passes only once real sound is heard). Home booking rows list each person with their furthest step: opened the link, camera and mic checked (or what is missing, in grey), in the studio (presence now carries `userId`). Sessions re-read every 30 s while a booking is within 3 h.
+- **Open:** guest identities can reach `/dashboard` (should be routed to a "you joined as a guest" page); recording `DELETE` leaves Track docs and all R2 objects behind (track, segment, thumbnail); egress stop/update don't check the room; the "Saving your recording…" toast shows during recording for segmented takes; test R2 objects from 2026-11-11 are listed in the session scratchpad (`r2keys.txt`) awaiting the owner's OK to delete.
 
 ## Landing page — "The Tape" (2026-11-10, BUILT, uncommitted)
 
@@ -256,20 +268,20 @@ See `CLAUDE.md` → "Honest build state". Short version: **capture + storage + b
 
 ## Open decisions (don't re-litigate silently — update here)
 
+- **Launch plan:** (Decided 2026-11-10.) Target **2027-01-31**, reviewed then and moved again if needed. **No feature is cut or hidden — build strictly by priority P0 → P1 → P2 → P3.** Full scope is 243 items / 804–1,354 dev-days (code-verified inventory, live in the tracker: https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8 — update statuses there as work lands). P0 alone is 73–132 dev-days vs ~46 dev-days of one-person capacity to Jan 31, so P0 needs ~1.6–2.8 devs. Start platform app reviews (TikTok audit, Meta review, YouTube verification, LinkedIn) immediately — 2–6 weeks of calendar time each.
 - **Naming:** Project→"Studio", Session→"Recording" in UI copy only. DB stays Project/Session. (Decided 2026-06-11.)
 - **Accent:** LIME `#C7F000`, not orange. Final. (Decided 2026-06-10.)
 - **Recording model:** single-blob; page refresh = data loss, accepted for now. Chunked-survival deferred. (Decided 2026-05-18.)
 - **WebRTC:** LiveKit only; simple-peer deleted. (Decided 2026-05-18.)
+- **Motion stack:** (Decided 2026-11-10.) In-product rendered motion (animated captions, lower thirds, hook/CTA overlays, intros/outros, audiograms, quote graphics) = **HyperFrames** (Apache-2.0, HTML+GSAP rendered to MP4 server-side; plugin installed, telemetry off via `HYPERFRAMES_NO_TELEMETRY`). Not Remotion: its free licence stops at 3-person companies. Landing/UI motion = **Motion** (`framer-motion`, MIT, already a dependency) + `lottie-react` for designer-made vectors; docs via context7. Skipped the paid Motion+ AI kit and unofficial Motion skills. Official GSAP skills (`gsap-*`, MIT) copied into `.claude/skills` (HyperFrames is GSAP-based; ScrollTrigger for landing). Landing building blocks, licences verified: Magic UI + Motion Primitives (MIT), React Bits + Animate UI (MIT + Commons Clause: OK inside Cue, never resell the components), Paper Shaders (Apache-2.0) for shader backgrounds, Lenis (MIT) smooth scroll, react-three-fiber/drei (MIT) only if 3D is needed. Clip engine references: openshorts (MIT) for face-tracked reframe/split layouts, MediaPipe (Apache-2.0) face detection, faster-whisper (MIT) / whisperX (BSD-2) for faster word timestamps + diarization. Skipped Impeccable (downloads an unreviewable binary at runtime + telemetry) and the ui-ux-pro-max / taste design skills (would fight the locked cue design system). Full feature/estimate tracker: https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8
 
 ## Known latent bugs (from restructure, unfixed)
 
 - `chunkUploadController` enqueues `tempRecordingId` but consumer reads `recordingId` → `undefined` at runtime.
 - `createRecordingFromUpload` sets `projectId` but not `sessionId` on the Recording.
 - Stale REST `POST /api/recordings` (chunk-based) unused by new multipart flow but still present.
-- **Launch plan:** (Decided 2026-11-10.) Target **2027-01-31**, reviewed then and moved again if needed. **No feature is cut or hidden — build strictly by priority P0 → P1 → P2 → P3.** Full scope is 243 items / 804–1,354 dev-days (code-verified inventory, live in the tracker: https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8 — update statuses there as work lands). P0 alone is 73–132 dev-days vs ~46 dev-days of one-person capacity to Jan 31, so P0 needs ~1.6–2.8 devs. Start platform app reviews (TikTok audit, Meta review, YouTube verification, LinkedIn) immediately — 2–6 weeks of calendar time each.
 
 ## Runbooks
 
 - Local dev boot: `docs/local-dev.md` (Docker: Mongo + Redis + LiveKit; 3 Python services; backend; frontend).
-- **Motion stack:** (Decided 2026-11-10.) In-product rendered motion (animated captions, lower thirds, hook/CTA overlays, intros/outros, audiograms, quote graphics) = **HyperFrames** (Apache-2.0, HTML+GSAP rendered to MP4 server-side; plugin installed, telemetry off via `HYPERFRAMES_NO_TELEMETRY`). Not Remotion: its free licence stops at 3-person companies. Landing/UI motion = **Motion** (`framer-motion`, MIT, already a dependency) + `lottie-react` for designer-made vectors; docs via context7. Skipped the paid Motion+ AI kit and unofficial Motion skills. Official GSAP skills (`gsap-*`, MIT) copied into `.claude/skills` (HyperFrames is GSAP-based; ScrollTrigger for landing). Landing building blocks, licences verified: Magic UI + Motion Primitives (MIT), React Bits + Animate UI (MIT + Commons Clause: OK inside Cue, never resell the components), Paper Shaders (Apache-2.0) for shader backgrounds, Lenis (MIT) smooth scroll, react-three-fiber/drei (MIT) only if 3D is needed. Clip engine references: openshorts (MIT) for face-tracked reframe/split layouts, MediaPipe (Apache-2.0) face detection, faster-whisper (MIT) / whisperX (BSD-2) for faster word timestamps + diarization. Skipped Impeccable (downloads an unreviewable binary at runtime + telemetry) and the ui-ux-pro-max / taste design skills (would fight the locked cue design system). Full feature/estimate tracker: https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8
 - Launch plan + 13 known reliability issues: `LAUNCH_READINESS.md`.

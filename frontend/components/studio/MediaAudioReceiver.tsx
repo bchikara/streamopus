@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 
 import { useEffect, useRef } from 'react';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
 
 /**
  * MediaAudioReceiver - Plays media audio streams from WebRTC
@@ -67,7 +68,7 @@ export default function MediaAudioReceiver() {
 
         // Auto-play (should work since it's triggered by user action)
         audioElement.play().catch((err) => {
-          logger.error('❌ [MediaAudioReceiver] Failed to play media audio:', err);
+          if (!isPlayInterrupted(err)) logger.error('[MediaAudioReceiver] Failed to play media audio:', err);
         });
       }
     });

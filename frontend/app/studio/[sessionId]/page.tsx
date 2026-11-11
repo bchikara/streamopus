@@ -13,143 +13,85 @@ import HostView from '@/components/studio/views/HostView';
 import ProducerView from '@/components/studio/views/ProducerView';
 import GuestView from '@/components/studio/views/GuestView';
 
-interface SessionParticipant {
-  userId: string;
-  role: StudioRole;
-}
-
 interface SessionData {
   userId: string;
   projectId?: string;
-  participants?: SessionParticipant[];
 }
 
 interface StudioPageProps {
   params: Promise<{ sessionId: string }>;
 }
 
-function isHost(session: SessionData, userId: string): boolean {
-  return session.userId === userId;
-}
-
-function findParticipant(session: SessionData, userId: string): SessionParticipant | undefined {
-  return session.participants?.find((p) => p.userId === userId);
-}
+type Access = 'loading' | 'ok' | 'signin' | 'denied';
 
 export default function StudioPage({ params }: StudioPageProps) {
   const { sessionId } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromSetup = searchParams.get('fromSetup') === 'true';
-  const inviteRole = searchParams.get('role') as 'guest' | 'producer' | null;
   const { user, loading: userLoading } = useUserProfile();
   const [userRole, setUserRole] = useState<StudioRole | null>(null);
+  const [access, setAccess] = useState<Access>('loading');
   const { startSession } = useRecording();
   const { setProjectIdForSession } = useSession();
-  const [sessionData, setSessionData] = useState<{ session: SessionData } | null>(null);
-  const [sessionLoading, setSessionLoading] = useState(true);
 
+  // The server decides who may be here and as what: the owner is host,
+  // crew (people who entered through the join link) have their given role.
   useEffect(() => {
-    if (!sessionId || !user) {
-      setSessionLoading(false);
-      return;
-    }
+    if (!sessionId || userLoading) return;
+    if (!user) { setAccess('signin'); return; }
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data?.session) {
-          setSessionData({ session: data.session });
-          // The session is the source of truth for the studio (projectId).
-          // Recording needs it and transient SessionContext state does not
-          // survive navigation into this route, so rehydrate it here — this
-          // is what lets Start Recording work for host and guest (MC-1).
-          if (data.session.projectId) setProjectIdForSession(data.session.projectId);
-        }
+      .then(async (r) => {
+        if (r.status === 401) { setAccess('signin'); return; }
+        if (!r.ok) { setAccess('denied'); return; }
+        const data: { session?: SessionData; role?: StudioRole } = await r.json();
+        if (!data.session || !data.role) { setAccess('denied'); return; }
+        // Recording needs the projectId, and SessionContext state does not
+        // survive navigation into this route, so rehydrate it here (MC-1).
+        if (data.session.projectId) setProjectIdForSession(data.session.projectId);
+        setUserRole(data.role);
+        setAccess('ok');
       })
-      .catch(() => {})
-      .finally(() => setSessionLoading(false));
-  }, [sessionId, user, setProjectIdForSession]);
+      .catch(() => setAccess('denied'));
+  }, [sessionId, user, userLoading, setProjectIdForSession]);
+
+  // Everyone passes the green room first (camera, mic, name).
+  useEffect(() => {
+    if (access === 'signin') {
+      router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}`)}`);
+    } else if (access === 'ok' && !fromSetup) {
+      router.replace(`/studio/${sessionId}/lobby`);
+    }
+  }, [access, fromSetup, sessionId, router]);
 
   useEffect(() => {
-    if (!userLoading && !user) {
-      if (inviteRole) {
-        router.push(`/studio/${sessionId}/lobby?role=${inviteRole}`);
-      } else {
-        router.push(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}`)}`);
-      }
-    }
-  }, [user, userLoading, inviteRole, sessionId, router]);
+    if (sessionId && userRole && fromSetup && access === 'ok') startSession(sessionId);
+  }, [sessionId, userRole, fromSetup, access, startSession]);
 
-  const [hasHandledSetupRedirect, setHasHandledSetupRedirect] = useState(false);
-
-  useEffect(() => {
-    if (!user || !sessionData?.session || hasHandledSetupRedirect) return;
-
-    const session = sessionData.session;
-
-    if (!fromSetup) {
-      let roleForSetup: StudioRole | null = inviteRole;
-
-      if (isHost(session, user.id)) {
-        roleForSetup = 'host';
-      } else {
-        const participant = findParticipant(session, user.id);
-        if (participant) {
-          roleForSetup = participant.role;
-        } else if (!roleForSetup) {
-          roleForSetup = 'guest';
-        }
-      }
-
-      setHasHandledSetupRedirect(true);
-      router.push(`/studio/${sessionId}/lobby${roleForSetup ? `?role=${roleForSetup}` : ''}`);
-      return;
-    }
-
-    setHasHandledSetupRedirect(true);
-
-    if (isHost(session, user.id)) {
-      setUserRole('host');
-      return;
-    }
-
-    const participant = findParticipant(session, user.id);
-    if (participant) {
-      setUserRole(participant.role);
-      return;
-    }
-
-    if (inviteRole) {
-      setUserRole(inviteRole);
-      return;
-    }
-
-    setUserRole('guest');
-  }, [user, sessionData, inviteRole, sessionId, router, fromSetup, hasHandledSetupRedirect]);
-
-  useEffect(() => {
-    if (sessionId && userRole && fromSetup) {
-      startSession(sessionId);
-    }
-  }, [sessionId, userRole, fromSetup, startSession]);
-
-  if (userLoading || sessionLoading) {
-    return <StudioLoading label="Opening the studio" detail="Loading this session’s setup" />;
+  if (access === 'denied') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-cue-bg px-4 text-center">
+        <div className="max-w-sm">
+          <h1 className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">You are not on this session yet</h1>
+          <p className="text-sm text-cue-muted">Open the join link the host sent you to get a seat.</p>
+        </div>
+      </div>
+    );
   }
 
-  if (!user) {
-    return <StudioLoading label="Taking you to sign in" detail="You need an account to host or produce" />;
+  if (access === 'signin') {
+    return <StudioLoading label="Taking you to sign in" detail="Sign in, or use the join link the host sent you" />;
+  }
+
+  if (!fromSetup || !userRole) {
+    return <StudioLoading label="Opening the studio" detail="Getting your seat ready" />;
   }
 
   if (userRole === 'host') return <HostView sessionId={sessionId} />;
   if (userRole === 'producer') return <ProducerView sessionId={sessionId} />;
-  if (userRole === 'guest') return <GuestView sessionId={sessionId} />;
-
-  // Role always resolves (the effect above falls through to 'guest'), so this is
-  // a single frame at most — same skeleton rather than a distinct screen.
-  return <StudioLoading label="Opening the studio" detail="Getting your seat ready" />;
+  return <GuestView sessionId={sessionId} />;
 }

@@ -1,6 +1,8 @@
 import express from 'express';
 import { listPresence } from '../controllers/presenceController';
-import { protect } from '../middleware/authMiddleware';
+import { optionalAuth, protect } from '../middleware/authMiddleware';
+import { sessionEntryLimiter } from '../middleware/rateLimit';
+import { enterSession, getInviteLinks, reportCheck } from '../controllers/sessionEntryController';
 import {
   createSession,
   getSessions,
@@ -17,6 +19,8 @@ const router = express.Router();
 // PUBLIC — resolve a share/join link (no auth). Declared before the protected
 // '/:id' routes so 'join' isn't captured as a session id.
 router.get('/join/:token', joinByToken);
+// Enter by link: signed-in visitors join the crew, others become a named guest.
+router.post('/join/:token/enter', sessionEntryLimiter, optionalAuth, enterSession);
 // Who is in the caller's sessions right now (live sockets only). Before '/:id'.
 router.get('/presence', protect, listPresence);
 
@@ -25,6 +29,8 @@ router.get('/', protect, getSessions);
 router.get('/:id', protect, getSession);
 router.put('/:id', protect, updateSession);
 router.delete('/:id', protect, deleteSession);
+router.get('/:id/invite-links', protect, getInviteLinks);
+router.post('/:id/check', protect, reportCheck);
 router.get('/:id/script', protect, getSessionScript);
 router.put('/:id/script', protect, updateSessionScript);
 

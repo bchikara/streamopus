@@ -6,5 +6,5 @@ interface ProducerViewProps {
 
 // Producer view is same as host view for now
 export default function ProducerView({ sessionId }: ProducerViewProps) {
-  return <HostView sessionId={sessionId} />;
+  return <HostView sessionId={sessionId} role="producer" />;
 }

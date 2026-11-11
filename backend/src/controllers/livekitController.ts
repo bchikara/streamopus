@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { logger } from '../utils/logger';
+import { findSessionRole } from '../services/sessionAccess';
 
 function livekitConfig() {
   return {
@@ -13,22 +14,27 @@ function livekitConfig() {
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
     const { AccessToken } = await import('livekit-server-sdk');
-    const { roomName, identity, participantName, name } = req.body;
-
-    // identity = stable cross-refresh ID (userId). name = display label.
-    // Backwards-compatible: if only participantName was passed, treat it as identity.
-    const resolvedIdentity = identity || participantName;
-    const resolvedName = name || participantName || resolvedIdentity;
-
-    if (!roomName || !resolvedIdentity) {
-      res.status(400).json({ error: 'roomName and identity (or participantName) are required' });
+    const { roomName, participantName, name } = req.body;
+    if (!roomName) {
+      res.status(400).json({ error: 'roomName is required' });
       return;
     }
+
+    // A room is a session. Only its host and crew may join, and identity is
+    // always the caller's own user id so nobody can appear as someone else.
+    const access = await findSessionRole(String(roomName), req.user?.userId);
+    if (!access) {
+      res.status(403).json({ error: 'You are not on this session' });
+      return;
+    }
+    const resolvedIdentity = String(req.user?.userId);
+    const resolvedName = name || participantName || resolvedIdentity;
 
     const { apiKey, apiSecret, wsUrl } = livekitConfig();
     const at = new AccessToken(apiKey, apiSecret, {
       identity: resolvedIdentity,
       name: resolvedName,
+      metadata: JSON.stringify({ role: access.role }),
       ttl: '6h',
     });
     at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
@@ -51,6 +57,11 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 
     if (!roomName || !destinations?.length) {
       res.status(400).json({ error: 'roomName and destinations are required' });
+      return;
+    }
+    const access = await findSessionRole(roomName, req.user?.userId);
+    if (access?.role !== 'host' && access?.role !== 'producer') {
+      res.status(403).json({ error: 'Only the host or a producer can start a stream' });
       return;
     }
 

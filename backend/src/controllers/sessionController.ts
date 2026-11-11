@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Session from '../models/Session';
 import UserSessionScript from '../models/UserSessionScript';
 import { logger } from '../utils/logger';
+import { roleInSession } from '../services/sessionAccess';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -82,7 +83,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       res.status(400).json({ success: false, message: 'Missing join token' });
       return;
     }
-    const session = await Session.findOne({ shareToken: token }).select(
+    const session = await Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] }).select(
       'name date startTime endTime timezone status projectId'
     );
     if (!session) {
@@ -160,12 +161,22 @@ export const getSession = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    if (session.userId.toString() !== req.user?.userId.toString()) {
+    const role = roleInSession(session, req.user?.userId);
+    if (!role) {
       res.status(403).json({ success: false, message: 'Not authorized to access this session' });
       return;
     }
 
-    res.status(200).json({ success: true, session });
+    if (role === 'host') {
+      res.status(200).json({ success: true, session, role });
+      return;
+    }
+    // Crew see the room, not the host's invite list or stream settings.
+    const visible = session.toObject() as unknown as Record<string, unknown>;
+    delete visible.invitees;
+    delete visible.streamDestinations;
+    delete visible.activeStreams;
+    res.status(200).json({ success: true, session: visible, role });
   } catch (error) {
     logger.error('Session fetch error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to fetch session' });

@@ -8,7 +8,7 @@ import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { tapeFontVars } from '../fonts';
 import { Wordmark } from '../SiteChrome';
-import { useHome, type Booking } from './data';
+import { useHome, type Booking, type Present } from './data';
 import { Sheet, takeName } from './Sheet';
 import { Console, Crew, NeedsYou, Shows } from './Side';
 import { CommandK, ShortcutHelp, useStudioKeys, type Command } from './CommandK';
@@ -87,7 +87,7 @@ export function CallSheetHome() {
       </header>
 
       <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
-        {home.live.map((b) => <LiveNow key={b.id} b={b} />)}
+        {home.live.map((b) => <LiveNow key={b.id} b={b} people={home.present} me={user?.id} />)}
         <p className="text-[15px] text-[#6B6F76]">{today}</p>
         <h1 className="mt-1 font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Today in your studio</h1>
         {!home.loading && home.shows.length > 0 && <Summary safe={home.safeToday} waiting={home.waiting} next={next?.at} />}
@@ -130,15 +130,25 @@ function Summary({ safe, waiting, next }: { safe: number; waiting: number; next?
 }
 
 /** A session in progress takes the top of the page. Black, not red, and "in the studio", not "on air": joining is not recording or streaming. */
-function LiveNow({ b }: { b: Booking }) {
+/**
+ * Someone is in one of your sessions right now. Drawn like the rest of the
+ * page (the landing's featured card: lime, 2px black border, hard black
+ * shadow), not as a dark studio slab. Names who is there, and the button
+ * says Join unless you are already one of them.
+ */
+function LiveNow({ b, people, me }: { b: Booking; people: Present[]; me?: string }) {
+  const here = people.filter((p) => p.sessionId === b.id);
+  const youAreIn = Boolean(me && here.some((p) => p.userId === me));
+  const names = here.map((p) => p.name);
+  const who = names.length === 0 ? 'Someone is in' : names.length <= 2 ? `${names.join(' and ')} ${names.length === 1 ? 'is' : 'are'} in` : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more are in`;
   return (
-    <Link href={`/studio/${b.id}`} className={`mb-10 flex flex-wrap items-center gap-4 rounded-[24px] border-2 border-black bg-black p-6 text-white shadow-[0_6px_0_0_#C7F000] ${FOCUS}`}>
-      <span className="relative flex h-4 w-4"><span className="absolute inset-0 animate-ping rounded-full bg-[#C7F000] opacity-60 motion-reduce:animate-none" /><span className="relative h-4 w-4 rounded-full bg-[#C7F000]" /></span>
+    <Link href={`/studio/${b.id}`} className={`mb-10 flex flex-wrap items-center gap-4 rounded-[24px] border-2 border-black bg-[#C7F000] p-5 text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] sm:p-6 ${FOCUS}`}>
+      <span className="relative flex h-3.5 w-3.5 shrink-0" aria-hidden="true"><span className="absolute inset-0 animate-ping rounded-full bg-black opacity-40 motion-reduce:animate-none" /><span className="relative h-3.5 w-3.5 rounded-full bg-black" /></span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold">In the studio now</span>
-        <span className="block truncate font-tape-display text-[30px] font-medium leading-tight">{b.name}</span>
+        <span className="block font-tape-display text-[24px] font-medium leading-tight tracking-[-0.02em] [text-wrap:balance] sm:truncate sm:text-[28px]">{b.name}</span>
+        <span className="mt-0.5 block text-[15px] text-black/75">{who} the studio now</span>
       </span>
-      <span className="rounded-full bg-[#C7F000] px-5 py-2.5 text-[16px] font-semibold text-black">Rejoin</span>
+      <span className="rounded-full bg-black px-5 py-2.5 text-[15px] font-medium text-white">{youAreIn ? 'Rejoin' : 'Join'}</span>
     </Link>
   );
 }

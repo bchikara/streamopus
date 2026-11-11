@@ -14,8 +14,30 @@ import {
   Monitor, MonitorOff, Volume2, ChevronDown,
 } from 'lucide-react';
 
+/**
+ * What a guest sees about recording (Riverside pattern: everyone on camera
+ * knows when they are being recorded). Not a control: only the host or a
+ * producer starts and stops it. Announced to screen readers when it changes.
+ */
+function GuestRecIndicator({ isRecording }: { isRecording: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-colors ${
+        isRecording ? 'bg-cue-danger text-white' : 'bg-white/[0.06] text-cue-muted'
+      }`}
+    >
+      <span className={`h-2.5 w-2.5 rounded-full ${isRecording ? 'animate-pulse bg-white' : 'bg-cue-faint'}`} aria-hidden="true" />
+      {isRecording ? 'Recording' : 'Not recording'}
+    </div>
+  );
+}
+
 interface StudioControlBarProps {
   isHost: boolean;
+  /** Host and producer run the recording; guests only see that it is on. */
+  canRecord: boolean;
   sessionId: string;
   // Recording
   isRecording: boolean;
@@ -65,7 +87,7 @@ interface StudioControlBarProps {
 }
 
 export function StudioControlBar({
-  isHost, sessionId,
+  isHost, canRecord, sessionId,
   isRecording, isRecordingTransitioning, recordingDuration,
   onStartRecording, onStopRecording,
   isMicOn, isCameraOn, hasRaisedHand,
@@ -85,7 +107,8 @@ export function StudioControlBar({
     <div className="h-20 px-8 pb-6 flex items-center justify-center">
       {dialog}
       <div className="flex items-center gap-2.5 bg-cue-surface/80 backdrop-blur-xl px-5 py-2.5 rounded-full border border-white/[0.08] shadow-cue-panel">
-        {isHost && (
+        {!canRecord && <GuestRecIndicator isRecording={isRecording} />}
+        {canRecord && (
           <button
             onClick={isRecording ? onStopRecording : onStartRecording}
             disabled={isRecordingTransitioning}

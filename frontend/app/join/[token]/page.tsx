@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { rememberToken } from '@/lib/auth/rememberToken';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 
 interface JoinSession {
@@ -24,7 +25,7 @@ interface JoinSession {
 export default function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const router = useRouter();
-  const { user } = useUserProfile();
+  const { user, refetchUser } = useUserProfile();
   const [session, setSession] = useState<JoinSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,25 +45,40 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     return () => { alive = false; };
   }, [token]);
 
-  const joinAsGuest = () => {
-    if (!session || !guestName.trim()) return;
-    // Carry the guest name + flag into the setup/room flow.
-    try { sessionStorage.setItem('guestName', guestName.trim()); } catch { /* ignore */ }
-    router.push(`/studio/${session.id}/lobby?role=guest&guest=1&name=${encodeURIComponent(guestName.trim())}`);
+  const [entering, setEntering] = useState(false);
+  const [enterError, setEnterError] = useState<string | null>(null);
+
+  // Entering puts the visitor on the session's crew (and makes an
+  // account-free guest identity when nobody is signed in). The server
+  // decides the role from the invite list, so no role travels in the URL.
+  const enter = async (name?: string) => {
+    if (!session || entering) return;
+    setEntering(true);
+    setEnterError(null);
+    try {
+      const r = await fetch(`${API_BASE_URL}/api/sessions/join/${token}/enter`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(name ? { name } : {}),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.message || body.error || 'Could not join this session.');
+      if (body.accessToken) rememberToken(body.accessToken);
+      if (!user) await refetchUser();
+      router.push(`/studio/${body.sessionId}/lobby`);
+    } catch (e) {
+      logger.error('Join enter failed', e);
+      setEnterError(e instanceof Error ? e.message : 'Could not join this session.');
+      setEntering(false);
+    }
   };
 
-  // Signed-in visitor: enter through the authenticated studio route with no
-  // forced role, so the room resolves their actual role (host/producer/guest)
-  // from the session's invitee list — a producer invitee is no longer forced
-  // in as a guest (MC-8).
-  const joinAsMember = () => {
-    if (!session) return;
-    router.push(`/studio/${session.id}`);
-  };
+  const joinAsGuest = () => { if (guestName.trim()) void enter(guestName.trim()); };
+  const joinAsMember = () => { void enter(); };
 
   const signInToJoin = () => {
-    if (!session) return;
-    router.push(`/signin?redirect=${encodeURIComponent(`/studio/${session.id}`)}`);
+    router.push(`/signin?redirect=${encodeURIComponent(`/join/${token}`)}`);
   };
 
   return (
@@ -97,6 +113,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
             <div className="mt-6 space-y-3">
               <button
                 onClick={joinAsMember}
+                disabled={entering}
                 className="h-11 w-full rounded-full bg-cue-lime text-sm font-medium text-cue-bg transition-all hover:brightness-105"
               >
                 Continue as {user.name}
@@ -118,12 +135,16 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               />
               <button
                 onClick={joinAsGuest}
-                disabled={!guestName.trim()}
+                disabled={!guestName.trim() || entering}
                 className="h-11 w-full rounded-full bg-cue-lime text-sm font-medium text-cue-bg transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Join now
+                {entering ? 'Joining…' : 'Join now'}
               </button>
             </div>
+            )}
+
+            {enterError && (
+              <p role="alert" className="mt-3 text-center text-sm text-cue-danger">{enterError}</p>
             )}
 
             {!user && (

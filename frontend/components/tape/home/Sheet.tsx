@@ -2,10 +2,10 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { AlertTriangle, CalendarPlus, Check, Loader2, UserPlus } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, Check, Circle, Loader2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { takeFrame, type Booking, type InFlight, type Take, type TakeGroup } from './data';
+import { takeFrame, type Booking, type InFlight, type Readiness, type Take, type TakeGroup } from './data';
 import { Editable } from './Editable';
 
 export interface Renames { show: (id: string, name: string) => Promise<boolean>; take: (id: string, name: string) => Promise<boolean> }
@@ -80,15 +80,47 @@ function BookingLine({ b }: { b: Booking }) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-[#F6F7F8] p-4">
         <div className="min-w-0">
           <p className="truncate font-tape-display text-[22px] font-medium leading-tight">{b.name}</p>
-          <p className="mt-1 text-[14px] text-[#4A4E55]">{b.started ? `Started ${Math.max(1, Math.round((Date.now() - b.at) / 60000))} min ago` : inWords(b.at)} · {b.invitees ? `${b.invitees} guest${b.invitees === 1 ? '' : 's'} invited` : 'No guest invited yet'}</p>
+          <p className="mt-1 text-[14px] text-[#4A4E55]">{b.started ? `Started ${Math.max(1, Math.round((Date.now() - b.at) / 60000))} min ago` : inWords(b.at)} · {guestsLine(b)}</p>
         </div>
         <div className="flex gap-2">
-          {!b.invitees && !b.started && <Link href="/dashboard/schedule" className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium ${FOCUS}`}><UserPlus size={15} /> Invite</Link>}
+          {!b.invitees && !b.people.length && !b.started && <Link href="/dashboard/schedule" className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium ${FOCUS}`}><UserPlus size={15} /> Invite</Link>}
           <Link href={`/studio/${b.id}`} className={`rounded-full bg-black px-4 py-2 text-[14px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>{b.started ? 'Rejoin' : 'Enter studio'}</Link>
         </div>
+        {b.people.length > 0 && (
+          <ul className="w-full basis-full space-y-2 border-t border-[#E3E5E8] pt-3" aria-label={`Who is coming to ${b.name}`}>
+            {b.people.map((p) => (
+              <li key={p.userId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[14px]">
+                <span className="font-medium">{p.name}{p.role === 'producer' && <span className="font-normal text-[#6B6F76]"> (producer)</span>}</span>
+                <ReadyState p={p} />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </Line>
   );
+}
+
+function guestsLine(b: Booking): string {
+  const opened = b.people.length;
+  if (opened) return `${opened} opened the link${b.invitees > opened ? `, ${b.invitees} invited` : ''}`;
+  return b.invitees ? `${b.invitees} guest${b.invitees === 1 ? '' : 's'} invited` : 'No guest invited yet';
+}
+
+/**
+ * The furthest step this person has reached, in words (Riverside's backstage
+ * list, Calendly's invitee status). A step not taken yet is grey, never red:
+ * hours before a booking, not having checked a mic is normal.
+ */
+function ReadyState({ p }: { p: Readiness }) {
+  const lime = <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} /></span>;
+  if (p.here) return <span className="flex items-center gap-1.5 font-medium"><span className="h-2.5 w-2.5 rounded-full bg-[#C7F000] ring-2 ring-black" aria-hidden="true" /> In the studio</span>;
+  if (p.check?.camera && p.check.mic) return <span className="flex items-center gap-1.5 font-medium">{lime} Camera and mic checked</span>;
+  if (p.check) {
+    const missing = !p.check.camera && !p.check.mic ? 'Camera off, mic not heard yet' : !p.check.mic ? 'Camera checked, mic not heard yet' : 'Mic checked, camera off';
+    return <span className="flex items-center gap-1.5 text-[#4A4E55]"><AlertTriangle size={15} aria-hidden="true" /> {missing}</span>;
+  }
+  return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Circle size={15} aria-hidden="true" /> Opened the link, no device check yet</span>;
 }
 
 function NothingBooked() {

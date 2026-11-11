@@ -12,7 +12,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
     const { sessionId, recordingId, recommendedQuality } = data;
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || participant.role !== 'host') return;
+      if (!participant || (participant.role !== 'host' && participant.role !== 'producer')) return;
 
       const session = await Session.findById(sessionId);
       if (!session) return;
@@ -44,7 +44,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
     const { sessionId, recordingId } = data;
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || participant.role !== 'host') return;
+      if (!participant || (participant.role !== 'host' && participant.role !== 'producer')) return;
 
       const session = await Session.findById(sessionId);
       if (!session) return;

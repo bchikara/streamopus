@@ -1,23 +1,14 @@
 'use client';
 import { Users } from 'lucide-react';
+import { InviteLinks } from '@/components/studio/InviteLinks';
 
 interface InviteCardProps {
   sessionId: string;
   onClose: () => void;
-  selectedRole: 'guest' | 'producer' | 'host';
-  onRoleChange: (role: 'guest' | 'producer' | 'host') => void;
-  copiedLink: boolean;
-  onCopy: () => void;
 }
 
-export function InviteCard({
-  sessionId,
-  onClose,
-  selectedRole,
-  onRoleChange,
-  copiedLink,
-  onCopy,
-}: InviteCardProps) {
+/** The empty-room tile: who to bring in, with the same two links as the invite modal. */
+export function InviteCard({ sessionId, onClose }: InviteCardProps) {
   return (
     <div className="w-full h-full bg-white/5 backdrop-blur-xl rounded-cue-xl shadow-cue-panel flex flex-col border border-white/[0.08] overflow-hidden relative">
       {/* Close button */}
@@ -45,85 +36,7 @@ export function InviteCard({
             <Users className="w-16 h-16 md:w-24 md:h-24 text-cue-lime" strokeWidth={1.5} />
           </div>
 
-          {/* Share Link Section */}
-          <div className="space-y-3 text-left">
-            <div className="flex items-center gap-2 text-cue-text">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-              </svg>
-              <span className="font-semibold text-sm">Share a link</span>
-            </div>
-            <p className="text-cue-muted text-xs">
-              Copy the link below and share with others.
-            </p>
-
-            <div className="bg-white/5 backdrop-blur-xl rounded-cue-lg p-3 border border-white/[0.08]">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={`${window.location.origin}/studio/${sessionId}?role=${selectedRole}`}
-                  readOnly
-                  className="flex-1 bg-transparent text-cue-muted text-xs outline-none font-mono"
-                />
-                <select
-                  value={selectedRole}
-                  onChange={(e) => onRoleChange(e.target.value as 'guest' | 'producer' | 'host')}
-                  className="bg-white/5 text-cue-text text-xs px-3 py-2 rounded-cue border border-white/[0.08] outline-none focus:border-cue-lime transition-colors backdrop-blur-xl hover:bg-white/10 cursor-pointer"
-                >
-                  <option value="guest">Guest</option>
-                  <option value="producer">Producer</option>
-                  <option value="host">Host</option>
-                </select>
-                <button
-                  onClick={onCopy}
-                  className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-xs font-semibold rounded-cue transition-all shadow-cue-card whitespace-nowrap"
-                >
-                  {copiedLink ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Divider */}
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-white/[0.08]"></div>
-            </div>
-            <div className="relative flex justify-center">
-              <span className="px-3 bg-white/5 text-cue-faint text-xs">Or</span>
-            </div>
-          </div>
-
-          {/* Invite via Email Section */}
-          <div className="space-y-3 text-left">
-            <div className="flex items-center gap-2 text-cue-text">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-              <span className="font-semibold text-sm">Invite via email</span>
-            </div>
-            <p className="text-cue-muted text-xs">
-              An email with instructions on how to join will be sent to all invitees.
-            </p>
-
-            <div className="bg-white/5 backdrop-blur-xl rounded-cue-lg p-3 border border-white/[0.08]">
-              <div className="flex items-center gap-2">
-                <input
-                  type="email"
-                  placeholder="example@email.com"
-                  className="flex-1 bg-white/5 text-cue-text text-xs px-3 py-2 rounded-cue border border-white/[0.08] outline-none focus:border-cue-lime transition-colors placeholder:text-cue-faint"
-                />
-                <select className="bg-white/5 text-cue-text text-xs px-3 py-2 rounded-cue border border-white/[0.08] outline-none focus:border-cue-lime transition-colors backdrop-blur-xl hover:bg-white/10 cursor-pointer">
-                  <option value="guest">Guest</option>
-                  <option value="producer">Producer</option>
-                  <option value="host">Host</option>
-                </select>
-                <button className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-xs font-semibold rounded-cue transition-all shadow-cue-card whitespace-nowrap">
-                  Send invite
-                </button>
-              </div>
-            </div>
-          </div>
+          <InviteLinks sessionId={sessionId} />
         </div>
       </div>
     </div>

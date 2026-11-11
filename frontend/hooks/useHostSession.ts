@@ -27,13 +27,18 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     joinSession, leaveSession, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     startScreenShare, stopScreenShare, isAutoRejoining, isReconnecting, reconnectAttempt,
     maxRetries, connectionState, connectionQuality, connectionMetrics,
+    isRecording: roomIsRecording,
   } = useResilientStudio();
 
   const {
-    isRecording, startRecording, stopRecording, recordingState, currentRecording,
+    isRecording: localIsRecording, startRecording, stopRecording, recordingState, currentRecording,
     qualitySettings, getRecordingDuration, startSession: startRecordingSession,
   } = useRecording();
 
+  // The host's own recorder drives RecordingContext; a guest's recorder is
+  // started by the room's recording-started event and reported on the studio
+  // context. Either one means this person is being recorded.
+  const isRecording = localIsRecording || roomIsRecording;
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [isJoined, setIsJoined] = useState(false);
   const [error] = useState<string | null>(null);

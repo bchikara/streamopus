@@ -5,6 +5,7 @@ export const userTypeDefs = gql`
     local
     google
     github
+    guest
   }
 
   enum UseCase {

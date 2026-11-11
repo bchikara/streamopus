@@ -7,6 +7,7 @@ import { Video, VideoOff, Mic, MicOff, Sparkles } from 'lucide-react';
 import VisualEffectsModal from './VisualEffectsModal';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import type { VideoEffect } from '@/types/media';
+import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
 
 interface VideoPreviewProps {
   stream: MediaStream | null;
@@ -79,7 +80,7 @@ export default function VideoPreview({
 
       // Ensure video plays
       video.play().catch((error) => {
-        logger.error('[VideoPreview] Error playing video:', error);
+        if (!isPlayInterrupted(error)) logger.error('[VideoPreview] Error playing video:', error);
       });
     } else {
       video.srcObject = null;

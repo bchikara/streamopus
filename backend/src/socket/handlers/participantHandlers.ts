@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import Participant from '../../models/Participant';
 import Session from '../../models/Session';
+import { findSessionRole } from '../../services/sessionAccess';
 import {
   socketToParticipant,
   pendingJoinRequests,
@@ -13,9 +14,10 @@ import {
 
 interface JoinStudioData {
   studioId: string;
-  userId: string;
+  /** Ignored: identity and role are taken from the authenticated socket. */
+  userId?: string;
   userName: string;
-  role: 'host' | 'producer' | 'guest';
+  role?: 'host' | 'producer' | 'guest';
   email?: string;
   deviceInfo?: { cameraId?: string; micId?: string; browser?: string; os?: string; userAgent?: string };
   isMicOn?: boolean;
@@ -122,8 +124,17 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
   });
 
   socket.on('join-studio', async (data: JoinStudioData) => {
-    const { studioId: sessionId, userId, userName, role, email, deviceInfo } = data;
+    const { studioId: sessionId, userName, email, deviceInfo } = data;
     try {
+      // Who and in what role come from the signed-in socket and the session's
+      // access list, never from the payload, so nobody can join as host.
+      const access = await findSessionRole(sessionId, (socket as Socket & { userId?: string }).userId);
+      if (!access) {
+        socket.emit('join-error', { sessionId, error: 'You are not on this session' });
+        return;
+      }
+      const userId = String((socket as Socket & { userId?: string }).userId);
+      const role = access.role;
       // Cancel any pending reconnection timeout for this user
       for (const [oldSocketId, timeout] of disconnectTimeouts.entries()) {
         if (timeout.participantId) {

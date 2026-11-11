@@ -1,75 +1,60 @@
 'use client';
 
-import { Users, MessageCircle, Package, Type, Music } from 'lucide-react';
+import { Users, MessageCircle, Music } from 'lucide-react';
+
+/**
+ * The studio's one side-panel switcher (Meet / Zoom pattern: a single panel
+ * slot on the right, one tab open at a time, the active tab lit). Opening a
+ * panel replaces the one that was open; clicking the lit tab closes it.
+ */
+
+export type StudioPanel = 'people' | 'chat' | 'media';
 
 interface SidebarIconRailProps {
+  /** Host or producer: may play media into the room. */
+  canRun: boolean;
+  /** Join-request badge is for the host, who approves them. */
   isHost: boolean;
-  showPeople: boolean;
-  showChat: boolean;
-  showBrand: boolean;
-  showText: boolean;
-  showMedia: boolean;
+  active: StudioPanel | null;
   joinRequestCount: number;
-  onTogglePeople: () => void;
-  onToggleChat: () => void;
-  onToggleBrand: () => void;
-  onToggleText: () => void;
-  onToggleMedia: () => void;
+  onToggle: (panel: StudioPanel) => void;
 }
 
-export function SidebarIconRail({
-  isHost, showPeople, showChat, showBrand, showText, showMedia,
-  joinRequestCount,
-  onTogglePeople, onToggleChat, onToggleBrand, onToggleText, onToggleMedia,
-}: SidebarIconRailProps) {
+const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; runOnly?: boolean }> = [
+  { id: 'people', label: 'People', Icon: Users },
+  { id: 'chat', label: 'Chat', Icon: MessageCircle },
+  { id: 'media', label: 'Media', Icon: Music, runOnly: true },
+];
+
+export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onToggle }: SidebarIconRailProps) {
   return (
-    <div className="fixed right-0 top-1/2 -translate-y-1/2 w-14 bg-cue-surface/80 backdrop-blur-xl border-l border-white/[0.08] flex flex-col items-center py-5 gap-5 z-50 rounded-l-cue-xl shadow-cue-panel">
-      <button
-        onClick={onTogglePeople}
-        className={`flex flex-col items-center gap-0.5 transition-colors relative ${showPeople ? 'text-cue-lime' : 'text-cue-muted hover:text-cue-text'}`}
-      >
-        <Users className="w-4 h-4" />
-        <span className="text-[9px]">People</span>
-        {isHost && joinRequestCount > 0 && (
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-cue-danger text-cue-text text-[10px] font-bold rounded-full flex items-center justify-center">
-            {joinRequestCount}
-          </span>
-        )}
-      </button>
-
-      <button
-        onClick={onToggleChat}
-        className={`flex flex-col items-center gap-0.5 transition-colors ${showChat ? 'text-cue-lime' : 'text-cue-muted hover:text-cue-text'}`}
-      >
-        <MessageCircle className="w-4 h-4" />
-        <span className="text-[9px]">Chat</span>
-      </button>
-
-      {isHost && (
-        <>
+    <div
+      role="tablist"
+      aria-label="Studio panels"
+      aria-orientation="vertical"
+      className="fixed right-0 top-1/2 -translate-y-1/2 w-14 bg-cue-surface/80 backdrop-blur-xl border-l border-white/[0.08] flex flex-col items-center py-5 gap-5 z-50 rounded-l-cue-xl shadow-cue-panel"
+    >
+      {TABS.filter((t) => canRun || !t.runOnly).map(({ id, label, Icon }) => {
+        const on = active === id;
+        return (
           <button
-            onClick={onToggleBrand}
-            className={`flex flex-col items-center gap-0.5 transition-colors ${showBrand ? 'text-cue-lime' : 'text-cue-muted hover:text-cue-text'}`}
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onToggle(id)}
+            className={`relative flex flex-col items-center gap-0.5 rounded-cue transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${on ? 'text-cue-lime' : 'text-cue-muted hover:text-cue-text'}`}
           >
-            <Package className="w-4 h-4" />
-            <span className="text-[9px]">Brand</span>
+            <Icon className="w-4 h-4" aria-hidden="true" />
+            <span className="text-[9px]">{label}</span>
+            {id === 'people' && isHost && joinRequestCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-cue-danger text-cue-text text-[10px] font-bold rounded-full flex items-center justify-center">
+                {joinRequestCount}
+              </span>
+            )}
           </button>
-          <button
-            onClick={onToggleText}
-            className={`flex flex-col items-center gap-0.5 transition-colors ${showText ? 'text-cue-lime' : 'text-cue-muted hover:text-cue-text'}`}
-          >
-            <Type className="w-4 h-4" />
-            <span className="text-[9px]">Text</span>
-          </button>
-          <button
-            onClick={onToggleMedia}
-            className={`flex flex-col items-center gap-0.5 transition-colors ${showMedia ? 'text-cue-lime' : 'text-cue-muted hover:text-cue-text'}`}
-          >
-            <Music className="w-4 h-4" />
-            <span className="text-[9px]">Media</span>
-          </button>
-        </>
-      )}
+        );
+      })}
     </div>
   );
 }

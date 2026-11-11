@@ -46,6 +46,10 @@ export type StreamType = 'camera' | 'screen' | 'audio';
 export interface ParticipantStream {
   participantId: string;
   identity: string;
+  /** Display name from the LiveKit token (what the person typed or their account name). */
+  name: string;
+  /** Role the server put in the token metadata; null when absent. */
+  role: 'host' | 'producer' | 'guest' | null;
   cameraStream: MediaStream | null;
   screenStream: MediaStream | null;
   audioStream: MediaStream | null;
@@ -53,6 +57,16 @@ export interface ParticipantStream {
   isSpeaking: boolean;
   isCameraEnabled: boolean;
   isMicEnabled: boolean;
+}
+
+function readRole(metadata: string | undefined): ParticipantStream['role'] {
+  if (!metadata) return null;
+  try {
+    const role: unknown = (JSON.parse(metadata) as { role?: unknown }).role;
+    return role === 'host' || role === 'producer' || role === 'guest' ? role : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface LiveKitCallbacks {
@@ -507,6 +521,8 @@ export class LiveKitManager {
     return {
       participantId: participant.identity,
       identity: participant.identity,
+      name: participant.name || participant.identity,
+      role: readRole(participant.metadata),
       cameraStream: toMediaStream(cameraPub),
       screenStream: toMediaStream(screenPub),
       audioStream: toMediaStream(micPub),

@@ -30,10 +30,6 @@ interface VideoTileProps {
   inviteCardProps?: {
     sessionId: string;
     onClose: () => void;
-    selectedRole: 'guest' | 'producer' | 'host';
-    onRoleChange: (role: 'guest' | 'producer' | 'host') => void;
-    copiedLink: boolean;
-    onCopy: () => void;
   };
 }
 
@@ -64,10 +60,6 @@ export function VideoTile({
       <InviteCard
         sessionId={inviteCardProps.sessionId}
         onClose={inviteCardProps.onClose}
-        selectedRole={inviteCardProps.selectedRole}
-        onRoleChange={inviteCardProps.onRoleChange}
-        copiedLink={inviteCardProps.copiedLink}
-        onCopy={inviteCardProps.onCopy}
       />
     );
   }

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { Link as LinkIcon, Mail, Check, Copy } from 'lucide-react';
+import { Link as LinkIcon, Mail } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
+import { InviteLinks } from '@/components/studio/InviteLinks';
 
 /**
  * Invite people to the session.
@@ -16,10 +16,6 @@ import { Modal } from '@/components/cue/Modal';
  * A control that lies is the same trust problem as fake data (P0-1b).
  */
 
-type InviteRole = 'guest' | 'producer' | 'host';
-
-const ROLES: InviteRole[] = ['guest', 'producer', 'host'];
-
 interface InvitePeopleModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -27,24 +23,6 @@ interface InvitePeopleModalProps {
 }
 
 export default function InvitePeopleModal({ isOpen, onClose, sessionId }: InvitePeopleModalProps) {
-  const [selectedRole, setSelectedRole] = useState<InviteRole>('guest');
-  const [copied, setCopied] = useState(false);
-
-  const inviteLink =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/studio/${sessionId}?role=${selectedRole}`
-      : '';
-
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteLink);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* clipboard blocked — the field is selectable as a fallback */
-    }
-  };
-
   return (
     <Modal
       open={isOpen}
@@ -60,46 +38,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
             <h3 className="text-sm font-medium text-cue-text">Share a link</h3>
           </div>
 
-          <div className="rounded-cue-lg border border-white/[0.06] bg-cue-raised p-3">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <input
-                type="text"
-                value={inviteLink}
-                readOnly
-                onFocus={(e) => e.currentTarget.select()}
-                aria-label="Invite link"
-                className="min-w-0 flex-1 bg-transparent font-mono text-xs text-cue-muted outline-none"
-              />
-              <div className="flex items-center gap-2">
-                <label className="sr-only" htmlFor="invite-link-role">
-                  Role for this link
-                </label>
-                <select
-                  id="invite-link-role"
-                  value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value as InviteRole)}
-                  className="cursor-pointer rounded-cue border border-white/[0.08] bg-cue-surface px-3 py-2 text-sm text-cue-text outline-none transition-colors focus:border-cue-lime/40"
-                >
-                  {ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {role.charAt(0).toUpperCase() + role.slice(1)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={handleCopyLink}
-                  className="flex items-center gap-2 rounded-cue bg-cue-lime px-4 py-2 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
-                >
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-            </div>
-          </div>
-          <p className="text-xs text-cue-faint">
-            Anyone with this link joins as{' '}
-            <span className="text-cue-muted">{selectedRole}</span>. Generate a new one to change the role.
-          </p>
+          <InviteLinks sessionId={sessionId} />
         </section>
 
         <section className="space-y-3 border-t border-white/[0.06] pt-6">
@@ -111,7 +50,7 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
             </span>
           </div>
           <p className="text-xs leading-relaxed text-cue-faint">
-            Email invites aren’t built yet. Copy the link above and send it however you like —
+            Email invites aren’t built yet. Copy a link above and send it however you like;
             it works the same way.
           </p>
         </section>

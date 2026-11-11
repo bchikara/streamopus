@@ -452,6 +452,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         onClose={onClose}
         side="right"
         width="w-[420px]"
+        edge="right-14"
         bodyClassName="flex min-h-0 flex-1 flex-col"
         header={
           <div className="flex-shrink-0 border-b border-white/[0.08] p-4">

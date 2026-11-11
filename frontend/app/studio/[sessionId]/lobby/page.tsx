@@ -16,6 +16,7 @@ import { LivingBackground } from '@/components/redesign/LivingBackground';
 import { LocalVideoTrack } from 'livekit-client';
 import { BackgroundProcessor, supportsModernBackgroundProcessors } from '@livekit/track-processors';
 import { ChromaKeyProcessor } from '@/lib/video/ChromaKeyProcessor';
+import { useDeviceCheckReport } from '@/hooks/useDeviceCheckReport';
 
 interface LobbyPageProps {
   params: Promise<{ sessionId: string }>;
@@ -91,7 +92,6 @@ export default function LobbyPage({ params }: LobbyPageProps) {
   const { sessionId } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const inviteRole = searchParams.get('role') as 'guest' | 'producer' | 'host' | null;
   const guestNameParam = searchParams.get('name') || '';
   const { user } = useUserProfile();
   const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
@@ -105,6 +105,10 @@ export default function LobbyPage({ params }: LobbyPageProps) {
   const [showDevices, setShowDevices] = useState(false);
   const [sessionData, setSessionData] = useState<{ session: LobbySession } | null>(null);
   const [sessionLoading, setSessionLoading] = useState(!!sessionId);
+  // 'signin': nobody is signed in. 'denied': signed in but not on this
+  // session (they need the join link). The server owns the answer.
+  const [access, setAccess] = useState<'ok' | 'signin' | 'denied'>('ok');
+  const [serverRole, setServerRole] = useState<'host' | 'producer' | 'guest' | null>(null);
   const devRef = useRef<HTMLDivElement>(null);
 
   // Fetch session (REST)
@@ -115,8 +119,16 @@ export default function LobbyPage({ params }: LobbyPageProps) {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (data?.session) setSessionData({ session: data.session }); })
+      .then((r) => {
+        if (r.status === 401) setAccess('signin');
+        else if (r.status === 403 || r.status === 404) setAccess('denied');
+        return r.ok ? r.json() : null;
+      })
+      .then((data) => {
+        if (!data?.session) return;
+        setSessionData({ session: data.session });
+        if (data.role) setServerRole(data.role);
+      })
       .catch(() => {})
       .finally(() => setSessionLoading(false));
   }, [sessionId]);
@@ -130,6 +142,7 @@ export default function LobbyPage({ params }: LobbyPageProps) {
   } = useMediaDevices();
 
   const micLevel = useMicLevel(stream, microphoneEnabled);
+  useDeviceCheckReport({ sessionId, role: serverRole, stream, cameraEnabled, microphoneEnabled, micLevel });
 
   // Live-effect preview for the MAIN camera box. ONE processor + ONE track are
   // reused across effect changes (switchTo avoids reinit/bleed); a serialized
@@ -196,21 +209,13 @@ export default function LobbyPage({ params }: LobbyPageProps) {
 
   useEffect(() => () => { try { previewTrackRef.current?.stop(); } catch {} try { chromaRef.current?.destroy(); } catch {} }, []);
 
-  // Role detection + name prefill
+  // Role comes from the server (owner = host, crew = their role); the name
+  // defaults to the account name, which for a link guest is what they typed.
   useEffect(() => {
-    if (inviteRole) {
-      setUserRole(inviteRole);
-      if (!userName) setUserName(guestNameParam || (user ? user.name || '' : ''));
-      return;
-    }
-    if (!sessionData?.session) return;
-    if (!user) { setUserRole('guest'); return; }
-    const session = sessionData.session;
-    if (session.userId === user.id) { setUserRole('host'); setUserName(user.name || ''); }
-    else if (session.invitees?.some((inv) => inv.email === user.email && inv.role === 'producer')) { setUserRole('producer'); setUserName(user.name || ''); }
-    else { setUserRole('guest'); setUserName((n) => n || user.name || ''); }
+    if (serverRole) setUserRole(serverRole);
+    if (user) setUserName((n) => n || user.name || guestNameParam);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionData, user, inviteRole]);
+  }, [serverRole, user]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -246,7 +251,7 @@ export default function LobbyPage({ params }: LobbyPageProps) {
     return `${w}×${h} · ${fr}fps`;
   };
 
-  const ctaLabel = userRole === 'host' ? 'Go live' : userRole === 'producer' ? 'Join as producer' : 'Join now';
+  const ctaLabel = userRole === 'host' ? 'Enter studio' : userRole === 'producer' ? 'Join as producer' : 'Join now';
 
   const handleJoin = async () => {
     if (!userName.trim()) { setNameError(true); return; }
@@ -273,15 +278,22 @@ export default function LobbyPage({ params }: LobbyPageProps) {
     );
   }
 
-  if (userRole === 'host' && !user) {
+  if (access !== 'ok') {
+    const signin = access === 'signin';
     return (
       <div className="flex min-h-screen items-center justify-center bg-cue-bg px-4 text-center">
         <div className="max-w-sm">
-          <h1 className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">Sign in to host</h1>
-          <p className="mb-6 text-sm text-cue-muted">You need to be signed in to host this session.</p>
-          <button onClick={() => router.push(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}/lobby`)}`)} className="rounded-full bg-cue-lime px-6 py-3 text-sm font-medium text-cue-bg transition-all hover:brightness-105">
-            Sign in
-          </button>
+          <h1 className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">
+            {signin ? 'Sign in to enter' : 'You are not on this session yet'}
+          </h1>
+          <p className="mb-6 text-sm text-cue-muted">
+            {signin ? 'Sign in, or open the join link the host sent you.' : 'Open the join link the host sent you to get a seat.'}
+          </p>
+          {signin && (
+            <button onClick={() => router.push(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}/lobby`)}`)} className="rounded-full bg-cue-lime px-6 py-3 text-sm font-medium text-cue-bg transition-all hover:brightness-105">
+              Sign in
+            </button>
+          )}
         </div>
       </div>
     );

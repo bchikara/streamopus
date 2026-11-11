@@ -7,7 +7,7 @@ export interface IUser extends Document {
   password?: string;
   picture?: string;
   bio?: string;
-  provider: 'local' | 'google' | 'github';
+  provider: 'local' | 'google' | 'github' | 'guest';
   providerId?: string;
   emailVerified: boolean;
   emailVerificationToken?: string;
@@ -60,7 +60,7 @@ const userSchema = new Schema<IUser>(
     },
     provider: {
       type: String,
-      enum: ['local', 'google', 'github'],
+      enum: ['local', 'google', 'github', 'guest'],
       default: 'local',
     },
     providerId: {

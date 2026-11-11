@@ -24,6 +24,7 @@ export function Sheet({
   header,
   footer,
   bodyClassName = 'min-h-0 flex-1 overflow-y-auto',
+  edge,
   children,
 }: {
   open: boolean;
@@ -42,6 +43,11 @@ export function Sheet({
    * container plus a pinned composer, and must not be double-scrolled.
    */
   bodyClassName?: string;
+  /**
+   * Overrides the edge position class (default right-0 / left-0). The studio
+   * passes right-14 so its panels open beside the panel rail, not over it.
+   */
+  edge?: string;
   children: React.ReactNode;
 }) {
   const panelRef = useOverlayBehavior({ open: open && modal, onClose });
@@ -89,8 +95,8 @@ export function Sheet({
             aria-labelledby={titleId}
             tabIndex={-1}
             className={`pointer-events-auto absolute inset-y-0 ${
-              side === 'right' ? 'right-0 border-l' : 'left-0 border-r'
-            } ${width} flex max-w-[92vw] flex-col border-white/[0.08] bg-cue-surface shadow-cue-panel focus:outline-none`}
+              edge ?? (side === 'right' ? 'right-0' : 'left-0')
+            } ${side === 'right' ? 'border-l' : 'border-r'} ${width} flex max-w-[92vw] flex-col border-white/[0.08] bg-cue-surface shadow-cue-panel focus:outline-none`}
             {...panelMotion}
           >
             {header ?? (

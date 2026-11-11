@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
+import { useSessionName } from '@/hooks/useSessionName';
 import { useScriptTeleprompter } from '@/hooks/useScriptTeleprompter';
 import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
@@ -11,7 +12,7 @@ import InvitePeopleModal from '@/components/studio/modals/InvitePeopleModal';
 import CleanStudioSettingsPanel from '@/components/studio/modals/CleanStudioSettingsPanel';
 import AllSettingsModal from '@/components/studio/modals/AllSettingsModal';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
-import { BrandSidebar, TextSidebar, MediaSidebar } from '@/components/studio/sidebars';
+import { MediaSidebar } from '@/components/studio/sidebars';
 import EndSessionModal from '@/components/studio/modals/EndSessionModal';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
 import Teleprompter from '@/components/studio/Teleprompter';
@@ -26,7 +27,7 @@ import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
 import { StudioNavbar } from '@/components/studio/StudioNavbar';
 import { ScriptEditorPanel } from '@/components/studio/ScriptEditorPanel';
-import { SidebarIconRail } from '@/components/studio/SidebarIconRail';
+import { SidebarIconRail, type StudioPanel } from '@/components/studio/SidebarIconRail';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import '../../../app/studio/script-editor.css';
 
@@ -41,6 +42,10 @@ interface HostViewProps {
 
 export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const isHost = role === 'host';
+  // Producers run the show with the host: record, invite, manage the room.
+  // Going live and ending the session for everyone stay with the host.
+  const canRun = role !== 'guest';
+  const sessionName = useSessionName(sessionId) || 'Studio';
   const router = useRouter();
 
   const session = useHostSession(sessionId, role);
@@ -88,19 +93,15 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showAllSettings, setShowAllSettings] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
   const [showInviteCard, setShowInviteCard] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'people'>('people');
-  const [showRightSidebar, setShowRightSidebar] = useState(false);
-  const [showChatSidebar, setShowChatSidebar] = useState(false);
+  // One panel slot on the right: opening one closes the other.
+  const [panel, setPanel] = useState<StudioPanel | null>(null);
+  const togglePanel = (next: StudioPanel) => setPanel((cur) => (cur === next ? null : next));
+  const closePanel = () => setPanel(null);
   const [showEndDropdown, setShowEndDropdown] = useState(false);
   const endDropdownRef = useRef<HTMLDivElement>(null);
 
-  const [selectedInviteRole, setSelectedInviteRole] = useState<'guest' | 'producer' | 'host'>('guest');
-  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
 
   // Element sidebar states
-  const [showBrandSidebar, setShowBrandSidebar] = useState(false);
-  const [showTextSidebar, setShowTextSidebar] = useState(false);
-  const [showMediaSidebar, setShowMediaSidebar] = useState(false);
 
   // Session state
   const [showEndSessionModal, setShowEndSessionModal] = useState(false);
@@ -217,12 +218,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   };
 
 
-  const handleCopyInviteLink = () => {
-    const link = `${window.location.origin}/studio/${sessionId}?role=${selectedInviteRole}`;
-    navigator.clipboard.writeText(link);
-    setCopiedInviteLink(true);
-    setTimeout(() => setCopiedInviteLink(false), 2000);
-  };
 
   if (error) {
     return (
@@ -278,26 +273,20 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         ))}
 
       <SidebarIconRail
+        canRun={canRun}
         isHost={isHost}
-        showPeople={showRightSidebar && sidebarTab === 'people'}
-        showChat={showChatSidebar}
-        showBrand={showBrandSidebar}
-        showText={showTextSidebar}
-        showMedia={showMediaSidebar}
+        active={panel}
         joinRequestCount={joinRequests.length}
-        onTogglePeople={() => { setShowRightSidebar(true); setSidebarTab('people'); }}
-        onToggleChat={() => setShowChatSidebar(!showChatSidebar)}
-        onToggleBrand={() => setShowBrandSidebar(true)}
-        onToggleText={() => setShowTextSidebar(true)}
-        onToggleMedia={() => setShowMediaSidebar(true)}
+        onToggle={togglePanel}
       />
 
       {/* Main Content */}
       <div className="flex-1 flex relative z-10">
         <div className="flex-1 flex flex-col min-h-0">
           <StudioNavbar
-            userName={user?.name || 'Host'}
+            title={sessionName}
             isHost={isHost}
+            canInvite={canRun}
             onBack={() => router.push('/dashboard')}
             onSettings={() => setShowStudioSettings(true)}
             onInvite={() => setShowInvitePeople(true)}
@@ -325,7 +314,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   localStream={localStream}
                   localScreenStream={localScreenStream}
                   user={user}
-                  isHost={isHost}
+                  isHost={canRun}
                   isScreenSharing={isScreenSharing}
                   isCameraOn={isCameraOn}
                   isMicOn={isMicOn}
@@ -342,10 +331,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   }}
                   onHideInviteCard={() => setShowInviteCard(false)}
                   sessionId={sessionId}
-                  selectedInviteRole={selectedInviteRole}
-                  onRoleChange={setSelectedInviteRole}
-                  copiedLink={copiedInviteLink}
-                  onCopyLink={handleCopyInviteLink}
                 />
                 <Teleprompter
                   isOpen={showTeleprompter}
@@ -357,6 +342,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
             <StudioControlBar
               isHost={isHost}
+              canRecord={canRun}
               sessionId={sessionId}
               isRecording={isRecording}
               isRecordingTransitioning={isRecordingTransitioning}
@@ -401,8 +387,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       </div>
 
       <ParticipantsSidebar
-        isOpen={showRightSidebar}
-        onClose={() => setShowRightSidebar(false)}
+        isOpen={panel === 'people'}
+        onClose={closePanel}
         isHost={isHost}
         role={role}
         user={user}
@@ -428,13 +414,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       <AllSettingsModal isOpen={showAllSettings} onClose={() => setShowAllSettings(false)} />
       <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} />
 
-      <BrandSidebar isOpen={showBrandSidebar} onClose={() => setShowBrandSidebar(false)} onAddElement={() => setShowBrandSidebar(false)} />
-      <TextSidebar isOpen={showTextSidebar} onClose={() => setShowTextSidebar(false)} onAddElement={() => setShowTextSidebar(false)} />
-      <MediaSidebar isOpen={showMediaSidebar} onClose={() => setShowMediaSidebar(false)} isHost={isHost} />
+      <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
 
       <ChatSidebar
-        isOpen={showChatSidebar}
-        onClose={() => setShowChatSidebar(false)}
+        isOpen={panel === 'chat'}
+        onClose={closePanel}
         sessionId={sessionId}
         currentUserId={resolveUserId(user) || ''}
         currentUserName={resolveUserName(user, 'User')}

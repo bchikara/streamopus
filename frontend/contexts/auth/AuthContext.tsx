@@ -7,17 +7,9 @@ import { client } from '@/lib/apollo/apollo-client';
 import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
+import { rememberToken } from '@/lib/auth/rememberToken';
 
 // Set the `accessToken` cookie the middleware reads to gate /dashboard. Client
-// JS can't set httpOnly, so this is a readable cookie scoped to the site; the
-// JWT itself is the bearer. Secure only over HTTPS so it still works on
-// http://localhost during plain `npm run dev`.
-function setAuthCookie(token: string, maxAgeSeconds = 60 * 60 * 24 * 7) {
-  if (typeof document === 'undefined') return;
-  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `accessToken=${token}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${secure}`;
-}
-
 // Create Context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -47,9 +39,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (response.success && response.data) {
         const { accessToken, user } = response.data;
         if (accessToken) {
-          localStorage.setItem('token', accessToken);
-          setAuthCookie(accessToken);
-          window.dispatchEvent(new Event('auth-token-changed'));
+          rememberToken(accessToken);
         }
         dispatch(setUser(user));
         dispatch(setLoading(false));
@@ -99,9 +89,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (response.success && response.data) {
         const { accessToken, user: oauthUser } = response.data;
         if (accessToken) {
-          localStorage.setItem('token', accessToken);
-          setAuthCookie(accessToken);
-          window.dispatchEvent(new Event('auth-token-changed'));
+          rememberToken(accessToken);
         }
         dispatch(setUser(oauthUser));
         dispatch(setLoading(false));

@@ -29,6 +29,16 @@ interface Session {
   updatedAt: string;
   projectId?: string;
   shareToken?: string;
+  /** People who entered through the join link, with their green-room check. */
+  crew?: CrewMember[];
+}
+
+export interface CrewMember {
+  userId: string;
+  name: string;
+  role: 'producer' | 'guest';
+  joinedAt: string;
+  check?: { camera: boolean; mic: boolean; at: string };
 }
 
 interface CreateSessionInput {

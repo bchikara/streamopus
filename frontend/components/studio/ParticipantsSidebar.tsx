@@ -47,6 +47,7 @@ export function ParticipantsSidebar({
       onClose={onClose}
       side="right"
       width="w-[380px]"
+      edge="right-14"
       header={
         <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-4">
           <h2 id="cue-sheet-title" className="flex items-center gap-2 font-display text-base font-medium tracking-tight text-cue-text">

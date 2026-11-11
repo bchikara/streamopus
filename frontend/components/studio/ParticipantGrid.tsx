@@ -38,17 +38,13 @@ interface ParticipantGridProps {
   onHideInviteCard: () => void;
   // Invite card props
   sessionId: string;
-  selectedInviteRole: 'guest' | 'producer' | 'host';
-  onRoleChange: (role: 'guest' | 'producer' | 'host') => void;
-  copiedLink: boolean;
-  onCopyLink: () => void;
 }
 
 export function ParticipantGrid({
   participants, localStream, localScreenStream, user, isHost,
   isScreenSharing, isCameraOn, isMicOn, hasRaisedHand, showInviteCard,
   participantReactions, onReactionComplete, onHideInviteCard,
-  sessionId, selectedInviteRole, onRoleChange, copiedLink, onCopyLink,
+  sessionId,
 }: ParticipantGridProps) {
   const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
   const [carouselPage, setCarouselPage] = useState(0);
@@ -124,10 +120,6 @@ export function ParticipantGrid({
   const inviteCardProps = {
     sessionId,
     onClose: onHideInviteCard,
-    selectedRole: selectedInviteRole,
-    onRoleChange,
-    copiedLink,
-    onCopy: onCopyLink,
   };
 
   const renderTile = (participant: (typeof allParticipants)[number], index: number) => (

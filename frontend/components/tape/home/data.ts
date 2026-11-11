@@ -17,7 +17,13 @@ import { useSession } from '@/contexts/SessionContext';
 export interface Track { id: string; type: string; status: 'processing' | 'ready' | 'error' }
 export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string }
 export interface Show { id: string; name: string; thumbnail?: string | null; recordingCount: number; lastViewedAt?: string | null; recordings: Omit<Take, 'showId' | 'showName'>[] }
-export interface Booking { planned?: boolean; id: string; name: string; at: number; status: string; invitees: number; started?: boolean; showId?: string; shareToken?: string }
+export interface Booking { planned?: boolean; id: string; name: string; at: number; status: string; invitees: number; started?: boolean; showId?: string; shareToken?: string; people: Readiness[] }
+/**
+ * One person coming to a booking, and only what is known about them: they
+ * opened the link (they are on the crew), what their green room saw, and
+ * whether they are in the call right now.
+ */
+export interface Readiness { userId: string; name: string; role: 'producer' | 'guest'; check?: { camera: boolean; mic: boolean }; here: boolean }
 /** Consecutive takes from one show on one day, shown as a single line. */
 export interface TakeGroup { key: string; showId: string; showName: string; takes: Take[]; at: number }
 export interface Need { key: string; tone: 'red' | 'lime' | 'grey'; text: string; action: string; href: string; review?: { takeId: string; title: string } }
@@ -46,7 +52,7 @@ interface ClipRow { _id: string; recordingId: string }
 export interface InFlight { takeKey: string; sessionId: string | null; projectId: string; showName: string; person: string; bytesDone: number; bytesTotal: number; state: 'uploading' | 'stalled' | 'failed'; lastActivity: string }
 
 /** Someone in one of your sessions right now, as the call server (LiveKit) sees it. */
-export interface Present { sessionId: string; sessionName: string; name: string; camera: boolean; mic: boolean; since: string | null }
+export interface Present { sessionId: string; sessionName: string; userId: string; name: string; camera: boolean; mic: boolean; since: string | null }
 
 /** Who is in your studio: refreshed every 15 seconds while the page is visible. */
 function usePresence() {
@@ -87,9 +93,23 @@ function useInFlight() {
   return rows;
 }
 
+/**
+ * Guests open their link and check their devices in the hours before a
+ * booking. While one is coming up within three hours, re-read sessions every
+ * 30 seconds (visible tab only) so the readiness lines stay current.
+ */
+function useReadinessRefresh(upcoming: Booking[], refetch: () => Promise<void>) {
+  const soon = upcoming.some((b) => b.at - Date.now() < 3 * 3600000);
+  useEffect(() => {
+    if (!soon) return;
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void refetch(); }, 30000);
+    return () => window.clearInterval(id);
+  }, [soon, refetch]);
+}
+
 export function useHome() {
   const { data, loading } = useQuery<{ projects: Show[] }>(HOME_SHOWS, { fetchPolicy: 'cache-and-network' });
-  const { sessions } = useSession();
+  const { sessions, refetchSessions } = useSession();
   const inFlight = useInFlight();
   const present = usePresence();
   const [clips, setClips] = useState<ClipRow[]>([]);
@@ -105,7 +125,12 @@ export function useHome() {
     .flatMap((s) => (s.recordings ?? []).map((r) => ({ ...r, showId: s.id, showName: s.name })))
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   const now = Date.now();
+  const hereIn = new Set(present.map((p) => `${p.sessionId}:${p.userId}`));
   const all: Booking[] = sessions.map((s) => ({
+    people: (s.crew ?? []).map((c) => ({
+      userId: String(c.userId), name: c.name, role: c.role, here: hereIn.has(`${s.id}:${String(c.userId)}`),
+      check: c.check ? { camera: c.check.camera, mic: c.check.mic } : undefined,
+    })),
     id: s.id, name: s.name, at: startOf(s.date, s.startTime), status: String(s.status),
     invitees: s.invitees?.length ?? 0, showId: s.projectId, shareToken: s.shareToken,
     // A real booking was planned ahead or has guests. "Record now" also makes a
@@ -122,6 +147,8 @@ export function useHome() {
     .sort((a, b) => a.at - b.at)
     .slice(0, 4);
 
+  useReadinessRefresh(upcoming, refetchSessions);
+
   const byTake = new Map<string, number>();
   clips.forEach((c) => byTake.set(c.recordingId, (byTake.get(c.recordingId) ?? 0) + 1));
   const needs: Need[] = [];
@@ -135,7 +162,7 @@ export function useHome() {
     text: f.state === 'failed' ? `${f.person}'s upload failed in ${f.showName}` : `${f.person}'s upload stalled in ${f.showName}`,
     href: `/dashboard/projects/${f.projectId}`,
   }));
-  upcoming.filter((b) => !b.started && b.invitees === 0 && b.at - now > 30 * 60000 && b.at - now < 7 * 86400000).forEach((b) => needs.push({ key: `g-${b.id}`, tone: 'grey', text: `No guest invited to ${b.name}`, action: 'Invite', href: '/dashboard/schedule' }));
+  upcoming.filter((b) => !b.started && b.invitees === 0 && b.people.length === 0 && b.at - now > 30 * 60000 && b.at - now < 7 * 86400000).forEach((b) => needs.push({ key: `g-${b.id}`, tone: 'grey', text: `No guest invited to ${b.name}`, action: 'Invite', href: '/dashboard/schedule' }));
 
   const groups: TakeGroup[] = [];
   takes.slice(0, 30).forEach((t) => {

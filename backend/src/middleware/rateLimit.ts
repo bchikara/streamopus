@@ -52,3 +52,12 @@ export const contactLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, error: 'Too many messages from this connection. Try again in an hour.' },
 });
+
+/** Entering a session by link. Generous for real guests, a ceiling for scripts making identities. */
+export const sessionEntryLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many attempts to join from this connection. Try again later.' },
+});

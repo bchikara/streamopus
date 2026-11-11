@@ -5,6 +5,7 @@ import { MultipartUpload } from '../../models/MultipartUpload';
 import { Track } from '../../models/Track';
 import { createRecordingFromUpload } from '../../services/uploadRecordingService';
 import { logger } from '../../utils/logger';
+import { canUploadTo, findSessionRole } from '../../services/sessionAccess';
 
 function requireAuth(context: GraphQLContext): void {
   if (!context.user) {
@@ -14,10 +15,31 @@ function requireAuth(context: GraphQLContext): void {
   }
 }
 
+function forbidden(message: string): GraphQLError {
+  return new GraphQLError(message, { extensions: { code: 'FORBIDDEN' } });
+}
+
+/** A file can only go into a project the caller owns or is crew on (via that session). */
+async function assertMayInitiate(userId: string, projectId?: string, sessionId?: string): Promise<void> {
+  if (projectId) {
+    if (!(await canUploadTo(userId, projectId, sessionId))) throw forbidden('You cannot upload into this project');
+    return;
+  }
+  if (sessionId && !(await findSessionRole(sessionId, userId))) throw forbidden('You are not on this session');
+}
+
+/** Parts, finalize and abort act only on the caller's own upload. */
+async function assertOwnUpload(uploadId: string, userId: string): Promise<void> {
+  const upload = await MultipartUpload.findOne({ uploadId }).select('userId');
+  if (!upload) throw new GraphQLError('Upload not found', { extensions: { code: 'NOT_FOUND' } });
+  if (String(upload.userId) !== String(userId)) throw forbidden('This upload belongs to someone else');
+}
+
 const multipartUploadResolvers = {
   Query: {
     multipartUploadStatus: async (_: unknown, { uploadId }: { uploadId: string }, context: GraphQLContext) => {
       requireAuth(context);
+      await assertOwnUpload(uploadId, context.user!.userId);
       return r2MultipartService.getUploadStatus(uploadId);
     },
 
@@ -52,22 +74,26 @@ const multipartUploadResolvers = {
   Mutation: {
     initiateMultipartUpload: async (_: unknown, { input }: { input: Omit<InitiateUploadParams, 'userId'> }, context: GraphQLContext) => {
       requireAuth(context);
+      await assertMayInitiate(context.user!.userId, input.projectId, input.sessionId);
       logger.debug('MultipartUpload initiating', { userId: context.user!.userId });
       return r2MultipartService.initiateUpload({ userId: context.user!.userId, ...input });
     },
 
     getPresignedUploadUrl: async (_: unknown, { uploadId, partNumber }: { uploadId: string; partNumber: number }, context: GraphQLContext) => {
       requireAuth(context);
+      await assertOwnUpload(uploadId, context.user!.userId);
       return r2MultipartService.getPresignedUploadUrl({ uploadId, partNumber });
     },
 
     completePart: async (_: unknown, { input }: { input: { uploadId: string; partNumber: number; ETag: string; size: number } }, context: GraphQLContext) => {
       requireAuth(context);
+      await assertOwnUpload(input.uploadId, context.user!.userId);
       return r2MultipartService.completePart(input);
     },
 
     finalizeMultipartUpload: async (_: unknown, { uploadId }: { uploadId: string }, context: GraphQLContext) => {
       requireAuth(context);
+      await assertOwnUpload(uploadId, context.user!.userId);
       const result = await r2MultipartService.finalizeUpload({ uploadId });
 
       const upload = await MultipartUpload.findOne({ uploadId });
@@ -83,6 +109,7 @@ const multipartUploadResolvers = {
 
     abortMultipartUpload: async (_: unknown, { uploadId }: { uploadId: string }, context: GraphQLContext) => {
       requireAuth(context);
+      await assertOwnUpload(uploadId, context.user!.userId);
       return r2MultipartService.abortUpload(uploadId);
     },
 

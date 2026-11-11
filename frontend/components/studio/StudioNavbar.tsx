@@ -3,15 +3,17 @@
 import { ArrowLeft, Radio, HelpCircle, Settings } from 'lucide-react';
 
 interface StudioNavbarProps {
-  userName: string;
+  /** The session's name; the same for everyone in the room. */
+  title: string;
   isHost: boolean;
+  canInvite: boolean;
   onBack: () => void;
   onSettings: () => void;
   onInvite: () => void;
   onLiveStream: () => void;
 }
 
-export function StudioNavbar({ userName, isHost, onBack, onSettings, onInvite, onLiveStream }: StudioNavbarProps) {
+export function StudioNavbar({ title, isHost, canInvite, onBack, onSettings, onInvite, onLiveStream }: StudioNavbarProps) {
   return (
     <div className="h-14 bg-cue-bg/70 backdrop-blur-xl border-b border-white/[0.06] relative z-10">
       <div className="h-full px-6 flex items-center justify-between">
@@ -32,7 +34,7 @@ export function StudioNavbar({ userName, isHost, onBack, onSettings, onInvite, o
             <div className="flex items-center gap-2 text-sm">
               <span className="font-display font-semibold text-cue-text">Cue</span>
               <span className="text-cue-faint">/</span>
-              <span className="text-cue-muted truncate max-w-[200px]">{userName}&apos;s studio</span>
+              <span className="text-cue-muted truncate max-w-[200px]">{title}</span>
             </div>
           </div>
         </div>
@@ -61,7 +63,7 @@ export function StudioNavbar({ userName, isHost, onBack, onSettings, onInvite, o
           >
             <Settings className="w-4 h-4" />
           </button>
-          {isHost && (
+          {canInvite && (
             <button
               onClick={onInvite}
               className="px-4 h-9 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-sm font-semibold rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"

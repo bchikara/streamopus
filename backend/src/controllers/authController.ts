@@ -9,7 +9,7 @@ const ACCESS_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const REFRESH_TOKEN_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const EMAIL_VERIFICATION_TTL = 24 * 60 * 60 * 1000;
 
-function setCookies(res: Response, accessToken: string, refreshToken: string) {
+export function setCookies(res: Response, accessToken: string, refreshToken: string) {
   const sameSite = process.env.NODE_ENV === 'production' ? 'strict' : 'none';
   res.cookie('accessToken', accessToken, {
     httpOnly: true, secure: true, sameSite, maxAge: ACCESS_TOKEN_MAX_AGE, path: '/',

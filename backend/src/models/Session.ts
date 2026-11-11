@@ -23,6 +23,8 @@ export interface ISession extends Document {
   streamDestinations: string[];
   /** Public share token — guests open /join/<token> to enter without an account. */
   shareToken: string;
+  /** A second link that seats whoever opens it as a producer. Made on first ask. */
+  producerToken?: string;
   status: 'scheduled' | 'waiting' | 'active' | 'ended' | 'cancelled';
 
   // New fields for streaming
@@ -55,6 +57,21 @@ export interface ISession extends Document {
     allowGuestAudio: boolean;
     maxParticipants: number;
   };
+
+  /**
+   * Who may enter this session besides its owner. Filled when someone opens
+   * the join link and enters: an account-free guest or a signed-in invitee.
+   * The owner is never listed. The studio, the LiveKit token and uploads all
+   * check this list.
+   */
+  crew: Array<{
+    userId: mongoose.Types.ObjectId;
+    name: string;
+    role: 'producer' | 'guest';
+    joinedAt: Date;
+    /** Last camera and mic check from the green room, as that device saw it. */
+    check?: { camera: boolean; mic: boolean; at: Date };
+  }>;
 
   // Active participants (denormalized for quick access)
   participants: Array<{
@@ -159,6 +176,11 @@ const SessionSchema = new Schema<ISession>(
       index: true,
       default: () => randomBytes(9).toString('base64url'), // ~12-char URL-safe id
     },
+    producerToken: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
     status: {
       type: String,
       enum: ['scheduled', 'waiting', 'active', 'ended', 'cancelled'],
@@ -231,6 +253,20 @@ const SessionSchema = new Schema<ISession>(
         default: 100,
       },
     },
+    crew: [
+      {
+        _id: false,
+        userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        name: { type: String, required: true, trim: true, maxlength: 60 },
+        role: { type: String, enum: ['producer', 'guest'], required: true },
+        joinedAt: { type: Date, default: Date.now },
+        check: {
+          camera: { type: Boolean },
+          mic: { type: Boolean },
+          at: { type: Date },
+        },
+      },
+    ],
     participants: [
       {
         userId: {
@@ -292,5 +328,6 @@ const SessionSchema = new Schema<ISession>(
 // Index for querying user sessions
 SessionSchema.index({ userId: 1, createdAt: -1 });
 SessionSchema.index({ userId: 1, status: 1 });
+SessionSchema.index({ 'crew.userId': 1 });
 
 export default mongoose.model<ISession>('Session', SessionSchema);

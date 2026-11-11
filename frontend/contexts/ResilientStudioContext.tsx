@@ -235,8 +235,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           next.set(key, {
             socketId: existing?.socketId ?? '',
             userId: p.identity,
-            userName: existing?.userName || p.identity,
-            role: existing?.role || 'guest',
+            userName: p.name || existing?.userName || p.identity,
+            role: p.role || existing?.role || 'guest',
             stream: p.cameraStream,
             screenStream: p.screenStream,
             mediaStream: p.audioStream,
@@ -340,6 +340,10 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
       studioManagerRef.current = manager;
 
+      // Register in the session's socket room. This is what lets the server
+      // accept the host's Record and tell everyone else recording started.
+      socket.emit('join-studio', { studioId: sid, userName, isCameraOn: camOn, isMicOn: micOn });
+
       // Recovery: if recording is already active for this session (we're rejoining
       // after a refresh, or joining late), ask the server for the current state.
       // useGuestRecordingTrigger handles the `recording-state-sync` response and
@@ -361,6 +365,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, [socket, isConnected, showToast, mediaSettings.videoEffect]);
 
   const leaveSession = useCallback(() => {
+    if (sessionIdRef.current) socket?.emit('leave-studio', sessionIdRef.current);
     const manager = studioManagerRef.current;
     if (manager) {
       manager.leave().catch((err) => logger.error('[ResilientStudio] LiveKit leave failed', err));
@@ -373,7 +378,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     setSessionId(null);
     setLivekitState('disconnected');
     setIsScreenSharing(false);
-  }, []);
+  }, [socket]);
 
   useStudioParticipantSync({ socket, setParticipants });
 
@@ -406,6 +411,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       // Re-sync recording state after a socket drop: if recording is still active
       // server-side, resume it (the trigger guards against restarting one already running).
       if (sessionIdRef.current) {
+        socket.emit('join-studio', { studioId: sessionIdRef.current, userName: userInfoRef.current?.userName ?? '' });
         socket.emit('query-recording-state', { sessionId: sessionIdRef.current });
       }
     };

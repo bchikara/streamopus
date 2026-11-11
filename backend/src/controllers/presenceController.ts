@@ -13,7 +13,7 @@ import { logger } from '../utils/logger';
  * restarts leave its rows "connected" forever.
  */
 
-export interface PresentPerson { sessionId: string; sessionName: string; name: string; camera: boolean; mic: boolean; since: string | null }
+export interface PresentPerson { sessionId: string; sessionName: string; userId: string; name: string; camera: boolean; mic: boolean; since: string | null }
 
 const httpUrl = (ws: string) => ws.replace(/^ws(s?):\/\//, 'http$1://');
 
@@ -36,7 +36,7 @@ export const listPresence = async (req: Request, res: Response): Promise<void> =
         const live = (src: number) => p.tracks.some((t) => t.source === src && !t.muted);
         people.push({
           sessionId: room.name, sessionName: nameOf.get(room.name) ?? 'A session',
-          name: p.name || p.identity, camera: live(TrackSource.CAMERA), mic: live(TrackSource.MICROPHONE),
+          userId: p.identity, name: p.name || p.identity, camera: live(TrackSource.CAMERA), mic: live(TrackSource.MICROPHONE),
           since: p.joinedAt ? new Date(Number(p.joinedAt) * 1000).toISOString() : null,
         });
       }

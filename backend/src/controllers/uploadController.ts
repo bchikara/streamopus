@@ -11,6 +11,13 @@ import { waveformQueue } from '../queues/waveformQueue';
 import { R2FileManager } from '../services/r2Service';
 import { logger } from '../utils/logger';
 import type { UploadResult } from '../types/services';
+import { canUploadTo } from '../services/sessionAccess';
+
+/** Track files are reachable only by the owner of the project they belong to. */
+async function ownsRecordingProject(projectId: unknown, userId: string): Promise<boolean> {
+  const project = await Project.findById(projectId).select('userId');
+  return Boolean(project && String(project.userId) === String(userId));
+}
 
 type UploadedFile = NonNullable<UploadResult['file']>;
 
@@ -32,6 +39,10 @@ export class UploadController {
       }
       if (!projectId) {
         res.status(400).json({ error: 'Project ID is required' });
+        return;
+      }
+      if (!(await canUploadTo(userId, projectId, req.body.sessionId))) {
+        res.status(403).json({ error: 'You cannot upload into this project' });
         return;
       }
       if (!req.file) {
@@ -168,6 +179,9 @@ export class UploadController {
 
       if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
       if (!projectId) { res.status(400).json({ error: 'Project ID is required' }); return; }
+      if (!(await canUploadTo(userId, projectId, req.body.sessionId))) {
+        res.status(403).json({ error: 'You cannot upload into this project' }); return;
+      }
       if (!req.files || !Array.isArray(req.files) || req.files.length === 0) {
         res.status(400).json({ error: 'No files uploaded' }); return;
       }
@@ -264,6 +278,7 @@ export class UploadController {
 
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'File not found' }); return; }
+      if (!(await ownsRecordingProject(recording.projectId, userId))) { res.status(403).json({ error: 'Not your file' }); return; }
 
       const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }
@@ -296,6 +311,7 @@ export class UploadController {
 
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'File not found' }); return; }
+      if (!(await ownsRecordingProject(recording.projectId, userId))) { res.status(403).json({ error: 'Not your file' }); return; }
 
       const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }
@@ -318,6 +334,7 @@ export class UploadController {
 
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'Track not found' }); return; }
+      if (!(await ownsRecordingProject(recording.projectId, userId))) { res.status(403).json({ error: 'Not your file' }); return; }
 
       const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }

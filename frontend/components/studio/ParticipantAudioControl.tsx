@@ -3,6 +3,7 @@
 import { logger } from '@/lib/logger';
 import { useEffect, useRef } from 'react';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
 
 interface ParticipantAudioControlProps {
   sourceId: string;
@@ -29,7 +30,7 @@ export default function ParticipantAudioControl({ sourceId, userId, stream, isMi
       const playPromise = audioElement.play();
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
-          logger.error(`[ParticipantAudioControl] Play failed for ${identifier}:`, err);
+          if (!isPlayInterrupted(err)) logger.error(`[ParticipantAudioControl] Play failed for ${identifier}:`, err);
         });
       }
     } catch (error) {

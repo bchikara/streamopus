@@ -1,0 +1,176 @@
+import { Request, Response } from 'express';
+import { randomBytes } from 'crypto';
+import mongoose from 'mongoose';
+import Session, { ISession } from '../models/Session';
+import User from '../models/User';
+import { logger } from '../utils/logger';
+import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
+import { setCookies } from './authController';
+import { roleInSession, SessionRole } from '../services/sessionAccess';
+
+/**
+ * Entering a session through its join link (Riverside / StreamYard pattern:
+ * a guest types a name and is in, no account). The link is the invitation.
+ *
+ * There are two links. The guest link seats people as guests, unless their
+ * email is on the invite list as a producer. The producer link seats anyone
+ * who opens it as a producer. Nobody can be made host by a link; the owner
+ * enters as host.
+ *
+ * Signed in: the visitor is added to the session's crew with that role.
+ *
+ * Not signed in: a guest identity is made for them (provider 'guest', an
+ * address that cannot receive mail, no password) and signed in with the
+ * usual cookies, so the studio, LiveKit and uploads treat them like anyone
+ * else on the crew. Reloading keeps the same identity.
+ */
+
+const MAX_NAME = 60;
+
+function cleanName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const name = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+  return name.length > 0 ? name : null;
+}
+
+function invitedRole(session: ISession, email: string | undefined, viaProducerLink: boolean): 'producer' | 'guest' {
+  if (viaProducerLink) return 'producer';
+  if (!email) return 'guest';
+  const invite = session.invitees?.find((i) => i.email.toLowerCase() === email.toLowerCase());
+  return invite?.role === 'producer' ? 'producer' : 'guest';
+}
+
+interface Seat { userId: string; name: string; email: string | undefined; viaProducerLink: boolean }
+
+async function addToCrew(session: ISession, seat: Seat): Promise<SessionRole> {
+  const existing = roleInSession(session, seat.userId);
+  const role = invitedRole(session, seat.email, seat.viaProducerLink);
+  if (existing === 'host' || existing === 'producer') return existing;
+  if (existing === 'guest') {
+    // A guest who later opens the producer link is promoted, never demoted.
+    if (role === 'producer') {
+      await Session.updateOne({ _id: session._id, 'crew.userId': seat.userId }, { $set: { 'crew.$.role': 'producer' } });
+    }
+    return role === 'producer' ? 'producer' : 'guest';
+  }
+  await Session.updateOne(
+    { _id: session._id, 'crew.userId': { $ne: seat.userId } },
+    { $push: { crew: { userId: seat.userId, name: seat.name, role, joinedAt: new Date() } } },
+  );
+  return role;
+}
+
+/** Either link resolves the session: the guest link or the producer link. */
+export function findByLinkToken(token: string) {
+  return Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] });
+}
+
+/** Host only: the two links to share, making the producer link on first ask. */
+export const getInviteLinks = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await Session.findById(req.params.id).select('userId shareToken producerToken');
+    if (!session || String(session.userId) !== String(req.user?.userId)) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+    if (!session.producerToken) {
+      session.producerToken = randomBytes(9).toString('base64url');
+      await session.save();
+    }
+    res.status(200).json({ success: true, guest: session.shareToken, producer: session.producerToken });
+  } catch (error) {
+    logger.error('Invite links error', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load invite links' });
+  }
+};
+
+async function createGuest(name: string) {
+  const id = randomBytes(9).toString('hex');
+  return User.create({
+    name,
+    email: `guest-${id}@guest.cue.invalid`,
+    provider: 'guest',
+    emailVerified: true,
+  });
+}
+
+export const enterSession = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await findByLinkToken(req.params.token);
+    if (!session) {
+      res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
+      return;
+    }
+    if (session.status === 'cancelled') {
+      res.status(410).json({ success: false, message: 'This session was cancelled' });
+      return;
+    }
+
+    const typedName = cleanName(req.body?.name);
+    let userId = req.user?.userId;
+    let email = req.user?.email;
+    let name = typedName;
+    let accessToken: string | undefined;
+
+    if (userId) {
+      const user = await User.findById(userId).select('name email');
+      if (!user) userId = undefined;
+      else if (!name) name = user.name;
+    }
+
+    if (!userId) {
+      if (!typedName) {
+        res.status(400).json({ success: false, message: 'Add your name so the host knows who is joining' });
+        return;
+      }
+      const guest = await createGuest(typedName);
+      accessToken = generateAccessToken(guest);
+      setCookies(res, accessToken, generateRefreshToken(guest));
+      userId = String(guest._id);
+      email = undefined;
+    }
+
+    const viaProducerLink = Boolean(session.producerToken && session.producerToken === req.params.token);
+    const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink });
+    // Like sign-in, the token is also returned so the app can keep it the
+    // same way it keeps a signed-in user's.
+    res.status(200).json({ success: true, sessionId: String(session._id), role, name, ...(accessToken ? { accessToken } : {}) });
+  } catch (error) {
+    logger.error('Session entry error', error as Error);
+    res.status(500).json({ success: false, message: 'Could not let you into this session' });
+  }
+};
+
+/**
+ * The green room reports what this person's device actually did: a live
+ * camera picture and sound reaching the mic. Stored on their crew entry so
+ * the host's home can show who is ready before the session starts. Only the
+ * person themselves can report, and only for a session they are crew on.
+ */
+export const reportCheck = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { camera, mic } = req.body ?? {};
+    if (typeof camera !== 'boolean' || typeof mic !== 'boolean') {
+      res.status(400).json({ success: false, message: 'camera and mic must be true or false' });
+      return;
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID' });
+      return;
+    }
+    const userId = req.user?.userId;
+    const result = await Session.updateOne(
+      { _id: req.params.id, 'crew.userId': userId },
+      { $set: { 'crew.$.check': { camera, mic, at: new Date() } } },
+    );
+    if (result.matchedCount === 0) {
+      // The host has no crew entry and needs no report; anyone else is not on this session.
+      res.status(204).end();
+      return;
+    }
+    res.status(200).json({ success: true });
+  } catch (error) {
+    logger.error('Device check report error', error as Error);
+    res.status(500).json({ success: false, message: 'Could not save your device check' });
+  }
+};
