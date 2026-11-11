@@ -119,6 +119,35 @@ function CaptureTest({ kind, onTest }: { kind: 'display' | 'desktop'; onTest: (k
   );
 }
 
+const PRESETS: Array<{ id: string; label: string; hint: string }> = [
+  { id: 'auto', label: 'Auto grid', hint: 'Biggest faces for any number of people' },
+  { id: 'spotlight', label: 'Spotlight', hint: 'Whoever speaks large, the rest beside' },
+  { id: 'row', label: 'Row', hint: 'Everyone side by side in one row' },
+  { id: 'speaker', label: 'Active speaker', hint: 'Only whoever is speaking' },
+];
+
+/** People layout for Everyone on stage (docs/setups/08): presets, fill or fit, spacing, room for overlays. */
+function GridFields({ p, set }: { p: Layer['props']; set: (v: Layer['props']) => void }) {
+  const cur = String(p.layout || 'auto');
+  return (
+    <>
+      <div role="radiogroup" aria-label="Layout" className="grid grid-cols-2 gap-1.5">
+        {PRESETS.map((x) => (
+          <button key={x.id} type="button" role="radio" aria-checked={cur === x.id} onClick={() => set({ layout: x.id })} title={x.hint}
+            className={`rounded-[10px] border px-2 py-1.5 text-left ${cur === x.id ? 'border-black bg-[#F5F6F7]' : 'border-[#D5D8DC] hover:border-black'}`}>
+            <span className="block text-[12px] font-semibold">{x.label}</span><span className="block text-[11px] leading-tight text-[#6B6F76]">{x.hint}</span>
+          </button>
+        ))}
+      </div>
+      <label className={LABEL}>Cameras<select value={String(p.fit || 'fill')} onChange={(e) => set({ fit: e.target.value })} className={`${FIELD} mt-0.5`}><option value="fill">Fill the tile (crop edges)</option><option value="fit">Show the whole picture</option></select></label>
+      <label className={CHECK}><input type="checkbox" checked={Boolean(p.edge)} onChange={(e) => set({ edge: e.target.checked })} /> Edge to edge (no gaps or corners)</label>
+      <label className={CHECK}><input type="checkbox" checked={p.avoid !== false} onChange={(e) => set({ avoid: e.target.checked })} /> Make room for titles and banners</label>
+      <label className={CHECK}><input type="checkbox" checked={Boolean(p.nameTags)} onChange={(e) => set({ nameTags: e.target.checked })} /> Name tags</label>
+      <p className="text-[12px] text-[#6B6F76]">Everyone on stage who isn’t placed in a Person source. The host comes first.</p>
+    </>
+  );
+}
+
 const Fit = ({ value, set }: { value: unknown; set: (v: string) => void }) => (
   <label className={LABEL}>Fit<select value={String(value)} onChange={(e) => set(e.target.value)} className={`${FIELD} mt-0.5`}><option value="contain">Fit inside</option><option value="cover">Fill and crop</option></select></label>
 );
@@ -196,7 +225,7 @@ export function SourceFields({ layer, preview, commit, onTest }: { layer: Layer;
         <label className={CHECK}><input type="checkbox" checked={Boolean(p.nameTag)} onChange={(e) => set({ nameTag: e.target.checked })} /> Name tag</label>
       </>
     );
-    case 'grid': return <><label className={CHECK}><input type="checkbox" checked={Boolean(p.nameTags)} onChange={(e) => set({ nameTags: e.target.checked })} /> Name tags</label><p className="text-[12px] text-[#6B6F76]">Everyone on stage who isn’t placed in a Person source.</p></>;
+    case 'grid': return <GridFields p={p} set={set} />;
     case 'screen': return <><Fit value={p.fit} set={(v) => set({ fit: v })} /><p className="text-[12px] text-[#6B6F76]">Shows a screen shared by anyone on stage.</p></>;
     case 'camera': return (
       <>

@@ -48,7 +48,10 @@ const oneOf = <T extends string>(v: unknown, options: readonly T[], dflt: T): T 
 function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
   switch (type) {
     case 'person': return { bind: /^(host|speaker|guest-\d{1,2}|user:[0-9a-f]{24})$/.test(String(p.bind)) ? String(p.bind) : 'host', nameTag: bool(p.nameTag, true) };
-    case 'grid': return { nameTags: bool(p.nameTags, true) };
+    case 'grid': return {
+      nameTags: bool(p.nameTags, true), layout: oneOf(p.layout, ['auto', 'spotlight', 'row', 'speaker'] as const, 'auto'),
+      fit: oneOf(p.fit, ['fill', 'fit'] as const, 'fill'), edge: bool(p.edge, false), avoid: bool(p.avoid, true),
+    };
     case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
     case 'image': return { src: media(p.src), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
     case 'video': return { src: media(p.src), loop: bool(p.loop, true), muted: bool(p.muted, true), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
@@ -115,6 +118,6 @@ export function sanitizeScenes(input: unknown): Scene[] | string {
 export function defaultScenes(): Scene[] {
   return [{
     id: randomUUID(), name: 'Live',
-    layers: [{ id: randomUUID(), type: 'grid', name: 'Everyone on stage', x: 2.5, y: 4.4, w: 95, h: 91.1, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, flipH: false, flipV: false, volume: 1, muted: false, props: { nameTags: true } }],
+    layers: [{ id: randomUUID(), type: 'grid', name: 'Everyone on stage', x: 1.25, y: 2.22, w: 97.5, h: 95.56, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, flipH: false, flipV: false, volume: 1, muted: false, props: { nameTags: true, layout: 'auto', fit: 'fill', edge: false, avoid: true } }],
   }];
 }

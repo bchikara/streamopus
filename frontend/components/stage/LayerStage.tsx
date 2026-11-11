@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { autoLayout } from '@/lib/stage/layout';
+import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
 
@@ -33,11 +33,11 @@ function NameTag({ name, accent, scale }: { name: string; accent: string; scale:
   );
 }
 
-function PersonView({ p, accent, nameTag, scale }: { p: StagePerson; accent: string; nameTag: boolean; scale: number }) {
+function PersonView({ p, accent, nameTag, scale, fit = 'cover' }: { p: StagePerson; accent: string; nameTag: boolean; scale: number; fit?: string }) {
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ background: '#2B2E33', boxShadow: p.speaking ? `inset 0 0 0 0.25cqw ${accent}` : 'none' }}>
       {p.stream && p.cameraOn
-        ? <Video stream={p.stream} fit="cover" />
+        ? <Video stream={p.stream} fit={fit} />
         : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square w-[22%] place-items-center rounded-full font-semibold" style={{ background: accent, color: '#0B0A0A', fontSize: `${scale * 0.09}cqw` }}>{p.name.charAt(0).toUpperCase()}</span></div>}
       {nameTag && <NameTag name={p.name} accent={accent} scale={scale} />}
     </div>
@@ -50,7 +50,70 @@ interface Ctx {
   people: Map<string, StagePerson[]>; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
   /** The host's own captured sources (webcams, screen/window), by layer id. */
   sources: Map<string, MediaStream>;
+  /** Where each grid really sits once it has made room for overlays (canvas %). */
+  gridBox: Map<string, Rect>;
 }
+
+/**
+ * Everyone on stage, placed by lib/stage/peopleLayout.ts: cameras crop to
+ * fill, the arrangement gives the biggest faces, and past 12 people the rest
+ * collapse into a "+N" tile. Name tags hide on tiles too small to read them.
+ */
+function PeopleGrid({ layer, box, ctx }: { layer: Layer; box: Rect; ctx: Ctx }) {
+  const all = ctx.people.get(layer.id) ?? [];
+  const p = layer.props;
+  if (all.length === 0) return ctx.mode === 'edit' ? <Placeholder label="Everyone on stage" /> : null;
+  const extra = all.length > MAX_TILES ? all.length - (MAX_TILES - 1) : 0;
+  const list = extra ? all.slice(0, MAX_TILES - 1) : all;
+  const edge = Boolean(p.edge);
+  const px = { w: (box.w / 100) * 1920, h: (box.h / 100) * 1080 };
+  const speaking = list.findIndex((x) => x.speaking);
+  const featured = speaking >= 0 ? speaking : Math.max(0, list.findIndex((x) => x.host));
+  const rects = arrangePeople(list.length + (extra ? 1 : 0), px, { preset: (String(p.layout || 'auto')) as PeoplePreset, gap: edge ? 0 : 16, featured });
+  // The grid's own frame follows the room it was given; tiles are placed inside it.
+  const frame = { left: `${((box.x - layer.x) / layer.w) * 100}%`, top: `${((box.y - layer.y) / layer.h) * 100}%`, width: `${(box.w / layer.w) * 100}%`, height: `${(box.h / layer.h) * 100}%` };
+  const radius = edge ? 0 : 0.625;
+  return (
+    <div className="absolute" style={frame}>
+      {list.map((person, i) => rects[i].w > 0 && (
+        <div key={person.key} className="absolute overflow-hidden transition-all duration-300" style={{ left: `${rects[i].x}%`, top: `${rects[i].y}%`, width: `${rects[i].w}%`, height: `${rects[i].h}%`, borderRadius: `${radius}cqw` }}>
+          <PersonView p={person} accent={ctx.accent} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 240} scale={((box.h * rects[i].h) / 100) * (16 / 9)} fit={p.fit === 'fit' ? 'contain' : 'cover'} />
+        </div>
+      ))}
+      {extra > 0 && (
+        <div className="absolute grid place-items-center font-semibold text-white" style={{ left: `${rects[list.length].x}%`, top: `${rects[list.length].y}%`, width: `${rects[list.length].w}%`, height: `${rects[list.length].h}%`, borderRadius: `${radius}cqw`, background: '#2B2E33', fontSize: '2.4cqw' }}>+{extra}</div>
+      )}
+    </div>
+  );
+}
+
+/** Overlays that people should never sit under: text and Cue's widgets above the grid. */
+const OVERLAY = (l: Layer) => l.visible && (l.type === 'text' || l.type === 'widget');
+
+/**
+ * Make room for overlays (StreamYard's "shift videos up", but for any layout):
+ * a title, lower third or ticker drawn above the grid across a good part of
+ * its width, in its top or bottom part, pushes the people away from it.
+ */
+export function roomForOverlays(scene: Scene): Map<string, Rect> {
+  const out = new Map<string, Rect>();
+  scene.layers.forEach((g, gi) => {
+    if (g.type !== 'grid' || !g.visible || g.props.avoid === false) return;
+    let top = g.y, bottom = g.y + g.h;
+    const gapY = (16 / 1080) * 100;
+    for (const o of scene.layers.slice(gi + 1).filter(OVERLAY)) {
+      const across = Math.min(g.x + g.w, o.x + o.w) - Math.max(g.x, o.x);
+      const down = Math.min(bottom, o.y + o.h) - Math.max(top, o.y);
+      if (across < g.w * 0.3 || down <= 0) continue;
+      if (o.y + o.h / 2 > top + (bottom - top) / 2) bottom = Math.min(bottom, o.y - gapY);
+      else top = Math.max(top, o.y + o.h + gapY);
+    }
+    if (bottom - top < g.h * 0.4) { top = g.y; bottom = g.y + g.h; }
+    out.set(g.id, { x: g.x, y: top, w: g.w, h: bottom - top });
+  });
+  return out;
+}
+
 
 function Slideshow({ srcs, seconds, fit, asset }: { srcs: string[]; seconds: number; fit: string; asset: (s: string) => string }) {
   const [i, setI] = useState(0);
@@ -82,7 +145,7 @@ function LayerContent({ layer, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'camera': {
       const stream = ctx.sources.get(layer.id) ?? ctx.sources.get(sourceKey(layer) ?? '');
       if (stream) return <div className="h-full w-full" style={{ transform: p.mirror ? 'scaleX(-1)' : undefined }}><Video stream={stream} fit={String(p.fit)} /></div>;
-      return ctx.mode === 'edit' ? <Placeholder label={`Webcam${p.device ? `: ${String(p.device)}` : ' (pick a camera)'}`} /> : null;
+      return ctx.mode === 'edit' ? <Placeholder label={`${layer.name}${p.device ? `: ${String(p.device)}` : ' (pick a camera or capture card)'}`} /> : null;
     }
     case 'display': {
       const stream = ctx.sources.get(layer.id) ?? ctx.sources.get(sourceKey(layer) ?? '');
@@ -98,20 +161,7 @@ function LayerContent({ layer, ctx }: { layer: Layer; ctx: Ctx }) {
       ? <iframe src={String(p.url)} title={layer.name} sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
       : ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: paste ${p.widget ? 'its widget link' : 'an https address'}`} /> : null;
     case 'widget': return <WidgetView layer={layer} edit={ctx.mode === 'edit'} />;
-    case 'grid': {
-      const list = ctx.people.get(layer.id) ?? [];
-      if (list.length === 0) return ctx.mode === 'edit' ? <Placeholder label="Everyone on stage" /> : null;
-      const rects = autoLayout(list.length, false).people;
-      return (
-        <div className="relative h-full w-full">
-          {list.map((person, i) => (
-            <div key={person.key} className="absolute overflow-hidden" style={{ left: `${rects[i].x}%`, top: `${rects[i].y}%`, width: `${rects[i].w}%`, height: `${rects[i].h}%`, borderRadius: '1cqw' }}>
-              <PersonView p={person} accent={ctx.accent} nameTag={Boolean(p.nameTags)} scale={(layer.w * rects[i].w) / 100} />
-            </div>
-          ))}
-        </div>
-      );
-    }
+    case 'grid': return <PeopleGrid layer={layer} box={ctx.gridBox.get(layer.id) ?? layer} ctx={ctx} />;
   }
 }
 
@@ -121,7 +171,7 @@ function layerTransform(l: Layer): string | undefined {
 }
 
 export function LayerStage({ scene, people, screen, mode, accent, asset, sources = new Map() }: { scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string; sources?: Map<string, MediaStream> }) {
-  const ctx: Ctx = { people: placePeople(scene, people), screen, mode, accent, asset, sources };
+  const ctx: Ctx = { people: placePeople(scene, people), screen, mode, accent, asset, sources, gridBox: roomForOverlays(scene) };
   return (
     <>
       {scene.layers.filter((l) => l.visible).map((layer) => (

@@ -89,6 +89,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
   const [templates, setTemplates] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [cropMode, setCropMode] = useState(false);
+  const [people, setPeople] = useStoredSize('people', 3, 1, 12);
   const [dockH, setDockH, resetDock] = useStoredSize('dock', 260, 140, 520);
   const [scenesW, setScenesW, resetScenes] = useStoredSize('scenes', 300, 200, 560);
   const [mixerW, setMixerW, resetMixer] = useStoredSize('mixer', 320, 220, 560);
@@ -117,14 +118,19 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
           <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden xl:inline">{label}</span></button>
         ))}
         <button type="button" aria-pressed={cropMode} disabled={!layer || AUDIO_ONLY.includes(layer.type)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden xl:inline">Crop</span></button>
-        <p role="status" className={`ml-auto flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
+        <label className="ml-auto flex items-center gap-1.5 text-[13px] text-[#4A4E55]" title="How many people on stage to preview the layout with">Preview with
+          <select value={people} onChange={(e) => setPeople(Number(e.target.value))} className="rounded-full border border-[#D5D8DC] bg-white px-2 py-1 text-[13px] font-medium text-black">
+            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} {i ? 'people' : 'person'}</option>)}
+          </select>
+        </label>
+        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
         <Link href={`/dashboard/setups?setup=${setupId}`} className={`ml-2 rounded-full bg-black px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}>Done</Link>
       </header>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <main ref={fit.ref} className="grid min-h-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected(null); }}>
             <div style={{ width: fit.w || undefined }} className="w-full">
-              <EditorCanvas scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} onPreview={preview} onCommit={commit} />
+              <EditorCanvas scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} people={people} onPreview={preview} onCommit={commit} />
             </div>
           </main>
           <Splitter axis="y" invert label="Resize the docks" size={dockH} onSize={setDockH} onReset={resetDock} />

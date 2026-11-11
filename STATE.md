@@ -6,6 +6,14 @@ _Last updated: 2026-11-11_
 
 ---
 
+## Setups S1a v3: Streamlabs layout, game audio, widgets, people placement (2026-11-11, BUILT + verified)
+- Owner feedback: "too much empty space", "side should be resizable", "gameplay and audio coming, not just widgets", "this placement I didn't like". Research in `docs/setups/07` and `08`.
+- Editor: Streamlabs layout with resizable docks (`Splitter.tsx`, sizes in localStorage), Properties only while selected, selection clipped to the canvas, preview with 1 to 12 people.
+- Sources: `desktop` (game or desktop sound, picked at go-live), capture cards with `audioDeviceId`, `widget` layer (`components/stage/WidgetView.tsx`), platform widgets as web layers with `widget` set. Device pickers explain blocked or missing devices. Capture helpers in `lib/stage/capture.ts`.
+- People: `lib/stage/peopleLayout.ts` (checks `lib/stage/__checks__/people.check.mjs`); grid props `layout`, `fit`, `edge`, `avoid`; `roomForOverlays` in `LayerStage.tsx` shrinks a grid away from titles and banners above it.
+- Verified: Playwright (mic accepted and metered, capture card channel, desktop audio, widgets, docks resized and remembered) and the recorded stream (widgets drawn, game audio at -18 dB mean).
+- Next: swap seats by dragging, per-person fit and focal point, 9:16 canvas, then S1b and S1c.
+
 ## Setups S1a v2: Streamlabs-style scene workspace (2026-11-11, BUILT + verified)
 Owner: "this ui sucks", wants "the full thing like Streamlabs", light Cue theme, any source (webcam and more), drag instead of arrows, not only gaming. Research: `docs/setups/07-streamlabs-editor-parity.md` (parity checklist).
 - **Workspace:** full screen at `/dashboard/setups/<id>/scenes?scene=` (`components/tape/setups/scenes/SceneEditor.tsx` + `useWorkspace.ts`). Top bar (back, setup / scene, undo, redo, saved, Done); left Scenes (live thumbnails, drag to reorder, double-click rename) and Sources (drag handle, type icons, eye, lock, hover duplicate/delete); centre canvas on a neutral board with an Add source toolbar, quick-add, Crop toggle, Mixer toggle; right sectioned Properties (source settings, Layout with Fill/Centre/90°, Appearance, Crop; scene info and shortcuts when nothing selected). Setups page Scenes tab is now an overview (`ScenesOverview.tsx`) that opens the workspace.

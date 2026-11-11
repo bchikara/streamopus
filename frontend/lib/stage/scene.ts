@@ -84,7 +84,7 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
   const base: Layer = { id: newId(), type, name: type, x: 30, y: 30, w: 40, h: 40, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, props: {} };
   const byType: Record<LayerType, Partial<Layer>> = {
     person: { name: 'Host camera', w: 30, h: 30, props: { bind: 'host', nameTag: true } },
-    grid: { name: 'Everyone on stage', x: 2.5, y: 4.4, w: 95, h: 91.1, props: { nameTags: true } },
+    grid: { name: 'Everyone on stage', x: 1.25, y: 2.22, w: 97.5, h: 95.56, props: { nameTags: true, layout: 'auto', fit: 'fill', edge: false, avoid: true } },
     screen: { name: 'Screen share', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain' } },
     image: { name: 'Image', w: 20, h: 20, props: { src: '', fit: 'contain' } },
     video: { name: 'Video', w: 40, h: 40, props: { src: '', loop: true, muted: true, fit: 'cover' } },

@@ -23,11 +23,8 @@ const POS: Record<Handle, { left: string; top: string; cursor: string }> = {
 
 interface Drag { kind: 'move' | Handle; crop: boolean; aspect: boolean; x0: number; y0: number; orig: Layer }
 
-const SAMPLE: StageTile[] = [
-  { key: 'host', name: 'Host', stream: null, cameraOn: false, host: true },
-  { key: 'g1', name: 'Guest 1', stream: null, cameraOn: false },
-  { key: 'g2', name: 'Guest 2', stream: null, cameraOn: false },
-];
+/** Stand-in people so a layout can be judged for any headcount before going live. */
+const sample = (n: number): StageTile[] => Array.from({ length: n }, (_, i) => (i === 0 ? { key: 'host', name: 'Host', stream: null, cameraOn: false, host: true } : { key: `g${i}`, name: `Guest ${i}`, stream: null, cameraOn: false }));
 
 function resized(o: Layer, h: Handle, dx: number, dy: number, aspect: boolean, lines: { xs: number[]; ys: number[] }) {
   let left = o.x, right = o.x + o.w, top = o.y, bottom = o.y + o.h;
@@ -53,10 +50,10 @@ function cropped(o: Layer, h: Handle, dx: number, dy: number): Partial<Layer> {
   return { x, y, w, h: hh, crop: c };
 }
 
-export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, sources, cropMode = false, onMenu }: {
+export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, sources, cropMode = false, onMenu, people = 3 }: {
   scene: Scene; selected: string | null; onSelect: (id: string | null) => void; sources?: Map<string, MediaStream>;
   /** Handles crop instead of resize, without holding Alt (the visible Crop button). */
-  cropMode?: boolean; onMenu?: (id: string | null, x: number, y: number) => void;
+  cropMode?: boolean; onMenu?: (id: string | null, x: number, y: number) => void; people?: number;
   onPreview: (id: string, patch: Partial<Layer>) => void; onCommit: (id: string, patch: Partial<Layer>) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -101,7 +98,7 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
   const sel = scene.layers.find((l) => l.id === selected && l.visible && !AUDIO_ONLY.includes(l.type));
   return (
     <div className="relative select-none bg-[#121316] shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_2px_6px_rgba(0,0,0,0.10)]" style={{ clipPath: 'inset(-8px)' }}>
-      <SceneRenderer tiles={SAMPLE} scene={scene} mode="edit" asset={assetUrl} sources={sources} />
+      <SceneRenderer tiles={sample(people)} scene={scene} mode="edit" asset={assetUrl} sources={sources} />
       <div ref={box} className="absolute inset-0" onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => onSelect(null)} onContextMenu={(e) => { e.preventDefault(); onMenu?.(null, e.clientX, e.clientY); }}>
         {[...scene.layers].filter((l) => l.visible && !AUDIO_ONLY.includes(l.type)).map((l) => (
           <div key={l.id} role="button" aria-label={`Select ${l.name}`} tabIndex={-1} onPointerDown={(e) => { if (e.button === 0) start(e, l, 'move'); else e.stopPropagation(); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onSelect(l.id); onMenu?.(l.id, e.clientX, e.clientY); }} className="absolute" style={{ left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: `${l.h}%`, transform: l.rotation ? `rotate(${l.rotation}deg)` : undefined, cursor: l.locked ? 'default' : 'move' }} />
