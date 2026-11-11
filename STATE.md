@@ -2,7 +2,31 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-09-17_
+_Last updated: 2026-11-10_
+
+---
+
+## Landing page — "The Tape" (2026-11-10, BUILT, uncommitted)
+
+New homepage at `/` (`app/page.tsx` → `components/tape/TapeLanding.tsx`). The previous dark landing is kept at `/preview/dark`; `/preview/tape` redirects to `/`. White page, Funnel Display/Sans, lime = "Cue did this", red = live/problem. Black line-art illustration kit in `components/tape/art-kit.tsx` (dashed strokes must use `settle`, not `draw`: `pathLength` overrides `strokeDasharray`).
+
+**Section order:** Hero (editor card: video + "Cue found 3 moments" panel + tape) → Studio (playable Wi-Fi drop demo with device tiles, comparison, 6 feature drawings) → Live (multistream scene with official logos) → Live clips (phone approval loop) → AI pass demo → Clips scroll sequence → Workers → "Everything else" (brand kit, studio sound, edit by text, languages) → Closing (week calendar) → Footer.
+
+**Decisions (don't re-litigate):**
+- No drawn hardware next to real footage (user rejected iMac/mic/laptop drawings three times). Real footage in clean cards; concepts as line drawings.
+- Copy says "device", never "laptop".
+- Header/footer use a 1440px container; page sections stay 1280px.
+- Footage: Mixkit (free commercial licence, no attribution needed) for the podcast. Gameplay is SuperTux (GPLv3, Wikimedia Commons, video by Dexxor) and MUST keep the footer credit. No commercial game footage (GTA, Black Myth, Mario): publisher policies forbid commercial use.
+- Platform logos from `simple-icons` (CC0); LinkedIn is a local path (removed from Simple Icons).
+- Approval model shown: nothing posts without a yes; autopilot is a per-platform switch; approval arrives as a phone notification.
+
+**Open:**
+- Page promises features that are NOT built (AI clipping, post drafting, scheduling, multistream, live clips). Do not deploy publicly before they ship.
+- `/pricing` rebuilt in the Tape style (`components/tape/PricingPage.tsx`): tiers from `docs/PRODUCT_VISION.md` (Free, Creator $29, Pro $79, Enterprise from $299), yearly = 2 months free. Owner confirmed only: 14-day trial, 30-day refund, cancel anytime, 2 months free yearly. SOC 2 / AES-256 / PayPal / education-discount claims were removed on purpose; do not re-add without confirmation. Checkout is not wired: plan buttons go to `/signup?plan=...` and `/contact`.
+- Privacy, Terms, Cookies rebuilt (`components/tape/LegalPage.tsx` + `legal-content.tsx`) as plain-language DRAFTS describing what Cue actually does (R2 storage, own transcription/translation services, only the two sign-in cookies, no trackers). Marked "pending legal review". Commitments in them that still need owner/lawyer confirmation: delete account data within 30 days, liability capped at 12 months' fees, minimum age 13.
+- Contact page rebuilt with a real form → `POST /api/contact` (backend `contactController.ts`, 5/hour rate limit, honeypot, reply-to sender). It answers 503 until `CONTACT_INBOX` and the Gmail SMTP vars are set in `backend/.env`.
+- Contact email is the placeholder `support@YOUR-DOMAIN` (`components/tape/site.ts`). The old pages pointed at hello@opus.com, a domain Cue does not own; never restore that.
+- `metadataBase` is not set in `app/layout.tsx`, so `og:image` resolves to localhost; set it to the production origin before launch.
 
 ---
 
@@ -242,8 +266,10 @@ See `CLAUDE.md` → "Honest build state". Short version: **capture + storage + b
 - `chunkUploadController` enqueues `tempRecordingId` but consumer reads `recordingId` → `undefined` at runtime.
 - `createRecordingFromUpload` sets `projectId` but not `sessionId` on the Recording.
 - Stale REST `POST /api/recordings` (chunk-based) unused by new multipart flow but still present.
+- **Launch plan:** (Decided 2026-11-10.) Target **2027-01-31**, reviewed then and moved again if needed. **No feature is cut or hidden — build strictly by priority P0 → P1 → P2 → P3.** Full scope is 243 items / 804–1,354 dev-days (code-verified inventory, live in the tracker: https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8 — update statuses there as work lands). P0 alone is 73–132 dev-days vs ~46 dev-days of one-person capacity to Jan 31, so P0 needs ~1.6–2.8 devs. Start platform app reviews (TikTok audit, Meta review, YouTube verification, LinkedIn) immediately — 2–6 weeks of calendar time each.
 
 ## Runbooks
 
 - Local dev boot: `docs/local-dev.md` (Docker: Mongo + Redis + LiveKit; 3 Python services; backend; frontend).
+- **Motion stack:** (Decided 2026-11-10.) In-product rendered motion (animated captions, lower thirds, hook/CTA overlays, intros/outros, audiograms, quote graphics) = **HyperFrames** (Apache-2.0, HTML+GSAP rendered to MP4 server-side; plugin installed, telemetry off via `HYPERFRAMES_NO_TELEMETRY`). Not Remotion: its free licence stops at 3-person companies. Landing/UI motion = **Motion** (`framer-motion`, MIT, already a dependency) + `lottie-react` for designer-made vectors; docs via context7. Skipped the paid Motion+ AI kit and unofficial Motion skills. Official GSAP skills (`gsap-*`, MIT) copied into `.claude/skills` (HyperFrames is GSAP-based; ScrollTrigger for landing). Landing building blocks, licences verified: Magic UI + Motion Primitives (MIT), React Bits + Animate UI (MIT + Commons Clause: OK inside Cue, never resell the components), Paper Shaders (Apache-2.0) for shader backgrounds, Lenis (MIT) smooth scroll, react-three-fiber/drei (MIT) only if 3D is needed. Clip engine references: openshorts (MIT) for face-tracked reframe/split layouts, MediaPipe (Apache-2.0) face detection, faster-whisper (MIT) / whisperX (BSD-2) for faster word timestamps + diarization. Skipped Impeccable (downloads an unreviewable binary at runtime + telemetry) and the ui-ux-pro-max / taste design skills (would fight the locked cue design system). Full feature/estimate tracker: https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8
 - Launch plan + 13 known reliability issues: `LAUNCH_READINESS.md`.

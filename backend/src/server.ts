@@ -23,6 +23,7 @@ import authRoutes from './routes/authRoutes';
 import oauthRoutes from './routes/oauthRoutes';
 import userRoutes from './routes/userRoutes';
 import inviteRoutes from './routes/inviteRoutes';
+import contactRoutes from './routes/contactRoutes';
 import sessionRoutes from './routes/sessionRoutes';
 import streamRoutes from './routes/streamRoutes';
 import uploadRoutes from './routes/uploadRoutes';
@@ -158,6 +159,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/user', userRoutes);
   app.use('/api/invite', inviteRoutes);
   app.use('/api/sessions', sessionRoutes);
+  app.use('/api/contact', contactRoutes);
   app.use('/api/stream', streamRoutes);
   app.use('/api/upload', uploadRoutes);
   app.use('/api/backgrounds', backgroundRoutes);

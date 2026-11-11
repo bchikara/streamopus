@@ -43,3 +43,12 @@ export const emailVerificationLimiter = rateLimit({
   keyGenerator: emailOrIpKey,
   message: { success: false, error: 'Too many verification emails requested. Try again later.' },
 });
+
+/** Public contact form: a person rarely needs more than a few messages an hour. */
+export const contactLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many messages from this connection. Try again in an hour.' },
+});

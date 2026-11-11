@@ -118,6 +118,9 @@ const config: Config = {
         display: ['var(--font-display)', 'Georgia', 'serif'],
         body: ['var(--font-body)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         cockpit: ['var(--font-cockpit-mono)', 'ui-monospace', 'monospace'],
+        // Landing ("The Tape"): Funnel superfamily, loaded in components/tape/fonts.ts.
+        'tape-display': ['var(--font-tape-display)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        tape: ['var(--font-tape-body)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',

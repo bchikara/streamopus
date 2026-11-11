@@ -33,6 +33,8 @@ interface Env {
   EMAIL_USER: string;
   EMAIL_APP_PASSWORD: string;
   EMAIL_FROM: string;
+  /** Where the public contact form delivers. Empty disables the form (it answers 503). */
+  CONTACT_INBOX: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -113,6 +115,7 @@ export const env: Env = {
   EMAIL_USER: optional('EMAIL_USER', ''),
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),
   EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@streamopus.local'),
+  CONTACT_INBOX: optional('CONTACT_INBOX', ''),
 
   GOOGLE_CLIENT_ID: optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

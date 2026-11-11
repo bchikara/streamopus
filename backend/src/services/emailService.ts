@@ -5,6 +5,7 @@ interface EmailOptions {
   to: string;
   subject: string;
   html: string;
+  replyTo?: string;
 }
 
 // Create Gmail transporter using SMTP
@@ -18,7 +19,7 @@ const createTransporter = () => {
   });
 };
 
-export const sendEmail = async ({ to, subject, html }: EmailOptions) => {
+export const sendEmail = async ({ to, subject, html, replyTo }: EmailOptions) => {
   try {
     const transporter = createTransporter();
 
@@ -27,6 +28,7 @@ export const sendEmail = async ({ to, subject, html }: EmailOptions) => {
       to,
       subject,
       html,
+      ...(replyTo ? { replyTo } : {}),
     };
 
     const info = await transporter.sendMail(mailOptions);
