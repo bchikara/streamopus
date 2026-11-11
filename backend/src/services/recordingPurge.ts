@@ -1,0 +1,115 @@
+import mongoose from 'mongoose';
+import { Track } from '../models/Track';
+import { Clip } from '../models/Clip';
+import { Chunk } from '../models/Chunk';
+import { WaveformChunk } from '../models/WaveformChunk';
+import { MultipartUpload } from '../models/MultipartUpload';
+import { deleteObject, r2MultipartService } from './r2Service';
+import { logger } from '../utils/logger';
+import { Project, Recording, Edit, Export } from '../models/Project';
+import { Transcript } from '../models/Transcript';
+import Session from '../models/Session';
+
+/**
+ * Everything a recording owns besides its own document: the stored files
+ * (each track, the poster thumbnail, the original uploads, rendered clips)
+ * and the rows that point at them. Deleting a recording used to remove only
+ * the Recording, leaving all of this behind, so storage filled with files
+ * nothing could reach.
+ *
+ * Only keys under uploads/ are deleted: every object Cue writes lives there,
+ * and anything else (a placeholder like pending-extraction/, an external
+ * URL) is not ours to remove. A file that fails to delete is logged and the
+ * rest continue; the rows still go, since nothing could show them anyway.
+ */
+
+interface PurgeTarget {
+  _id: unknown;
+  thumbnail?: string;
+  tempRecordingId?: string;
+}
+
+export interface PurgeResult { files: number; failed: number }
+
+function storageKey(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  let key = raw;
+  if (/^https?:\/\//.test(key)) {
+    try { key = new URL(key).pathname.replace(/^\/+/, ''); } catch { return null; }
+  }
+  return key.startsWith('uploads/') ? key : null;
+}
+
+async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
+  const [tracks, clips] = await Promise.all([
+    Track.find({ recordingId }).select('s3Key url').lean<{ s3Key?: string; url?: string }[]>(),
+    Clip.find({ recordingId }).select('s3Key').lean<{ s3Key?: string }[]>(),
+  ]);
+  const trackKeys = tracks.flatMap((t) => [storageKey(t.s3Key), storageKey(t.url)]);
+  const uploadQuery = target.tempRecordingId
+    ? { $or: [{ recordingClientId: target.tempRecordingId }, { key: { $in: trackKeys.filter(Boolean) } }] }
+    : { key: { $in: trackKeys.filter(Boolean) } };
+  const uploads = await MultipartUpload.find(uploadQuery).select('key uploadId status')
+    .lean<{ _id: unknown; key: string; uploadId: string; status: string }[]>();
+  const keys = new Set<string>();
+  [...trackKeys, ...clips.map((c) => storageKey(c.s3Key)), storageKey(target.thumbnail), ...uploads.map((u) => storageKey(u.key))]
+    .forEach((k) => { if (k) keys.add(k); });
+  return { keys, uploads };
+}
+
+export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResult> {
+  const recordingId = new mongoose.Types.ObjectId(String(target._id));
+  const { keys, uploads } = await collect(recordingId, target);
+
+  // Unfinished multipart uploads hold parts that only an abort releases.
+  for (const u of uploads.filter((x) => x.status !== 'completed')) {
+    await r2MultipartService.abortUpload(u.uploadId).catch((e: Error) =>
+      logger.warn('Abort of unfinished upload failed', { uploadId: u.uploadId, error: e.message }));
+  }
+
+  let failed = 0;
+  for (const key of keys) {
+    if (!(await deleteObject(key))) {
+      failed++;
+      logger.warn('Stored file not deleted', { recordingId: String(recordingId), key });
+    }
+  }
+
+  await Promise.all([
+    Track.deleteMany({ recordingId }),
+    Clip.deleteMany({ recordingId }),
+    Chunk.deleteMany({ recordingId }),
+    WaveformChunk.deleteMany({ recordingId }),
+    MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),
+  ]);
+
+  logger.info('Recording storage purged', { recordingId: String(recordingId), files: keys.size - failed, failed });
+  return { files: keys.size - failed, failed };
+}
+
+/**
+ * Delete a show (Project) the caller owns, with every recording in it and
+ * everything those recordings own. Sessions that pointed at the show are
+ * kept but unlinked. Returns false when the show is missing or not theirs.
+ */
+export async function deleteProjectWithContents(projectId: string, userId: string): Promise<boolean> {
+  if (!mongoose.Types.ObjectId.isValid(projectId)) return false;
+  const project = await Project.findOne({ _id: projectId, userId });
+  if (!project) return false;
+
+  const recordings = await Recording.find({ projectId }).select('_id thumbnail tempRecordingId transcriptId');
+  for (const r of recordings) {
+    await purgeRecordingData(r);
+    if (r.transcriptId) await Transcript.deleteOne({ _id: r.transcriptId });
+  }
+
+  await Session.updateMany({ projectId }, { $unset: { projectId: 1 } });
+  await Promise.all([
+    Recording.deleteMany({ projectId }),
+    Edit.deleteMany({ projectId }),
+    Export.deleteMany({ projectId }),
+  ]);
+  await Project.deleteOne({ _id: projectId });
+  logger.info('Show deleted with its recordings', { projectId, recordings: recordings.length });
+  return true;
+}

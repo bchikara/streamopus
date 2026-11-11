@@ -24,7 +24,7 @@ interface User {
   email: string;
   picture?: string;
   bio?: string;
-  provider: 'local' | 'google' | 'github';
+  provider: 'local' | 'google' | 'github' | 'guest';
   emailVerified: boolean;
   useCase?: 'podcasting' | 'gaming' | 'education' | 'business' | 'content' | 'other';
   teamSize?: 'solo' | 'SMALL' | 'MEDIUM' | 'LARGE' | 'XLARGE';

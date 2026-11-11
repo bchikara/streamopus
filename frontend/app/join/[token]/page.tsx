@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 import { rememberToken } from '@/lib/auth/rememberToken';
+import { GUEST_SESSION_KEY } from '@/components/tape/GuestHome';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 
 interface JoinSession {
@@ -65,6 +66,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.message || body.error || 'Could not join this session.');
       if (body.accessToken) rememberToken(body.accessToken);
+      try { localStorage.setItem(GUEST_SESSION_KEY, JSON.stringify({ id: body.sessionId, name: session.name })); } catch { /* the guest page just has no link back */ }
       if (!user) await refetchUser();
       router.push(`/studio/${body.sessionId}/lobby`);
     } catch (e) {

@@ -6,6 +6,7 @@ import { Transcript } from '../models/Transcript';
 import { logger } from '../utils/logger';
 import { addTranscriptionJob } from '../queues/transcriptionQueue';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
+import { purgeRecordingData } from '../services/recordingPurge';
 
 export const createStudioRecording = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -308,6 +309,9 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
       );
     }
 
+    // Tracks, clips, uploads and their stored files go with the recording.
+    const purged = await purgeRecordingData(recording);
+
     const fs = await import('fs');
     const path = await import('path');
     for (const track of recording.tracks) {
@@ -328,7 +332,7 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
 
     await QueueManagementService.broadcastQueuePositions();
 
-    res.status(200).json({ success: true, message: 'Recording deleted successfully' });
+    res.status(200).json({ success: true, message: 'Recording deleted successfully', filesRemoved: purged.files, filesNotRemoved: purged.failed });
   } catch (error: unknown) {
     logger.error('deleteRecording error', error as Error);
     const message = error instanceof Error ? error.message : undefined;
