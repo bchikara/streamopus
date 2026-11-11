@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { autoLayout, type Rect } from '@/lib/stage/layout';
 import type { Scene } from '@/lib/stage/scene';
 import { LayerStage, type StageMode } from './LayerStage';
+import { SceneTransition } from './SceneTransition';
 
 /**
  * Draws the stage: what viewers of the stream see. The same component renders
@@ -66,7 +67,8 @@ export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode 
   if (scene) {
     return (
       <div className="relative aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>
-        <LayerStage scene={scene} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} />
+        <SceneTransition scene={scene} animate={mode === 'live'} asset={asset}
+          render={(s) => <LayerStage scene={s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} />} />
       </div>
     );
   }

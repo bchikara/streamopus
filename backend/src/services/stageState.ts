@@ -26,7 +26,8 @@ export interface LiveScene {
   setupName: string;
   sceneId: string;
   /** All scenes of the setup, for the studio's scene strip. */
-  scenes: Array<{ id: string; name: string }>;
+  /** Every scene of the setup in full, so Studio Mode can preview the next one and hotkeys can find theirs. */
+  scenes: Scene[];
   /** The active scene's layers, so the studio preview draws what the stream draws. */
   active: Scene;
 }
@@ -79,7 +80,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     stage: [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)],
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
     talks: talksOf(sessionId),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => ({ id: x.id, name: x.name })), active } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active } : null,
   };
 }
 

@@ -27,6 +27,7 @@ function useSceneOps(doc: ReturnType<typeof useSceneDoc>, scene: Scene | undefin
     add: () => { const s = blankScene(doc.scenes.length + 1); doc.commit([...doc.scenes, s]); pickScene(s.id); },
     template: (t: SceneTemplate) => { const added = t.scenes(); doc.commit([...doc.scenes, ...added]); pickScene(added[0].id); },
     rename: (id: string, name: string) => doc.commit(editScene(doc.scenes, id, (s) => ({ ...s, name }))),
+    update: (id: string, patch: Partial<Scene>) => doc.commit(editScene(doc.scenes, id, (s) => ({ ...s, ...patch }))),
     reorder: (next: Scene[]) => doc.preview(next),
     duplicate: (id: string) => { const src = doc.scenes.find((s) => s.id === id)!; const s: Scene = { id: newId(), name: `${src.name} copy`, layers: src.layers.map((l) => ({ ...cloneLayer(l), name: l.name, x: l.x, y: l.y })) }; doc.commit([...doc.scenes, s]); pickScene(s.id); },
     remove: (id: string) => { const rest = doc.scenes.filter((s) => s.id !== id); doc.commit(rest); if (id === scene?.id) pickScene(rest[0].id); },

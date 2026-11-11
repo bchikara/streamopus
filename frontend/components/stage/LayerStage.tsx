@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
+import { ChromaDefs, filterStyles } from './filters';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
 
 /**
@@ -197,11 +198,18 @@ export function LayerStage({ scene, people, screen, mode, accent, asset, sources
   };
   return (
     <>
-      {scene.layers.filter((l) => l.visible).map((layer) => (
-        <div key={layer.id} data-layer={layer.id} className="absolute overflow-hidden" style={{ left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.w}%`, height: `${layer.h}%`, transform: layerTransform(layer), opacity: layer.opacity, borderRadius: `${layer.radius / 19.2}cqw` }}>
-          <div className="absolute" style={cropBox(layer.crop)}><LayerContent layer={layer} ctx={ctx} /></div>
-        </div>
-      ))}
+      {scene.layers.filter((l) => l.visible).map((layer) => {
+        const fx = filterStyles(layer);
+        // A drop shadow must sit outside the clipped box, so it goes on an outer frame.
+        return (
+          <div key={layer.id} data-layer={layer.id} className="absolute" style={{ left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.w}%`, height: `${layer.h}%`, transform: layerTransform(layer), opacity: layer.opacity, filter: fx.frame.filter }}>
+            <ChromaDefs layer={layer} />
+            <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: `${layer.radius / 19.2}cqw`, clipPath: fx.frame.clipPath }}>
+              <div className="absolute" style={{ ...cropBox(layer.crop), filter: fx.content.filter }}><LayerContent layer={layer} ctx={ctx} /></div>
+            </div>
+          </div>
+        );
+      })}
     </>
   );
 }

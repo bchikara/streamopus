@@ -18,10 +18,22 @@ export interface Layer {
   crop: Crop; opacity: number; radius: number; visible: boolean; locked: boolean;
   /** Mirror the layer; volume (0 to 1) and mute are the mixer's, for layers with sound. */
   flipH?: boolean; flipV?: boolean; volume?: number; muted?: boolean;
+  filters?: Filter[];
   props: Record<string, string | number | boolean>;
 }
-/** `nested`: scenes this one shows through Scene sources, sent with the live scene. */
-export interface Scene { id: string; name: string; layers: Layer[]; nested?: Scene[] }
+/** OBS-style filters on a source, applied in order, each switchable. Mirrors backend sceneSchema. */
+export type Filter = { id: string } & (
+  | { type: 'color'; on: boolean; brightness: number; contrast: number; saturation: number; hue: number }
+  | { type: 'blur'; on: boolean; amount: number }
+  | { type: 'chroma'; on: boolean; key: 'green' | 'blue'; strength: number }
+  | { type: 'mask'; on: boolean; shape: 'circle' | 'rounded' }
+  | { type: 'shadow'; on: boolean; size: number; color: string });
+export type FilterType = Filter['type'];
+/** How a scene comes on screen (OBS transitions). */
+export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
+export const DEFAULT_TRANSITION: Transition = { type: 'fade', ms: 300, src: '', cutAt: 500 };
+/** `nested`: scenes this one shows through Scene sources, sent with the live scene. `hotkey`: switches to it live. */
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[] }
 
 export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean }
 

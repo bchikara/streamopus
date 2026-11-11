@@ -6,6 +6,7 @@ import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
 import { kindOf } from './sources';
 import { FIELD, LABEL, SourceFields, type Edit } from './SourceFields';
 import type { Align } from './useWorkspace';
+import { FiltersSection } from './FiltersSection';
 
 /**
  * Right panel, Figma's design panel: sections for Layout, Appearance, Crop and
@@ -78,6 +79,7 @@ export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene
           <div className="grid grid-cols-2 gap-2">{t('x', 'X %')}{t('y', 'Y %')}{t('w', 'Width %', { min: 1 })}{t('h', 'Height %', { min: 1 })}{t('rotation', 'Rotation °', { step: 1 })}</div>
         </Section>
       )}
+      {shows && <Section title="Filters"><FiltersSection layer={layer} preview={preview} commit={commit} /></Section>}
       {shows && <Section title="Appearance"><div className="grid grid-cols-2 gap-2">{t('opacity', 'Opacity %', { step: 5, min: 0, max: 100 })}{t('radius', 'Corners', { step: 1, min: 0, max: 50 })}</div></Section>}
       {shows && <Section title="Crop (% of the source)"><div className="grid grid-cols-4 gap-2">{c('t', 'Top')}{c('r', 'Right')}{c('b', 'Bottom')}{c('l', 'Left')}</div></Section>}
     </>

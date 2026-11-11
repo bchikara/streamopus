@@ -80,6 +80,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const sessionName = backstage.sessionName || 'Studio';
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
   const { getRoom } = useResilientStudio();
+  const [studioOn, setStudioOn] = useState(false);
+  const [nextScene, setNextScene] = useState<string | null>(null);
+  const studio = { on: studioOn, toggle: () => { setStudioOn((v) => !v); setNextScene(null); }, next: nextScene, setNext: setNextScene };
   const sceneSources = useSceneSources({ getRoom, scene: backstage.liveScene?.active ?? null, enabled: role === 'host' && isJoined && backstage.place === 'stage' });
   // A guest backstage is in the room but not being recorded.
   const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
@@ -374,7 +377,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               </div>
             </div>
 
-            {canRun && <SceneStrip scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} />}
+            {canRun && <SceneStrip scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />}
 
             {canRun && (
               <BackstageStrip
@@ -475,6 +478,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           hostId={backstage.hostId}
           scene={backstage.liveScene?.active ?? null}
           sources={sceneSources.streams}
+          next={studioOn && nextScene ? backstage.liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
+          onTransition={() => { const ls = backstage.liveScene; if (ls && nextScene) socket?.emit('scene:set', { sessionId, setupId: ls.setupId, sceneId: nextScene }); setNextScene(null); }}
         />
       )}
 

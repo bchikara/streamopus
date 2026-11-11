@@ -18,7 +18,7 @@
 import type { Scene } from '@/lib/stage/scene';
 
 export interface Talk { by: string; with: string }
-export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Array<{ id: string; name: string }>; active: Scene }
+export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene }
 export interface StageState { sessionId: string; hostId: string; stage: string[]; producers: string[]; talks: Talk[]; scene?: LiveScene | null }
 
 export type Place = 'stage' | 'backstage' | 'control';

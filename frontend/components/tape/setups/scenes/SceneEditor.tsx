@@ -14,6 +14,7 @@ import { TemplateDialog } from './TemplateDialog';
 import { useLocalSources } from './useLocalSources';
 import { patchLayer, patchLayers } from './useSceneDoc';
 import { MultiPanel } from './MultiPanel';
+import { SceneSettings } from './SceneSettings';
 import { Splitter, useStoredSize } from './Splitter';
 import { useWorkspace, type Keys } from './useWorkspace';
 
@@ -92,6 +93,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
   const [templates, setTemplates] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [cropMode, setCropMode] = useState(false);
+  const [sceneSettings, setSceneSettings] = useState(false);
   const [people, setPeople] = useStoredSize('people', 3, 1, 12);
   const [dockH, setDockH, resetDock] = useStoredSize('dock', 260, 140, 520);
   const [scenesW, setScenesW, resetScenes] = useStoredSize('scenes', 300, 200, 560);
@@ -146,7 +148,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
           <div className="flex shrink-0 border-t border-[#E3E5E8] bg-[#F7F8F9]" style={{ height: dockH }}>
             <div className="min-h-0 overflow-y-auto p-3" style={{ width: scenesW }}>
               <SceneList scenes={doc.scenes} current={scene.id} onPick={w.pickScene} onAdd={w.sceneOps.add} onTemplates={() => setTemplates(true)} onRename={w.sceneOps.rename}
-                onReorder={w.sceneOps.reorder} onReorderEnd={doc.settle} onDuplicate={w.sceneOps.duplicate} onDelete={w.sceneOps.remove} />
+                onReorder={w.sceneOps.reorder} onReorderEnd={doc.settle} onDuplicate={w.sceneOps.duplicate} onDelete={w.sceneOps.remove} onSettings={(id) => { w.pickScene(id); setSceneSettings(true); }} />
             </div>
             <Splitter axis="x" label="Resize scenes" size={scenesW} onSize={setScenesW} onReset={resetScenes} />
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto border-x border-[#E3E5E8] p-3">
@@ -159,14 +161,16 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
             </div>
           </div>
         </div>
-        {(layer || many.length > 0) && (
+        {(layer || many.length > 0 || sceneSettings) && (
           <>
             <Splitter axis="x" invert label="Resize properties" size={propsW} onSize={setPropsW} onReset={resetProps} />
             <aside aria-label="Properties" className="relative shrink-0 overflow-y-auto border-l border-[#E3E5E8] bg-white" style={{ width: propsW }}>
-              <button type="button" onClick={() => w.setSelected([])} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} /></button>
+              <button type="button" onClick={() => { w.setSelected([]); setSceneSettings(false); }} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} /></button>
               {layer ? (
                 <Inspector layer={layer} scene={scene} scenes={doc.scenes} onTest={local.preview} onRenameScene={(n) => w.sceneOps.rename(scene.id, n)} onAlign={(a) => w.layerOps.align([layer.id], a)}
                   preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)} />
+              ) : many.length === 0 ? (
+                <SceneSettings scene={scene} all={doc.scenes} onChange={(p) => w.sceneOps.update(scene.id, p)} />
               ) : (
                 <MultiPanel layers={many} onAlign={(a) => w.layerOps.align(w.selected, a)} onToggle={(k) => w.layerOps.toggle(w.selected, k)} onDuplicate={() => w.layerOps.duplicate(w.selected)} onRemove={() => w.layerOps.remove(w.selected)} />
               )}

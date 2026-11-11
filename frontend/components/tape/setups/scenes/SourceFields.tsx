@@ -26,7 +26,7 @@ async function upload(file: File): Promise<string> {
   return d.url;
 }
 
-function FilePick({ accept, multiple, label, onFiles }: { accept: string; multiple?: boolean; label: string; onFiles: (urls: string[]) => void }) {
+export function FilePick({ accept, multiple, label, onFiles }: { accept: string; multiple?: boolean; label: string; onFiles: (urls: string[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<string | null>(null);
   const pick = async (files: FileList | null) => {

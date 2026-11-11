@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
-import { Copy, Eye, EyeOff, GripVertical, LayoutTemplate, Lock, Pencil, Plus, Trash2, Unlock } from 'lucide-react';
+import { Copy, Eye, EyeOff, GripVertical, LayoutTemplate, Lock, Pencil, Plus, Settings2, Trash2, Unlock } from 'lucide-react';
 import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Layer, Scene } from '@/lib/stage/scene';
@@ -26,8 +26,8 @@ function Rename({ value, onDone, className }: { value: string; onDone: (v: strin
   return <input autoFocus aria-label="Name" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => onDone(v.trim() || value)} onKeyDown={(e) => { if (e.key === 'Enter') onDone(v.trim() || value); if (e.key === 'Escape') onDone(value); }} onPointerDown={(e) => e.stopPropagation()} className={`${className} rounded-[6px] bg-white px-1 outline outline-2 outline-black`} />;
 }
 
-function SceneRow({ s, all, current, only, onPick, onRename, onDuplicate, onDelete, onDragEnd }: {
-  s: Scene; all: Scene[]; current: boolean; only: boolean; onPick: () => void; onRename: (n: string) => void; onDuplicate: () => void; onDelete: () => void; onDragEnd: () => void;
+function SceneRow({ s, all, current, only, onPick, onRename, onDuplicate, onDelete, onDragEnd, onSettings }: {
+  s: Scene; all: Scene[]; onSettings: () => void; current: boolean; only: boolean; onPick: () => void; onRename: (n: string) => void; onDuplicate: () => void; onDelete: () => void; onDragEnd: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -37,9 +37,11 @@ function SceneRow({ s, all, current, only, onPick, onRename, onDuplicate, onDele
         <button type="button" aria-current={current || undefined} aria-label={s.name} onClick={onPick} className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] text-left ${FOCUS}`}>
           <span className="pointer-events-none w-[72px] shrink-0 overflow-hidden rounded-[6px]" aria-hidden><SceneRenderer tiles={THUMB_TILES} scene={s} mode="edit" asset={assetUrl} scenes={all} /></span>
           {!editing && <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>}
+          {!editing && s.hotkey && <kbd className="rounded-[4px] border border-[#D5D8DC] px-1 font-sans text-[11px] text-[#6B6F76]" title="Hotkey">{s.hotkey}</kbd>}
         </button>
         {editing && <Rename value={s.name} className="min-w-0 flex-1 text-[13px] font-medium" onDone={(n) => { setEditing(false); onRename(n); }} />}
         <span className="hidden gap-0.5 group-hover:flex group-focus-within:flex">
+          <button type="button" aria-label={`Settings for ${s.name}`} title="Transition and hotkey" onClick={onSettings} className={ICON}><Settings2 size={13} /></button>
           <button type="button" aria-label={`Rename ${s.name}`} onClick={() => setEditing(true)} className={ICON}><Pencil size={13} /></button>
           <button type="button" aria-label={`Duplicate ${s.name}`} onClick={onDuplicate} className={ICON}><Copy size={13} /></button>
           <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={() => setConfirm(true)} className={ICON}><Trash2 size={13} /></button>
@@ -56,7 +58,8 @@ function SceneRow({ s, all, current, only, onPick, onRename, onDuplicate, onDele
   );
 }
 
-export function SceneList({ scenes, current, onPick, onAdd, onTemplates, onRename, onReorder, onReorderEnd, onDuplicate, onDelete }: {
+export function SceneList({ scenes, current, onPick, onAdd, onTemplates, onRename, onReorder, onReorderEnd, onDuplicate, onDelete, onSettings }: {
+  onSettings: (id: string) => void;
   scenes: Scene[]; current: string; onPick: (id: string) => void; onAdd: () => void; onTemplates: () => void; onRename: (id: string, name: string) => void;
   onReorder: (next: Scene[]) => void; onReorderEnd: () => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
 }) {
@@ -69,7 +72,7 @@ export function SceneList({ scenes, current, onPick, onAdd, onTemplates, onRenam
       </div>
       <Reorder.Group axis="y" values={scenes} onReorder={onReorder} className="space-y-1">
         {scenes.map((s) => (
-          <SceneRow key={s.id} s={s} all={scenes} current={s.id === current} only={scenes.length === 1} onPick={() => onPick(s.id)} onRename={(n) => onRename(s.id, n)} onDuplicate={() => onDuplicate(s.id)} onDelete={() => onDelete(s.id)} onDragEnd={onReorderEnd} />
+          <SceneRow key={s.id} s={s} all={scenes} current={s.id === current} only={scenes.length === 1} onPick={() => onPick(s.id)} onRename={(n) => onRename(s.id, n)} onDuplicate={() => onDuplicate(s.id)} onDelete={() => onDelete(s.id)} onDragEnd={onReorderEnd} onSettings={() => onSettings(s.id)} />
         ))}
       </Reorder.Group>
     </section>

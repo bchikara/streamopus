@@ -22,9 +22,19 @@ export interface Layer {
   x: number; y: number; w: number; h: number; rotation: number;
   crop: Crop; opacity: number; radius: number; visible: boolean; locked: boolean;
   flipH: boolean; flipV: boolean; volume: number; muted: boolean;
+  filters: Filter[];
   props: Record<string, string | number | boolean>;
 }
-export interface Scene { id: string; name: string; layers: Layer[]; nested?: Scene[] }
+/** OBS-style filters on a source, applied in order, each switchable. */
+export type Filter = { id: string } & (
+  | { type: 'color'; on: boolean; brightness: number; contrast: number; saturation: number; hue: number }
+  | { type: 'blur'; on: boolean; amount: number }
+  | { type: 'chroma'; on: boolean; key: 'green' | 'blue'; strength: number }
+  | { type: 'mask'; on: boolean; shape: 'circle' | 'rounded' }
+  | { type: 'shadow'; on: boolean; size: number; color: string });
+/** How a scene comes on screen (OBS transitions), and the key that switches to it live. */
+export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[] }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
 export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom'] as const;
@@ -84,6 +94,26 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
   }
 }
 
+function filter(raw: unknown): Filter | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const f = raw as Record<string, unknown>;
+  const on = bool(f.on, true);
+  const fid = typeof f.id === 'string' && /^[\w-]{1,24}$/.test(f.id) ? f.id : randomUUID().slice(0, 8);
+  switch (f.type) {
+    case 'color': return { id: fid, type: 'color', on, brightness: num(f.brightness, -1, 1, 0), contrast: num(f.contrast, -1, 1, 0), saturation: num(f.saturation, -1, 1, 0), hue: num(f.hue, -180, 180, 0) };
+    case 'blur': return { id: fid, type: 'blur', on, amount: num(f.amount, 0, 40, 6) };
+    case 'chroma': return { id: fid, type: 'chroma', on, key: oneOf(f.key, ['green', 'blue'] as const, 'green'), strength: num(f.strength, 1, 10, 4) };
+    case 'mask': return { id: fid, type: 'mask', on, shape: oneOf(f.shape, ['circle', 'rounded'] as const, 'circle') };
+    case 'shadow': return { id: fid, type: 'shadow', on, size: num(f.size, 0, 60, 16), color: colour(f.color, '#000000aa') };
+    default: return null;
+  }
+}
+
+function transition(raw: unknown): Transition {
+  const t = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return { type: oneOf(t.type, ['cut', 'fade', 'slide', 'stinger'] as const, 'fade'), ms: num(t.ms, 0, 5000, 300), src: media(t.src), cutAt: num(t.cutAt, 0, 10000, 500) };
+}
+
 function layer(raw: unknown): Layer | null {
   if (!raw || typeof raw !== 'object') return null;
   const l = raw as Record<string, unknown>;
@@ -98,6 +128,7 @@ function layer(raw: unknown): Layer | null {
     opacity: num(l.opacity, 0, 1, 1), radius: num(l.radius, 0, 50, 0),
     visible: bool(l.visible, true), locked: bool(l.locked, false),
     flipH: bool(l.flipH, false), flipV: bool(l.flipV, false), volume: num(l.volume, 0, 1, 1), muted: bool(l.muted, false),
+    filters: Array.isArray(l.filters) ? l.filters.slice(0, 10).map(filter).filter((f): f is Filter => f !== null) : [],
     props: props(type, (l.props && typeof l.props === 'object' ? l.props : {}) as Record<string, unknown>),
   };
 }
@@ -111,7 +142,8 @@ export function sanitizeScenes(input: unknown): Scene[] | string {
     const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const layers = Array.isArray(s.layers) ? s.layers : [];
     if (layers.length > MAX_LAYERS) return `A scene can hold up to ${MAX_LAYERS} layers.`;
-    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: layers.map(layer).filter((x): x is Layer => x !== null) });
+    const hotkey = typeof s.hotkey === 'string' && /^[a-z0-9]$|^F([1-9]|1[0-2])$/i.test(s.hotkey) ? s.hotkey : '';
+    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: layers.map(layer).filter((x): x is Layer => x !== null), transition: transition(s.transition), hotkey });
   }
   return scenes;
 }
@@ -135,6 +167,7 @@ export function withNested(scene: Scene, all: Scene[]): Scene {
 export function defaultScenes(): Scene[] {
   return [{
     id: randomUUID(), name: 'Live',
-    layers: [{ id: randomUUID(), type: 'grid', name: 'Everyone on stage', x: 1.25, y: 2.22, w: 97.5, h: 95.56, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, flipH: false, flipV: false, volume: 1, muted: false, props: { nameTags: true, layout: 'auto', fit: 'fill', edge: false, avoid: true } }],
+    layers: [{ id: randomUUID(), type: 'grid', name: 'Everyone on stage', x: 1.25, y: 2.22, w: 97.5, h: 95.56, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, flipH: false, flipV: false, volume: 1, muted: false, filters: [], props: { nameTags: true, layout: 'auto', fit: 'fill', edge: false, avoid: true } }],
+    transition: { type: 'fade', ms: 300, src: '', cutAt: 500 }, hotkey: '1',
   }];
 }
