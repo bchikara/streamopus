@@ -29,7 +29,7 @@ export function StudioSection() {
         </h2>
         <p className="max-w-[56ch] text-[17px] leading-relaxed text-[#4A4E55]">
           Cue records every person on their own device at full quality and uploads it in the background.
-          Press Record, then cut Maya&apos;s Wi-Fi and watch what happens to her track.
+          Press Record, then slow down Maya&apos;s internet: the call gets blurry, her recording doesn&apos;t.
         </p>
       </div>
 

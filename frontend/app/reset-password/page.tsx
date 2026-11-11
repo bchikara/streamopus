@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowLeft, X } from 'lucide-react';
-import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn } from '@/components/dark/AuthShell';
+import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn } from '@/components/tape/AuthShell';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 
@@ -82,7 +82,7 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <AuthShell>
+      <AuthShell visual={{ art: 'password', line: 'A fresh password, and you are back in.' }}>
         <div className="text-center">
           <motion.div
             initial={{ scale: 0 }}
@@ -90,17 +90,17 @@ export default function ResetPasswordPage() {
             transition={{ duration: 0.5, type: 'spring' }}
             className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full border border-[#FF6B60]/30 bg-[#FF6B60]/10"
           >
-            <X size={36} strokeWidth={2.5} className="text-[#FF6B60]" />
+            <X size={36} strokeWidth={2.5} className="text-[#C42A14]" />
           </motion.div>
 
-          <h1 className="font-display text-3xl font-medium tracking-tight">Invalid reset link</h1>
-          <p className="mt-3 text-sm text-white/60">
+          <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">Invalid reset link</h1>
+          <p className="mt-3 text-sm text-[#4A4E55]">
             This password reset link is invalid or has expired.
           </p>
 
           <Link href="/forgot-password" className={`mt-7 inline-block ${authPrimaryBtn}`}>Request new link</Link>
 
-          <Link href="/signin" className="mt-6 flex items-center justify-center gap-2 text-sm text-white/55 transition-colors hover:text-white">
+          <Link href="/signin" className="mt-6 flex items-center justify-center gap-2 text-sm text-[#4A4E55] transition-colors hover:text-black">
             <ArrowLeft size={15} /> Back to sign in
           </Link>
         </div>
@@ -109,10 +109,10 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell>
-      <div className="mb-8 text-center">
-        <h1 className="font-display text-3xl font-medium tracking-tight">Set new password</h1>
-        <p className="mt-2 text-sm text-white/55">Choose a strong password for your account</p>
+    <AuthShell visual={{ art: 'password', line: 'A fresh password, and you are back in.' }}>
+      <div className="mb-8">
+        <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">Set new password</h1>
+        <p className="mt-2 text-sm text-[#4A4E55]">Choose a strong password for your account</p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -128,9 +128,9 @@ export default function ResetPasswordPage() {
             placeholder="Enter new password"
           />
           {errors.password ? (
-            <p className="mt-1 text-sm text-[#FF6B60]">{errors.password}</p>
+            <p className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>
           ) : (
-            <p className="mt-1 text-xs text-white/40">Min 8 chars with uppercase, lowercase &amp; number</p>
+            <p className="mt-1 text-xs text-[#4A4E55]">Min 8 chars with uppercase, lowercase &amp; number</p>
           )}
         </div>
 
@@ -146,14 +146,14 @@ export default function ResetPasswordPage() {
             placeholder="Confirm new password"
           />
           {errors.confirmPassword && (
-            <p className="mt-1 text-sm text-[#FF6B60]">{errors.confirmPassword}</p>
+            <p className="mt-1 text-sm text-[#C42A14]">{errors.confirmPassword}</p>
           )}
         </div>
 
         <button type="submit" disabled={submitting} className={authPrimaryBtn}>
           {submitting ? (
             <span className="flex items-center justify-center gap-2">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0B0A0A]/30 border-t-[#0B0A0A]" />
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
               Resetting...
             </span>
           ) : (
@@ -162,7 +162,7 @@ export default function ResetPasswordPage() {
         </button>
       </form>
 
-      <Link href="/signin" className="mt-6 flex items-center justify-center gap-2 text-sm text-white/55 transition-colors hover:text-white">
+      <Link href="/signin" className="mt-6 flex items-center justify-center gap-2 text-sm text-[#4A4E55] transition-colors hover:text-black">
         <ArrowLeft size={15} /> Back to sign in
       </Link>
     </AuthShell>

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Check } from 'lucide-react';
-import { AuthShell, authInput, authLabel, authPrimaryBtn } from '@/components/dark/AuthShell';
+import { AuthShell, authInput, authLabel, authPrimaryBtn } from '@/components/tape/AuthShell';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 
@@ -46,12 +46,12 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell visual={{ art: 'key', line: 'Back to your studio in a minute.' }}>
       {!emailSent ? (
         <>
-          <div className="mb-8 text-center">
-            <h1 className="font-display text-3xl font-medium tracking-tight">Reset your password</h1>
-            <p className="mt-2 text-sm text-white/55">Enter your email and we&apos;ll send you a reset link</p>
+          <div className="mb-8">
+            <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">Reset your password</h1>
+            <p className="mt-2 text-sm text-[#4A4E55]">Enter your email and we&apos;ll send you a reset link</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -71,7 +71,7 @@ export default function ForgotPasswordPage() {
             <button type="submit" disabled={submitting} className={authPrimaryBtn}>
               {submitting ? (
                 <span className="flex items-center justify-center gap-2">
-                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0B0A0A]/30 border-t-[#0B0A0A]" />
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                   Sending...
                 </span>
               ) : (
@@ -80,7 +80,7 @@ export default function ForgotPasswordPage() {
             </button>
           </form>
 
-          <Link href="/signin" className="mt-6 flex items-center justify-center gap-2 text-sm text-white/55 transition-colors hover:text-white">
+          <Link href="/signin" className="mt-6 flex items-center justify-center gap-2 text-sm text-[#4A4E55] transition-colors hover:text-black">
             <ArrowLeft size={15} /> Back to sign in
           </Link>
         </>
@@ -90,20 +90,20 @@ export default function ForgotPasswordPage() {
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ duration: 0.5, type: 'spring' }}
-            className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full border border-[#C7F000]/30 bg-[#C7F000]/10"
+            className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full border-2 border-black bg-[#C7F000]"
           >
-            <Check size={36} strokeWidth={2.5} className="text-[#C7F000]" />
+            <Check size={36} strokeWidth={2.5} className="text-black" />
           </motion.div>
 
-          <h1 className="font-display text-3xl font-medium tracking-tight">Check your email</h1>
-          <p className="mt-3 text-sm text-white/60">
+          <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">Check your email</h1>
+          <p className="mt-3 text-sm text-[#4A4E55]">
             We&apos;ve sent a password reset link to{' '}
-            <span className="font-medium text-[#C7F000]">{email}</span>
+            <span className="font-semibold text-black">{email}</span>
           </p>
 
-          <div className="mt-6 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 text-left">
-            <p className="text-sm text-white/50">The link expires in 1 hour for security.</p>
-            <p className="mt-2 text-sm text-white/50">If you don&apos;t see it, check your spam folder.</p>
+          <div className="mt-6 rounded-2xl border border-[#E3E5E8] bg-white p-5 text-left">
+            <p className="text-sm text-[#4A4E55]">The link expires in 1 hour for security.</p>
+            <p className="mt-2 text-sm text-[#4A4E55]">If you don&apos;t see it, check your spam folder.</p>
           </div>
 
           <Link href="/signin" className={`mt-7 inline-block ${authPrimaryBtn}`}>Back to sign in</Link>

@@ -6,11 +6,15 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Radio, Scissors, Video, Star } from 'lucide-react';
-import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLink } from '@/components/dark/AuthShell';
+import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLink } from '@/components/tape/AuthShell';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+
+const GOOGLE_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+/** Google Identity must be initialised once per page load; React dev mode mounts effects twice. */
+let gsiInitialized = false;
+let gsiPrompted = false;
 
 export default function SignInPage() {
   const router = useRouter();
@@ -129,12 +133,13 @@ export default function SignInPage() {
     const initializeGoogle = () => {
       if (window.google?.accounts?.id) {
         try {
-          window.google!.accounts!.id!.initialize({
+          if (!gsiInitialized) window.google!.accounts!.id!.initialize({
             client_id: clientId,
             callback: handleGoogleSuccess,
             auto_select: false,
             cancel_on_tap_outside: true,
           });
+          gsiInitialized = true;
 
           // Render the Google Sign-In button
           const buttonDiv = document.getElementById('googleSignInButton');
@@ -145,7 +150,7 @@ export default function SignInPage() {
             window.google!.accounts!.id!.renderButton(
               buttonDiv,
               {
-                theme: 'filled_black',
+                theme: 'outline',
                 size: 'large',
                 width: buttonDiv.offsetWidth || 360,
                 text: 'continue_with',
@@ -159,7 +164,7 @@ export default function SignInPage() {
 
           // Only show One Tap prompt if still on signin page
           if (window.location.pathname === '/signin') {
-            window.google!.accounts!.id!.prompt();
+            if (!gsiPrompted) { gsiPrompted = true; window.google!.accounts!.id!.prompt(); }
           }
         } catch (error) {
           logger.error('Error initializing Google Sign-In:', error);
@@ -192,80 +197,30 @@ export default function SignInPage() {
     }
   }, [handleGoogleSuccess]);
 
-  const aside = (
-    <div>
-      <h1 className="font-display text-5xl font-medium leading-[1.05] tracking-tight">
-        Welcome back to <span className="text-[#C7F000]">Cue</span>
-      </h1>
-      <p className="mt-4 text-lg text-white/60">
-        Your studio is right where you left it. Sign in to record, go live, and ship your next clip.
-      </p>
-
-      <div className="mt-10 space-y-6">
-        {[
-          { Icon: Video, title: 'Pick up your recordings', description: 'Drafts, takes, and projects waiting for you' },
-          { Icon: Radio, title: 'Jump back on air', description: 'Multistream to every platform in one click' },
-          { Icon: Scissors, title: 'Clips, already cut', description: 'Your latest highlights are ready to post' },
-        ].map(({ Icon, title, description }, index) => (
-          <motion.div
-            key={index}
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 + index * 0.1 }}
-            className="flex items-start gap-4"
-          >
-            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-[#0B0A0A]">
-              <Icon size={20} />
-            </div>
-            <div>
-              <h3 className="font-medium text-white">{title}</h3>
-              <p className="mt-0.5 text-sm text-white/55">{description}</p>
-            </div>
-          </motion.div>
-        ))}
-      </div>
-
-      <div className="mt-10 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6">
-        <div className="flex items-center gap-4">
-          <div className="flex -space-x-2">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#0B0A0A] bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-sm font-semibold text-[#0B0A0A]">
-                {String.fromCharCode(64 + i)}
-              </div>
-            ))}
-          </div>
-          <div>
-            <div className="flex gap-0.5">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Star key={i} size={15} className="fill-[#C7F000] text-[#C7F000]" />
-              ))}
-            </div>
-            <p className="mt-1 text-sm font-medium text-white/70">Loved by 10,000+ creators</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
 
   return (
-    <AuthShell aside={aside}>
+    <AuthShell visual={{ art: 'story', line: 'Your studio is right where you left it.' }}>
       {/* Header */}
-      <div className="mb-8 text-center">
-        <h1 className="font-display text-3xl font-medium tracking-tight text-white">Welcome back</h1>
-        <p className="mt-2 text-sm text-white/55">Sign in to continue to your studio</p>
+      <div className="mb-8">
+        <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em] text-black">Sign in to Cue</h1>
+        <p className="mt-2 text-sm text-[#4A4E55]">Sign in to continue to your studio</p>
       </div>
 
+      {GOOGLE_ENABLED && (
+        <>
       {/* Google Sign-In Button */}
       <div className="mb-6 flex justify-center">
         <div id="googleSignInButton" className="flex w-full justify-center"></div>
       </div>
 
       <div className="relative my-6">
-        <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
+        <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-[#E3E5E8]" /></div>
         <div className="relative flex justify-center text-xs">
-          <span className="bg-[#161514] px-4 font-cockpit uppercase tracking-wider text-white/40">Or continue with email</span>
+          <span className="bg-white px-4 text-[#6B6F76]">Or continue with email</span>
         </div>
       </div>
+        </>
+      )}
 
       {/* Sign In Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -280,7 +235,7 @@ export default function SignInPage() {
             className={`${authInput} ${errors.email ? authInputError : ''}`}
             placeholder="you@example.com"
           />
-          {errors.email && <p className="mt-1 text-sm text-[#FF6B60]">{errors.email}</p>}
+          {errors.email && <p className="mt-1 text-sm text-[#C42A14]">{errors.email}</p>}
         </div>
 
         <div>
@@ -294,17 +249,17 @@ export default function SignInPage() {
             className={`${authInput} ${errors.password ? authInputError : ''}`}
             placeholder="Enter your password"
           />
-          {errors.password && <p className="mt-1 text-sm text-[#FF6B60]">{errors.password}</p>}
+          {errors.password && <p className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>}
         </div>
 
         <div className="flex items-center justify-between">
-          <label className="flex items-center gap-2 text-sm text-white/70">
+          <label className="flex items-center gap-2 text-sm text-[#4A4E55]">
             <input
               type="checkbox"
               name="rememberMe"
               checked={formData.rememberMe}
               onChange={handleChange}
-              className="h-4 w-4 rounded border-white/20 bg-white/5 accent-[#C7F000]"
+              className="h-4 w-4 rounded border-[#E3E5E8] bg-white accent-[#C7F000]"
             />
             Remember me
           </label>
@@ -320,7 +275,7 @@ export default function SignInPage() {
         >
           {loading ? (
             <span className="flex items-center justify-center gap-2">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0B0A0A]/30 border-t-[#0B0A0A]" />
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
               Signing in...
             </span>
           ) : (
@@ -330,7 +285,7 @@ export default function SignInPage() {
       </form>
 
       {/* Sign Up Link */}
-      <p className="mt-6 text-center text-sm text-white/50">
+      <p className="mt-6 text-center text-sm text-[#4A4E55]">
         Don&apos;t have an account?{' '}
         <Link href="/signup" className={`font-medium ${authLink}`}>Sign up</Link>
       </p>

@@ -87,7 +87,7 @@ export const authApi = {
   signin: (data: SigninData) => api.post<AuthTokenPayload>('/api/auth/signin', data),
 
   verifyEmail: (token: string) =>
-    api.get(`/api/auth/verify-email?token=${token}`),
+    api.get(`/api/auth/verify-email/${encodeURIComponent(token)}`),
 
   resendVerification: (email: string) =>
     api.post('/api/auth/resend-verification', { email }),

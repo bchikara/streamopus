@@ -2,15 +2,17 @@
 
 import { logger } from '@/lib/logger';
 
-import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Zap, Sparkles, Radio, Scissors, Star } from 'lucide-react';
-import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLink } from '@/components/dark/AuthShell';
+import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLink } from '@/components/tape/AuthShell';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+
+const GOOGLE_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+/** Google Identity must be initialised once per page load; React dev mode mounts effects twice. */
+let gsiInitialized = false;
 
 export default function SignupPage() {
   const { signup, googleLogin } = useAuth();
@@ -135,12 +137,13 @@ export default function SignupPage() {
     const initializeGoogle = () => {
       if (window.google?.accounts?.id) {
         try {
-          window.google!.accounts!.id!.initialize({
+          if (!gsiInitialized) window.google!.accounts!.id!.initialize({
             client_id: clientId,
             callback: handleGoogleSuccess,
             auto_select: false,
             cancel_on_tap_outside: true,
           });
+          gsiInitialized = true;
 
           // Render the Google Sign-In button
           const buttonDiv = document.getElementById('googleSignUpButton');
@@ -151,7 +154,7 @@ export default function SignupPage() {
             window.google!.accounts!.id!.renderButton(
               buttonDiv,
               {
-                theme: 'filled_black',
+                theme: 'outline',
                 size: 'large',
                 width: buttonDiv.offsetWidth || 360,
                 text: 'signup_with',
@@ -193,100 +196,29 @@ export default function SignupPage() {
     }
   }, [handleGoogleSuccess]);
 
-  const aside = (
-    <div>
-      <h1 className="font-display text-5xl font-medium tracking-tight leading-[1.05]">
-        Join thousands of <span className="text-[#C7F000]">creators</span>
-      </h1>
-      <p className="mt-4 text-lg text-white/60">
-        The all-in-one creator studio. Record studio-quality, go live, auto-clip, and grow — start in minutes.
-      </p>
-
-      <div className="mt-10 space-y-6">
-        {[
-          {
-            Icon: Zap,
-            title: 'Studio-quality recording',
-            description: 'Capture in crisp local quality, no matter the connection',
-          },
-          {
-            Icon: Radio,
-            title: 'Go live & multistream',
-            description: 'Stream to every platform at once from one place',
-          },
-          {
-            Icon: Scissors,
-            title: 'Auto-clip the best moments',
-            description: 'Turn long recordings into share-ready clips automatically',
-          },
-          {
-            Icon: Sparkles,
-            title: 'Grow your audience',
-            description: 'Polished, on-brand content that compounds over time',
-          },
-        ].map(({ Icon, title, description }, index) => (
-          <motion.div
-            key={index}
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 + index * 0.1 }}
-            className="flex items-start gap-4"
-          >
-            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-[#0B0A0A]">
-              <Icon size={20} />
-            </div>
-            <div>
-              <h3 className="font-medium text-white">{title}</h3>
-              <p className="mt-0.5 text-sm text-white/55">{description}</p>
-            </div>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* Social Proof */}
-      <div className="mt-10 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6">
-        <div className="mb-4 flex items-center gap-4">
-          <div className="flex -space-x-2">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#0B0A0A] bg-gradient-to-br from-[#C7F000] to-[#6B8000] text-sm font-semibold text-[#0B0A0A]">
-                {String.fromCharCode(64 + i)}
-              </div>
-            ))}
-          </div>
-          <div>
-            <div className="flex gap-0.5">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Star key={i} size={15} className="fill-[#C7F000] text-[#C7F000]" />
-              ))}
-            </div>
-            <p className="mt-1 text-sm font-medium text-white/70">Loved by 10,000+ creators</p>
-          </div>
-        </div>
-        <p className="text-sm italic text-white/55">
-          &ldquo;Switched from our old platform and cut our workflow time in half. Cue is a game-changer!&rdquo;
-        </p>
-      </div>
-    </div>
-  );
 
   return (
-    <AuthShell aside={aside}>
-      <div className="mb-8 text-center">
-        <h2 className="font-display text-3xl font-medium tracking-tight">Create your account</h2>
-        <p className="mt-2 text-sm text-white/55">Get started with Cue in seconds</p>
+    <AuthShell visual={{ art: 'firstShow', line: 'Your first episode is one invite away.', note: 'Free to start, no card needed.' }}>
+      <div className="mb-8">
+        <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">Create your account</h1>
+        <p className="mt-2 text-sm text-[#4A4E55]">Get started with Cue in seconds</p>
       </div>
 
+      {GOOGLE_ENABLED && (
+        <>
       {/* Google Sign-Up Button */}
       <div className="mb-6 flex justify-center">
         <div id="googleSignUpButton" className="flex w-full justify-center"></div>
       </div>
 
       <div className="relative my-6">
-        <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
+        <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-[#E3E5E8]" /></div>
         <div className="relative flex justify-center text-xs">
-          <span className="bg-[#161514] px-4 font-cockpit uppercase tracking-wider text-white/40">Or sign up with email</span>
+          <span className="bg-white px-4 text-[#6B6F76]">Or sign up with email</span>
         </div>
       </div>
+        </>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Full Name */}
@@ -301,7 +233,7 @@ export default function SignupPage() {
             className={`${authInput} ${errors.fullName ? authInputError : ''}`}
             placeholder="John Doe"
           />
-          {errors.fullName && <p className="mt-1 text-sm text-[#FF6B60]">{errors.fullName}</p>}
+          {errors.fullName && <p className="mt-1 text-sm text-[#C42A14]">{errors.fullName}</p>}
         </div>
 
         {/* Email */}
@@ -316,7 +248,7 @@ export default function SignupPage() {
             className={`${authInput} ${errors.email ? authInputError : ''}`}
             placeholder="you@example.com"
           />
-          {errors.email && <p className="mt-1 text-sm text-[#FF6B60]">{errors.email}</p>}
+          {errors.email && <p className="mt-1 text-sm text-[#C42A14]">{errors.email}</p>}
         </div>
 
         {/* Password */}
@@ -333,9 +265,9 @@ export default function SignupPage() {
             placeholder="••••••••"
           />
           {errors.password ? (
-            <p className="mt-1 text-sm text-[#FF6B60]">{errors.password}</p>
+            <p className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>
           ) : (
-            <p className="mt-1 text-xs text-white/40">Min 8 chars with uppercase, lowercase &amp; number</p>
+            <p className="mt-1 text-xs text-[#4A4E55]">Min 8 chars with uppercase, lowercase &amp; number</p>
           )}
         </div>
 
@@ -351,7 +283,7 @@ export default function SignupPage() {
             className={`${authInput} ${errors.confirmPassword ? authInputError : ''}`}
             placeholder="••••••••"
           />
-          {errors.confirmPassword && <p className="mt-1 text-sm text-[#FF6B60]">{errors.confirmPassword}</p>}
+          {errors.confirmPassword && <p className="mt-1 text-sm text-[#C42A14]">{errors.confirmPassword}</p>}
         </div>
 
         {/* Terms Agreement */}
@@ -361,9 +293,9 @@ export default function SignupPage() {
             name="agreeToTerms"
             checked={formData.agreeToTerms}
             onChange={handleChange}
-            className="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 accent-[#C7F000]"
+            className="mt-0.5 h-4 w-4 rounded border-[#E3E5E8] bg-white accent-[#C7F000]"
           />
-          <span className="text-sm text-white/55">
+          <span className="text-sm text-[#4A4E55]">
             I agree to the{' '}
             <Link href="/terms" className={authLink}>Terms of Service</Link>{' '}
             and{' '}
@@ -374,7 +306,7 @@ export default function SignupPage() {
         <button type="submit" disabled={isLoading} className={authPrimaryBtn}>
           {isLoading ? (
             <span className="flex items-center justify-center gap-2">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#0B0A0A]/30 border-t-[#0B0A0A]" />
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
               Creating account...
             </span>
           ) : (
@@ -384,7 +316,7 @@ export default function SignupPage() {
       </form>
 
       {/* Sign-in Link */}
-      <p className="mt-6 text-center text-sm text-white/50">
+      <p className="mt-6 text-center text-sm text-[#4A4E55]">
         Already have an account?{' '}
         <Link href="/signin" className={`font-medium ${authLink}`}>Sign in</Link>
       </p>
