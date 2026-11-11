@@ -1,0 +1,103 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { gql } from '@apollo/client';
+import { useQuery } from '@apollo/client/react';
+import { api } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/api-config';
+import { useSession } from '@/contexts/SessionContext';
+
+/**
+ * Everything the call sheet needs, from APIs that exist today: shows with
+ * their takes and per-track status (GraphQL), sessions (SessionContext) and
+ * AI moments waiting for review (REST /api/clips). Derives "today", "recent",
+ * "needs you" so the page only renders.
+ */
+
+export interface Track { id: string; type: string; status: 'processing' | 'ready' | 'error' }
+export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string }
+export interface Show { id: string; name: string; thumbnail?: string | null; recordingCount: number; lastViewedAt?: string | null; recordings: Omit<Take, 'showId' | 'showName'>[] }
+export interface Booking { planned?: boolean; id: string; name: string; at: number; status: string; invitees: number; started?: boolean; showId?: string; shareToken?: string }
+/** Consecutive takes from one show on one day, shown as a single line. */
+export interface TakeGroup { key: string; showId: string; showName: string; takes: Take[]; at: number }
+export interface Need { key: string; tone: 'red' | 'lime' | 'grey'; text: string; action: string; href: string; review?: { takeId: string; title: string } }
+
+const HOME_SHOWS = gql`
+  query HomeShows {
+    projects(sortBy: lastViewed) {
+      id name thumbnail recordingCount lastViewedAt
+      recordings { id name duration status thumbnail createdAt tracks { id type status } }
+    }
+  }
+`;
+
+export const takeFrame = (id: string, thumb?: string | null) => (thumb ? `${API_BASE_URL}/api/stream/thumbnail/${id}` : null);
+
+/** A session is stored as a calendar date plus a local "HH:MM" start; combine them in the viewer's time zone. */
+function startOf(date: string, time?: string): number {
+  const ymd = String(date).slice(0, 10);
+  const t = /^\d{1,2}:\d{2}$/.test(time ?? '') ? time : '00:00';
+  const at = new Date(`${ymd}T${t!.padStart(5, '0')}`).getTime();
+  return Number.isNaN(at) ? Number.NaN : at;
+}
+
+interface ClipRow { _id: string; recordingId: string }
+
+export function useHome() {
+  const { data, loading } = useQuery<{ projects: Show[] }>(HOME_SHOWS, { fetchPolicy: 'cache-and-network' });
+  const { sessions } = useSession();
+  const [clips, setClips] = useState<ClipRow[]>([]);
+  useEffect(() => {
+    void api.get('/api/clips?status=suggested&limit=200').then((r) => {
+      const list = (r as { clips?: ClipRow[] }).clips;
+      if (Array.isArray(list)) setClips(list);
+    });
+  }, []);
+
+  const shows = data?.projects ?? [];
+  const takes: Take[] = shows
+    .flatMap((s) => (s.recordings ?? []).map((r) => ({ ...r, showId: s.id, showName: s.name })))
+    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  const now = Date.now();
+  const all: Booking[] = sessions.map((s) => ({
+    id: s.id, name: s.name, at: startOf(s.date, s.startTime), status: String(s.status),
+    invitees: s.invitees?.length ?? 0, showId: s.projectId, shareToken: s.shareToken,
+    // A real booking was planned ahead or has guests. "Record now" also makes a
+    // session dated right now; those are takes in progress, not bookings.
+    planned: (s.invitees?.length ?? 0) > 0 || startOf(s.date, s.startTime) - +new Date(s.createdAt) > 30 * 60000,
+  }));
+  const live = all.filter((b) => b.status === 'live' || b.status === 'active');
+  // Real bookings ahead of now, plus anything that started in the last 15 minutes (so you can still walk in).
+  const upcoming = all
+    .filter((b) => b.status === 'scheduled' && b.planned && b.at >= now - 15 * 60000)
+    .map((b) => ({ ...b, started: b.at < now }))
+    .sort((a, b) => a.at - b.at)
+    .slice(0, 4);
+
+  const byTake = new Map<string, number>();
+  clips.forEach((c) => byTake.set(c.recordingId, (byTake.get(c.recordingId) ?? 0) + 1));
+  const needs: Need[] = [];
+  takes.forEach((t) => {
+    const n = byTake.get(t.id);
+    if (n) needs.push({ key: `m-${t.id}`, tone: 'lime', text: `${n} moment${n === 1 ? '' : 's'} to review from ${t.showName}`, action: 'Review', href: `/dashboard/projects/${t.showId}`, review: { takeId: t.id, title: t.showName } });
+    if (t.tracks.some((k) => k.status === 'error')) needs.push({ key: `e-${t.id}`, tone: 'red', text: `A track in ${t.showName} did not finish`, action: 'Check', href: `/dashboard/projects/${t.showId}` });
+  });
+  upcoming.filter((b) => !b.started && b.invitees === 0 && b.at - now > 30 * 60000 && b.at - now < 7 * 86400000).forEach((b) => needs.push({ key: `g-${b.id}`, tone: 'grey', text: `No guest invited to ${b.name}`, action: 'Invite', href: '/dashboard/schedule' }));
+
+  const groups: TakeGroup[] = [];
+  takes.slice(0, 30).forEach((t) => {
+    const at = +new Date(t.createdAt);
+    const last = groups[groups.length - 1];
+    if (last && last.showId === t.showId && new Date(last.at).toDateString() === new Date(at).toDateString()) last.takes.push(t);
+    else groups.push({ key: t.id, showId: t.showId, showName: t.showName, takes: [t], at });
+  });
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const safeToday = takes.filter((t) => +new Date(t.createdAt) >= +dayStart && t.status === 'ready' && !t.tracks.some((k) => k.status !== 'ready')).length;
+  const waiting = clips.length;
+
+  // The link to hand out when nothing is booked: the newest session that is still open, so repeated
+  // "copy guest link" never creates a pile of empty sessions.
+  const openLink = all.filter((b) => b.shareToken && (b.status === 'scheduled' || b.status === 'active' || b.status === 'live')).sort((a, b) => b.at - a.at)[0];
+
+  return { openLink, loading: loading && !shows.length, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting };
+}

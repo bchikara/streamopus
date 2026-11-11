@@ -1,7 +1,7 @@
-import { Overview } from '@/components/cue/dashboard/Overview';
+import { CallSheetHome } from '@/components/tape/home/CallSheetHome';
 
-// The official dashboard home — cinematic studio command-center.
-// Shares the Overview component with /preview/dashboard so they stay in sync.
+// Signed-in home: "The Call Sheet" (see components/tape/home). The previous
+// dark command-center still lives at /preview/dashboard.
 export default function DashboardPage() {
-  return <Overview />;
+  return <CallSheetHome />;
 }
