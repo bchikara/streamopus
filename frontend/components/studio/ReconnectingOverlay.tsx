@@ -131,7 +131,7 @@ function ConnectionLostDialog({
                   window.location.reload();
                 }}
                 disabled={reloading}
-                className="flex flex-1 items-center justify-center gap-2 rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-70"
+                className="flex flex-1 items-center justify-center gap-2 rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-70"
               >
                 {reloading ? (
                   <Loader2 size={15} className="animate-spin" />

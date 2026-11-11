@@ -167,7 +167,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
       footer={
         <button
           onClick={onClose}
-          className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+          className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
         >
           Close
         </button>

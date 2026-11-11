@@ -527,7 +527,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
             {isStreaming ? (
               <button
                 onClick={handleStopLive}
-                className="w-full py-3 bg-cue-danger hover:brightness-110 text-cue-ink font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3 bg-cue-danger hover:brightness-110 text-cue-bg font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
               >
                 <WifiOff className="w-5 h-5" />
                 Stop Streaming

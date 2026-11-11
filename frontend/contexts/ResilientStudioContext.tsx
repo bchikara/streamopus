@@ -21,6 +21,8 @@ import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
 import { logger } from '@/lib/logger';
+import { stageStore } from '@/lib/studio/stageStore';
+import { useStageRouting } from '@/hooks/useStageRouting';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 export type ConnectionQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'disconnected';
@@ -366,6 +368,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
   const leaveSession = useCallback(() => {
     if (sessionIdRef.current) socket?.emit('leave-studio', sessionIdRef.current);
+    stageStore.reset();
     const manager = studioManagerRef.current;
     if (manager) {
       manager.leave().catch((err) => logger.error('[ResilientStudio] LiveKit leave failed', err));
@@ -381,6 +384,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, [socket]);
 
   useStudioParticipantSync({ socket, setParticipants });
+
+  const stageError = useCallback((message: string) => showToast('error', message), [showToast]);
+  // Re-applied on every stage-state, which the server sends right after join-studio.
+  useStageRouting({
+    socket, managerRef: studioManagerRef, myIdRef: userInfoRef, sessionIdRef, onError: stageError,
+  });
 
   useGuestRecordingTrigger({
     socket,

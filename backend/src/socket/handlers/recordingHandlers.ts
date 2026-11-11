@@ -2,6 +2,7 @@ import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import Session from '../../models/Session';
+import { broadcastStage, endTalksOf } from '../../services/stageState';
 
 export function registerRecordingHandlers(io: Server, socket: Socket): void {
   socket.on('start-recording', async (data: {
@@ -27,6 +28,9 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       session.activeRecordingId = recordingId;
       session.recordingQuality = recommendedQuality;
       await session.save();
+
+      // The host's mic is now on tape: a private talk they were in has to end.
+      if (endTalksOf(sessionId, String(session.userId))) await broadcastStage(io, sessionId);
 
       io.to(`studio:${sessionId}`).emit('recording-started', {
         sessionId,

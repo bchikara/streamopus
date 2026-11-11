@@ -1,0 +1,106 @@
+import { Server, Socket } from 'socket.io';
+import mongoose from 'mongoose';
+import Session from '../../models/Session';
+import { logger } from '../../utils/logger';
+import { findSessionRole } from '../../services/sessionAccess';
+import { broadcastStage, endTalksOf, presentUserIds, readStageState, startTalk } from '../../services/stageState';
+
+/**
+ * Backstage: bring guests on stage, send them back, talk privately, and relay
+ * each guest's device status to the people running the show. Only the host
+ * and producers move people or start talks; the server checks every request.
+ * See docs/BACKSTAGE_RESEARCH.md for the research and rules.
+ */
+
+const me = (socket: Socket): string | undefined => (socket.data as { userId?: string }).userId;
+
+async function runner(socket: Socket, sessionId: string) {
+  const access = await findSessionRole(sessionId, me(socket));
+  if (!access || (access.role !== 'host' && access.role !== 'producer')) return null;
+  return access;
+}
+
+function deny(socket: Socket, message: string): void {
+  socket.emit('stage-error', { message });
+}
+
+async function isGuestOnCrew(sessionId: string, userId: string): Promise<boolean> {
+  if (!mongoose.Types.ObjectId.isValid(userId)) return false;
+  const found = await Session.exists({ _id: sessionId, crew: { $elemMatch: { userId, role: 'guest' } } });
+  return Boolean(found);
+}
+
+export function registerStageHandlers(io: Server, socket: Socket): void {
+  socket.on('stage:get', async ({ sessionId }: { sessionId: string }) => {
+    if (!(await findSessionRole(sessionId, me(socket)))) return;
+    const state = await readStageState(sessionId);
+    if (state) socket.emit('stage-state', state);
+  });
+
+  socket.on('stage:set', async ({ sessionId, userId, on }: { sessionId: string; userId: string; on: boolean }) => {
+    try {
+      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can move people.');
+      if (!(await isGuestOnCrew(sessionId, userId))) return deny(socket, 'That person is not a guest on this session.');
+      await Session.updateOne({ _id: sessionId }, on ? { $addToSet: { stage: userId } } : { $pull: { stage: userId } });
+      // Going on air ends a backstage check-in (StreamYard does the same).
+      if (on) endTalksOf(sessionId, userId);
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('stage:set failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('stage:all-on', async ({ sessionId }: { sessionId: string }) => {
+    try {
+      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can move people.');
+      const present = await presentUserIds(io, sessionId);
+      const session = await Session.findById(sessionId).select('crew');
+      const guests = (session?.crew ?? []).filter((c) => c.role === 'guest' && present.has(String(c.userId))).map((c) => c.userId);
+      if (guests.length) await Session.updateOne({ _id: sessionId }, { $addToSet: { stage: { $each: guests } } });
+      guests.forEach((g) => endTalksOf(sessionId, String(g)));
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('stage:all-on failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('talk:start', async ({ sessionId, userId }: { sessionId: string; userId: string }) => {
+    try {
+      const access = await runner(socket, sessionId);
+      if (!access) return deny(socket, 'Only the host or a producer can start a private talk.');
+      // The host's mic is recording whenever a recording runs, so a private talk would be on tape.
+      if (access.role === 'host' && access.session.recordingActive) {
+        return deny(socket, 'Your mic is recording. Ask your producer to talk, or stop recording first.');
+      }
+      const present = await presentUserIds(io, sessionId);
+      if (!present.has(userId) || userId === me(socket)) return deny(socket, 'That person is not in the room.');
+      if (!startTalk(sessionId, String(me(socket)), userId)) return deny(socket, 'They are already talking with someone.');
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('talk:start failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('talk:end', async ({ sessionId }: { sessionId: string }) => {
+    const id = me(socket);
+    if (!id || !(await findSessionRole(sessionId, id))) return;
+    if (endTalksOf(sessionId, id)) await broadcastStage(io, sessionId);
+  });
+
+  // A guest's own device report, passed only to the people running the show.
+  socket.on('backstage:status', async ({ sessionId, status }: { sessionId: string; status: Record<string, unknown> }) => {
+    const id = me(socket);
+    if (!id || !socket.rooms.has(`studio:${sessionId}`)) return;
+    io.to(`studio:${sessionId}:control`).emit('backstage-status', { userId: id, status, at: Date.now() });
+  });
+
+  // 'disconnecting', not 'disconnect': rooms are still known at this point.
+  socket.on('disconnecting', async () => {
+    const id = me(socket);
+    if (!id) return;
+    for (const room of Array.from(socket.rooms)) {
+      const m = /^studio:([0-9a-f]{24})$/.exec(room);
+      if (m && endTalksOf(m[1], id)) await broadcastStage(io, m[1]);
+    }
+  });
+}

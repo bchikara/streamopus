@@ -69,8 +69,8 @@ export function useConfirm() {
             onClick={() => settle(true)}
             className={
               danger
-                ? 'rounded-cue bg-cue-danger px-4 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-danger/50'
-                : 'rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50'
+                ? 'rounded-cue bg-cue-danger px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-danger/50'
+                : 'rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50'
             }
           >
             {options?.confirmLabel ?? 'Confirm'}

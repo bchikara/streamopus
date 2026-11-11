@@ -26,6 +26,8 @@ interface VideoTileProps {
   reactions: Array<{ id: string; emoji: string; timestamp: number }>;
   onTogglePin: (participantId: string) => void;
   onReactionComplete: (participantId: string, reactionId: string) => void;
+  /** Extra hover actions (backstage controls), shown left of the pin. */
+  actions?: React.ReactNode;
   // For invite-card special case
   inviteCardProps?: {
     sessionId: string;
@@ -54,6 +56,7 @@ export function VideoTile({
   onTogglePin,
   onReactionComplete,
   inviteCardProps,
+  actions,
 }: VideoTileProps) {
   if (participant.id === 'invite-card' && inviteCardProps) {
     return (
@@ -106,6 +109,8 @@ export function VideoTile({
           <Hand className="w-5 h-5 text-cue-bg" />
         </div>
       )}
+
+      {actions}
 
       <button
         onClick={() => onTogglePin(participant.id)}

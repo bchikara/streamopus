@@ -55,7 +55,7 @@ async function addToCrew(session: ISession, seat: Seat): Promise<SessionRole> {
   }
   await Session.updateOne(
     { _id: session._id, 'crew.userId': { $ne: seat.userId } },
-    { $push: { crew: { userId: seat.userId, name: seat.name, role, joinedAt: new Date() } } },
+    { $push: { crew: { userId: seat.userId, name: seat.name, role, joinedAt: new Date(), ...(seat.email ? { email: seat.email.toLowerCase() } : {}) } } },
   );
   return role;
 }
@@ -65,11 +65,12 @@ export function findByLinkToken(token: string) {
   return Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] });
 }
 
-/** Host only: the two links to share, making the producer link on first ask. */
+/** Host and producers: the two links to share, making the producer link on first ask. */
 export const getInviteLinks = async (req: Request, res: Response): Promise<void> => {
   try {
-    const session = await Session.findById(req.params.id).select('userId shareToken producerToken');
-    if (!session || String(session.userId) !== String(req.user?.userId)) {
+    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken');
+    const role = session ? roleInSession(session, req.user?.userId) : null;
+    if (!session || (role !== 'host' && role !== 'producer')) {
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }

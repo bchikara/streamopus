@@ -20,6 +20,8 @@ interface ParticipantTile {
   connectionQuality?: string;
   isScreenShareTile?: boolean;
   originalParticipantId?: string;
+  /** Remote people only: their user id, for stage actions. */
+  userId?: string;
 }
 
 interface ParticipantGridProps {
@@ -38,13 +40,17 @@ interface ParticipantGridProps {
   onHideInviteCard: () => void;
   // Invite card props
   sessionId: string;
+  /** False when you are not on stage (backstage guest, producer): no self tile. */
+  showSelf?: boolean;
+  /** Extra hover actions on a remote person's camera tile (backstage controls). */
+  renderTileActions?: (userId: string) => React.ReactNode;
 }
 
 export function ParticipantGrid({
   participants, localStream, localScreenStream, user, isHost,
   isScreenSharing, isCameraOn, isMicOn, hasRaisedHand, showInviteCard,
   participantReactions, onReactionComplete, onHideInviteCard,
-  sessionId,
+  sessionId, showSelf = true, renderTileActions,
 }: ParticipantGridProps) {
   const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
   const [carouselPage, setCarouselPage] = useState(0);
@@ -60,7 +66,7 @@ export function ParticipantGrid({
   };
 
   const allParticipants: ParticipantTile[] = [
-    {
+    ...(showSelf ? [{
       id: 'local',
       name: user?.name || 'Host',
       stream: localStream,
@@ -68,7 +74,7 @@ export function ParticipantGrid({
       isMicOn,
       hasRaisedHand,
       connectionState: (!isCameraOn && !isMicOn) ? 'connected' : (localStream ? 'connected' : 'connecting'),
-    },
+    }] : []),
     ...(isHost && showInviteCard && participants.size === 0 ? [{
       id: 'invite-card',
       name: 'Invite People',
@@ -79,6 +85,7 @@ export function ParticipantGrid({
     }] : []),
     ...Array.from(participants.values()).map((p) => ({
       id: p.socketId || p.userId || 'unknown',
+      userId: p.userId,
       name: p.userName || 'Guest',
       stream: p.stream,
       screenStream: null,
@@ -131,6 +138,7 @@ export function ParticipantGrid({
       onTogglePin={togglePin}
       onReactionComplete={onReactionComplete}
       inviteCardProps={participant.id === 'invite-card' ? inviteCardProps : undefined}
+      actions={participant.userId && !participant.isScreenShareTile && renderTileActions ? renderTileActions(participant.userId) : undefined}
     />
   );
 

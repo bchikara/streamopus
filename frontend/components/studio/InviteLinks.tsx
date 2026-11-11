@@ -67,7 +67,7 @@ function LinkRow({ label, hint, url }: { label: string; hint: string; url: strin
           type="button"
           onClick={copy}
           disabled={!url}
-          className="flex shrink-0 items-center gap-2 rounded-cue bg-cue-lime px-4 py-2 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-50"
+          className="flex shrink-0 items-center gap-2 rounded-cue bg-cue-lime px-4 py-2 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-50"
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
           {copied ? 'Copied' : 'Copy'}

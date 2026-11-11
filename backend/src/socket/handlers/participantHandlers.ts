@@ -4,6 +4,8 @@ import SessionStateService from '../../services/SessionStateService';
 import Participant from '../../models/Participant';
 import Session from '../../models/Session';
 import { findSessionRole } from '../../services/sessionAccess';
+import { broadcastStage, endTalksOf, readStageState } from '../../services/stageState';
+import mongoose from 'mongoose';
 import {
   socketToParticipant,
   pendingJoinRequests,
@@ -156,6 +158,11 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
 
       socketToParticipant.set(socket.id, String(participant._id));
 
+      // The people running the show also get each guest's device reports.
+      if (role === 'host' || role === 'producer') socket.join(`studio:${sessionId}:control`);
+      const stage = await readStageState(sessionId);
+      if (stage) socket.emit('stage-state', stage);
+
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);
         const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
@@ -240,7 +247,14 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
   });
 
   socket.on('leave-studio', async (sessionId: string) => {
+    // Leaving on purpose gives up your place on stage; a dropped connection does not.
+    const id = (socket.data as { userId?: string }).userId;
+    if (id && mongoose.Types.ObjectId.isValid(sessionId)) {
+      await Session.updateOne({ _id: sessionId }, { $pull: { stage: id } });
+      endTalksOf(sessionId, id);
+    }
     await handleLeaveStudio(socket, sessionId, io, true);
+    await broadcastStage(io, sessionId);
   });
 
   socket.on('disconnect', async (reason) => {

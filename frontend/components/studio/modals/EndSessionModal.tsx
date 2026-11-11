@@ -47,7 +47,7 @@ export default function EndSessionModal({
               onConfirm();
               onClose();
             }}
-            className="rounded-cue bg-cue-danger px-4 py-2.5 text-sm font-semibold text-cue-ink transition-[filter] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-danger/50"
+            className="rounded-cue bg-cue-danger px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-danger/50"
           >
             End session
           </button>

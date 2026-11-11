@@ -1,0 +1,93 @@
+'use client';
+
+import { useCallback, useMemo } from 'react';
+import type { Socket } from 'socket.io-client';
+import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
+import { resolveUserId } from '@/lib/auth/user';
+import { placeOf, type Place } from '@/lib/studio/routing';
+import { useStage } from '@/lib/studio/stageStore';
+import { useRecording } from '@/contexts/RecordingContext';
+import { useSessionInfo } from '@/hooks/useSessionInfo';
+import { useBackstageStatusReport } from '@/hooks/useBackstageStatusReport';
+import { useOnStageAnnouncement } from './GuestBackstage';
+import { StageTileActions } from './StageTileActions';
+
+/**
+ * Everything the studio view needs for backstage, in one place: where I am,
+ * who is on stage, who I'm talking with, the stage tile actions, and the
+ * device report a guest sends. Rules: docs/BACKSTAGE_RESEARCH.md.
+ */
+export function useBackstage(o: {
+  sessionId: string;
+  socket: Socket | null;
+  role: 'host' | 'producer' | 'guest';
+  user: { id?: string; _id?: string } | null;
+  participants: Map<string, StudioParticipant>;
+  isRecording: boolean;
+  localStream: MediaStream | null;
+  localMicStream: MediaStream | null;
+  isCameraOn: boolean;
+  isMicOn: boolean;
+}) {
+  const { sessionId, socket, role, user, participants, isRecording } = o;
+  const canRun = role !== 'guest';
+  const info = useSessionInfo(sessionId, canRun);
+  const { state } = useStage();
+  const me = resolveUserId(user) ?? '';
+
+  const place: Place | null = state && me ? placeOf(state, me) : role === 'host' ? 'stage' : null;
+  const onStage = useMemo(() => {
+    const ids = new Set(state?.stage ?? []);
+    return new Map(Array.from(participants.entries()).filter(([, p]) => ids.has(p.userId)));
+  }, [participants, state]);
+
+  const myTalk = state?.talks.find((t) => t.by === me || t.with === me);
+  const partnerId = myTalk ? (myTalk.by === me ? myTalk.with : myTalk.by) : null;
+  const nameOf = useCallback((id: string | null) => (id ? participants.get(id)?.userName ?? 'someone' : null), [participants]);
+
+  const { uploadStats } = useRecording();
+  const upload = useMemo(() => {
+    const pending = uploadStats.queued + uploadStats.uploading;
+    const percent = uploadStats.totalSize > 0 ? Math.min(100, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100)) : null;
+    return { pending, percent, failed: uploadStats.failed, completed: uploadStats.completed };
+  }, [uploadStats]);
+  useBackstageStatusReport({
+    socket, sessionId, enabled: role === 'guest',
+    micStream: o.localMicStream, camStream: o.localStream, micOn: o.isMicOn, camOn: o.isCameraOn, upload,
+  });
+  useOnStageAnnouncement(role === 'guest' ? place : null);
+
+  const emit = useCallback((event: string, payload: Record<string, unknown> = {}) => socket?.emit(event, { sessionId, ...payload }), [socket, sessionId]);
+  const talkBlocked = role === 'host' && isRecording ? 'Your mic is recording. Ask your producer to talk, or stop recording first.' : undefined;
+
+  const renderTileActions = useCallback((userId: string) => {
+    const p = participants.get(userId);
+    if (!canRun || !p || p.role !== 'guest') return null;
+    return (
+      <StageTileActions
+        name={p.userName}
+        talkingWithMe={partnerId === userId && myTalk?.by === me}
+        talkBlockedReason={talkBlocked}
+        onSendBackstage={() => emit('stage:set', { userId, on: false })}
+        onTalk={() => emit('talk:start', { userId })}
+        onEndTalk={() => emit('talk:end')}
+      />
+    );
+  }, [participants, canRun, partnerId, myTalk, me, talkBlocked, emit]);
+
+  return {
+    me,
+    place,
+    onStage,
+    sessionName: info.name,
+    crew: info.crew,
+    invitees: info.invitees,
+    hostName: nameOf(state?.hostId ?? null) ?? 'The host',
+    /** The person I'm in a private talk with, and whether I started it. */
+    talk: partnerId ? { name: nameOf(partnerId) ?? 'someone', mine: myTalk?.by === me } : null,
+    endTalk: () => emit('talk:end'),
+    /** My own recording's upload (guests see "safe to leave" from this). */
+    upload,
+    renderTileActions,
+  };
+}

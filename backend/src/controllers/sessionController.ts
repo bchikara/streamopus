@@ -176,6 +176,9 @@ export const getSession = async (req: Request, res: Response): Promise<void> => 
     delete visible.invitees;
     delete visible.streamDestinations;
     delete visible.activeStreams;
+    if (Array.isArray(visible.crew)) {
+      visible.crew = (visible.crew as Array<Record<string, unknown>>).map(({ email: _email, ...rest }) => rest);
+    }
     res.status(200).json({ success: true, session: visible, role });
   } catch (error) {
     logger.error('Session fetch error', error as Error);

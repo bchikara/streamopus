@@ -51,6 +51,9 @@ export function initializeSocket(httpServer: HTTPServer): Server {
 
       const decoded = verifyAccessToken(token);
       (socket as AuthedSocket).userId = decoded.userId;
+      // Also on socket.data so room-wide lookups (fetchSockets, which crosses
+      // the Redis adapter) can tell who each socket belongs to.
+      socket.data.userId = decoded.userId;
       (socket as AuthedSocket).userEmail = decoded.email;
       next();
     } catch {

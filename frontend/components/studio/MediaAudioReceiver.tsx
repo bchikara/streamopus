@@ -44,7 +44,9 @@ export default function MediaAudioReceiver() {
 
     // Create/update audio elements for participants with media
     participantsWithMedia.forEach((participant) => {
-      const { socketId, mediaStream } = participant;
+      // Keyed by user id: participants from LiveKit have no socket id, so keying
+      // by socketId put everyone on one element and only one person was heard.
+      const { userId: socketId, mediaStream } = participant;
 
       if (!mediaStream) return;
 
@@ -74,7 +76,7 @@ export default function MediaAudioReceiver() {
     });
 
     // Remove audio elements for participants without media
-    const participantSocketIds = new Set(participantsWithMedia.map((p) => p.socketId));
+    const participantSocketIds = new Set(participantsWithMedia.map((p) => p.userId));
     audioElementsRef.current.forEach((audioElement, socketId) => {
       if (!participantSocketIds.has(socketId)) {
         audioElement.pause();

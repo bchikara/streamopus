@@ -1,0 +1,48 @@
+import { useCallback, useEffect, type MutableRefObject } from 'react';
+import type { Socket } from 'socket.io-client';
+import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
+import { canHear, canSee, type StageState } from '@/lib/studio/routing';
+import { stageStore, type GuestStatus } from '@/lib/studio/stageStore';
+
+/**
+ * Keeps this client's LiveKit subscriptions in line with the backstage rules.
+ * Listens for the server's stage state and guests' device reports, and
+ * re-applies the receive policy whenever the stage changes.
+ */
+export function useStageRouting(options: {
+  socket: Socket | null;
+  managerRef: MutableRefObject<LiveKitManager | null>;
+  myIdRef: MutableRefObject<{ userId: string } | null>;
+  sessionIdRef: MutableRefObject<string | null>;
+  onError: (message: string) => void;
+}): () => void {
+  const { socket, managerRef, myIdRef, sessionIdRef, onError } = options;
+
+  const apply = useCallback(() => {
+    const manager = managerRef.current;
+    const me = myIdRef.current?.userId;
+    if (!manager || !me) return;
+    const state = stageStore.get().state;
+    const current = state && state.sessionId === sessionIdRef.current ? state : null;
+    manager.setSubscriptionPolicy((id, kind) => (current ? (kind === 'audio' ? canHear(current, me, id) : canSee(current, me, id)) : false));
+  }, [managerRef, myIdRef, sessionIdRef]);
+
+  useEffect(() => stageStore.subscribe(apply), [apply]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onState = (state: StageState) => stageStore.setState(state);
+    const onStatus = ({ userId, status, at }: { userId: string; status: Omit<GuestStatus, 'at'>; at: number }) => stageStore.setStatus(userId, { ...status, at });
+    const onStageError = ({ message }: { message: string }) => onError(message);
+    socket.on('stage-state', onState);
+    socket.on('backstage-status', onStatus);
+    socket.on('stage-error', onStageError);
+    return () => {
+      socket.off('stage-state', onState);
+      socket.off('backstage-status', onStatus);
+      socket.off('stage-error', onStageError);
+    };
+  }, [socket, onError]);
+
+  return apply;
+}

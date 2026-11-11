@@ -69,9 +69,17 @@ export interface ISession extends Document {
     name: string;
     role: 'producer' | 'guest';
     joinedAt: Date;
+    /** Signed-in members only, to match them to email invites. Host-only. */
+    email?: string;
     /** Last camera and mic check from the green room, as that device saw it. */
     check?: { camera: boolean; mic: boolean; at: Date };
   }>;
+  /**
+   * Crew guests currently on stage (seen, heard, recorded). The host is always
+   * on stage and is not listed. Everyone else in the room is backstage. Kept on
+   * the session so a reload or dropped connection returns people to their place.
+   */
+  stage: mongoose.Types.ObjectId[];
 
   // Active participants (denormalized for quick access)
   participants: Array<{
@@ -253,6 +261,7 @@ const SessionSchema = new Schema<ISession>(
         default: 100,
       },
     },
+    stage: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {
         _id: false,
@@ -260,6 +269,7 @@ const SessionSchema = new Schema<ISession>(
         name: { type: String, required: true, trim: true, maxlength: 60 },
         role: { type: String, enum: ['producer', 'guest'], required: true },
         joinedAt: { type: Date, default: Date.now },
+        email: { type: String, lowercase: true, trim: true },
         check: {
           camera: { type: Boolean },
           mic: { type: Boolean },

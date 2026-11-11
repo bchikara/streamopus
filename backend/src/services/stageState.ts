@@ -1,0 +1,73 @@
+import { Server } from 'socket.io';
+import mongoose from 'mongoose';
+import Session from '../models/Session';
+
+/**
+ * Who is on stage, who is backstage, and who is talking privately, for one
+ * session. The host is always on stage. Producers are never on stage (they
+ * run the show and are not recorded). Every other crew member is a guest who
+ * is either on stage or backstage.
+ *
+ * Private talks live in memory: they are momentary (a check-in before going
+ * on, a cue), end when either side leaves, and must never outlive a restart.
+ * A talk is directional: `by` (host or producer) talks to `with`. Its rules
+ * for who hears whom are applied by every client (lib/studio/routing.ts).
+ */
+
+export interface Talk { by: string; with: string }
+
+export interface StageState {
+  sessionId: string;
+  hostId: string;
+  /** Everyone on stage, the host first. */
+  stage: string[];
+  producers: string[];
+  talks: Talk[];
+}
+
+const talksBySession = new Map<string, Talk[]>();
+
+export function talksOf(sessionId: string): Talk[] {
+  return talksBySession.get(sessionId) ?? [];
+}
+
+/** Ends every talk the user is part of. Returns true when something changed. */
+export function endTalksOf(sessionId: string, userId: string): boolean {
+  const before = talksOf(sessionId);
+  const after = before.filter((t) => t.by !== userId && t.with !== userId);
+  talksBySession.set(sessionId, after);
+  return after.length !== before.length;
+}
+
+/** Starts a talk, replacing any the initiator already had. Fails if the target is already in one. */
+export function startTalk(sessionId: string, by: string, withId: string): boolean {
+  const others = talksOf(sessionId).filter((t) => t.by !== by);
+  if (others.some((t) => t.with === withId || t.by === withId)) return false;
+  talksBySession.set(sessionId, [...others, { by, with: withId }]);
+  return true;
+}
+
+export async function readStageState(sessionId: string): Promise<StageState | null> {
+  if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
+  const s = await Session.findById(sessionId).select('userId stage crew');
+  if (!s) return null;
+  const hostId = String(s.userId);
+  return {
+    sessionId,
+    hostId,
+    stage: [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)],
+    producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
+    talks: talksOf(sessionId),
+  };
+}
+
+export async function broadcastStage(io: Server, sessionId: string): Promise<void> {
+  const state = await readStageState(sessionId);
+  if (state) io.to(`studio:${sessionId}`).emit('stage-state', state);
+}
+
+/** People whose sockets are in the room right now (user ids). */
+export async function presentUserIds(io: Server, sessionId: string): Promise<Set<string>> {
+  const sockets = await io.in(`studio:${sessionId}`).fetchSockets();
+  return new Set(sockets.map((s) => String((s.data as { userId?: string }).userId ?? '')).filter(Boolean));
+}

@@ -231,7 +231,50 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     logger.error(`[${context}]`, enhancedError);
   };
 
+  // The room's current recording id, so a producer can stop what the host started,
+  // and when it began, so a producer's timer shows the room's time.
+  const roomRecordingIdRef = useRef<string | null>(null);
+  const [roomStartedAt, setRoomStartedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (role !== 'producer' || roomStartedAt === null) return;
+    const tick = () => setRecordingDuration(Date.now() - roomStartedAt);
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => { clearInterval(id); setRecordingDuration(0); };
+  }, [role, roomStartedAt]);
+  useEffect(() => {
+    if (!socket) return;
+    const onStarted = (d: { recordingId?: string; recordingStartTime?: number }) => {
+      roomRecordingIdRef.current = d.recordingId ?? null;
+      setRoomStartedAt(d.recordingStartTime ?? Date.now());
+    };
+    const onSync = (d: { recordingInProgress?: boolean; recordingId?: string | null; recordingStartTime?: number | null }) => {
+      if (!d.recordingInProgress) return;
+      roomRecordingIdRef.current = d.recordingId ?? null;
+      setRoomStartedAt(d.recordingStartTime ?? Date.now());
+    };
+    const onStopped = () => { roomRecordingIdRef.current = null; setRoomStartedAt(null); };
+    socket.on('recording-started', onStarted);
+    socket.on('recording-state-sync', onSync);
+    socket.on('recording-stopped', onStopped);
+    return () => { socket.off('recording-started', onStarted); socket.off('recording-state-sync', onSync); socket.off('recording-stopped', onStopped); };
+  }, [socket]);
+
+  // Producers run the recording but are never recorded themselves (off camera).
+  const producerRecording = (start: boolean) => {
+    if (start) {
+      const recordingId = `rec-${Date.now()}-${resolveUserId(user) ?? 'producer'}`;
+      socket?.emit('start-recording', {
+        sessionId, recordingId,
+        recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
+      });
+    } else if (roomRecordingIdRef.current) {
+      socket?.emit('stop-recording', { sessionId, recordingId: roomRecordingIdRef.current });
+    }
+  };
+
   const handleStartRecording = async () => {
+    if (role === 'producer') { producerRecording(true); return; }
     setIsRecordingTransitioning(true);
     try {
       const streams: Record<string, MediaStream> = {};
@@ -266,6 +309,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   };
 
   const handleStopRecording = async () => {
+    if (role === 'producer') { producerRecording(false); return; }
     setIsRecordingTransitioning(true);
     try {
       const recordingId = currentRecording?.id;

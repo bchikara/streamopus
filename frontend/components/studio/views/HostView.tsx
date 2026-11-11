@@ -4,11 +4,14 @@ import { useEffect, useState, useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
-import { useSessionName } from '@/hooks/useSessionName';
 import { useScriptTeleprompter } from '@/hooks/useScriptTeleprompter';
 import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import InvitePeopleModal from '@/components/studio/modals/InvitePeopleModal';
+import { useBackstage } from '@/components/studio/backstage/useBackstage';
+import { BackstageStrip } from '@/components/studio/backstage/BackstageStrip';
+import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
+import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
 import CleanStudioSettingsPanel from '@/components/studio/modals/CleanStudioSettingsPanel';
 import AllSettingsModal from '@/components/studio/modals/AllSettingsModal';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
@@ -45,7 +48,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // Producers run the show with the host: record, invite, manage the room.
   // Going live and ending the session for everyone stay with the host.
   const canRun = role !== 'guest';
-  const sessionName = useSessionName(sessionId) || 'Studio';
   const router = useRouter();
 
   const session = useHostSession(sessionId, role);
@@ -55,7 +57,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     recordingSettings, updateRecordingSettings, completedRecordingData,
     handleStartRecording, handleStopRecording,
     handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
-    participants, localStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
+    participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare, contextStopScreenShare,
     isReconnecting, reconnectAttempt, maxRetries,
@@ -66,6 +68,14 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     showErrorRecovery, setShowErrorRecovery,
     currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
   } = session;
+
+  const backstage = useBackstage({
+    sessionId, socket, role, user, participants, isRecording,
+    localStream, localMicStream, isCameraOn, isMicOn,
+  });
+  const sessionName = backstage.sessionName || 'Studio';
+  // A guest backstage is in the room but not being recorded.
+  const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
 
   const script = useScriptTeleprompter(sessionId);
   const {
@@ -309,8 +319,25 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
             <div className="flex-1 relative flex items-center justify-center px-6 py-6 min-h-0">
               <div className={`relative w-full h-full ${showScriptEditor ? 'max-w-[75%]' : 'max-w-[85%]'} max-h-full mx-auto transition-all duration-300`}>
+                <GuestBackstage
+                  place={role === 'guest' ? backstage.place : null}
+                  hostName={backstage.hostName}
+                  talkingWith={role === 'guest' ? backstage.talk?.name ?? null : null}
+                  localStream={localStream}
+                  isCameraOn={isCameraOn}
+                  upload={backstage.upload}
+                />
+                <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
+                {backstage.talk?.mine && (
+                  <div role="status" className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full bg-cue-lime py-1.5 pl-4 pr-1.5 text-sm font-semibold text-cue-bg shadow-cue-panel">
+                    Talking privately with {backstage.talk.name}
+                    <button type="button" onClick={backstage.endTalk} className="rounded-full bg-cue-bg px-3 py-1 text-xs text-white">End talk</button>
+                  </div>
+                )}
                 <ParticipantGrid
-                  participants={participants}
+                  participants={backstage.onStage}
+                  showSelf={backstage.place === 'stage'}
+                  renderTileActions={backstage.renderTileActions}
                   localStream={localStream}
                   localScreenStream={localScreenStream}
                   user={user}
@@ -319,7 +346,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   isCameraOn={isCameraOn}
                   isMicOn={isMicOn}
                   hasRaisedHand={hasRaisedHand}
-                  showInviteCard={showInviteCard}
+                  showInviteCard={showInviteCard && participants.size === 0}
                   participantReactions={participantReactions}
                   onReactionComplete={(participantId, reactionId) => {
                     setParticipantReactions((prev) => {
@@ -340,11 +367,25 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               </div>
             </div>
 
+            {canRun && (
+              <BackstageStrip
+                sessionId={sessionId}
+                socket={socket}
+                me={backstage.me}
+                isHost={isHost}
+                roomRecording={isRecording}
+                participants={participants}
+                crew={backstage.crew}
+                invitees={backstage.invitees}
+                onInvite={() => setShowInvitePeople(true)}
+              />
+            )}
+
             <StudioControlBar
               isHost={isHost}
               canRecord={canRun}
               sessionId={sessionId}
-              isRecording={isRecording}
+              isRecording={beingRecorded}
               isRecordingTransitioning={isRecordingTransitioning}
               recordingDuration={recordingDuration}
               onStartRecording={handleStartRecording}

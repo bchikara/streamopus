@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { Socket } from 'socket.io-client';
 
 import { logger } from '@/lib/logger';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { resolveUserId } from '@/lib/auth/user';
+import { stageStore } from '@/lib/studio/stageStore';
 
 import type { RecordingQualitySettings, StreamType } from '@/types/recording';
 import type { RecordingStartedPayload } from '@/types/studio-events';
@@ -110,14 +111,23 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
     }
   }, [user, projectIdForSession, isCameraOn, isMicOn, localStream, localMicStream, localScreenStream]);
 
+  // Only people on stage are recorded (backstage guests and producers never are).
+  const onStageNow = useCallback(() => {
+    const id = resolveUserId(user);
+    const state = stageStore.get().state;
+    return Boolean(id && state && state.stage.includes(id));
+  }, [user]);
+  const roomRecordingRef = useRef(false);
+
   useEffect(() => {
     if (!socket) return;
 
     const onRecordingStarted = async (data: RecordingStartedPayload) => {
+      roomRecordingRef.current = true;
       onRecordingStateChange(true);
       // The host already started locally in useHostSession; for the host this
-      // echo is a no-op via the orchestrator guard. Guests start here.
-      if (role === 'host') return;
+      // echo is a no-op via the orchestrator guard. Guests on stage start here.
+      if (role === 'host' || !onStageNow()) return;
       await startLocalRecording(data.recordingId, data.sessionId, data.recommendedQuality);
     };
 
@@ -130,11 +140,14 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       recommendedQuality: { videoQuality?: string; audioQuality?: string };
     }) => {
       if (!data.recordingInProgress || !data.recordingId) return;
+      roomRecordingRef.current = true;
       onRecordingStateChange(true);
+      if (role !== 'host' && !onStageNow()) return;
       await startLocalRecording(data.recordingId, data.sessionId, data.recommendedQuality);
     };
 
     const onRecordingStopped = () => {
+      roomRecordingRef.current = false;
       onRecordingStateChange(false);
       recordingOrchestrator.stop().catch((err) =>
         logger.error('[Recording] stop failed', err as Error),
@@ -150,5 +163,23 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       socket.off('recording-state-sync', onRecordingStateSync);
       socket.off('recording-stopped', onRecordingStopped);
     };
-  }, [socket, role, startLocalRecording, onRecordingStateChange]);
+  }, [socket, role, startLocalRecording, onRecordingStateChange, onStageNow]);
+
+  // Brought on stage while recording: start (the sync reply carries the
+  // recording id). Sent backstage while recording: stop this person's track;
+  // a new one starts if they come back (Riverside behaves the same way).
+  useEffect(() => {
+    if (!socket || role === 'host') return;
+    let wasOn = onStageNow();
+    return stageStore.subscribe(() => {
+      const on = onStageNow();
+      if (on === wasOn) return;
+      wasOn = on;
+      const sessionId = stageStore.get().state?.sessionId;
+      if (on && roomRecordingRef.current && sessionId) socket.emit('query-recording-state', { sessionId });
+      if (!on && recordingOrchestrator.isRecording()) {
+        recordingOrchestrator.stop().catch((err) => logger.error('[Recording] stop on backstage failed', err as Error));
+      }
+    });
+  }, [socket, role, onStageNow]);
 }

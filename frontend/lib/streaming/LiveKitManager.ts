@@ -69,6 +69,9 @@ function readRole(metadata: string | undefined): ParticipantStream['role'] {
   }
 }
 
+/** Should this client receive `identity`'s audio or video? */
+export type SubscriptionPolicy = (identity: string, kind: 'audio' | 'video') => boolean;
+
 export interface LiveKitCallbacks {
   onParticipantJoined: (participant: ParticipantStream) => void;
   onParticipantLeft: (participantId: string) => void;
@@ -118,6 +121,12 @@ export class LiveKitManager {
   private currentBackgroundEffect: BackgroundEffect = { type: 'none' };
   // Retained for token refresh on long reconnects (token TTL can expire mid-outage).
   private joinContext: { roomName: string; identity: string; participantName: string; wsUrl: string } | null = null;
+  /**
+   * Which remote tracks to receive (backstage, lib/studio/routing.ts). Nothing
+   * is received until a policy is set, so a backstage guest is never heard by
+   * accident while the stage state is still arriving.
+   */
+  private policy: SubscriptionPolicy | null = null;
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
@@ -166,10 +175,11 @@ export class LiveKitManager {
     this.joinContext = { roomName, identity, participantName, wsUrl };
 
     const connectOptions: RoomConnectOptions = {
-      autoSubscribe: true,
+      autoSubscribe: false,
     };
 
     await this.room.connect(wsUrl, token, connectOptions);
+    this.applySubscriptionPolicy();
 
     if (enableCamera || enableMicrophone) {
       await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality });
@@ -387,6 +397,22 @@ export class LiveKitManager {
     return Array.from(this.participantStreams.values());
   }
 
+  /** Replace the receive policy and apply it to every remote track now. */
+  setSubscriptionPolicy(policy: SubscriptionPolicy): void {
+    this.policy = policy;
+    this.applySubscriptionPolicy();
+  }
+
+  private applySubscriptionPolicy(): void {
+    this.room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => this.applyPolicyTo(p, pub)));
+  }
+
+  private applyPolicyTo(participant: RemoteParticipant, pub: RemoteTrackPublication): void {
+    const kind = pub.kind === Track.Kind.Audio ? 'audio' : 'video';
+    const want = this.policy ? this.policy(participant.identity, kind) : false;
+    if (pub.isDesired !== want) pub.setSubscribed(want);
+  }
+
   getRoom(): Room {
     return this.room;
   }
@@ -418,6 +444,14 @@ export class LiveKitManager {
     room.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
       this.participantStreams.delete(participant.identity);
       this.callbacks.onParticipantLeft(participant.identity);
+    });
+
+    room.on(RoomEvent.TrackPublished, (pub: RemoteTrackPublication, participant: RemoteParticipant) => {
+      this.applyPolicyTo(participant, pub);
+    });
+
+    room.on(RoomEvent.TrackSubscriptionStatusChanged, (_pub: RemoteTrackPublication, _status: unknown, participant: RemoteParticipant) => {
+      this.updateParticipantStream(participant);
     });
 
     room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
@@ -512,7 +546,9 @@ export class LiveKitManager {
     const micPub = participant.getTrackPublication(Track.Source.Microphone);
 
     const toMediaStream = (pub: RemoteTrackPublication | undefined): MediaStream | null => {
-      if (!pub?.track) return null;
+      // After an unsubscribe LiveKit can keep the old track object (live, but no
+      // data). Only a subscribed track counts, so stale audio is never played.
+      if (!pub?.track || !pub.isSubscribed) return null;
       const mediaTrack = (pub.track as RemoteTrack).mediaStreamTrack;
       if (!mediaTrack) return null;
       return new MediaStream([mediaTrack]);
