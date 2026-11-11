@@ -3,11 +3,9 @@
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search } from 'lucide-react';
-import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { tapeFontVars } from '../fonts';
-import { Wordmark } from '../SiteChrome';
+import { AppBar } from '../app/AppBar';
 import { useHome, type Booking, type Present } from './data';
 import { Sheet, takeName } from './Sheet';
 import { Console, Crew, NeedsYou, Shows } from './Side';
@@ -52,39 +50,21 @@ export function CallSheetHome() {
     { id: 'invite', label: 'Copy a guest link', hint: 'I', run: actions.invite, keywords: 'invite guest join' },
     { id: 'live', label: 'Go live', hint: 'L', href: '/dashboard/hosting', keywords: 'stream broadcast' },
     { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule', keywords: 'schedule calendar' },
-    { id: 'shows', label: 'All shows', href: '/dashboard/projects' },
+    { id: 'library', label: 'Library', hint: 'G L', href: '/dashboard/library', keywords: 'shows recordings sessions' },
     { id: 'clips', label: 'Review moments', href: '/dashboard/grow', keywords: 'clips ai' },
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', run: () => setHelp(true) },
     { id: 'settings', label: 'Settings', href: '/dashboard/settings' },
-    ...home.shows.filter((s) => s.recordingCount > 0).map((s) => ({ id: s.id, label: s.name, hint: `${s.recordingCount} takes`, href: `/dashboard/projects/${s.id}`, keywords: 'show' })),
+    ...home.shows.filter((s) => s.recordingCount > 0).map((s) => ({ id: s.id, label: s.name, hint: `${s.recordingCount} takes`, href: `/dashboard/library?show=${s.id}`, keywords: 'show' })),
     ...home.takes.slice(0, 60).map((t) => {
       const d = new Date(t.createdAt);
-      return { id: `t-${t.id}`, label: `${takeName(t)} in ${t.showName}`, hint: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), href: `/dashboard/projects/${t.showId}`, keywords: `take ${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long' })}` };
+      return { id: `t-${t.id}`, label: `${takeName(t)} in ${t.showName}`, hint: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), href: `/dashboard/library?show=${t.showId}`, keywords: `take ${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long' })}` };
     }),
   ];
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
-      <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-5 sm:px-8">
-          <div className="flex items-center gap-8">
-            <Link href="/" aria-label="Cue home" className={`rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
-            <nav aria-label="Studio" className="hidden items-center gap-6 text-[15px] text-[#4A4E55] md:flex">
-              <Link href="/dashboard" aria-current="page" className={`rounded font-medium text-black ${FOCUS}`}>Today</Link>
-              <Link href="/dashboard/projects" className={`rounded hover:text-black ${FOCUS}`}>Shows</Link>
-              <Link href="/dashboard/schedule" className={`rounded hover:text-black ${FOCUS}`}>Calendar</Link>
-              <Link href="/dashboard/grow" className={`rounded hover:text-black ${FOCUS}`}>Clips</Link>
-            </nav>
-          </div>
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => setOpen(true)} className={`flex items-center gap-2 rounded-full border border-[#E3E5E8] px-3 py-1.5 text-[14px] text-[#6B6F76] hover:border-black hover:text-black ${FOCUS}`}>
-              <Search size={15} /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="rounded border border-[#C9CDD2] px-1 text-[12px]">⌘K</kbd>
-            </button>
-            <Link href="/dashboard/profile" aria-label="Your profile" className={`rounded-full ${FOCUS}`}><Avatar name={user?.name || 'You'} src={user?.picture} size="sm" /></Link>
-          </div>
-        </div>
-      </header>
+      <AppBar current="today" onSearch={() => setOpen(true)} />
 
       <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
         {home.live.map((b) => <LiveNow key={b.id} b={b} people={home.present} me={user?.id} />)}

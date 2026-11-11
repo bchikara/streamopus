@@ -170,7 +170,7 @@ function GroupLine({ g, momentsByTake, onReview, renames }: { g: TakeGroup; mome
     <Line when={<><span className="block font-tape-display text-[22px] font-medium text-black">{w.big}</span>{w.small}</>}>
       <div className="rounded-[18px] p-2 pr-3 transition-colors hover:bg-[#F6F7F8]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
-          <Link href={`/dashboard/projects/${g.showId}`} aria-label={`Open ${g.showName}`} className={`rounded-[12px] ${FOCUS}`}><Frames takes={g.takes} /></Link>
+          <Link href={`/dashboard/library?show=${g.showId}`} aria-label={`Open ${g.showName}`} className={`rounded-[12px] ${FOCUS}`}><Frames takes={g.takes} /></Link>
           <div className="min-w-0 flex-1">
             <p className="text-[17px] font-medium"><Editable value={g.showName} label="Show name" className="text-[17px] font-medium" onSave={(n) => renames.show(g.showId, n)} /></p>
             <p className="text-[14px] text-[#6B6F76]">{many ? `${g.takes.length} takes` : takeName(lead)}</p>

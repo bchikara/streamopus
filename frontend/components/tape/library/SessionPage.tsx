@@ -1,0 +1,102 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, Pencil } from 'lucide-react';
+import { tapeFontVars } from '../fonts';
+import { AppBar } from '../app/AppBar';
+import { SafetyNote } from './SafetyNote';
+import { SessionFiles } from './SessionFiles';
+import { SessionMoments } from './SessionMoments';
+import { length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
+
+/**
+ * One session, opened. Modes on the same object rather than separate pages
+ * (Lightroom's Library/Develop, Resolve's pages): Overview, Files, Moments.
+ * Publish arrives as a fourth mode once publishing is real; until then it is
+ * not shown. Research: docs/APP_STRUCTURE_RESEARCH.md.
+ */
+
+type Mode = 'overview' | 'files' | 'moments';
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+
+function Overview({ item, onMode }: { item: SessionDetail; onMode: (m: Mode) => void }) {
+  const [takeId, setTakeId] = useState(item.takes[0]?.id);
+  const take = item.takes.find((t) => t.id === takeId) ?? item.takes[0];
+  // Studio takes keep their picture as a track; play the camera (or screen) track that's ready.
+  const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.type === 'video' && t.status === 'ready');
+  const tracks = item.takes.flatMap((t) => t.tracks);
+  const people = Array.from(new Set(tracks.map((t) => t.person)));
+  const waiting = item.clips.filter((c) => c.status === 'suggested').length;
+  const total = item.takes.reduce((s, t) => s + t.duration, 0);
+  return (
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div>
+        {playable
+          ? <video key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
+          : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">This take has no video to play yet.</div>}
+        {item.takes.length > 1 && (
+          <ul className="mt-3 flex flex-wrap gap-2" aria-label="Takes">
+            {item.takes.map((t, n) => (
+              <li key={t.id}><button type="button" aria-pressed={t.id === take.id} onClick={() => setTakeId(t.id)} className={`rounded-full border-[1.5px] px-3.5 py-1.5 text-[14px] font-medium ${t.id === take.id ? 'border-black bg-black text-white' : 'border-[#E3E5E8] hover:border-black'} ${FOCUS}`}>Take {n + 1} · {length(t.duration)}</button></li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <aside className="space-y-6">
+        <dl className="space-y-3 text-[15px]">
+          <div><dt className="text-[13px] text-[#6B6F76]">Recorded</dt><dd>{when(item.at)}</dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} /></dd></div>
+        </dl>
+        <div className="space-y-2">
+          {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full rounded-full bg-black px-5 py-3 text-[15px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
+          <button type="button" onClick={() => onMode('files')} className={`w-full rounded-full border-[1.5px] border-black px-5 py-3 text-[15px] font-medium hover:bg-black hover:text-white ${FOCUS}`}>Get the files</button>
+          <Link href={`/editor/${take.id}`} className={`flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[15px] font-medium text-[#4A4E55] hover:text-black ${FOCUS}`}><Pencil size={15} aria-hidden /> Open this take in the editor</Link>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+export function SessionPage({ sessionKey }: { sessionKey: string }) {
+  const { item, status, setItem } = useSessionDetail(sessionKey);
+  const [mode, setMode] = useState<Mode>('overview');
+  const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
+  const waiting = item?.clips.filter((c) => c.status === 'suggested').length ?? 0;
+  const modes: Array<{ id: Mode; label: string }> = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'files', label: 'Files' },
+    { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
+  ];
+
+  return (
+    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
+      <AppBar current="library" onSearch={() => { window.location.href = '/dashboard/library'; }} />
+      <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-10">
+        <Link href={item ? `/dashboard/library?show=${item.showId}` : '/dashboard/library'} className={`inline-flex items-center gap-1.5 rounded text-[15px] text-[#4A4E55] hover:text-black ${FOCUS}`}>
+          <ArrowLeft size={16} aria-hidden /> {item ? item.showName : 'Library'}
+        </Link>
+        {status === 'loading' && <div className="mt-6 h-[420px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading this session" />}
+        {status === 'missing' && <p className="mt-6 text-[17px]">This session isn’t in your library. It may have been deleted.</p>}
+        {status === 'failed' && <p role="alert" className="mt-6 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">This session didn’t load. Reload the page to try again.</p>}
+        {item && (
+          <>
+            <h1 className="mt-3 font-tape-display text-[clamp(2rem,4vw,3.2rem)] font-medium leading-[1.02] tracking-[-0.03em]">{item.name}</h1>
+            <div role="tablist" aria-label="Session" className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
+              {modes.map((m) => (
+                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
+              ))}
+            </div>
+            <div role="tabpanel" className="mt-8">
+              {mode === 'overview' && <Overview item={item} onMode={setMode} />}
+              {mode === 'files' && <SessionFiles takes={item.takes} />}
+              {mode === 'moments' && <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} />}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

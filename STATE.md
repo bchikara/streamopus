@@ -6,6 +6,24 @@ _Last updated: 2026-11-11_
 
 ---
 
+## Outside the studio: Library v1 (2026-11-11, BUILT + browser-verified, uncommitted)
+Structure approved ("continue") from `docs/APP_STRUCTURE_RESEARCH.md`: Today, Library, Setups (+ ⌘K, account menu); no Calendar/Clips/Go live/Analytics pages.
+- **Backend (REST):** `GET /api/library` (one item per session, takes grouped; people, track safety, clips waiting, shows) and `GET /api/library/:key` (key = session id or `rec-<recordingId>`; takes with tracks per person, clips). `controllers/libraryController.ts`, `routes/libraryRoutes.ts`, mounted in `server.ts`.
+- **Frontend:** shared `components/tape/app/AppBar.tsx` (Today · Library); `/dashboard/library` (shows column, dense list or grid, search with `/`, J/K + Enter); `/dashboard/library/[key]` with modes Overview (plays the camera track, facts, next steps, open in editor), Files (every track per person, status, download), Moments (keep/skip/undo queue, no scores shown). Home links now go to the Library.
+- **Not yet:** Setups; Publish mode; recap numbers for streams/webinars (needs go-live data); editor hand-off share link; rename/archive/bulk move; old `/dashboard/projects`, `/schedule`, `/grow`, `/hosting` pages still exist but are no longer linked from the bar.
+
+## Studio backstage v1 (2026-11-11, BUILT + browser-verified, uncommitted)
+Research and decisions: `docs/BACKSTAGE_RESEARCH.md` (three user segments; owner picked: land backstage, watch and hear the stage muted, private talk; defaults applied: guests kept apart, v1 = the nine shared needs).
+- **Server:** `Session.stage` (guests on stage, persisted; host always on stage), `services/stageState.ts` (stage state, in-memory private talks), `socket/handlers/stageHandlers.ts` (`stage:set`, `stage:all-on`, `talk:start`/`talk:end`, `backstage:status` relayed only to a `studio:<id>:control` room). Host cannot start a talk while recording (their mic is on tape); starting a recording ends the host's talk. Leaving on purpose gives up your stage place; a drop does not.
+- **Routing:** `lib/studio/routing.ts` (who hears/sees whom; 22 checks in `lib/studio/__checks__/routing.check.mjs`). LiveKit now `autoSubscribe:false` with a subscription policy, so backstage audio never reaches the stage's browsers (verified: unsubscribed tracks carry no data).
+- **Recording:** only people on stage record; brought on mid-recording starts a track, sent back stops it; producers start/stop the room recording without recording themselves.
+- **UI:** backstage strip with per-guest cards (preview, mic/camera names, headphones, network, permission problems, Talk, Bring on, Bring everyone on, "Not here yet" with Copy their link); stage tile actions (Talk/talkback, Backstage); guest backstage banner + self preview; "You're on stage" announcement; "Recording starts now" notice worded per place.
+- **Fixed along the way:** remote audio elements were keyed by an empty socket id, so with two or more remote people only one was heard; `text-cue-ink`/`bg-cue-ink` was never a Tailwind token (white-on-white text in several studio dialogs) — now `cue-bg`.
+- **Verified:** three Chrome windows (host, link guest, producer), 25 checks; two clean runs 25/25 (one earlier run scored 23 without my identifying which checks, likely leftover state).
+- **Leftovers done (2026-11-11, verified):** "safe to leave" for guests sent back (banner + host card show saving %, saved, or failed); producer timer shows the room's recording time; email invites whose link isn't opened show in "Not here yet" (member email stored on crew, host-only).
+- **Not yet:** later-phase items in the research doc.
+- **Next:** the app outside the studio, per `docs/APP_STRUCTURE_RESEARCH.md` (awaiting owner approval of the proposed structure).
+
 ## Studio Phase 1 — guests can join, roles are real (2026-11-11, BUILT + browser-verified, committed)
 Verified with two and three real browsers (fake media): host + account-free guest + producer in one LiveKit room; host and producer can record; guest sees REC; every person's tracks land in the host's recording.
 - **Access list:** `Session.crew[{userId,name,role,joinedAt}]` + `services/sessionAccess.ts` (`roleInSession`, `findSessionRole`, `canUploadTo`). Owner = host; crew = their role; everyone else has no access.

@@ -1,0 +1,166 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { LayoutGrid, List, Search } from 'lucide-react';
+import { tapeFontVars } from '../fonts';
+import { AppBar } from '../app/AppBar';
+import { SafetyNote } from './SafetyNote';
+import { frameUrl, length, useLibrary, when, type LibraryItem } from './data';
+
+/**
+ * The library: everything you've recorded, one line per session. Built like a
+ * tool's browser (Final Cut's library, Ableton's browser, Figma's recents),
+ * not a dashboard: shows on the left, a dense list you can search and walk
+ * with the keyboard, list or grid (Figma users asked for list view back).
+ * Research: docs/APP_STRUCTURE_RESEARCH.md.
+ */
+
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const VIEW_KEY = 'cue:library-view';
+
+function Frame({ item, className }: { item: LibraryItem; className: string }) {
+  const take = item.takes.find((t) => t.thumbnail);
+  return (
+    <span className={`relative block overflow-hidden rounded-[12px] bg-[#2B2E33] ${className}`}>
+      {take && <Image src={frameUrl(take.id)} alt="" fill sizes="240px" unoptimized className="object-cover" />}
+      {item.takes.length > 1 && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white">{item.takes.length} takes</span>}
+    </span>
+  );
+}
+
+function Meta({ item }: { item: LibraryItem }) {
+  return (
+    <span className="block truncate text-[14px] text-[#6B6F76]">
+      {item.showName}{item.people.length ? ` · ${item.people.join(', ')}` : ''} · {when(item.at)}
+    </span>
+  );
+}
+
+function Row({ item, selected }: { item: LibraryItem; selected: boolean }) {
+  return (
+    <li>
+      <Link href={`/dashboard/library/${item.key}`} data-selected={selected || undefined} className={`grid grid-cols-[112px_minmax(0,1fr)] items-center gap-4 rounded-[16px] p-2 pr-4 transition-colors hover:bg-[#F5F6F7] data-[selected]:bg-[#F5F6F7] sm:grid-cols-[112px_minmax(0,1fr)_auto] ${FOCUS}`}>
+        <Frame item={item} className="aspect-video w-[112px]" />
+        <span className="min-w-0">
+          <span className="block truncate text-[17px] font-medium">{item.name}</span>
+          <Meta item={item} />
+        </span>
+        <span className="col-span-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] sm:col-span-1 sm:justify-end">
+          <span className="tabular-nums text-[#4A4E55]">{length(item.durationSec)}</span>
+          <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />
+          {item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[13px] font-medium">{item.clipsWaiting} moment{item.clipsWaiting === 1 ? '' : 's'}</span>}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function Card({ item, selected }: { item: LibraryItem; selected: boolean }) {
+  return (
+    <li>
+      <Link href={`/dashboard/library/${item.key}`} data-selected={selected || undefined} className={`block rounded-[18px] p-2 transition-colors hover:bg-[#F5F6F7] data-[selected]:bg-[#F5F6F7] ${FOCUS}`}>
+        <Frame item={item} className="aspect-video w-full" />
+        <span className="mt-2 block truncate px-1 text-[16px] font-medium">{item.name}</span>
+        <span className="block px-1"><Meta item={item} /></span>
+        <span className="mt-1 flex items-center gap-3 px-1 text-[13px]"><SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />{item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 font-medium">{item.clipsWaiting} moments</span>}</span>
+      </Link>
+    </li>
+  );
+}
+
+function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputElement | null>) {
+  const router = useRouter();
+  const [index, setIndex] = useState(-1);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.key === '/' && !typing) { e.preventDefault(); searchRef.current?.focus(); return; }
+      if (typing && e.key !== 'Escape') return;
+      if (e.key === 'Escape') { (e.target as HTMLElement).blur?.(); return; }
+      if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); setIndex((i) => Math.min(items.length - 1, i + 1)); }
+      if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); setIndex((i) => Math.max(0, i - 1)); }
+      if (e.key === 'Enter' && items[index]) router.push(`/dashboard/library/${items[index].key}`);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [items, index, router, searchRef]);
+  return index;
+}
+
+export function LibraryPage() {
+  const params = useSearchParams();
+  const { data, failed } = useLibrary();
+  const [show, setShow] = useState<string | null>(params.get('show'));
+  const [q, setQ] = useState('');
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { try { if (localStorage.getItem(VIEW_KEY) === 'grid') setView('grid'); } catch { /* default list */ } }, []);
+  const pickView = (v: 'list' | 'grid') => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* not remembered */ } };
+
+  const items = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (data?.items ?? []).filter((i) => (!show || i.showId === show) && (!needle || `${i.name} ${i.showName} ${i.people.join(' ')}`.toLowerCase().includes(needle)));
+  }, [data, show, q]);
+  const shows = (data?.shows ?? []).filter((s) => s.sessions > 0);
+  const selected = useListKeys(items, searchRef);
+
+  return (
+    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
+      <AppBar current="library" onSearch={() => searchRef.current?.focus()} />
+      <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
+            {data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2 rounded-full border border-[#E3E5E8] px-3 py-2 text-[15px] focus-within:border-black">
+              <Search size={16} className="text-[#6B6F76]" aria-hidden />
+              <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-[220px] bg-transparent outline-none placeholder:text-[#9AA0A8]" />
+              <kbd aria-hidden className="rounded border border-[#C9CDD2] px-1 text-[12px] text-[#6B6F76]">/</kbd>
+            </label>
+            <div role="radiogroup" aria-label="View" className="flex rounded-full border border-[#E3E5E8] p-1">
+              {(['list', 'grid'] as const).map((v) => (
+                <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => pickView(v)} className={`grid h-8 w-8 place-items-center rounded-full ${view === v ? 'bg-black text-white' : 'text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
+                  {v === 'list' ? <List size={16} /> : <LayoutGrid size={16} />}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-10 grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+          <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
+            <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
+            <ul className="flex gap-1 overflow-x-auto lg:flex-col">
+              {[{ id: null, name: 'All sessions', sessions: data?.items.length ?? 0 }, ...shows].map((s) => (
+                <li key={s.id ?? 'all'}>
+                  <button type="button" aria-pressed={show === s.id} onClick={() => setShow(s.id)} className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-[15px] ${show === s.id ? 'bg-black text-white' : 'hover:bg-[#F5F6F7]'} ${FOCUS}`}>
+                    <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${show === s.id ? 'text-white/70' : 'text-[#9AA0A8]'}`}>{s.sessions}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <section aria-label="Sessions">
+            {failed ? <p role="alert" className="rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your library didn’t load. Reload the page to try again.</p>
+              : !data ? <div className="h-[420px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your library" />
+                : items.length === 0 ? (
+                  <div className="rounded-[18px] border-2 border-dashed border-[#C9CDD2] p-8 text-center">
+                    <p className="text-[17px] font-medium">{data.items.length === 0 ? 'Nothing recorded yet.' : 'Nothing matches that.'}</p>
+                    <p className="mt-1 text-[15px] text-[#6B6F76]">{data.items.length === 0 ? 'Your sessions land here, every track kept safe.' : 'Try another word, or pick All sessions.'}</p>
+                    {data.items.length === 0 && <Link href="/dashboard" className={`mt-4 inline-block rounded-full bg-black px-5 py-2.5 text-[15px] font-medium text-white ${FOCUS}`}>Start recording</Link>}
+                  </div>
+                ) : view === 'list'
+                  ? <ul className="-mx-2 space-y-1">{items.map((i, n) => <Row key={i.key} item={i} selected={n === selected} />)}</ul>
+                  : <ul className="-mx-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{items.map((i, n) => <Card key={i.key} item={i} selected={n === selected} />)}</ul>}
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

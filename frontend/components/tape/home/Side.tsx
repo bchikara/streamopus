@@ -149,12 +149,12 @@ export function Shows({ shows, onCleanup }: { shows: Show[]; onCleanup: (ids: st
     <section aria-labelledby="shows-title">
       <div className="flex items-center justify-between">
         <h2 id="shows-title" className="text-[17px] font-semibold">Shows <span className="font-normal text-[#6B6F76]">{list.length}</span></h2>
-        <Link href="/dashboard/projects" className={`flex items-center gap-0.5 rounded text-[14px] font-medium ${FOCUS}`}>All <ChevronRight size={15} /></Link>
+        <Link href="/dashboard/library" className={`flex items-center gap-0.5 rounded text-[14px] font-medium ${FOCUS}`}>All <ChevronRight size={15} /></Link>
       </div>
       <ul className="mt-3 space-y-1">
         {list.slice(0, 5).map((s) => (
           <li key={s.id}>
-            <Link href={`/dashboard/projects/${s.id}`} className={`flex items-center gap-3 rounded-[12px] p-1.5 hover:bg-[#F6F7F8] ${FOCUS}`}>
+            <Link href={`/dashboard/library?show=${s.id}`} className={`flex items-center gap-3 rounded-[12px] p-1.5 hover:bg-[#F6F7F8] ${FOCUS}`}>
               <span className="relative aspect-video w-[56px] shrink-0 overflow-hidden rounded-[8px] bg-[#E3E5E8]">
                 {s.thumbnail && <Image src={`${API_BASE_URL}${s.thumbnail}`} alt="" fill sizes="56px" unoptimized className="object-cover" />}
               </span>
