@@ -53,8 +53,10 @@ function cropped(o: Layer, h: Handle, dx: number, dy: number): Partial<Layer> {
   return { x, y, w, h: hh, crop: c };
 }
 
-export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit }: {
-  scene: Scene; selected: string | null; onSelect: (id: string | null) => void;
+export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, sources, cropMode = false, onMenu }: {
+  scene: Scene; selected: string | null; onSelect: (id: string | null) => void; sources?: Map<string, MediaStream>;
+  /** Handles crop instead of resize, without holding Alt (the visible Crop button). */
+  cropMode?: boolean; onMenu?: (id: string | null, x: number, y: number) => void;
   onPreview: (id: string, patch: Partial<Layer>) => void; onCommit: (id: string, patch: Partial<Layer>) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -66,7 +68,7 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit }:
     e.stopPropagation();
     onSelect(layer.id);
     if (layer.locked) return;
-    drag.current = { kind, crop: e.altKey && kind !== 'move', aspect: e.shiftKey, x0: e.clientX, y0: e.clientY, orig: layer };
+    drag.current = { kind, crop: (e.altKey || cropMode) && kind !== 'move', aspect: e.shiftKey, x0: e.clientX, y0: e.clientY, orig: layer };
     last.current = null;
     box.current?.setPointerCapture(e.pointerId);
   };
@@ -96,16 +98,16 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit }:
     drag.current = null; last.current = null; setGuides({ x: null, y: null });
   };
 
-  const sel = scene.layers.find((l) => l.id === selected && l.visible);
+  const sel = scene.layers.find((l) => l.id === selected && l.visible && l.type !== 'audio');
   return (
-    <div className="relative select-none overflow-hidden rounded-[14px] bg-[#121316] shadow-[0_0_0_1px_#2B2E33]">
-      <SceneRenderer tiles={SAMPLE} scene={scene} mode="edit" asset={assetUrl} />
-      <div ref={box} className="absolute inset-0" onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => onSelect(null)}>
-        {[...scene.layers].filter((l) => l.visible).map((l) => (
-          <div key={l.id} role="button" aria-label={`Select ${l.name}`} tabIndex={-1} onPointerDown={(e) => start(e, l, 'move')} className="absolute" style={{ left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: `${l.h}%`, transform: l.rotation ? `rotate(${l.rotation}deg)` : undefined, cursor: l.locked ? 'default' : 'move' }} />
+    <div className="relative select-none bg-[#121316] shadow-[0_1px_2px_rgba(0,0,0,0.08),0_12px_40px_rgba(0,0,0,0.12)]">
+      <SceneRenderer tiles={SAMPLE} scene={scene} mode="edit" asset={assetUrl} sources={sources} />
+      <div ref={box} className="absolute inset-0" onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => onSelect(null)} onContextMenu={(e) => { e.preventDefault(); onMenu?.(null, e.clientX, e.clientY); }}>
+        {[...scene.layers].filter((l) => l.visible && l.type !== 'audio').map((l) => (
+          <div key={l.id} role="button" aria-label={`Select ${l.name}`} tabIndex={-1} onPointerDown={(e) => { if (e.button === 0) start(e, l, 'move'); else e.stopPropagation(); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onSelect(l.id); onMenu?.(l.id, e.clientX, e.clientY); }} className="absolute" style={{ left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: `${l.h}%`, transform: l.rotation ? `rotate(${l.rotation}deg)` : undefined, cursor: l.locked ? 'default' : 'move' }} />
         ))}
         {sel && (
-          <div className="pointer-events-none absolute outline outline-2 outline-[#C7F000]" style={{ left: `${sel.x}%`, top: `${sel.y}%`, width: `${sel.w}%`, height: `${sel.h}%`, transform: sel.rotation ? `rotate(${sel.rotation}deg)` : undefined }}>
+          <div className={`pointer-events-none absolute outline outline-2 ${cropMode ? 'outline-[#FF3B1F]' : 'outline-[#C7F000]'}`} style={{ left: `${sel.x}%`, top: `${sel.y}%`, width: `${sel.w}%`, height: `${sel.h}%`, transform: sel.rotation ? `rotate(${sel.rotation}deg)` : undefined }}>
             {!sel.locked && HANDLES.map((h) => (
               <span key={h} onPointerDown={(e) => start(e, sel, h)} className="pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[3px] border-2 border-[#C7F000] bg-black" style={{ left: POS[h].left, top: POS[h].top, cursor: POS[h].cursor }} />
             ))}

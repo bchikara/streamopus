@@ -409,7 +409,8 @@ export class LiveKitManager {
 
   private applyPolicyTo(participant: RemoteParticipant, pub: RemoteTrackPublication): void {
     const kind = pub.kind === Track.Kind.Audio ? 'audio' : 'video';
-    const want = this.policy ? this.policy(participant.identity, kind) : false;
+    // Scene sources (`src:` tracks) are for the stream renderer only; people in the call never need them.
+    const want = !pub.trackName.startsWith('src:') && (this.policy ? this.policy(participant.identity, kind) : false);
     if (pub.isDesired !== want) pub.setSubscribed(want);
   }
 

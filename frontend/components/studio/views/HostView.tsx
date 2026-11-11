@@ -34,6 +34,8 @@ import { StudioNavbar } from '@/components/studio/StudioNavbar';
 import { ScriptEditorPanel } from '@/components/studio/ScriptEditorPanel';
 import { SidebarIconRail, type StudioPanel } from '@/components/studio/SidebarIconRail';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
+import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useSceneSources } from '@/components/studio/backstage/useSceneSources';
 import '../../../app/studio/script-editor.css';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
@@ -76,6 +78,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     localStream, localMicStream, isCameraOn, isMicOn,
   });
   const sessionName = backstage.sessionName || 'Studio';
+  // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
+  const { getRoom } = useResilientStudio();
+  const sceneSources = useSceneSources({ getRoom, scene: backstage.liveScene?.active ?? null, enabled: role === 'host' && isJoined && backstage.place === 'stage' });
   // A guest backstage is in the room but not being recorded.
   const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
 
@@ -369,7 +374,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               </div>
             </div>
 
-            {canRun && <SceneStrip scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} />}
+            {canRun && <SceneStrip scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} />}
 
             {canRun && (
               <BackstageStrip
@@ -469,6 +474,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
           hostId={backstage.hostId}
           scene={backstage.liveScene?.active ?? null}
+          sources={sceneSources.streams}
         />
       )}
 

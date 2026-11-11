@@ -4,7 +4,11 @@
  * canvas; crop is percent of the layer's source trimmed from each edge.
  */
 
-export const LAYER_TYPES = ['person', 'grid', 'screen', 'image', 'video', 'text', 'color'] as const;
+export const LAYER_TYPES = [
+  'person', 'grid', 'screen',
+  'camera', 'display', 'audio',
+  'image', 'slideshow', 'video', 'text', 'color', 'web',
+] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
 export interface Crop { t: number; r: number; b: number; l: number }
@@ -12,6 +16,8 @@ export interface Layer {
   id: string; type: LayerType; name: string;
   x: number; y: number; w: number; h: number; rotation: number;
   crop: Crop; opacity: number; radius: number; visible: boolean; locked: boolean;
+  /** Mirror the layer; volume (0 to 1) and mute are the mixer's, for layers with sound. */
+  flipH?: boolean; flipV?: boolean; volume?: number; muted?: boolean;
   props: Record<string, string | number | boolean>;
 }
 export interface Scene { id: string; name: string; layers: Layer[] }
@@ -49,6 +55,18 @@ export function cropBox(c: Crop): { left: string; top: string; width: string; he
   return { left: `${(-c.l / w) * 100}%`, top: `${(-c.t / h) * 100}%`, width: `${(100 / w) * 100}%`, height: `${(100 / h) * 100}%` };
 }
 
+/**
+ * Which captured device a layer shows or plays: the host publishes each one
+ * once as a LiveKit track named `src:<key>`, so several layers and scenes can
+ * share one webcam. Null for layers that need no capture.
+ */
+export function sourceKey(l: Layer): string | null {
+  if (l.type === 'camera' && l.props.deviceId) return `camera:${String(l.props.deviceId)}`;
+  if (l.type === 'audio' && l.props.deviceId) return `audio:${String(l.props.deviceId)}`;
+  if (l.type === 'display') return 'display';
+  return null;
+}
+
 let counter = 0;
 export const newId = () => `l${Date.now().toString(36)}${(counter++).toString(36)}`;
 
@@ -62,6 +80,11 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     video: { name: 'Video', w: 40, h: 40, props: { src: '', loop: true, muted: true, fit: 'cover' } },
     text: { name: 'Text', x: 5, y: 80, w: 50, h: 10, props: { text: 'Your text', size: 3, color: '#ffffff', weight: 600, align: 'left', background: '#00000000' } },
     color: { name: 'Background', x: 0, y: 0, w: 100, h: 100, props: { color: '#121316' } },
+    camera: { name: 'Webcam', x: 66, y: 60, w: 30, h: 33.75, radius: 16, props: { device: '', deviceId: '', mirror: false, fit: 'cover' } },
+    display: { name: 'Screen capture', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain', audio: true } },
+    audio: { name: 'Audio input', x: 2, y: 88, w: 14, h: 8, props: { device: '', deviceId: '' } },
+    slideshow: { name: 'Slideshow', w: 40, h: 40, props: { srcs: '', seconds: 8, fit: 'contain' } },
+    web: { name: 'Web page', w: 40, h: 40, props: { url: '' } },
   };
   return { ...base, ...byType[type], ...at };
 }

@@ -22,10 +22,22 @@ function readMeta(metadata: string | undefined): { stage: string[]; scene: Scene
 
 const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? new MediaStream([pub.track.mediaStreamTrack]) : null);
 
-export interface StageRoomView { tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; scene: Scene | null; connected: boolean; failed: boolean }
+/** The host's scene sources: video by key (camera:<id>, display) and sound by key (audio:<id>, display:audio). */
+export interface SceneSourceTracks { video: Map<string, MediaStream>; audio: Map<string, MediaStream> }
+export interface StageRoomView { tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; connected: boolean; failed: boolean }
+
+function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
+  const out: SceneSourceTracks = { video: new Map(), audio: new Map() };
+  host?.trackPublications.forEach((pub) => {
+    if (!pub.trackName.startsWith('src:')) return;
+    const s = streamOf(pub);
+    if (s) (pub.kind === Track.Kind.Video ? out.video : out.audio).set(pub.trackName.slice(4), s);
+  });
+  return out;
+}
 
 export function useStageRoom(url: string | null, token: string | null): StageRoomView {
-  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], scene: null, connected: false, failed: false });
+  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, connected: false, failed: false });
   const roomRef = useRef<Room | null>(null);
 
   useEffect(() => {
@@ -48,7 +60,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const sharer = people.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
       const audio = people.flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));
-      setView({ tiles, screen, audio, scene, connected: true, failed: false });
+      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(stage[0])), scene, connected: true, failed: false });
     };
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,

@@ -18,6 +18,7 @@ export function useSceneDoc(setupId: string, initial: Scene[]) {
   const [save, setSave] = useState<SaveState>('saved');
   const [, setDepth] = useState(0); // re-render when the history changes
   const committed = useRef(initial);
+  const latest = useRef(initial);
   const past = useRef<Scene[][]>([]);
   const future = useRef<Scene[][]>([]);
   const timer = useRef<number>(0);
@@ -35,18 +36,26 @@ export function useSceneDoc(setupId: string, initial: Scene[]) {
 
   const show = useCallback((next: Scene[]) => {
     committed.current = next;
+    latest.current = next;
     setScenes(next);
     setDepth((d) => d + 1);
     persist(next);
   }, [persist]);
 
   /** Live change during a drag: shown at once, not yet an undo step. */
-  const preview = useCallback((next: Scene[]) => setScenes(next), []);
+  const preview = useCallback((next: Scene[]) => { latest.current = next; setScenes(next); }, []);
   /** Finished change: one undo step, then saved. */
   const commit = useCallback((next: Scene[]) => {
     past.current = [...past.current.slice(-99), committed.current];
     future.current = [];
     show(next);
+  }, [show]);
+  /** End of a live change (a drag in a list): keep what is on screen as one undo step. */
+  const settle = useCallback(() => {
+    if (latest.current === committed.current) return;
+    past.current = [...past.current.slice(-99), committed.current];
+    future.current = [];
+    show(latest.current);
   }, [show]);
   const undo = useCallback(() => {
     const prev = past.current.pop();
@@ -62,7 +71,7 @@ export function useSceneDoc(setupId: string, initial: Scene[]) {
     show(next);
   }, [show]);
 
-  return { scenes, save, preview, commit, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
+  return { scenes, save, preview, commit, settle, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
 
 export function patchLayer(scenes: Scene[], sceneId: string, layerId: string, patch: Partial<Layer>): Scene[] {

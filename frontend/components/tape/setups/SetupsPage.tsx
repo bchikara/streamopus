@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { SceneEditor } from './scenes/SceneEditor';
+import { ScenesOverview } from './ScenesOverview';
 import { Plus } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
@@ -91,7 +91,7 @@ export function SetupsPage() {
           </div>
         )}
         {setups && current && mode === 'scenes' && (
-          <div className="mt-6"><SceneEditor key={current.id} setupId={current.id} initial={current.scenes} /></div>
+          <div className="mt-6"><ScenesOverview setup={current} /></div>
         )}
         {setups && !(current && mode === 'scenes') && (
           <div className="mt-10 grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-12">

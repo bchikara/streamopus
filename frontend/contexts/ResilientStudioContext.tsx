@@ -19,6 +19,7 @@ import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
+import type { Room } from 'livekit-client';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
 import { logger } from '@/lib/logger';
 import { stageStore } from '@/lib/studio/stageStore';
@@ -59,6 +60,8 @@ export interface GlobalAudioSetting {
 
 interface ResilientStudioContextValue {
   sessionId: string | null;
+  /** The live LiveKit room, for publishing scene sources (webcams, screens, extra mics). */
+  getRoom: () => Room | null;
   role: 'host' | 'producer' | 'guest';
 
   localStream: MediaStream | null;
@@ -561,8 +564,10 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const getRoom = useCallback(() => studioManagerRef.current?.getRoom() ?? null, []);
   const value: ResilientStudioContextValue = {
     sessionId,
+    getRoom,
     role,
     localStream,
     localMicStream,

@@ -8,7 +8,11 @@ import { randomUUID } from 'crypto';
  * asset address or https, because the stream renderer will draw it.
  */
 
-export const LAYER_TYPES = ['person', 'grid', 'screen', 'image', 'video', 'text', 'color'] as const;
+export const LAYER_TYPES = [
+  'person', 'grid', 'screen', // people in the call
+  'camera', 'display', 'audio', // the host's own devices: any webcam, screen/window/tab capture, extra mic
+  'image', 'slideshow', 'video', 'text', 'color', 'web', // media and graphics
+] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
 export interface Crop { t: number; r: number; b: number; l: number }
@@ -16,6 +20,7 @@ export interface Layer {
   id: string; type: LayerType; name: string;
   x: number; y: number; w: number; h: number; rotation: number;
   crop: Crop; opacity: number; radius: number; visible: boolean; locked: boolean;
+  flipH: boolean; flipV: boolean; volume: number; muted: boolean;
   props: Record<string, string | number | boolean>;
 }
 export interface Scene { id: string; name: string; layers: Layer[] }
@@ -50,6 +55,17 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       background: colour(p.background, '#00000000'),
     };
     case 'color': return { color: colour(p.color, '#121316') };
+    case 'camera': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200), mirror: bool(p.mirror, false), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
+    case 'display': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), audio: bool(p.audio, true) };
+    case 'audio': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200) };
+    case 'slideshow': {
+      const srcs = str(p.srcs, 5000).split('|').map(media).filter(Boolean).slice(0, 20).join('|');
+      return { srcs, seconds: num(p.seconds, 2, 120, 8), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
+    }
+    case 'web': {
+      const url = str(p.url, 500);
+      return { url: /^https:\/\/\S+$/.test(url) ? url : '' };
+    }
   }
 }
 
@@ -66,6 +82,7 @@ function layer(raw: unknown): Layer | null {
     crop: { t: num(c.t, 0, 90, 0), r: num(c.r, 0, 90, 0), b: num(c.b, 0, 90, 0), l: num(c.l, 0, 90, 0) },
     opacity: num(l.opacity, 0, 1, 1), radius: num(l.radius, 0, 50, 0),
     visible: bool(l.visible, true), locked: bool(l.locked, false),
+    flipH: bool(l.flipH, false), flipV: bool(l.flipV, false), volume: num(l.volume, 0, 1, 1), muted: bool(l.muted, false),
     props: props(type, (l.props && typeof l.props === 'object' ? l.props : {}) as Record<string, unknown>),
   };
 }
@@ -88,6 +105,6 @@ export function sanitizeScenes(input: unknown): Scene[] | string {
 export function defaultScenes(): Scene[] {
   return [{
     id: randomUUID(), name: 'Live',
-    layers: [{ id: randomUUID(), type: 'grid', name: 'Everyone on stage', x: 2.5, y: 4.4, w: 95, h: 91.1, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, props: { nameTags: true } }],
+    layers: [{ id: randomUUID(), type: 'grid', name: 'Everyone on stage', x: 2.5, y: 4.4, w: 95, h: 91.1, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, flipH: false, flipV: false, volume: 1, muted: false, props: { nameTags: true } }],
   }];
 }

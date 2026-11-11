@@ -56,13 +56,15 @@ interface RendererProps {
   mode?: StageMode;
   /** Turns a stored media path (/api/setups/assets/...) into a loadable URL. */
   asset?: (src: string) => string;
+  /** The host's captured sources (webcam, screen/window) by layer id. */
+  sources?: Map<string, MediaStream>;
 }
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s }: RendererProps) {
+export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources }: RendererProps) {
   if (scene) {
     return (
       <div className="relative aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>
-        <LayerStage scene={scene} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} />
+        <LayerStage scene={scene} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} />
       </div>
     );
   }

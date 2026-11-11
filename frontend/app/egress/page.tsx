@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { DEFAULT_LOOK, SceneRenderer } from '@/components/stage/SceneRenderer';
 import { useStageRoom } from '@/lib/stage/useStageRoom';
 import { assetUrl } from '@/lib/stage/assets';
+import { sourceKey, type Scene } from '@/lib/stage/scene';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -14,10 +15,25 @@ import { assetUrl } from '@/lib/stage/assets';
  * https://docs.livekit.io/transport/media/ingress-egress/egress/custom-template/
  */
 
-function Audio({ stream }: { stream: MediaStream }) {
+function Audio({ stream, volume = 1 }: { stream: MediaStream; volume?: number }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream; }, [stream]);
+  useEffect(() => { if (ref.current) ref.current.volume = Math.min(1, Math.max(0, volume)); }, [volume]);
   return <audio ref={ref} autoPlay />;
+}
+
+/** Sound from the host's scene sources that the live scene uses, at the mixer's volume. */
+function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>): Array<{ key: string; stream: MediaStream; volume: number }> {
+  if (!scene) return [];
+  const seen = new Set<string>();
+  return scene.layers.flatMap((l) => {
+    if (!l.visible || l.muted) return [];
+    const key = l.type === 'display' ? (l.props.audio ? 'display:audio' : null) : l.type === 'audio' ? sourceKey(l) : null;
+    const stream = key ? audio.get(key) : undefined;
+    if (!key || !stream || seen.has(key)) return [];
+    seen.add(key);
+    return [{ key, stream, volume: l.volume ?? 1 }];
+  });
 }
 
 function Template() {
@@ -37,9 +53,10 @@ function Template() {
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
       <div className="w-full">
-        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={view.scene} asset={assetUrl} />
+        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={view.scene} asset={assetUrl} sources={view.sources.video} />
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
+      {sceneSound(view.scene, view.sources.audio).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
     </main>
   );
 }
