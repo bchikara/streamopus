@@ -83,17 +83,38 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
   try {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     if (!name) { res.status(400).json({ success: false, message: 'Give the setup a name.' }); return; }
-    const destinations = buildDestinations(req.body?.destinations);
+    // A setup can start from scenes alone (a template); destinations can be added before going live.
+    const destinations = req.body?.destinations === undefined ? [] : buildDestinations(req.body.destinations);
     if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
+    const scenes = req.body?.scenes === undefined ? undefined : sanitizeScenes(req.body.scenes);
+    if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
     const first = (await Setup.countDocuments({ userId: req.user?.userId })) === 0;
     const setup = await Setup.create({
       userId: req.user?.userId, name, destinations, isDefault: first,
       quality: req.body?.quality === '720p' ? '720p' : '1080p',
+      ...(scenes ? { scenes } : {}),
     });
     res.status(201).json({ success: true, setup: listed(setup) });
   } catch (error) {
     logger.error('Create setup failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the setup' });
+  }
+};
+
+/** A copy with the same scenes, quality and destinations (stream keys stay encrypted, never sent to the browser). */
+export const duplicateSetup = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const src = await owned(req);
+    if (!src) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
+    const copy = await Setup.create({
+      userId: src.userId, name: `${src.name} copy`.slice(0, 60), isDefault: false, quality: src.quality,
+      destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4 })),
+      scenes: src.scenes,
+    });
+    res.status(201).json({ success: true, setup: listed(copy) });
+  } catch (error) {
+    logger.error('Duplicate setup failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not duplicate the setup' });
   }
 };
 

@@ -61,3 +61,22 @@ export function toDraft(s: Setup): SetupDraft {
     destinations: s.destinations.map((d) => ({ id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4 })),
   };
 }
+
+/** A new setup that starts from scenes (a show type or blank); destinations come later. */
+export async function createFromScenes(name: string, scenes?: Scene[]): Promise<{ setup?: Setup; error?: string }> {
+  const r = (await api.post('/api/setups', { name, ...(scenes ? { scenes } : {}) })) as Body;
+  return r.setup ? { setup: r.setup } : { error: r.message ?? 'Could not create the setup.' };
+}
+export async function duplicateSetup(id: string): Promise<Setup | null> {
+  return ((await api.post(`/api/setups/${id}/duplicate`, {})) as Body).setup ?? null;
+}
+export async function renameSetup(id: string, name: string): Promise<Setup | null> {
+  return ((await api.put(`/api/setups/${id}`, { name })) as Body).setup ?? null;
+}
+/** Save scenes from outside the editor, with the same stale-save protection (409 returns the newer setup). */
+export async function saveScenes(id: string, scenes: Scene[], rev: number): Promise<{ setup?: Setup; conflict?: Setup; error?: string }> {
+  const r = (await api.put(`/api/setups/${id}`, { scenes, scenesRev: rev })) as Body & { status?: number };
+  if (r.success && r.setup) return { setup: r.setup };
+  if (r.status === 409 && r.setup) return { conflict: r.setup };
+  return { error: r.message ?? 'Could not save the scenes.' };
+}

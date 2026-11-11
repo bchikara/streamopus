@@ -6,6 +6,14 @@ _Last updated: 2026-11-11_
 
 ---
 
+## Setups S1 parity batch (2026-11-11, BUILT + verified, see docs/setups/07)
+- Editor: multi-select (click, Cmd/Shift-click, box select, Cmd+A, Esc), align and distribute, Cmd-drag without snapping, named undo with a notice, delete-scene confirm, Scene source (nested scenes travel with the live scene), OBS dB meters (per channel, peak hold, after the fader, fader in dB), filters per source (chroma key, colour, mask, shadow, blur; `components/stage/filters.tsx`), per-scene transitions (cut, fade, slide, stinger; `components/stage/SceneTransition.tsx`) and hotkeys.
+- Studio: scene hotkeys; Studio Mode (Preview and Program in the Stream panel, Transition button).
+- Saves: `Setup.scenesRev`; stale saves get 409 and the editor offers "Load the newer version" or "Keep mine". Added after a stale tab overwrote the owner's Game night scenes during testing; those were rebuilt by hand (device picks and hotkeys need re-choosing).
+- Setups page: gallery of cards (thumbnail, scenes, destinations, last used; rename, duplicate, make default, delete), new setup from a show type with no stream key needed (`POST /api/setups` accepts scenes, destinations optional; `POST /api/setups/:id/duplicate`), detail with scenes managed in place (drag reorder, rename, duplicate, delete, add blank or from a show type).
+- Testing rule now: browser tests use a throwaway setup, never the owner's.
+- Verified on the recorded stream: fade blends red into blue over 1 s of frames, chroma key removes green, nested scene drawn.
+
 ## Setups S1a v3: Streamlabs layout, game audio, widgets, people placement (2026-11-11, BUILT + verified)
 - Owner feedback: "too much empty space", "side should be resizable", "gameplay and audio coming, not just widgets", "this placement I didn't like". Research in `docs/setups/07` and `08`.
 - Editor: Streamlabs layout with resizable docks (`Splitter.tsx`, sizes in localStorage), Properties only while selected, selection clipped to the canvas, preview with 1 to 12 people.

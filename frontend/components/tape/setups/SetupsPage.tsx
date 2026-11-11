@@ -2,135 +2,134 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ScenesOverview } from './ScenesOverview';
-import { Plus } from 'lucide-react';
+import { ArrowLeft, Copy, Pencil, Plus, Star } from 'lucide-react';
+import Link from 'next/link';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
-import { PlatformMark } from './PlatformMark';
+import { NewSetupDialog } from './NewSetupDialog';
+import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
-import { deleteSetup, listSetups, makeDefault, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
+import { SetupGallery, usedText, type CardActions } from './SetupGallery';
+import { createFromScenes, deleteSetup, duplicateSetup, listSetups, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
+import type { SceneTemplate } from './scenes/templates';
 
 /**
- * Setups: reusable go-live kits, the way OBS keeps profiles (research:
- * docs/APP_STRUCTURE_RESEARCH.md, streamers asked for saved setups more than
- * any page). Your setups on the left, the chosen one open on the right.
- * Going live in the studio picks a setup instead of retyping stream keys.
+ * Setups: reusable go-live kits, like OBS scene collections and profiles
+ * (docs/APP_STRUCTURE_RESEARCH.md, docs/setups). The page is a gallery of
+ * setups; one setup opens to its scenes and destinations. New setups start
+ * from a show type, and stream keys can come later.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-const BLANK: SetupDraft = { name: '', quality: '1080p', destinations: [{ platform: 'youtube', label: '', rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2', streamKey: '' }] };
-
-function used(iso: string | null): string {
-  if (!iso) return 'Not used yet';
-  return `Last used ${new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
-}
-
 type Mode = 'scenes' | 'destinations';
 
-export function SetupsPage() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const [mode, setMode] = useState<Mode>(params.get('mode') === 'destinations' ? 'destinations' : 'scenes');
+function useSetups() {
   const [setups, setSetups] = useState<Setup[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState<string | 'new' | null>(null);
+  const load = useCallback(async () => { const l = await listSetups(); if (l) setSetups(l); else setFailed(true); return l; }, []);
+  useEffect(() => { void load(); }, [load]);
+  const replace = (s: Setup) => setSetups((cur) => cur?.map((x) => (x.id === s.id ? s : x)) ?? null);
+  return { setups, failed, load, replace };
+}
+
+function Detail({ setup, mode, go, onSaved, onChanged }: { setup: Setup; mode: Mode; go: (m: Mode | null) => void; onSaved: (s: Setup) => void; onChanged: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const load = useCallback(async (pick?: string) => {
-    const list = await listSetups();
-    if (!list) { setFailed(true); return; }
-    setSetups(list);
-    const fromUrl = params.get('setup');
-    setSelected((cur) => pick ?? (cur && (cur === 'new' || list.some((s) => s.id === cur)) ? cur : fromUrl && list.some((s) => s.id === fromUrl) ? fromUrl : list[0]?.id ?? 'new'));
-  }, [params]);
-  useEffect(() => { void load(); }, [load]);
-
-  const current = setups?.find((s) => s.id === selected) ?? null;
-  const go = (m: Mode, id = selected) => {
-    setMode(m);
-    if (id && id !== 'new') router.replace(`/dashboard/setups?setup=${id}&mode=${m}`, { scroll: false });
-  };
+  const [confirmDel, setConfirmDel] = useState(false);
   const save = async (d: SetupDraft) => {
     setSaving(true); setError(null);
     const r = await saveSetup(d);
     setSaving(false);
-    if (r.error) { setError(r.error); return; }
-    await load(r.setup?.id);
+    if (r.error) setError(r.error); else if (r.setup) onSaved(r.setup);
   };
-  const remove = async () => {
-    if (!current) return;
-    await deleteSetup(current.id);
-    setConfirmDelete(false);
-    setSelected(null);
+  return (
+    <>
+      <button type="button" onClick={() => go(null)} className={`mt-6 flex items-center gap-1.5 rounded-full text-[14px] text-[#4A4E55] hover:text-black ${FOCUS}`}><ArrowLeft size={16} /> All setups</button>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <h2 className="font-tape-display text-[clamp(1.8rem,3vw,2.6rem)] font-medium leading-tight tracking-[-0.02em]">{setup.name}</h2>
+        {setup.isDefault && <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-semibold">Default</span>}
+        <span className="text-[14px] text-[#6B6F76]">{setup.quality} · {usedText(setup.lastUsedAt)}</span>
+        <div className="ml-auto flex gap-2">
+          {!setup.isDefault && <button type="button" onClick={() => void makeDefault(setup.id).then(onChanged)} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><Star size={15} /> Make default</button>}
+          <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><Copy size={15} /> Duplicate</button>
+          <Link href={`/dashboard/setups/${setup.id}/scenes`} className={`flex items-center gap-1.5 rounded-full bg-black px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}><Pencil size={15} /> Edit scenes</Link>
+        </div>
+      </div>
+      <div role="tablist" aria-label="Setup" className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
+        {(['scenes', 'destinations'] as const).map((m) => (
+          <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
+            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : `Destinations (${setup.destinations.length})`}
+          </button>
+        ))}
+      </div>
+      <div className="mt-6">
+        {mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} /> : (
+          <div className="max-w-[820px]">
+            {confirmDel && (
+              <div role="alertdialog" aria-label={`Delete ${setup.name}?`} className="mb-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
+                <p className="text-[15px]">Delete <b>{setup.name}</b>? Its scenes and saved stream keys go with it.</p>
+                <button type="button" onClick={() => void deleteSetup(setup.id).then(() => { go(null); onChanged(); })} className={`ml-auto rounded-full bg-[#C42A14] px-4 py-2 text-[14px] font-medium text-white ${FOCUS}`}>Delete</button>
+                <button type="button" onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium ${FOCUS}`}>Keep it</button>
+              </div>
+            )}
+            {setup.destinations.length === 0 && <p className="mb-5 rounded-[14px] bg-[#FFF6E5] p-3 text-[14px] text-[#5C4100]">This setup doesn’t stream anywhere yet. Add a platform and its stream key, then pick this setup when you go live.</p>}
+            <SetupEditor key={setup.id} initial={toDraft(setup)} isDefault={setup.isDefault} saving={saving} error={error} onSave={(d) => void save(d)}
+              onDelete={() => setConfirmDel(true)} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function SetupsPage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const { setups, failed, load, replace } = useSetups();
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const selectedId = params.get('setup');
+  const mode: Mode = params.get('mode') === 'destinations' ? 'destinations' : 'scenes';
+  const current = setups?.find((s) => s.id === selectedId) ?? null;
+  const go = (id: string | null, m: Mode = 'scenes') => router.replace(id ? `/dashboard/setups?setup=${id}&mode=${m}` : '/dashboard/setups', { scroll: false });
+
+  const act: CardActions = {
+    open: (s) => go(s.id),
+    rename: (s, name) => void renameSetup(s.id, name).then((x) => x && replace(x)),
+    duplicate: (s) => void duplicateSetup(s.id).then(() => load()),
+    makeDefault: (s) => void makeDefault(s.id).then(() => load()),
+    remove: (s) => void deleteSetup(s.id).then(() => load()),
+  };
+  const create = async (name: string, t: SceneTemplate | null) => {
+    setBusy(true); setCreateError(null);
+    const r = await createFromScenes(name, t ? t.scenes() : undefined);
+    setBusy(false);
+    if (!r.setup) { setCreateError(r.error ?? 'Could not create the setup.'); return; }
+    setCreating(false);
     await load();
+    go(r.setup.id);
   };
 
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
       <AppBar current="setups" />
       <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
-        <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Setups</h1>
-        <p className="mt-2 max-w-[60ch] text-[16px] text-[#4A4E55]">Save where your show goes once. When you go live, pick a setup and every destination starts together.</p>
-
-        {failed && <p role="alert" className="mt-8 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your setups didn’t load. Reload the page to try again.</p>}
-        {!setups && !failed && <div className="mt-10 h-[360px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your setups" />}
-        {setups && current && (
-          <div className="mt-8 flex flex-wrap items-center gap-3 border-b border-[#E3E5E8]">
-            <label className="sr-only" htmlFor="setup-pick">Setup</label>
-            <select id="setup-pick" value={current.id} onChange={(e) => { setSelected(e.target.value); go(mode, e.target.value); }} className="mb-2 rounded-full border border-[#C9CDD2] bg-white px-3 py-2 text-[15px] font-medium">
-              {setups.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isDefault ? ' (default)' : ''}</option>)}
-            </select>
-            <div role="tablist" aria-label="Setup" className="flex gap-1">
-              {(['scenes', 'destinations'] as const).map((m) => (
-                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m === 'scenes' ? 'Scenes' : 'Destinations'}</button>
-              ))}
+        {!current && (
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="mr-auto">
+              <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Setups</h1>
+              <p className="mt-2 max-w-[60ch] text-[16px] text-[#4A4E55]">Everything a show needs, saved once: its scenes, look and where it streams. Pick one when you go live.</p>
             </div>
-            <button type="button" onClick={() => { setSelected('new'); setMode('destinations'); }} className={`mb-2 ml-auto flex items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] px-3 py-1.5 text-[14px] font-medium hover:border-black ${FOCUS}`}><Plus size={15} /> New setup</button>
+            <button type="button" onClick={() => setCreating(true)} className={`flex items-center gap-1.5 rounded-full bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold hover:brightness-95 ${FOCUS}`}><Plus size={17} /> New setup</button>
           </div>
         )}
-        {setups && current && mode === 'scenes' && (
-          <div className="mt-6"><ScenesOverview setup={current} /></div>
-        )}
-        {setups && !(current && mode === 'scenes') && (
-          <div className="mt-10 grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-12">
-            <nav aria-label="Your setups">
-              <ul className="space-y-1">
-                {setups.map((s) => (
-                  <li key={s.id}>
-                    <button type="button" aria-current={selected === s.id || undefined} onClick={() => { setSelected(s.id); setError(null); setConfirmDelete(false); }} className={`w-full rounded-[14px] p-3 text-left ${selected === s.id ? 'bg-[#F5F6F7] ring-1 ring-black' : 'hover:bg-[#F5F6F7]'} ${FOCUS}`}>
-                      <span className="flex items-center justify-between gap-2"><span className="truncate text-[16px] font-medium">{s.name}</span>{s.isDefault && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 text-[12px] font-medium">Default</span>}</span>
-                      <span className="mt-2 flex items-center gap-1.5">{s.destinations.map((d) => <PlatformMark key={d.id} platform={d.platform} className="h-6 w-6" />)}<span className="ml-1 text-[13px] text-[#6B6F76]">{s.quality} · {used(s.lastUsedAt)}</span></span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button type="button" onClick={() => { setSelected('new'); setError(null); }} className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-[#9AA0A8] p-3 text-[15px] font-medium hover:border-black ${FOCUS}`}><Plus size={16} /> New setup</button>
-            </nav>
-            <section aria-label={current ? `Edit ${current.name}` : 'New setup'}>
-              {setups.length === 0 && selected === 'new' && <p className="mb-6 rounded-[16px] border border-[#E3E5E8] p-4 text-[15px] text-[#4A4E55]">No setups yet. Make your first one: name it, add where it goes, paste the stream key.</p>}
-              {confirmDelete && current && (
-                <div role="alertdialog" aria-label="Delete setup" className="mb-6 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
-                  <p className="text-[15px]">Delete <b>{current.name}</b>? Its saved stream keys go with it.</p>
-                  <button type="button" onClick={() => void remove()} className={`ml-auto rounded-full bg-[#C42A14] px-4 py-2 text-[14px] font-medium text-white ${FOCUS}`}>Delete</button>
-                  <button type="button" onClick={() => setConfirmDelete(false)} className={`rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium ${FOCUS}`}>Keep it</button>
-                </div>
-              )}
-              <SetupEditor
-                key={selected ?? 'none'}
-                initial={current ? toDraft(current) : BLANK}
-                isDefault={Boolean(current?.isDefault)}
-                saving={saving}
-                error={error}
-                onSave={(d) => void save(d)}
-                onDelete={current ? () => setConfirmDelete(true) : undefined}
-                onMakeDefault={current ? () => void makeDefault(current.id).then(() => load(current.id)) : undefined}
-              />
-            </section>
-          </div>
-        )}
+        {failed && <p role="alert" className="mt-8 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your setups didn’t load. Reload the page to try again.</p>}
+        {!setups && !failed && <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading your setups">{[0, 1, 2].map((i) => <div key={i} className="h-[300px] animate-pulse rounded-[18px] bg-[#F6F7F8]" />)}</div>}
+        {setups && !current && <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} />}
+        {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} />}
       </main>
+      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(n, t) => void create(n, t)} busy={busy} error={createError} />
     </div>
   );
 }
