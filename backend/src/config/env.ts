@@ -29,6 +29,8 @@ interface Env {
   LIVEKIT_API_KEY: string;
   LIVEKIT_API_SECRET: string;
   LIVEKIT_WS_URL: string;
+  /** Cue's stream renderer page (LiveKit custom egress template). Empty = LiveKit's default layout. */
+  EGRESS_TEMPLATE_URL: string;
 
   EMAIL_USER: string;
   EMAIL_APP_PASSWORD: string;
@@ -113,6 +115,7 @@ export const env: Env = {
   LIVEKIT_API_KEY: optional('LIVEKIT_API_KEY', 'devkey'),
   LIVEKIT_API_SECRET: optional('LIVEKIT_API_SECRET', 'secret'),
   LIVEKIT_WS_URL: optional('LIVEKIT_WS_URL', 'ws://localhost:7880'),
+  EGRESS_TEMPLATE_URL: optional('EGRESS_TEMPLATE_URL', ''),
 
   EMAIL_USER: optional('EMAIL_USER', ''),
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { logger } from '../utils/logger';
+import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
 
 function livekitConfig() {
@@ -7,7 +8,8 @@ function livekitConfig() {
     apiKey: process.env.LIVEKIT_API_KEY || 'devkey',
     apiSecret: process.env.LIVEKIT_API_SECRET || 'secret',
     wsUrl: process.env.LIVEKIT_WS_URL || 'ws://localhost:7880',
-    host: (process.env.LIVEKIT_WS_URL || 'ws://localhost:7880').replace(/^wss?:\/\//, ''),
+    // The server SDK needs an http(s) address; a bare host:port made every egress call fail with "Invalid URL".
+    host: (process.env.LIVEKIT_WS_URL || 'ws://localhost:7880').replace(/^ws(s?):\/\//, 'http$1://'),
   };
 }
 
@@ -72,7 +74,11 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       d.streamKey ? `${d.url.replace(/\/$/, '')}/${d.streamKey}` : d.url
     );
 
-    const info = await egressClient.startRoomCompositeEgress(roomName, new StreamOutput({ urls: streamUrls }));
+    // Cue's own renderer (stage only, branded) when configured; LiveKit's default grid otherwise.
+    const info = await egressClient.startRoomCompositeEgress(roomName, new StreamOutput({ urls: streamUrls }), {
+      layout: 'stage',
+      ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
+    });
     logger.info('LiveKit egress started', { roomName, egressId: info.egressId });
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Users, MessageCircle, Music } from 'lucide-react';
+import { Users, MessageCircle, Music, MonitorPlay } from 'lucide-react';
 
 /**
  * The studio's one side-panel switcher (Meet / Zoom pattern: a single panel
@@ -8,7 +8,7 @@ import { Users, MessageCircle, Music } from 'lucide-react';
  * panel replaces the one that was open; clicking the lit tab closes it.
  */
 
-export type StudioPanel = 'people' | 'chat' | 'media';
+export type StudioPanel = 'people' | 'chat' | 'media' | 'stream';
 
 interface SidebarIconRailProps {
   /** Host or producer: may play media into the room. */
@@ -24,6 +24,7 @@ const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; 
   { id: 'people', label: 'People', Icon: Users },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
   { id: 'media', label: 'Media', Icon: Music, runOnly: true },
+  { id: 'stream', label: 'Stream', Icon: MonitorPlay, runOnly: true },
 ];
 
 export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onToggle }: SidebarIconRailProps) {

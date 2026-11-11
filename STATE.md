@@ -6,6 +6,14 @@ _Last updated: 2026-11-11_
 
 ---
 
+## Setups S0: Cue's own stream renderer (2026-11-11, BUILT + verified, see docs/setups/PLAN.md)
+- **Live output now testable locally** (docs/local-dev.md "Testing live output locally"): LiveKit with Redis + LAN node IP, Colima, MediaMTX RTMP receiver, LiveKit Egress (`dev/egress.yaml`).
+- **Fixed:** egress start always failed with "Invalid URL" (server SDK was given host:port without http://), so Go live had never worked.
+- **Renderer:** `components/stage/SceneRenderer.tsx` (pure, percent-based, desktop-ready) + `lib/stage/layout.ts` auto layout (39 checks in `lib/stage/__checks__`). `app/egress` is the LiveKit custom template: subscribes only to people on stage (from room metadata), plays their audio, always paints a background, signals START_RECORDING. Backend mirrors the stage list into room metadata (`mirrorStageToRoom`) and starts egress with `EGRESS_TEMPLATE_URL`.
+- **Studio:** "Stream" panel tab shows the same renderer (what viewers see).
+- **Verified:** recorded the RTMP output: only the host while a guest waited backstage; both, named, after Bring on; audio present.
+- **Next (S1):** Setup model v2 (brand kit, scenes, widgets), layout presets, scene switching, core widgets.
+
 ## Setups v1 (2026-11-11, BUILT + browser-verified, uncommitted)
 Saved go-live kits (OBS-profile idea, streamer research). `models/Setup.ts` (name, default, quality, destinations), stream keys encrypted with AES-256-GCM (`utils/secretBox.ts`, new env `STREAM_KEY_SECRET`, required in production, dev falls back to JWT_SECRET) and only listed as last 4. REST `/api/setups` (list, create, update keeps keys unless replaced, delete, default, `use` returns keys to the owner at go-live). `/dashboard/setups` (list + editor, platform marks, fixed ingest URLs filled in, where-to-find-your-key help, inline delete confirm); AppBar now Today · Library · Setups (search only where it searches). Studio go-live panel: "Go live with a setup" fills destinations.
 - **Not yet:** platform connections (YouTube/Twitch OAuth) for titles, categories, tags and health; these need developer app credentials from the owner. Setup layout/brand and devices. One-click "Go live" from Today with the default setup.

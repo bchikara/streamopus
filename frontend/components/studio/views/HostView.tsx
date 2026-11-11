@@ -12,6 +12,7 @@ import { useBackstage } from '@/components/studio/backstage/useBackstage';
 import { BackstageStrip } from '@/components/studio/backstage/BackstageStrip';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
+import { StreamPreviewPanel } from '@/components/stage/StreamPreviewPanel';
 import CleanStudioSettingsPanel from '@/components/studio/modals/CleanStudioSettingsPanel';
 import AllSettingsModal from '@/components/studio/modals/AllSettingsModal';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
@@ -456,6 +457,15 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} />
 
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
+      {canRun && (
+        <StreamPreviewPanel
+          isOpen={panel === 'stream'}
+          onClose={closePanel}
+          onStage={backstage.onStage}
+          stageOrder={backstage.stageOrder}
+          me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
+        />
+      )}
 
       <ChatSidebar
         isOpen={panel === 'chat'}

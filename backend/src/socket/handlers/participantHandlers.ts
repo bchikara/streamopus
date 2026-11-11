@@ -4,7 +4,7 @@ import SessionStateService from '../../services/SessionStateService';
 import Participant from '../../models/Participant';
 import Session from '../../models/Session';
 import { findSessionRole } from '../../services/sessionAccess';
-import { broadcastStage, endTalksOf, readStageState } from '../../services/stageState';
+import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
 import mongoose from 'mongoose';
 import {
   socketToParticipant,
@@ -161,7 +161,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       // The people running the show also get each guest's device reports.
       if (role === 'host' || role === 'producer') socket.join(`studio:${sessionId}:control`);
       const stage = await readStageState(sessionId);
-      if (stage) socket.emit('stage-state', stage);
+      if (stage) { socket.emit('stage-state', stage); await mirrorStageToRoom(stage); }
 
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);

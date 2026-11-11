@@ -1,4 +1,7 @@
 import { Server } from 'socket.io';
+import { RoomServiceClient } from 'livekit-server-sdk';
+import { env } from '../config/env';
+import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 
@@ -61,9 +64,26 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   };
 }
 
+/**
+ * The stream renderer (LiveKit egress template) has no Cue account, so it
+ * learns who is on stage from the room's metadata. Mirroring the stage here is
+ * what keeps backstage guests and producers out of the stream.
+ */
+export async function mirrorStageToRoom(state: StageState): Promise<void> {
+  try {
+    const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 1, stage: state.stage }));
+  } catch (error) {
+    // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
+    logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });
+  }
+}
+
 export async function broadcastStage(io: Server, sessionId: string): Promise<void> {
   const state = await readStageState(sessionId);
-  if (state) io.to(`studio:${sessionId}`).emit('stage-state', state);
+  if (!state) return;
+  io.to(`studio:${sessionId}`).emit('stage-state', state);
+  await mirrorStageToRoom(state);
 }
 
 /** People whose sockets are in the room right now (user ids). */
