@@ -35,6 +35,8 @@ interface Env {
   EMAIL_FROM: string;
   /** Where the public contact form delivers. Empty disables the form (it answers 503). */
   CONTACT_INBOX: string;
+  /** Encrypts saved stream keys (Setups). Required in production; dev falls back to JWT_SECRET. */
+  STREAM_KEY_SECRET: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -116,6 +118,7 @@ export const env: Env = {
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),
   EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@streamopus.local'),
   CONTACT_INBOX: optional('CONTACT_INBOX', ''),
+  STREAM_KEY_SECRET: IS_PROD ? required('STREAM_KEY_SECRET') : optional('STREAM_KEY_SECRET', ''),
 
   GOOGLE_CLIENT_ID: optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

@@ -7,17 +7,17 @@ import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Wordmark } from '../SiteChrome';
 
 /**
- * The bar above every place outside the studio. Two places, not a menu of
+ * The bar above every place outside the studio. Three places, not a menu of
  * pages (docs/APP_STRUCTURE_RESEARCH.md): Today (start, up next, what needs
- * you) and Library (everything you've recorded). Everything else is reached
- * from the thing it belongs to, or with ⌘K.
+ * you), Library (everything you've recorded) and Setups (saved go-live
+ * kits). Everything else is reached from the thing it belongs to, or with ⌘K.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
-export type Place = 'today' | 'library';
+export type Place = 'today' | 'library' | 'setups';
 
-export function AppBar({ current, onSearch }: { current: Place; onSearch: () => void }) {
+export function AppBar({ current, onSearch }: { current: Place; onSearch?: () => void }) {
   const { user } = useUserProfile();
   const link = (place: Place, href: string, label: string) => (
     <Link href={href} aria-current={current === place ? 'page' : undefined} className={`rounded ${current === place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{label}</Link>
@@ -30,12 +30,15 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch: () => 
           <nav aria-label="Studio" className="flex items-center gap-6 text-[15px] text-[#4A4E55]">
             {link('today', '/dashboard', 'Today')}
             {link('library', '/dashboard/library', 'Library')}
+            {link('setups', '/dashboard/setups', 'Setups')}
           </nav>
         </div>
         <div className="flex items-center gap-3">
+{onSearch && (
           <button type="button" onClick={onSearch} className={`flex items-center gap-2 rounded-full border border-[#E3E5E8] px-3 py-1.5 text-[14px] text-[#6B6F76] hover:border-black hover:text-black ${FOCUS}`}>
             <Search size={15} /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="rounded border border-[#C9CDD2] px-1 text-[12px]">⌘K</kbd>
           </button>
+          )}
           <Link href="/dashboard/profile" aria-label="Your profile" className={`rounded-full ${FOCUS}`}><Avatar name={user?.name || 'You'} src={user?.picture} size="sm" /></Link>
         </div>
       </div>

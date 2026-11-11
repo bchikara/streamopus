@@ -1,0 +1,137 @@
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import Setup, { PLATFORMS, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
+import { open, seal } from '../utils/secretBox';
+import { logger } from '../utils/logger';
+
+/**
+ * Setups: saved go-live kits (destinations + quality). Keys are encrypted at
+ * rest and only ever listed as their last four characters; the full key is
+ * returned only by `use`, to its owner, at the moment of going live.
+ */
+
+/** Platforms whose ingest address is fixed. The others give one per stream or region, so the user pastes it. */
+const KNOWN_INGEST: Partial<Record<Platform, string>> = {
+  youtube: 'rtmp://a.rtmp.youtube.com/live2',
+  twitch: 'rtmp://live.twitch.tv/app',
+  facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
+};
+
+interface DestinationInput { id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string }
+
+function listed(s: ISetup) {
+  return {
+    id: String(s._id), name: s.name, isDefault: s.isDefault, quality: s.quality,
+    lastUsedAt: s.lastUsedAt ?? null,
+    destinations: s.destinations.map((d) => ({
+      id: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id),
+      platform: d.platform, label: d.label ?? null, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4,
+    })),
+  };
+}
+
+/** Validate and build destinations; an existing destination keeps its key unless a new one is given. */
+function buildDestinations(input: unknown, existing: ISetupDestination[] = []): ISetupDestination[] | string {
+  if (!Array.isArray(input)) return 'Add at least one destination.';
+  const out: ISetupDestination[] = [];
+  for (const raw of input as DestinationInput[]) {
+    const platform = raw.platform as Platform;
+    if (!PLATFORMS.includes(platform)) return 'Pick a platform for each destination.';
+    const rtmpUrl = (raw.rtmpUrl?.trim() || KNOWN_INGEST[platform] || '');
+    if (!/^rtmps?:\/\/\S+$/i.test(rtmpUrl)) return `Paste the stream URL for ${platform} (it starts with rtmp:// or rtmps://).`;
+    const prior = raw.id ? existing.find((d) => String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id) === raw.id) : undefined;
+    const key = raw.streamKey?.trim();
+    if (!key && !prior) return `Add the stream key for ${platform}.`;
+    out.push({
+      platform, label: raw.label?.trim() || undefined, rtmpUrl,
+      keyCipher: key ? seal(key) : prior!.keyCipher,
+      keyLast4: key ? key.slice(-4) : prior!.keyLast4,
+    });
+  }
+  return out;
+}
+
+async function owned(req: Request): Promise<ISetup | null> {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) return null;
+  return Setup.findOne({ _id: req.params.id, userId: req.user?.userId });
+}
+
+export const listSetups = async (req: Request, res: Response): Promise<void> => {
+  const setups = await Setup.find({ userId: req.user?.userId }).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
+  res.json({ success: true, setups: setups.map(listed) });
+};
+
+export const createSetup = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name) { res.status(400).json({ success: false, message: 'Give the setup a name.' }); return; }
+    const destinations = buildDestinations(req.body?.destinations);
+    if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
+    const first = (await Setup.countDocuments({ userId: req.user?.userId })) === 0;
+    const setup = await Setup.create({
+      userId: req.user?.userId, name, destinations, isDefault: first,
+      quality: req.body?.quality === '720p' ? '720p' : '1080p',
+    });
+    res.status(201).json({ success: true, setup: listed(setup) });
+  } catch (error) {
+    logger.error('Create setup failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not save the setup' });
+  }
+};
+
+export const updateSetup = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const setup = await owned(req);
+    if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
+    if (typeof req.body?.name === 'string' && req.body.name.trim()) setup.name = req.body.name.trim();
+    if (req.body?.quality === '720p' || req.body?.quality === '1080p') setup.quality = req.body.quality;
+    if (req.body?.destinations !== undefined) {
+      const destinations = buildDestinations(req.body.destinations, setup.destinations);
+      if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
+      setup.set('destinations', destinations);
+    }
+    await setup.save();
+    res.json({ success: true, setup: listed(setup) });
+  } catch (error) {
+    logger.error('Update setup failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not save the setup' });
+  }
+};
+
+export const deleteSetup = async (req: Request, res: Response): Promise<void> => {
+  const setup = await owned(req);
+  if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
+  await setup.deleteOne();
+  if (setup.isDefault) {
+    const next = await Setup.findOne({ userId: req.user?.userId }).sort({ lastUsedAt: -1, createdAt: -1 });
+    if (next) { next.isDefault = true; await next.save(); }
+  }
+  res.json({ success: true });
+};
+
+export const makeDefault = async (req: Request, res: Response): Promise<void> => {
+  const setup = await owned(req);
+  if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
+  await Setup.updateMany({ userId: req.user?.userId }, { $set: { isDefault: false } });
+  setup.isDefault = true;
+  await setup.save();
+  res.json({ success: true });
+};
+
+/** At go-live: the setup's destinations with their real keys, for its owner only. */
+export const useSetup = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const setup = await owned(req);
+    if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
+    setup.lastUsedAt = new Date();
+    await setup.save();
+    res.json({
+      success: true,
+      quality: setup.quality,
+      destinations: setup.destinations.map((d) => ({ platform: d.platform, label: d.label ?? null, url: d.rtmpUrl, streamKey: open(d.keyCipher) })),
+    });
+  } catch (error) {
+    logger.error('Use setup failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not read this setup' });
+  }
+};

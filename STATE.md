@@ -6,6 +6,11 @@ _Last updated: 2026-11-11_
 
 ---
 
+## Setups v1 (2026-11-11, BUILT + browser-verified, uncommitted)
+Saved go-live kits (OBS-profile idea, streamer research). `models/Setup.ts` (name, default, quality, destinations), stream keys encrypted with AES-256-GCM (`utils/secretBox.ts`, new env `STREAM_KEY_SECRET`, required in production, dev falls back to JWT_SECRET) and only listed as last 4. REST `/api/setups` (list, create, update keeps keys unless replaced, delete, default, `use` returns keys to the owner at go-live). `/dashboard/setups` (list + editor, platform marks, fixed ingest URLs filled in, where-to-find-your-key help, inline delete confirm); AppBar now Today · Library · Setups (search only where it searches). Studio go-live panel: "Go live with a setup" fills destinations.
+- **Not yet:** platform connections (YouTube/Twitch OAuth) for titles, categories, tags and health; these need developer app credentials from the owner. Setup layout/brand and devices. One-click "Go live" from Today with the default setup.
+- **Research and plan (2026-11-11):** `docs/setups/` (01 platform connections, 02 scenes/layouts/templates, 03 widgets/overlays/plugins, 04 live chat/audience, README overview, PLAN phases S0 to S6). Awaiting owner review of PLAN.md before building S0.
+
 ## Outside the studio: Library v1 (2026-11-11, BUILT + browser-verified, uncommitted)
 Structure approved ("continue") from `docs/APP_STRUCTURE_RESEARCH.md`: Today, Library, Setups (+ ⌘K, account menu); no Calendar/Clips/Go live/Analytics pages.
 - **Backend (REST):** `GET /api/library` (one item per session, takes grouped; people, track safety, clips waiting, shows) and `GET /api/library/:key` (key = session id or `rec-<recordingId>`; takes with tracks per person, clips). `controllers/libraryController.ts`, `routes/libraryRoutes.ts`, mounted in `server.ts`.

@@ -5,6 +5,8 @@ import {
   X, Trash2, Radio, Wifi, WifiOff, Loader2, AlertCircle,
 } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
+import { logger } from '@/lib/logger';
+import { SetupPicker, type SetupDestinationFull } from './SetupPicker';
 
 // ─── Platform config ──────────────────────────────────────────────────────────
 
@@ -179,6 +181,25 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
       });
   }, [isOpen, sessionId]);
 
+  // A saved setup replaces the list: its destinations arrive ready, keys included.
+  const OTHER_NAMES: Record<string, string> = { linkedin: 'LinkedIn', kick: 'Kick', custom: 'Custom RTMP' };
+  const applySetup = (name: string, list: SetupDestinationFull[]) => {
+    setDestinations(list.map((d, i) => {
+      const platform: Platform = d.platform in PLATFORMS ? (d.platform as Platform) : 'custom';
+      return {
+        id: `setup-${i}-${Date.now()}`,
+        platform,
+        label: d.label || (platform === 'custom' ? (OTHER_NAMES[d.platform] ?? 'Custom RTMP') : PLATFORMS[platform].label),
+        rtmpUrl: d.url,
+        streamKey: d.streamKey,
+        status: 'idle' as StreamStatus,
+        enabled: true,
+      };
+    }));
+    setGlobalError(null);
+    logger.info('Live panel filled from setup', { name, destinations: list.length });
+  };
+
   // ─── Add destination ───────────────────────────────────────────────────────
   const handleAdd = () => {
     if (!newDest.streamKey.trim() && newDest.platform !== 'custom') return;
@@ -343,6 +364,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
               <span>{globalError}</span>
             </div>
           )}
+
+          <SetupPicker disabled={isStreaming} onApply={applySetup} />
 
           {/* Platform quick-add buttons */}
           {!showAddForm && (
