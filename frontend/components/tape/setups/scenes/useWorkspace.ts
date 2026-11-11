@@ -89,8 +89,8 @@ function useLayerOps(doc: ReturnType<typeof useSceneDoc>, scene: Scene, selected
   };
 }
 
-export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string) {
-  const doc = useSceneDoc(setupId, initial);
+export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string, initialRev = 0) {
+  const doc = useSceneDoc(setupId, initial, initialRev);
   const [sceneId, setSceneId] = useState(initial.some((s) => s.id === firstScene) ? firstScene! : initial[0]?.id ?? '');
   const [selectedRaw, setSelected] = useState<string[]>([]);
   const scene = doc.scenes.find((s) => s.id === sceneId) ?? doc.scenes[0];

@@ -4,6 +4,8 @@ export interface ApiResponse<T = unknown> {
   data?: T;
   errors?: Array<{ field?: string; message: string }>;
   error?: string;
+  /** HTTP status of a failed request (409 = conflict), so callers can tell cases apart. */
+  status?: number;
 }
 
 export interface UserProfileData {

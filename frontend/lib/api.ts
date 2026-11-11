@@ -38,10 +38,12 @@ class ApiClient {
 
       if (!response.ok) {
         return {
+          ...data,
           success: false,
           message: data.message || 'Request failed',
           errors: data.errors,
           error: data.error,
+          status: response.status,
         };
       }
 

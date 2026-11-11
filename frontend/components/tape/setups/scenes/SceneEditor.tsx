@@ -26,7 +26,7 @@ import { useWorkspace, type Keys } from './useWorkspace';
  * Everything autosaves to the setup.
  */
 
-const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.' } as const;
+const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere' } as const;
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const TOOL = `grid h-9 w-9 place-items-center rounded-[10px] text-[#2B2E33] hover:bg-[#F1F2F4] disabled:opacity-30 ${FOCUS}`;
 const QUICK: Array<{ type: LayerType; label: string; Icon: typeof Camera }> = [
@@ -86,8 +86,8 @@ function useFit() {
   return { ref, w };
 }
 
-export function SceneEditor({ setupId, setupName, initial, firstScene }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string }) {
-  const w = useWorkspace(setupId, initial, firstScene);
+export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number }) {
+  const w = useWorkspace(setupId, initial, firstScene, rev);
   const local = useLocalSources(w.doc.scenes);
   const [adding, setAdding] = useState(false);
   const [templates, setTemplates] = useState(false);
@@ -133,9 +133,16 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
             {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} {i ? 'people' : 'person'}</option>)}
           </select>
         </label>
-        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
+        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
         <Link href={`/dashboard/setups?setup=${setupId}`} className={`ml-2 rounded-full bg-black px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}>Done</Link>
       </header>
+      {doc.save === 'conflict' && (
+        <div role="alert" className="flex items-center gap-3 border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">
+          <span className="flex-1">These scenes were changed in another tab or on another device. Your edits here aren’t saved yet.</span>
+          <button type="button" onClick={() => window.location.reload()} className={`rounded-full bg-black px-3 py-1 font-semibold text-white ${FOCUS}`}>Load the newer version</button>
+          <button type="button" onClick={doc.keepMine} className={`rounded-full border border-[#7A1A0B] px-3 py-1 font-semibold ${FOCUS}`}>Keep mine</button>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <main ref={fit.ref} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected([]); }}>

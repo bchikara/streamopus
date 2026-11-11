@@ -28,6 +28,7 @@ function listed(s: ISetup) {
     id: String(s._id), name: s.name, isDefault: s.isDefault, quality: s.quality,
     lastUsedAt: s.lastUsedAt ?? null,
     scenes: Array.isArray(s.scenes) && s.scenes.length ? s.scenes : defaultScenes(),
+    scenesRev: s.scenesRev ?? 0,
     destinations: s.destinations.map((d) => ({
       id: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id),
       platform: d.platform, label: d.label ?? null, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4,
@@ -105,6 +106,13 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
     if (req.body?.scenes !== undefined) {
       const scenes = sanitizeScenes(req.body.scenes);
       if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
+      // Optimistic concurrency: the editor says which revision it edited; a newer one on the server wins unless it forces.
+      const base = req.body.scenesRev;
+      if (typeof base === 'number' && base !== (setup.scenesRev ?? 0) && req.body.force !== true) {
+        res.status(409).json({ success: false, message: 'These scenes were changed in another tab or device.', setup: listed(setup) });
+        return;
+      }
+      setup.scenesRev = (setup.scenesRev ?? 0) + 1;
       setup.set('scenes', scenes);
       setup.markModified('scenes');
     }

@@ -30,7 +30,7 @@ export const FIXED_URL: Partial<Record<Platform, string>> = {
 };
 
 export interface SetupDestination { id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string }
-export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; destinations: SetupDestination[]; scenes: Scene[] }
+export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; destinations: SetupDestination[]; scenes: Scene[]; scenesRev?: number }
 
 export interface DestinationDraft { id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string }
 export interface SetupDraft { id?: string; name: string; quality: '720p' | '1080p'; destinations: DestinationDraft[] }

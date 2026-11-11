@@ -12,9 +12,10 @@ import { describeChange } from './describeChange';
  * owner 2026-11-11). Drags update live without filling the undo history.
  */
 
-export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
+/** `conflict`: the scenes changed in another tab or device since this editor loaded them; nothing is saved until the host picks. */
+export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error' | 'conflict';
 
-export function useSceneDoc(setupId: string, initial: Scene[]) {
+export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
   const [scenes, setScenes] = useState<Scene[]>(initial);
   const [save, setSave] = useState<SaveState>('saved');
   const [, setDepth] = useState(0); // re-render when the history changes
@@ -25,16 +26,24 @@ export function useSceneDoc(setupId: string, initial: Scene[]) {
   const future = useRef<Array<{ scenes: Scene[]; label: string }>>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number>(0);
+  const rev = useRef(initialRev);
+  const blocked = useRef(false);
 
+  const send = useCallback(async (next: Scene[], force: boolean) => {
+    setSave('saving');
+    const r = (await api.put(`/api/setups/${setupId}`, { scenes: next, scenesRev: rev.current, force })) as { success?: boolean; status?: number; setup?: { scenesRev?: number } };
+    if (r.success) { rev.current = r.setup?.scenesRev ?? rev.current + 1; setSave('saved'); return; }
+    if (r.status === 409) { blocked.current = true; setSave('conflict'); return; }
+    setSave('error');
+  }, [setupId]);
   const persist = useCallback((next: Scene[]) => {
+    if (blocked.current) return;
     setSave('unsaved');
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(async () => {
-      setSave('saving');
-      const r = (await api.put(`/api/setups/${setupId}`, { scenes: next })) as { success?: boolean };
-      setSave(r.success ? 'saved' : 'error');
-    }, 800);
-  }, [setupId]);
+    timer.current = window.setTimeout(() => void send(next, false), 800);
+  }, [send]);
+  /** Conflict resolved by keeping this editor's version over the newer one. */
+  const keepMine = useCallback(() => { blocked.current = false; void send(latest.current, true); }, [send]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const show = useCallback((next: Scene[]) => {
@@ -78,7 +87,7 @@ export function useSceneDoc(setupId: string, initial: Scene[]) {
 
   const clearNotice = useCallback(() => setNotice(null), []);
   return {
-    scenes, save, preview, commit, settle, undo, redo, notice, clearNotice,
+    scenes, save, preview, commit, settle, undo, redo, notice, clearNotice, keepMine,
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,
     undoLabel: past.current[past.current.length - 1]?.label ?? null, redoLabel: future.current[0]?.label ?? null,
   };
