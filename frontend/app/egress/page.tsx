@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_LOOK, SceneRenderer } from '@/components/stage/SceneRenderer';
 import { useStageRoom } from '@/lib/stage/useStageRoom';
+import { assetUrl } from '@/lib/stage/assets';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -36,7 +37,7 @@ function Template() {
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
       <div className="w-full">
-        <SceneRenderer tiles={view.tiles} screen={view.screen} />
+        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={view.scene} asset={assetUrl} />
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
     </main>

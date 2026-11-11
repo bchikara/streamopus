@@ -3,6 +3,10 @@ import mongoose from 'mongoose';
 import Setup, { PLATFORMS, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
 import { open, seal } from '../utils/secretBox';
 import { logger } from '../utils/logger';
+import Session from '../models/Session';
+import { getIOSafe } from '../services/socketService';
+import { broadcastStage } from '../services/stageState';
+import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
 
 /**
  * Setups: saved go-live kits (destinations + quality). Keys are encrypted at
@@ -23,6 +27,7 @@ function listed(s: ISetup) {
   return {
     id: String(s._id), name: s.name, isDefault: s.isDefault, quality: s.quality,
     lastUsedAt: s.lastUsedAt ?? null,
+    scenes: Array.isArray(s.scenes) && s.scenes.length ? s.scenes : defaultScenes(),
     destinations: s.destinations.map((d) => ({
       id: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id),
       platform: d.platform, label: d.label ?? null, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4,
@@ -49,6 +54,18 @@ function buildDestinations(input: unknown, existing: ISetupDestination[] = []): 
     });
   }
   return out;
+}
+
+/** Scenes edited while live: sessions showing this setup pick up the change at once. */
+async function refreshLiveSessions(setupId: string, userId: string, isDefault: boolean): Promise<void> {
+  const io = getIOSafe();
+  if (!io) return;
+  const sessions = await Session.find({
+    userId,
+    $or: [{ 'live.setupId': setupId }, ...(isDefault ? [{ 'live.setupId': { $exists: false } }] : [])],
+    status: { $in: ['active', 'waiting', 'scheduled'] },
+  }).select('_id').limit(20);
+  await Promise.all(sessions.map((x) => broadcastStage(io, String(x._id))));
 }
 
 async function owned(req: Request): Promise<ISetup | null> {
@@ -85,12 +102,19 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
     if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
     if (typeof req.body?.name === 'string' && req.body.name.trim()) setup.name = req.body.name.trim();
     if (req.body?.quality === '720p' || req.body?.quality === '1080p') setup.quality = req.body.quality;
+    if (req.body?.scenes !== undefined) {
+      const scenes = sanitizeScenes(req.body.scenes);
+      if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
+      setup.set('scenes', scenes);
+      setup.markModified('scenes');
+    }
     if (req.body?.destinations !== undefined) {
       const destinations = buildDestinations(req.body.destinations, setup.destinations);
       if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
       setup.set('destinations', destinations);
     }
     await setup.save();
+    if (req.body?.scenes !== undefined) await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
     res.json({ success: true, setup: listed(setup) });
   } catch (error) {
     logger.error('Update setup failed', error as Error);

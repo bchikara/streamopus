@@ -1,0 +1,76 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { newId, type Layer, type Scene } from '@/lib/stage/scene';
+
+/**
+ * The editor's document: the setup's scenes, with undo and redo and autosave.
+ * Every committed change (end of a drag, an inspector edit) is one undo step
+ * and is saved to the setup about a second later ("everything is saved",
+ * owner 2026-11-11). Drags update live without filling the undo history.
+ */
+
+export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
+
+export function useSceneDoc(setupId: string, initial: Scene[]) {
+  const [scenes, setScenes] = useState<Scene[]>(initial);
+  const [save, setSave] = useState<SaveState>('saved');
+  const [, setDepth] = useState(0); // re-render when the history changes
+  const committed = useRef(initial);
+  const past = useRef<Scene[][]>([]);
+  const future = useRef<Scene[][]>([]);
+  const timer = useRef<number>(0);
+
+  const persist = useCallback((next: Scene[]) => {
+    setSave('unsaved');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(async () => {
+      setSave('saving');
+      const r = (await api.put(`/api/setups/${setupId}`, { scenes: next })) as { success?: boolean };
+      setSave(r.success ? 'saved' : 'error');
+    }, 800);
+  }, [setupId]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const show = useCallback((next: Scene[]) => {
+    committed.current = next;
+    setScenes(next);
+    setDepth((d) => d + 1);
+    persist(next);
+  }, [persist]);
+
+  /** Live change during a drag: shown at once, not yet an undo step. */
+  const preview = useCallback((next: Scene[]) => setScenes(next), []);
+  /** Finished change: one undo step, then saved. */
+  const commit = useCallback((next: Scene[]) => {
+    past.current = [...past.current.slice(-99), committed.current];
+    future.current = [];
+    show(next);
+  }, [show]);
+  const undo = useCallback(() => {
+    const prev = past.current.pop();
+    if (!prev) return;
+    future.current = [committed.current, ...future.current];
+    show(prev);
+  }, [show]);
+  const redo = useCallback(() => {
+    const [next, ...rest] = future.current;
+    if (!next) return;
+    future.current = rest;
+    past.current = [...past.current, committed.current];
+    show(next);
+  }, [show]);
+
+  return { scenes, save, preview, commit, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
+}
+
+export function patchLayer(scenes: Scene[], sceneId: string, layerId: string, patch: Partial<Layer>): Scene[] {
+  return scenes.map((s) => (s.id !== sceneId ? s : { ...s, layers: s.layers.map((l) => (l.id === layerId ? { ...l, ...patch, props: { ...l.props, ...(patch.props ?? {}) } } : l)) }));
+}
+
+export function editScene(scenes: Scene[], sceneId: string, fn: (s: Scene) => Scene): Scene[] {
+  return scenes.map((s) => (s.id === sceneId ? fn(s) : s));
+}
+
+export const cloneLayer = (l: Layer): Layer => ({ ...l, id: newId(), name: `${l.name} copy`, x: l.x + 2, y: l.y + 2, crop: { ...l.crop }, props: { ...l.props } });

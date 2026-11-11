@@ -80,6 +80,8 @@ export interface ISession extends Document {
    * the session so a reload or dropped connection returns people to their place.
    */
   stage: mongoose.Types.ObjectId[];
+  /** What the stream shows right now: a setup and one of its scenes. */
+  live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string };
 
   // Active participants (denormalized for quick access)
   participants: Array<{
@@ -262,6 +264,10 @@ const SessionSchema = new Schema<ISession>(
       },
     },
     stage: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    live: {
+      setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
+      sceneId: { type: String },
+    },
     crew: [
       {
         _id: false,

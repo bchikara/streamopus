@@ -81,6 +81,9 @@ export function useBackstage(o: {
     onStage,
     /** Stage order from the server (host first), as the stream renders it. */
     stageOrder: state?.stage ?? [],
+    hostId: state?.hostId ?? '',
+    /** The setup and scene the stream shows (null before stage state arrives). */
+    liveScene: state?.scene ?? null,
     sessionName: info.name,
     crew: info.crew,
     invitees: info.invitees,

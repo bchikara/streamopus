@@ -4,6 +4,8 @@ import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
+import Setup from '../models/Setup';
+import type { Scene } from '../utils/sceneSchema';
 
 /**
  * Who is on stage, who is backstage, and who is talking privately, for one
@@ -19,6 +21,16 @@ import Session from '../models/Session';
 
 export interface Talk { by: string; with: string }
 
+export interface LiveScene {
+  setupId: string;
+  setupName: string;
+  sceneId: string;
+  /** All scenes of the setup, for the studio's scene strip. */
+  scenes: Array<{ id: string; name: string }>;
+  /** The active scene's layers, so the studio preview draws what the stream draws. */
+  active: Scene;
+}
+
 export interface StageState {
   sessionId: string;
   hostId: string;
@@ -26,6 +38,7 @@ export interface StageState {
   stage: string[];
   producers: string[];
   talks: Talk[];
+  scene: LiveScene | null;
 }
 
 const talksBySession = new Map<string, Talk[]>();
@@ -52,17 +65,32 @@ export function startTalk(sessionId: string, by: string, withId: string): boolea
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew');
+  const s = await Session.findById(sessionId).select('userId stage crew live');
   if (!s) return null;
   const hostId = String(s.userId);
+  const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
+  const active = live ? (live.scenes.find((x) => x.id === s.live?.sceneId) ?? live.scenes[0]) : null;
+  activeScenes.set(sessionId, active ?? null);
   return {
     sessionId,
     hostId,
     stage: [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)],
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
     talks: talksOf(sessionId),
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => ({ id: x.id, name: x.name })), active } : null,
   };
 }
+
+/** The setup a session shows: the one chosen for it, else the host's default. */
+async function liveSetup(hostId: string, setupId?: string) {
+  const query = setupId && mongoose.Types.ObjectId.isValid(setupId) ? { _id: setupId, userId: hostId } : { userId: hostId, isDefault: true };
+  const setup = await Setup.findOne(query).select('name scenes');
+  if (!setup || !Array.isArray(setup.scenes) || setup.scenes.length === 0) return null;
+  return setup;
+}
+
+/** Full definition of each session's active scene, for the room metadata mirror. */
+const activeScenes = new Map<string, Scene | null>();
 
 /**
  * The stream renderer (LiveKit egress template) has no Cue account, so it
@@ -72,7 +100,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
     const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 1, stage: state.stage }));
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 2, stage: state.stage, scene: activeScenes.get(state.sessionId) ?? null }));
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });

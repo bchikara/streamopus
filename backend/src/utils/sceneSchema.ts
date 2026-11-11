@@ -1,0 +1,93 @@
+import { randomUUID } from 'crypto';
+
+/**
+ * Scenes made of layers (OBS-style, docs/setups/06-customization-obs-streamlabs.md).
+ * Positions are percent of the 16:9 canvas so the same scene renders at any
+ * size. Everything from the editor goes through `sanitizeScenes` before it is
+ * saved: numbers are clamped, text is capped, and media must be Cue's own
+ * asset address or https, because the stream renderer will draw it.
+ */
+
+export const LAYER_TYPES = ['person', 'grid', 'screen', 'image', 'video', 'text', 'color'] as const;
+export type LayerType = (typeof LAYER_TYPES)[number];
+
+export interface Crop { t: number; r: number; b: number; l: number }
+export interface Layer {
+  id: string; type: LayerType; name: string;
+  x: number; y: number; w: number; h: number; rotation: number;
+  crop: Crop; opacity: number; radius: number; visible: boolean; locked: boolean;
+  props: Record<string, string | number | boolean>;
+}
+export interface Scene { id: string; name: string; layers: Layer[] }
+
+const MAX_SCENES = 30;
+const MAX_LAYERS = 40;
+
+const num = (v: unknown, min: number, max: number, dflt: number) => {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : dflt;
+  return Math.min(max, Math.max(min, n));
+};
+const str = (v: unknown, max: number, dflt = '') => (typeof v === 'string' ? v.slice(0, max) : dflt);
+const bool = (v: unknown, dflt: boolean) => (typeof v === 'boolean' ? v : dflt);
+const id = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : randomUUID());
+const colour = (v: unknown, dflt: string) => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : dflt);
+const media = (v: unknown) => {
+  const s = str(v, 500);
+  return /^\/api\/setups\/assets\/[\w.-]+$/.test(s) || /^https:\/\/\S+$/.test(s) ? s : '';
+};
+const oneOf = <T extends string>(v: unknown, options: readonly T[], dflt: T): T => (options.includes(v as T) ? (v as T) : dflt);
+
+function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
+  switch (type) {
+    case 'person': return { bind: /^(host|speaker|guest-\d{1,2}|user:[0-9a-f]{24})$/.test(String(p.bind)) ? String(p.bind) : 'host', nameTag: bool(p.nameTag, true) };
+    case 'grid': return { nameTags: bool(p.nameTags, true) };
+    case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
+    case 'image': return { src: media(p.src), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
+    case 'video': return { src: media(p.src), loop: bool(p.loop, true), muted: bool(p.muted, true), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
+    case 'text': return {
+      text: str(p.text, 500, 'Text'), size: num(p.size, 0.5, 20, 3), color: colour(p.color, '#ffffff'),
+      weight: num(p.weight, 300, 900, 600), align: oneOf(p.align, ['left', 'center', 'right'] as const, 'left'),
+      background: colour(p.background, '#00000000'),
+    };
+    case 'color': return { color: colour(p.color, '#121316') };
+  }
+}
+
+function layer(raw: unknown): Layer | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const l = raw as Record<string, unknown>;
+  const type = oneOf(l.type, LAYER_TYPES, 'color');
+  if (!LAYER_TYPES.includes(l.type as LayerType)) return null;
+  const c = (l.crop && typeof l.crop === 'object' ? l.crop : {}) as Record<string, unknown>;
+  return {
+    id: id(l.id), type, name: str(l.name, 60, type),
+    x: num(l.x, -100, 200, 0), y: num(l.y, -100, 200, 0), w: num(l.w, 0.5, 300, 100), h: num(l.h, 0.5, 300, 100),
+    rotation: num(l.rotation, -360, 360, 0),
+    crop: { t: num(c.t, 0, 90, 0), r: num(c.r, 0, 90, 0), b: num(c.b, 0, 90, 0), l: num(c.l, 0, 90, 0) },
+    opacity: num(l.opacity, 0, 1, 1), radius: num(l.radius, 0, 50, 0),
+    visible: bool(l.visible, true), locked: bool(l.locked, false),
+    props: props(type, (l.props && typeof l.props === 'object' ? l.props : {}) as Record<string, unknown>),
+  };
+}
+
+export function sanitizeScenes(input: unknown): Scene[] | string {
+  if (!Array.isArray(input)) return 'Scenes must be a list.';
+  if (input.length === 0) return 'Keep at least one scene.';
+  if (input.length > MAX_SCENES) return `A setup can hold up to ${MAX_SCENES} scenes.`;
+  const scenes: Scene[] = [];
+  for (const raw of input) {
+    const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const layers = Array.isArray(s.layers) ? s.layers : [];
+    if (layers.length > MAX_LAYERS) return `A scene can hold up to ${MAX_LAYERS} layers.`;
+    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: layers.map(layer).filter((x): x is Layer => x !== null) });
+  }
+  return scenes;
+}
+
+/** A new setup starts with one Live scene: everyone on stage in a grid. */
+export function defaultScenes(): Scene[] {
+  return [{
+    id: randomUUID(), name: 'Live',
+    layers: [{ id: randomUUID(), type: 'grid', name: 'Everyone on stage', x: 2.5, y: 4.4, w: 95, h: 91.1, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, props: { nameTags: true } }],
+  }];
+}

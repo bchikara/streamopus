@@ -31,13 +31,12 @@ Until an approval arrives, that platform keeps working through manual RTMP.
 - **Desktop-ready by design (owner decision 2026-11-11):** write the renderer so it does not care where it runs (server egress today, the desktop app's own Chromium later with local encoding), and keep recording behind its current interface so a write-to-disk recorder can slot in.
 - **Done when:** going live from the studio with a plain setup produces a stream (to the local RTMP sink) that matches the studio preview, verified by recording the sink.
 
-### S1: The look (Brand kit, layouts, scenes, core widgets)
-- **Brand kit:** logo and corner, two colours, a font, three name-tag styles, background, overlays; shared across setups.
-- **Layouts:** 6 to 8 presets in 16:9 (Solo, Side by side, Grid, Spotlight, Screen + picture-in-picture, Screen + side column, plus a dynamic grid).
-- **Scenes:** one-click switching from the studio dock. Starter scenes: Starting soon (countdown that advances on its own), Live, BRB, Ending.
-- **Core widgets:** name tags and lower thirds, banner and ticker, logo or sponsor rotator, QR or tip link, countdown.
-- **Setups page grows into modes on one setup:** Destinations, Look, Scenes, Widgets (the same pattern as the session page).
-- **Done when:** a host builds a branded setup with four scenes, goes live, switches scenes and shows a banner, and the recorded sink output matches.
+### S1: The look, as an OBS-style scene editor (owner decision 2026-11-11, see 06-customization-obs-streamlabs.md)
+- **S1a, scenes made of layers:** a scene is an ordered list of layers, each with a transform in percent (x, y, width, height, rotation), crop, opacity, corner radius, visible, locked. Layer types: Person (a role, a specific guest, or the active speaker), Dynamic grid (everyone not placed elsewhere), Screen share, Image, Video, Text, Colour. The renderer draws layers in the stream and the preview. The Setups page gets a Scenes mode: scene list, layer list (reorder, eye, lock, duplicate), canvas with drag, resize, crop handles and snapping, an inspector for exact values, add-layer menu, undo and redo. Image and video uploads. In the studio, a scene strip switches the live scene for the preview and the stream together.
+- **Everything is saved (owner, 2026-11-11):** scenes and layers save to the setup automatically; any scene can be saved as a reusable preset and applied to other setups; a whole setup can be saved as a template (S1b).
+- **S1b, brand and templates:** brand tokens (colours, fonts, name-tag style, webcam frame) used by every layer; widgets as layer types (lower thirds and name tags, banner and ticker, logo or sponsor rotator, QR or tip link, countdown); the four starter templates (Gaming, Podcast, Webinar, Church, see 05-themes-templates.md) installed in one click and recoloured by the brand; save your own setup as a template.
+- **S1c, pro controls:** filters per layer (colour correction, blur, round or circle mask, chroma key, shadow), transitions (Cut, Fade, Slide, Stinger video), Studio Mode (edit the next scene while the live one stays on air, then go), hotkeys per scene.
+- **Done when:** a host builds scenes from layers in the editor, goes live, switches scenes from the studio, and every recorded frame of the local stream matches the preview.
 
 ### S2: Connected destinations (sign in instead of pasting keys)
 - **Twitch:** sign in, read the stream key, set title, category, tags and labels at go-live; presets and history per setup.

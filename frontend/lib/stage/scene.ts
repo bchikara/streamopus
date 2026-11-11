@@ -1,0 +1,67 @@
+/**
+ * Scenes made of layers, OBS-style (docs/setups/06-customization-obs-streamlabs.md).
+ * Mirrors backend/src/utils/sceneSchema.ts. Positions are percent of the 16:9
+ * canvas; crop is percent of the layer's source trimmed from each edge.
+ */
+
+export const LAYER_TYPES = ['person', 'grid', 'screen', 'image', 'video', 'text', 'color'] as const;
+export type LayerType = (typeof LAYER_TYPES)[number];
+
+export interface Crop { t: number; r: number; b: number; l: number }
+export interface Layer {
+  id: string; type: LayerType; name: string;
+  x: number; y: number; w: number; h: number; rotation: number;
+  crop: Crop; opacity: number; radius: number; visible: boolean; locked: boolean;
+  props: Record<string, string | number | boolean>;
+}
+export interface Scene { id: string; name: string; layers: Layer[] }
+
+export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean }
+
+/**
+ * Who appears in which layer. Person layers take the person they are bound to
+ * (host, the active speaker, the nth guest, or a specific user); the first
+ * grid layer takes everyone not placed elsewhere, like StreamYard's dynamic grid.
+ */
+export function placePeople(scene: Scene, people: StagePerson[]): Map<string, StagePerson[]> {
+  const placed = new Set<string>();
+  const out = new Map<string, StagePerson[]>();
+  const guests = people.filter((p) => !p.host);
+  for (const layer of scene.layers) {
+    if (layer.type !== 'person' || !layer.visible) continue;
+    const bind = String(layer.props.bind ?? 'host');
+    const who = bind === 'host' ? people.find((p) => p.host)
+      : bind === 'speaker' ? people.find((p) => p.speaking) ?? people.find((p) => p.host) ?? people[0]
+        : bind.startsWith('guest-') ? guests[Number(bind.slice(6)) - 1]
+          : bind.startsWith('user:') ? people.find((p) => p.key === bind.slice(5)) : undefined;
+    out.set(layer.id, who ? [who] : []);
+    if (who && bind !== 'speaker') placed.add(who.key);
+  }
+  const grid = scene.layers.find((l) => l.type === 'grid' && l.visible);
+  if (grid) out.set(grid.id, people.filter((p) => !placed.has(p.key)));
+  return out;
+}
+
+/** Inner box that shows only the un-cropped part of a source, scaled to fill the layer. */
+export function cropBox(c: Crop): { left: string; top: string; width: string; height: string } {
+  const w = Math.max(1, 100 - c.l - c.r);
+  const h = Math.max(1, 100 - c.t - c.b);
+  return { left: `${(-c.l / w) * 100}%`, top: `${(-c.t / h) * 100}%`, width: `${(100 / w) * 100}%`, height: `${(100 / h) * 100}%` };
+}
+
+let counter = 0;
+export const newId = () => `l${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
+  const base: Layer = { id: newId(), type, name: type, x: 30, y: 30, w: 40, h: 40, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, props: {} };
+  const byType: Record<LayerType, Partial<Layer>> = {
+    person: { name: 'Host camera', w: 30, h: 30, props: { bind: 'host', nameTag: true } },
+    grid: { name: 'Everyone on stage', x: 2.5, y: 4.4, w: 95, h: 91.1, props: { nameTags: true } },
+    screen: { name: 'Screen share', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain' } },
+    image: { name: 'Image', w: 20, h: 20, props: { src: '', fit: 'contain' } },
+    video: { name: 'Video', w: 40, h: 40, props: { src: '', loop: true, muted: true, fit: 'cover' } },
+    text: { name: 'Text', x: 5, y: 80, w: 50, h: 10, props: { text: 'Your text', size: 3, color: '#ffffff', weight: 600, align: 'left', background: '#00000000' } },
+    color: { name: 'Background', x: 0, y: 0, w: 100, h: 100, props: { color: '#121316' } },
+  };
+  return { ...base, ...byType[type], ...at };
+}

@@ -1,9 +1,13 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { createSetup, deleteSetup, listSetups, makeDefault, updateSetup, useSetup } from '../controllers/setupController';
+import { assetUpload, serveSetupAsset, uploadSetupAsset } from '../controllers/setupAssetController';
 
 const router = express.Router();
 
+// Layer media: upload needs an account; serving is public (unguessable names) so the stream renderer can load it.
+router.post('/assets', protect, assetUpload, uploadSetupAsset);
+router.get('/assets/:file', serveSetupAsset);
 router.get('/', protect, listSetups);
 router.post('/', protect, createSetup);
 router.put('/:id', protect, updateSetup);

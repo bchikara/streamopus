@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { defaultScenes, type Scene } from '../utils/sceneSchema';
 
 /**
  * A setup: a reusable go-live kit (the OBS profile idea from
@@ -24,6 +25,8 @@ export interface ISetup extends Document {
   isDefault: boolean;
   quality: '720p' | '1080p';
   destinations: ISetupDestination[];
+  /** Scenes made of layers (utils/sceneSchema). Always at least one. */
+  scenes: Scene[];
   lastUsedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -43,6 +46,7 @@ const SetupSchema = new Schema<ISetup>({
   isDefault: { type: Boolean, default: false },
   quality: { type: String, enum: ['720p', '1080p'], default: '1080p' },
   destinations: { type: [DestinationSchema], default: [] },
+  scenes: { type: Schema.Types.Mixed, default: defaultScenes },
   lastUsedAt: { type: Date },
 }, { timestamps: true });
 

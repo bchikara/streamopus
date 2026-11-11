@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import mongoose from 'mongoose';
 import Session from '../../models/Session';
+import Setup from '../../models/Setup';
 import { logger } from '../../utils/logger';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, presentUserIds, readStageState, startTalk } from '../../services/stageState';
@@ -85,6 +86,23 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     const id = me(socket);
     if (!id || !(await findSessionRole(sessionId, id))) return;
     if (endTalksOf(sessionId, id)) await broadcastStage(io, sessionId);
+  });
+
+  // Switch what the stream shows. The setup must belong to the session's host.
+  socket.on('scene:set', async ({ sessionId, setupId, sceneId }: { sessionId: string; setupId?: string; sceneId: string }) => {
+    try {
+      const access = await runner(socket, sessionId);
+      if (!access) return deny(socket, 'Only the host or a producer can switch scenes.');
+      const ownerSetup = setupId ?? (access.session.live?.setupId ? String(access.session.live.setupId) : undefined);
+      const setup = ownerSetup && mongoose.Types.ObjectId.isValid(ownerSetup)
+        ? await Setup.findOne({ _id: ownerSetup, userId: access.session.userId }).select('scenes')
+        : await Setup.findOne({ userId: access.session.userId, isDefault: true }).select('scenes');
+      if (!setup || !setup.scenes.some((x) => x.id === sceneId)) return deny(socket, 'That scene is not in this setup.');
+      await Session.updateOne({ _id: sessionId }, { $set: { live: { setupId: setup._id, sceneId } } });
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('scene:set failed', { sessionId, error: (error as Error).message });
+    }
   });
 
   // A guest's own device report, passed only to the people running the show.

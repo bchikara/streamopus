@@ -13,6 +13,7 @@ import { BackstageStrip } from '@/components/studio/backstage/BackstageStrip';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
 import { StreamPreviewPanel } from '@/components/stage/StreamPreviewPanel';
+import { SceneStrip } from '@/components/stage/SceneStrip';
 import CleanStudioSettingsPanel from '@/components/studio/modals/CleanStudioSettingsPanel';
 import AllSettingsModal from '@/components/studio/modals/AllSettingsModal';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
@@ -368,6 +369,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               </div>
             </div>
 
+            {canRun && <SceneStrip scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} />}
+
             {canRun && (
               <BackstageStrip
                 sessionId={sessionId}
@@ -464,6 +467,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           onStage={backstage.onStage}
           stageOrder={backstage.stageOrder}
           me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
+          hostId={backstage.hostId}
+          scene={backstage.liveScene?.active ?? null}
         />
       )}
 

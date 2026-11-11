@@ -3,6 +3,8 @@
 import { Sheet } from '@/components/cue/Sheet';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { SceneRenderer, type StageTile } from './SceneRenderer';
+import type { Scene } from '@/lib/stage/scene';
+import { assetUrl } from '@/lib/stage/assets';
 
 /**
  * "What viewers see": the same SceneRenderer the stream uses (app/egress),
@@ -16,20 +18,22 @@ interface Props {
   onStage: Map<string, StudioParticipant>;
   stageOrder: string[];
   me: { id: string; name: string; stream: MediaStream | null; cameraOn: boolean; onStage: boolean };
+  hostId: string;
+  scene: Scene | null;
 }
 
-export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me }: Props) {
+export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene }: Props) {
   const tiles: StageTile[] = stageOrder.flatMap((id) => {
-    if (id === me.id) return me.onStage ? [{ key: id, name: me.name, stream: me.stream, cameraOn: me.cameraOn }] : [];
+    if (id === me.id) return me.onStage ? [{ key: id, name: me.name, stream: me.stream, cameraOn: me.cameraOn, host: id === hostId }] : [];
     const p = onStage.get(id);
-    return p ? [{ key: id, name: p.userName, stream: p.stream, cameraOn: p.isCameraOn }] : [];
+    return p ? [{ key: id, name: p.userName, stream: p.stream, cameraOn: p.isCameraOn, host: id === hostId }] : [];
   });
   const sharer = Array.from(onStage.values()).find((p) => p.isScreenSharing && p.screenStream);
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" width="w-[420px]" edge="right-14" title="What viewers see">
       <div className="space-y-3 p-5">
         <div className="overflow-hidden rounded-cue border border-white/[0.08]">
-          <SceneRenderer tiles={tiles} screen={sharer?.screenStream ? { key: `${sharer.userId}-screen`, name: sharer.userName, stream: sharer.screenStream } : null} />
+          <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} screen={sharer?.screenStream ? { key: `${sharer.userId}-screen`, name: sharer.userName, stream: sharer.screenStream } : null} />
         </div>
         <p className="text-xs leading-relaxed text-cue-muted">This is the stream: only people on stage, in this layout, with name tags. Backstage guests and producers never appear in it.</p>
       </div>

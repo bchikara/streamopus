@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { SceneEditor } from './scenes/SceneEditor';
 import { Plus } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
@@ -23,7 +25,12 @@ function used(iso: string | null): string {
   return `Last used ${new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
 }
 
+type Mode = 'scenes' | 'destinations';
+
 export function SetupsPage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(params.get('mode') === 'destinations' ? 'destinations' : 'scenes');
   const [setups, setSetups] = useState<Setup[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string | 'new' | null>(null);
@@ -35,11 +42,16 @@ export function SetupsPage() {
     const list = await listSetups();
     if (!list) { setFailed(true); return; }
     setSetups(list);
-    setSelected((cur) => pick ?? (cur && (cur === 'new' || list.some((s) => s.id === cur)) ? cur : list[0]?.id ?? 'new'));
-  }, []);
+    const fromUrl = params.get('setup');
+    setSelected((cur) => pick ?? (cur && (cur === 'new' || list.some((s) => s.id === cur)) ? cur : fromUrl && list.some((s) => s.id === fromUrl) ? fromUrl : list[0]?.id ?? 'new'));
+  }, [params]);
   useEffect(() => { void load(); }, [load]);
 
   const current = setups?.find((s) => s.id === selected) ?? null;
+  const go = (m: Mode, id = selected) => {
+    setMode(m);
+    if (id && id !== 'new') router.replace(`/dashboard/setups?setup=${id}&mode=${m}`, { scroll: false });
+  };
   const save = async (d: SetupDraft) => {
     setSaving(true); setError(null);
     const r = await saveSetup(d);
@@ -64,7 +76,24 @@ export function SetupsPage() {
 
         {failed && <p role="alert" className="mt-8 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your setups didn’t load. Reload the page to try again.</p>}
         {!setups && !failed && <div className="mt-10 h-[360px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your setups" />}
-        {setups && (
+        {setups && current && (
+          <div className="mt-8 flex flex-wrap items-center gap-3 border-b border-[#E3E5E8]">
+            <label className="sr-only" htmlFor="setup-pick">Setup</label>
+            <select id="setup-pick" value={current.id} onChange={(e) => { setSelected(e.target.value); go(mode, e.target.value); }} className="mb-2 rounded-full border border-[#C9CDD2] bg-white px-3 py-2 text-[15px] font-medium">
+              {setups.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isDefault ? ' (default)' : ''}</option>)}
+            </select>
+            <div role="tablist" aria-label="Setup" className="flex gap-1">
+              {(['scenes', 'destinations'] as const).map((m) => (
+                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m === 'scenes' ? 'Scenes' : 'Destinations'}</button>
+              ))}
+            </div>
+            <button type="button" onClick={() => { setSelected('new'); setMode('destinations'); }} className={`mb-2 ml-auto flex items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] px-3 py-1.5 text-[14px] font-medium hover:border-black ${FOCUS}`}><Plus size={15} /> New setup</button>
+          </div>
+        )}
+        {setups && current && mode === 'scenes' && (
+          <div className="mt-6"><SceneEditor key={current.id} setupId={current.id} initial={current.scenes} /></div>
+        )}
+        {setups && !(current && mode === 'scenes') && (
           <div className="mt-10 grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-12">
             <nav aria-label="Your setups">
               <ul className="space-y-1">

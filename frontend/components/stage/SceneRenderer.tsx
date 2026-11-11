@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { autoLayout, type Rect } from '@/lib/stage/layout';
+import type { Scene } from '@/lib/stage/scene';
+import { LayerStage, type StageMode } from './LayerStage';
 
 /**
  * Draws the stage: what viewers of the stream see. The same component renders
@@ -12,7 +14,7 @@ import { autoLayout, type Rect } from '@/lib/stage/layout';
  * is identical at 1920x1080 and in a small preview.
  */
 
-export interface StageTile { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean }
+export interface StageTile { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean }
 export interface StageScreen { key: string; name: string; stream: MediaStream }
 export interface SceneLook { background: string; accent: string; nameTags: boolean }
 
@@ -45,7 +47,25 @@ function Tile({ tile, rect, look }: { tile: StageTile; rect: Rect; look: SceneLo
   );
 }
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK }: { tiles: StageTile[]; screen?: StageScreen | null; look?: SceneLook }) {
+interface RendererProps {
+  tiles: StageTile[];
+  screen?: StageScreen | null;
+  look?: SceneLook;
+  /** A setup's scene (layers). Without one, the automatic layout is used. */
+  scene?: Scene | null;
+  mode?: StageMode;
+  /** Turns a stored media path (/api/setups/assets/...) into a loadable URL. */
+  asset?: (src: string) => string;
+}
+
+export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s }: RendererProps) {
+  if (scene) {
+    return (
+      <div className="relative aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>
+        <LayerStage scene={scene} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} />
+      </div>
+    );
+  }
   const layout = autoLayout(tiles.length, Boolean(screen));
   return (
     <div className="relative aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>

@@ -6,6 +6,17 @@ _Last updated: 2026-11-11_
 
 ---
 
+## Setups S1a: OBS-style scenes made of layers (2026-11-11, BUILT + verified)
+Owner chose the full editor (docs/setups/06-customization-obs-streamlabs.md, PLAN S1a/b/c).
+- **Model:** `backend/src/utils/sceneSchema.ts` (layer types person, grid, screen, image, video, text, colour; percent transform, rotation, crop, opacity, radius, visible, locked; strict sanitiser) on `Setup.scenes`; `Session.live {setupId, sceneId}` (default = host's default setup). Media uploads `POST /api/setups/assets` (R2, images 8 MB, MP4/WebM 100 MB), served by redirect to a signed URL.
+- **Live:** `scene:set` socket (host/producer, setup must be the host's); stage-state carries the setup's scene names and the active scene; room metadata v2 carries the active scene for the stream renderer; editing a live setup refreshes sessions showing it.
+- **Renderer:** `components/stage/LayerStage.tsx` draws layers (placement via `lib/stage/scene.ts`, 9 checks); `lib/stage/assets.ts` resolves media inside egress.
+- **Editor:** Setups page has Scenes and Destinations modes (`?setup=&mode=`). `components/tape/setups/scenes/`: canvas over the real renderer (drag, 8 handles, Shift keeps shape, Alt/Option crops, snapping with guides), scene list, layer list (eye, lock, order, duplicate, delete), inspector (exact values, crop, type settings, media upload), undo/redo, keyboard (Cmd+Z, Cmd+D, Delete, arrows), autosave.
+- **Studio:** scene strip (host/producer) switches the live scene; Stream panel draws the active scene.
+- **Verified:** editor drag, autosave, undo in the browser; live stream recorded for Starting soon, Game night (title, uploaded logo, rounded host camera in the corner) and Live (grid), and the Stream panel matched.
+- **Left in place for the owner to try:** the "Game night" setup (default) with those three scenes; its destination is the local test receiver. One test logo in R2 under uploads/setup-assets.
+- **Next:** S1b (brand tokens, widgets as layers, the four templates, save scene as preset, save setup as template), then S1c (filters, transitions, Studio Mode, hotkeys).
+
 ## Setups S0: Cue's own stream renderer (2026-11-11, BUILT + verified, see docs/setups/PLAN.md)
 - **Live output now testable locally** (docs/local-dev.md "Testing live output locally"): LiveKit with Redis + LAN node IP, Colima, MediaMTX RTMP receiver, LiveKit Egress (`dev/egress.yaml`).
 - **Fixed:** egress start always failed with "Invalid URL" (server SDK was given host:port without http://), so Go live had never worked.
