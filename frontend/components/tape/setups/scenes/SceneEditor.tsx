@@ -122,7 +122,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
       </header>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <main ref={fit.ref} className="grid min-h-0 flex-1 place-items-center p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected(null); }}>
+          <main ref={fit.ref} className="grid min-h-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected(null); }}>
             <div style={{ width: fit.w || undefined }} className="w-full">
               <EditorCanvas scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} onPreview={preview} onCommit={commit} />
             </div>

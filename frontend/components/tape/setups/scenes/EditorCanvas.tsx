@@ -100,7 +100,7 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
 
   const sel = scene.layers.find((l) => l.id === selected && l.visible && !AUDIO_ONLY.includes(l.type));
   return (
-    <div className="relative select-none bg-[#121316] shadow-[0_1px_2px_rgba(0,0,0,0.08),0_12px_40px_rgba(0,0,0,0.12)]">
+    <div className="relative select-none bg-[#121316] shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_2px_6px_rgba(0,0,0,0.10)]" style={{ clipPath: 'inset(-8px)' }}>
       <SceneRenderer tiles={SAMPLE} scene={scene} mode="edit" asset={assetUrl} sources={sources} />
       <div ref={box} className="absolute inset-0" onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => onSelect(null)} onContextMenu={(e) => { e.preventDefault(); onMenu?.(null, e.clientX, e.clientY); }}>
         {[...scene.layers].filter((l) => l.visible && !AUDIO_ONLY.includes(l.type)).map((l) => (
