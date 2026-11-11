@@ -6,11 +6,11 @@ import type { MenuCommand } from './ContextMenu';
 import { blankScene, type SceneTemplate } from './templates';
 import { widgetStart, type SourceKind } from './sources';
 import { transform, type TransformAction } from './transform';
-import { cloneLayer, editScene, patchLayer, useSceneDoc } from './useSceneDoc';
+import { cloneLayer, editScene, patchLayers, useSceneDoc } from './useSceneDoc';
 
 /** Editor state and every action on scenes and sources, shared by the panels, canvas, menu and keys. */
 
-export type Keys = { undo: () => void; redo: () => void; remove: () => void; duplicate: () => void; copy: () => void; paste: () => void; nudge: (dx: number, dy: number) => void };
+export type Keys = { undo: () => void; redo: () => void; remove: () => void; duplicate: () => void; copy: () => void; paste: () => void; nudge: (dx: number, dy: number) => void; selectAll: () => void; clear: () => void };
 
 function reorder(ls: Layer[], id: string, c: 'front' | 'forward' | 'backward' | 'back'): Layer[] {
   const i = ls.findIndex((l) => l.id === id);
@@ -33,59 +33,97 @@ function useSceneOps(doc: ReturnType<typeof useSceneDoc>, scene: Scene | undefin
   };
 }
 
-export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string) {
-  const doc = useSceneDoc(setupId, initial);
-  const [sceneId, setSceneId] = useState(initial.some((s) => s.id === firstScene) ? firstScene! : initial[0]?.id ?? '');
-  const [selected, setSelected] = useState<string | null>(null);
-  const clipboard = useRef<Layer | null>(null);
+export type Align = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' | 'hspace' | 'vspace';
+
+/** Align to the selection's edges (or the canvas for one source), or spread three or more evenly (Figma, OBS). */
+export function alignLayers(ls: Layer[], a: Align): Record<string, Partial<Layer>> {
+  const out: Record<string, Partial<Layer>> = {};
+  const one = ls.length === 1;
+  const x0 = one ? 0 : Math.min(...ls.map((l) => l.x)), x1 = one ? 100 : Math.max(...ls.map((l) => l.x + l.w));
+  const y0 = one ? 0 : Math.min(...ls.map((l) => l.y)), y1 = one ? 100 : Math.max(...ls.map((l) => l.y + l.h));
+  if (a === 'hspace' || a === 'vspace') {
+    const h = a === 'hspace';
+    const sorted = [...ls].sort((p, q) => (h ? p.x - q.x : p.y - q.y));
+    const span = (h ? x1 - x0 : y1 - y0) - sorted.reduce((t, l) => t + (h ? l.w : l.h), 0);
+    const gap = span / Math.max(1, sorted.length - 1);
+    let at = h ? x0 : y0;
+    for (const l of sorted) { out[l.id] = h ? { x: at } : { y: at }; at += (h ? l.w : l.h) + gap; }
+    return out;
+  }
+  for (const l of ls) {
+    out[l.id] = a === 'left' ? { x: x0 } : a === 'right' ? { x: x1 - l.w } : a === 'hcenter' ? { x: (x0 + x1) / 2 - l.w / 2 }
+      : a === 'top' ? { y: y0 } : a === 'bottom' ? { y: y1 - l.h } : { y: (y0 + y1) / 2 - l.h / 2 };
+  }
+  return out;
+}
+
+function useLayerOps(doc: ReturnType<typeof useSceneDoc>, scene: Scene, selected: string[], setSelected: (ids: string[]) => void) {
+  const clipboard = useRef<Layer[]>([]);
   const [, setClip] = useState(0);
-  const scene = doc.scenes.find((s) => s.id === sceneId) ?? doc.scenes[0];
-  const layer = scene?.layers.find((l) => l.id === selected) ?? null;
   const find = (id: string) => scene.layers.find((l) => l.id === id);
+  const pick = (ids: string[]) => scene.layers.filter((l) => ids.includes(l.id));
   const editLayers = (fn: (layers: Layer[]) => Layer[]) => doc.commit(editScene(doc.scenes, scene.id, (s) => ({ ...s, layers: fn(s.layers) })));
-  const patch = (id: string, p: Partial<Layer>) => doc.commit(patchLayer(doc.scenes, scene.id, id, p));
-  const addLayer = (l: Layer) => { editLayers((ls) => [...ls, l]); setSelected(l.id); };
-  const pickScene = (id: string) => {
-    setSceneId(id); setSelected(null);
-    const url = new URL(window.location.href); url.searchParams.set('scene', id); window.history.replaceState(null, '', url);
-  };
-  const layerOps = {
-    add: (type: LayerType, name?: string) => addLayer(newLayer(type, name ? { name } : {})),
+  const patchMany = (p: Record<string, Partial<Layer>>) => doc.commit(patchLayers(doc.scenes, scene.id, p));
+  const addLayers = (ls: Layer[]) => { if (!ls.length) return; editLayers((cur) => [...cur, ...ls]); setSelected(ls.map((l) => l.id)); };
+  return {
+    find, pick, editLayers, patchMany,
+    canPaste: clipboard.current.length > 0,
+    add: (type: LayerType, name?: string) => addLayers([newLayer(type, name ? { name } : {})]),
     /** From the catalogue: the kind's preset props (a widget's kind, a platform widget's name) on top of the type's. */
     addKind: (k: SourceKind, name: string) => {
       const base = newLayer(k.type);
       const start = k.type === 'widget' ? widgetStart(String(k.props?.kind)) : {};
-      addLayer({ ...base, ...start, name, props: { ...base.props, ...(k.props ?? {}), ...(start.props ?? {}) } });
+      addLayers([{ ...base, ...start, name, props: { ...base.props, ...(k.props ?? {}), ...(start.props ?? {}) } }]);
     },
-    reuse: (l: Layer) => addLayer({ ...cloneLayer(l), name: l.name, x: l.x, y: l.y }),
-    toggle: (id: string, k: 'visible' | 'locked') => patch(id, { [k]: !find(id)![k] }),
-    rename: (id: string, name: string) => patch(id, { name }),
+    reuse: (l: Layer) => addLayers([{ ...cloneLayer(l), name: l.name, x: l.x, y: l.y }]),
+    /** Eye or lock on several at once: all follow the first one's new state, like Figma. */
+    toggle: (ids: string[], k: 'visible' | 'locked') => { const v = !find(ids[0])?.[k]; patchMany(Object.fromEntries(ids.map((id) => [id, { [k]: v }]))); },
+    rename: (id: string, name: string) => patchMany({ [id]: { name } }),
     reorder: (ls: Layer[]) => doc.preview(editScene(doc.scenes, scene.id, (s) => ({ ...s, layers: ls }))),
-    duplicate: (id: string) => addLayer(cloneLayer(find(id)!)),
-    remove: (id: string) => { editLayers((ls) => ls.filter((l) => l.id !== id)); if (selected === id) setSelected(null); },
-    copy: (id: string) => { clipboard.current = find(id) ?? null; setClip((n) => n + 1); },
-    paste: () => { const c = clipboard.current; if (c) addLayer({ ...cloneLayer(c), name: c.name, x: c.x, y: c.y }); },
+    duplicate: (ids: string[]) => addLayers(pick(ids).map(cloneLayer)),
+    remove: (ids: string[]) => { editLayers((ls) => ls.filter((l) => !ids.includes(l.id))); setSelected(selected.filter((x) => !ids.includes(x))); },
+    copy: (ids: string[]) => { clipboard.current = pick(ids); setClip((n) => n + 1); },
+    paste: () => addLayers(clipboard.current.map((c) => ({ ...cloneLayer(c), name: c.name, x: c.x, y: c.y }))),
+    align: (ids: string[], a: Align) => patchMany(alignLayers(pick(ids).filter((l) => !l.locked), a)),
   };
+}
+
+export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string) {
+  const doc = useSceneDoc(setupId, initial);
+  const [sceneId, setSceneId] = useState(initial.some((s) => s.id === firstScene) ? firstScene! : initial[0]?.id ?? '');
+  const [selectedRaw, setSelected] = useState<string[]>([]);
+  const scene = doc.scenes.find((s) => s.id === sceneId) ?? doc.scenes[0];
+  const selected = selectedRaw.filter((id) => scene?.layers.some((l) => l.id === id));
+  const layer = selected.length === 1 ? scene.layers.find((l) => l.id === selected[0]) ?? null : null;
+  const pickScene = (id: string) => {
+    setSceneId(id); setSelected([]);
+    const url = new URL(window.location.href); url.searchParams.set('scene', id); window.history.replaceState(null, '', url);
+  };
+  const ops = useLayerOps(doc, scene, selected, setSelected);
+  /** A menu or key acts on the selection; a right-click on an unselected source acts on that one. */
+  const targets = (id: string | null) => (id && !selected.includes(id) ? [id] : selected);
   const command = (c: MenuCommand, id: string | null) => {
-    if (c === 'paste') return layerOps.paste();
-    const l = id ? find(id) : null;
-    if (!l) return;
-    if (c.startsWith('t:')) { if (!l.locked) patch(l.id, transform(l, c.slice(2) as TransformAction)); return; }
-    if (c === 'copy') layerOps.copy(l.id);
-    else if (c === 'duplicate') layerOps.duplicate(l.id);
-    else if (c === 'remove') layerOps.remove(l.id);
-    else if (c === 'visible' || c === 'locked') layerOps.toggle(l.id, c);
-    else if (c === 'rename') window.setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Source name"]')?.select(), 0);
-    else if (c === 'front' || c === 'forward' || c === 'backward' || c === 'back') editLayers((ls) => reorder(ls, l.id, c));
+    if (c === 'paste') return ops.paste();
+    const ids = targets(id);
+    if (!ids.length) return;
+    if (c.startsWith('t:')) { ops.patchMany(Object.fromEntries(ops.pick(ids).filter((l) => !l.locked).map((l) => [l.id, transform(l, c.slice(2) as TransformAction)]))); return; }
+    if (c === 'copy') ops.copy(ids);
+    else if (c === 'duplicate') ops.duplicate(ids);
+    else if (c === 'remove') ops.remove(ids);
+    else if (c === 'visible' || c === 'locked') ops.toggle(ids, c);
+    else if (c === 'rename') { setSelected([ids[0]]); window.setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Source name"]')?.select(), 50); }
+    else if (c === 'front' || c === 'forward' || c === 'backward' || c === 'back') ops.editLayers((ls) => ids.reduce((acc, x) => reorder(acc, x, c), ls));
   };
   const keys: Keys = {
     undo: doc.undo, redo: doc.redo,
-    remove: () => { if (layer) layerOps.remove(layer.id); },
-    duplicate: () => { if (layer) layerOps.duplicate(layer.id); },
-    copy: () => { if (layer) layerOps.copy(layer.id); },
-    paste: layerOps.paste,
-    nudge: (dx, dy) => { if (layer && !layer.locked) patch(layer.id, { x: layer.x + dx, y: layer.y + dy }); },
+    remove: () => ops.remove(selected),
+    duplicate: () => ops.duplicate(selected),
+    copy: () => ops.copy(selected),
+    paste: ops.paste,
+    selectAll: () => setSelected(scene.layers.filter((l) => l.visible && !l.locked).map((l) => l.id)),
+    clear: () => setSelected([]),
+    nudge: (dx, dy) => ops.patchMany(Object.fromEntries(ops.pick(selected).filter((l) => !l.locked).map((l) => [l.id, { x: l.x + dx, y: l.y + dy }]))),
   };
   const sceneOps = useSceneOps(doc, scene, pickScene);
-  return { doc, scene, layer, selected, setSelected, pickScene, layerOps, sceneOps, keys, command, canPaste: clipboard.current !== null, find };
+  return { doc, scene, layer, selected, setSelected, pickScene, layerOps: ops, sceneOps, keys, command, canPaste: ops.canPaste, find: ops.find };
 }

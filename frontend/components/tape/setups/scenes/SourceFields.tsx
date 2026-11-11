@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { assetUrl } from '@/lib/stage/assets';
-import type { Layer } from '@/lib/stage/scene';
+import type { Layer, Scene } from '@/lib/stage/scene';
 import { WidgetFields } from './WidgetFields';
 
 /** The settings that belong to one kind of source (OBS's Properties dialog). */
@@ -210,7 +210,7 @@ function WebFields({ layer, set }: { layer: Layer; set: (p: Layer['props']) => v
   );
 }
 
-export function SourceFields({ layer, preview, commit, onTest }: { layer: Layer; preview: Edit; commit: Edit; onTest: (k: 'display' | 'desktop') => Promise<string | null> }) {
+export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { layer: Layer; preview: Edit; commit: Edit; onTest: (k: 'display' | 'desktop') => Promise<string | null>; scenes?: Scene[] }) {
   const p = layer.props;
   const set = (props: Layer['props']) => commit({ props });
   switch (layer.type) {
@@ -262,6 +262,17 @@ export function SourceFields({ layer, preview, commit, onTest }: { layer: Layer;
     case 'text': return <TextFields layer={layer} preview={preview} commit={commit} />;
     case 'color': return <label className={LABEL}>Colour<input type="color" value={String(p.color).slice(0, 7)} onChange={(e) => set({ color: e.target.value })} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>;
     case 'web': return <WebFields key={layer.id} layer={layer} set={set} />;
+    case 'scene': return (
+      <>
+        <label className={LABEL}>Scene to show
+          <select value={String(p.sceneId)} onChange={(e) => set({ sceneId: e.target.value })} className={`${FIELD} mt-0.5`}>
+            <option value="">Choose a scene</option>
+            {scenes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+        <p className="text-[12px] text-[#6B6F76]">Build an overlay once (a frame, your socials, a logo) and show it in many scenes. Edit it there and every scene follows.</p>
+      </>
+    );
     case 'widget': return <WidgetFields layer={layer} preview={preview} commit={commit} />;
   }
 }

@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Camera, Check, Crop, Image as ImageIcon, Keyboard, Monitor, Plus, Redo2, Type, Undo2, X } from 'lucide-react';
-import { AUDIO_ONLY, type LayerType, type Scene } from '@/lib/stage/scene';
+import { AUDIO_ONLY, type Layer, type LayerType, type Scene } from '@/lib/stage/scene';
 import { AddSourceDialog } from './AddSourceDialog';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { Mixer } from './Mixer';
@@ -12,7 +12,8 @@ import { Inspector } from './Inspector';
 import { LayerList, SceneList } from './SidePanels';
 import { TemplateDialog } from './TemplateDialog';
 import { useLocalSources } from './useLocalSources';
-import { patchLayer } from './useSceneDoc';
+import { patchLayer, patchLayers } from './useSceneDoc';
+import { MultiPanel } from './MultiPanel';
 import { Splitter, useStoredSize } from './Splitter';
 import { useWorkspace, type Keys } from './useWorkspace';
 
@@ -41,6 +42,8 @@ function useEditorKeys(handlers: Keys, paused: boolean) {
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) handlers.redo(); else handlers.undo(); return; }
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); handlers.duplicate(); return; }
       if (mod && e.key.toLowerCase() === 'c') { handlers.copy(); return; }
+      if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); handlers.selectAll(); return; }
+      if (e.key === 'Escape') { handlers.clear(); return; }
       if (mod && e.key.toLowerCase() === 'v') { e.preventDefault(); handlers.paste(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); handlers.remove(); return; }
       const step = e.shiftKey ? 5 : 0.5;
@@ -52,7 +55,7 @@ function useEditorKeys(handlers: Keys, paused: boolean) {
   }, [handlers, paused]);
 }
 
-const SHORTCUTS = [['Drag', 'Move'], ['Shift + corner', 'Keep the shape'], ['Alt + handle', 'Crop'], ['Arrows', 'Nudge (Shift for more)'], ['⌘C / ⌘V', 'Copy, paste'], ['⌘D', 'Duplicate'], ['Delete', 'Remove'], ['⌘Z / ⇧⌘Z', 'Undo, redo'], ['Right-click', 'Transform and more']];
+const SHORTCUTS = [['Click, ⌘-click, Shift-click', 'Select one, add, range'], ['Drag on empty canvas', 'Select by box'], ['⌘A / Esc', 'Select all, none'], ['Drag', 'Move (⌘ held: no snapping)'], ['Shift + corner', 'Keep the shape'], ['Alt + handle', 'Crop'], ['Arrows', 'Nudge (Shift for more)'], ['⌘C / ⌘V', 'Copy, paste'], ['⌘D', 'Duplicate'], ['Delete', 'Remove'], ['⌘Z / ⇧⌘Z', 'Undo, redo'], ['Right-click', 'Transform and more']];
 
 function Shortcuts() {
   const [open, setOpen] = useState(false);
@@ -95,13 +98,18 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
   const [mixerW, setMixerW, resetMixer] = useStoredSize('mixer', 320, 220, 560);
   const [propsW, setPropsW, resetProps] = useStoredSize('props', 300, 240, 520);
   const fit = useFit();
+  const { notice, clearNotice } = w.doc;
+  useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2200); return () => window.clearTimeout(t); }, [notice, clearNotice]);
   useEditorKeys(w.keys, adding || templates || menu !== null);
   const openMenu = (layerId: string | null, x: number, y: number) => setMenu({ layerId, x, y });
   const menuLayer = menu?.layerId ? w.find(menu.layerId) : undefined;
   const { doc, scene, layer } = w;
   if (!scene) return null;
-  const preview = (id: string, p: Parameters<typeof patchLayer>[3]) => doc.preview(patchLayer(doc.scenes, scene.id, id, p));
-  const commit = (id: string, p: Parameters<typeof patchLayer>[3]) => doc.commit(patchLayer(doc.scenes, scene.id, id, p));
+  const preview = (id: string, p: Partial<Layer>) => doc.preview(patchLayer(doc.scenes, scene.id, id, p));
+  const commit = (id: string, p: Partial<Layer>) => doc.commit(patchLayer(doc.scenes, scene.id, id, p));
+  const previewMany = (p: Record<string, Partial<Layer>>) => doc.preview(patchLayers(doc.scenes, scene.id, p));
+  const commitMany = (p: Record<string, Partial<Layer>>) => doc.commit(patchLayers(doc.scenes, scene.id, p));
+  const many = w.selected.length > 1 ? w.layerOps.pick(w.selected) : [];
 
   return (
     <div className="fixed inset-0 flex flex-col bg-[#ECEDEF] text-black">
@@ -109,8 +117,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
         <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} /></Link>
         <p className="min-w-0 truncate px-1 text-[14px]"><span className="text-[#6B6F76]">{setupName} /</span> <span className="font-semibold">{scene.name}</span></p>
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
-        <button type="button" onClick={doc.undo} disabled={!doc.canUndo} aria-label="Undo" title="Undo (⌘Z)" className={TOOL}><Undo2 size={17} /></button>
-        <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label="Redo" title="Redo (⇧⌘Z)" className={TOOL}><Redo2 size={17} /></button>
+        <button type="button" onClick={doc.undo} disabled={!doc.canUndo} aria-label={doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo'} title={doc.undoLabel ? `Undo ${doc.undoLabel} (⌘Z)` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} /></button>
+        <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} /></button>
         <Shortcuts />
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
         <button type="button" onClick={() => setAdding(true)} className={`flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#C7F000] px-3.5 py-1.5 text-[13px] font-semibold hover:brightness-95 ${FOCUS}`}><Plus size={15} /> Add source</button>
@@ -128,10 +136,11 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
       </header>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <main ref={fit.ref} className="grid min-h-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected(null); }}>
+          <main ref={fit.ref} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected([]); }}>
             <div style={{ width: fit.w || undefined }} className="w-full">
-              <EditorCanvas scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} people={people} onPreview={preview} onCommit={commit} />
+              <EditorCanvas scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} people={people} scenes={doc.scenes} onPreview={previewMany} onCommit={commitMany} />
             </div>
+            <p aria-live="polite" className={`pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
           </main>
           <Splitter axis="y" invert label="Resize the docks" size={dockH} onSize={setDockH} onReset={resetDock} />
           <div className="flex shrink-0 border-t border-[#E3E5E8] bg-[#F7F8F9]" style={{ height: dockH }}>
@@ -141,8 +150,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
             </div>
             <Splitter axis="x" label="Resize scenes" size={scenesW} onSize={setScenesW} onReset={resetScenes} />
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto border-x border-[#E3E5E8] p-3">
-              <LayerList layers={scene.layers} selected={w.selected} onSelect={w.setSelected} onAdd={() => setAdding(true)} onToggle={w.layerOps.toggle} onRename={w.layerOps.rename}
-                onReorder={w.layerOps.reorder} onReorderEnd={doc.settle} onDuplicate={w.layerOps.duplicate} onDelete={w.layerOps.remove} onMenu={openMenu} />
+              <LayerList layers={scene.layers} selected={w.selected} onSelect={w.setSelected} onAdd={() => setAdding(true)} onToggle={(id, k) => w.layerOps.toggle([id], k)} onRename={w.layerOps.rename}
+                onReorder={w.layerOps.reorder} onReorderEnd={doc.settle} onDuplicate={(id) => w.layerOps.duplicate([id])} onDelete={(id) => w.layerOps.remove([id])} onMenu={openMenu} />
             </div>
             <Splitter axis="x" invert label="Resize mixer" size={mixerW} onSize={setMixerW} onReset={resetMixer} />
             <div className="min-h-0 p-3" style={{ width: mixerW }}>
@@ -150,13 +159,17 @@ export function SceneEditor({ setupId, setupName, initial, firstScene }: { setup
             </div>
           </div>
         </div>
-        {layer && (
+        {(layer || many.length > 0) && (
           <>
             <Splitter axis="x" invert label="Resize properties" size={propsW} onSize={setPropsW} onReset={resetProps} />
             <aside aria-label="Properties" className="relative shrink-0 overflow-y-auto border-l border-[#E3E5E8] bg-white" style={{ width: propsW }}>
-              <button type="button" onClick={() => w.setSelected(null)} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} /></button>
-              <Inspector layer={layer} scene={scene} onTest={local.preview} onRenameScene={(n) => w.sceneOps.rename(scene.id, n)}
-                preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)} />
+              <button type="button" onClick={() => w.setSelected([])} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} /></button>
+              {layer ? (
+                <Inspector layer={layer} scene={scene} scenes={doc.scenes} onTest={local.preview} onRenameScene={(n) => w.sceneOps.rename(scene.id, n)} onAlign={(a) => w.layerOps.align([layer.id], a)}
+                  preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)} />
+              ) : (
+                <MultiPanel layers={many} onAlign={(a) => w.layerOps.align(w.selected, a)} onToggle={(k) => w.layerOps.toggle(w.selected, k)} onDuplicate={() => w.layerOps.duplicate(w.selected)} onRemove={() => w.layerOps.remove(w.selected)} />
+              )}
             </aside>
           </>
         )}

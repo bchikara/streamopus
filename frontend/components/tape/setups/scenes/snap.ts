@@ -1,10 +1,11 @@
 import type { Layer } from '@/lib/stage/scene';
 
 /** Snapping lines for the editor: canvas edges and centre, plus every other visible layer's edges and centre. */
-export function snapLines(layers: Layer[], except: string): { xs: number[]; ys: number[] } {
+export function snapLines(layers: Layer[], except: string | string[]): { xs: number[]; ys: number[] } {
+  const skip = new Set(Array.isArray(except) ? except : [except]);
   const xs = [0, 50, 100];
   const ys = [0, 50, 100];
-  layers.filter((l) => l.visible && l.id !== except).forEach((l) => {
+  layers.filter((l) => l.visible && !skip.has(l.id)).forEach((l) => {
     xs.push(l.x, l.x + l.w / 2, l.x + l.w);
     ys.push(l.y, l.y + l.h / 2, l.y + l.h);
   });

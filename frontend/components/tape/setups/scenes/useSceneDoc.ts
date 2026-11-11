@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { newId, type Layer, type Scene } from '@/lib/stage/scene';
+import { describeChange } from './describeChange';
 
 /**
  * The editor's document: the setup's scenes, with undo and redo and autosave.
@@ -19,8 +20,10 @@ export function useSceneDoc(setupId: string, initial: Scene[]) {
   const [, setDepth] = useState(0); // re-render when the history changes
   const committed = useRef(initial);
   const latest = useRef(initial);
-  const past = useRef<Scene[][]>([]);
-  const future = useRef<Scene[][]>([]);
+  // Each history entry keeps the scenes and the name of the edit that left them.
+  const past = useRef<Array<{ scenes: Scene[]; label: string }>>([]);
+  const future = useRef<Array<{ scenes: Scene[]; label: string }>>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number>(0);
 
   const persist = useCallback((next: Scene[]) => {
@@ -46,36 +49,48 @@ export function useSceneDoc(setupId: string, initial: Scene[]) {
   const preview = useCallback((next: Scene[]) => { latest.current = next; setScenes(next); }, []);
   /** Finished change: one undo step, then saved. */
   const commit = useCallback((next: Scene[]) => {
-    past.current = [...past.current.slice(-99), committed.current];
+    past.current = [...past.current.slice(-99), { scenes: committed.current, label: describeChange(committed.current, next) }];
     future.current = [];
     show(next);
   }, [show]);
   /** End of a live change (a drag in a list): keep what is on screen as one undo step. */
   const settle = useCallback(() => {
     if (latest.current === committed.current) return;
-    past.current = [...past.current.slice(-99), committed.current];
+    past.current = [...past.current.slice(-99), { scenes: committed.current, label: describeChange(committed.current, latest.current) }];
     future.current = [];
     show(latest.current);
   }, [show]);
   const undo = useCallback(() => {
     const prev = past.current.pop();
     if (!prev) return;
-    future.current = [committed.current, ...future.current];
-    show(prev);
+    future.current = [{ scenes: committed.current, label: prev.label }, ...future.current];
+    setNotice(`Undid: ${prev.label}`);
+    show(prev.scenes);
   }, [show]);
   const redo = useCallback(() => {
     const [next, ...rest] = future.current;
     if (!next) return;
     future.current = rest;
-    past.current = [...past.current, committed.current];
-    show(next);
+    past.current = [...past.current, { scenes: committed.current, label: next.label }];
+    setNotice(`Redid: ${next.label}`);
+    show(next.scenes);
   }, [show]);
 
-  return { scenes, save, preview, commit, settle, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
+  const clearNotice = useCallback(() => setNotice(null), []);
+  return {
+    scenes, save, preview, commit, settle, undo, redo, notice, clearNotice,
+    canUndo: past.current.length > 0, canRedo: future.current.length > 0,
+    undoLabel: past.current[past.current.length - 1]?.label ?? null, redoLabel: future.current[0]?.label ?? null,
+  };
 }
 
 export function patchLayer(scenes: Scene[], sceneId: string, layerId: string, patch: Partial<Layer>): Scene[] {
   return scenes.map((s) => (s.id !== sceneId ? s : { ...s, layers: s.layers.map((l) => (l.id === layerId ? { ...l, ...patch, props: { ...l.props, ...(patch.props ?? {}) } } : l)) }));
+}
+
+/** Several layers changed at once (a multi-selection moved, aligned or hidden together). */
+export function patchLayers(scenes: Scene[], sceneId: string, patches: Record<string, Partial<Layer>>): Scene[] {
+  return scenes.map((s) => (s.id !== sceneId ? s : { ...s, layers: s.layers.map((l) => (patches[l.id] ? { ...l, ...patches[l.id], props: { ...l.props, ...(patches[l.id].props ?? {}) } } : l)) }));
 }
 
 export function editScene(scenes: Scene[], sceneId: string, fn: (s: Scene) => Scene): Scene[] {

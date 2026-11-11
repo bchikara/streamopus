@@ -7,7 +7,7 @@
 export const LAYER_TYPES = [
   'person', 'grid', 'screen',
   'camera', 'display', 'audio', 'desktop',
-  'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget',
+  'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', 'scene',
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -20,7 +20,8 @@ export interface Layer {
   flipH?: boolean; flipV?: boolean; volume?: number; muted?: boolean;
   props: Record<string, string | number | boolean>;
 }
-export interface Scene { id: string; name: string; layers: Layer[] }
+/** `nested`: scenes this one shows through Scene sources, sent with the live scene. */
+export interface Scene { id: string; name: string; layers: Layer[]; nested?: Scene[] }
 
 export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean }
 
@@ -96,6 +97,7 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     audio: { name: 'Audio input', x: 2, y: 88, w: 14, h: 8, props: { device: '', deviceId: '' } },
     slideshow: { name: 'Slideshow', w: 40, h: 40, props: { srcs: '', seconds: 8, fit: 'contain' } },
     web: { name: 'Web page', w: 40, h: 40, props: { url: '', widget: '' } },
+    scene: { name: 'Scene', x: 0, y: 0, w: 100, h: 100, props: { sceneId: '' } },
     widget: { name: 'Widget', x: 30, y: 40, w: 40, h: 20, props: { ...WIDGET_DEFAULTS } },
   };
   return { ...base, ...byType[type], ...at };

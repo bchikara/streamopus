@@ -5,7 +5,7 @@ import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
-import type { Scene } from '../utils/sceneSchema';
+import { withNested, type Scene } from '../utils/sceneSchema';
 
 /**
  * Who is on stage, who is backstage, and who is talking privately, for one
@@ -69,7 +69,9 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
-  const active = live ? (live.scenes.find((x) => x.id === s.live?.sceneId) ?? live.scenes[0]) : null;
+  const picked = live ? (live.scenes.find((x) => x.id === s.live?.sceneId) ?? live.scenes[0]) : null;
+  // Scene sources inside it travel with it, so the preview and the stream can draw them.
+  const active = picked && live ? withNested(picked, live.scenes) : null;
   activeScenes.set(sessionId, active ?? null);
   return {
     sessionId,

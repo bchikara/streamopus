@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
-import { Copy, Eye, EyeOff, GripVertical, LayoutTemplate, Lock, Plus, Trash2, Unlock } from 'lucide-react';
+import { Copy, Eye, EyeOff, GripVertical, LayoutTemplate, Lock, Pencil, Plus, Trash2, Unlock } from 'lucide-react';
 import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Layer, Scene } from '@/lib/stage/scene';
@@ -26,22 +26,32 @@ function Rename({ value, onDone, className }: { value: string; onDone: (v: strin
   return <input autoFocus aria-label="Name" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => onDone(v.trim() || value)} onKeyDown={(e) => { if (e.key === 'Enter') onDone(v.trim() || value); if (e.key === 'Escape') onDone(value); }} onPointerDown={(e) => e.stopPropagation()} className={`${className} rounded-[6px] bg-white px-1 outline outline-2 outline-black`} />;
 }
 
-function SceneRow({ s, current, only, onPick, onRename, onDuplicate, onDelete, onDragEnd }: {
-  s: Scene; current: boolean; only: boolean; onPick: () => void; onRename: (n: string) => void; onDuplicate: () => void; onDelete: () => void; onDragEnd: () => void;
+function SceneRow({ s, all, current, only, onPick, onRename, onDuplicate, onDelete, onDragEnd }: {
+  s: Scene; all: Scene[]; current: boolean; only: boolean; onPick: () => void; onRename: (n: string) => void; onDuplicate: () => void; onDelete: () => void; onDragEnd: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   return (
     <Reorder.Item value={s} onDragEnd={onDragEnd} className="group relative list-none" whileDrag={{ scale: 1.03, zIndex: 10 }}>
-      <div role="button" tabIndex={0} aria-current={current || undefined} onClick={onPick} onKeyDown={(e) => e.key === 'Enter' && onPick()} onDoubleClick={() => setEditing(true)}
-        className={`flex cursor-grab items-center gap-2.5 rounded-[10px] p-1 pr-1.5 active:cursor-grabbing ${current ? 'bg-white shadow-[0_0_0_1.5px_#0A0A0A]' : 'hover:bg-white'} ${FOCUS}`}>
-        <div className="pointer-events-none w-[72px] shrink-0 overflow-hidden rounded-[6px]"><SceneRenderer tiles={THUMB_TILES} scene={s} mode="edit" asset={assetUrl} /></div>
-        {editing ? <Rename value={s.name} className="min-w-0 flex-1 text-[13px] font-medium" onDone={(n) => { setEditing(false); onRename(n); }} />
-          : <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>}
+      <div className={`flex cursor-grab items-center gap-1 rounded-[10px] p-1 pr-1.5 active:cursor-grabbing ${current ? 'bg-white shadow-[0_0_0_1.5px_#0A0A0A]' : 'hover:bg-white'}`} onDoubleClick={() => setEditing(true)}>
+        <button type="button" aria-current={current || undefined} aria-label={s.name} onClick={onPick} className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] text-left ${FOCUS}`}>
+          <span className="pointer-events-none w-[72px] shrink-0 overflow-hidden rounded-[6px]" aria-hidden><SceneRenderer tiles={THUMB_TILES} scene={s} mode="edit" asset={assetUrl} scenes={all} /></span>
+          {!editing && <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>}
+        </button>
+        {editing && <Rename value={s.name} className="min-w-0 flex-1 text-[13px] font-medium" onDone={(n) => { setEditing(false); onRename(n); }} />}
         <span className="hidden gap-0.5 group-hover:flex group-focus-within:flex">
-          <button type="button" aria-label={`Duplicate ${s.name}`} onClick={(e) => { e.stopPropagation(); onDuplicate(); }} className={ICON}><Copy size={13} /></button>
-          <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={(e) => { e.stopPropagation(); onDelete(); }} className={ICON}><Trash2 size={13} /></button>
+          <button type="button" aria-label={`Rename ${s.name}`} onClick={() => setEditing(true)} className={ICON}><Pencil size={13} /></button>
+          <button type="button" aria-label={`Duplicate ${s.name}`} onClick={onDuplicate} className={ICON}><Copy size={13} /></button>
+          <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={() => setConfirm(true)} className={ICON}><Trash2 size={13} /></button>
         </span>
       </div>
+      {confirm && (
+        <div role="alertdialog" aria-label={`Delete ${s.name}?`} className="mt-1 flex items-center gap-1.5 rounded-[10px] border border-[#E3E5E8] bg-white px-2 py-1.5 text-[12px]" onPointerDown={(e) => e.stopPropagation()}>
+          <span className="flex-1">Delete <b>{s.name}</b>? Undo brings it back.</span>
+          <button type="button" autoFocus onClick={() => { setConfirm(false); onDelete(); }} className={`rounded-full bg-[#C42A14] px-2.5 py-1 font-semibold text-white ${FOCUS}`}>Delete</button>
+          <button type="button" onClick={() => setConfirm(false)} className={`rounded-full px-2 py-1 hover:bg-[#F1F2F4] ${FOCUS}`}>Keep</button>
+        </div>
+      )}
     </Reorder.Item>
   );
 }
@@ -59,7 +69,7 @@ export function SceneList({ scenes, current, onPick, onAdd, onTemplates, onRenam
       </div>
       <Reorder.Group axis="y" values={scenes} onReorder={onReorder} className="space-y-1">
         {scenes.map((s) => (
-          <SceneRow key={s.id} s={s} current={s.id === current} only={scenes.length === 1} onPick={() => onPick(s.id)} onRename={(n) => onRename(s.id, n)} onDuplicate={() => onDuplicate(s.id)} onDelete={() => onDelete(s.id)} onDragEnd={onReorderEnd} />
+          <SceneRow key={s.id} s={s} all={scenes} current={s.id === current} only={scenes.length === 1} onPick={() => onPick(s.id)} onRename={(n) => onRename(s.id, n)} onDuplicate={() => onDuplicate(s.id)} onDelete={() => onDelete(s.id)} onDragEnd={onReorderEnd} />
         ))}
       </Reorder.Group>
     </section>
@@ -67,19 +77,19 @@ export function SceneList({ scenes, current, onPick, onAdd, onTemplates, onRenam
 }
 
 function LayerRow({ l, selected, onSelect, onToggle, onRename, onDuplicate, onDelete, onDragEnd, onMenu }: {
-  l: Layer; selected: boolean; onSelect: () => void; onMenu: (x: number, y: number) => void; onToggle: (k: 'visible' | 'locked') => void; onRename: (n: string) => void;
+  l: Layer; selected: boolean; onSelect: (e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean } | null) => void; onMenu: (x: number, y: number) => void; onToggle: (k: 'visible' | 'locked') => void; onRename: (n: string) => void;
   onDuplicate: () => void; onDelete: () => void; onDragEnd: () => void;
 }) {
   const controls = useDragControls();
   const [editing, setEditing] = useState(false);
   const { Icon } = kindOf(l);
   return (
-    <Reorder.Item value={l} dragListener={false} dragControls={controls} onDragEnd={onDragEnd} onContextMenu={(e: React.MouseEvent) => { e.preventDefault(); onSelect(); onMenu(e.clientX, e.clientY); }} whileDrag={{ scale: 1.02, zIndex: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
+    <Reorder.Item value={l} dragListener={false} dragControls={controls} onDragEnd={onDragEnd} onContextMenu={(e: React.MouseEvent) => { e.preventDefault(); if (!selected) onSelect(null); onMenu(e.clientX, e.clientY); }} whileDrag={{ scale: 1.02, zIndex: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
       className={`group flex list-none items-center gap-1 rounded-[10px] pr-1 ${selected ? 'bg-white shadow-[0_0_0_1.5px_#0A0A0A]' : 'hover:bg-white'}`}>
       <span onPointerDown={(e) => controls.start(e)} aria-hidden className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center text-[#B5BAC1] active:cursor-grabbing"><GripVertical size={14} /></span>
       <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-[6px] ${selected ? 'bg-[#C7F000]' : 'bg-[#E7E9EC]'}`}><Icon size={13} /></span>
       {editing ? <Rename value={l.name} className="min-w-0 flex-1 py-1 text-[13px]" onDone={(n) => { setEditing(false); onRename(n); }} />
-        : <button type="button" onClick={onSelect} onDoubleClick={() => setEditing(true)} onPointerDown={(e) => { if (!editing) controls.start(e); }} className={`min-w-0 flex-1 truncate py-1.5 pl-1 text-left text-[13px] ${l.visible ? '' : 'text-[#9AA0A8]'} ${FOCUS}`}>{l.name}</button>}
+        : <button type="button" onClick={(e) => onSelect(e)} onDoubleClick={() => setEditing(true)} onPointerDown={(e) => { if (!editing) controls.start(e); }} className={`min-w-0 flex-1 truncate py-1.5 pl-1 text-left text-[13px] ${l.visible ? '' : 'text-[#9AA0A8]'} ${FOCUS}`}>{l.name}</button>}
       <span className="hidden gap-0.5 group-hover:flex group-focus-within:flex">
         <button type="button" aria-label={`Duplicate ${l.name}`} onClick={onDuplicate} className={ICON}><Copy size={13} /></button>
         <button type="button" aria-label={`Delete ${l.name}`} onClick={onDelete} className={ICON}><Trash2 size={13} /></button>
@@ -91,12 +101,22 @@ function LayerRow({ l, selected, onSelect, onToggle, onRename, onDuplicate, onDe
 }
 
 export function LayerList({ layers, selected, onSelect, onAdd, onToggle, onRename, onReorder, onReorderEnd, onDuplicate, onDelete, onMenu }: {
-  onMenu: (id: string, x: number, y: number) => void; layers: Layer[]; selected: string | null; onSelect: (id: string) => void; onAdd: () => void;
+  onMenu: (id: string, x: number, y: number) => void; layers: Layer[]; selected: string[]; onSelect: (ids: string[]) => void; onAdd: () => void;
   onToggle: (id: string, key: 'visible' | 'locked') => void; onRename: (id: string, name: string) => void;
   onReorder: (bottomToTop: Layer[]) => void; onReorderEnd: () => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void;
 }) {
   // Shown top layer first, like OBS and Figma; stored bottom to top.
   const shown = [...layers].reverse();
+  // Click selects one; Cmd/Ctrl-click adds or removes; Shift-click selects the range (Finder, Figma, OBS).
+  const choose = (id: string, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean } | null) => {
+    if (e && (e.metaKey || e.ctrlKey)) { onSelect(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]); return; }
+    if (e?.shiftKey && selected.length) {
+      const a = shown.findIndex((l) => l.id === selected[selected.length - 1]), b = shown.findIndex((l) => l.id === id);
+      onSelect(shown.slice(Math.min(a, b), Math.max(a, b) + 1).map((l) => l.id));
+      return;
+    }
+    onSelect([id]);
+  };
   return (
     <section aria-label="Sources">
       <div className="mb-2 flex items-center gap-1">
@@ -106,7 +126,7 @@ export function LayerList({ layers, selected, onSelect, onAdd, onToggle, onRenam
       {shown.length === 0 && <button type="button" onClick={onAdd} className={`w-full rounded-[10px] border-[1.5px] border-dashed border-[#C9CDD2] p-3 text-[13px] text-[#4A4E55] hover:border-black ${FOCUS}`}>This scene is empty. Add a webcam, your screen, an image or text.</button>}
       <Reorder.Group axis="y" values={shown} onReorder={(next) => onReorder([...next].reverse())} className="space-y-0.5">
         {shown.map((l) => (
-          <LayerRow key={l.id} l={l} selected={l.id === selected} onSelect={() => onSelect(l.id)} onToggle={(k) => onToggle(l.id, k)} onRename={(n) => onRename(l.id, n)}
+          <LayerRow key={l.id} l={l} selected={selected.includes(l.id)} onSelect={(e) => choose(l.id, e)} onToggle={(k) => onToggle(l.id, k)} onRename={(n) => onRename(l.id, n)}
             onDuplicate={() => onDuplicate(l.id)} onDelete={() => onDelete(l.id)} onDragEnd={onReorderEnd} onMenu={(x, y) => onMenu(l.id, x, y)} />
         ))}
       </Reorder.Group>

@@ -1,6 +1,6 @@
 import {
   AlarmClock, Bell, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
-  Mic, Monitor, MonitorUp, Palette, Play, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
+  Layers, Mic, Monitor, MonitorUp, Palette, Play, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { Layer, LayerType } from '@/lib/stage/scene';
 
@@ -38,6 +38,9 @@ const media: SourceKind[] = [
   { id: 'text', type: 'text', tab: 'media', label: 'Text', hint: 'Titles and labels', Icon: Type, description: 'Titles, labels and messages in your own words.', supports: ['Font size, weight, colour', 'Background'] },
   { id: 'color', type: 'color', tab: 'media', label: 'Colour block', hint: 'Solid colour', Icon: Palette, description: 'A solid background or a coloured block.', supports: ['Any colour'] },
 ];
+const nesting: SourceKind[] = [
+  { id: 'scene', type: 'scene', tab: 'media', label: 'Scene', hint: 'Another scene inside this one', Icon: Layers, description: 'Shows another scene of this setup, like OBS’s Scene source. Build an overlay once and reuse it everywhere.', supports: ['Edits flow to every scene using it', 'Move, resize and crop like any source'] },
+];
 const W = (kind: string, label: string, hint: string, Icon: LucideIcon, description: string, supports: string[]): SourceKind =>
   ({ id: `w-${kind}`, type: 'widget', tab: 'widgets', label, hint, Icon, description, supports, props: { kind } });
 const cueWidgets: SourceKind[] = [
@@ -70,12 +73,13 @@ export const SOURCE_GROUPS: SourceGroup[] = [
   { title: 'Capture', items: capture },
   { title: 'People in the call', items: people },
   { title: 'Media', items: media },
+  { title: 'Scenes', items: nesting },
   { title: 'Cue widgets', items: cueWidgets },
   { title: 'Widgets from Streamlabs or StreamElements', items: linkedWidgets },
 ];
 export const CATALOG_TABS: Array<{ id: CatalogTab; label: string }> = [{ id: 'all', label: 'All sources' }, { id: 'capture', label: 'Capture' }, { id: 'media', label: 'Media' }, { id: 'widgets', label: 'Widgets' }];
 
-const ALL = [...capture, ...people, ...media, ...cueWidgets, ...linkedWidgets];
+const ALL = [...capture, ...people, ...media, ...nesting, ...cueWidgets, ...linkedWidgets];
 export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.map((k) => [k.id, k]));
 
 /** Label and icon for a layer already in a scene (widgets by their kind). */

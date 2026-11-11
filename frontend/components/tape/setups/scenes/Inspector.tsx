@@ -1,10 +1,11 @@
 'use client';
 
 import { Fragment } from 'react';
-import { AlignCenter, Maximize, RotateCw } from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Maximize, RotateCw } from 'lucide-react';
 import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
 import { kindOf } from './sources';
 import { FIELD, LABEL, SourceFields, type Edit } from './SourceFields';
+import type { Align } from './useWorkspace';
 
 /**
  * Right panel, Figma's design panel: sections for Layout, Appearance, Crop and
@@ -13,6 +14,11 @@ import { FIELD, LABEL, SourceFields, type Edit } from './SourceFields';
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const ALIGN_ROW: Array<{ a: Align; label: string; Icon: typeof Maximize }> = [
+  { a: 'left', label: 'Align to left edge', Icon: AlignStartVertical }, { a: 'hcenter', label: 'Centre horizontally', Icon: AlignCenterVertical },
+  { a: 'right', label: 'Align to right edge', Icon: AlignEndVertical }, { a: 'top', label: 'Align to top', Icon: AlignStartHorizontal },
+  { a: 'vcenter', label: 'Centre vertically', Icon: AlignCenterHorizontal }, { a: 'bottom', label: 'Align to bottom', Icon: AlignEndHorizontal },
+];
 const QUICK = `flex flex-1 items-center justify-center gap-1 rounded-[8px] border border-[#D5D8DC] py-1.5 text-[12px] hover:border-black ${FOCUS}`;
 
 function Num({ label, value, onPreview, onCommit, step = 0.5, min, max }: { label: string; value: number; onPreview: (v: number) => void; onCommit: () => void; step?: number; min?: number; max?: number }) {
@@ -43,8 +49,10 @@ function SceneInfo({ scene, onRename }: { scene: Scene; onRename: (n: string) =>
   );
 }
 
-export function Inspector({ layer, scene, preview, commit, onRenameScene, onTest }: {
-  layer: Layer | null; scene: Scene; preview: Edit; commit: Edit; onRenameScene: (n: string) => void; onTest: (k: 'display' | 'desktop') => Promise<string | null>;
+export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene, onTest, onAlign }: {
+  layer: Layer | null; scene: Scene; scenes: Scene[]; preview: Edit; commit: Edit; onRenameScene: (n: string) => void; onTest: (k: 'display' | 'desktop') => Promise<string | null>;
+  /** Align to the canvas (Figma's align row for one object). */
+  onAlign: (a: Align) => void;
 }) {
   if (!layer) return <SceneInfo scene={scene} onRename={onRenameScene} />;
   const kind = kindOf(layer);
@@ -59,14 +67,14 @@ export function Inspector({ layer, scene, preview, commit, onRenameScene, onTest
         <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#C7F000]"><kind.Icon size={15} /></span>
         <input aria-label="Source name" value={layer.name} onChange={(e) => preview({ name: e.target.value })} onBlur={() => commit({})} className="min-w-0 flex-1 rounded-[6px] px-1 py-1 text-[14px] font-semibold outline-none hover:bg-[#F1F2F4] focus:bg-white focus:outline-2 focus:outline-black" />
       </div>
-      <Section title={`${kind.label} settings`}><SourceFields layer={layer} preview={preview} commit={commit} onTest={onTest} /></Section>
+      <Section title={`${kind.label} settings`}><SourceFields layer={layer} preview={preview} commit={commit} onTest={onTest} scenes={scenes.filter((s) => s.id !== scene.id)} /></Section>
       {shows && (
         <Section title="Layout">
           <div className="flex gap-1.5">
             <button type="button" onClick={() => commit({ x: 0, y: 0, w: 100, h: 100, rotation: 0 })} className={QUICK}><Maximize size={13} /> Fill</button>
-            <button type="button" onClick={() => commit({ x: (100 - layer.w) / 2, y: (100 - layer.h) / 2 })} className={QUICK}><AlignCenter size={13} /> Centre</button>
             <button type="button" onClick={() => commit({ rotation: ((layer.rotation + 90 + 180) % 360) - 180 })} className={QUICK}><RotateCw size={13} /> 90°</button>
           </div>
+          <div className="grid grid-cols-6 gap-1">{ALIGN_ROW.map(({ a, label, Icon }) => <button key={a} type="button" onClick={() => onAlign(a)} aria-label={label} title={label} className={`grid h-8 place-items-center rounded-[8px] border border-[#D5D8DC] hover:border-black ${FOCUS}`}><Icon size={15} /></button>)}</div>
           <div className="grid grid-cols-2 gap-2">{t('x', 'X %')}{t('y', 'Y %')}{t('w', 'Width %', { min: 1 })}{t('h', 'Height %', { min: 1 })}{t('rotation', 'Rotation °', { step: 1 })}</div>
         </Section>
       )}

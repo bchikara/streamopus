@@ -52,6 +52,9 @@ interface Ctx {
   sources: Map<string, MediaStream>;
   /** Where each grid really sits once it has made room for overlays (canvas %). */
   gridBox: Map<string, Rect>;
+  /** Other scenes a Scene source can show, and how deep we already are. */
+  scenes: Scene[]; depth: number;
+  people0: StagePerson[]; screen0: MediaStream | null; sources0: Map<string, MediaStream>;
 }
 
 /**
@@ -163,6 +166,15 @@ function LayerContent({ layer, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'web': return p.url
       ? <iframe src={String(p.url)} title={layer.name} sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
       : ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: paste ${p.widget ? 'its widget link' : 'an https address'}`} /> : null;
+    case 'scene': {
+      const child = ctx.depth < 3 ? ctx.scenes.find((s) => s.id === String(p.sceneId)) : undefined;
+      if (!child) return ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: choose a scene to show`} /> : null;
+      return (
+        <div className="absolute inset-0 overflow-hidden" style={{ containerType: 'size' }}>
+          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} />
+        </div>
+      );
+    }
     case 'widget': return <WidgetView layer={layer} edit={ctx.mode === 'edit'} />;
     case 'grid': return <PeopleGrid layer={layer} box={ctx.gridBox.get(layer.id) ?? layer} ctx={ctx} />;
   }
@@ -173,8 +185,16 @@ function layerTransform(l: Layer): string | undefined {
   return t || undefined;
 }
 
-export function LayerStage({ scene, people, screen, mode, accent, asset, sources = new Map() }: { scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string; sources?: Map<string, MediaStream> }) {
-  const ctx: Ctx = { people: placePeople(scene, people), screen, mode, accent, asset, sources, gridBox: roomForOverlays(scene) };
+export function LayerStage({ scene, people, screen, mode, accent, asset, sources = new Map(), scenes, depth = 0 }: {
+  scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
+  sources?: Map<string, MediaStream>;
+  /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
+  scenes?: Scene[]; depth?: number;
+}) {
+  const ctx: Ctx = {
+    people: placePeople(scene, people), screen, mode, accent, asset, sources, gridBox: roomForOverlays(scene),
+    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources,
+  };
   return (
     <>
       {scene.layers.filter((l) => l.visible).map((layer) => (

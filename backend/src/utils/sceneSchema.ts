@@ -12,6 +12,7 @@ export const LAYER_TYPES = [
   'person', 'grid', 'screen', // people in the call
   'camera', 'display', 'audio', 'desktop', // the host's own devices: any webcam or capture card, screen/window/tab, extra mic, game or desktop sound
   'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', // media, graphics and widgets
+  'scene', // another scene of the same setup drawn inside this one (OBS Scene source)
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -23,7 +24,7 @@ export interface Layer {
   flipH: boolean; flipV: boolean; volume: number; muted: boolean;
   props: Record<string, string | number | boolean>;
 }
-export interface Scene { id: string; name: string; layers: Layer[] }
+export interface Scene { id: string; name: string; layers: Layer[]; nested?: Scene[] }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
 export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom'] as const;
@@ -73,6 +74,7 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       const url = str(p.url, 500);
       return { url: /^https:\/\/\S+$/.test(url) ? url : '', widget: str(p.widget, 40) };
     }
+    case 'scene': return { sceneId: /^[\w-]{1,40}$/.test(String(p.sceneId)) ? String(p.sceneId) : '' };
     case 'widget': return {
       kind: oneOf(p.kind, WIDGET_KINDS, 'countdown'), title: str(p.title, 120), subtitle: str(p.subtitle, 160), text: str(p.text, 500),
       until: num(p.until, 0, 9e15, 0), hour12: bool(p.hour12, false), tz: /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(String(p.tz)) ? String(p.tz) : 'UTC', current: num(p.current, -1e9, 1e9, 0), target: num(p.target, 1, 1e9, 100),
@@ -112,6 +114,21 @@ export function sanitizeScenes(input: unknown): Scene[] | string {
     scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: layers.map(layer).filter((x): x is Layer => x !== null) });
   }
   return scenes;
+}
+
+/** The scenes a scene shows through Scene sources (nested up to three deep), so the stream can draw them. */
+export function withNested(scene: Scene, all: Scene[]): Scene {
+  const found = new Map<string, Scene>();
+  const walk = (s: Scene, depth: number) => {
+    if (depth > 3) return;
+    for (const l of s.layers) {
+      const id = l.type === 'scene' ? String(l.props.sceneId) : '';
+      const child = id && id !== scene.id ? all.find((x) => x.id === id) : undefined;
+      if (child && !found.has(child.id)) { found.set(child.id, child); walk(child, depth + 1); }
+    }
+  };
+  walk(scene, 1);
+  return found.size ? { ...scene, nested: Array.from(found.values()) } : scene;
 }
 
 /** A new setup starts with one Live scene: everyone on stage in a grid. */
