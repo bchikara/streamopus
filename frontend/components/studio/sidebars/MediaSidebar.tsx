@@ -286,6 +286,12 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         if (socket && isHost) {
           socket.emit('media:stop');
         }
+        // "Stop for everyone" means the sound stops, here too (owner, 2026-11-12):
+        // it used to keep playing for the host, which read as the stop not working.
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+        setIsPlaying(false);
+        setCurrentTime(0);
       }
 
       audioRef.current.muted = false;
