@@ -110,26 +110,20 @@ export interface RecordingStoppedPayload {
   recordingId: string;
 }
 
-export interface HostMigrationPayload {
-  sessionId: string;
-  reason: string;
-  shouldFinalizeRecording?: boolean;
-  recordingId?: string;
-  message?: string;
-}
-
 /** Events the server emits to clients. */
 export interface ServerToClientEvents {
   'session-state': (payload: SessionStatePayload) => void;
   'session-started': (payload: { sessionId: string }) => void;
-  'session-ended': (payload: { sessionId: string }) => void;
+  'session-ended': (payload: { sessionId: string; reason?: 'host-ended' | 'host-left' }) => void;
+  /** The host dropped out; the show waits for them until endsAt (backend services/hostPresence.ts). */
+  'host-away': (payload: { sessionId: string; endsAt: number }) => void;
+  'host-back': (payload: { sessionId: string }) => void;
 
   'existing-participants': (payload: ParticipantDescriptor[]) => void;
   'participant-joined': (payload: ParticipantDescriptor) => void;
   'participant-left': (payload: ParticipantLeftPayload) => void;
   'participant-reconnecting': (payload: { socketId: string; userId?: string; userName?: string }) => void;
   'participant-timeout-removed': (payload: ParticipantTimeoutPayload) => void;
-  'promoted-to-host': (payload: HostMigrationPayload) => void;
 
   'participant-camera-changed': (payload: ParticipantMediaStatePayload) => void;
   'participant-mic-changed': (payload: ParticipantMediaStatePayload) => void;

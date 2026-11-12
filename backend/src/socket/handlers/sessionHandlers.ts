@@ -1,9 +1,8 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
-import Session from '../../models/Session';
 import { pendingJoinRequests } from './sharedState';
-import { stopProgramRecording } from '../../services/programRecording';
+import { stopTakeForEveryone } from '../../services/hostPresence';
 
 export function registerSessionHandlers(io: Server, socket: Socket): void {
   socket.on('check-session-state', async (data: { sessionId: string; userId: string }) => {
@@ -43,24 +42,10 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
       // If recording is still active, stop it cleanly first so every participant's
       // orchestrator finalizes its upload — otherwise guests would be left recording
       // until they happen to handle session-ended.
-      const session = await Session.findById(sessionId);
-      if (session?.recordingActive) {
-        const recordingId = session.activeRecordingId;
-        session.recordingActive = false;
-        session.recordingEndTime = new Date();
-        session.activeRecordingId = undefined;
-        session.recordingQuality = undefined;
-        await session.save();
-        await stopProgramRecording(sessionId);
-        io.to(`studio:${sessionId}`).emit('recording-stopped', {
-          sessionId,
-          recordingEndTime: session.recordingEndTime.getTime(),
-          recordingId: recordingId || '',
-        });
-      }
+      await stopTakeForEveryone(io, sessionId);
 
       await SessionStateService.updateSessionStatus(sessionId, 'ended');
-      io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
+      io.to(`studio:${sessionId}`).emit('session-ended', { sessionId, reason: 'host-ended' });
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
       for (const p of activeParticipants) {
         await SessionStateService.updateParticipantStatus(String(p._id), 'left');

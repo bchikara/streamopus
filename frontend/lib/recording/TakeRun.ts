@@ -92,7 +92,8 @@ export class TakeRun {
     const entry: ActiveStream = { recorder: null as unknown as LocalRecorder, progress, segments: new Map(), summary: null, startFailed: false };
     entry.recorder = new LocalRecorder({
       stream, participantId: o.participantId, streamType, qualitySettings: o.qualitySettings, recordingId: o.recordingId,
-      takeOrigin: this.takeStartedAt,
+      // Only a take joined or resumed mid-way has an earlier origin; a fresh take starts at its first segment.
+      takeOrigin: o.takeOrigin !== undefined ? this.takeStartedAt : undefined,
       onSegment: (segment) => this.uploadSegment(streamType, entry, segment),
       onTakeEnd: (summary) => this.handleTakeEnd(streamType, entry, summary),
       onStreamLost: () => this.offerReplacement(streamType, entry),

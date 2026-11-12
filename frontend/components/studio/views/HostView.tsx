@@ -24,6 +24,7 @@ import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
 import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
+import { HostPresence } from '@/components/studio/HostPresence';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { RecordingSettingsModal } from '@/components/studio/modals/RecordingSettingsModal';
 import { RecordingAnalyticsModal } from '@/components/studio/modals/RecordingAnalyticsModal';
@@ -502,6 +503,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onConfirm={handleEndSession}
         participantCount={participants.size}
       />
+
+      {role !== 'host' && <HostPresence socket={socket} sessionId={sessionId} onLeave={leaveSession} />}
 
       <ReconnectingOverlay
         isVisible={isReconnecting}

@@ -6,8 +6,8 @@ import Session from '../../models/Session';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
 import mongoose from 'mongoose';
-import { stopProgramRecording } from '../../services/programRecording';
 import { recordingSyncPayload } from './recordingHandlers';
+import { hostAway, hostBack } from '../../services/hostPresence';
 import {
   socketToParticipant,
   pendingJoinRequests,
@@ -165,6 +165,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       const stage = await readStageState(sessionId);
       if (stage) { socket.emit('stage-state', stage); await mirrorStageToRoom(stage); }
 
+      if (role === 'host') hostBack(io, sessionId);
+
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);
         const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
@@ -273,41 +275,9 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       const userId = participant.userId?.toString();
       const participantId = String(participant._id);
 
-      if (participant.role === 'host') {
-        const session = await Session.findById(sessionId);
-        if (session?.recordingActive && session.activeRecordingId) {
-          const others = (await SessionStateService.getActiveParticipants(sessionId)).filter(p => p.socketId !== socket.id);
-          if (others.length > 0 && others[0].socketId) {
-            await SessionStateService.updateParticipantBySocket(others[0].socketId!, { role: 'host' });
-            io.to(others[0].socketId!).emit('promoted-to-host', {
-              sessionId,
-              reason: 'host-disconnected',
-              shouldFinalizeRecording: true,
-              recordingId: session.activeRecordingId,
-              message: 'Original host disconnected. You are now the host.',
-            });
-          } else {
-            const recordingId = session.activeRecordingId;
-            session.recordingActive = false;
-            session.recordingEndTime = new Date();
-            session.activeRecordingId = undefined;
-            session.recordingQuality = undefined;
-            await session.save();
-            await stopProgramRecording(sessionId);
-
-            const { addFinalizeRecordingJob } = await import('../../queues/finalizeRecordingQueue');
-            await addFinalizeRecordingJob({
-              tempRecordingId: recordingId,
-              sessionId,
-              projectId: session.projectId?.toString() || '',
-              participantId: participant.userId?.toString() || 'unknown',
-              duration: Date.now() - (session.recordingStartTime?.getTime() || Date.now()),
-              name: session.name || 'Recording',
-              expectedChunkCount: undefined,
-            });
-          }
-        }
-      }
+      // The host dropped out: wait for them (services/hostPresence.ts). Nobody is promoted, and the take
+      // keeps recording; each participant's own take upload replaces the old single-blob finalize here.
+      if (participant.role === 'host') hostAway(io, sessionId);
 
       const hadScreenShare = participant.isScreenSharing;
       const additionalSourcesCopy = participant.additionalSources ? [...participant.additionalSources] : [];
