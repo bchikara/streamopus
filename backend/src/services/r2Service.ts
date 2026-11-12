@@ -17,6 +17,7 @@ import { createWriteStream } from 'fs';
 import { pipeline } from 'stream/promises';
 import { MultipartUpload } from '../models/MultipartUpload';
 import type { DirectUploadParams, InitiateUploadParams } from '../types/services';
+import { logger } from '../utils/logger';
 
 export type { DirectUploadParams, InitiateUploadParams } from '../types/services';
 
@@ -208,15 +209,27 @@ export async function getUploadStatus(uploadId: string) {
   };
 }
 
-export async function cleanupStaleUploads() {
-  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const staleUploads = await MultipartUpload.find({ status: { $in: ['pending', 'uploading'] }, createdAt: { $lt: oneDayAgo } });
-
+/**
+ * Uploads a browser started and never finished (tab closed mid-upload, crash)
+ * leave their parts in R2, billed, forever. After a day they are aborted; one
+ * that cannot be aborted (already gone in R2) is marked failed so it is not
+ * retried every hour. Runs hourly below. In production, also set the bucket's
+ * lifecycle rule to abort incomplete multipart uploads (prod-storage-r2).
+ */
+export async function cleanupStaleUploads(olderThanMs = 24 * 60 * 60 * 1000) {
+  const cutoff = new Date(Date.now() - olderThanMs);
+  const staleUploads = await MultipartUpload.find({ status: { $in: ['pending', 'uploading'] }, createdAt: { $lt: cutoff } });
+  let aborted = 0;
   for (const upload of staleUploads) {
-    try { await abortMultipartUpload(upload.uploadId); } catch { /* best-effort */ }
+    try {
+      await abortMultipartUpload(upload.uploadId);
+      aborted++;
+    } catch (error) {
+      await MultipartUpload.updateOne({ _id: upload._id }, { $set: { status: 'failed', error: `Abandoned; abort failed: ${(error as Error).message}`.slice(0, 500) } });
+    }
   }
-
-  return { success: true, cleaned: staleUploads.length };
+  if (staleUploads.length) logger.info('Stale uploads cleaned', { found: staleUploads.length, aborted });
+  return { success: true, cleaned: staleUploads.length, aborted };
 }
 
 // ─── File manager (download/upload temp files, used by queues) ────────────────
@@ -276,6 +289,9 @@ async function cleanupOldTempFiles() {
 
 cleanupOldTempFiles();
 setInterval(cleanupOldTempFiles, 60 * 60 * 1000);
+setInterval(() => {
+  cleanupStaleUploads().catch((error) => logger.error('Stale upload cleanup failed', { error: (error as Error).message }));
+}, 60 * 60 * 1000);
 
 // ─── Legacy class shims (keep old call sites working) ────────────────────────
 
