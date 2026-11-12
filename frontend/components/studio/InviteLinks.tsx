@@ -36,7 +36,7 @@ function useInviteLinks(sessionId: string): { links: Links | null; failed: boole
   return { links, failed };
 }
 
-function LinkRow({ label, hint, url }: { label: string; hint: string; url: string | null }) {
+function LinkRow({ label, hint, url, compact }: { label: string; hint: string; url: string | null; compact?: boolean }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (!url) return;
@@ -50,7 +50,7 @@ function LinkRow({ label, hint, url }: { label: string; hint: string; url: strin
   };
   return (
     <div className="text-left">
-      <p className="mb-1.5 text-[14px] text-black"><span className="font-semibold">{label}</span> <span className="text-[#4A4E55]">· {hint}</span></p>
+      <p className={`mb-1.5 text-black ${compact ? 'text-[13px]' : 'text-[14px]'}`}><span className="font-semibold">{label}</span>{!compact && <span className="text-[#4A4E55]"> · {hint}</span>}</p>
       <div className="flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-1 pl-4 pr-1">
         <input
           type="text"
@@ -74,15 +74,15 @@ function LinkRow({ label, hint, url }: { label: string; hint: string; url: strin
   );
 }
 
-export function InviteLinks({ sessionId }: { sessionId: string }) {
+export function InviteLinks({ sessionId, compact }: { sessionId: string; compact?: boolean }) {
   const { links, failed } = useInviteLinks(sessionId);
   if (failed) {
     return <p role="alert" className="text-[14px] text-[#C42A14]">Could not load your invite links. Close this and try again.</p>;
   }
   return (
-    <div className="space-y-4">
-      <LinkRow label="Guests" hint="on camera, no account needed" url={links?.guest ?? null} />
-      <LinkRow label="Producer" hint="runs the show with you, off camera" url={links?.producer ?? null} />
+    <div className={`text-left ${compact ? 'space-y-3' : 'space-y-4'}`}>
+      <LinkRow label="Guests" hint="on camera, no account needed" url={links?.guest ?? null} compact={compact} />
+      <LinkRow label="Producer" hint="runs the show with you, off camera" url={links?.producer ?? null} compact={compact} />
     </div>
   );
 }
