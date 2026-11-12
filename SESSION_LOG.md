@@ -10,7 +10,9 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 **Built and verified:** crash survival (`0494f5bb2`), calm home upload line, green room (`a9bfbecc7`), readable `/studio/<show-name>` addresses, research doc (`6732f164d`), then the studio call screen: honest status line, real live chip, labelled dock, mute you cannot miss, levels on tiles, People panel with hand queue and Mute everyone. Fixed the host recording clock stuck at 0:00 and toasts covering the dock.
 
-**Pick up here:** `docs/redesign/STUDIO_RESEARCH.md` → "Still to move over" (Chat, Stream preview, Sounds, dialogs, backstage repeats), then `rec-cross-browser`. S2 still waits on the owner's Twitch and Google apps.
+**Second pass (owner screenshots):** the owner disliked the first pass (floating panels with a gap, shadowed invite card, scene chips under the stage, old Chat/Sounds/Settings/Live screens) and rejected a design-question round: "build it". Rebuilt each piece and committed it on its own: Go live dialog, invite, chat, sounds, backstage, home empty state, docked panels + Scenes tab + one Settings dialog, recording options. Removed dead or fake controls (transcript language, recording mode, coming-soon settings tabs, unused end dialog, sample episode).
+
+**Pick up here:** owner reviews; then `docs/redesign/STUDIO_RESEARCH.md` → "Still open" (mid-call camera/mic switching, Safari, remaining old overlays). S2 still waits on the owner's Twitch and Google apps.
 
 ---
 

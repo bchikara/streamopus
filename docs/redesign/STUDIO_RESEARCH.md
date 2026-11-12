@@ -60,12 +60,26 @@ Layout: **stage first**. The people take the screen; one bottom dock; panels sli
 
 Theme mechanics: inside the entered studio the page adds `tape-studio` to `<html>`; `globals.css` flips the `cue-*` colour channels to the light palette under that class, so older dialogs read correctly while each one is rebuilt by hand. New UI uses the tape classes directly (black outlines, `#C7F000`, `#FF3B1F`, `#F6F7F8`, `#4A4E55`). Tailwind scans `contexts/` too (the toast lives there and moves above the dock in the studio).
 
-### Still to move over (next, one at a time)
+### Second pass (owner screenshots, 2026-11-12, built)
 
-- Chat panel (empty state, message bubbles), Stream preview panel (the preview box is black until a stream runs; show the stage there), Sounds panel.
-- Dialogs: Invite, settings, end session, recording options menu.
-- Backstage strip: "Not here yet" lists every past guest with the same name (test runs show "Test Guest, Test Guest, ..."): collapse repeats and drop guests who already left.
-- Phone width and Safari.
+The owner flagged the first pass: panels floating with a gap and covering Invite, a shadowed invite card, scene chips under every stage, and old-style Chat, Sounds, Stream, Invite, Quick settings and Live stream screens. Owner then said: build, do not ask. Choices made (change them here if the owner redirects):
+
+- **Panels dock** as a column between the stage and the rail (`Sheet docked`), under the top bar; nothing is covered, no shadow. The rail is in the page flow.
+- **Scenes** left the stage: the rail's fourth tab is "Scenes" (what viewers see on top, scene list below, like OBS). Hotkeys work with it closed (`SceneHotkeys`).
+- **Empty stage**: a quiet dashed seat "Waiting for your guests" with the two links; the Invite dialog is the two links only (the "email, not yet available" row is gone).
+- **Chat**: tape header, outlined bubbles, pill composer; empty state says only the studio sees it.
+- **Sounds**: outlined pads in two columns, "Add your own sound"; "Only me / Play to everyone" replaces "Preview / Go Live" (clashed with streaming).
+- **Settings**: one dialog with video and audio quality (the only settings that change the recording). Removed: Quick settings, All settings (four coming-soon tabs), the title field, recording mode and transcript language (nothing read them).
+- **Go live**: a centred dialog. The show's setup is picked automatically; destinations with on/off switches; "Add a destination" for this show only; one Go live / End stream button.
+- **Backstage**: tape cards with a lime "Bring on"; "Not here yet" counts each name once and drops names that are here.
+- **Home** with no shows: one line and "Record a test" (the sample-episode card and AI step are gone).
+- Removed dead code: EndSessionModal (the dock's End menu ends for everyone), SampleShow.
+
+### Still open
+
+- Switching camera or mic mid-call (no control exists; touches the live recorder, so build it with a recorder check).
+- Phone width and Safari (`rec-cross-browser`).
+- Old-style screens outside the studio's main path: Visual effects, teleprompter/notes editor, reconnecting overlay, recording analytics dialog.
 
 ## Already built that answers the research
 
