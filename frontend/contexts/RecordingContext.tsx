@@ -180,6 +180,7 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
       participantId,
       streams,
       qualitySettings,
+      title: recordingTitle || undefined,
     });
 
     // Persist the crash marker: if this page dies before a clean stop, the

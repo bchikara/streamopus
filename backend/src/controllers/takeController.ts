@@ -1,0 +1,128 @@
+import { Request, Response } from 'express';
+import { MultipartUpload } from '../models/MultipartUpload';
+import { addTakeAssemblyJob, missingSegmentIndexes } from '../queues/takeAssemblyQueue';
+import { ensureRecording, setTakePart, takeStatusFor } from '../services/takeParts';
+import { logger } from '../utils/logger';
+
+/**
+ * POST /api/recordings/takes/:clientId/complete
+ *
+ * The client's authoritative "this take is over" signal (S-1). Segments upload
+ * out of order, so no single segment upload can know the take has ended; only
+ * the recorder knows how many segments each stream produced.
+ *
+ * Body: { name?: string, startedAt?: number, streams: { camera?: n, screen?: n, audio?: n } }
+ *
+ * Ownership is enforced by reading only the caller's own uploads, and project /
+ * session come from those uploads rather than the request body, so a client
+ * cannot attach a take to someone else's studio.
+ */
+
+const STREAMS = ['camera', 'screen', 'audio'] as const;
+type TakeStream = typeof STREAMS[number];
+const MAX_SEGMENTS = 2000;
+
+function parseStreams(body: unknown): Partial<Record<TakeStream, number>> | null {
+  const raw = (body as { streams?: unknown })?.streams;
+  if (!raw || typeof raw !== 'object') return null;
+  const out: Partial<Record<TakeStream, number>> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!(STREAMS as readonly string[]).includes(key)) return null;
+    if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_SEGMENTS) return null;
+    out[key as TakeStream] = value as number;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+async function findMissing(clientId: string, userId: string, streams: Partial<Record<TakeStream, number>>) {
+  const missing: Partial<Record<TakeStream, number[]>> = {};
+  for (const [streamType, declared] of Object.entries(streams) as [TakeStream, number][]) {
+    const present = await MultipartUpload.distinct('segmentIndex', {
+      recordingClientId: clientId, userId, streamType, status: 'completed',
+    }) as number[];
+    const gaps = missingSegmentIndexes(present, declared);
+    if (gaps.length) missing[streamType] = gaps;
+  }
+  return missing;
+}
+
+export const completeTake = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.user!.userId;
+    const clientId = String(req.params.clientId || '');
+    if (!clientId || clientId.length > 200) {
+      res.status(400).json({ success: false, message: 'Invalid take id' });
+      return;
+    }
+    const streams = parseStreams(req.body);
+    if (!streams) {
+      res.status(400).json({ success: false, message: 'streams must map camera/screen/audio to a segment count of at least 1' });
+      return;
+    }
+
+    const anchor = await MultipartUpload.findOne({ recordingClientId: clientId, userId, segmentIndex: { $exists: true } })
+      .select('projectId sessionId');
+    if (!anchor) {
+      res.status(404).json({ success: false, message: 'No uploaded segments for this take' });
+      return;
+    }
+
+    // No "already ready" shortcut: the Recording is shared by every participant
+    // of the take, so it being ready says nothing about THIS user's tracks. The
+    // assembly job skips tracks that already exist, which makes a repeat call safe.
+    const missing = await findMissing(clientId, userId, streams);
+    if (Object.keys(missing).length) {
+      // Never stitch across a gap: a gapped take looks complete and is silently wrong.
+      res.status(409).json({ success: false, message: 'Some segments have not finished uploading', missing });
+      return;
+    }
+
+    const name = typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim().slice(0, 200) : 'Recording';
+    const startedAt = Number.isFinite(req.body?.startedAt) ? Number(req.body.startedAt) : undefined;
+    const data = {
+      recordingClientId: clientId,
+      userId: String(userId),
+      projectId: String(anchor.projectId),
+      sessionId: anchor.sessionId ? String(anchor.sessionId) : undefined,
+      name,
+      streams,
+      startedAt,
+    };
+    // Registered before the job runs, so the Recording stays "processing" until
+    // every participant who declared a take has been assembled.
+    const recording = await ensureRecording(data);
+    await setTakePart(String(recording._id), data.userId, 'assembling');
+    const job = await addTakeAssemblyJob(data);
+
+    res.status(202).json({ success: true, jobId: String(job.id), status: 'assembling' });
+  } catch (error) {
+    logger.error('POST /api/recordings/takes/:clientId/complete failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not complete the take' });
+  }
+};
+
+/**
+ * GET /api/recordings/takes/:clientId/status
+ *
+ * The caller's own part of a take after it was declared complete: assembling,
+ * ready or error. The client polls this so "saved" is shown only once the
+ * stitched tracks really exist, and a failed assembly reaches the user.
+ */
+export const getTakeStatus = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const clientId = String(req.params.clientId || '');
+    if (!clientId || clientId.length > 200) {
+      res.status(400).json({ success: false, message: 'Invalid take id' });
+      return;
+    }
+    const status = await takeStatusFor(clientId, String(req.user!.userId));
+    if (!status) {
+      res.status(404).json({ success: false, message: 'No take of yours with this id' });
+      return;
+    }
+    res.json({ success: true, ...status });
+  } catch (error) {
+    logger.error('GET /api/recordings/takes/:clientId/status failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not read the take' });
+  }
+};

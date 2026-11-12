@@ -38,6 +38,11 @@ export const uploadTypeDefs = `#graphql
     projectId: ID!
     sessionId: ID
     recordingClientId: String
+    # Studio take segments only: which stream, its position in the take, and its
+    # start offset (ms). Set together or not at all.
+    streamType: String
+    segmentIndex: Int
+    segmentStartMs: Int
     fileName: String!
     fileSize: Int!
     fileType: String! # 'video', 'audio', or 'image'

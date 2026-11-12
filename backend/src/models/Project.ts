@@ -68,6 +68,8 @@ export interface IRecording extends Document {
   transcript?: ITranscript; // Deprecated: kept for backward compatibility
   transcriptStatus?: 'pending' | 'queued' | 'processing' | 'completed' | 'error';
   status: 'processing' | 'ready' | 'error';
+  /** Studio takes: each participant's assembly, keyed by user id (services/takeParts.ts). */
+  takeParts?: Record<string, { status: 'assembling' | 'ready' | 'error'; error?: string; at: Date; streams?: Record<string, { durationSec: number }> }>;
 
   // DEPRECATED: Old processing metadata (kept for backward compatibility)
   processingMetadata?: IProcessingMetadata;
@@ -171,6 +173,8 @@ const RecordingParticipantSchema = new Schema({
 });
 
 // Recording Schema
+export const RECORDING_TAKE_INDEX = { projectId: 1, tempRecordingId: 1 } as const;
+
 const RecordingSchema = new Schema<IRecording>(
   {
     projectId: {
@@ -234,6 +238,10 @@ const RecordingSchema = new Schema<IRecording>(
       type: String,
       enum: ['processing', 'ready', 'error'],
       default: 'processing',
+    },
+    takeParts: {
+      type: Schema.Types.Mixed,
+      default: undefined,
     },
     // DEPRECATED: Old processing metadata
     processingMetadata: {
@@ -395,6 +403,13 @@ ProjectSchema.index({ userId: 1, lastViewedAt: -1 });
 ProjectSchema.index({ userId: 1, name: 1 });
 
 RecordingSchema.index({ projectId: 1, createdAt: -1 });
+// One Recording per studio take. Host and guests assemble their takes in
+// parallel and all upsert the same Recording; without uniqueness two racing
+// upserts can both insert. Partial so recordings without a take id are unaffected.
+RecordingSchema.index(RECORDING_TAKE_INDEX, {
+  unique: true,
+  partialFilterExpression: { tempRecordingId: { $type: 'string' } },
+});
 EditSchema.index({ projectId: 1, createdAt: -1 });
 ExportSchema.index({ projectId: 1, createdAt: -1 });
 

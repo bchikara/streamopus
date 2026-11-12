@@ -1,0 +1,184 @@
+import Queue from 'bull';
+import mongoose from 'mongoose';
+
+import { MultipartUpload, IMultipartUpload } from '../models/MultipartUpload';
+import { Recording, Project, IRecording } from '../models/Project';
+import { ensureRecording, markStreamDone, readTakePart, setTakePart } from '../services/takeParts';
+import { Track } from '../models/Track';
+import { R2FileManager } from '../services/r2Service';
+import { stitchTakeSegments, removeStitchOutput } from '../services/takeStitchService';
+import { createAudioTracks, createVideoTracks } from '../services/uploadRecordingService';
+import { getIOSafe } from '../services/socketService';
+import { env } from '../config/env';
+import { logger } from '../utils/logger';
+
+import type { TakeAssemblyJob } from '../types/jobs';
+
+export type { TakeAssemblyJob } from '../types/jobs';
+
+/**
+ * Turns the uploaded segments of one studio take into ONE Recording with one
+ * track per stream (S-1, slice 3). Before this, every finished upload minted
+ * its own Recording, so a mid-take reconnect produced a truncated "complete"
+ * recording and camera + screen landed as two unrelated recordings.
+ *
+ * Idempotent by construction: the Recording is upserted on its client id, and
+ * a stream is skipped only once it is marked done (tracks saved AND linked).
+ * A stream that failed halfway is cleared and redone, so a retry never leaves
+ * a half-saved stream behind (services/takeParts.ts).
+ */
+
+type TakeStream = 'camera' | 'screen' | 'audio';
+
+export const takeAssemblyQueue = new Queue<TakeAssemblyJob>('take-assembly', {
+  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+});
+
+function emitToUser(userId: string, event: string, data: unknown): void {
+  const io = getIOSafe();
+  if (!io) return;
+  try {
+    io.to(`user:${userId}`).emit(event, data);
+  } catch {
+    // Socket.io not initialised (worker-only boot).
+  }
+}
+
+/** Index → upload for one stream, latest completion winning if a segment was retried. */
+export async function loadSegments(
+  recordingClientId: string, userId: string, streamType: TakeStream,
+): Promise<Map<number, IMultipartUpload>> {
+  const uploads = await MultipartUpload.find({
+    recordingClientId, userId, streamType, status: 'completed',
+  }).sort({ segmentIndex: 1, completedAt: 1 });
+  const byIndex = new Map<number, IMultipartUpload>();
+  uploads.forEach((u) => {
+    if (typeof u.segmentIndex === 'number') byIndex.set(u.segmentIndex, u);
+  });
+  return byIndex;
+}
+
+/** Indexes in [0, declared) with no completed upload. Empty = safe to stitch. */
+export function missingSegmentIndexes(present: Iterable<number>, declared: number): number[] {
+  const have = new Set(present);
+  const missing: number[] = [];
+  for (let i = 0; i < declared; i++) if (!have.has(i)) missing.push(i);
+  return missing;
+}
+
+/** Download → stitch → upload → tracks for one stream. Returns the stitched duration. */
+async function assembleStream(
+  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number,
+): Promise<number> {
+  // Per participant AND stream: a session take holds every participant's camera.
+  const sourceId = `take-${data.userId}-${streamType}`;
+  const done = (await readTakePart(String(recording._id), data.userId))?.streams?.[streamType];
+  if (done) return done.durationSec;
+  // An earlier attempt may have saved some of this stream's tracks before failing: clear them and redo it whole.
+  const partial = await Track.find({ recordingId: recording._id, sourceId: { $in: [sourceId, `${sourceId}-audio`] } }).select('_id');
+  if (partial.length) {
+    const ids = partial.map((t) => t._id);
+    await Track.deleteMany({ _id: { $in: ids } });
+    await Recording.updateOne({ _id: recording._id }, { $pull: { trackIds: { $in: ids } } });
+  }
+
+  const segments = await loadSegments(data.recordingClientId, data.userId, streamType);
+  const missing = missingSegmentIndexes(segments.keys(), declared);
+  if (missing.length) {
+    throw new Error(`Take ${data.recordingClientId} ${streamType} is missing segments ${missing.join(',')} — not stitching across a gap`);
+  }
+
+  const ordered = Array.from({ length: declared }, (_, i) => segments.get(i)!);
+  const localPaths: string[] = [];
+  let outputPath: string | null = null;
+  try {
+    for (const seg of ordered) localPaths.push(await R2FileManager.downloadFromR2(seg.key));
+    const stitched = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)));
+    outputPath = stitched.outputPath;
+    const isVideo = stitched.mimeType.startsWith('video/');
+    const { key } = await R2FileManager.uploadToR2(stitched.outputPath, isVideo ? 'video' : 'audio');
+
+    const source = {
+      participantId: data.userId,
+      name: `${data.name} (${streamType})`,
+      size: stitched.size,
+      mimeType: stitched.mimeType,
+      sourceId,
+      sourceType: streamType === 'audio' ? 'mic' as const : streamType,
+      durationSec: stitched.durationSec,
+      hasAudio: stitched.hasAudio,
+    };
+    const trackIds = isVideo
+      ? await createVideoTracks(source, recording, key)
+      : await createAudioTracks(source, recording, key);
+    await Recording.updateOne({ _id: recording._id }, { $addToSet: { trackIds: { $each: trackIds } } });
+    await markStreamDone(String(recording._id), data.userId, streamType, stitched.durationSec);
+
+    logger.info('Take stream assembled', {
+      recordingId: String(recording._id), streamType, segments: declared, mode: stitched.mode, durationSec: stitched.durationSec,
+    });
+    return stitched.durationSec;
+  } finally {
+    await Promise.all(localPaths.map((p) => R2FileManager.deleteTempFile(p)));
+    if (outputPath) removeStitchOutput(outputPath);
+  }
+}
+
+takeAssemblyQueue.process(async (job) => {
+  const data = job.data;
+  const recording = await ensureRecording(data);
+  const recordingId = String(recording._id);
+
+  try {
+    let longest = 0;
+    const entries = Object.entries(data.streams) as [TakeStream, number][];
+    for (const [streamType, declared] of entries) {
+      if (!declared) continue;
+      longest = Math.max(longest, await assembleStream(data, recording, streamType, declared));
+    }
+
+    // $max: participants finish in any order; the take is as long as its longest track.
+    await Recording.updateOne(
+      { _id: recording._id },
+      { $set: { recordingEndedAt: new Date() }, $max: { duration: Math.round(longest) } },
+    );
+    await setTakePart(String(recording._id), data.userId, 'ready');
+    await Project.updateOne(
+      { _id: new mongoose.Types.ObjectId(data.projectId) },
+      { $addToSet: { recordings: recording._id } },
+    );
+
+    emitToUser(data.userId, 'recording-take-ready', { recordingClientId: data.recordingClientId, recordingId });
+    return { recordingId };
+  } catch (error) {
+    const message = (error as Error).message;
+    const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    if (isFinalAttempt) {
+      await setTakePart(String(recording._id), data.userId, 'error', message);
+      emitToUser(data.userId, 'recording-take-failed', { recordingClientId: data.recordingClientId, recordingId, error: message });
+    }
+    logger.error('Take assembly failed', { jobId: job.id, recordingId, attempt: job.attemptsMade + 1, final: isFinalAttempt, error: message });
+    throw error;
+  }
+});
+
+takeAssemblyQueue.on('stalled', (job) => {
+  logger.warn('Take assembly job stalled', { jobId: job.id });
+});
+
+/**
+ * One job per take per user. A deterministic id makes a double "complete"
+ * (retry, double click, two tabs) collapse into one job while it is queued.
+ */
+export async function addTakeAssemblyJob(data: TakeAssemblyJob): Promise<Queue.Job<TakeAssemblyJob>> {
+  const job = await takeAssemblyQueue.add(data, {
+    jobId: `take:${data.userId}:${data.recordingClientId}`,
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 10000 },
+    timeout: 30 * 60 * 1000,
+    removeOnComplete: true,
+    removeOnFail: true,
+  });
+  logger.info('Take assembly queued', { jobId: job.id, recordingClientId: data.recordingClientId, streams: data.streams });
+  return job;
+}

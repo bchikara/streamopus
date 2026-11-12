@@ -12,6 +12,10 @@ export interface IMultipartUpload extends Document {
   projectId: mongoose.Types.ObjectId;
   sessionId?: mongoose.Types.ObjectId; // Studio session this upload belongs to (optional — file uploads have none)
   recordingClientId?: string; // Client-generated recordingId, links uploads from same recording session
+  /** Studio take segments only; see InitiateUploadParams in types/services.ts. */
+  streamType?: 'camera' | 'screen' | 'audio';
+  segmentIndex?: number;
+  segmentStartMs?: number;
   uploadId: string; // R2 multipart upload ID
   key: string; // R2 object key (path in bucket)
   bucket: string; // R2 bucket name
@@ -46,6 +50,9 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
     sessionId: { type: Schema.Types.ObjectId, ref: 'Session', index: true },
     recordingClientId: { type: String, index: true },
+    streamType: { type: String, enum: ['camera', 'screen', 'audio'] },
+    segmentIndex: { type: Number, min: 0 },
+    segmentStartMs: { type: Number, min: 0 },
     uploadId: { type: String, required: true, unique: true, index: true },
     key: { type: String, required: true },
     bucket: { type: String, required: true, default: 'opus' },
@@ -71,6 +78,9 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
 
 // Index for cleanup queries
 MultipartUploadSchema.index({ status: 1, createdAt: 1 });
+
+// Take assembly reads every segment of one take for one user, per stream, in order.
+MultipartUploadSchema.index({ recordingClientId: 1, userId: 1, streamType: 1, segmentIndex: 1 });
 
 // Method to check if upload is complete
 MultipartUploadSchema.methods.isComplete = function (): boolean {

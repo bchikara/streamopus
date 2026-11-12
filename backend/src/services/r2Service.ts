@@ -74,8 +74,31 @@ export async function deleteObject(key: string): Promise<boolean> {
 
 // ─── Multipart upload ─────────────────────────────────────────────────────────
 
+const TAKE_STREAM_TYPES = new Set(['camera', 'screen', 'audio']);
+
+/**
+ * Validates the take-segment fields as a unit. A segment needs all three plus a
+ * recordingClientId to be assembled later; a partial set would create an upload
+ * the stitcher can never place, so it is rejected rather than half-stored.
+ */
+function takeSegmentFields(params: InitiateUploadParams): Partial<Pick<InitiateUploadParams, 'streamType' | 'segmentIndex' | 'segmentStartMs'>> {
+  const { streamType, segmentIndex, segmentStartMs, recordingClientId } = params;
+  const given = [streamType, segmentIndex, segmentStartMs].filter((v) => v !== undefined && v !== null).length;
+  if (given === 0) return {};
+  const valid = given === 3
+    && !!recordingClientId
+    && TAKE_STREAM_TYPES.has(String(streamType))
+    && Number.isInteger(segmentIndex) && (segmentIndex as number) >= 0
+    && Number.isFinite(segmentStartMs) && (segmentStartMs as number) >= 0;
+  if (!valid) {
+    throw new Error('Take segment uploads need recordingClientId, streamType, segmentIndex and segmentStartMs together');
+  }
+  return { streamType, segmentIndex, segmentStartMs };
+}
+
 export async function initiateMultipartUpload(params: InitiateUploadParams) {
   const { userId, projectId, sessionId, recordingClientId, fileName, fileSize, fileType, mimeType, totalParts } = params;
+  const segment = takeSegmentFields(params);
   const ext = fileName.split('.').pop();
   const key = `uploads/${fileType}/${fileType}_${uuidv4()}.${ext}`;
 
@@ -83,7 +106,7 @@ export async function initiateMultipartUpload(params: InitiateUploadParams) {
   if (!response.UploadId) throw new Error('Failed to get upload ID from R2');
 
   const upload = new MultipartUpload({
-    userId, projectId, sessionId, recordingClientId,
+    userId, projectId, sessionId, recordingClientId, ...segment,
     uploadId: response.UploadId, key: response.Key!,
     bucket: BUCKET, fileName, fileSize, fileType, mimeType,
     totalParts, completedParts: [], status: 'uploading',

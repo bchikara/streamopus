@@ -1,0 +1,112 @@
+import mongoose from 'mongoose';
+import { Recording, IRecording } from '../models/Project';
+import type { TakeAssemblyJob } from '../types/jobs';
+
+/**
+ * One studio take is one Recording shared by everyone in it, but each
+ * participant's tracks are assembled by their own job. Their progress lives
+ * on the Recording as `takeParts.<userId>`, and the Recording's status is
+ * derived from all of them in the same write, so one person finishing never
+ * marks the take ready while others are still stitching, and one person's
+ * failure never hides everyone else's good tracks (S-1).
+ *
+ *   any part assembling          -> processing
+ *   none assembling, any ready   -> ready (a failed part is reported on its own)
+ *   every part failed            -> error
+ */
+
+export type TakePartStatus = 'assembling' | 'ready' | 'error';
+export interface TakeStreamDone { durationSec: number }
+export interface TakePart {
+  status: TakePartStatus;
+  error?: string;
+  at: Date;
+  /** Streams whose tracks are fully saved and linked; a retry skips these. */
+  streams?: Record<string, TakeStreamDone>;
+}
+
+const DERIVED_STATUS = {
+  $let: {
+    vars: { parts: { $map: { input: { $objectToArray: { $ifNull: ['$takeParts', {}] } }, in: '$$this.v.status' } } },
+    in: {
+      $switch: {
+        branches: [
+          { case: { $in: ['assembling', '$$parts'] }, then: 'processing' },
+          { case: { $in: ['ready', '$$parts'] }, then: 'ready' },
+        ],
+        default: 'error',
+      },
+    },
+  },
+};
+
+const partPath = (userId: string) => {
+  if (!/^[0-9a-f]{24}$/i.test(userId)) throw new Error(`Invalid participant id for a take: ${userId}`);
+  return `takeParts.${userId}`;
+};
+
+/**
+ * Every participant of a session take uploads under the host's take id, so all
+ * of their tracks belong to one Recording. Participants complete in parallel;
+ * the unique (projectId, tempRecordingId) index makes the loser of an insert
+ * race fail with E11000, and it simply reads the winner's document.
+ */
+export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording> {
+  const filter = { tempRecordingId: data.recordingClientId, projectId: data.projectId };
+  try {
+    const recording = await Recording.findOneAndUpdate(
+      filter,
+      {
+        $setOnInsert: {
+          projectId: data.projectId,
+          sessionId: data.sessionId,
+          tempRecordingId: data.recordingClientId,
+          name: data.name,
+          duration: 0,
+          status: 'processing',
+          trackIds: [],
+          tracks: [],
+          participants: [],
+          recordingStartedAt: data.startedAt ? new Date(data.startedAt) : new Date(),
+        },
+      },
+      { upsert: true, new: true },
+    );
+    if (!recording) throw new Error(`Could not create recording for take ${data.recordingClientId}`);
+    return recording;
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+    const winner = await Recording.findOne(filter);
+    if (!winner) throw error;
+    return winner;
+  }
+}
+
+/** Sets one participant's status (keeping their finished streams) and re-derives the Recording's status. */
+export async function setTakePart(recordingId: mongoose.Types.ObjectId | string, userId: string, status: TakePartStatus, error?: string): Promise<void> {
+  const path = partPath(userId);
+  await Recording.updateOne({ _id: recordingId }, [
+    { $set: { [`${path}.status`]: status, [`${path}.error`]: error ?? '', [`${path}.at`]: '$$NOW' } },
+    { $set: { status: DERIVED_STATUS } },
+  ]);
+}
+
+/** Records that a stream's tracks are saved and linked, so a retry never redoes or half-redoes it. */
+export async function markStreamDone(recordingId: mongoose.Types.ObjectId | string, userId: string, stream: string, durationSec: number): Promise<void> {
+  await Recording.updateOne({ _id: recordingId }, { $set: { [`${partPath(userId)}.streams.${stream}`]: { durationSec } } });
+}
+
+export async function readTakePart(recordingId: mongoose.Types.ObjectId | string, userId: string): Promise<TakePart | null> {
+  const doc = await Recording.findById(recordingId).select(partPath(userId)).lean<{ takeParts?: Record<string, TakePart> }>();
+  return doc?.takeParts?.[userId] ?? null;
+}
+
+/** This participant's view of a take, for the client to poll after it declared the take complete. */
+export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string } | null> {
+  const path = partPath(userId);
+  const doc = await Recording.findOne({ tempRecordingId: clientId, [path]: { $exists: true } })
+    .select(path).lean<{ _id: mongoose.Types.ObjectId; takeParts?: Record<string, TakePart> }>();
+  const part = doc?.takeParts?.[userId];
+  if (!doc || !part) return null;
+  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined };
+}

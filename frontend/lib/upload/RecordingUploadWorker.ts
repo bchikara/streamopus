@@ -12,6 +12,20 @@ export interface UploadMetadata {
   recordingId: string;
   projectId: string;
   sessionId: string;
+  /** Position of this segment within the take for its stream (0-based). */
+  segmentIndex: number;
+  /** Where the segment starts, in ms from the start of the take. */
+  segmentStartMs: number;
+}
+
+/**
+ * Origin the recording pipeline talks to. Shared by the upload worker and the
+ * take-complete call so both always reach the same backend.
+ */
+export function recordingApiOrigin(): string {
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+  const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
+  return `${protocol}//${hostname}:8000`;
 }
 
 export interface UploadProgressEvent {
@@ -73,9 +87,7 @@ export class RecordingUploadWorker {
   }
 
   upload(blob: Blob, metadata: UploadMetadata): void {
-    const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-    const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
-    const apiOrigin = `${protocol}//${hostname}:8000`;
+    const apiOrigin = recordingApiOrigin();
 
     // No token passed — the worker uses credentials:'include' so the HTTP-only
     // accessToken cookie is sent automatically, keeping the token out of JS memory.

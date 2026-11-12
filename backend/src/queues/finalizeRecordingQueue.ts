@@ -132,22 +132,29 @@ finalizeRecordingQueue.process('finalize', async (job) => {
       throw new Error(`Cannot finalize recording ${tempRecordingId}: no resolvable projectId for session ${sessionId}`);
     }
 
-    const recording = new Recording({
-      projectId: resolvedProjectId,
-      sessionId: new mongoose.Types.ObjectId(sessionId),
-      tempRecordingId,
-      name,
-      duration: Math.floor(duration / 1000),
-      status: 'processing',
-      transcriptStatus: 'pending',
-      tracks: [],
-      trackIds: [],
-      participants: [],
-      recordingStartedAt: new Date(Date.now() - duration),
-      recordingEndedAt: new Date(),
-    });
-
-    await recording.save();
+    // Upsert, not insert: a retried job finds the Recording its earlier attempt
+    // made, instead of failing on the unique (projectId, tempRecordingId) index.
+    const recording = await Recording.findOneAndUpdate(
+      { projectId: resolvedProjectId, tempRecordingId },
+      {
+        $setOnInsert: {
+          projectId: resolvedProjectId,
+          sessionId: new mongoose.Types.ObjectId(sessionId),
+          tempRecordingId,
+          name,
+          duration: Math.floor(duration / 1000),
+          status: 'processing',
+          transcriptStatus: 'pending',
+          tracks: [],
+          trackIds: [],
+          participants: [],
+          recordingStartedAt: new Date(Date.now() - duration),
+          recordingEndedAt: new Date(),
+        },
+      },
+      { upsert: true, new: true },
+    );
+    if (!recording) throw new Error(`Could not create recording ${tempRecordingId}`);
     const recordingId = String(recording._id);
 
     io.to(`studio:${sessionId}`).emit('recording-finalization-progress', {

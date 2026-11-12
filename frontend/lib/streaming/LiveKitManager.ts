@@ -222,7 +222,9 @@ export class LiveKitManager {
     const camPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
     const micPub = this.room.localParticipant.getTrackPublication(Track.Source.Microphone);
 
-    const videoMst = camPub?.track?.mediaStreamTrack;
+    // A camera turned off keeps its publication with a stopped track; it is not a camera stream.
+    const camTrack = camPub && !camPub.isMuted ? camPub.track?.mediaStreamTrack : undefined;
+    const videoMst = camTrack && camTrack.readyState === 'live' ? camTrack : undefined;
     const audioMst = micPub?.track?.mediaStreamTrack;
 
     if (audioMst) {

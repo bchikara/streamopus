@@ -84,12 +84,25 @@ export interface InitiateUploadParams {
   sessionId?: string;
   /** Client-generated recordingId; groups uploads from the same recording session across participants. */
   recordingClientId?: string;
+  /**
+   * Set only for studio take segments. A take is recorded as one or more
+   * segments per stream (a new segment starts whenever a track dies and comes
+   * back), and the server stitches them once the client declares the take
+   * complete. File uploads leave these unset and keep the one-file-one-Recording
+   * path. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+   */
+  streamType?: TakeStreamType;
+  segmentIndex?: number;
+  /** Where this segment starts, in ms from the start of the take. */
+  segmentStartMs?: number;
   fileName: string;
   fileSize: number;
   fileType: 'video' | 'audio' | 'image';
   mimeType: string;
   totalParts: number;
 }
+
+export type TakeStreamType = 'camera' | 'screen' | 'audio';
 
 export interface UploadResult {
   success: boolean;

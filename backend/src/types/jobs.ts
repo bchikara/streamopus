@@ -58,6 +58,22 @@ export interface ClipDetectionJob {
   userId?: string;
 }
 
+/**
+ * Assemble one studio take from its uploaded segments (S-1). `streams` is the
+ * client's declaration of how many segments each stream produced; assembly
+ * refuses to stitch across a missing one.
+ */
+export interface TakeAssemblyJob {
+  recordingClientId: string;
+  userId: string;
+  projectId: string;
+  sessionId?: string;
+  name: string;
+  streams: Partial<Record<'camera' | 'screen' | 'audio', number>>;
+  /** Client clock, ms since epoch. Informational: used for recordingStartedAt only. */
+  startedAt?: number;
+}
+
 export interface ClipRenderJob {
   clipId: string;
   userId?: string;

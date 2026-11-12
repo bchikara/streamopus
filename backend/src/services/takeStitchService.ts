@@ -1,0 +1,275 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import { v4 as uuidv4 } from 'uuid';
+import { logger } from '../utils/logger';
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * Joins the segments of one studio take into a single file.
+ *
+ * A take is recorded as one segment per stretch of live media: whenever a
+ * track dies (reconnect, device switch, permission revoked) the recorder closes
+ * the segment and opens a new one when media returns. See
+ * docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+ *
+ * Reference: Riverside / Zencastr assemble per-participant takes from pieces
+ * server-side; the browser only ever records and uploads.
+ *
+ * Two traps this module exists to avoid:
+ *   1. ffmpeg's `concat:` PROTOCOL is byte-level and only valid for formats like
+ *      MPEG-TS. Fed WebM it writes a file holding only the first segment and
+ *      exits 0. We use the concat DEMUXER (list file) instead.
+ *   2. ffmpeg's exit code is not proof of media. Every output is measured, and
+ *      a result much shorter than its inputs is rejected rather than uploaded.
+ */
+
+export interface SegmentProbe {
+  path: string;
+  durationSec: number;
+  video?: { codec: string; width: number; height: number };
+  audio?: { codec: string; sampleRate: number; channels: number };
+}
+
+export interface StitchedTake {
+  outputPath: string;
+  durationSec: number;
+  size: number;
+  mimeType: string;
+  /** 'copy' = no re-encode (segments matched); 'reencode' = parameters differed. */
+  mode: 'copy' | 'reencode';
+  segmentCount: number;
+  /** False for e.g. a screen share recorded without system audio. */
+  hasAudio: boolean;
+}
+
+/**
+ * A pause between two segments shorter than this is recorder start-up jitter,
+ * not lost media, and is not padded.
+ */
+export const MIN_GAP_SEC = 0.5;
+/** ffprobe / ffmpeg processes run at once while measuring segments. */
+const PROBE_CONCURRENCY = 4;
+
+/** Output may differ from the input sum by container rounding, never by a segment. */
+const DURATION_TOLERANCE_SEC = 1.5;
+const DURATION_TOLERANCE_RATIO = 0.05;
+const FFMPEG_MAX_BUFFER = 64 * 1024 * 1024;
+
+interface FfprobeStream {
+  codec_type?: string;
+  codec_name?: string;
+  width?: number;
+  height?: number;
+  sample_rate?: string;
+  channels?: number;
+}
+
+/**
+ * MediaRecorder WebM often has no duration in its header, so ffprobe reports
+ * N/A. Remuxing to the null muxer reads every packet and reports the real end
+ * time; with `-c copy` it costs I/O, not an encode.
+ */
+async function measureDurationSec(filePath: string): Promise<number> {
+  const { stderr } = await execFileAsync(
+    'ffmpeg',
+    ['-hide_banner', '-nostats', '-progress', 'pipe:2', '-i', filePath, '-map', '0', '-c', 'copy', '-f', 'null', '-'],
+    { maxBuffer: FFMPEG_MAX_BUFFER },
+  );
+  const matches = [...stderr.matchAll(/out_time_us=(\d+)/g)];
+  const last = matches.length ? Number(matches[matches.length - 1][1]) : 0;
+  return last / 1_000_000;
+}
+
+export async function probeSegment(filePath: string): Promise<SegmentProbe> {
+  const { stdout } = await execFileAsync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels',
+    '-of', 'json', filePath,
+  ]);
+  const parsed = JSON.parse(stdout) as { format?: { duration?: string }; streams?: FfprobeStream[] };
+  const streams = parsed.streams ?? [];
+  const v = streams.find((s) => s.codec_type === 'video');
+  const a = streams.find((s) => s.codec_type === 'audio');
+
+  const headerDuration = Number(parsed.format?.duration);
+  const durationSec = Number.isFinite(headerDuration) && headerDuration > 0
+    ? headerDuration
+    : await measureDurationSec(filePath);
+
+  return {
+    path: filePath,
+    durationSec,
+    video: v ? { codec: String(v.codec_name), width: Number(v.width), height: Number(v.height) } : undefined,
+    audio: a ? { codec: String(a.codec_name), sampleRate: Number(a.sample_rate), channels: Number(a.channels) } : undefined,
+  };
+}
+
+/** Stream-copy is only safe when every segment has the same streams with the same parameters. */
+export function canStreamCopy(probes: SegmentProbe[]): boolean {
+  const [first, ...rest] = probes;
+  if (!first) return false;
+  const sig = (p: SegmentProbe) => JSON.stringify([p.video ?? null, p.audio ?? null]);
+  const firstSig = sig(first);
+  return rest.every((p) => sig(p) === firstSig);
+}
+
+/** Container chosen from the codecs, so a copy never has to change codec to fit. */
+function copyContainer(probe: SegmentProbe): { ext: string; mimeType: string } {
+  const isMp4Family = ['h264', 'hevc', 'aac'].includes(probe.video?.codec ?? probe.audio?.codec ?? '');
+  if (probe.video) return isMp4Family ? { ext: 'mp4', mimeType: 'video/mp4' } : { ext: 'webm', mimeType: 'video/webm' };
+  return isMp4Family ? { ext: 'm4a', mimeType: 'audio/mp4' } : { ext: 'webm', mimeType: 'audio/webm' };
+}
+
+async function stitchByCopy(probes: SegmentProbe[], workDir: string): Promise<{ outputPath: string; mimeType: string }> {
+  const { ext, mimeType } = copyContainer(probes[0]);
+  const listPath = path.join(workDir, 'segments.txt');
+  // Concat-demuxer list syntax: single quotes, with embedded quotes escaped as '\''.
+  fs.writeFileSync(listPath, probes.map((p) => `file '${p.path.replace(/'/g, "'\\''")}'`).join('\n'));
+  const outputPath = path.join(workDir, `take.${ext}`);
+  await execFileAsync(
+    'ffmpeg',
+    ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-map', '0', '-c', 'copy', outputPath],
+    { maxBuffer: FFMPEG_MAX_BUFFER },
+  );
+  return { outputPath, mimeType };
+}
+
+/**
+ * Seconds of lost media before each segment: where it started (from the
+ * recorder's clock) minus where the previous one ended. Padding these keeps a
+ * participant's track as long as the take, so after a reconnect they stay in
+ * sync with everyone else instead of running early. Index 0 is always 0.
+ */
+export function gapsBetween(probes: SegmentProbe[], startsMs?: number[]): number[] {
+  if (!startsMs || startsMs.length !== probes.length || startsMs.some((v) => !Number.isFinite(v))) return probes.map(() => 0);
+  return probes.map((_, i) => {
+    if (i === 0) return 0;
+    const gap = (startsMs[i] - startsMs[i - 1]) / 1000 - probes[i - 1].durationSec;
+    return gap >= MIN_GAP_SEC ? Math.round(gap * 1000) / 1000 : 0;
+  });
+}
+
+/**
+ * Builds the concat filtergraph for segments whose parameters differ or that
+ * need gaps filled. Every segment is scaled into the first segment's frame
+ * (letterboxed, never stretched); a segment with no audio contributes
+ * generated silence, and a gap becomes black and silence of its length, so the
+ * audio and video timelines stay the length of the take.
+ */
+export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = []): { filter: string; hasVideo: boolean; hasAudio: boolean } {
+  const target = probes.find((p) => p.video)?.video;
+  const hasVideo = !!target;
+  const hasAudio = probes.some((p) => p.audio);
+  const parts: string[] = [];
+  const labels: string[] = [];
+  let pieces = 0;
+
+  probes.forEach((p, i) => {
+    const gap = gaps[i] ?? 0;
+    if (gap > 0) {
+      if (hasVideo && target) { parts.push(`color=c=black:s=${target.width}x${target.height}:r=30:d=${gap}[gv${i}]`); labels.push(`[gv${i}]`); }
+      if (hasAudio) { parts.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${gap}[ga${i}]`); labels.push(`[ga${i}]`); }
+      pieces++;
+    }
+    pieces++;
+    if (hasVideo && target) {
+      const fit = `scale=${target.width}:${target.height}:force_original_aspect_ratio=decrease`;
+      const pad = `pad=${target.width}:${target.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
+      parts.push(p.video
+        ? `[${i}:v]${fit},${pad}[v${i}]`
+        : `color=c=black:s=${target.width}x${target.height}:r=30:d=${p.durationSec}[v${i}]`);
+      labels.push(`[v${i}]`);
+    }
+    if (hasAudio) {
+      parts.push(p.audio
+        ? `[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`
+        : `anullsrc=r=48000:cl=stereo,atrim=duration=${p.durationSec}[a${i}]`);
+      labels.push(`[a${i}]`);
+    }
+  });
+
+  const outs = `${hasVideo ? '[v]' : ''}${hasAudio ? '[a]' : ''}`;
+  parts.push(`${labels.join('')}concat=n=${pieces}:v=${hasVideo ? 1 : 0}:a=${hasAudio ? 1 : 0}${outs}`);
+  return { filter: parts.join(';'), hasVideo, hasAudio };
+}
+
+async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir: string): Promise<{ outputPath: string; mimeType: string }> {
+  const { filter, hasVideo, hasAudio } = buildReencodeFilter(probes, gaps);
+  const ext = hasVideo ? 'mp4' : 'm4a';
+  const outputPath = path.join(workDir, `take.${ext}`);
+  const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+  probes.forEach((p) => args.push('-i', p.path));
+  args.push('-filter_complex', filter);
+  if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p');
+  if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
+  args.push('-movflags', '+faststart', outputPath);
+  await execFileAsync('ffmpeg', args, { maxBuffer: FFMPEG_MAX_BUFFER });
+  return { outputPath, mimeType: hasVideo ? 'video/mp4' : 'audio/mp4' };
+}
+
+/** Rejects an output that lost a segment's worth of media while exiting 0. */
+export function assertDurationMatches(outputSec: number, inputSec: number): void {
+  const tolerance = Math.max(DURATION_TOLERANCE_SEC, inputSec * DURATION_TOLERANCE_RATIO);
+  if (!(outputSec > 0) || Math.abs(outputSec - inputSec) > tolerance) {
+    throw new Error(
+      `Stitched take is ${outputSec.toFixed(2)}s but its segments total ${inputSec.toFixed(2)}s — refusing to keep it`,
+    );
+  }
+}
+
+/** Runs `fn` over `items` with at most `limit` running at once, keeping order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/**
+ * Joins `segmentPaths` (already in take order, already local) into one file in
+ * a fresh temp dir. `startsMs` (each segment's start from the take's start)
+ * lets lost stretches be filled so the track keeps the take's length. The
+ * caller owns cleanup of the returned path's directory; on failure the temp
+ * dir is removed here.
+ */
+export async function stitchTakeSegments(segmentPaths: string[], startsMs?: number[]): Promise<StitchedTake> {
+  if (segmentPaths.length === 0) throw new Error('A take needs at least one segment');
+
+  const probes = await mapLimit(segmentPaths, PROBE_CONCURRENCY, probeSegment);
+  const gaps = gapsBetween(probes, startsMs);
+  const gapSec = gaps.reduce((sum, g) => sum + g, 0);
+  const inputSec = probes.reduce((sum, p) => sum + p.durationSec, 0) + gapSec;
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `take-${uuidv4()}-`));
+  const mode: StitchedTake['mode'] = gapSec === 0 && canStreamCopy(probes) ? 'copy' : 'reencode';
+
+  try {
+    const { outputPath, mimeType } = mode === 'copy'
+      ? await stitchByCopy(probes, workDir)
+      : await stitchByReencode(probes, gaps, workDir);
+
+    const durationSec = await measureDurationSec(outputPath);
+    assertDurationMatches(durationSec, inputSec);
+    const size = fs.statSync(outputPath).size;
+
+    logger.info('Take stitched', { segments: probes.length, mode, inputSec, gapSec, durationSec, size });
+    const hasAudio = probes.some((p) => !!p.audio);
+    return { outputPath, durationSec, size, mimeType, mode, segmentCount: probes.length, hasAudio };
+  } catch (error) {
+    fs.rmSync(workDir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** Removes a stitched output and its temp dir. Never throws. */
+export function removeStitchOutput(outputPath: string): void {
+  try {
+    fs.rmSync(path.dirname(outputPath), { recursive: true, force: true });
+  } catch (err) {
+    logger.warn('Could not remove stitch temp dir', { outputPath, error: (err as Error).message });
+  }
+}

@@ -1,7 +1,6 @@
 'use client';
 
-import { LocalRecorder } from './LocalRecorder';
-import { RecordingUploadWorker } from '@/lib/upload/RecordingUploadWorker';
+import { TakeRun } from './TakeRun';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings, StreamType, UploadStats } from '@/types/recording';
 
@@ -12,6 +11,8 @@ export interface OrchestratorStartOptions {
   participantId: string;
   streams: Partial<Record<StreamType, MediaStream>>;
   qualitySettings: RecordingQualitySettings;
+  /** Name for the assembled Recording. */
+  title?: string;
 }
 
 export interface PerStreamProgress {
@@ -25,210 +26,82 @@ export interface PerStreamProgress {
   status: 'recording' | 'uploading' | 'completed' | 'failed';
   error?: string;
   /**
-   * The stream died mid-take, so this track uploaded successfully but holds an
-   * INCOMPLETE recording. Distinct from `failed` (nothing landed) and from a
-   * clean `completed` — silently reporting a truncated take as saved is the
-   * worst outcome available. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+   * The take ended while this stream's media was lost, so its tail is missing.
+   * Distinct from `failed` (nothing usable landed) and from a clean
+   * `completed`. A loss that RECOVERED mid-take is not truncation: the footage
+   * on both sides is kept and stitched. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
    */
   truncated?: boolean;
+  /** Times the stream was lost and resumed in a new segment during this take. */
+  interruptions?: number;
 }
 
 type ProgressListener = (entries: PerStreamProgress[]) => void;
 type CompleteListener = (recordingId: string) => void;
 
-interface ActiveStream {
-  recorder: LocalRecorder;
-  worker: RecordingUploadWorker | null;
-  progress: PerStreamProgress;
-}
-
+/**
+ * Records every local stream of a take and gets it to the server. Each take is
+ * a TakeRun (lib/recording/TakeRun.ts) that owns its recorders, uploads and
+ * outcome; the orchestrator keeps the one being recorded plus any earlier take
+ * still uploading or assembling, and reports their combined progress.
+ */
 class RecordingOrchestratorImpl {
-  private active: Map<StreamType, ActiveStream> = new Map();
-  private currentRecordingId: string | null = null;
-  private currentParticipantId: string | null = null;
+  /** The take being recorded (until it settles). */
+  private current: TakeRun | null = null;
+  /** Every take not yet settled, including earlier ones still uploading. */
+  private runs: Set<TakeRun> = new Set();
   private progressListeners: Set<ProgressListener> = new Set();
   private completeListeners: Set<CompleteListener> = new Set();
   private statsListeners: Set<(stats: UploadStats) => void> = new Set();
 
-  /** True while at least one stream is actively recording. */
   isRecording(): boolean {
-    return this.active.size > 0;
+    return this.runs.size > 0;
   }
 
-  /** The recordingId currently being recorded, or null if idle. */
   getCurrentRecordingId(): string | null {
-    return this.currentRecordingId;
+    return this.current?.id ?? null;
   }
 
   async start(options: OrchestratorStartOptions): Promise<void> {
-    // Synchronous re-entry guard: currentRecordingId is set before any await, so
-    // two near-simultaneous start() calls for the same recording (e.g. the
-    // query-recording-state recovery response racing the late-join recording-started
-    // broadcast) don't both proceed and restart — which would drop the live segment.
-    if (this.currentRecordingId === options.recordingId) {
-      logger.debug('[RecordingOrchestrator] start ignored — already recording this recordingId', {
-        recordingId: options.recordingId,
-      });
+    // Synchronous re-entry guard: two near-simultaneous start() calls for the
+    // same take (recovery response racing the late-join broadcast) must not both proceed.
+    if (this.current?.id === options.recordingId) {
+      logger.debug('[RecordingOrchestrator] start ignored — already recording this recordingId', { recordingId: options.recordingId });
       return;
     }
-
-    if (this.active.size > 0 || this.currentRecordingId !== null) {
-      logger.warn('[RecordingOrchestrator] start called while active — stopping previous first');
-      await this.stop();
+    const previous = this.current;
+    const run = new TakeRun(options, { onChange: () => this.emitProgress(), onSettled: (r) => this.settle(r) });
+    this.current = run;
+    this.runs.add(run);
+    if (previous) {
+      // The earlier take ends here but keeps uploading and settles on its own, under its own id.
+      logger.warn('[RecordingOrchestrator] start called while a take is active — ending it first', { previous: previous.id });
+      await previous.stop();
     }
-
-    // Claim the recordingId synchronously (before any further await) so a racing
-    // start() for the same id hits the guard above instead of double-starting.
-    this.currentRecordingId = options.recordingId;
-    this.currentParticipantId = options.participantId;
-
-    const entries = Object.entries(options.streams) as [StreamType, MediaStream | undefined][];
-    for (const [streamType, stream] of entries) {
-      if (!stream) continue;
-      await this.startStream(streamType, stream, options);
-    }
+    await run.start();
   }
 
-  private async startStream(
-    streamType: StreamType,
-    stream: MediaStream,
-    options: OrchestratorStartOptions,
-  ): Promise<void> {
-    const progress: PerStreamProgress = {
-      streamType,
-      participantId: options.participantId,
-      recordingId: options.recordingId,
-      percent: 0,
-      uploadedBytes: 0,
-      totalBytes: 0,
-      speed: 0,
-      status: 'recording',
-    };
-
-    const recorder = new LocalRecorder({
-      stream,
-      participantId: options.participantId,
-      streamType,
-      qualitySettings: options.qualitySettings,
-      recordingId: options.recordingId,
-      onComplete: async (blob, _durationMs, truncated) => {
-        if (truncated) {
-          progress.truncated = true;
-          logger.warn('[RecordingOrchestrator] track truncated mid-recording', {
-            streamType, recordingId: options.recordingId, bytes: blob.size,
-          });
-        }
-        await this.handleBlobReady(streamType, blob, options);
-      },
-      onError: (error) => {
-        progress.status = 'failed';
-        progress.error = error.message;
-        this.emitProgress();
-      },
-    });
-
-    this.active.set(streamType, { recorder, worker: null, progress });
-
-    try {
-      await recorder.start();
-    } catch (error) {
-      progress.status = 'failed';
-      progress.error = error instanceof Error ? error.message : String(error);
-      this.emitProgress();
-      throw error;
-    }
-
-    this.emitProgress();
-  }
-
-  private async handleBlobReady(
-    streamType: StreamType,
-    blob: Blob,
-    options: OrchestratorStartOptions,
-  ): Promise<void> {
-    const entry = this.active.get(streamType);
-    if (!entry) return;
-
-    entry.progress.status = 'uploading';
-    entry.progress.totalBytes = blob.size;
-    this.emitProgress();
-
-    const worker = new RecordingUploadWorker({
-      onProgress: (p) => {
-        entry.progress.percent = p.percent;
-        entry.progress.uploadedBytes = p.uploadedBytes;
-        entry.progress.totalBytes = p.totalBytes;
-        entry.progress.speed = p.speed;
-        this.emitProgress();
-      },
-      onComplete: () => {
-        entry.progress.status = 'completed';
-        entry.progress.percent = 100;
-        entry.progress.uploadedBytes = entry.progress.totalBytes;
-        this.emitProgress();
-        this.checkAllComplete(options.recordingId);
-      },
-      onError: (error) => {
-        entry.progress.status = 'failed';
-        entry.progress.error = error.message;
-        logger.error('[RecordingOrchestrator] upload failed', error);
-        this.emitProgress();
-        // A failure is also a settled outcome, so it has to re-check for
-        // all-done. Without this, a failure on the LAST outstanding track left
-        // the run permanently unsettled: no complete event, no final stats, and
-        // the UI stuck on "Saving your recording" indefinitely.
-        this.checkAllComplete(options.recordingId);
-      },
-    });
-
-    entry.worker = worker;
-    worker.upload(blob, {
-      participantId: options.participantId,
-      streamType,
-      recordingId: options.recordingId,
-      projectId: options.projectId,
-      sessionId: options.sessionId,
-    });
+  /** Feed the current local streams (call whenever LiveKit reports them); safe to call on every republish. */
+  updateStreams(streams: Partial<Record<StreamType, MediaStream>>): void {
+    this.current?.updateStreams(streams);
   }
 
   async stop(): Promise<void> {
-    // Capture entries before clearing — recorder.stop() triggers onComplete which
-    // assigns workers into the same entry, and we don't want to lose those refs.
-    const entries = Array.from(this.active.values());
-    const stopPromises = entries.map(({ recorder }) =>
-      recorder.stop().catch((err) => logger.error('[RecordingOrchestrator] recorder stop failed', err)),
-    );
-    await Promise.all(stopPromises);
-    // Recorders are done; uploads continue in their workers and resolve via onComplete.
-    // We keep entries in `active` until the worker reports completion, so getStats()
-    // and progress events still reflect in-flight uploads. Clearing happens in
-    // checkAllComplete or on abort()/next start().
+    // Uploads continue; the run stays listed until it settles so stats keep reflecting in-flight work.
+    await this.current?.stop();
   }
 
   /**
-   * Resolves once every active stream has settled — uploaded OR failed. Call
-   * after stop() to guarantee blobs are flushed to R2 before tearing down the
-   * tab. Resolves immediately if there is no in-flight work.
-   *
-   * Returns the number of streams that FAILED. Settling is not the same as
-   * succeeding, and callers that treat it that way lose data: clearing the
-   * crash marker on a failed run destroys the only record that footage never
-   * reached R2.
+   * Resolves once every take has settled (saved on the server OR failed).
+   * Returns the number of streams that FAILED. Settling is not succeeding:
+   * clearing the crash marker on a failed run destroys the only record that
+   * footage never reached the server.
    */
   async waitForUploads(): Promise<number> {
-    const countFailed = () =>
-      Array.from(this.active.values()).filter(({ progress }) => progress.status === 'failed').length;
-    const pending = () =>
-      Array.from(this.active.values()).some(
-        ({ progress }) => progress.status === 'recording' || progress.status === 'uploading',
-      );
-    if (!pending()) return countFailed();
-
-    // checkAllComplete clears `active` once everything settles, so capture the
-    // failure count at the moment we observe settlement rather than after.
+    if (!this.hasPendingUploads()) return this.computeStats(this.snapshot()).failed;
     return new Promise<number>((resolve) => {
       const unsubscribe = this.onStatsChange((stats) => {
-        if (!pending()) {
+        if (stats.uploading === 0) {
           unsubscribe();
           resolve(stats.failed);
         }
@@ -237,58 +110,37 @@ class RecordingOrchestratorImpl {
   }
 
   hasPendingUploads(): boolean {
-    return Array.from(this.active.values()).some(
-      ({ progress }) => progress.status === 'recording' || progress.status === 'uploading',
-    );
+    return this.snapshot().some(({ status }) => status === 'recording' || status === 'uploading');
   }
 
   abort(): void {
-    this.active.forEach(({ recorder, worker }) => {
-      try {
-        recorder.destroy();
-      } catch (err) {
-        logger.debug('[RecordingOrchestrator] destroy failed', { err: String(err) });
-      }
-      worker?.abort();
-    });
-    this.active.clear();
-    this.currentRecordingId = null;
-    this.currentParticipantId = null;
+    this.runs.forEach((run) => run.abort());
+    this.runs.clear();
+    this.current = null;
     this.emitProgress();
   }
 
-  private checkAllComplete(recordingId: string): void {
-    const allDone = Array.from(this.active.values()).every(
-      ({ progress }) => progress.status === 'completed' || progress.status === 'failed',
-    );
-    if (!allDone) return;
-
+  private settle(run: TakeRun): void {
     this.completeListeners.forEach((listener) => {
       try {
-        listener(recordingId);
+        listener(run.id);
       } catch (err) {
         logger.error('[RecordingOrchestrator] complete listener threw', err as Error);
       }
     });
-
-    // Emit the SETTLED totals before clearing. Clearing first (the previous
-    // order) meant the last stats event was computed from an empty map, so
-    // `completed` went straight to 0 and the UI could never distinguish
-    // "finished" from "nothing happened" — which is why the upload pill sat on
-    // "Saving your recording" forever instead of confirming.
+    // Emit the SETTLED totals while the run is still listed, then drop it without
+    // emitting again: a zeroed stats event would overwrite the outcome the UI shows.
     this.emitProgress();
+    this.runs.delete(run);
+    if (this.current === run) this.current = null;
+  }
 
-    // Now reset so the next recording starts clean. This deliberately does NOT
-    // emit again: a zeroed stats event would immediately overwrite the settled
-    // one above. Listeners keep the final numbers until the next recording
-    // starts and emits its own.
-    this.active.clear();
-    this.currentRecordingId = null;
-    this.currentParticipantId = null;
+  private snapshot(): PerStreamProgress[] {
+    return Array.from(this.runs).flatMap((run) => run.snapshot());
   }
 
   private emitProgress(): void {
-    const entries = Array.from(this.active.values()).map((a) => ({ ...a.progress }));
+    const entries = this.snapshot();
     this.progressListeners.forEach((listener) => {
       try {
         listener(entries);
@@ -296,7 +148,6 @@ class RecordingOrchestratorImpl {
         logger.error('[RecordingOrchestrator] progress listener threw', err as Error);
       }
     });
-
     const stats = this.computeStats(entries);
     this.statsListeners.forEach((listener) => {
       try {
@@ -308,43 +159,27 @@ class RecordingOrchestratorImpl {
   }
 
   private computeStats(entries: PerStreamProgress[]): UploadStats {
-    let uploading = 0;
-    let completed = 0;
-    let failed = 0;
-    let truncated = 0;
-    let uploadedSize = 0;
-    let totalSize = 0;
-    let speed = 0;
-
-    entries.forEach((e) => {
-      if (e.status === 'uploading' || e.status === 'recording') uploading++;
-      else if (e.status === 'completed') completed++;
-      else if (e.status === 'failed') failed++;
-      if (e.truncated) truncated++;
-      uploadedSize += e.uploadedBytes;
-      totalSize += e.totalBytes;
-      speed += e.speed;
-    });
-
-    return {
-      queued: 0,
-      uploading,
-      completed,
-      failed,
-      truncated,
-      uploadSpeed: speed,
-      uploadedSize,
-      totalSize,
+    const stats: UploadStats = {
+      queued: 0, uploading: 0, completed: 0, failed: 0, truncated: 0, uploadSpeed: 0, uploadedSize: 0, totalSize: 0,
     };
+    entries.forEach((e) => {
+      if (e.status === 'uploading' || e.status === 'recording') stats.uploading++;
+      else if (e.status === 'completed') stats.completed++;
+      else if (e.status === 'failed') stats.failed++;
+      if (e.truncated) stats.truncated = (stats.truncated ?? 0) + 1;
+      stats.uploadedSize += e.uploadedBytes;
+      stats.totalSize += e.totalBytes;
+      stats.uploadSpeed += e.speed;
+    });
+    return stats;
   }
 
   getStats(): UploadStats {
-    const entries = Array.from(this.active.values()).map((a) => a.progress);
-    return this.computeStats(entries);
+    return this.computeStats(this.snapshot());
   }
 
   getActiveStreams(): PerStreamProgress[] {
-    return Array.from(this.active.values()).map((a) => ({ ...a.progress }));
+    return this.snapshot();
   }
 
   onProgress(listener: ProgressListener): () => void {

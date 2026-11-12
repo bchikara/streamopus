@@ -21,6 +21,7 @@ import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
 import type { Room } from 'livekit-client';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
+import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { logger } from '@/lib/logger';
 import { stageStore } from '@/lib/studio/stageStore';
 import { useStageRouting } from '@/hooks/useStageRouting';
@@ -271,10 +272,19 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           setLocalStream(streams.camera || streams.audio || null);
           setLocalMicStream(streams.audio || null);
           if (streams.screen) setLocalScreenStream(streams.screen);
+          // A recording in progress resumes on republished tracks (reconnect,
+          // device switch, camera toggled) in a new segment instead of being
+          // cut short. No-op when idle or when the tracks did not change. (S-1)
+          recordingOrchestrator.updateStreams({
+            camera: streams.camera || undefined,
+            audio: streams.audio || undefined,
+            screen: streams.screen || undefined,
+          });
           // Derive flags from actual published tracks so they survive reconnect, toggle,
           // and join-with-tracks-off correctly.
           setIsCameraOn(!!streams.camera);
-          setIsMicOn(!!streams.audio);
+          // A muted mic keeps its (disabled) track, so the stream existing does not mean the mic is on.
+          setIsMicOn(!!streams.audio && streams.audio.getAudioTracks().some((t) => t.enabled && t.readyState === 'live'));
         },
         onConnectionStateChanged: (state) => {
           if (state === 'connected') setLivekitState('connected');

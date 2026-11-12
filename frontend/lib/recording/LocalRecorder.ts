@@ -16,254 +16,334 @@ const AUDIO_QUALITY_BITRATES = {
   lossless: 1_500_000,
 };
 
+/**
+ * One continuous stretch of recorded media. A take is one or more segments:
+ * a new one starts whenever the recorded stream dies and a replacement arrives
+ * (LiveKit republish, device switch, camera toggled off). The server stitches
+ * them back into one track. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+ */
+export interface RecordedSegment {
+  blob: Blob;
+  /** 0-based and contiguous: empty segments are dropped without using an index. */
+  index: number;
+  /** Start of this segment, ms from the start of the take. */
+  startOffsetMs: number;
+  durationMs: number;
+}
+
+export interface TakeSummary {
+  /** Segments emitted through onSegment. 0 means nothing was captured. */
+  segmentCount: number;
+  /**
+   * The take ended while media was lost (the tail after the last loss is
+   * missing). Mid-take losses that recovered are NOT truncation — they are
+   * counted in `interruptions` and the footage on both sides is kept.
+   */
+  truncated: boolean;
+  interruptions: number;
+}
+
 export interface RecorderOptions {
   stream: MediaStream;
   participantId: string;
   streamType: 'camera' | 'screen' | 'audio';
   qualitySettings: RecordingQualitySettings;
-  /**
-   * Called once with the recording Blob when recording stops. Upload happens in
-   * a Web Worker.
-   *
-   * `truncated` = the stream died mid-take, so this blob is an INCOMPLETE
-   * recording rather than a finished one. Callers must not report it as a clean
-   * save. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
-   */
-  onComplete: (blob: Blob, durationMs: number, truncated: boolean) => Promise<void>;
+  /** Fired once per finished segment, in index order. Upload is the caller's job. */
+  onSegment: (segment: RecordedSegment) => void;
+  /** Fired exactly once, after the last onSegment, when the take is over. */
+  onTakeEnd: (summary: TakeSummary) => void;
+  /** The recorded stream died; the caller should offer a replacement via replaceStream(). */
+  onStreamLost?: () => void;
   onError?: (error: Error) => void;
-  sourceStartOffset?: number;
   recordingId?: string;
-  sourceId?: string;
-  sourceName?: string;
 }
 
+type Closing = 'rotate' | 'final' | null;
+
 export class LocalRecorder {
+  private readonly opts: RecorderOptions;
   private mediaRecorder: MediaRecorder | null = null;
   private stream: MediaStream;
-  private participantId: string;
-  private streamType: 'camera' | 'screen' | 'audio';
-  private qualitySettings: RecordingQualitySettings;
-  private onComplete: (blob: Blob, durationMs: number, truncated: boolean) => Promise<void>;
-  private onError?: (error: Error) => void;
-  private sourceStartOffset: number;
   private waveformGenerator: StreamWaveformGenerator | null = null;
-  private recordingId: string | null = null;
-  private sourceId: string | null = null;
-  private sourceName: string | null = null;
-  private collectedChunks: Blob[] = [];
-  private startedAt: number = 0;
-  private stopResolve: (() => void) | null = null;
-  /**
-   * Set when recording ended because the media stream died rather than because
-   * the user asked to stop. The blob is then a TRUNCATED take, not a complete
-   * one, and callers must be able to tell the difference — reporting a
-   * truncated recording as a clean save is the worst outcome available here.
-   * See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
-   */
-  private truncated = false;
+  private chunks: Blob[] = [];
+  private takeStartedAt = 0;
+  private segmentStartedAt = 0;
+  private nextIndex = 0;
+  private interruptions = 0;
+  /** Why the current MediaRecorder is stopping: switch segments, or end the take. */
+  private closing: Closing = null;
+  /** A stream to start the next segment on as soon as the current one flushes. */
+  private pendingStream: MediaStream | null = null;
+  /** Between segments: the old stream died and no replacement has arrived yet. */
+  private waiting = false;
+  private ended = false;
   private truncationReason: string | null = null;
-  // Tracks in-flight async work so stop() waits for everything
-  private pendingWork: Promise<void>[] = [];
+  private stopResolve: (() => void) | null = null;
+  private trackCleanup: (() => void) | null = null;
 
   constructor(options: RecorderOptions) {
+    this.opts = options;
     this.stream = options.stream;
-    this.participantId = options.participantId;
-    this.streamType = options.streamType;
-    this.qualitySettings = options.qualitySettings;
-    this.onComplete = options.onComplete;
-    this.onError = options.onError;
-    this.sourceStartOffset = options.sourceStartOffset ?? 0;
-    this.recordingId = options.recordingId ?? null;
-    this.sourceId = options.sourceId ?? null;
-    this.sourceName = options.sourceName ?? null;
-
-    if (this.recordingId) {
-      // Bug 4 fix: extract audio track from any stream type so waveform always works
-      const audioTrack = this.stream.getAudioTracks()[0];
-      if (audioTrack) {
-        const audioOnlyStream = new MediaStream([audioTrack]);
-        this.waveformGenerator = new StreamWaveformGenerator(10, 10000);
-        // start() is async but we fire it here; failures are non-fatal
-        this.waveformGenerator.start(audioOnlyStream).catch((err) => {
-          logger.error('[LocalRecorder] Waveform generator failed to start:', err);
-          this.waveformGenerator = null;
-        });
-      }
-    }
+    if (options.recordingId) this.startWaveform(options.stream);
   }
 
-  private getSupportedMimeType(type: 'video' | 'audio'): string {
-    const videoTypes = [
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm',
-    ];
-    const audioTypes = [
-      'audio/webm;codecs=opus',
-      'audio/webm',
-      'audio/ogg;codecs=opus',
-    ];
-    const types = type === 'video' ? videoTypes : audioTypes;
-    for (const mimeType of types) {
-      if (MediaRecorder.isTypeSupported(mimeType)) return mimeType;
-    }
-    return type === 'video' ? 'video/webm' : 'audio/webm';
+  private startWaveform(stream: MediaStream): void {
+    const audioTrack = stream.getAudioTracks()[0];
+    if (!audioTrack) return;
+    this.waveformGenerator = new StreamWaveformGenerator(10, 10000);
+    this.waveformGenerator.start(new MediaStream([audioTrack])).catch((err) => {
+      logger.error('[LocalRecorder] Waveform generator failed to start:', err);
+      this.waveformGenerator = null;
+    });
   }
 
-  private getRecorderOptions(): MediaRecorderOptions {
-    const { videoQuality, audioQuality } = this.qualitySettings;
-    if (this.streamType === 'audio') {
-      return {
-        mimeType: this.getSupportedMimeType('audio'),
-        audioBitsPerSecond: (AUDIO_QUALITY_BITRATES as Record<string, number>)[audioQuality],
-      };
+  private getSupportedMimeType(kind: 'video' | 'audio'): string {
+    const candidates = kind === 'video'
+      ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+      : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    return candidates.find((t) => MediaRecorder.isTypeSupported(t)) ?? (kind === 'video' ? 'video/webm' : 'audio/webm');
+  }
+
+  /** Options follow the actual stream, so a camera take that fell back to mic-only records audio. */
+  private getRecorderOptions(stream: MediaStream): MediaRecorderOptions {
+    const { videoQuality, audioQuality } = this.opts.qualitySettings;
+    const audioBits = (AUDIO_QUALITY_BITRATES as Record<string, number>)[audioQuality];
+    if (stream.getVideoTracks().length === 0) {
+      return { mimeType: this.getSupportedMimeType('audio'), audioBitsPerSecond: audioBits };
     }
     return {
       mimeType: this.getSupportedMimeType('video'),
       videoBitsPerSecond: (VIDEO_QUALITY_BITRATES as Record<string, number>)[videoQuality],
-      audioBitsPerSecond: (AUDIO_QUALITY_BITRATES as Record<string, number>)[audioQuality],
+      audioBitsPerSecond: audioBits,
     };
   }
 
   async start(): Promise<void> {
-    const tracks = this.stream.getTracks();
-    const activeTracks = tracks.filter((t) => t.readyState === 'live');
-    if (activeTracks.length === 0) {
-      throw new Error(`Cannot start recording: no active tracks in ${this.streamType} stream`);
+    if (this.takeStartedAt) throw new Error('LocalRecorder.start called twice');
+    this.takeStartedAt = Date.now();
+    this.startSegment(this.stream);
+  }
+
+  private startSegment(input: MediaStream): void {
+    const liveTracks = input.getTracks().filter((t) => t.readyState === 'live');
+    if (liveTracks.length === 0) {
+      if (this.nextIndex === 0 && !this.mediaRecorder) {
+        throw new Error(`Cannot start recording: no active tracks in ${this.opts.streamType} stream`);
+      }
+      this.enterWaiting();
+      return;
     }
+    // Record only what is alive. A stream can carry a dead track next to a live
+    // one (camera off, mic still on); handing that to MediaRecorder records a
+    // frozen or empty video track.
+    const stream = liveTracks.length === input.getTracks().length ? input : new MediaStream(liveTracks);
+    this.stream = stream;
+    this.waiting = false;
+    this.chunks = [];
+    this.segmentStartedAt = Date.now();
+    const recorder = new MediaRecorder(stream, this.getRecorderOptions(stream));
+    this.mediaRecorder = recorder;
 
-    this.collectedChunks = [];
-    this.startedAt = Date.now();
-    const options = this.getRecorderOptions();
-    this.mediaRecorder = new MediaRecorder(this.stream, options);
-
-    this.mediaRecorder.ondataavailable = (event) => {
-      if (event.data && event.data.size > 0) {
-        this.collectedChunks.push(event.data);
-      }
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) this.chunks.push(event.data);
     };
-
-    this.mediaRecorder.onstop = async () => {
-      const durationMs = Date.now() - this.startedAt;
-      const blob = new Blob(this.collectedChunks, { type: this.collectedChunks[0]?.type || 'video/webm' });
-      this.collectedChunks = [];
-
-      // Bug 5 fix: track the promise and clean up immediately when resolved
-      const work = this.onComplete(blob, durationMs, this.truncated).finally(() => {
-        this.pendingWork = this.pendingWork.filter((p) => p !== work);
-      });
-      this.pendingWork.push(work);
-
-      // Wait for onComplete before resolving stop()
-      await work;
-
-      if (this.stopResolve) {
-        this.stopResolve();
-        this.stopResolve = null;
-      }
-    };
-
-    this.mediaRecorder.onerror = (event: Event) => {
+    recorder.onstop = () => this.handleSegmentStopped(recorder);
+    recorder.onerror = (event: Event) => {
       const error = new Error(`MediaRecorder error: ${(event as ErrorEvent).message || 'Unknown'}`);
       logger.error('[LocalRecorder]', error);
-      this.onError?.(error);
+      this.opts.onError?.(error);
     };
+    this.watchTracks(stream, recorder);
+    // No timeslice yet: crash persistence (slice 4) adds it with its own runtime proof.
+    recorder.start();
+  }
 
-    // Monitor track ending (permission revocation, device disconnect)
-    this.stream.getTracks().forEach((track) => {
-      track.addEventListener('ended', () => {
-        this.handleStreamInactive();
-      });
+  /** Any recorded track ending closes the segment; listeners are per-segment so a stale one can't fire twice. */
+  private watchTracks(stream: MediaStream, recorder: MediaRecorder): void {
+    this.trackCleanup?.();
+    const onEnded = () => this.handleTrackEnded(recorder);
+    const tracks = stream.getTracks();
+    tracks.forEach((t) => t.addEventListener('ended', onEnded));
+    this.trackCleanup = () => tracks.forEach((t) => t.removeEventListener('ended', onEnded));
+  }
+
+  private handleTrackEnded(recorder: MediaRecorder): void {
+    if (recorder !== this.mediaRecorder || recorder.state === 'inactive' || this.closing) return;
+    this.interruptions++;
+    logger.warn('[LocalRecorder] recorded track ended mid-take — closing segment, waiting for a replacement', {
+      streamType: this.opts.streamType, recordingId: this.opts.recordingId, segment: this.nextIndex,
     });
-
-    // No timeslice — MediaRecorder collects the entire recording as one Blob
-    this.mediaRecorder.start();
+    this.closing = 'rotate';
+    recorder.stop();
+    this.opts.onStreamLost?.();
   }
 
-  async stop(): Promise<void> {
-    if (this.waveformGenerator) {
-      this.waveformGenerator.stop();
-      this.waveformGenerator.destroy();
-      this.waveformGenerator = null;
+  private handleSegmentStopped(recorder: MediaRecorder): void {
+    this.trackCleanup?.();
+    this.trackCleanup = null;
+    const durationMs = Date.now() - this.segmentStartedAt;
+    const blob = new Blob(this.chunks, { type: this.chunks[0]?.type || recorder.mimeType || 'video/webm' });
+    this.chunks = [];
+    if (blob.size > 0) {
+      const segment = { blob, index: this.nextIndex++, startOffsetMs: this.segmentStartedAt - this.takeStartedAt, durationMs };
+      try {
+        this.opts.onSegment(segment);
+      } catch (err) {
+        logger.error('[LocalRecorder] onSegment threw', err as Error);
+      }
     }
 
-    if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') return;
-
-    const stopPromise = new Promise<void>((resolve) => {
-      this.stopResolve = resolve;
-    });
-
-    this.mediaRecorder.stop();
-    await stopPromise;
-  }
-
-  pause(): void {
-    if (this.mediaRecorder?.state === 'recording') {
-      this.mediaRecorder.pause();
+    const closing = this.closing;
+    this.closing = null;
+    this.mediaRecorder = null;
+    if (closing === 'final') {
+      this.finishTake(false);
+    } else if (this.pendingStream) {
+      const next = this.pendingStream;
+      this.pendingStream = null;
+      this.startSegmentSafely(next);
+    } else {
+      this.enterWaiting();
     }
-  }
-
-  resume(): void {
-    if (this.mediaRecorder?.state === 'paused') {
-      this.mediaRecorder.resume();
-    }
-  }
-
-  getState(): RecordingState {
-    return this.mediaRecorder?.state || 'inactive';
   }
 
   /**
-   * Replace the MediaStream being recorded (e.g. after LiveKit reconnection).
-   * Not yet supported: stop() routes the partial blob through onComplete, which the
-   * orchestrator treats as the final segment and uses to finalize the recording. Wiring
-   * this safely needs multi-segment upload + backend stitching (LAUNCH_READINESS Phase 4.2).
-   * Throwing here keeps a mid-recording reconnect from silently finalizing the recording.
+   * Opening a later segment runs from event handlers, where a throw would be
+   * swallowed and leave the take stuck. Report it and keep waiting instead, so
+   * the next replacement can still resume the take.
    */
-  async replaceStream(_newStream: MediaStream): Promise<void> {
-    throw new Error(
-      'LocalRecorder.replaceStream is not supported yet — multi-segment recording (Phase 4.2) is required first',
-    );
+  private startSegmentSafely(stream: MediaStream): void {
+    try {
+      this.startSegment(stream);
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error('[LocalRecorder] could not open the next segment', error);
+      this.mediaRecorder = null;
+      this.enterWaiting();
+      this.opts.onError?.(error);
+    }
+  }
+
+  private enterWaiting(): void {
+    this.waiting = true;
+    this.truncationReason = `The ${this.opts.streamType} stream was lost and has not come back`;
+  }
+
+  private finishTake(truncated: boolean): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.stopWaveform();
+    const summary: TakeSummary = { segmentCount: this.nextIndex, truncated, interruptions: this.interruptions };
+    if (!truncated) this.truncationReason = null;
+    try {
+      this.opts.onTakeEnd(summary);
+    } finally {
+      this.stopResolve?.();
+      this.stopResolve = null;
+    }
+  }
+
+  /**
+   * Continue the take on a new stream. Safe to call at any time: while waiting
+   * it opens the next segment; while recording a DIFFERENT stream it rotates;
+   * the same live tracks are a no-op (LiveKit rebuilds wrapper streams freely).
+   */
+  replaceStream(newStream: MediaStream): void {
+    if (this.ended || !this.takeStartedAt) return;
+    if (!newStream.getTracks().some((t) => t.readyState === 'live')) return;
+    if (this.waiting) {
+      this.startSegmentSafely(newStream);
+      return;
+    }
+    // A segment that is already closing (a track ended) needs a next stream even
+    // when it holds the same live tracks: the camera went off and the mic is
+    // what's left, so the take continues on the mic alone.
+    if (this.closing) {
+      if (this.closing === 'rotate') this.pendingStream = newStream;
+      return;
+    }
+    // A track that died without an 'ended' event (LiveKit stops the camera
+    // track on mute, and track.stop() fires none) leaves a dead track in the
+    // recorded stream: rotate onto what is still live instead of ignoring it.
+    const lostTrack = this.stream.getTracks().some((t) => t.readyState !== 'live');
+    if (sameLiveTracks(this.stream, newStream) && !lostTrack) return;
+    const recorder = this.mediaRecorder;
+    if (!recorder || recorder.state === 'inactive') return;
+    if (lostTrack) this.interruptions++;
+    this.pendingStream = newStream;
+    this.closing = 'rotate';
+    recorder.stop();
+  }
+
+  /** Ends the take. Resolves after the final segment has been handed to onSegment and onTakeEnd has fired. */
+  async stop(): Promise<void> {
+    if (this.ended || !this.takeStartedAt) return;
+    const done = new Promise<void>((resolve) => { this.stopResolve = resolve; });
+    this.pendingStream = null;
+    const recorder = this.mediaRecorder;
+    if (this.waiting || !recorder || recorder.state === 'inactive') {
+      // Mid-rotation with no live recorder: the last segment is already out.
+      if (this.closing === 'rotate') { this.closing = 'final'; return done; }
+      this.finishTake(this.waiting);
+      return done;
+    }
+    this.closing = 'final';
+    recorder.stop();
+    return done;
+  }
+
+  pause(): void {
+    if (this.mediaRecorder?.state === 'recording') this.mediaRecorder.pause();
+  }
+
+  resume(): void {
+    if (this.mediaRecorder?.state === 'paused') this.mediaRecorder.resume();
+  }
+
+  getState(): RecordingState {
+    if (this.ended || !this.takeStartedAt) return 'inactive';
+    // Between segments the take is still running, just without media.
+    return this.mediaRecorder?.state === 'paused' ? 'paused' : 'recording';
+  }
+
+  /** True while the recorded stream is lost and no replacement has started a new segment. */
+  isWaitingForStream(): boolean {
+    return this.waiting && !this.ended;
   }
 
   getWaveformGenerator(): StreamWaveformGenerator | null {
     return this.waveformGenerator;
   }
 
-  private handleStreamInactive(): void {
-    // Flag BEFORE stopping: onstop reads `truncated` to mark the blob, and stop()
-    // resolves only after onComplete has run.
-    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      this.truncated = true;
-      this.truncationReason = `The ${this.streamType} stream ended mid-recording`;
-      logger.warn('[LocalRecorder] stream went inactive mid-recording — take will be truncated', {
-        streamType: this.streamType,
-        recordingId: this.recordingId,
-        recordedMs: Date.now() - this.startedAt,
-      });
-      this.stop();
-    }
-    this.onError?.(new Error(`Media stream for ${this.streamType} became inactive`));
-  }
-
-  /** True when the take ended because the stream died, not because stop() was asked for. */
-  wasTruncated(): boolean {
-    return this.truncated;
-  }
-
   getTruncationReason(): string | null {
     return this.truncationReason;
   }
 
+  private stopWaveform(): void {
+    if (!this.waveformGenerator) return;
+    this.waveformGenerator.stop();
+    this.waveformGenerator.destroy();
+    this.waveformGenerator = null;
+  }
+
+  /** Hard teardown with no final segment. Use stop() to keep footage. */
   destroy(): void {
+    this.ended = true;
+    this.trackCleanup?.();
+    this.trackCleanup = null;
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+      this.mediaRecorder.onstop = null;
       this.mediaRecorder.stop();
     }
     this.mediaRecorder = null;
-    if (this.waveformGenerator) {
-      this.waveformGenerator.stop();
-      this.waveformGenerator.destroy();
-      this.waveformGenerator = null;
-    }
+    this.stopWaveform();
+    this.stopResolve?.();
+    this.stopResolve = null;
   }
+}
+
+/** Same set of live tracks = same media, even if LiveKit handed us a new MediaStream wrapper. */
+export function sameLiveTracks(a: MediaStream, b: MediaStream): boolean {
+  const ids = (s: MediaStream) => s.getTracks().filter((t) => t.readyState === 'live').map((t) => t.id).sort().join('|');
+  return ids(a) === ids(b);
 }

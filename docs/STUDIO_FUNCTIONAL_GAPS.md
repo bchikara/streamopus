@@ -25,6 +25,10 @@ Two distinct failure modes:
 
 **Step 1 ✅ SHIPPED (`627c4ce67`) — truncation is now LOUD.** The defect remains, but it is no longer invisible, which was the dangerous part. `LocalRecorder` flags truncation *before* calling `stop()` (`onstop` reads the flag when handing off the blob), passes it through `onComplete`, and the orchestrator counts it in `UploadStats`. `RecordingSafetyOverlays` shows a distinct `cue-warn` pill — "Recording saved, but cut short" — and the plain success pill is gated on `truncated === 0`. `stopRecording` also keeps the crash marker on a truncated take, not just a failed upload. Guarded by `frontend/lib/recording/__checks__/truncation-signal.check.mjs`, which includes a wrong-order case so the load-bearing flag-before-stop sequence can't be silently regressed.
 
+**Slices 2, 3, 3b BUILT 2026-11-10 (uncommitted, browser-unverified)** — segmented recorder, segment-aware uploads, take-complete endpoint, take-assembly queue + concat-demuxer stitcher, one Recording per session take. Details, checks and follow-ups in `STATE.md` under "S-1 slices 2 + 3 + 3b BUILT". Slice 1 (timeslice) was deliberately NOT needed for these slices and is deferred to slice 4, where it gets its own runtime proof.
+
+**2026-11-11:** a code review of the uncommitted slices found 10 likely bugs (sync drift because gaps are not padded, lost takes when a new take starts during upload, "saved" shown before assembly finishes, one failed segment losing the whole take, and more). Full list in `STATE.md` → "S-1 review findings". Fix those before committing.
+
 ### S-1 fix path — plan reviewed, two of my earlier claims were WRONG
 
 Corrections, verified in code (don't re-derive these):

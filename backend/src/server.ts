@@ -51,6 +51,7 @@ import './queues/finalizeRecordingQueue';
 import './queues/recordingProcessingQueue';
 import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
+import './queues/takeAssemblyQueue';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;
@@ -160,8 +161,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/oauth', oauthRoutes);
   app.use('/api/user', userRoutes);
   app.use('/api/invite', inviteRoutes);
-  app.use('/api/sessions', sessionRoutes);
   app.use('/api/contact', contactRoutes);
+  app.use('/api/sessions', sessionRoutes);
   app.use('/api/stream', streamRoutes);
   app.use('/api/upload', uploadRoutes);
   app.use('/api/backgrounds', backgroundRoutes);

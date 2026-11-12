@@ -101,6 +101,14 @@ const multipartUploadResolvers = {
         throw new GraphQLError('Upload not found', { extensions: { code: 'NOT_FOUND' } });
       }
 
+      // A studio take segment is one piece of a take, not a recording. Minting a
+      // Recording here is what used to turn a reconnect into a truncated,
+      // "finalized" take. Segments are assembled by POST /api/recordings/takes/
+      // :clientId/complete once the client has declared every segment.
+      if (upload.segmentIndex !== undefined && upload.segmentIndex !== null) {
+        return { ...result, recordingId: null };
+      }
+
       const recording = await createRecordingFromUpload(upload, result.key);
       logger.debug('MultipartUpload recording created', { id: recording._id });
 
