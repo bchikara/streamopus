@@ -16,9 +16,10 @@
  */
 
 import type { Scene } from '@/lib/stage/scene';
+import type { Brand } from '@/lib/stage/brand';
 
 export interface Talk { by: string; with: string }
-export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene }
+export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand }
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
 export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number }
 export interface StageState {
