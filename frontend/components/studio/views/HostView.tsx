@@ -370,6 +370,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     participants={backstage.onStage}
                     showSelf={backstage.place === 'stage' && !selfViewHidden}
                     renderTileActions={backstage.renderTileActions}
+                    looks={backstage.looks}
                     localStream={localStream}
                     localScreenStream={localScreenStream}
                     user={user}

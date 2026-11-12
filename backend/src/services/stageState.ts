@@ -37,7 +37,7 @@ export interface LiveScene {
 }
 
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
-export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number }
+export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number; flip?: boolean }
 
 export interface StageState {
   sessionId: string;
@@ -90,7 +90,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   activeBrands.set(sessionId, brand);
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
-  for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy };
+  for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
   return {
     sessionId,
     hostId,

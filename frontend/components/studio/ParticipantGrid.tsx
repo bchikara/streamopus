@@ -44,13 +44,15 @@ interface ParticipantGridProps {
   showSelf?: boolean;
   /** Extra hover actions on a remote person's camera tile (backstage controls). */
   renderTileActions?: (userId: string) => React.ReactNode;
+  /** Per-person seat looks: a flipped person shows mirrored for everyone. */
+  looks?: Record<string, { flip?: boolean }>;
 }
 
 export function ParticipantGrid({
   participants, localStream, localScreenStream, user, isHost,
   isScreenSharing, isCameraOn, isMicOn, hasRaisedHand, showInviteCard,
   participantReactions, onReactionComplete, onHideInviteCard,
-  sessionId, showSelf = true, renderTileActions,
+  sessionId, showSelf = true, renderTileActions, looks = {},
 }: ParticipantGridProps) {
   const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
   const [carouselPage, setCarouselPage] = useState(0);
@@ -95,6 +97,7 @@ export function ParticipantGrid({
       connectionState: p.connectionState || 'connecting',
       reconnectingSince: p.reconnectingSince,
       connectionQuality: p.connectionQuality,
+      flip: Boolean(looks[p.userId]?.flip),
     })),
     ...Array.from(participants.values())
       .filter((p) => p.isScreenSharing === true)

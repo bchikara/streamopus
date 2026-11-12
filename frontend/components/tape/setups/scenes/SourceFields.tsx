@@ -228,6 +228,7 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
           </select>
         </label>
         <label className={CHECK}><input type="checkbox" checked={Boolean(p.nameTag)} onChange={(e) => set({ nameTag: e.target.checked })} /> Name tag</label>
+        <label className={CHECK}><input type="checkbox" checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror (video only, the name tag stays readable)</label>
       </>
     );
     case 'grid': return <GridFields p={p} set={set} />;

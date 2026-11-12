@@ -94,7 +94,7 @@ export interface ISession extends Document {
    * one person onto another in the studio (StreamYard's swap), per session
    * because the people change from show to show.
    */
-  seats?: { order: mongoose.Types.ObjectId[]; look: Array<{ userId: mongoose.Types.ObjectId; fit: 'fill' | 'fit'; fx: number; fy: number }> };
+  seats?: { order: mongoose.Types.ObjectId[]; look: Array<{ userId: mongoose.Types.ObjectId; fit: 'fill' | 'fit'; fx: number; fy: number; flip?: boolean }> };
   /** What the stream shows right now: a setup and one of its scenes. */
   live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string };
 
@@ -294,6 +294,7 @@ const SessionSchema = new Schema<ISession>(
         fit: { type: String, enum: ['fill', 'fit'], default: 'fill' },
         fx: { type: Number, min: 0, max: 100, default: 50 },
         fy: { type: Number, min: 0, max: 100, default: 50 },
+        flip: { type: Boolean, default: false },
       }],
     },
     live: {

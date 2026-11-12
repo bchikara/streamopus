@@ -79,7 +79,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
           )}
           {seats && tiles.length > 1 && !selected && (!programOnStage || showSeats) && <p className={hint}>Drag a person onto someone else to swap seats. Click a person to frame them.</p>}
           {selected && onLook && (
-            <SeatFraming name={selected.name} look={{ fit: selected.fit ?? 'fill', fx: selected.fx ?? 50, fy: selected.fy ?? 50 }} onChange={(look) => onLook(selected.key, look)} onDone={() => setPicked(null)} />
+            <SeatFraming name={selected.name} look={{ fit: selected.fit ?? 'fill', fx: selected.fx ?? 50, fy: selected.fy ?? 50, flip: Boolean(selected.flip) }} onChange={(look) => onLook(selected.key, look)} onDone={() => setPicked(null)} />
           )}
           {portrait && <p className={hint}>Destinations set to 9:16 get this picture. People sit in the phone-safe area.</p>}
           {format === 'square' && <p className={hint}>Destinations set to 1:1 get this picture.</p>}

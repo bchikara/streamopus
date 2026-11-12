@@ -42,7 +42,7 @@ export type Placement = Partial<Pick<Layer, (typeof PLACEMENT)[number]>>;
 export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
 
 /** `fit`, `fx`, `fy`: this person's own framing (Fill or Fit, crop focus in percent), set in the studio. */
-export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean; fit?: 'fill' | 'fit'; fx?: number; fy?: number }
+export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean; fit?: 'fill' | 'fit'; fx?: number; fy?: number; flip?: boolean }
 
 /**
  * Who appears in which layer. Person layers take the person they are bound to

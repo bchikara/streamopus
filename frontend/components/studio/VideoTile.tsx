@@ -6,6 +6,7 @@ import { FloatingEmojiContainer } from '@/components/studio/FloatingEmoji';
 import { TileConnectionState, type TileConnection } from '@/components/studio/TileConnectionState';
 import { Mic, MicOff, Hand, Pin } from 'lucide-react';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
+import { useSelfMirror } from '@/hooks/useSelfMirror';
 
 interface VideoTileParticipant {
   id: string;
@@ -16,6 +17,8 @@ interface VideoTileParticipant {
   hasRaisedHand?: boolean;
   connectionState?: string;
   connectionQuality?: string;
+  /** The host flipped this person (seat look). */
+  flip?: boolean;
   isScreenShareTile?: boolean;
   originalParticipantId?: string;
 }
@@ -59,6 +62,7 @@ export function VideoTile({
   inviteCardProps,
   actions,
 }: VideoTileProps) {
+  const [selfMirror] = useSelfMirror();
   if (participant.id === 'invite-card' && inviteCardProps) {
     return (
       <InviteCard
@@ -72,7 +76,9 @@ export function VideoTile({
   const isScreenShareTile = participant.isScreenShareTile === true;
   const displayStream = participant.stream;
   const hasStream = displayStream != null;
-  const shouldMirror = !isScreenShareTile;
+  // Only your own view is mirrored (your choice, More > Mirror my view); others
+  // show the true picture unless the host flipped that person (seat look).
+  const shouldMirror = !isScreenShareTile && (isLocal ? selfMirror : Boolean(participant.flip));
 
   return (
     <div className="group relative w-full h-full bg-cue-surface overflow-hidden rounded-cue-xl flex items-center justify-center">

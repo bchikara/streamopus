@@ -42,7 +42,7 @@ export function BackstageCard(p: BackstageCardProps) {
     <li className="flex w-[320px] shrink-0 gap-3 rounded-[16px] border-[1.5px] border-black bg-white p-3" aria-label={`${p.name}, backstage`}>
       <div className="relative h-[84px] w-[112px] shrink-0 overflow-hidden rounded-[12px] bg-[#111]">
         {p.stream && p.camOn
-          ? <VideoPlayer stream={p.stream} muted mirrored className="h-full w-full object-cover" />
+          ? <VideoPlayer stream={p.stream} muted className="h-full w-full object-cover" />
           : <span className="grid h-full w-full place-items-center text-2xl font-semibold text-white/70">{p.name.charAt(0).toUpperCase()}</span>}
         <span className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-black/50" aria-hidden="true">
           <span className="block h-full rounded-full bg-[#C7F000] transition-[width] duration-150" style={{ width: `${Math.round(p.micLevel * 100)}%` }} />

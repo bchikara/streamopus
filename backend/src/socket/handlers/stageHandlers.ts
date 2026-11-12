@@ -104,14 +104,14 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     }
   });
 
-  // How one person is framed: Fill or Fit, and where the crop centres.
-  socket.on('stage:look', async ({ sessionId, userId, fit, fx, fy }: { sessionId: string; userId: string; fit: unknown; fx: unknown; fy: unknown }) => {
+  // How one person is framed: Fill or Fit, where the crop centres, and mirrored or not.
+  socket.on('stage:look', async ({ sessionId, userId, fit, fx, fy, flip }: { sessionId: string; userId: string; fit: unknown; fx: unknown; fy: unknown; flip?: unknown }) => {
     try {
       if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can change how people are framed.');
       const state = await readStageState(sessionId);
       if (!state?.stage.includes(String(userId))) return deny(socket, 'That person is not on stage.');
       const pct = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50);
-      const look = { userId, fit: fit === 'fit' ? 'fit' : 'fill', fx: pct(fx), fy: pct(fy) };
+      const look = { userId, fit: fit === 'fit' ? 'fit' : 'fill', fx: pct(fx), fy: pct(fy), flip: flip === true };
       // One atomic write (pipeline update), so two quick changes can never leave two entries for one person.
       const uid = new mongoose.Types.ObjectId(String(userId));
       await Session.updateOne({ _id: sessionId }, [{

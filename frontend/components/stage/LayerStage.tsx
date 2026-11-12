@@ -50,7 +50,9 @@ function NameTag({ name, brand, scale, k = 1 }: { name: string; brand: Brand; sc
 }
 
 /** A person's own framing (set in the studio) wins over the layer's: Fit shows the whole video, the focus moves the crop. */
-function PersonView({ p, brand, nameTag, scale, fit = 'cover', k = 1 }: { p: StagePerson; brand: Brand; nameTag: boolean; scale: number; fit?: string; k?: number }) {
+function PersonView({ p, brand, nameTag, scale, fit = 'cover', k = 1, mirror = false }: { p: StagePerson; brand: Brand; nameTag: boolean; scale: number; fit?: string; k?: number; mirror?: boolean }) {
+  // Mirror flips the video only, never the name tag. The person's own flip and the layer's Mirror cancel out.
+  const flipped = Boolean(p.flip) !== mirror;
   const objectFit = p.fit === 'fit' ? 'contain' : p.fit === 'fill' ? 'cover' : fit;
   const accent = brand.colors.accent;
   // The brand's webcam frame: a border in its colour; the speaking ring sits inside it.
@@ -59,7 +61,7 @@ function PersonView({ p, brand, nameTag, scale, fit = 'cover', k = 1 }: { p: Sta
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ background: brand.colors.surface, boxShadow: [ring, frame].filter(Boolean).join(', ') || 'none' }}>
       {p.stream && p.cameraOn
-        ? <Video stream={p.stream} fit={objectFit} position={`${p.fx ?? 50}% ${p.fy ?? 50}%`} />
+        ? <div className="h-full w-full" style={{ transform: flipped ? 'scaleX(-1)' : undefined }}><Video stream={p.stream} fit={objectFit} position={`${flipped ? 100 - (p.fx ?? 50) : p.fx ?? 50}% ${p.fy ?? 50}%`} /></div>
         : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square place-items-center rounded-full font-semibold" style={{ width: `${scale * 0.22}cqw`, background: accent, color: brand.colors.background, fontSize: `${scale * 0.09}cqw`, fontFamily: brandFont('@heading', brand) }}>{p.name.charAt(0).toUpperCase()}</span></div>}
       {nameTag && <NameTag name={p.name} brand={brand} scale={scale} k={k} />}
     </div>
@@ -111,7 +113,7 @@ function PeopleGrid({ layer, box, ctx }: { layer: Layer; box: Rect; ctx: Ctx }) 
       {list.map((person, i) => rects[i].w > 0 && (
         <div key={person.key} className="absolute overflow-hidden transition-all duration-300" style={{ left: `${rects[i].x}%`, top: `${rects[i].y}%`, width: `${rects[i].w}%`, height: `${rects[i].h}%`, borderRadius: `${radius}cqw` }}>
           <SeatDrag seat={person.key} controls={ctx.seats}>
-            <PersonView p={person} brand={ctx.brand} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 200} scale={scaleOf(rects[i])} fit={p.fit === 'fit' ? 'contain' : 'cover'} k={CANVAS.landscape.w / ctx.canvas.w} />
+            <PersonView p={person} brand={ctx.brand} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 200} scale={scaleOf(rects[i])} fit={p.fit === 'fit' ? 'contain' : 'cover'} k={CANVAS.landscape.w / ctx.canvas.w} mirror={Boolean(p.mirror)} />
           </SeatDrag>
         </div>
       ))}
@@ -176,7 +178,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'screen': return ctx.screen ? <div className="h-full w-full bg-black"><Video stream={ctx.screen} fit={String(p.fit)} /></div> : ctx.mode === 'edit' ? <Placeholder label="Screen share" /> : null;
     case 'person': {
       const who = ctx.people.get(layer.id)?.[0];
-      return who ? <PersonView p={who} brand={ctx.brand} nameTag={Boolean(p.nameTag)} scale={Math.min(layer.w, layer.h)} k={CANVAS.landscape.w / ctx.canvas.w} /> : ctx.mode === 'edit' ? <Placeholder label={BIND_LABEL(String(p.bind))} /> : null;
+      return who ? <PersonView p={who} brand={ctx.brand} nameTag={Boolean(p.nameTag)} scale={Math.min(layer.w, layer.h)} k={CANVAS.landscape.w / ctx.canvas.w} mirror={Boolean(p.mirror)} /> : ctx.mode === 'edit' ? <Placeholder label={BIND_LABEL(String(p.bind))} /> : null;
     }
     case 'camera': {
       const stream = ctx.sources.get(layer.id) ?? ctx.sources.get(sourceKey(layer) ?? '');
