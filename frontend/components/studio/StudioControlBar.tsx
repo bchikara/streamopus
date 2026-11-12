@@ -9,10 +9,8 @@ import {
 } from 'lucide-react';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
-import ConnectionIndicator from '@/components/studio/ConnectionIndicator';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { RecordOptions } from '@/components/studio/RecordOptions';
-import { ConnectionQuality, ConnectionState } from '@/lib/connection/types';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 
@@ -28,14 +26,17 @@ import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
-function DockButton({ label, icon, onClick, active, danger, title, disabled, pressed, children }: {
+function DockButton({ label, icon, onClick, active, danger, title, disabled, pressed, children, level = 0 }: {
   label: string; icon: ReactNode; onClick?: () => void; active?: boolean; danger?: boolean; title?: string; disabled?: boolean; pressed?: boolean; children?: ReactNode;
+  /** 0..1: a lime ring grows while you talk (Meet's speaking mic). */
+  level?: number;
 }) {
   const tone = danger ? 'border-black bg-[#FF3B1F] text-white' : active ? 'border-black bg-[#C7F000] text-black' : 'border-black/15 bg-white text-black hover:border-black';
   return (
     <div className="relative flex flex-col items-center gap-1">
       <button type="button" onClick={onClick} title={title ?? label} aria-pressed={pressed} disabled={disabled}
-        className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-colors disabled:opacity-40 ${tone} ${FOCUS}`}>
+        style={level > 0.04 ? { boxShadow: `0 0 0 ${Math.round(2 + Math.min(1, level) * 5)}px #C7F000` } : undefined}
+        className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-[colors,box-shadow] duration-75 disabled:opacity-40 ${tone} ${FOCUS}`}>
         {icon}
       </button>
       <span className={`text-[11px] font-medium leading-none ${danger ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{label}</span>
@@ -128,14 +129,34 @@ interface StudioControlBarProps {
   onToggleSelfView?: () => void;
 }
 
+const SIGNAL: Record<string, { bars: number; label: string }> = {
+  excellent: { bars: 4, label: 'Great' }, good: { bars: 3, label: 'Good' }, fair: { bars: 2, label: 'Weak' }, poor: { bars: 1, label: 'Poor' }, offline: { bars: 0, label: 'Offline' },
+};
+
+/** Your connection as four bars with a word, in the dock's style; red only when it is really poor. */
+function Signal({ quality, state, rtt, loss }: { quality: string; state: string; rtt?: number; loss?: number }) {
+  const reconnecting = state === 'reconnecting' || state === 'connecting';
+  const s = reconnecting ? { bars: 0, label: 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
+  const bad = !reconnecting && s.bars <= 1;
+  const title = `Connection: ${s.label}${rtt ? ` · ${Math.round(rtt)} ms` : ''}${loss ? ` · ${loss.toFixed(1)}% lost` : ''}`;
+  return (
+    <div className="flex flex-col items-center gap-1" title={title} role="img" aria-label={title}>
+      <span className="flex h-11 items-end gap-[3px] pb-3">
+        {[1, 2, 3, 4].map((n) => (
+          <span key={n} className={`w-[4px] rounded-full ${n <= s.bars ? (bad ? 'bg-[#FF3B1F]' : 'bg-black') : 'bg-black/15'}`} style={{ height: `${4 + n * 4}px` }} />
+        ))}
+      </span>
+      <span className={`text-[11px] font-medium leading-none ${bad ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{s.label}</span>
+    </div>
+  );
+}
+
 function MicControl(p: StudioControlBarProps) {
   const level = useAudioLevel(p.micStream, p.isMicOn);
   const nudge = useMutedSpeech(!p.isMicOn);
   return (
     <DockButton label={p.isMicOn ? 'Mute' : 'Muted'} danger={!p.isMicOn} onClick={p.onToggleMic} pressed={!p.isMicOn} title={p.isMicOn ? 'Mute your mic' : 'Unmute your mic'}
-      icon={p.isMicOn
-        ? <span className="relative grid place-items-center"><Mic size={19} /><span className="absolute -bottom-2.5 h-1 w-6 overflow-hidden rounded-full bg-black/10"><span className="block h-full bg-black transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} /></span></span>
-        : <MicOff size={19} />}>
+      level={p.isMicOn ? level : 0} icon={p.isMicOn ? <Mic size={19} /> : <MicOff size={19} />}>
       <button type="button" aria-label="Speaker settings" onClick={() => p.setShowSpeakerMenu(!p.showSpeakerMenu)}
         className={`absolute -right-1 top-0 grid h-5 w-5 place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={p.showSpeakerMenu} onClose={() => p.setShowSpeakerMenu(false)}>
@@ -243,11 +264,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
         </DockButton>
         <MoreControl {...p} />
         <span className="mx-1 h-10 w-px self-center bg-black/10" aria-hidden="true" />
-        <div className="self-center pb-3">
-          <ConnectionIndicator quality={p.connectionQuality as ConnectionQuality} state={p.connectionState as ConnectionState}
-            rtt={p.connectionMetrics?.rtt || 0} packetLoss={p.connectionMetrics?.packetLoss || 0} bitrate={p.connectionMetrics?.bitrate || 0}
-            showDetails={false} showLabel={false} size="md" />
-        </div>
+        <Signal quality={p.connectionQuality} state={p.connectionState} rtt={p.connectionMetrics?.rtt} loss={p.connectionMetrics?.packetLoss} />
         <LeaveControl {...p} />
       </div>
     </div>
