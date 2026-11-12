@@ -452,3 +452,19 @@ html {
   color: #0A0A0A;
   font-family: var(--font-tape-body), ui-sans-serif, system-ui, sans-serif;
 }
+
+/* One dropdown look across the app: the browser's own arrow sat jammed against
+   the right edge with no room (owner, 2026-11-12). Every single-line <select>
+   gets a chevron with breathing room; classes can still change colour and
+   border. Invisible pickers (opacity 0 over custom text) are unaffected. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234A4E55' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 16px 16px;
+  padding-right: 2.5rem !important;
+  text-overflow: ellipsis;
+}
+select:not([multiple]):not([size])::-ms-expand { display: none; }
