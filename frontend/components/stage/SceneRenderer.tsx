@@ -70,6 +70,8 @@ interface RendererProps {
   seats?: SeatControls;
   /** 16:9 (default) or the 9:16 vertical version of the same scene. */
   format?: CanvasFormat;
+  /** The scene's layers are already placed for this canvas (the editor's 9:16 view). */
+  placed?: boolean;
 }
 
 /** Without a setup, the vertical stream is everyone in the phone-safe box. */
@@ -79,14 +81,14 @@ const PORTRAIT_FALLBACK: Scene = {
   transition: { type: 'cut', ms: 0, src: '', cutAt: 0 },
 };
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape' }: RendererProps) {
+export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape', placed = false }: RendererProps) {
   const portrait = format === 'portrait';
   const shown = scene ?? (portrait ? PORTRAIT_FALLBACK : null);
   if (shown) {
     return (
       <div className={`relative w-full overflow-hidden ${portrait ? 'aspect-[9/16]' : 'aspect-video'}`} style={{ background: look.background, containerType: 'size' }}>
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset}
-          render={(s) => <LayerStage scene={portrait ? verticalScene(s) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
+          render={(s) => <LayerStage scene={portrait && !placed ? verticalScene(s) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
       </div>
     );
   }

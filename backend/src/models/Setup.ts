@@ -17,7 +17,12 @@ export interface ISetupDestination {
   rtmpUrl: string;
   keyCipher: string;
   keyLast4: string;
+  /** Which canvas this destination gets: the 16:9 stream or the 9:16 one. */
+  format?: 'landscape' | 'portrait';
 }
+
+/** TikTok and Instagram take vertical video; everyone else starts landscape. */
+export const defaultFormat = (platform: string): 'landscape' | 'portrait' => (platform === 'tiktok' || platform === 'instagram' ? 'portrait' : 'landscape');
 
 export interface ISetup extends Document {
   userId: mongoose.Types.ObjectId;
@@ -40,6 +45,7 @@ const DestinationSchema = new Schema<ISetupDestination>({
   rtmpUrl: { type: String, required: true, trim: true, maxlength: 300 },
   keyCipher: { type: String, required: true },
   keyLast4: { type: String, required: true },
+  format: { type: String, enum: ['landscape', 'portrait'] },
 });
 
 const SetupSchema = new Schema<ISetup>({

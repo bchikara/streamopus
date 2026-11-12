@@ -196,7 +196,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
       return {
         id: `setup-${i}-${Date.now()}`,
         platform,
-        format: defaultFormat(d.platform),
+        format: d.format ?? defaultFormat(d.platform),
         label: d.label || (platform === 'custom' ? (OTHER_NAMES[d.platform] ?? 'Custom RTMP') : PLATFORMS[platform].label),
         rtmpUrl: d.url,
         streamKey: d.streamKey,

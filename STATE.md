@@ -15,7 +15,7 @@ _Last updated: 2026-11-11 (end of session)_
 
 **Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint has only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). Checks all pass: `lib/stage/__checks__/*` (layout, people, scene), `lib/recording/__checks__/segmented-take.check.mjs` (31), `backend/src/services/__checks__/take-stitch.check.mjs` (21), `backend/src/queues/__checks__/take-assembly.check.ts` (20).
 
-**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). Continue 9:16 slice 2 (hand-edited vertical layout per scene + Sync from landscape, canvas per destination saved on Setups, real portrait egress test), then S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`).
+**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). 9:16 slice 2 also done (hand-placed vertical layouts, canvas per destination on Setups, real 1080x1920 stream verified). Next: S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`).
 
 **How to run and test locally (works, used today):**
 - `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`; `cd backend && npm run dev`; `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
@@ -25,6 +25,14 @@ _Last updated: 2026-11-11 (end of session)_
 - Stream renderer check: open `/egress?url=ws://localhost:7880&token=<jwt>` with a hidden subscribe-only token for the room (sign with `livekit-server-sdk` after `import 'dotenv/config'`; the raw `.env` secret line has a trailing character that dotenv strips, so reading it with grep gives a 401).
 - Gotcha: stop the backend dev server before `take-assembly.check.ts`, or its queue worker steals the check's job and fails it ("missing segments 0").
 - Gotcha: `backend/src/models/Session.ts` uses CRLF line endings; edit without converting them.
+
+## 9:16 vertical canvas, slice 2 (2026-11-11, BUILT + verified)
+- Hand-placed vertical layouts (Streamlabs dual output: shared sources, own placement): `Scene.vertical` holds per-layer overrides of `x y w h rotation crop visible`, only the fields that differ from the automatic placement; everything else follows landscape. `fromVertical` writes a 9:16 edit back; `syncFromLandscape` clears it. Backend `sceneSchema` validates and clamps it and drops unknown layer ids.
+- Editor: canvas switch **16:9 / Both / 9:16** (`SceneEditor.tsx`). On 9:16 the workspace sees the document through a lens (`useCanvasDoc` in `useWorkspace.ts`), so every tool (drag, resize, crop, align, nudge, Transform menu incl. Fit to screen, inspector, undo) works unchanged; "Sync from landscape" appears when the scene has overrides. Fixed: the editor's hit layer now sits above the picture (`z-10`); on 9:16 the picture was catching clicks.
+- Setups: each destination stores its canvas (`format`, TikTok and Instagram default 9:16); the Setups editor has a 16:9 / 9:16 switch per destination and go-live uses it.
+- Verified: vertical check 18/18 (overrides, sharing, visibility per canvas, sync); backend sanitizer; Playwright on a throwaway setup copy (drag on 9:16 saved as one override, landscape untouched, Sync clears it); **real portrait stream**: Docker egress → RTMP receiver delivered 1080x1920 with audio, both people stacked in the safe area.
+- Local egress test needs: `colima start`, `docker start cue-rtmp cue-egress`, LiveKit run with `--node-ip $(ipconfig getifaddr en0) --redis-host 127.0.0.1:6379` (see docs/local-dev.md).
+- Left for 9:16: doc 08's portrait presets (Spotlight top 65%), square 1:1, a vertical thumbnail in the scene list.
 
 ## 9:16 vertical canvas, slice 1 (2026-11-11, BUILT + verified, committed)
 - Every scene has a 9:16 version built automatically from the landscape one ("sync from landscape", StreamYard's approach): `frontend/lib/stage/vertical.ts` (`verticalScene`, `CANVAS`, `PORTRAIT_SAFE` = top 13%, bottom 25%, sides 2.5%). Backdrops fill the tall canvas; the people grid goes in the phone-safe box (stacks itself); a full-canvas screen or nested scene becomes a 16:9 band; titles, lower thirds, widgets and small media keep width share and look, anchored to the nearest safe edge. Checks: `lib/stage/__checks__/vertical.check.mjs`.

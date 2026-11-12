@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import Setup, { PLATFORMS, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
+import Setup, { PLATFORMS, defaultFormat, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
 import { open, seal } from '../utils/secretBox';
 import { logger } from '../utils/logger';
 import Session from '../models/Session';
@@ -21,7 +21,7 @@ const KNOWN_INGEST: Partial<Record<Platform, string>> = {
   facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
 };
 
-interface DestinationInput { id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string }
+interface DestinationInput { id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string; format?: string }
 
 function listed(s: ISetup) {
   return {
@@ -31,7 +31,7 @@ function listed(s: ISetup) {
     scenesRev: s.scenesRev ?? 0,
     destinations: s.destinations.map((d) => ({
       id: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id),
-      platform: d.platform, label: d.label ?? null, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4,
+      platform: d.platform, label: d.label ?? null, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4, format: d.format ?? defaultFormat(d.platform),
     })),
   };
 }
@@ -52,6 +52,7 @@ function buildDestinations(input: unknown, existing: ISetupDestination[] = []): 
       platform, label: raw.label?.trim() || undefined, rtmpUrl,
       keyCipher: key ? seal(key) : prior!.keyCipher,
       keyLast4: key ? key.slice(-4) : prior!.keyLast4,
+      format: raw.format === 'portrait' || raw.format === 'landscape' ? raw.format : defaultFormat(platform),
     });
   }
   return out;
@@ -108,7 +109,7 @@ export const duplicateSetup = async (req: Request, res: Response): Promise<void>
     if (!src) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
     const copy = await Setup.create({
       userId: src.userId, name: `${src.name} copy`.slice(0, 60), isDefault: false, quality: src.quality,
-      destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4 })),
+      destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4, format: d.format })),
       scenes: src.scenes,
     });
     res.status(201).json({ success: true, setup: listed(copy) });
@@ -181,7 +182,7 @@ export const useSetup = async (req: Request, res: Response): Promise<void> => {
     res.json({
       success: true,
       quality: setup.quality,
-      destinations: setup.destinations.map((d) => ({ platform: d.platform, label: d.label ?? null, url: d.rtmpUrl, streamKey: open(d.keyCipher) })),
+      destinations: setup.destinations.map((d) => ({ platform: d.platform, label: d.label ?? null, url: d.rtmpUrl, streamKey: open(d.keyCipher), format: d.format ?? defaultFormat(d.platform) })),
     });
   } catch (error) {
     logger.error('Use setup failed', error as Error);

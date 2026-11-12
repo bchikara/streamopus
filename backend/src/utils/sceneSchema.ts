@@ -34,7 +34,9 @@ export type Filter = { id: string } & (
   | { type: 'shadow'; on: boolean; size: number; color: string });
 /** How a scene comes on screen (OBS transitions), and the key that switches to it live. */
 export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
-export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[] }
+/** Where a layer sits on the 9:16 canvas when the host placed it by hand (frontend lib/stage/vertical.ts). */
+export type Placement = Partial<Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'crop' | 'visible'>>;
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement> }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
 export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom'] as const;
@@ -133,6 +135,29 @@ function layer(raw: unknown): Layer | null {
   };
 }
 
+/** Per-layer 9:16 placement, only for layers that exist, each field clamped like a layer's. */
+function verticalPlacement(raw: unknown, layers: Layer[]): Record<string, Placement> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, Placement> = {};
+  for (const [lid, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!layers.some((l) => l.id === lid) || !v || typeof v !== 'object') continue;
+    const p = v as Record<string, unknown>;
+    const o: Placement = {};
+    if (p.x !== undefined) o.x = num(p.x, -100, 200, 0);
+    if (p.y !== undefined) o.y = num(p.y, -100, 200, 0);
+    if (p.w !== undefined) o.w = num(p.w, 0.5, 300, 100);
+    if (p.h !== undefined) o.h = num(p.h, 0.5, 300, 100);
+    if (p.rotation !== undefined) o.rotation = num(p.rotation, -360, 360, 0);
+    if (p.visible !== undefined) o.visible = bool(p.visible, true);
+    if (p.crop && typeof p.crop === 'object') {
+      const c = p.crop as Record<string, unknown>;
+      o.crop = { t: num(c.t, 0, 90, 0), r: num(c.r, 0, 90, 0), b: num(c.b, 0, 90, 0), l: num(c.l, 0, 90, 0) };
+    }
+    if (Object.keys(o).length) out[lid] = o;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function sanitizeScenes(input: unknown): Scene[] | string {
   if (!Array.isArray(input)) return 'Scenes must be a list.';
   if (input.length === 0) return 'Keep at least one scene.';
@@ -143,7 +168,9 @@ export function sanitizeScenes(input: unknown): Scene[] | string {
     const layers = Array.isArray(s.layers) ? s.layers : [];
     if (layers.length > MAX_LAYERS) return `A scene can hold up to ${MAX_LAYERS} layers.`;
     const hotkey = typeof s.hotkey === 'string' && /^[a-z0-9]$|^F([1-9]|1[0-2])$/i.test(s.hotkey) ? s.hotkey : '';
-    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: layers.map(layer).filter((x): x is Layer => x !== null), transition: transition(s.transition), hotkey });
+    const clean = layers.map(layer).filter((x): x is Layer => x !== null);
+    const vertical = verticalPlacement(s.vertical, clean);
+    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: clean, transition: transition(s.transition), hotkey, ...(vertical ? { vertical } : {}) });
   }
   return scenes;
 }

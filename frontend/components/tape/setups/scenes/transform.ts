@@ -17,14 +17,16 @@ export const TRANSFORM_ITEMS: Array<{ action: TransformAction; label: string }> 
 
 const norm = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
 
-export function transform(l: Layer, action: TransformAction): Partial<Layer> {
+/** `canvas`: the canvas size in px (16:9 by default, 1080x1920 for the vertical canvas). */
+export function transform(l: Layer, action: TransformAction, canvas: { w: number; h: number } = { w: 1600, h: 900 }): Partial<Layer> {
   switch (action) {
     case 'reset': return { rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, flipH: false, flipV: false };
     case 'stretch': return { x: 0, y: 0, w: 100, h: 100 };
     case 'fit': {
-      const ratio = (l.w * 16) / (l.h * 9);
-      const w = ratio >= 16 / 9 ? 100 : ((900 * ratio) / 1600) * 100;
-      const h = ratio >= 16 / 9 ? ((1600 / ratio) / 900) * 100 : 100;
+      const ratio = (l.w * canvas.w) / (l.h * canvas.h);
+      const wide = ratio >= canvas.w / canvas.h;
+      const w = wide ? 100 : ((canvas.h * ratio) / canvas.w) * 100;
+      const h = wide ? ((canvas.w / ratio) / canvas.h) * 100 : 100;
       return { w, h, x: (100 - w) / 2, y: (100 - h) / 2 };
     }
     case 'center': return { x: (100 - l.w) / 2, y: (100 - l.h) / 2 };

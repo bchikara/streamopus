@@ -32,8 +32,14 @@ export type FilterType = Filter['type'];
 /** How a scene comes on screen (OBS transitions). */
 export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
 export const DEFAULT_TRANSITION: Transition = { type: 'fade', ms: 300, src: '', cutAt: 500 };
-/** `nested`: scenes this one shows through Scene sources, sent with the live scene. `hotkey`: switches to it live. */
-export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[] }
+/** Where a layer sits on one canvas; the 9:16 canvas may override these per layer (lib/stage/vertical.ts). */
+export const PLACEMENT = ['x', 'y', 'w', 'h', 'rotation', 'crop', 'visible'] as const;
+export type Placement = Partial<Pick<Layer, (typeof PLACEMENT)[number]>>;
+/**
+ * `nested`: scenes this one shows through Scene sources, sent with the live scene. `hotkey`: switches to it live.
+ * `vertical`: per-layer placement on the 9:16 canvas where the host moved it by hand; every other layer follows the landscape scene.
+ */
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement> }
 
 /** `fit`, `fx`, `fy`: this person's own framing (Fill or Fit, crop focus in percent), set in the studio. */
 export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean; fit?: 'fill' | 'fit'; fx?: number; fy?: number }

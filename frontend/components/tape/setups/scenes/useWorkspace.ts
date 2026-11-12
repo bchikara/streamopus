@@ -1,12 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { newId, newLayer, type Layer, type LayerType, type Scene } from '@/lib/stage/scene';
 import type { MenuCommand } from './ContextMenu';
 import { blankScene, type SceneTemplate } from './templates';
 import { widgetStart, type SourceKind } from './sources';
 import { transform, type TransformAction } from './transform';
 import { cloneLayer, editScene, patchLayers, useSceneDoc } from './useSceneDoc';
+import { CANVAS, fromVertical, verticalScene, type CanvasFormat } from '@/lib/stage/vertical';
 
 /** Editor state and every action on scenes and sources, shared by the panels, canvas, menu and keys. */
 
@@ -89,8 +90,22 @@ function useLayerOps(doc: ReturnType<typeof useSceneDoc>, scene: Scene, selected
   };
 }
 
-export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string, initialRev = 0) {
-  const doc = useSceneDoc(setupId, initial, initialRev);
+/**
+ * The document seen through one canvas. On 9:16 every scene shows its
+ * vertical layers, and edits are written back as per-layer overrides
+ * (lib/stage/vertical.ts), so every tool (drag, align, nudge, transform,
+ * inspector, undo) works on either canvas unchanged.
+ */
+function useCanvasDoc(real: ReturnType<typeof useSceneDoc>, format: CanvasFormat): ReturnType<typeof useSceneDoc> {
+  const scenes = useMemo(() => (format === 'portrait' ? real.scenes.map(verticalScene) : real.scenes), [real.scenes, format]);
+  if (format !== 'portrait') return real;
+  const back = (next: Scene[]) => next.map((v) => fromVertical(real.scenes.find((s) => s.id === v.id), v));
+  return { ...real, scenes, preview: (next: Scene[]) => real.preview(back(next)), commit: (next: Scene[]) => real.commit(back(next)) };
+}
+
+export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string, initialRev = 0, format: CanvasFormat = 'landscape') {
+  const realDoc = useSceneDoc(setupId, initial, initialRev);
+  const doc = useCanvasDoc(realDoc, format);
   const [sceneId, setSceneId] = useState(initial.some((s) => s.id === firstScene) ? firstScene! : initial[0]?.id ?? '');
   const [selectedRaw, setSelected] = useState<string[]>([]);
   const scene = doc.scenes.find((s) => s.id === sceneId) ?? doc.scenes[0];
@@ -107,7 +122,7 @@ export function useWorkspace(setupId: string, initial: Scene[], firstScene?: str
     if (c === 'paste') return ops.paste();
     const ids = targets(id);
     if (!ids.length) return;
-    if (c.startsWith('t:')) { ops.patchMany(Object.fromEntries(ops.pick(ids).filter((l) => !l.locked).map((l) => [l.id, transform(l, c.slice(2) as TransformAction)]))); return; }
+    if (c.startsWith('t:')) { ops.patchMany(Object.fromEntries(ops.pick(ids).filter((l) => !l.locked).map((l) => [l.id, transform(l, c.slice(2) as TransformAction, CANVAS[format])]))); return; }
     if (c === 'copy') ops.copy(ids);
     else if (c === 'duplicate') ops.duplicate(ids);
     else if (c === 'remove') ops.remove(ids);
@@ -126,5 +141,5 @@ export function useWorkspace(setupId: string, initial: Scene[], firstScene?: str
     nudge: (dx, dy) => ops.patchMany(Object.fromEntries(ops.pick(selected).filter((l) => !l.locked).map((l) => [l.id, { x: l.x + dx, y: l.y + dy }]))),
   };
   const sceneOps = useSceneOps(doc, scene, pickScene);
-  return { doc, scene, layer, selected, setSelected, pickScene, layerOps: ops, sceneOps, keys, command, canPaste: ops.canPaste, find: ops.find };
+  return { doc, realDoc, scene, layer, selected, setSelected, pickScene, layerOps: ops, sceneOps, keys, command, canPaste: ops.canPaste, find: ops.find };
 }

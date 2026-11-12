@@ -1,5 +1,11 @@
-// Run: node --experimental-strip-types lib/stage/__checks__/vertical.check.mjs
-import { verticalScene, PORTRAIT_SAFE } from '../vertical.ts';
+// Run: node lib/stage/__checks__/vertical.check.mjs  (bundles lib/stage/vertical.ts with esbuild first)
+import { execSync } from 'child_process';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const out = path.join(root, 'node_modules', '.cue-check', 'vertical.mjs');
+execSync(`npx --no-install esbuild lib/stage/vertical.ts --bundle --platform=node --format=esm --outfile="${out}" --log-level=error`, { cwd: root });
+const { verticalScene, PORTRAIT_SAFE, fromVertical, syncFromLandscape, placeLayer } = await import(out);
 let fail = 0;
 const t = (name, ok, extra = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 const L = (type, x, y, w, h, props = {}) => ({ id: `${type}-${x}-${y}`, type, name: type, x, y, w, h, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, props });
@@ -24,4 +30,24 @@ t('overlays keep their width share (sizes follow canvas width)', title.w === 50 
 t('overlays keep their pixel shape', Math.abs((title.w * 1080) / (title.h * 1920) - (50 * 1920) / (10 * 1080)) < 0.01);
 t('audio-only layers untouched', JSON.stringify(by('audio')) === JSON.stringify(scene.layers[6]));
 t('landscape scene is not modified', scene.layers[1].y === 2.22);
+
+// Hand-placed 9:16 layers (Streamlabs dual output: shared sources, own placement).
+{
+  const moved = { ...v, layers: v.layers.map((l) => (l.type === 'text' ? { ...l, y: 40, x: 10 } : l)) };
+  const saved = fromVertical(scene, moved);
+  const tid = scene.layers[3].id;
+  t('only the moved layer is stored, only its changed fields', JSON.stringify(Object.keys(saved.vertical ?? {})) === JSON.stringify([tid]) && JSON.stringify(Object.keys(saved.vertical[tid]).sort()) === '["x","y"]', JSON.stringify(saved.vertical));
+  t('the landscape scene keeps its own placement', saved.layers[3].y === 4 && saved.layers[3].x === 5);
+  const again = verticalScene(saved);
+  t('the 9:16 view shows the hand placement', again.layers[3].y === 40 && again.layers[3].x === 10);
+  t('untouched layers keep following landscape', JSON.stringify(again.layers[1]) === JSON.stringify(placeLayer(saved.layers[1])));
+  const renamed = { ...again, layers: again.layers.map((l) => (l.type === 'text' ? { ...l, props: { text: 'Hello' }, name: 'Title' } : l)) };
+  const shared = fromVertical(saved, renamed);
+  t('text and name edits on 9:16 change the shared layer', shared.layers[3].name === 'Title' && shared.layers[3].props.text === 'Hello');
+  const back = { ...again, layers: again.layers.map((l, i) => (i === 3 ? { ...l, ...placeLayer(saved.layers[3]) } : l)) };
+  t('moving it back to the automatic spot drops the override', fromVertical(saved, back).vertical === undefined);
+  const hidden = fromVertical(scene, { ...v, layers: v.layers.map((l) => (l.type === 'image' ? { ...l, visible: false } : l)) });
+  t('hiding on 9:16 only hides it there', hidden.layers[5].visible === true && verticalScene(hidden).layers[5].visible === false);
+  t('Sync from landscape clears every override', syncFromLandscape(saved).vertical === undefined);
+}
 process.exit(fail ? 1 : 0);

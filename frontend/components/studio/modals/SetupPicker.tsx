@@ -11,7 +11,7 @@ import { logger } from '@/lib/logger';
  * its destinations, real keys included, into the live panel.
  */
 
-export interface SetupDestinationFull { platform: string; label: string | null; url: string; streamKey: string }
+export interface SetupDestinationFull { platform: string; label: string | null; url: string; streamKey: string; format?: 'landscape' | 'portrait' }
 interface SetupSummary { id: string; name: string; isDefault: boolean; destinations: Array<{ platform: string }> }
 
 const headers = (): HeadersInit => {

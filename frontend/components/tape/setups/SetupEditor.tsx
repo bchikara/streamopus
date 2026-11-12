@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { PlatformMark } from './PlatformMark';
-import { FIXED_URL, KEY_HELP, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
+import { FIXED_URL, KEY_HELP, defaultFormat, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
 
 /**
  * Edit one setup: its name, quality and destinations. A destination needs a
@@ -20,9 +20,15 @@ function DestinationRow({ d, onChange, onRemove }: { d: DestinationDraft; onChan
     <li className="rounded-[16px] border border-[#E3E5E8] p-4">
       <div className="flex items-center gap-3">
         <PlatformMark platform={d.platform} className="h-8 w-8" />
-        <select aria-label="Platform" value={d.platform} onChange={(e) => { const p = e.target.value as Platform; onChange({ ...d, platform: p, rtmpUrl: FIXED_URL[p] ?? '' }); }} className={`${FIELD} !w-auto`}>
+        <select aria-label="Platform" value={d.platform} onChange={(e) => { const p = e.target.value as Platform; onChange({ ...d, platform: p, rtmpUrl: FIXED_URL[p] ?? '', format: defaultFormat(p) }); }} className={`${FIELD} !w-auto`}>
           {PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_NAME[p]}</option>)}
         </select>
+        <div role="radiogroup" aria-label="Canvas for this destination" className="flex shrink-0 rounded-full bg-[#F1F2F4] p-0.5">
+          {(['landscape', 'portrait'] as const).map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={d.format === f} onClick={() => onChange({ ...d, format: f })} title={f === 'portrait' ? 'Send the vertical 9:16 version (TikTok, Reels, Shorts)' : 'Send the landscape 16:9 version'}
+              className={`rounded-full px-2.5 py-1.5 text-[13px] font-medium ${d.format === f ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{f === 'portrait' ? '9:16' : '16:9'}</button>
+          ))}
+        </div>
         <input aria-label="Label (optional)" value={d.label} onChange={(e) => onChange({ ...d, label: e.target.value })} placeholder="Label, e.g. Main channel" className={`${FIELD} min-w-0 flex-1`} />
         <button type="button" onClick={onRemove} aria-label={`Remove ${PLATFORM_NAME[d.platform]}`} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#6B6F76] hover:bg-[#F5F6F7] hover:text-black ${FOCUS}`}><Trash2 size={16} /></button>
       </div>
@@ -47,7 +53,7 @@ export function SetupEditor({ initial, saving, error, onSave, onDelete, onMakeDe
 }) {
   const [draft, setDraft] = useState<SetupDraft>(initial);
   const setDest = (i: number, d: DestinationDraft) => setDraft((s) => ({ ...s, destinations: s.destinations.map((x, n) => (n === i ? d : x)) }));
-  const add = () => setDraft((s) => ({ ...s, destinations: [...s.destinations, { platform: 'youtube', label: '', rtmpUrl: FIXED_URL.youtube ?? '', streamKey: '' }] }));
+  const add = () => setDraft((s) => ({ ...s, destinations: [...s.destinations, { platform: 'youtube', label: '', rtmpUrl: FIXED_URL.youtube ?? '', streamKey: '', format: 'landscape' }] }));
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave(draft); }} className="space-y-8">
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">

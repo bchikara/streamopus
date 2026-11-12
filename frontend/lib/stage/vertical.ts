@@ -1,4 +1,4 @@
-import type { Layer, Scene } from './scene';
+import { PLACEMENT, type Layer, type Placement, type Scene } from './scene';
 
 /**
  * The 9:16 version of a scene, built from the landscape one ("sync from
@@ -29,7 +29,8 @@ const BAND_H = 100 * HEIGHT_SCALE; // a full-width 16:9 band, in % of the tall c
 const fullCanvas = (l: Layer) => l.x <= 1 && l.y <= 1 && l.w >= 98 && l.h >= 98;
 const BACKDROPS: readonly Layer['type'][] = ['color', 'image', 'video', 'slideshow'];
 
-function placeLayer(l: Layer): Layer {
+/** Where a landscape layer goes on the 9:16 canvas when nobody placed it by hand. */
+export function placeLayer(l: Layer): Layer {
   const safeTop = PORTRAIT_SAFE.top;
   const safeBottom = 100 - PORTRAIT_SAFE.bottom;
   const safeH = safeBottom - safeTop;
@@ -50,12 +51,42 @@ function placeLayer(l: Layer): Layer {
   return { ...l, y, h };
 }
 
-/** The scene as drawn on a 9:16 canvas: always in sync with the landscape scene. */
+/** The scene as drawn on a 9:16 canvas: the automatic placement, with the host's own moves on top. */
 export function verticalScene(scene: Scene): Scene {
+  const own = scene.vertical ?? {};
   return {
     ...scene,
-    layers: scene.layers.map(placeLayer),
+    layers: scene.layers.map((l) => ({ ...placeLayer(l), ...(own[l.id] ?? {}) })),
     // Scene sources draw their child inside a 16:9 band, so children stay landscape.
     nested: scene.nested,
   };
 }
+
+const same = (a: unknown, b: unknown) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.001 : JSON.stringify(a) === JSON.stringify(b));
+
+/**
+ * Writes an edited 9:16 view back onto the real scene. Everything except
+ * placement (props, name, order, added or removed layers) is shared by both
+ * canvases (Streamlabs dual output: same sources, own placement). A placement
+ * field is stored as an override only where it differs from the automatic
+ * placement, so untouched layers keep following the landscape scene.
+ */
+export function fromVertical(real: Scene | undefined, edited: Scene): Scene {
+  if (!real) return { ...edited, vertical: undefined };
+  const own: Record<string, Placement> = {};
+  const layers = edited.layers.map((v) => {
+    const r = real.layers.find((l) => l.id === v.id);
+    if (!r) return v; // added on the 9:16 canvas: the landscape scene starts from the same numbers
+    const base: Layer = { ...v };
+    PLACEMENT.forEach((k) => { (base as unknown as Record<string, unknown>)[k] = r[k]; });
+    const auto = placeLayer(base);
+    const diff: Placement = {};
+    PLACEMENT.forEach((k) => { if (!same(v[k], auto[k])) (diff as Record<string, unknown>)[k] = v[k]; });
+    if (Object.keys(diff).length) own[v.id] = diff;
+    return base;
+  });
+  return { ...real, ...edited, layers, nested: real.nested, vertical: Object.keys(own).length ? own : undefined };
+}
+
+/** Back to fully automatic: the 9:16 canvas follows the landscape scene again. */
+export const syncFromLandscape = (scene: Scene): Scene => ({ ...scene, vertical: undefined });

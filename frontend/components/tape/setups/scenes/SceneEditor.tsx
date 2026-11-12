@@ -13,7 +13,8 @@ import { Inspector } from './Inspector';
 import { LayerList, SceneList } from './SidePanels';
 import { TemplateDialog } from './TemplateDialog';
 import { useLocalSources } from './useLocalSources';
-import { patchLayer, patchLayers } from './useSceneDoc';
+import { editScene, patchLayer, patchLayers } from './useSceneDoc';
+import { syncFromLandscape } from '@/lib/stage/vertical';
 import { MultiPanel } from './MultiPanel';
 import { SceneSettings } from './SceneSettings';
 import { Splitter, useStoredSize } from './Splitter';
@@ -74,21 +75,27 @@ function Shortcuts() {
 }
 
 /** Largest 16:9 box that fits the board. */
-function useFit() {
+/** Largest canvas of the given shape (width / height) that fits the work area. */
+function useFit(aspect: number) {
   const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(0);
+  const [box, setBox] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(160, Math.min(e.contentRect.width, (e.contentRect.height * 16) / 9))));
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  return { ref, w };
+  return { ref, w: box.w ? Math.max(120, Math.min(box.w, box.h * aspect)) : 0 };
 }
 
+/** 0: edit 16:9; 1: edit 16:9 with the 9:16 version beside it; 2: edit the 9:16 canvas. */
+const CANVAS_MODES = [{ label: '16:9', title: 'Edit the landscape canvas' }, { label: 'Both', title: 'Edit landscape and watch the 9:16 version beside it' }, { label: '9:16', title: 'Edit the vertical canvas (TikTok, Reels, Shorts)' }] as const;
+
 export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number }) {
-  const w = useWorkspace(setupId, initial, firstScene, rev);
+  const [canvasMode, setCanvasMode] = useStoredSize('vertical', 0, 0, 2);
+  const format = canvasMode === 2 ? 'portrait' : 'landscape';
+  const w = useWorkspace(setupId, initial, firstScene, rev, format);
   const local = useLocalSources(w.doc.scenes);
   const [adding, setAdding] = useState(false);
   const [templates, setTemplates] = useState(false);
@@ -96,12 +103,11 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
   const [cropMode, setCropMode] = useState(false);
   const [sceneSettings, setSceneSettings] = useState(false);
   const [people, setPeople] = useStoredSize('people', 3, 1, 12);
-  const [vertical, setVertical] = useStoredSize('vertical', 0, 0, 1);
   const [dockH, setDockH, resetDock] = useStoredSize('dock', 260, 140, 520);
   const [scenesW, setScenesW, resetScenes] = useStoredSize('scenes', 300, 200, 560);
   const [mixerW, setMixerW, resetMixer] = useStoredSize('mixer', 320, 220, 560);
   const [propsW, setPropsW, resetProps] = useStoredSize('props', 300, 240, 520);
-  const fit = useFit();
+  const fit = useFit(format === 'portrait' ? 9 / 16 : 16 / 9);
   const { notice, clearNotice } = w.doc;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2200); return () => window.clearTimeout(t); }, [notice, clearNotice]);
   useEditorKeys(w.keys, adding || templates || menu !== null);
@@ -130,7 +136,16 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
           <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden xl:inline">{label}</span></button>
         ))}
         <button type="button" aria-pressed={cropMode} disabled={!layer || AUDIO_ONLY.includes(layer.type)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden xl:inline">Crop</span></button>
-        <button type="button" aria-pressed={vertical === 1} onClick={() => setVertical(vertical ? 0 : 1)} title="Show the 9:16 version this scene streams to TikTok, Reels and Shorts" className={`ml-auto rounded-full px-2.5 py-1.5 text-[13px] font-medium ${vertical ? 'bg-black text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>Vertical 9:16</button>
+        <div role="radiogroup" aria-label="Canvas" className="ml-auto flex rounded-full bg-[#F1F2F4] p-0.5">
+          {CANVAS_MODES.map((m, i) => (
+            <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}
+              className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${canvasMode === i ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{m.label}</button>
+          ))}
+        </div>
+        {format === 'portrait' && w.realDoc.scenes.find((s) => s.id === scene.id)?.vertical && (
+          <button type="button" onClick={() => w.realDoc.commit(editScene(w.realDoc.scenes, scene.id, syncFromLandscape))} title="Drop your 9:16 changes for this scene and follow the landscape layout again"
+            className={`rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}>Sync from landscape</button>
+        )}
         <label className="flex items-center gap-1.5 text-[13px] text-[#4A4E55]" title="How many people on stage to preview the layout with">Preview with
           <select value={people} onChange={(e) => setPeople(Number(e.target.value))} className="rounded-full border border-[#D5D8DC] bg-white px-2 py-1 text-[13px] font-medium text-black">
             {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} {i ? 'people' : 'person'}</option>)}
@@ -151,11 +166,11 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
           <div className="flex min-h-0 flex-1">
           <main ref={fit.ref} className="relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected([]); }}>
             <div style={{ width: fit.w || undefined }} className="w-full">
-              <EditorCanvas scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} people={people} scenes={doc.scenes} onPreview={previewMany} onCommit={commitMany} />
+              <EditorCanvas format={format} scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} people={people} scenes={doc.scenes} onPreview={previewMany} onCommit={commitMany} />
             </div>
             <p aria-live="polite" className={`pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
           </main>
-          {vertical === 1 && <VerticalPreview scene={scene} scenes={doc.scenes} people={people} sources={local.forScene(scene)} />}
+          {canvasMode === 1 && <VerticalPreview scene={scene} scenes={doc.scenes} people={people} sources={local.forScene(scene)} />}
           </div>
           <Splitter axis="y" invert label="Resize the docks" size={dockH} onSize={setDockH} onReset={resetDock} />
           <div className="flex shrink-0 border-t border-[#E3E5E8] bg-[#F7F8F9]" style={{ height: dockH }}>

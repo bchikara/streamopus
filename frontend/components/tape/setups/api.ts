@@ -29,10 +29,12 @@ export const FIXED_URL: Partial<Record<Platform, string>> = {
   facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
 };
 
-export interface SetupDestination { id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string }
+export interface SetupDestination { id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' }
 export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; destinations: SetupDestination[]; scenes: Scene[]; scenesRev?: number }
 
-export interface DestinationDraft { id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string }
+export interface DestinationDraft { id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' }
+/** TikTok and Instagram take vertical video; everyone else starts landscape. */
+export const defaultFormat = (p: string): 'landscape' | 'portrait' => (p === 'tiktok' || p === 'instagram' ? 'portrait' : 'landscape');
 export interface SetupDraft { id?: string; name: string; quality: '720p' | '1080p'; destinations: DestinationDraft[] }
 
 type Body = { success?: boolean; message?: string; setups?: Setup[]; setup?: Setup };
@@ -58,7 +60,7 @@ export const makeDefault = (id: string) => api.post(`/api/setups/${id}/default`,
 export function toDraft(s: Setup): SetupDraft {
   return {
     id: s.id, name: s.name, quality: s.quality,
-    destinations: s.destinations.map((d) => ({ id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4 })),
+    destinations: s.destinations.map((d) => ({ id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4, format: d.format ?? defaultFormat(d.platform) })),
   };
 }
 
