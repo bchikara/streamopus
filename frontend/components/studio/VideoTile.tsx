@@ -127,13 +127,14 @@ export function VideoTile({
 
       {/* Name, live level and an unmistakable mute badge (Jitsi #8325: tiny mute icons "almost invisible";
           podcasters want to "watch levels for you and your guests"). docs/redesign/STUDIO_RESEARCH.md */}
-      <div className={`absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/75 py-1.5 pl-3 pr-2 backdrop-blur-sm transition-opacity ${
-        isScreenShareTile ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
-      }`}>
+      <div className={`absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/75 py-1 pr-3 backdrop-blur-sm transition-opacity ${
+        !isScreenShareTile && !participant.isMicOn ? 'pl-1' : 'pl-3'
+      } ${isScreenShareTile ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'}`}>
+        {!isScreenShareTile && !participant.isMicOn && (
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-[#FF3B1F] text-white" role="img" aria-label="Muted" title="Muted"><MicOff className="h-3.5 w-3.5" /></span>
+        )}
         <span className="text-[14px] font-medium text-white">{participant.name}</span>
-        {!isScreenShareTile && (participant.isMicOn ? <TileLevel stream={participant.stream} /> : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#FF3B1F] px-2 py-0.5 text-[12px] font-semibold text-white"><MicOff className="h-3.5 w-3.5" /> Muted</span>
-        ))}
+        {!isScreenShareTile && participant.isMicOn && <TileLevel stream={participant.stream} />}
       </div>
 
       {reactions.length > 0 && (
