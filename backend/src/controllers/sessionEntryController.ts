@@ -155,7 +155,7 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
  */
 export const reportCheck = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { camera, mic } = req.body ?? {};
+    const { camera, mic, headphones, uplinkMbps } = req.body ?? {};
     if (typeof camera !== 'boolean' || typeof mic !== 'boolean') {
       res.status(400).json({ success: false, message: 'camera and mic must be true or false' });
       return;
@@ -167,7 +167,12 @@ export const reportCheck = async (req: Request, res: Response): Promise<void> =>
     const userId = req.user?.userId;
     const result = await Session.updateOne(
       { _id: req.params.id, 'crew.userId': userId },
-      { $set: { 'crew.$.check': { camera, mic, at: new Date() } } },
+      { $set: { 'crew.$.check': {
+        camera, mic, at: new Date(),
+        // Optional: null = the browser could not tell; the upload speed is a rough one-off measurement.
+        headphones: typeof headphones === 'boolean' ? headphones : null,
+        ...(typeof uplinkMbps === 'number' && Number.isFinite(uplinkMbps) && uplinkMbps >= 0 ? { uplinkMbps: Math.round(uplinkMbps * 10) / 10 } : {}),
+      } } },
     );
     if (result.matchedCount === 0) {
       // The host has no crew entry and needs no report; anyone else is not on this session.

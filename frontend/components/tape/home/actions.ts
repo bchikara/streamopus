@@ -24,7 +24,7 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
     setBusy('record');
     try {
       const s = await createQuickSession();
-      router.push(`/studio/${s.id}/lobby`);
+      router.push(`/studio/${s.id}`);
     } catch (err) {
       logger.error('Could not start a take', err);
       showToast('error', 'Could not start a take. Check your connection and try again.');

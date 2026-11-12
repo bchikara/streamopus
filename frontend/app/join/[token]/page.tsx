@@ -68,7 +68,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       if (body.accessToken) rememberToken(body.accessToken);
       try { localStorage.setItem(GUEST_SESSION_KEY, JSON.stringify({ id: body.sessionId, name: session.name })); } catch { /* the guest page just has no link back */ }
       if (!user) await refetchUser();
-      router.push(`/studio/${body.sessionId}/lobby`);
+      router.push(`/studio/${body.sessionId}`);
     } catch (e) {
       logger.error('Join enter failed', e);
       setEnterError(e instanceof Error ? e.message : 'Could not join this session.');

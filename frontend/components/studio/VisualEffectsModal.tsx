@@ -14,6 +14,7 @@ function authHeaders(): HeadersInit {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+import { tapeFontVars } from '@/components/tape/fonts';
 import { useToast } from '@/contexts/ToastContext';
 
 // Predefined blur levels — rendered as a segmented pill row (no busy cards).
@@ -211,21 +212,21 @@ export default function VisualEffectsModal({
   // fight it. Esc, focus trap, scroll lock and motion still come from Modal.
   return (
     <Modal open={isOpen} onClose={onClose} maxWidth="max-w-5xl" bare>
-          <div className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-cue-xl border border-white/10 bg-cue-overlay shadow-cue-panel">
+          <div className={`${tapeFontVars} flex max-h-[90vh] w-full flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white font-tape text-black shadow-[0_6px_0_0_#000]`}>
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-5 border-b border-white/10">
+            <div className="flex items-center justify-between border-b border-black/10 px-6 py-5">
               <div className="flex items-center gap-2.5">
-                <Sparkles className="w-5 h-5 text-cue-lime" />
+                <span className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000]"><Sparkles className="h-4 w-4" /></span>
                 <div>
-                  <h2 className="text-lg font-semibold text-cue-text leading-tight">Visual effects</h2>
-                  <p className="text-xs text-cue-muted">Effects appear live and in the recording.</p>
+                  <h2 className="font-tape-display text-[22px] font-medium leading-tight">Visual effects</h2>
+                  <p className="text-[13px] text-[#4A4E55]">Everyone sees them, and they are in the recording.</p>
                 </div>
               </div>
               <button
                 onClick={onClose}
-                className="p-2 hover:bg-white/10 rounded-cue transition-colors"
+                className="rounded-full p-2 transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
               >
-                <X className="w-5 h-5 text-cue-muted" />
+                <X className="h-5 w-5 text-black" />
               </button>
             </div>
 
@@ -233,7 +234,7 @@ export default function VisualEffectsModal({
             <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
               {/* Live preview */}
               <div className="lg:w-[52%] p-6 flex flex-col">
-                <div className="relative w-full aspect-video bg-cue-raised rounded-cue-xl overflow-hidden border border-white/10">
+                <div className="relative aspect-video w-full overflow-hidden rounded-[20px] border-2 border-black bg-black">
                   <video
                     ref={videoRef}
                     autoPlay
@@ -243,11 +244,11 @@ export default function VisualEffectsModal({
                   />
                   {!stream && (
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <p className="text-cue-muted text-sm">Camera is off</p>
+                      <p className="text-sm text-white/70">Camera is off</p>
                     </div>
                   )}
                 </div>
-                <p className="text-xs text-cue-muted text-center mt-3">
+                <p className="mt-3 text-center text-[13px] text-[#4A4E55]">
                   {livePreview
                     ? 'Live preview — exactly how you’ll look in the session.'
                     : 'Preview shows raw camera. Effect applies when you go live.'}
@@ -255,21 +256,21 @@ export default function VisualEffectsModal({
               </div>
 
               {/* Controls */}
-              <div className="lg:w-[48%] lg:border-l border-white/10 overflow-y-auto px-6 py-6 space-y-7">
+              <div className="space-y-7 overflow-y-auto border-black/10 px-6 py-6 lg:w-[48%] lg:border-l">
                 {/* Blur — segmented pills */}
                 <section>
-                  <h3 className="text-sm font-medium text-cue-text mb-3">Blur</h3>
-                  <div className="grid grid-cols-4 gap-2 p-1 bg-white/5 rounded-cue-lg border border-white/8">
+                  <h3 className="mb-3 text-[15px] font-semibold">Blur</h3>
+                  <div className="grid grid-cols-4 gap-1 rounded-full border-[1.5px] border-black bg-white p-1">
                     {BLUR_LEVELS.map((b) => {
                       const active = !selectedBackground && !chromaOn && selectedBlur === b.id;
                       return (
                         <button
                           key={b.id}
                           onClick={() => handleBlurSelect(b.id)}
-                          className={`py-2 rounded-cue text-xs font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 ${
+                          className={`rounded-full py-2 text-[13px] font-medium transition-colors focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${
                             active
-                              ? 'bg-cue-lime text-cue-bg shadow-sm'
-                              : 'text-cue-muted hover:text-cue-text hover:bg-white/5'
+                              ? 'border-[1.5px] border-black bg-[#C7F000] text-black'
+                              : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'
                           }`}
                         >
                           {b.label}
@@ -282,11 +283,11 @@ export default function VisualEffectsModal({
                 {/* Backgrounds */}
                 <section>
                   <div className="flex items-center gap-2 mb-3">
-                    <Layers className="w-4 h-4 text-cue-muted" />
-                    <h3 className="text-sm font-medium text-cue-text">Backgrounds</h3>
+                    <Layers className="h-4 w-4" />
+                    <h3 className="text-[15px] font-semibold">Backgrounds</h3>
                   </div>
                   <div className="grid grid-cols-4 gap-2.5">
-                    <label className="aspect-video rounded-cue-lg border-2 border-dashed border-white/12 bg-white/5 hover:bg-white/10 transition-all flex flex-col items-center justify-center cursor-pointer">
+                    <label className="flex aspect-video cursor-pointer flex-col items-center justify-center rounded-[14px] border-2 border-dashed border-black/40 bg-[#F6F7F8] transition-colors hover:border-black hover:bg-white">
                       <input
                         type="file"
                         accept="image/*"
@@ -295,9 +296,9 @@ export default function VisualEffectsModal({
                         disabled={isUploading}
                       />
                       {isUploading ? (
-                        <div className="w-5 h-5 border-2 border-cue-lime border-t-transparent rounded-full animate-spin" />
+                        <div className="h-5 w-5 animate-spin rounded-full border-2 border-black border-t-transparent" />
                       ) : (
-                        <Plus className="w-5 h-5 text-cue-muted" />
+                        <Plus className="h-5 w-5" />
                       )}
                     </label>
 
@@ -307,17 +308,17 @@ export default function VisualEffectsModal({
                         <div key={bg.id} className="relative group">
                           <button
                             onClick={() => handleBackgroundSelect(bg.id)}
-                            className={`w-full aspect-video rounded-cue-lg border-2 transition-all relative overflow-hidden ${
+                            className={`relative aspect-video w-full overflow-hidden rounded-[14px] transition-all ${
                               selectedBackground === bg.id
-                                ? 'border-cue-lime'
-                                : 'border-white/10 hover:border-white/25'
+                                ? 'border-[3px] border-black shadow-[0_3px_0_0_#000]'
+                                : 'border-[1.5px] border-black/15 hover:border-black'
                             }`}
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element -- background URL in aspect-video box; next/image needs remote-domain config */}
                             <img src={bg.url} alt={bg.name} className="w-full h-full object-cover" />
                             {selectedBackground === bg.id && (
-                              <div className="absolute top-1 right-1 w-4 h-4 bg-cue-lime rounded-full flex items-center justify-center">
-                                <svg className="w-2.5 h-2.5 text-cue-bg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <div className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full border-[1.5px] border-black bg-[#C7F000]">
+                                <svg className="h-3 w-3 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                                 </svg>
                               </div>
@@ -339,23 +340,23 @@ export default function VisualEffectsModal({
 
                 {/* Green screen (chroma key) */}
                 <section>
-                  <div className="rounded-cue-lg border border-white/10 bg-white/[0.03] overflow-hidden">
+                  <div className="overflow-hidden rounded-[18px] border-[1.5px] border-black bg-white">
                     <button
                       onClick={handleChromaToggle}
-                      className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-white/[0.04] transition-colors"
+                      className="flex w-full items-center justify-between px-4 py-3.5 text-left transition-colors hover:bg-[#F6F7F8]"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-cue bg-cue-lime/12 flex items-center justify-center">
-                          <Wand2 className="w-4.5 h-4.5 text-cue-lime" />
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-black bg-[#C7F000]">
+                          <Wand2 className="h-4 w-4" />
                         </div>
                         <div>
-                          <p className="text-sm font-medium text-cue-text">Green screen</p>
-                          <p className="text-xs text-cue-muted">Key out a real green screen behind you</p>
+                          <p className="text-[15px] font-semibold">Green screen</p>
+                          <p className="text-[13px] text-[#4A4E55]">Removes a real green backdrop behind you</p>
                         </div>
                       </div>
                       {/* toggle */}
-                      <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${chromaOn ? 'bg-cue-lime' : 'bg-white/15'}`}>
-                        <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${chromaOn ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                      <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors border-[1.5px] border-black ${chromaOn ? 'bg-[#C7F000]' : 'bg-[#E3E5E8]'}`}>
+                        <span className={`inline-block h-4 w-4 transform rounded-full border-[1.5px] border-black bg-white transition-transform ${chromaOn ? 'translate-x-5' : 'translate-x-0.5'}`} />
                       </span>
                     </button>
 
@@ -367,7 +368,7 @@ export default function VisualEffectsModal({
                           exit={{ height: 0, opacity: 0 }}
                           className="overflow-hidden"
                         >
-                          <div className="px-4 pb-4 pt-1 space-y-4 border-t border-white/8">
+                          <div className="space-y-4 border-t border-black/10 px-4 pb-4 pt-3">
                             <Slider
                               label="Tolerance"
                               hint="How much green is removed"
@@ -382,7 +383,7 @@ export default function VisualEffectsModal({
                               min={0} max={0.3} step={0.005}
                               onChange={(v) => updateChroma({ smoothness: v })}
                             />
-                            <p className="text-[11px] leading-relaxed text-cue-faint">
+                            <p className="text-[12px] leading-relaxed text-[#6B6F76]">
                               Tip: green screen needs even lighting and a real green backdrop for clean edges. No backdrop? Use Blur or a Background above instead.
                             </p>
                           </div>
@@ -408,14 +409,14 @@ function Slider({
   return (
     <div>
       <div className="flex items-baseline justify-between mb-1.5">
-        <span className="text-xs font-medium text-cue-text">{label}</span>
-        <span className="text-[11px] text-cue-faint">{hint}</span>
+        <span className="text-[13px] font-medium">{label}</span>
+        <span className="text-[12px] text-[#6B6F76]">{hint}</span>
       </div>
       <input
         type="range"
         min={min} max={max} step={step} value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-cue-lime"
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full accent-black"
         style={{ background: `linear-gradient(to right, #C7F000 ${pct}%, rgba(255,255,255,0.12) ${pct}%)` }}
       />
     </div>

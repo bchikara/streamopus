@@ -56,7 +56,7 @@ export default function NewProjectPage() {
       // create-project, and the recording resolves projectId from the
       // session server-side (see finalizeRecordingQueue).
       const session = await createQuickSession();
-      router.push(`/studio/${session.id}/lobby`);
+      router.push(`/studio/${session.id}`);
     } catch (err) {
       logger.error('Failed to start recording:', err);
       showToast('error', 'Could not start recording');

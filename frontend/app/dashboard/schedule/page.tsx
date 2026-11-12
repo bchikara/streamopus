@@ -304,7 +304,7 @@ export default function SchedulePage() {
                       <Button
                         variant={session.status === 'live' ? 'primary' : 'subtle'}
                         size="sm"
-                        onClick={() => router.push(`/studio/${session.id}/lobby`)}
+                        onClick={() => router.push(`/studio/${session.id}`)}
                       >
                         {session.status === 'live' ? 'Join' : 'Start'}
                       </Button>

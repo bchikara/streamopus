@@ -22,9 +22,13 @@ interface Input {
   cameraEnabled: boolean;
   microphoneEnabled: boolean;
   micLevel: number;
+  /** null = the browser could not tell and they have not said. */
+  headphones?: boolean | null;
+  /** Measured once in the green room. */
+  uplinkMbps?: number;
 }
 
-export function useDeviceCheckReport({ sessionId, role, stream, cameraEnabled, microphoneEnabled, micLevel }: Input): void {
+export function useDeviceCheckReport({ sessionId, role, stream, cameraEnabled, microphoneEnabled, micLevel, headphones = null, uplinkMbps }: Input): void {
   const [heard, setHeard] = useState(false);
   const sent = useRef<string | null>(null);
 
@@ -38,7 +42,8 @@ export function useDeviceCheckReport({ sessionId, role, stream, cameraEnabled, m
 
   useEffect(() => {
     if (!role || role === 'host' || !stream) return;
-    const key = `${camera}:${mic}`;
+    const uplink = typeof uplinkMbps === 'number' ? Math.round(uplinkMbps) : undefined;
+    const key = `${camera}:${mic}:${headphones}:${uplink}`;
     if (sent.current === key) return;
     const timer = setTimeout(() => {
       const token = localStorage.getItem('token');
@@ -46,11 +51,11 @@ export function useDeviceCheckReport({ sessionId, role, stream, cameraEnabled, m
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ camera, mic }),
+        body: JSON.stringify({ camera, mic, headphones, ...(uplink !== undefined ? { uplinkMbps } : {}) }),
       })
         .then(() => { sent.current = key; })
         .catch((e) => logger.error('Device check report failed', e));
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [sessionId, role, stream, camera, mic]);
+  }, [sessionId, role, stream, camera, mic, headphones, uplinkMbps]);
 }

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { uploadController } from '../controllers/uploadController';
 import { upload } from '../services/uploadService';
 import { protect } from '../middleware/authMiddleware';
@@ -53,5 +53,10 @@ router.get(
   protect,
   uploadController.downloadTrack.bind(uploadController)
 );
+
+// POST /api/upload/speed-test — the green room's upload check: the body is timed by the client and dropped here.
+router.post('/speed-test', protect, express.raw({ type: '*/*', limit: '4mb' }), (req, res) => {
+  res.json({ success: true, bytes: Buffer.isBuffer(req.body) ? req.body.length : 0 });
+});
 
 export default router;

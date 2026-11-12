@@ -68,6 +68,8 @@ export interface ISession extends Document {
    * The owner is never listed. The studio, the LiveKit token and uploads all
    * check this list.
    */
+  /** Readable address: /studio/<slug> (services/sessionSlug.ts). */
+  slug?: string;
   /** People the host or a producer removed; the join link does not let them back in. */
   removed?: mongoose.Types.ObjectId[];
   crew: Array<{
@@ -78,7 +80,7 @@ export interface ISession extends Document {
     /** Signed-in members only, to match them to email invites. Host-only. */
     email?: string;
     /** Last camera and mic check from the green room, as that device saw it. */
-    check?: { camera: boolean; mic: boolean; at: Date };
+    check?: { camera: boolean; mic: boolean; headphones?: boolean | null; uplinkMbps?: number; at: Date };
   }>;
   /**
    * Crew guests currently on stage (seen, heard, recorded). The host is always
@@ -298,6 +300,7 @@ const SessionSchema = new Schema<ISession>(
       setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
       sceneId: { type: String },
     },
+    slug: { type: String, trim: true, lowercase: true },
     removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {
@@ -310,6 +313,8 @@ const SessionSchema = new Schema<ISession>(
         check: {
           camera: { type: Boolean },
           mic: { type: Boolean },
+          headphones: { type: Boolean, default: null },
+          uplinkMbps: { type: Number },
           at: { type: Date },
         },
       },
@@ -376,5 +381,6 @@ const SessionSchema = new Schema<ISession>(
 SessionSchema.index({ userId: 1, createdAt: -1 });
 SessionSchema.index({ userId: 1, status: 1 });
 SessionSchema.index({ 'crew.userId': 1 });
+SessionSchema.index({ slug: 1 }, { unique: true, sparse: true });
 
 export default mongoose.model<ISession>('Session', SessionSchema);

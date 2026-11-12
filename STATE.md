@@ -2,7 +2,7 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-12 (P0 studio reliability items 1-8 done; next = item 9 crash survival)_
+_Last updated: 2026-11-12 (crash survival done; green room redesigned; next = studio screen redesign, Safari check)_
 
 ---
 
@@ -48,6 +48,14 @@ Then: S2 as soon as the owner has created the Twitch developer app and the Googl
 - Stream page check: `/egress?url=ws://localhost:7880&token=<jwt>&layout=portrait|square` with a hidden subscribe-only token for the room (sign with `livekit-server-sdk` after `import 'dotenv/config'`; reading the `.env` secret with grep gives a 401, the line has a trailing character).
 - Gotchas: stop the dev backend before `take-assembly.check.ts`; `backend/src/models/Session.ts`, `Project.ts` and some others use CRLF, edit without converting; scene-editor row actions only show on hover.
 - The owner's rules (memory): REST only, no new GraphQL; never cut features, build by priority; keep the tracker (https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8) and this section current; commit each finished piece on its own and push.
+
+## Green room, feature 1 of the light-theme redesign (2026-11-12, BUILT + verified)
+- Owner direction: move the app to the light tape theme **one researched feature at a time** (a global recolour was tried and reverted). Research for this screen (sources in `components/studio/greenroom/ReadinessList.tsx` and the session's chat): wrong mic and missing headphones are the classic failures; a preview proves nothing about sound; firing the permission prompt on load loses people (Meet +14% with an explain-first step); webinar guests drop at every extra step; gamers' real pain is capture-card and game audio.
+- Zero-hassle design: one screen, one button ("Enter studio" works at once). Checks run by themselves (`ReadinessList`): camera, mic with live meter, sound/headphones (from the output device name, else one Yes/No), upload speed (`useUplinkCheck`, `POST /api/upload/speed-test`). A row only speaks up with a one-click fix: laptop or headphone-cord mic, or a capture card picked as the mic (Elgato, Cam Link: "others would hear the game, not you") → "Use <better mic>". Optional "Hear yourself" (5 s record and play back) and "Test sound". Permission help only when the browser has not allowed or has blocked the camera (`PermissionHelp`). Headphones and upload speed go to the host with the guest's check (`crew.check.headphones/uplinkMbps`). Rules: `lib/studio/greenRoomChecks.ts`, check 18/18.
+- Header like home (red-dot Wordmark, show name, quiet "Need help?"); Effects dialog restyled.
+- Readable address (owner): `/studio/<slug>` from the show name (`services/sessionSlug.ts`, unique sparse index; older sessions get one on first open; ids still work and are swapped in the address bar). The green room and studio share the address: `components/studio/greenroom/GreenRoom.tsx` is shown by the studio page until they enter; "entered" is remembered per tab (sessionStorage), replacing `?fromSetup=true`; old `/lobby` links redirect.
+- Verified in Chrome: host and guest at /studio/recording-nov-11 through green room, studio and refresh; mid-take guest refresh still keeps both tracks in line (22.1 s vs 22.2 s); Hear yourself records and plays back; owner tested with real devices.
+- Next features to move over (research first, one at a time): the studio call screen (tiles, control bar, scene strip), side panels (People, Chat, Media, Stream), dialogs (Invite, settings, end session). The phone-width screenshot in the test script times out at sign-in; check the green room on a phone by hand.
 
 ## Crash survival (2026-11-12, BUILT + verified)
 - `lib/recording/takeJournal.ts`: while recording, the recorder writes a chunk to IndexedDB every 2 s (`CHUNK_MS` in `LocalRecorder`) under its segment record (take, person, stream, index, start offset). An uploaded segment's chunks are deleted but its record stays until the take is saved, as proof that every earlier index is accounted for; the whole take is dropped once the server says it is assembled.

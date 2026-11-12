@@ -4,6 +4,7 @@ import Session from '../models/Session';
 import UserSessionScript from '../models/UserSessionScript';
 import { logger } from '../utils/logger';
 import { roleInSession } from '../services/sessionAccess';
+import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -64,6 +65,7 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
       status: 'scheduled',
     });
 
+    await ensureSlug(session);
     res.status(201).json({ success: true, message: 'Session created successfully', session });
   } catch (error) {
     logger.error('Session creation error', error as Error);
@@ -150,18 +152,15 @@ export const getSession = async (req: Request, res: Response): Promise<void> => 
   try {
     const { id } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      res.status(400).json({ success: false, message: 'Invalid session ID' });
-      return;
-    }
-
-    const session = await Session.findById(id);
+    // The studio address is /studio/<slug>; the id keeps working.
+    const session = await findByIdOrSlug(id);
     if (!session) {
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }
 
     const role = roleInSession(session, req.user?.userId);
+    if (role) await ensureSlug(session);
     if (!role) {
       res.status(403).json({ success: false, message: 'Not authorized to access this session' });
       return;

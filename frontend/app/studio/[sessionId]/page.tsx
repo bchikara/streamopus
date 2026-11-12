@@ -12,11 +12,18 @@ import { StudioLoading } from '@/components/studio/StudioLoading';
 import HostView from '@/components/studio/views/HostView';
 import ProducerView from '@/components/studio/views/ProducerView';
 import GuestView from '@/components/studio/views/GuestView';
+import { GreenRoom } from '@/components/studio/greenroom/GreenRoom';
 
 interface SessionData {
+  _id: string;
   userId: string;
   projectId?: string;
+  slug?: string;
 }
+
+/** Set for this tab once they pass the green room, so a refresh drops them straight back into the studio. */
+const enteredKey = (id: string) => `cue:entered:${id}`;
+const readEntered = (id: string) => { try { return sessionStorage.getItem(enteredKey(id)) === '1'; } catch { return false; } };
 
 interface StudioPageProps {
   params: Promise<{ sessionId: string }>;
@@ -24,11 +31,18 @@ interface StudioPageProps {
 
 type Access = 'loading' | 'ok' | 'signin' | 'denied';
 
+/**
+ * The studio at its readable address, /studio/<slug> (the old id still works
+ * and is swapped for the slug in the address bar). The green room and the
+ * studio share the address: the green room shows here first, then the studio.
+ */
 export default function StudioPage({ params }: StudioPageProps) {
-  const { sessionId } = use(params);
+  const { sessionId: ref } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const fromSetup = searchParams.get('fromSetup') === 'true';
+  // The session's real id, once the address is resolved; everything below talks to the server with it.
+  const [sessionId, setSessionId] = useState<string>('');
+  const [entered, setEntered] = useState(false);
   const { user, loading: userLoading } = useUserProfile();
   const [userRole, setUserRole] = useState<StudioRole | null>(null);
   const [access, setAccess] = useState<Access>('loading');
@@ -38,10 +52,10 @@ export default function StudioPage({ params }: StudioPageProps) {
   // The server decides who may be here and as what: the owner is host,
   // crew (people who entered through the join link) have their given role.
   useEffect(() => {
-    if (!sessionId || userLoading) return;
+    if (!ref || userLoading) return;
     if (!user) { setAccess('signin'); return; }
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
+    fetch(`${API_BASE_URL}/api/sessions/${encodeURIComponent(ref)}`, {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
@@ -50,6 +64,13 @@ export default function StudioPage({ params }: StudioPageProps) {
         if (!r.ok) { setAccess('denied'); return; }
         const data: { session?: SessionData; role?: StudioRole } = await r.json();
         if (!data.session || !data.role) { setAccess('denied'); return; }
+        const id = String(data.session._id);
+        setSessionId(id);
+        // Old links (?fromSetup=true from before) count as already past the green room.
+        if (searchParams.get('fromSetup') === 'true') { try { sessionStorage.setItem(enteredKey(id), '1'); } catch { /* per tab only */ } }
+        setEntered(readEntered(id));
+        // Show the readable address without reloading the page.
+        if (data.session.slug && ref !== data.session.slug) window.history.replaceState(null, '', `/studio/${data.session.slug}`);
         // Recording needs the projectId, and SessionContext state does not
         // survive navigation into this route, so rehydrate it here (MC-1).
         if (data.session.projectId) setProjectIdForSession(data.session.projectId);
@@ -57,21 +78,26 @@ export default function StudioPage({ params }: StudioPageProps) {
         setAccess('ok');
       })
       .catch(() => setAccess('denied'));
-  }, [sessionId, user, userLoading, setProjectIdForSession]);
-
-  // Everyone passes the green room first (camera, mic, name).
-  useEffect(() => {
-    if (access === 'signin') {
-      // Keep the query: losing ?fromSetup on the way back sent people who had already passed the green room back to it.
-      router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}${fromSetup ? '?fromSetup=true' : ''}`)}`);
-    } else if (access === 'ok' && !fromSetup) {
-      router.replace(`/studio/${sessionId}/lobby`);
-    }
-  }, [access, fromSetup, sessionId, router]);
+  }, [ref, user, userLoading, setProjectIdForSession, searchParams]);
 
   useEffect(() => {
-    if (sessionId && userRole && fromSetup && access === 'ok') startSession(sessionId);
-  }, [sessionId, userRole, fromSetup, access, startSession]);
+    if (access === 'signin') router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${ref}`)}`);
+  }, [access, ref, router]);
+
+  useEffect(() => {
+    if (sessionId && userRole && entered && access === 'ok') startSession(sessionId);
+  }, [sessionId, userRole, entered, access, startSession]);
+
+  // Leaving the studio inside the app (not a refresh) means the next visit starts in the green room again.
+  useEffect(() => {
+    if (!entered || !sessionId) return;
+    return () => { try { sessionStorage.removeItem(enteredKey(sessionId)); } catch { /* per tab only */ } };
+  }, [entered, sessionId]);
+
+  const enter = () => {
+    try { sessionStorage.setItem(enteredKey(sessionId), '1'); } catch { /* still enters, just not remembered */ }
+    setEntered(true);
+  };
 
   if (access === 'denied') {
     return (
@@ -88,9 +114,11 @@ export default function StudioPage({ params }: StudioPageProps) {
     return <StudioLoading label="Taking you to sign in" detail="Sign in, or use the join link the host sent you" />;
   }
 
-  if (!fromSetup || !userRole) {
+  if (access !== 'ok' || !userRole || !sessionId) {
     return <StudioLoading label="Opening the studio" detail="Getting your seat ready" />;
   }
+
+  if (!entered) return <GreenRoom sessionId={sessionId} onEnter={enter} />;
 
   if (userRole === 'host') return <HostView sessionId={sessionId} />;
   if (userRole === 'producer') return <ProducerView sessionId={sessionId} />;
