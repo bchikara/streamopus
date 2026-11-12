@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { resolveUserId } from '@/lib/auth/user';
-import { placeOf, type Place } from '@/lib/studio/routing';
+import { placeOf, type Place, type SeatLook } from '@/lib/studio/routing';
 import { useStage } from '@/lib/studio/stageStore';
 import { useRecording } from '@/contexts/RecordingContext';
 import { useSessionInfo } from '@/hooks/useSessionInfo';
@@ -80,7 +80,11 @@ export function useBackstage(o: {
     place,
     onStage,
     /** Stage order from the server (host first), as the stream renders it. */
-    stageOrder: state?.stage ?? [],
+    stageOrder: state?.order ?? state?.stage ?? [],
+    /** Each person's framing in the stream (Fill or Fit, crop focus). */
+    looks: state?.looks ?? {},
+    swapSeats: (a: string, b: string) => emit('stage:swap', { a, b }),
+    setLook: (userId: string, look: SeatLook) => emit('stage:look', { userId, ...look }),
     hostId: state?.hostId ?? '',
     /** The setup and scene the stream shows (null before stage state arrives). */
     liveScene: state?.scene ?? null,

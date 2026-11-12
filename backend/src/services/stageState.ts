@@ -32,11 +32,18 @@ export interface LiveScene {
   active: Scene;
 }
 
+/** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
+export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number }
+
 export interface StageState {
   sessionId: string;
   hostId: string;
   /** Everyone on stage, the host first. */
   stage: string[];
+  /** The same people in the order they sit in the stream (the host can be moved too). */
+  order: string[];
+  /** Per-person framing; people not listed use the grid's own fit, centred. */
+  looks: Record<string, SeatLook>;
   producers: string[];
   talks: Talk[];
   scene: LiveScene | null;
@@ -66,7 +73,7 @@ export function startTalk(sessionId: string, by: string, withId: string): boolea
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew live');
+  const s = await Session.findById(sessionId).select('userId stage crew live seats');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -74,14 +81,25 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   // Scene sources inside it travel with it, so the preview and the stream can draw them.
   const active = picked && live ? withNested(picked, live.scenes) : null;
   activeScenes.set(sessionId, active ?? null);
+  const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
+  const looks: Record<string, SeatLook> = {};
+  for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy };
   return {
     sessionId,
     hostId,
-    stage: [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)],
+    stage,
+    order: seatOrder(stage, (s.seats?.order ?? []).map(String)),
+    looks,
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
     talks: talksOf(sessionId),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active } : null,
   };
+}
+
+/** People on stage in their saved seats; anyone without a seat yet (just brought on) sits after them. */
+export function seatOrder(stage: string[], saved: string[]): string[] {
+  const seated = saved.filter((id, i) => stage.includes(id) && saved.indexOf(id) === i);
+  return [...seated, ...stage.filter((id) => !seated.includes(id))];
 }
 
 /** The setup a session shows: the one chosen for it, else the host's default. */
@@ -103,7 +121,7 @@ const activeScenes = new Map<string, Scene | null>();
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
     const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 2, stage: state.stage, scene: activeScenes.get(state.sessionId) ?? null }));
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null }));
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });

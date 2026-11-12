@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrackPublication } from 'livekit-client';
 import type { StageScreen, StageTile } from '@/components/stage/SceneRenderer';
 import type { Scene } from './scene';
+import type { SeatLook } from '@/lib/studio/routing';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -13,11 +14,20 @@ import type { Scene } from './scene';
  */
 
 /** Room metadata written by the server: who is on stage (host first) and the active scene. */
-function readMeta(metadata: string | undefined): { stage: string[]; scene: Scene | null } {
+interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null }
+function readMeta(metadata: string | undefined): Meta {
   try {
-    const m = JSON.parse(metadata || '{}') as { stage?: unknown; scene?: unknown };
-    return { stage: Array.isArray(m.stage) ? m.stage.map(String) : [], scene: m.scene && typeof m.scene === 'object' ? (m.scene as Scene) : null };
-  } catch { return { stage: [], scene: null }; }
+    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown };
+    const stage = Array.isArray(m.stage) ? m.stage.map(String) : [];
+    const order = Array.isArray(m.order) ? m.order.map(String).filter((id) => stage.includes(id)) : [];
+    return {
+      stage, host: typeof m.host === 'string' ? m.host : stage[0] ?? '',
+      // v2 metadata has no seats: the stage order is the seat order.
+      order: [...order, ...stage.filter((id) => !order.includes(id))],
+      looks: m.looks && typeof m.looks === 'object' ? (m.looks as Record<string, SeatLook>) : {},
+      scene: m.scene && typeof m.scene === 'object' ? (m.scene as Scene) : null,
+    };
+  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null }; }
 }
 
 const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? new MediaStream([pub.track.mediaStreamTrack]) : null);
@@ -46,21 +56,21 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
     roomRef.current = room;
 
     const refresh = () => {
-      const { stage, scene } = readMeta(room.metadata);
+      const { stage, host, order, looks, scene } = readMeta(room.metadata);
       const onStage = (p: RemoteParticipant) => stage.includes(p.identity);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         const want = onStage(p);
         if (pub.isDesired !== want) pub.setSubscribed(want);
       }));
-      const people = stage.map((id) => room.remoteParticipants.get(id)).filter((p): p is RemoteParticipant => Boolean(p));
+      const people = order.map((id) => room.remoteParticipants.get(id)).filter((p): p is RemoteParticipant => Boolean(p));
       const tiles = people.map((p) => {
         const cam = p.getTrackPublication(Track.Source.Camera);
-        return { key: p.identity, name: p.name || 'Guest', stream: streamOf(cam), cameraOn: Boolean(cam && !cam.isMuted && cam.isSubscribed), speaking: p.isSpeaking, host: p.identity === stage[0] };
+        return { key: p.identity, name: p.name || 'Guest', stream: streamOf(cam), cameraOn: Boolean(cam && !cam.isMuted && cam.isSubscribed), speaking: p.isSpeaking, host: p.identity === host, ...looks[p.identity] };
       });
       const sharer = people.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
       const audio = people.flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));
-      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(stage[0])), scene, connected: true, failed: false });
+      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, connected: true, failed: false });
     };
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,

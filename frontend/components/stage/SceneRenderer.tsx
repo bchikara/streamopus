@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { autoLayout, type Rect } from '@/lib/stage/layout';
-import type { Scene } from '@/lib/stage/scene';
+import type { Scene, StagePerson as StageTile } from '@/lib/stage/scene';
+import { SeatDrag, type SeatControls } from './SeatDrag';
 import { LayerStage, type StageMode } from './LayerStage';
 import { SceneTransition } from './SceneTransition';
 
@@ -15,28 +16,29 @@ import { SceneTransition } from './SceneTransition';
  * is identical at 1920x1080 and in a small preview.
  */
 
-export interface StageTile { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean }
+export type { StagePerson as StageTile } from '@/lib/stage/scene';
 export interface StageScreen { key: string; name: string; stream: MediaStream }
 export interface SceneLook { background: string; accent: string; nameTags: boolean }
 
 export const DEFAULT_LOOK: SceneLook = { background: '#121316', accent: '#C7F000', nameTags: true };
 
-function Video({ stream, fit }: { stream: MediaStream; fit: 'cover' | 'contain' }) {
+function Video({ stream, fit, position }: { stream: MediaStream; fit: 'cover' | 'contain'; position?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (el && el.srcObject !== stream) el.srcObject = stream;
   }, [stream]);
-  return <video ref={ref} autoPlay muted playsInline className="h-full w-full" style={{ objectFit: fit }} />;
+  return <video ref={ref} autoPlay muted playsInline className="h-full w-full" style={{ objectFit: fit, objectPosition: position }} />;
 }
 
 const box = (r: Rect) => ({ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` });
 
-function Tile({ tile, rect, look }: { tile: StageTile; rect: Rect; look: SceneLook }) {
+function Tile({ tile, rect, look, seats }: { tile: StageTile; rect: Rect; look: SceneLook; seats?: SeatControls }) {
   return (
     <div className="absolute overflow-hidden" style={{ ...box(rect), borderRadius: '1.2cqw', background: '#2B2E33', boxShadow: tile.speaking ? `0 0 0 0.25cqw ${look.accent}` : 'none' }}>
+      <SeatDrag seat={tile.key} controls={seats}>
       {tile.stream && tile.cameraOn
-        ? <Video stream={tile.stream} fit="cover" />
+        ? <Video stream={tile.stream} fit={tile.fit === 'fit' ? 'contain' : 'cover'} position={`${tile.fx ?? 50}% ${tile.fy ?? 50}%`} />
         : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square w-[22%] place-items-center rounded-full font-semibold" style={{ background: look.accent, color: '#0B0A0A', fontSize: `${rect.w * 0.09}cqw` }}>{tile.name.charAt(0).toUpperCase()}</span></div>}
       {look.nameTags && (
         <span className="absolute flex items-center" style={{ left: '3%', bottom: '5%', gap: '0.4cqw', padding: '0.35cqw 0.8cqw', borderRadius: '0.5cqw', background: 'rgba(11,10,10,0.72)', color: '#fff', fontSize: `${Math.max(1, rect.w * 0.028)}cqw`, fontWeight: 600 }}>
@@ -44,6 +46,7 @@ function Tile({ tile, rect, look }: { tile: StageTile; rect: Rect; look: SceneLo
           {tile.name}
         </span>
       )}
+      </SeatDrag>
     </div>
   );
 }
@@ -61,14 +64,16 @@ interface RendererProps {
   sources?: Map<string, MediaStream>;
   /** Every scene of the setup, for Scene sources (the editor). */
   scenes?: Scene[];
+  /** Studio preview only: drag people to swap seats and click one to frame them. */
+  seats?: SeatControls;
 }
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes }: RendererProps) {
+export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats }: RendererProps) {
   if (scene) {
     return (
       <div className="relative aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>
         <SceneTransition scene={scene} animate={mode === 'live'} asset={asset}
-          render={(s) => <LayerStage scene={s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} />} />
+          render={(s) => <LayerStage scene={s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} />} />
       </div>
     );
   }
@@ -80,7 +85,7 @@ export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode 
           <Video stream={screen.stream} fit="contain" />
         </div>
       )}
-      {tiles.map((t, i) => <Tile key={t.key} tile={t} rect={layout.people[i]} look={look} />)}
+      {tiles.map((t, i) => <Tile key={t.key} tile={t} rect={layout.people[i]} look={look} seats={seats} />)}
     </div>
   );
 }

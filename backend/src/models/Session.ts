@@ -80,6 +80,13 @@ export interface ISession extends Document {
    * the session so a reload or dropped connection returns people to their place.
    */
   stage: mongoose.Types.ObjectId[];
+  /**
+   * Where people sit in the stream's grid (host included) and how each one is
+   * framed: Fill or Fit and the crop's focus point in percent. Set by dragging
+   * one person onto another in the studio (StreamYard's swap), per session
+   * because the people change from show to show.
+   */
+  seats?: { order: mongoose.Types.ObjectId[]; look: Array<{ userId: mongoose.Types.ObjectId; fit: 'fill' | 'fit'; fx: number; fy: number }> };
   /** What the stream shows right now: a setup and one of its scenes. */
   live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string };
 
@@ -264,6 +271,16 @@ const SessionSchema = new Schema<ISession>(
       },
     },
     stage: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    seats: {
+      order: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+      look: [{
+        _id: false,
+        userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        fit: { type: String, enum: ['fill', 'fit'], default: 'fill' },
+        fx: { type: Number, min: 0, max: 100, default: 50 },
+        fy: { type: Number, min: 0, max: 100, default: 50 },
+      }],
+    },
     live: {
       setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
       sceneId: { type: String },

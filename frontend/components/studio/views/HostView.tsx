@@ -474,6 +474,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           onClose={closePanel}
           onStage={backstage.onStage}
           stageOrder={backstage.stageOrder}
+          looks={backstage.looks}
+          onSwap={backstage.swapSeats}
+          onLook={backstage.setLook}
           me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
           hostId={backstage.hostId}
           scene={backstage.liveScene?.active ?? null}

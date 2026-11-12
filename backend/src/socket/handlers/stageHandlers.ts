@@ -88,6 +88,41 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     if (endTalksOf(sessionId, id)) await broadcastStage(io, sessionId);
   });
 
+  // Swap two people's seats in the stream (StreamYard: drag one feed onto another).
+  socket.on('stage:swap', async ({ sessionId, a, b }: { sessionId: string; a: string; b: string }) => {
+    try {
+      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can move people.');
+      const state = await readStageState(sessionId);
+      const order = state?.order ?? [];
+      const i = order.indexOf(String(a)), j = order.indexOf(String(b));
+      if (i < 0 || j < 0 || i === j) return deny(socket, 'Both people need to be on stage to swap seats.');
+      [order[i], order[j]] = [order[j], order[i]];
+      await Session.updateOne({ _id: sessionId }, { $set: { 'seats.order': order } });
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('stage:swap failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  // How one person is framed: Fill or Fit, and where the crop centres.
+  socket.on('stage:look', async ({ sessionId, userId, fit, fx, fy }: { sessionId: string; userId: string; fit: unknown; fx: unknown; fy: unknown }) => {
+    try {
+      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can change how people are framed.');
+      const state = await readStageState(sessionId);
+      if (!state?.stage.includes(String(userId))) return deny(socket, 'That person is not on stage.');
+      const pct = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50);
+      const look = { userId, fit: fit === 'fit' ? 'fit' : 'fill', fx: pct(fx), fy: pct(fy) };
+      // One atomic write (pipeline update), so two quick changes can never leave two entries for one person.
+      const uid = new mongoose.Types.ObjectId(String(userId));
+      await Session.updateOne({ _id: sessionId }, [{
+        $set: { 'seats.look': { $concatArrays: [{ $filter: { input: { $ifNull: ['$seats.look', []] }, cond: { $ne: ['$$this.userId', uid] } } }, [{ ...look, userId: uid }]] } },
+      }]);
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('stage:look failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
   // Switch what the stream shows. The setup must belong to the session's host.
   socket.on('scene:set', async ({ sessionId, setupId, sceneId }: { sessionId: string; setupId?: string; sceneId: string }) => {
     try {

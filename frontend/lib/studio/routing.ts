@@ -19,7 +19,13 @@ import type { Scene } from '@/lib/stage/scene';
 
 export interface Talk { by: string; with: string }
 export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene }
-export interface StageState { sessionId: string; hostId: string; stage: string[]; producers: string[]; talks: Talk[]; scene?: LiveScene | null }
+/** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
+export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number }
+export interface StageState {
+  sessionId: string; hostId: string; stage: string[]; producers: string[]; talks: Talk[]; scene?: LiveScene | null;
+  /** People on stage in the order they sit in the stream; per-person framing. */
+  order?: string[]; looks?: Record<string, SeatLook>;
+}
 
 export type Place = 'stage' | 'backstage' | 'control';
 

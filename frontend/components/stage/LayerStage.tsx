@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
 import { ChromaDefs, filterStyles } from './filters';
+import { SeatDrag, type SeatControls } from './SeatDrag';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
 
 /**
@@ -15,11 +16,11 @@ import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePers
 
 export type StageMode = 'live' | 'edit';
 
-function Video({ stream, src, fit, loop = true, muted = true, volume = 1 }: { stream?: MediaStream | null; src?: string; fit: string; loop?: boolean; muted?: boolean; volume?: number }) {
+function Video({ stream, src, fit, position, loop = true, muted = true, volume = 1 }: { stream?: MediaStream | null; src?: string; fit: string; position?: string; loop?: boolean; muted?: boolean; volume?: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => { const el = ref.current; if (el && stream && el.srcObject !== stream) el.srcObject = stream; }, [stream]);
   useEffect(() => { if (ref.current) ref.current.volume = Math.min(1, Math.max(0, volume)); }, [volume]);
-  return <video ref={ref} src={src} autoPlay muted={muted} loop={loop} playsInline className="h-full w-full" style={{ objectFit: fit as 'cover' }} />;
+  return <video ref={ref} src={src} autoPlay muted={muted} loop={loop} playsInline className="h-full w-full" style={{ objectFit: fit as 'cover', objectPosition: position }} />;
 }
 
 const Placeholder = ({ label }: { label: string }) => (
@@ -34,11 +35,13 @@ function NameTag({ name, accent, scale }: { name: string; accent: string; scale:
   );
 }
 
+/** A person's own framing (set in the studio) wins over the layer's: Fit shows the whole video, the focus moves the crop. */
 function PersonView({ p, accent, nameTag, scale, fit = 'cover' }: { p: StagePerson; accent: string; nameTag: boolean; scale: number; fit?: string }) {
+  const objectFit = p.fit === 'fit' ? 'contain' : p.fit === 'fill' ? 'cover' : fit;
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ background: '#2B2E33', boxShadow: p.speaking ? `inset 0 0 0 0.25cqw ${accent}` : 'none' }}>
       {p.stream && p.cameraOn
-        ? <Video stream={p.stream} fit={fit} />
+        ? <Video stream={p.stream} fit={objectFit} position={`${p.fx ?? 50}% ${p.fy ?? 50}%`} />
         : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square place-items-center rounded-full font-semibold" style={{ width: `${scale * 0.22}cqw`, background: accent, color: '#0B0A0A', fontSize: `${scale * 0.09}cqw` }}>{p.name.charAt(0).toUpperCase()}</span></div>}
       {nameTag && <NameTag name={p.name} accent={accent} scale={scale} />}
     </div>
@@ -56,6 +59,7 @@ interface Ctx {
   /** Other scenes a Scene source can show, and how deep we already are. */
   scenes: Scene[]; depth: number;
   people0: StagePerson[]; screen0: MediaStream | null; sources0: Map<string, MediaStream>;
+  seats?: SeatControls;
 }
 
 /**
@@ -84,7 +88,9 @@ function PeopleGrid({ layer, box, ctx }: { layer: Layer; box: Rect; ctx: Ctx }) 
     <div className="absolute" style={frame}>
       {list.map((person, i) => rects[i].w > 0 && (
         <div key={person.key} className="absolute overflow-hidden transition-all duration-300" style={{ left: `${rects[i].x}%`, top: `${rects[i].y}%`, width: `${rects[i].w}%`, height: `${rects[i].h}%`, borderRadius: `${radius}cqw` }}>
-          <PersonView p={person} accent={ctx.accent} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 200} scale={scaleOf(rects[i])} fit={p.fit === 'fit' ? 'contain' : 'cover'} />
+          <SeatDrag seat={person.key} controls={ctx.seats}>
+            <PersonView p={person} accent={ctx.accent} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 200} scale={scaleOf(rects[i])} fit={p.fit === 'fit' ? 'contain' : 'cover'} />
+          </SeatDrag>
         </div>
       ))}
       {extra > 0 && (
@@ -186,15 +192,17 @@ function layerTransform(l: Layer): string | undefined {
   return t || undefined;
 }
 
-export function LayerStage({ scene, people, screen, mode, accent, asset, sources = new Map(), scenes, depth = 0 }: {
+export function LayerStage({ scene, people, screen, mode, accent, asset, sources = new Map(), scenes, depth = 0, seats }: {
   scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
   sources?: Map<string, MediaStream>;
   /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
   scenes?: Scene[]; depth?: number;
+  /** Studio preview only: drag people in the grid to swap seats, click one to frame them. */
+  seats?: SeatControls;
 }) {
   const ctx: Ctx = {
     people: placePeople(scene, people), screen, mode, accent, asset, sources, gridBox: roomForOverlays(scene),
-    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources,
+    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats,
   };
   return (
     <>
