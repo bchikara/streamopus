@@ -67,7 +67,7 @@ export function Modal({
                 {title && (
                   <div className="mb-4 flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <h2 id={titleId} className="font-display text-xl font-medium tracking-tight text-cue-text">
+                      <h2 id={titleId} className="font-display text-xl font-medium tracking-tight text-cue-text [.tape-studio_&]:font-tape-display [.tape-studio_&]:text-[22px]">
                         {title}
                       </h2>
                       {description && (

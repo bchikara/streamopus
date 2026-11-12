@@ -1,5 +1,5 @@
 'use client';
-import { Users } from 'lucide-react';
+import { X } from 'lucide-react';
 import { InviteLinks } from '@/components/studio/InviteLinks';
 
 interface InviteCardProps {
@@ -7,37 +7,22 @@ interface InviteCardProps {
   onClose: () => void;
 }
 
-/** The empty-room tile: who to bring in, with the same two links as the invite modal. */
+/**
+ * The empty seat next to you while nobody has joined: a quiet dashed tile with
+ * the two links, not a second invite dialog. Closing it gives the stage back.
+ */
 export function InviteCard({ sessionId, onClose }: InviteCardProps) {
   return (
-    <div className="w-full h-full bg-cue-soft backdrop-blur-xl rounded-cue-xl shadow-cue-panel flex flex-col border border-cue-hair overflow-hidden relative">
-      {/* Close button */}
-      <button
-        onClick={onClose}
-        className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center text-cue-faint hover:text-cue-text transition-colors rounded-full hover:bg-cue-soft z-10"
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-        </svg>
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[28px] border-2 border-dashed border-black/30 bg-white p-6">
+      <button type="button" onClick={onClose} aria-label="Hide" className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+        <X size={16} />
       </button>
-
-      <div className="p-4 md:p-6 overflow-y-auto h-full flex items-center justify-center">
-        <div className="space-y-4 md:space-y-6 text-center max-w-lg w-full">
-          {/* Heading */}
-          <div>
-            <h2 className="text-cue-text text-2xl font-bold mb-2">Invite people</h2>
-            <p className="text-cue-muted text-sm">
-              Invite people to join you for a recording session.
-            </p>
-          </div>
-
-          {/* Icon placeholder */}
-          <div className="w-32 h-32 md:w-48 md:h-48 mx-auto bg-cue-lime/15 rounded-full flex items-center justify-center">
-            <Users className="w-16 h-16 md:w-24 md:h-24 text-cue-lime" strokeWidth={1.5} />
-          </div>
-
-          <InviteLinks sessionId={sessionId} />
+      <div className="w-full max-w-md space-y-5">
+        <div>
+          <h2 className="font-tape-display text-[24px] font-medium leading-tight text-black">Waiting for your guests</h2>
+          <p className="mt-1 text-[14px] text-[#4A4E55]">Send a link. They join from the browser, no download.</p>
         </div>
+        <InviteLinks sessionId={sessionId} />
       </div>
     </div>
   );

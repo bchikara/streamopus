@@ -49,25 +49,22 @@ function LinkRow({ label, hint, url }: { label: string; hint: string; url: strin
     }
   };
   return (
-    <div className="rounded-cue-lg border border-cue-hair bg-cue-raised p-3 text-left">
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <p className="text-sm font-medium text-cue-text">{label}</p>
-        <p className="text-xs text-cue-faint">{hint}</p>
-      </div>
-      <div className="flex items-center gap-2">
+    <div className="text-left">
+      <p className="mb-1.5 text-[14px] text-black"><span className="font-semibold">{label}</span> <span className="text-[#4A4E55]">· {hint}</span></p>
+      <div className="flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-1 pl-4 pr-1">
         <input
           type="text"
           value={url ?? 'Making your link…'}
           readOnly
           onFocus={(e) => e.currentTarget.select()}
           aria-label={`${label} link`}
-          className="min-w-0 flex-1 bg-transparent font-mono text-xs text-cue-muted outline-none"
+          className="min-w-0 flex-1 truncate bg-transparent text-[13px] text-[#4A4E55] outline-none"
         />
         <button
           type="button"
           onClick={copy}
           disabled={!url}
-          className="flex shrink-0 items-center gap-2 rounded-cue bg-cue-lime px-4 py-2 text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-50"
+          className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-50 ${copied ? 'bg-black text-white' : 'bg-[#C7F000] text-black'}`}
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
           {copied ? 'Copied' : 'Copy'}
@@ -80,12 +77,12 @@ function LinkRow({ label, hint, url }: { label: string; hint: string; url: strin
 export function InviteLinks({ sessionId }: { sessionId: string }) {
   const { links, failed } = useInviteLinks(sessionId);
   if (failed) {
-    return <p role="alert" className="text-sm text-cue-danger">Could not load your invite links. Close this and try again.</p>;
+    return <p role="alert" className="text-[14px] text-[#C42A14]">Could not load your invite links. Close this and try again.</p>;
   }
   return (
-    <div className="space-y-3">
-      <LinkRow label="Guests" hint="On camera, no account needed" url={links?.guest ?? null} />
-      <LinkRow label="Producer" hint="Runs the show with you" url={links?.producer ?? null} />
+    <div className="space-y-4">
+      <LinkRow label="Guests" hint="on camera, no account needed" url={links?.guest ?? null} />
+      <LinkRow label="Producer" hint="runs the show with you, off camera" url={links?.producer ?? null} />
     </div>
   );
 }
