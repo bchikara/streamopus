@@ -9,7 +9,7 @@ Loads when working under `frontend/`. See root `../CLAUDE.md` for product contex
 - Keep it lint-clean + tsc-clean: `npx eslint .` and `npx tsc --noEmit` before committing.
 
 ## Design system (match this)
-- Accent is **LIME `#C7F000`** via `cue-*` tokens in `app/globals.css` — NOT orange. Use `cue-lime`, `cue-surface`, `cue-raised`, `rounded-cue`, `text-cue-muted/faint`, etc.
+- Accent is **LIME `#C7F000`**, NOT orange. **The app uses the light "tape" theme everywhere, studio included** (owner, 2026-11-12): see root CLAUDE.md "Brand / design" and `components/tape/`. The dark `cue-*` tokens (`cue-surface`, `cue-raised`, ...) are the old theme; do not use them for new UI. Move screens over one feature at a time after research, never by flipping tokens globally.
 - Framer Motion for animation; Lottie (`lottie-react`) for the animated worker/step art (lime-recolored under `public/animations/`).
 
 ## Map

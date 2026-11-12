@@ -80,7 +80,9 @@ From `API_DESIGN.md`:
 - **GraphQL** only for nested/relational reads (projects, transcripts, recording-with-tracks). **REST** for everything else: auth, uploads, binary, simple CRUD, async job triggers.
 
 **Brand / design:**
-- Accent is **LIME `#C7F000`** via the `cue-*` design system (`frontend/app/globals.css`), NOT the orange in the global `~/.claude/CLAUDE.md`. This is intentional and final — do not raise the conflict. Match new UI to `cue-lime`.
+- Accent is **LIME `#C7F000`**, NOT the orange in the global `~/.claude/CLAUDE.md` (intentional and final; do not raise the conflict).
+- **Theme (owner, 2026-11-12): the whole app uses the light "tape" look**, including the studio: light background, black type, Tape fonts (`font-tape-display`), thick black outlines with the hard drop shadow `shadow-[0_4px_0_0_#000]`, black pill buttons, lime `#C7F000` for the main action, red `#FF3B1F` for recording or danger, grey `#F6F7F8` panels, `#4A4E55` secondary text. Video tiles stay dark. Reference: `components/tape/home/Sheet.tsx`, `components/tape/setups/`. The dark `cue-*` glass surfaces are the old theme. Alerts stay calm: one line, red only for a real failure.
+- **How to move a screen to the new theme (owner, 2026-11-12):** feature by feature, never a global recolour (a token flip across the studio left half-styled grey screens and was reverted). For each feature: research first (what users and best-in-class products show, with sources), agree the design with the owner, then build that one screen fully, verify it, commit.
 - **Before building or restyling ANY UI, run the `design-inspiration` skill first** — establish how best-in-class products (Discord, FaceTime, Meet, Linear, Riverside, Loom, Figma) solve that exact problem, extract the behavioral pattern, *then* build it in cue/lime via `studio-ui`. Not optional, and not just for big surfaces. Name the reference in a comment on the component so the reasoning survives. Skipping this is how the studio got a full-screen blocking modal for routine reconnects — a pattern no real-time product uses.
 
 **Git:** work on a branch (current: `redesign-foundation`), commit/push only when asked.
