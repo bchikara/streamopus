@@ -4,6 +4,7 @@ import { SceneRenderer } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Scene } from '@/lib/stage/scene';
 import { sample } from './EditorCanvas';
+import { useBrand } from './ColorField';
 
 /**
  * The scene's 9:16 version next to the canvas (Streamlabs dual output shows
@@ -17,7 +18,7 @@ export function VerticalPreview({ scene, scenes, people, sources }: { scene: Sce
     <aside aria-label="Vertical 9:16 preview" className="flex w-[220px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-[#E3E5E8] bg-[#F7F8F9] p-3">
       <p className="text-[12px] font-semibold text-black">Vertical 9:16</p>
       <div className="relative overflow-hidden rounded-[6px] bg-[#121316] shadow-[0_0_0_1px_rgba(0,0,0,0.08)]">
-        <SceneRenderer tiles={sample(people)} scene={scene} mode="edit" asset={assetUrl} sources={sources} scenes={scenes} format="portrait" />
+        <SceneRenderer tiles={sample(people)} scene={scene} mode="edit" asset={assetUrl} sources={sources} scenes={scenes} format="portrait" brand={useBrand()} />
         <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-b border-dashed border-white/40" style={{ height: '13%' }} />
         <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-dashed border-white/40" style={{ height: '25%' }} />
       </div>

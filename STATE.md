@@ -15,7 +15,7 @@ _Last updated: 2026-11-11 (end of session)_
 
 **Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint has only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). Checks all pass: `lib/stage/__checks__/*` (layout, people, scene), `lib/recording/__checks__/segmented-take.check.mjs` (31), `backend/src/services/__checks__/take-stitch.check.mjs` (21), `backend/src/queues/__checks__/take-assembly.check.ts` (20).
 
-**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). 9:16 and 1:1 are finished (hand placement, canvas per destination, real 1080x1920 and 1080x1080 streams verified), and the people dropdown became a stepper. Next: S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`).
+**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). 9:16 and 1:1 are finished (hand placement, canvas per destination, real 1080x1920 and 1080x1080 streams verified), and the people dropdown became a stepper. S1b slice 1 (brand kits) done. Next: S1b slice 2 (save scene as preset, save setup as template), then the composited local recording (P1 `scene-compositor`).
 
 **How to run and test locally (works, used today):**
 - `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`; `cd backend && npm run dev`; `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
@@ -25,6 +25,14 @@ _Last updated: 2026-11-11 (end of session)_
 - Stream renderer check: open `/egress?url=ws://localhost:7880&token=<jwt>` with a hidden subscribe-only token for the room (sign with `livekit-server-sdk` after `import 'dotenv/config'`; the raw `.env` secret line has a trailing character that dotenv strips, so reading it with grep gives a 401).
 - Gotcha: stop the backend dev server before `take-assembly.check.ts`, or its queue worker steals the check's job and fails it ("missing segments 0").
 - Gotcha: `backend/src/models/Session.ts` uses CRLF line endings; edit without converting them.
+
+## S1b slice 1: brand kits (2026-11-11, BUILT + verified)
+- A brand kit is its own document, shared by any of the user's setups (`backend/src/models/Brand.ts`, `utils/brandSchema.ts`, REST `/api/brands`; `Setup.brandId`). Holds colours (accent, primary, background, surface, text), heading and body fonts (10 Google Fonts), name-tag style (bar, pill, box, minimal), webcam frame (radius, border, colour) and logo.
+- Scenes refer to it by tokens: colour props `@accent` etc. with optional alpha (`@accent:ee`), text `font` `@heading`/`@body`/a font name, image `src: '@logo'`. Renderer resolves them (`frontend/lib/stage/brand.ts`); name tags, frames, avatars and the canvas background always follow the brand. The brand travels in stage state and room metadata, so the studio preview and the stream use it; saving a brand refreshes live sessions using it.
+- UI: Setups detail has a **Brand** tab (`BrandPanel.tsx`: pick or create a brand, colours, fonts, name-tag cards, frame, logo, live preview of a real scene). Scene editor colour fields are `ColorField` (brand swatches first, then a custom colour; `BrandContext`), text has a Font picker, image sources can "Use the brand logo". Starter templates now use tokens and a logo corner, so they install in the setup's brand.
+- Fixed on the way: Setups editor never sent each destination's 16:9 / 9:16 / 1:1 choice on save; colour tokens with alpha were rejected by the scene sanitizer.
+- Verified: `lib/stage/__checks__/brand.check.mjs` 8/8, backend brand + token sanitizers, Playwright on a throwaway setup and brand (create, recolour, pill tags, Bebas heading, save; inspector swatch stores `@accent`; the real `/egress` page draws orange pill name tags).
+- **Next (S1b slice 2):** save a scene as a preset and a whole setup (scenes + brand) as a template, listed in "Start from a show type" and the scene template dialog.
 
 ## Canvas formats finished + people preview control (2026-11-11, BUILT + verified)
 - **Square 1:1** end to end like 9:16: `canvasScene(scene, 'square')` (small 4% title-safe margin, no phone bands), hand placement stored on `Scene.square`, editor mode 1:1, studio preview 16:9 / 9:16 / 1:1, destinations 16:9 / 9:16 / 1:1 (Setups editor and the studio chip cycles), egress `layout=square` at 1080x1080. `lib/stage/vertical.ts` is now format-generic (`placeLayer(l, format)`, `fromCanvas`, `OVERRIDES`).

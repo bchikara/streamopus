@@ -9,6 +9,7 @@ import { DEFAULT_TRANSITION, newId, type Scene } from '@/lib/stage/scene';
 import { saveScenes, type Setup } from './api';
 import { TemplateDialog } from './scenes/TemplateDialog';
 import { blankScene } from './scenes/templates';
+import type { Brand } from '@/lib/stage/brand';
 
 /**
  * A setup's scenes at a glance, managed in place (Streamlabs scene list, as
@@ -22,7 +23,8 @@ const TILES: StageTile[] = [{ key: 'h', name: 'Host', stream: null, cameraOn: fa
 const ICON = `grid h-8 w-8 place-items-center rounded-full bg-white/90 text-black shadow hover:bg-white ${FOCUS}`;
 const T_LABEL = { cut: 'Cut', fade: 'Fade', slide: 'Slide', stinger: 'Stinger' } as const;
 
-function SceneCard({ s, all, edit, onRename, onDuplicate, onDelete, only, drag }: {
+function SceneCard({ s, all, edit, onRename, onDuplicate, onDelete, only, drag, brand }: {
+  brand?: Brand;
   s: Scene; all: Scene[]; edit: string; onRename: (n: string) => void; onDuplicate: () => void; onDelete: () => void; only: boolean;
   drag: { onDragStart: () => void; onDragOver: (e: React.DragEvent) => void; onDrop: () => void; over: boolean };
 }) {
@@ -33,7 +35,7 @@ function SceneCard({ s, all, edit, onRename, onDuplicate, onDelete, only, drag }
     <li draggable={!renaming} onDragStart={drag.onDragStart} onDragOver={drag.onDragOver} onDrop={drag.onDrop}
       className={`group relative cursor-grab rounded-[16px] border bg-white p-2 active:cursor-grabbing ${drag.over ? 'border-black ring-2 ring-[#C7F000]' : 'border-[#E3E5E8] hover:border-[#9AA0A8]'}`}>
       <Link href={`${edit}?scene=${s.id}`} draggable={false} className={`block overflow-hidden rounded-[10px] ${FOCUS}`} aria-label={`Edit ${s.name}`}>
-        <span className="pointer-events-none block" aria-hidden><SceneRenderer tiles={TILES} scene={s} scenes={all} mode="edit" asset={assetUrl} /></span>
+        <span className="pointer-events-none block" aria-hidden><SceneRenderer tiles={TILES} scene={s} scenes={all} mode="edit" asset={assetUrl} brand={brand} /></span>
       </Link>
       <div className="absolute right-4 top-4 hidden gap-1 group-hover:flex group-focus-within:flex">
         <button type="button" aria-label={`Duplicate ${s.name}`} onClick={onDuplicate} className={ICON}><Copy size={14} /></button>
@@ -59,7 +61,7 @@ function SceneCard({ s, all, edit, onRename, onDuplicate, onDelete, only, drag }
   );
 }
 
-export function ScenesOverview({ setup, onSaved }: { setup: Setup; onSaved: (s: Setup) => void }) {
+export function ScenesOverview({ setup, onSaved, brand }: { setup: Setup; onSaved: (s: Setup) => void; brand?: Brand }) {
   const edit = `/dashboard/setups/${setup.id}/scenes`;
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -82,7 +84,7 @@ export function ScenesOverview({ setup, onSaved }: { setup: Setup; onSaved: (s: 
       {note && <p role="status" className="mt-3 rounded-[12px] bg-[#FFF6E5] px-3 py-2 text-[13px] text-[#5C4100]">{note}</p>}
       <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" onDragEnd={() => { setDragFrom(null); setOver(null); }}>
         {scenes.map((s, i) => (
-          <SceneCard key={s.id} s={s} all={scenes} edit={edit} only={scenes.length === 1}
+          <SceneCard key={s.id} s={s} all={scenes} edit={edit} brand={brand} only={scenes.length === 1}
             onRename={(name) => void save(scenes.map((x) => (x.id === s.id ? { ...x, name } : x)))}
             onDuplicate={() => void save([...scenes.slice(0, i + 1), { ...s, id: newId(), name: `${s.name} copy`, hotkey: '', layers: s.layers.map((l) => ({ ...l, id: newId() })) }, ...scenes.slice(i + 1)])}
             onDelete={() => void save(scenes.filter((x) => x.id !== s.id))}

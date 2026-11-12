@@ -20,6 +20,8 @@ import { MultiPanel } from './MultiPanel';
 import { SceneSettings } from './SceneSettings';
 import { Splitter, useStoredSize } from './Splitter';
 import { useWorkspace, type Keys } from './useWorkspace';
+import { BrandContext } from './ColorField';
+import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 
 /**
  * The scene workspace, laid out like Streamlabs Desktop (owner, 2026-11-11:
@@ -99,7 +101,7 @@ const CANVAS_MODES = [
 ] as const;
 const ASPECT = { landscape: 16 / 9, portrait: 9 / 16, square: 1 } as const;
 
-export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number }) {
+export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, brand = DEFAULT_BRAND }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number; brand?: Brand }) {
   const [canvasMode, setCanvasMode] = useStoredSize('vertical', 0, 0, CANVAS_MODES.length - 1);
   const format = CANVAS_MODES[canvasMode].format;
   const w = useWorkspace(setupId, initial, firstScene, rev, format);
@@ -129,6 +131,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
   const many = w.selected.length > 1 ? w.layerOps.pick(w.selected) : [];
 
   return (
+    <BrandContext.Provider value={brand}>
     <div className="fixed inset-0 flex flex-col bg-[#ECEDEF] text-black">
       <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2">
         <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} /></Link>
@@ -213,5 +216,6 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
       <ContextMenu menu={menu} hidden={menuLayer ? !menuLayer.visible : false} locked={Boolean(menuLayer?.locked)} canPaste={w.canPaste} onClose={() => setMenu(null)} onCommand={(c) => w.command(c, menu?.layerId ?? null)} />
       <TemplateDialog open={templates} onClose={() => setTemplates(false)} onPick={w.sceneOps.template} />
     </div>
+    </BrandContext.Provider>
   );
 }

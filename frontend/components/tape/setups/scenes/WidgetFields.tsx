@@ -2,6 +2,7 @@
 
 import type { Layer } from '@/lib/stage/scene';
 import { FIELD, LABEL, type Edit } from './SourceFields';
+import { ColorField } from './ColorField';
 
 /** Settings for the widgets Cue draws itself (countdown, clock, lower third, ticker, goal, custom). */
 
@@ -22,9 +23,9 @@ function Look({ p, set, number }: { p: Layer['props']; set: (v: Layer['props']) 
   return (
     <div className="grid grid-cols-2 gap-2">
       <label className={LABEL}>Size<input type="number" step={0.2} min={0.5} max={20} value={Number(p.size)} onChange={(e) => e.target.value && set({ size: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>
-      <label className={LABEL}>Text<input type="color" value={String(p.color).slice(0, 7)} onChange={(e) => set({ color: e.target.value })} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>
-      <label className={LABEL}>{number ?? 'Accent'}<input type="color" value={String(p.accent).slice(0, 7)} onChange={(e) => set({ accent: e.target.value })} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>
-      <label className={LABEL}>Background<input type="color" value={String(p.background).slice(0, 7)} onChange={(e) => set({ background: `${e.target.value}cc` })} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>
+      <div className="col-span-2"><ColorField label="Text" value={String(p.color)} onChange={(v) => set({ color: v })} /></div>
+      <div className="col-span-2"><ColorField label={number ?? 'Accent'} value={String(p.accent)} onChange={(v) => set({ accent: v })} /></div>
+      <div className="col-span-2"><ColorField label="Background" value={String(p.background)} alpha="cc" onChange={(v) => set({ background: v })} /></div>
       <button type="button" onClick={() => set({ background: '#00000000' })} className="col-span-2 text-left text-[12px] underline">No background</button>
     </div>
   );

@@ -480,6 +480,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
           hostId={backstage.hostId}
           scene={backstage.liveScene?.active ?? null}
+          brand={backstage.liveScene?.brand}
           sources={sceneSources.streams}
           next={studioOn && nextScene ? backstage.liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
           onTransition={() => { const ls = backstage.liveScene; if (ls && nextScene) socket?.emit('scene:set', { sessionId, setupId: ls.setupId, sceneId: nextScene }); setNextScene(null); }}

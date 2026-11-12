@@ -34,6 +34,8 @@ export interface ISetup extends Document {
   scenes: Scene[];
   /** Goes up on every scenes save; an editor saving from an older one is refused, so a stale tab never overwrites newer work. */
   scenesRev: number;
+  /** The brand kit its scenes are drawn with (models/Brand); none = Cue's default look. */
+  brandId?: mongoose.Types.ObjectId;
   lastUsedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -56,6 +58,7 @@ const SetupSchema = new Schema<ISetup>({
   destinations: { type: [DestinationSchema], default: [] },
   scenes: { type: Schema.Types.Mixed, default: defaultScenes },
   scenesRev: { type: Number, default: 0 },
+  brandId: { type: Schema.Types.ObjectId, ref: 'Brand' },
   lastUsedAt: { type: Date },
 }, { timestamps: true });
 

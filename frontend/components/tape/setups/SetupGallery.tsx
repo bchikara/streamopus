@@ -7,6 +7,7 @@ import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer'
 import { assetUrl } from '@/lib/stage/assets';
 import { PlatformMark } from './PlatformMark';
 import type { Setup } from './api';
+import type { Brand } from '@/lib/stage/brand';
 
 /**
  * All setups as cards (Streamlabs' scene-collection manager, Figma's file
@@ -57,13 +58,13 @@ function CardMenu({ s, act, onRename }: { s: Setup; act: CardActions; onRename: 
   );
 }
 
-function SetupCard({ s, act }: { s: Setup; act: CardActions }) {
+function SetupCard({ s, act, brand }: { s: Setup; act: CardActions; brand?: Brand }) {
   const [renaming, setRenaming] = useState(false);
   const first = s.scenes[0];
   return (
     <li className="group rounded-[18px] border border-[#E3E5E8] bg-white p-2 transition-shadow hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)]">
       <button type="button" onClick={() => act.open(s)} className={`block w-full overflow-hidden rounded-[12px] ${FOCUS}`} aria-label={`Open ${s.name}`}>
-        <span className="pointer-events-none block" aria-hidden>{first && <SceneRenderer tiles={TILES} scene={first} scenes={s.scenes} mode="edit" asset={assetUrl} />}</span>
+        <span className="pointer-events-none block" aria-hidden>{first && <SceneRenderer tiles={TILES} scene={first} scenes={s.scenes} mode="edit" asset={assetUrl} brand={brand} />}</span>
       </button>
       <div className="flex items-start gap-2 px-1.5 pb-1 pt-2.5">
         <div className="min-w-0 flex-1">
@@ -84,10 +85,10 @@ function SetupCard({ s, act }: { s: Setup; act: CardActions }) {
   );
 }
 
-export function SetupGallery({ setups, act, onNew }: { setups: Setup[]; act: CardActions; onNew: () => void }) {
+export function SetupGallery({ setups, act, onNew, brands = [] }: { setups: Setup[]; act: CardActions; onNew: () => void; brands?: Brand[] }) {
   return (
     <ul className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      {setups.map((s) => <SetupCard key={s.id} s={s} act={act} />)}
+      {setups.map((s) => <SetupCard key={s.id} s={s} act={act} brand={brands.find((b) => b.id === s.brandId)} />)}
       <li>
         <button type="button" onClick={onNew} className={`grid h-full min-h-[260px] w-full place-items-center rounded-[18px] border-[1.5px] border-dashed border-[#C9CDD2] text-center hover:border-black ${FOCUS}`}>
           <span><Plus size={26} className="mx-auto" /><span className="mt-2 block text-[15px] font-semibold">New setup</span><span className="block text-[13px] text-[#6B6F76]">Start from a show type or blank</span></span>

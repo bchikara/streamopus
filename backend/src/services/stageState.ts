@@ -6,6 +6,8 @@ import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
 import { withNested, type Scene } from '../utils/sceneSchema';
+import Brand from '../models/Brand';
+import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 
 /**
  * Who is on stage, who is backstage, and who is talking privately, for one
@@ -30,6 +32,8 @@ export interface LiveScene {
   scenes: Scene[];
   /** The active scene's layers, so the studio preview draws what the stream draws. */
   active: Scene;
+  /** The setup's brand kit (colours, fonts, name tags, frames) that the scene's tokens resolve to. */
+  brand: BrandKit;
 }
 
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
@@ -81,6 +85,9 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   // Scene sources inside it travel with it, so the preview and the stream can draw them.
   const active = picked && live ? withNested(picked, live.scenes) : null;
   activeScenes.set(sessionId, active ?? null);
+  const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
+  const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
+  activeBrands.set(sessionId, brand);
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy };
@@ -92,7 +99,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     looks,
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
     talks: talksOf(sessionId),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand } : null,
   };
 }
 
@@ -105,13 +112,14 @@ export function seatOrder(stage: string[], saved: string[]): string[] {
 /** The setup a session shows: the one chosen for it, else the host's default. */
 async function liveSetup(hostId: string, setupId?: string) {
   const query = setupId && mongoose.Types.ObjectId.isValid(setupId) ? { _id: setupId, userId: hostId } : { userId: hostId, isDefault: true };
-  const setup = await Setup.findOne(query).select('name scenes');
+  const setup = await Setup.findOne(query).select('name scenes brandId');
   if (!setup || !Array.isArray(setup.scenes) || setup.scenes.length === 0) return null;
   return setup;
 }
 
-/** Full definition of each session's active scene, for the room metadata mirror. */
+/** Full definition of each session's active scene and its brand, for the room metadata mirror. */
 const activeScenes = new Map<string, Scene | null>();
+const activeBrands = new Map<string, BrandKit>();
 
 /**
  * The stream renderer (LiveKit egress template) has no Cue account, so it
@@ -121,7 +129,7 @@ const activeScenes = new Map<string, Scene | null>();
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
     const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null }));
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND }));
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });

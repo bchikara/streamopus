@@ -6,6 +6,7 @@ import { WidgetView } from './WidgetView';
 import { ChromaDefs, filterStyles } from './filters';
 import { SeatDrag, type SeatControls } from './SeatDrag';
 import { CANVAS } from '@/lib/stage/vertical';
+import { DEFAULT_BRAND, brandColor, brandFont, brandLayer, type Brand } from '@/lib/stage/brand';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
 
 /**
@@ -28,24 +29,39 @@ const Placeholder = ({ label }: { label: string }) => (
   <div className="grid h-full w-full place-items-center border-2 border-dashed border-white/40 bg-white/[0.06] text-white/80" style={{ fontSize: '1.2cqw' }}>{label}</div>
 );
 
-/** `k` keeps the tag the same size in pixels on any canvas: 1 on 1920-wide, 1920/1080 on the 9:16 canvas. */
-function NameTag({ name, accent, scale, k = 1 }: { name: string; accent: string; scale: number; k?: number }) {
+/**
+ * Name tag in the brand's style (bar, pill, box or minimal) and body font.
+ * `k` keeps the tag the same size in pixels on any canvas: 1 on 1920-wide, 1920/1080 on the 9:16 canvas.
+ */
+function NameTag({ name, brand, scale, k = 1 }: { name: string; brand: Brand; scale: number; k?: number }) {
+  const c = brand.colors;
+  const style = brand.nameTag;
+  const look: Record<Brand['nameTag'], React.CSSProperties> = {
+    bar: { background: 'rgba(11,10,10,0.72)', color: '#fff', borderRadius: `${0.5 * k}cqw` },
+    pill: { background: c.accent, color: c.background, borderRadius: '99cqw', padding: `${0.35 * k}cqw ${1.1 * k}cqw` },
+    box: { background: c.surface, color: c.text, borderRadius: `${0.15 * k}cqw`, borderBottom: `${0.25 * k}cqw solid ${c.accent}` },
+    minimal: { background: 'transparent', color: '#fff', textShadow: '0 0.1cqw 0.4cqw rgba(0,0,0,0.8)' },
+  };
   return (
-    <span className="absolute flex items-center" style={{ left: '3%', bottom: '5%', gap: `${0.4 * k}cqw`, padding: `${0.35 * k}cqw ${0.8 * k}cqw`, borderRadius: `${0.5 * k}cqw`, background: 'rgba(11,10,10,0.72)', color: '#fff', fontSize: `${Math.min(1.6, Math.max(1.05, scale * 0.032)) * k}cqw`, fontWeight: 600, whiteSpace: 'nowrap' }}>
-      <span style={{ width: `${0.3 * k}cqw`, alignSelf: 'stretch', background: accent, borderRadius: `${0.2 * k}cqw` }} />{name}
+    <span className="absolute flex items-center" style={{ left: '3%', bottom: '5%', gap: `${0.4 * k}cqw`, padding: `${0.35 * k}cqw ${0.8 * k}cqw`, fontSize: `${Math.min(1.6, Math.max(1.05, scale * 0.032)) * k}cqw`, fontWeight: 600, whiteSpace: 'nowrap', fontFamily: brandFont('@body', brand), ...look[style] }}>
+      {style === 'bar' && <span style={{ width: `${0.3 * k}cqw`, alignSelf: 'stretch', background: c.accent, borderRadius: `${0.2 * k}cqw` }} />}{name}
     </span>
   );
 }
 
 /** A person's own framing (set in the studio) wins over the layer's: Fit shows the whole video, the focus moves the crop. */
-function PersonView({ p, accent, nameTag, scale, fit = 'cover', k = 1 }: { p: StagePerson; accent: string; nameTag: boolean; scale: number; fit?: string; k?: number }) {
+function PersonView({ p, brand, nameTag, scale, fit = 'cover', k = 1 }: { p: StagePerson; brand: Brand; nameTag: boolean; scale: number; fit?: string; k?: number }) {
   const objectFit = p.fit === 'fit' ? 'contain' : p.fit === 'fill' ? 'cover' : fit;
+  const accent = brand.colors.accent;
+  // The brand's webcam frame: a border in its colour; the speaking ring sits inside it.
+  const frame = brand.frame.border > 0 ? `inset 0 0 0 ${(brand.frame.border / 19.2) * k}cqw ${brandColor(brand.frame.color, brand)}` : '';
+  const ring = p.speaking ? `inset 0 0 0 ${(0.25 + brand.frame.border / 19.2) * k}cqw ${accent}` : '';
   return (
-    <div className="relative h-full w-full overflow-hidden" style={{ background: '#2B2E33', boxShadow: p.speaking ? `inset 0 0 0 0.25cqw ${accent}` : 'none' }}>
+    <div className="relative h-full w-full overflow-hidden" style={{ background: brand.colors.surface, boxShadow: [ring, frame].filter(Boolean).join(', ') || 'none' }}>
       {p.stream && p.cameraOn
         ? <Video stream={p.stream} fit={objectFit} position={`${p.fx ?? 50}% ${p.fy ?? 50}%`} />
-        : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square place-items-center rounded-full font-semibold" style={{ width: `${scale * 0.22}cqw`, background: accent, color: '#0B0A0A', fontSize: `${scale * 0.09}cqw` }}>{p.name.charAt(0).toUpperCase()}</span></div>}
-      {nameTag && <NameTag name={p.name} accent={accent} scale={scale} k={k} />}
+        : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square place-items-center rounded-full font-semibold" style={{ width: `${scale * 0.22}cqw`, background: accent, color: brand.colors.background, fontSize: `${scale * 0.09}cqw`, fontFamily: brandFont('@heading', brand) }}>{p.name.charAt(0).toUpperCase()}</span></div>}
+      {nameTag && <NameTag name={p.name} brand={brand} scale={scale} k={k} />}
     </div>
   );
 }
@@ -54,6 +70,8 @@ const BIND_LABEL = (bind: string) => (bind === 'host' ? 'Host' : bind === 'speak
 
 interface Ctx {
   people: Map<string, StagePerson[]>; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
+  /** The setup's brand kit: colour and font tokens, name tags, webcam frames. */
+  brand: Brand;
   /** The host's own captured sources (webcams, screen/window), by layer id. */
   sources: Map<string, MediaStream>;
   /** Where each grid really sits once it has made room for overlays (canvas %). */
@@ -84,7 +102,7 @@ function PeopleGrid({ layer, box, ctx }: { layer: Layer; box: Rect; ctx: Ctx }) 
   const rects = arrangePeople(list.length + (extra ? 1 : 0), px, { preset: (String(p.layout || 'auto')) as PeoplePreset, gap: edge ? 0 : 16, featured });
   // The grid's own frame follows the room it was given; tiles are placed inside it.
   const frame = { left: `${((box.x - layer.x) / layer.w) * 100}%`, top: `${((box.y - layer.y) / layer.h) * 100}%`, width: `${(box.w / layer.w) * 100}%`, height: `${(box.h / layer.h) * 100}%` };
-  const radius = edge ? 0 : 0.625;
+  const radius = edge ? 0 : ctx.brand.frame.radius / 19.2;
   // Avatar and name tag follow each tile's 16:9-equivalent size in canvas % (a tile's height in % is the
   // width of a 16:9 box that tall), so a spotlit person is big and a small side tile stays tidy.
   const scaleOf = (r: Rect) => Math.min((box.w * r.w) / 100, (box.h * r.h) / 100);
@@ -93,7 +111,7 @@ function PeopleGrid({ layer, box, ctx }: { layer: Layer; box: Rect; ctx: Ctx }) 
       {list.map((person, i) => rects[i].w > 0 && (
         <div key={person.key} className="absolute overflow-hidden transition-all duration-300" style={{ left: `${rects[i].x}%`, top: `${rects[i].y}%`, width: `${rects[i].w}%`, height: `${rects[i].h}%`, borderRadius: `${radius}cqw` }}>
           <SeatDrag seat={person.key} controls={ctx.seats}>
-            <PersonView p={person} accent={ctx.accent} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 200} scale={scaleOf(rects[i])} fit={p.fit === 'fit' ? 'contain' : 'cover'} k={CANVAS.landscape.w / ctx.canvas.w} />
+            <PersonView p={person} brand={ctx.brand} nameTag={Boolean(p.nameTags) && (rects[i].h / 100) * px.h >= 200} scale={scaleOf(rects[i])} fit={p.fit === 'fit' ? 'contain' : 'cover'} k={CANVAS.landscape.w / ctx.canvas.w} />
           </SeatDrag>
         </div>
       ))}
@@ -144,20 +162,21 @@ function Slideshow({ srcs, seconds, fit, asset }: { srcs: string[]; seconds: num
   return <img key={i} src={asset(srcs[i % srcs.length])} alt="" className="h-full w-full" style={{ objectFit: fit as 'contain' }} />;
 }
 
-function LayerContent({ layer, ctx }: { layer: Layer; ctx: Ctx }) {
+function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
+  const layer = brandLayer(raw, ctx.brand);
   const p = layer.props;
   switch (layer.type) {
     case 'color': return <div className="h-full w-full" style={{ background: String(p.color) }} />;
     // eslint-disable-next-line @next/next/no-img-element -- the renderer must draw the creator's exact file (also inside egress), not an optimised proxy
-    case 'image': return p.src ? <img src={ctx.asset(String(p.src))} alt="" className="h-full w-full" style={{ objectFit: String(p.fit) as 'contain' }} /> : ctx.mode === 'edit' ? <Placeholder label="Image: choose a file" /> : null;
+    case 'image': return p.src ? <img src={ctx.asset(String(p.src))} alt="" className="h-full w-full" style={{ objectFit: String(p.fit) as 'contain' }} /> : ctx.mode === 'edit' ? <Placeholder label={raw.props.src === '@logo' ? 'Brand logo: add one in the Brand tab' : 'Image: choose a file'} /> : null;
     case 'video': return p.src ? <Video src={ctx.asset(String(p.src))} fit={String(p.fit)} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted) || ctx.mode === 'edit'} volume={layer.volume ?? 1} /> : ctx.mode === 'edit' ? <Placeholder label="Video: choose a file" /> : null;
     case 'text': return (
-      <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{String(p.text)}</div>
+      <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), fontFamily: brandFont(p.font, ctx.brand), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{String(p.text)}</div>
     );
     case 'screen': return ctx.screen ? <div className="h-full w-full bg-black"><Video stream={ctx.screen} fit={String(p.fit)} /></div> : ctx.mode === 'edit' ? <Placeholder label="Screen share" /> : null;
     case 'person': {
       const who = ctx.people.get(layer.id)?.[0];
-      return who ? <PersonView p={who} accent={ctx.accent} nameTag={Boolean(p.nameTag)} scale={Math.min(layer.w, layer.h)} k={CANVAS.landscape.w / ctx.canvas.w} /> : ctx.mode === 'edit' ? <Placeholder label={BIND_LABEL(String(p.bind))} /> : null;
+      return who ? <PersonView p={who} brand={ctx.brand} nameTag={Boolean(p.nameTag)} scale={Math.min(layer.w, layer.h)} k={CANVAS.landscape.w / ctx.canvas.w} /> : ctx.mode === 'edit' ? <Placeholder label={BIND_LABEL(String(p.bind))} /> : null;
     }
     case 'camera': {
       const stream = ctx.sources.get(layer.id) ?? ctx.sources.get(sourceKey(layer) ?? '');
@@ -182,11 +201,11 @@ function LayerContent({ layer, ctx }: { layer: Layer; ctx: Ctx }) {
       if (!child) return ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: choose a scene to show`} /> : null;
       return (
         <div className="absolute inset-0 overflow-hidden" style={{ containerType: 'size' }}>
-          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} />
+          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} brand={ctx.brand} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} />
         </div>
       );
     }
-    case 'widget': return <WidgetView layer={layer} edit={ctx.mode === 'edit'} />;
+    case 'widget': return <div className="h-full w-full" style={{ fontFamily: brandFont('@body', ctx.brand) }}><WidgetView layer={layer} edit={ctx.mode === 'edit'} /></div>;
     case 'grid': return <PeopleGrid layer={layer} box={ctx.gridBox.get(layer.id) ?? layer} ctx={ctx} />;
   }
 }
@@ -196,7 +215,7 @@ function layerTransform(l: Layer): string | undefined {
   return t || undefined;
 }
 
-export function LayerStage({ scene, people, screen, mode, accent, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape }: {
+export function LayerStage({ scene, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape }: {
   scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
   sources?: Map<string, MediaStream>;
   /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
@@ -205,9 +224,12 @@ export function LayerStage({ scene, people, screen, mode, accent, asset, sources
   seats?: SeatControls;
   /** Canvas size in px; portrait for the 9:16 output. */
   canvas?: { w: number; h: number };
+  /** Brand kit; without one the accent alone styles the default look. */
+  brand?: Brand;
 }) {
+  const kit = brand ?? { ...DEFAULT_BRAND, colors: { ...DEFAULT_BRAND.colors, accent } };
   const ctx: Ctx = {
-    people: placePeople(scene, people), screen, mode, accent, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
+    people: placePeople(scene, people), screen, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
     scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats,
   };
   return (

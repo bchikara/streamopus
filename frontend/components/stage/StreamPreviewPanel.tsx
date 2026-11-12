@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Sheet } from '@/components/cue/Sheet';
 import type { SeatLook } from '@/lib/studio/routing';
+import type { Brand } from '@/lib/stage/brand';
 import { SeatFraming } from './SeatFraming';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { SceneRenderer, type StageTile } from './SceneRenderer';
@@ -23,6 +24,8 @@ interface Props {
   me: { id: string; name: string; stream: MediaStream | null; cameraOn: boolean; onStage: boolean };
   hostId: string;
   scene: Scene | null;
+  /** The live setup's brand kit. */
+  brand?: Brand;
   /** The host's captured scene sources by key (see useSceneSources). */
   sources?: Map<string, MediaStream>;
   /** Studio Mode (OBS): the scene picked to go next, shown above the live one with a Transition button. */
@@ -34,7 +37,7 @@ interface Props {
   onLook?: (userId: string, look: SeatLook) => void;
 }
 
-export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, sources, next, onTransition, looks = {}, onSwap, onLook }: Props) {
+export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, brand, sources, next, onTransition, looks = {}, onSwap, onLook }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const [format, setFormat] = useState<'landscape' | 'portrait' | 'square'>('landscape');
   const portrait = format === 'portrait';
@@ -65,13 +68,13 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
               <button type="button" onClick={onTransition} className="rounded-full bg-cue-lime px-3 py-1 text-xs font-semibold text-cue-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">Transition</button>
             </p>
             <div className={`overflow-hidden rounded-cue border-2 border-dashed border-cue-lime/60 ${narrow ? 'mx-auto w-1/2' : ''}`}>
-              <SceneRenderer tiles={tiles} scene={next} mode="edit" asset={assetUrl} sources={sources} screen={screen} format={format} />
+              <SceneRenderer tiles={tiles} scene={next} mode="edit" asset={assetUrl} sources={sources} screen={screen} format={format} brand={brand} />
             </div>
           </div>
         )}
         {next && <p className="text-xs font-semibold text-cue-muted">Program: {scene?.name ?? 'Auto layout'}</p>}
         <div className={`overflow-hidden rounded-cue border ${next ? 'border-cue-live/60' : 'border-white/[0.08]'} ${narrow}`}>
-          <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} />
+          <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} brand={brand} />
         </div>
         {portrait && <p className="text-xs leading-relaxed text-cue-muted">The vertical stream follows this scene: people sit in the phone-safe area, titles stay clear of the app&apos;s buttons. Destinations set to 9:16 get this picture.</p>}
         {format === 'square' && <p className="text-xs leading-relaxed text-cue-muted">The square stream follows this scene. Destinations set to 1:1 get this picture.</p>}

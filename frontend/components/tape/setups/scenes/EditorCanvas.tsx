@@ -6,6 +6,7 @@ import type { CanvasFormat } from '@/lib/stage/vertical';
 import { assetUrl } from '@/lib/stage/assets';
 import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
 import { snapEdge, snapLines, snapMove } from './snap';
+import { useBrand } from './ColorField';
 
 /**
  * The OBS-style canvas: the real renderer underneath (so the editor shows
@@ -81,6 +82,7 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
   /** Which canvas is edited; on 9:16 the scene's layers are already its vertical placement. */
   format?: CanvasFormat;
 }) {
+  const brand = useBrand();
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const last = useRef<Patches | null>(null);
@@ -153,7 +155,7 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
   const outline = cropMode ? 'outline-[#FF3B1F]' : 'outline-[#C7F000]';
   return (
     <div className="relative select-none bg-[#121316] shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_2px_6px_rgba(0,0,0,0.10)]" style={{ clipPath: 'inset(-8px)' }}>
-      <SceneRenderer tiles={sample(people)} scene={scene} mode="edit" asset={assetUrl} sources={sources} scenes={scenes} format={format} placed />
+      <SceneRenderer tiles={sample(people)} scene={scene} mode="edit" asset={assetUrl} sources={sources} scenes={scenes} format={format} placed brand={brand} />
       <div ref={box} className="absolute inset-0 z-10" onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={(e) => startMarquee(e)} onContextMenu={(e) => { e.preventDefault(); onMenu?.(null, e.clientX, e.clientY); }}>
         {drawn.map((l) => (
           <div key={l.id} role="button" aria-label={`Select ${l.name}`} tabIndex={-1} onPointerDown={(e) => { if (e.button === 0) start(e, l, 'move'); else e.stopPropagation(); }}

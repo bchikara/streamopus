@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { FONTS, isColorToken } from './brandSchema';
 
 /**
  * Scenes made of layers (OBS-style, docs/setups/06-customization-obs-streamlabs.md).
@@ -51,10 +52,14 @@ const num = (v: unknown, min: number, max: number, dflt: number) => {
 const str = (v: unknown, max: number, dflt = '') => (typeof v === 'string' ? v.slice(0, max) : dflt);
 const bool = (v: unknown, dflt: boolean) => (typeof v === 'boolean' ? v : dflt);
 const id = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : randomUUID());
-const colour = (v: unknown, dflt: string) => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : dflt);
+/** A hex colour, or a brand token (`@accent`...) so the scene follows its brand kit (utils/brandSchema). */
+const colour = (v: unknown, dflt: string) => (typeof v === 'string' && (/^#[0-9a-f]{3,8}$/i.test(v) || isColorToken(v)) ? v : dflt);
+/** A brand font token or one of the loadable fonts; empty = the brand's body font. */
+const fontProp = (v: unknown) => (v === '@heading' || v === '@body' || (FONTS as readonly string[]).includes(String(v)) ? String(v) : '');
 const media = (v: unknown) => {
   const s = str(v, 500);
-  return /^\/api\/setups\/assets\/[\w.-]+$/.test(s) || /^https:\/\/\S+$/.test(s) ? s : '';
+  // `@logo` is the brand kit's logo (utils/brandSchema).
+  return s === '@logo' || /^\/api\/setups\/assets\/[\w.-]+$/.test(s) || /^https:\/\/\S+$/.test(s) ? s : '';
 };
 const oneOf = <T extends string>(v: unknown, options: readonly T[], dflt: T): T => (options.includes(v as T) ? (v as T) : dflt);
 
@@ -69,7 +74,7 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
     case 'image': return { src: media(p.src), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
     case 'video': return { src: media(p.src), loop: bool(p.loop, true), muted: bool(p.muted, true), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
     case 'text': return {
-      text: str(p.text, 500, 'Text'), size: num(p.size, 0.5, 20, 3), color: colour(p.color, '#ffffff'),
+      text: str(p.text, 500, 'Text'), size: num(p.size, 0.5, 20, 3), color: colour(p.color, '#ffffff'), font: fontProp(p.font),
       weight: num(p.weight, 300, 900, 600), align: oneOf(p.align, ['left', 'center', 'right'] as const, 'left'),
       background: colour(p.background, '#00000000'),
     };

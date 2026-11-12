@@ -1,0 +1,23 @@
+// Run: node lib/stage/__checks__/brand.check.mjs  (bundles lib/stage/brand.ts with esbuild first)
+import { execSync } from 'child_process';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const out = path.join(root, 'node_modules', '.cue-check', 'brand.mjs');
+execSync(`npx --no-install esbuild lib/stage/brand.ts --bundle --platform=node --format=esm --outfile="${out}" --log-level=error`, { cwd: root });
+const { DEFAULT_BRAND, brandColor, brandFont, brandLayer, fontsHref } = await import(out);
+let fail = 0;
+const t = (name, ok, extra = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
+const brand = { ...DEFAULT_BRAND, colors: { ...DEFAULT_BRAND.colors, accent: '#FF6600', background: '#0A0A0A' }, fonts: { heading: 'Bebas Neue', body: 'Manrope' }, logo: '/api/setups/assets/logo.png' };
+t('a token takes the brand colour', brandColor('@accent', brand) === '#FF6600');
+t('a token keeps its alpha suffix', brandColor('@accent:ee', brand) === '#FF6600ee');
+t('a fixed colour is left alone', brandColor('#123456', brand) === '#123456');
+t('heading and body fonts resolve', brandFont('@heading', brand).startsWith("'Bebas Neue'") && brandFont('', brand).startsWith("'Manrope'") && brandFont('Oswald', brand).startsWith("'Oswald'"));
+const L = { id: 'l', type: 'text', name: 't', x: 0, y: 0, w: 10, h: 10, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, props: { color: '@text', background: '@accent:cc', font: '@heading', text: '@handle' } };
+const r = brandLayer(L, brand);
+t('every colour token in a layer resolves; font and plain text are kept', r.props.color === '#FFFFFF' && r.props.background === '#FF6600cc' && r.props.font === '@heading' && r.props.text === '@handle', JSON.stringify(r.props));
+t('a layer without tokens is returned as is', brandLayer({ ...L, props: { color: '#fff' } }, brand).props.color === '#fff');
+t('@logo becomes the brand logo', brandLayer({ ...L, type: 'image', props: { src: '@logo' } }, brand).props.src === brand.logo);
+const href = fontsHref(brand, ['Oswald', 'Comic Sans']);
+t('fonts link loads brand fonts and picked ones, skips unknown', href.includes('family=Bebas+Neue') && href.includes('family=Manrope') && href.includes('family=Oswald') && !href.includes('Comic'), href);
+process.exit(fail ? 1 : 0);

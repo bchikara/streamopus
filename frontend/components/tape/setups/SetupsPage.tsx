@@ -10,8 +10,10 @@ import { NewSetupDialog } from './NewSetupDialog';
 import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
 import { SetupGallery, usedText, type CardActions } from './SetupGallery';
-import { createFromScenes, deleteSetup, duplicateSetup, listSetups, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
+import { brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, listSetups, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import type { SceneTemplate } from './scenes/templates';
+import { BrandPanel } from './BrandPanel';
+import type { Brand } from '@/lib/stage/brand';
 
 /**
  * Setups: reusable go-live kits, like OBS scene collections and profiles
@@ -21,7 +23,7 @@ import type { SceneTemplate } from './scenes/templates';
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-type Mode = 'scenes' | 'destinations';
+type Mode = 'scenes' | 'destinations' | 'brand';
 
 function useSetups() {
   const [setups, setSetups] = useState<Setup[] | null>(null);
@@ -32,7 +34,7 @@ function useSetups() {
   return { setups, failed, load, replace };
 }
 
-function Detail({ setup, mode, go, onSaved, onChanged }: { setup: Setup; mode: Mode; go: (m: Mode | null) => void; onSaved: (s: Setup) => void; onChanged: () => void }) {
+function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands }: { setup: Setup; mode: Mode; go: (m: Mode | null) => void; onSaved: (s: Setup) => void; onChanged: () => void; brands: Brand[]; onBrands: (b: Brand[]) => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -56,14 +58,14 @@ function Detail({ setup, mode, go, onSaved, onChanged }: { setup: Setup; mode: M
         </div>
       </div>
       <div role="tablist" aria-label="Setup" className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
-        {(['scenes', 'destinations'] as const).map((m) => (
+        {(['scenes', 'brand', 'destinations'] as const).map((m) => (
           <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
-            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : `Destinations (${setup.destinations.length})`}
+            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : m === 'brand' ? 'Brand' : `Destinations (${setup.destinations.length})`}
           </button>
         ))}
       </div>
       <div className="mt-6">
-        {mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} /> : (
+        {mode === 'brand' ? <BrandPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} brand={brandOf(setup, brands)} /> : (
           <div className="max-w-[820px]">
             {confirmDel && (
               <div role="alertdialog" aria-label={`Delete ${setup.name}?`} className="mb-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
@@ -90,7 +92,10 @@ export function SetupsPage() {
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const selectedId = params.get('setup');
-  const mode: Mode = params.get('mode') === 'destinations' ? 'destinations' : 'scenes';
+  const asked = params.get('mode');
+  const mode: Mode = asked === 'destinations' || asked === 'brand' ? asked : 'scenes';
+  const [brands, setBrands] = useState<Brand[]>([]);
+  useEffect(() => { void listBrands().then(setBrands); }, []);
   const current = setups?.find((s) => s.id === selectedId) ?? null;
   const go = (id: string | null, m: Mode = 'scenes') => router.replace(id ? `/dashboard/setups?setup=${id}&mode=${m}` : '/dashboard/setups', { scroll: false });
 
@@ -126,8 +131,8 @@ export function SetupsPage() {
         )}
         {failed && <p role="alert" className="mt-8 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your setups didn’t load. Reload the page to try again.</p>}
         {!setups && !failed && <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading your setups">{[0, 1, 2].map((i) => <div key={i} className="h-[300px] animate-pulse rounded-[18px] bg-[#F6F7F8]" />)}</div>}
-        {setups && !current && <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} />}
-        {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} />}
+        {setups && !current && <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />}
+        {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} />}
       </main>
       <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(n, t) => void create(n, t)} busy={busy} error={createError} />
     </div>

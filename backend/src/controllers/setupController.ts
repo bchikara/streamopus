@@ -4,6 +4,7 @@ import Setup, { PLATFORMS, defaultFormat, type ISetup, type ISetupDestination, t
 import { open, seal } from '../utils/secretBox';
 import { logger } from '../utils/logger';
 import Session from '../models/Session';
+import Brand from '../models/Brand';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
@@ -29,6 +30,7 @@ function listed(s: ISetup) {
     lastUsedAt: s.lastUsedAt ?? null,
     scenes: Array.isArray(s.scenes) && s.scenes.length ? s.scenes : defaultScenes(),
     scenesRev: s.scenesRev ?? 0,
+    brandId: s.brandId ? String(s.brandId) : null,
     destinations: s.destinations.map((d) => ({
       id: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id),
       platform: d.platform, label: d.label ?? null, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4, format: d.format ?? defaultFormat(d.platform),
@@ -59,7 +61,7 @@ function buildDestinations(input: unknown, existing: ISetupDestination[] = []): 
 }
 
 /** Scenes edited while live: sessions showing this setup pick up the change at once. */
-async function refreshLiveSessions(setupId: string, userId: string, isDefault: boolean): Promise<void> {
+export async function refreshLiveSessions(setupId: string, userId: string, isDefault: boolean): Promise<void> {
   const io = getIOSafe();
   if (!io) return;
   const sessions = await Session.find({
@@ -125,6 +127,12 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
     if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
     if (typeof req.body?.name === 'string' && req.body.name.trim()) setup.name = req.body.name.trim();
     if (req.body?.quality === '720p' || req.body?.quality === '1080p') setup.quality = req.body.quality;
+    if (req.body?.brandId !== undefined) {
+      const bid = req.body.brandId;
+      if (bid === null) setup.set('brandId', undefined);
+      else if (typeof bid === 'string' && mongoose.Types.ObjectId.isValid(bid) && await Brand.exists({ _id: bid, userId: setup.userId })) setup.set('brandId', bid);
+      else { res.status(400).json({ success: false, message: 'That brand is not yours.' }); return; }
+    }
     if (req.body?.scenes !== undefined) {
       const scenes = sanitizeScenes(req.body.scenes);
       if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
@@ -144,7 +152,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       setup.set('destinations', destinations);
     }
     await setup.save();
-    if (req.body?.scenes !== undefined) await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+    if (req.body?.scenes !== undefined || req.body?.brandId !== undefined) await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
     res.json({ success: true, setup: listed(setup) });
   } catch (error) {
     logger.error('Update setup failed', error as Error);

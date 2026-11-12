@@ -7,6 +7,7 @@ import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer'
 import { assetUrl } from '@/lib/stage/assets';
 import type { Layer, Scene } from '@/lib/stage/scene';
 import { kindOf } from './sources';
+import { useBrand } from './ColorField';
 
 /**
  * Scenes and Sources docks (Streamlabs/OBS, Figma's layer panel): drag a row
@@ -29,13 +30,14 @@ function Rename({ value, onDone, className }: { value: string; onDone: (v: strin
 function SceneRow({ s, all, current, only, onPick, onRename, onDuplicate, onDelete, onDragEnd, onSettings }: {
   s: Scene; all: Scene[]; onSettings: () => void; current: boolean; only: boolean; onPick: () => void; onRename: (n: string) => void; onDuplicate: () => void; onDelete: () => void; onDragEnd: () => void;
 }) {
+  const brand = useBrand();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   return (
     <Reorder.Item value={s} onDragEnd={onDragEnd} className="group relative list-none" whileDrag={{ scale: 1.03, zIndex: 10 }}>
       <div className={`flex cursor-grab items-center gap-1 rounded-[10px] p-1 pr-1.5 active:cursor-grabbing ${current ? 'bg-white shadow-[0_0_0_1.5px_#0A0A0A]' : 'hover:bg-white'}`} onDoubleClick={() => setEditing(true)}>
         <button type="button" aria-current={current || undefined} aria-label={s.name} onClick={onPick} className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] text-left ${FOCUS}`}>
-          <span className="pointer-events-none w-[72px] shrink-0 overflow-hidden rounded-[6px]" aria-hidden><SceneRenderer tiles={THUMB_TILES} scene={s} mode="edit" asset={assetUrl} scenes={all} /></span>
+          <span className="pointer-events-none w-[72px] shrink-0 overflow-hidden rounded-[6px]" aria-hidden><SceneRenderer tiles={THUMB_TILES} scene={s} mode="edit" asset={assetUrl} scenes={all} brand={brand} /></span>
           {!editing && <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>}
           {!editing && s.hotkey && <kbd className="rounded-[4px] border border-[#D5D8DC] px-1 font-sans text-[11px] text-[#6B6F76]" title="Hotkey">{s.hotkey}</kbd>}
         </button>

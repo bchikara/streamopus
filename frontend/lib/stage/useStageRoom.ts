@@ -5,6 +5,7 @@ import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrackPublica
 import type { StageScreen, StageTile } from '@/components/stage/SceneRenderer';
 import type { Scene } from './scene';
 import type { SeatLook } from '@/lib/studio/routing';
+import type { Brand } from './brand';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -14,10 +15,10 @@ import type { SeatLook } from '@/lib/studio/routing';
  */
 
 /** Room metadata written by the server: who is on stage (host first) and the active scene. */
-interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null }
+interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null }
 function readMeta(metadata: string | undefined): Meta {
   try {
-    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown };
+    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown };
     const stage = Array.isArray(m.stage) ? m.stage.map(String) : [];
     const order = Array.isArray(m.order) ? m.order.map(String).filter((id) => stage.includes(id)) : [];
     return {
@@ -26,15 +27,16 @@ function readMeta(metadata: string | undefined): Meta {
       order: [...order, ...stage.filter((id) => !order.includes(id))],
       looks: m.looks && typeof m.looks === 'object' ? (m.looks as Record<string, SeatLook>) : {},
       scene: m.scene && typeof m.scene === 'object' ? (m.scene as Scene) : null,
+      brand: m.brand && typeof m.brand === 'object' ? (m.brand as Brand) : null,
     };
-  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null }; }
+  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null }; }
 }
 
 const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? new MediaStream([pub.track.mediaStreamTrack]) : null);
 
 /** The host's scene sources: video by key (camera:<id>, display) and sound by key (audio:<id>, display:audio). */
 export interface SceneSourceTracks { video: Map<string, MediaStream>; audio: Map<string, MediaStream> }
-export interface StageRoomView { tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; connected: boolean; failed: boolean }
+export interface StageRoomView { tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; brand: Brand | null; connected: boolean; failed: boolean }
 
 function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
   const out: SceneSourceTracks = { video: new Map(), audio: new Map() };
@@ -47,7 +49,7 @@ function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
 }
 
 export function useStageRoom(url: string | null, token: string | null): StageRoomView {
-  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, connected: false, failed: false });
+  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, connected: false, failed: false });
   const roomRef = useRef<Room | null>(null);
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
     roomRef.current = room;
 
     const refresh = () => {
-      const { stage, host, order, looks, scene } = readMeta(room.metadata);
+      const { stage, host, order, looks, scene, brand } = readMeta(room.metadata);
       const onStage = (p: RemoteParticipant) => stage.includes(p.identity);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         const want = onStage(p);
@@ -70,7 +72,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const sharer = people.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
       const audio = people.flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));
-      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, connected: true, failed: false });
+      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, connected: true, failed: false });
     };
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,

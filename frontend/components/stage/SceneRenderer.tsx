@@ -6,6 +6,7 @@ import type { Scene, StagePerson as StageTile } from '@/lib/stage/scene';
 import { SeatDrag, type SeatControls } from './SeatDrag';
 import { CANVAS, PORTRAIT_SAFE, SQUARE_SAFE, canvasScene, type CanvasFormat } from '@/lib/stage/vertical';
 import { newLayer } from '@/lib/stage/scene';
+import { fontsHref, type Brand } from '@/lib/stage/brand';
 import { LayerStage, type StageMode } from './LayerStage';
 import { SceneTransition } from './SceneTransition';
 
@@ -72,7 +73,12 @@ interface RendererProps {
   format?: CanvasFormat;
   /** The scene's layers are already placed for this canvas (the editor's 9:16 view). */
   placed?: boolean;
+  /** The setup's brand kit; scenes' colour and font tokens resolve to it. */
+  brand?: Brand;
 }
+
+/** Fonts a scene's text layers picked by name (not through the brand's tokens). */
+const fontsOf = (scene: Scene | null | undefined): string[] => (scene ? scene.layers.map((l) => String(l.props.font ?? '')).filter((f) => f && !f.startsWith('@')) : []);
 
 /** Without a setup, a 9:16 or 1:1 stream is everyone in that canvas's safe box. */
 const fallback = (safe: { top: number; bottom: number; side: number }): Scene => ({
@@ -83,14 +89,15 @@ const fallback = (safe: { top: number; bottom: number; side: number }): Scene =>
 const FALLBACK = { portrait: fallback(PORTRAIT_SAFE), square: fallback(SQUARE_SAFE) };
 const ASPECT_CLASS: Record<CanvasFormat, string> = { landscape: 'aspect-video', portrait: 'aspect-[9/16]', square: 'aspect-square' };
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape', placed = false }: RendererProps) {
+export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape', placed = false, brand }: RendererProps) {
   const other = format === 'landscape' ? null : format;
   const shown = scene ?? (other ? FALLBACK[other] : null);
   if (shown) {
     return (
-      <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: look.background, containerType: 'size' }}>
+      <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: brand?.colors.background ?? look.background, containerType: 'size' }}>
+        {brand && <link rel="stylesheet" href={fontsHref(brand, fontsOf(scene))} />}
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset}
-          render={(s) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
+          render={(s) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} brand={brand} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
       </div>
     );
   }

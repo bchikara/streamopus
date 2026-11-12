@@ -6,6 +6,8 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Layer, Scene } from '@/lib/stage/scene';
 import { WidgetFields } from './WidgetFields';
+import { ColorField } from './ColorField';
+import { FONTS } from '@/lib/stage/brand';
 
 /** The settings that belong to one kind of source (OBS's Properties dialog). */
 
@@ -161,11 +163,14 @@ function TextFields({ layer, preview, commit }: { layer: Layer; preview: Edit; c
       <div className="grid grid-cols-2 gap-2">
         <label className={LABEL}>Size<input type="number" step={0.1} min={0.5} max={20} value={Number(p.size)} onChange={(e) => e.target.value && preview({ props: { size: Number(e.target.value) } })} onBlur={() => commit({})} className={`${FIELD} mt-0.5`} /></label>
         <label className={LABEL}>Weight<select value={Number(p.weight)} onChange={(e) => set('weight', Number(e.target.value))} className={`${FIELD} mt-0.5`}>{[400, 500, 600, 700, 800].map((w) => <option key={w} value={w}>{w}</option>)}</select></label>
-        <label className={LABEL}>Colour<input type="color" value={String(p.color).slice(0, 7)} onChange={(e) => set('color', e.target.value)} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>
+        <label className={LABEL}>Font<select value={String(p.font ?? '')} onChange={(e) => set('font', e.target.value)} className={`${FIELD} mt-0.5`}>
+          <option value="">Brand body</option><option value="@heading">Brand heading</option>{FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
+        </select></label>
         <label className={LABEL}>Align<select value={String(p.align)} onChange={(e) => set('align', e.target.value)} className={`${FIELD} mt-0.5`}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
       </div>
+      <ColorField label="Colour" value={String(p.color)} onChange={(v) => set('color', v)} />
       <div className="flex items-end gap-2">
-        <label className={`${LABEL} flex-1`}>Background<input type="color" value={String(p.background).slice(0, 7)} onChange={(e) => set('background', `${e.target.value}cc`)} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>
+        <div className="flex-1"><ColorField label="Background" value={String(p.background)} alpha="cc" onChange={(v) => set('background', v)} /></div>
         <button type="button" onClick={() => set('background', '#00000000')} className="pb-1.5 text-[12px] underline">None</button>
       </div>
     </>
@@ -254,13 +259,16 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
     case 'image': case 'video': return (
       <>
         <FilePick accept={layer.type === 'image' ? 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml' : 'video/mp4,video/webm'} label={p.src ? 'Replace file' : `Choose ${layer.type === 'image' ? 'an image' : 'a video'}`} onFiles={([u]) => set({ src: u })} />
+        {layer.type === 'image' && (
+          <label className={CHECK}><input type="checkbox" checked={p.src === '@logo'} onChange={(e) => set({ src: e.target.checked ? '@logo' : '' })} /> Use the brand logo (changes with the brand)</label>
+        )}
         <Fit value={p.fit} set={(v) => set({ fit: v })} />
         {layer.type === 'video' && <label className={CHECK}><input type="checkbox" checked={Boolean(p.loop)} onChange={(e) => set({ loop: e.target.checked })} /> Loop</label>}
       </>
     );
     case 'slideshow': return <SlideshowFields layer={layer} set={set} />;
     case 'text': return <TextFields layer={layer} preview={preview} commit={commit} />;
-    case 'color': return <label className={LABEL}>Colour<input type="color" value={String(p.color).slice(0, 7)} onChange={(e) => set({ color: e.target.value })} className="mt-0.5 h-8 w-full rounded-[8px]" /></label>;
+    case 'color': return <ColorField label="Colour" value={String(p.color)} onChange={(v) => set({ color: v })} />;
     case 'web': return <WebFields key={layer.id} layer={layer} set={set} />;
     case 'scene': return (
       <>
