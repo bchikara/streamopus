@@ -38,7 +38,7 @@ export default function EndSessionModal({
         <>
           <button
             onClick={onClose}
-            className="rounded-cue border border-white/[0.08] px-4 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+            className="rounded-cue border border-cue-hair px-4 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
             Keep recording
           </button>
@@ -47,7 +47,7 @@ export default function EndSessionModal({
               onConfirm();
               onClose();
             }}
-            className="rounded-cue bg-cue-danger px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-danger/50"
+            className="rounded-cue bg-cue-danger px-4 py-2.5 text-sm font-semibold text-black transition-[filter] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-danger/50"
           >
             End session
           </button>

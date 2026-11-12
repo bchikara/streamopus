@@ -167,7 +167,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
       footer={
         <button
           onClick={onClose}
-          className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+          className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
         >
           Close
         </button>
@@ -220,7 +220,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
               {/* Key Metrics */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {/* Duration */}
-                <div className="bg-cue-raised rounded-cue p-4 border border-white/[0.06]">
+                <div className="bg-cue-raised rounded-cue p-4 border border-cue-hair">
                   <div className="flex items-center gap-2 mb-2">
                     <Clock className="w-4 h-4 text-cue-lime" />
                     <div className="text-xs text-cue-muted">Duration</div>
@@ -231,7 +231,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
                 </div>
 
                 {/* Total Size */}
-                <div className="bg-cue-raised rounded-cue p-4 border border-white/[0.06]">
+                <div className="bg-cue-raised rounded-cue p-4 border border-cue-hair">
                   <div className="flex items-center gap-2 mb-2">
                     <HardDrive className="w-4 h-4 text-cue-lime" />
                     <div className="text-xs text-cue-muted">Total Size</div>
@@ -242,7 +242,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
                 </div>
 
                 {/* Upload Speed */}
-                <div className="bg-cue-raised rounded-cue p-4 border border-white/[0.06]">
+                <div className="bg-cue-raised rounded-cue p-4 border border-cue-hair">
                   <div className="flex items-center gap-2 mb-2">
                     <Wifi className="w-4 h-4 text-cue-lime" />
                     <div className="text-xs text-cue-muted">Avg Speed</div>
@@ -253,7 +253,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
                 </div>
 
                 {/* Participants */}
-                <div className="bg-cue-raised rounded-cue p-4 border border-white/[0.06]">
+                <div className="bg-cue-raised rounded-cue p-4 border border-cue-hair">
                   <div className="flex items-center gap-2 mb-2">
                     <Users className="w-4 h-4 text-cue-lime" />
                     <div className="text-xs text-cue-muted">Participants</div>
@@ -265,7 +265,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
               </div>
 
               {/* Stream Types */}
-              <div className="bg-cue-raised rounded-cue p-4 border border-white/[0.06]">
+              <div className="bg-cue-raised rounded-cue p-4 border border-cue-hair">
                 <h4 className="text-sm font-semibold text-cue-text mb-3">Recording Sources</h4>
                 <div className="flex flex-wrap gap-2">
                   {Array.from(analytics.streamTypes).map((type) => (
@@ -280,17 +280,17 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
               </div>
 
               {/* Per-Participant Breakdown */}
-              <div className="bg-cue-raised rounded-cue p-4 border border-white/[0.06]">
+              <div className="bg-cue-raised rounded-cue p-4 border border-cue-hair">
                 <h4 className="text-sm font-semibold text-cue-text mb-4">Participant Breakdown</h4>
                 <div className="space-y-3">
                   {analytics.participantBreakdown.map((participant) => (
                     <div
                       key={participant.participantId}
-                      className="bg-cue-surface rounded-cue p-4 border border-white/[0.06]"
+                      className="bg-cue-surface rounded-cue p-4 border border-cue-hair"
                     >
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-cue-lime flex items-center justify-center text-cue-bg text-sm font-bold">
+                          <div className="w-10 h-10 rounded-full bg-cue-lime flex items-center justify-center text-black text-sm font-bold">
                             {participant.participantName.charAt(0).toUpperCase()}
                           </div>
                           <div>
@@ -343,7 +343,7 @@ export const RecordingAnalyticsModal: React.FC<RecordingAnalyticsModalProps> = (
               </div>
 
               {/* Upload Timeline */}
-              <div className="bg-cue-raised rounded-cue p-4 border border-white/[0.06]">
+              <div className="bg-cue-raised rounded-cue p-4 border border-cue-hair">
                 <h4 className="text-sm font-semibold text-cue-text mb-3">Upload Timeline</h4>
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>

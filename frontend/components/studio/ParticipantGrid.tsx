@@ -185,7 +185,7 @@ export function ParticipantGrid({
           <button
             onClick={() => setCarouselPage(prev => Math.max(0, prev - 1))}
             disabled={carouselPage === 0}
-            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
@@ -195,7 +195,7 @@ export function ParticipantGrid({
           <button
             onClick={() => setCarouselPage(prev => Math.min(totalPages - 1, prev + 1))}
             disabled={carouselPage === totalPages - 1}
-            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
           >
             <ChevronRight className="w-6 h-6" />
           </button>

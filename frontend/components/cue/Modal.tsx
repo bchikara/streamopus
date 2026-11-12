@@ -49,7 +49,7 @@ export function Modal({
           className="fixed inset-0 flex items-center justify-center p-6"
           {...motionProps.backdrop}
         >
-          <div className="absolute inset-0 bg-cue-bg/80 backdrop-blur-md" onClick={onClose} />
+          <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
           <motion.div
             ref={panelRef}
             role={role}

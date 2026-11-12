@@ -5,6 +5,7 @@ const config: Config = {
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
+    "./contexts/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     extend: {
@@ -71,13 +72,19 @@ const config: Config = {
         // raw hex, not opus.* (legacy), not flame/signal (abandoned cockpit).
         cue: {
           // Surfaces, darkest → lightest. bg=page, surface=card, raised=hover.
-          bg: '#0B0A0A',
-          surface: '#161514',
-          raised: '#1E1C1A',
-          overlay: '#1E1C1A',
+          bg: 'rgb(var(--cue-c-bg) / <alpha-value>)',
+          surface: 'rgb(var(--cue-c-surface) / <alpha-value>)',
+          raised: 'rgb(var(--cue-c-raised) / <alpha-value>)',
+          overlay: 'rgb(var(--cue-c-overlay) / <alpha-value>)',
           // Hairline borders (on dark, these are white-alpha in practice; named
           // here as solids for places that need an opaque line).
-          line: '#2C2926',
+          line: 'rgb(var(--cue-c-line) / <alpha-value>)',
+          // See-through layers (hairlines, soft fills, hover, pressed) that flip with the theme.
+          hair: 'var(--cue-hair)',
+          'hair-strong': 'var(--cue-hair-strong)',
+          soft: 'var(--cue-soft)',
+          hover: 'var(--cue-hover)',
+          press: 'var(--cue-press)',
           // Electric-lime accent scale.
           lime: {
             DEFAULT: '#C7F000',
@@ -88,12 +95,12 @@ const config: Config = {
             dim: '#6B8000',  // gradient partner / pressed
           },
           // Text levels (use as text-cue-text, /muted, /faint).
-          text: '#F5F4F2',
-          muted: '#9A99A0',
-          faint: '#69686F',
+          text: 'rgb(var(--cue-c-text) / <alpha-value>)',
+          muted: 'rgb(var(--cue-c-muted) / <alpha-value>)',
+          faint: 'rgb(var(--cue-c-faint) / <alpha-value>)',
           // State colors tuned for the warm-dark theme.
           success: '#3FB950',
-          danger: '#FF6B60',
+          danger: 'rgb(var(--cue-c-danger) / <alpha-value>)',
           warn: '#F5A623',
           info: '#3DD6D0',
         },

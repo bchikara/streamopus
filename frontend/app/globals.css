@@ -25,6 +25,23 @@
   /* back-compat alias */
   --cue-ink: #0B0A0A;
 
+  /* Channel form of the cue colours (tailwind `cue-*` reads these so a scope can retheme them),
+     and the see-through layers the studio used to hard-code as white alphas. */
+  --cue-c-bg: 11 10 10;
+  --cue-c-surface: 22 21 20;
+  --cue-c-raised: 30 28 26;
+  --cue-c-overlay: 30 28 26;
+  --cue-c-line: 44 41 38;
+  --cue-c-text: 245 244 242;
+  --cue-c-muted: 154 153 160;
+  --cue-c-faint: 105 104 111;
+  --cue-c-danger: 255 107 96;
+  --cue-hair: rgba(255, 255, 255, 0.08);
+  --cue-hair-strong: rgba(255, 255, 255, 0.12);
+  --cue-soft: rgba(255, 255, 255, 0.05);
+  --cue-hover: rgba(255, 255, 255, 0.1);
+  --cue-press: rgba(255, 255, 255, 0.2);
+
   /* ── Layer ladder ─────────────────────────────────────────────────────
      One declared order for everything that stacks. Before this, surfaces
      picked arbitrary values (two different things both sat at 9999) and
@@ -398,3 +415,40 @@ html {
   50%      { opacity: 1;    transform: scale(1.04); }
 }
 
+
+/* The studio in the light "tape" theme (owner, 2026-11-12). Set on <html> while someone is in
+   the studio (app/studio/[sessionId]/page.tsx), so dialogs portalled to <body> follow it. The
+   pieces people look at most are hand-styled; this scope carries everything else. */
+.tape-studio {
+  --cue-bg: #FFFFFF;
+  --cue-ink: #FFFFFF;
+  --cue-surface: #FFFFFF;
+  --cue-raised: #F6F7F8;
+  --cue-overlay: #FFFFFF;
+  --cue-text: #0A0A0A;
+  --cue-muted: #4A4E55;
+  --cue-faint: #6B6F76;
+  --cue-danger: #FF3B1F;
+  --cue-c-bg: 255 255 255;
+  --cue-c-surface: 255 255 255;
+  --cue-c-raised: 246 247 248;
+  --cue-c-overlay: 255 255 255;
+  --cue-c-line: 220 221 224;
+  --cue-c-text: 10 10 10;
+  --cue-c-muted: 74 78 85;
+  --cue-c-faint: 107 111 118;
+  --cue-c-danger: 255 59 31;
+  --cue-hair: rgba(0, 0, 0, 0.12);
+  --cue-hair-strong: rgba(0, 0, 0, 0.22);
+  --cue-soft: rgba(0, 0, 0, 0.04);
+  --cue-hover: rgba(0, 0, 0, 0.06);
+  --cue-press: rgba(0, 0, 0, 0.12);
+  --font-display: var(--font-tape-display);
+  --font-body: var(--font-tape-body);
+  color-scheme: light;
+}
+.tape-studio body {
+  background-color: #FFFFFF;
+  color: #0A0A0A;
+  font-family: var(--font-tape-body), ui-sans-serif, system-ui, sans-serif;
+}

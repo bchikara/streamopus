@@ -62,7 +62,7 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
   };
 
   return (
-    <div className={`bg-cue-bg border border-white/[0.08] rounded-cue p-3 space-y-3 ${className}`}>
+    <div className={`bg-cue-bg border border-cue-hair rounded-cue p-3 space-y-3 ${className}`}>
       {/* Header */}
       <div className="flex items-center gap-2">
         <Activity className="w-4 h-4 text-cue-lime" />
@@ -88,7 +88,7 @@ export function RecordingQualityIndicator({ className = '' }: RecordingQualityIn
           <span className="text-cue-muted">Audio Level</span>
           <span className="text-cue-text font-medium">{Math.round(metrics.audioLevel)}%</span>
         </div>
-        <div className="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-cue-soft rounded-full h-1.5 overflow-hidden">
           <div
             className="h-full transition-all duration-150 bg-gradient-to-r from-cue-success via-cue-warn to-cue-danger"
             style={{ width: `${metrics.audioLevel}%` }}

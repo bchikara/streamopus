@@ -57,7 +57,7 @@ export default function DeviceSelector({
       <button
         onClick={() => !disabled && setIsOpen(!isOpen)}
         disabled={disabled}
-        className={`flex h-10 w-full items-center justify-between gap-2 rounded-cue border border-white/[0.08] bg-cue-raised px-3 text-left transition-colors hover:border-white/[0.16] ${
+        className={`flex h-10 w-full items-center justify-between gap-2 rounded-cue border border-cue-hair bg-cue-raised px-3 text-left transition-colors hover:border-cue-hair-strong ${
           disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
         }`}
       >
@@ -76,7 +76,7 @@ export default function DeviceSelector({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.15 }}
-            className="absolute z-50 mt-2 max-h-64 w-full overflow-y-auto rounded-cue-lg border border-white/10 bg-cue-overlay shadow-cue-panel"
+            className="absolute z-50 mt-2 max-h-64 w-full overflow-y-auto rounded-cue-lg border border-cue-hair bg-cue-overlay shadow-cue-panel"
           >
             {devices.length === 0 ? (
               <div className="px-4 py-3 text-sm text-cue-faint">No {type}s found</div>
@@ -85,7 +85,7 @@ export default function DeviceSelector({
                 <button
                   key={device.deviceId}
                   onClick={() => { onSelect(device.deviceId); setIsOpen(false); }}
-                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.06] ${
+                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-cue-soft ${
                     selectedDevice === device.deviceId ? 'text-cue-lime' : 'text-cue-muted'
                   }`}
                 >

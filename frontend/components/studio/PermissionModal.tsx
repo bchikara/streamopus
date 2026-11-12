@@ -19,13 +19,13 @@ export default function PermissionModal({ isOpen, onClose }: PermissionModalProp
         <>
           <button
             onClick={onClose}
-            className="rounded-cue border border-white/[0.08] px-5 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+            className="rounded-cue border border-cue-hair px-5 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
             Close
           </button>
           <button
             onClick={() => window.location.reload()}
-            className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+            className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
           >
             Refresh page
           </button>
@@ -34,7 +34,7 @@ export default function PermissionModal({ isOpen, onClose }: PermissionModalProp
     >
       <div className="space-y-6">
               {/* Browser Permission Illustration */}
-              <div className="bg-cue-raised border border-white/[0.06] rounded-cue-lg p-6 space-y-4">
+              <div className="bg-cue-raised border border-cue-hair rounded-cue-lg p-6 space-y-4">
                 {/* Mock Browser Bar */}
                 <div className="flex items-center gap-2 mb-4">
                   <div className="flex gap-1.5">
@@ -48,14 +48,14 @@ export default function PermissionModal({ isOpen, onClose }: PermissionModalProp
                 <div className="bg-cue-lime/[0.08] backdrop-blur-xl rounded-cue-lg p-5 border border-cue-lime/25">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 rounded-cue-lg bg-cue-lime flex items-center justify-center flex-shrink-0 shadow-lg">
-                      <svg className="w-6 h-6 text-cue-bg relative z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-6 h-6 text-black relative z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
                       </svg>
                     </div>
                     <div className="flex-1 space-y-3">
                       <div className="text-sm font-bold text-cue-lime">Cue</div>
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between bg-white/[0.06] rounded-cue p-3 border border-white/[0.08]">
+                        <div className="flex items-center justify-between bg-cue-soft rounded-cue p-3 border border-cue-hair">
                           <div className="flex items-center gap-2.5">
                             <svg className="w-4 h-4 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
@@ -66,7 +66,7 @@ export default function PermissionModal({ isOpen, onClose }: PermissionModalProp
                             <div className="absolute right-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow-lg" />
                           </div>
                         </div>
-                        <div className="flex items-center justify-between bg-white/[0.06] rounded-cue p-3 border border-white/[0.08]">
+                        <div className="flex items-center justify-between bg-cue-soft rounded-cue p-3 border border-cue-hair">
                           <div className="flex items-center gap-2.5">
                             <svg className="w-4 h-4 text-cue-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
@@ -115,7 +115,7 @@ export default function PermissionModal({ isOpen, onClose }: PermissionModalProp
               </div>
 
               {/* Browser-specific help */}
-              <div className="bg-cue-raised border border-white/[0.06] rounded-cue-lg p-4">
+              <div className="bg-cue-raised border border-cue-hair rounded-cue-lg p-4">
                 <p className="text-sm text-cue-muted">
                   <span className="font-semibold text-cue-text">Tip:</span> If you don&apos;t see the permission dialog, check your browser settings to ensure camera and microphone access is not blocked for this site.
                 </p>

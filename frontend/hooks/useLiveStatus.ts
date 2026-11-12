@@ -1,0 +1,85 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { API_BASE_URL } from '@/lib/api-config';
+import { logger } from '@/lib/logger';
+
+/**
+ * Is the show really going out? Asks the server which streams LiveKit is
+ * actually sending (GET /api/livekit/egress/list), not the Go-live panel's own
+ * flag: "Streamlabs OBS was showing that I am live, but there was no
+ * livestream!" is a recurring review. A stream that ends without anyone
+ * pressing Stop raises `dropped` and a short sound (OBS ideas #6: "know when
+ * something either goes wrong (i.e. stream disconnected)").
+ */
+
+export const STREAM_STOPPED_EVENT = 'cue:stream-stopped-by-host';
+const POLL_MS = 8000;
+
+export interface LiveStatus { live: boolean; destinations: number; failing: number; dropped: boolean; dismiss: () => void }
+
+function chime(): void {
+  try {
+    const ctx = new AudioContext();
+    const now = ctx.currentTime;
+    [880, 587].forEach((hz, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0.0001, now + i * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.3, now + i * 0.22 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.22 + 0.35);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now + i * 0.22);
+      osc.stop(now + i * 0.22 + 0.4);
+    });
+    setTimeout(() => void ctx.close(), 1000);
+  } catch { /* no sound available: the banner still shows */ }
+}
+
+export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
+  const [state, setState] = useState({ live: false, destinations: 0, failing: 0, dropped: false });
+  const wasLive = useRef(false);
+  const stoppedAt = useRef(0);
+
+  useEffect(() => {
+    const onStop = () => { stoppedAt.current = Date.now(); };
+    window.addEventListener(STREAM_STOPPED_EVENT, onStop);
+    return () => window.removeEventListener(STREAM_STOPPED_EVENT, onStop);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || !sessionId) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_BASE_URL}/api/livekit/egress/list?roomName=${encodeURIComponent(sessionId)}`, {
+          credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) return;
+        const body = await res.json() as { streams?: { active: boolean; destinations: number; failing: number }[] };
+        const active = (body.streams ?? []).filter((x) => x.active);
+        const live = active.length > 0;
+        const deliberate = Date.now() - stoppedAt.current < 30000;
+        const dropped = wasLive.current && !live && !deliberate;
+        if (dropped) chime();
+        wasLive.current = live;
+        if (!alive) return;
+        setState((prev) => ({
+          live,
+          destinations: active.reduce((n, x) => n + x.destinations, 0),
+          failing: active.reduce((n, x) => n + x.failing, 0),
+          dropped: dropped || (prev.dropped && !live),
+        }));
+      } catch (err) {
+        logger.debug('[LiveStatus] poll failed', { error: String(err) });
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), POLL_MS);
+    return () => { alive = false; clearInterval(timer); };
+  }, [enabled, sessionId]);
+
+  return { ...state, dismiss: () => setState((s) => ({ ...s, dropped: false })) };
+}

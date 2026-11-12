@@ -129,6 +129,7 @@ export class TakeRun {
       onTakeEnd: (summary) => this.handleTakeEnd(streamType, entry, summary),
       onStreamLost: () => this.offerReplacement(streamType, entry),
       onError: (error) => { progress.error = error.message; this.hooks.onChange(); },
+      onChunk: (bytes) => { progress.capturedBytes = (progress.capturedBytes ?? 0) + bytes; progress.lastCaptureAt = Date.now(); this.hooks.onChange(); },
     });
     this.active.set(streamType, entry);
     try {

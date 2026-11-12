@@ -95,7 +95,7 @@ function ConnectionLostDialog({
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="connection-lost-title"
-            className="relative w-full max-w-md rounded-cue-xl border border-white/[0.08] bg-cue-surface p-7 shadow-cue-panel"
+            className="relative w-full max-w-md rounded-cue-xl border border-cue-hair bg-cue-surface p-7 shadow-cue-panel"
             {...motionProps.panel}
           >
             <span className="grid h-11 w-11 place-items-center rounded-cue bg-cue-danger/15 text-cue-danger">
@@ -115,7 +115,7 @@ function ConnectionLostDialog({
                 : 'This is usually your network rather than anything on your side of the recording.'}
             </p>
 
-            <div className="mt-5 rounded-cue border border-white/[0.06] bg-cue-raised/60 p-4">
+            <div className="mt-5 rounded-cue border border-cue-hair bg-cue-raised/60 p-4">
               <p className="text-xs font-medium text-cue-text">Worth trying, in order</p>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-cue-muted">
                 <li>Check your internet connection, then rejoin</li>
@@ -131,7 +131,7 @@ function ConnectionLostDialog({
                   window.location.reload();
                 }}
                 disabled={reloading}
-                className="flex flex-1 items-center justify-center gap-2 rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-70"
+                className="flex flex-1 items-center justify-center gap-2 rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-70"
               >
                 {reloading ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -143,7 +143,7 @@ function ConnectionLostDialog({
               {onCancel && (
                 <button
                   onClick={onCancel}
-                  className="flex items-center justify-center gap-2 rounded-cue border border-white/[0.08] px-4 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                  className="flex items-center justify-center gap-2 rounded-cue border border-cue-hair px-4 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
                 >
                   <LogOut size={15} />
                   Leave

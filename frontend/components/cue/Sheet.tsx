@@ -84,7 +84,7 @@ export function Sheet({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={onClose}
-              className="pointer-events-auto absolute inset-0 bg-cue-bg/70 backdrop-blur-sm"
+              className="pointer-events-auto absolute inset-0 bg-black/25"
             />
           )}
 
@@ -96,19 +96,19 @@ export function Sheet({
             tabIndex={-1}
             className={`pointer-events-auto absolute inset-y-0 ${
               edge ?? (side === 'right' ? 'right-0' : 'left-0')
-            } ${side === 'right' ? 'border-l' : 'border-r'} ${width} flex max-w-[92vw] flex-col border-white/[0.08] bg-cue-surface shadow-cue-panel focus:outline-none`}
+            } ${side === 'right' ? 'border-l-2' : 'border-r-2'} ${width} flex max-w-[92vw] flex-col border-black bg-cue-surface shadow-cue-panel focus:outline-none`}
             {...panelMotion}
           >
             {header ?? (
               title && (
-                <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.06] px-5 py-4">
+                <div className="flex flex-shrink-0 items-center justify-between border-b border-cue-hair px-5 py-4">
                   <h2 id={titleId} className="font-display text-base font-medium tracking-tight text-cue-text">
                     {title}
                   </h2>
                   <button
                     onClick={onClose}
                     aria-label="Close"
-                    className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                    className="rounded-full p-1.5 text-cue-muted transition-colors hover:bg-cue-hover hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40"
                   >
                     <X size={17} />
                   </button>
@@ -119,7 +119,7 @@ export function Sheet({
             <div className={bodyClassName}>{children}</div>
 
             {footer && (
-              <div className="flex-shrink-0 border-t border-white/[0.06] p-4">{footer}</div>
+              <div className="flex-shrink-0 border-t border-cue-hair p-4">{footer}</div>
             )}
           </motion.aside>
         </div>

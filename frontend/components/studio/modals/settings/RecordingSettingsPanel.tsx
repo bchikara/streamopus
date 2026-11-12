@@ -71,7 +71,7 @@ export function RecordingSettingsPanel({
     <div className="space-y-6 max-w-3xl">
       {/* Active Recording Status */}
       {(isRecording || recordingState === 'paused' || recordingState === 'stopped') && (
-        <div className="space-y-4 backdrop-blur-xl bg-white/5 border border-white/[0.08] rounded-cue-lg p-5">
+        <div className="space-y-4 backdrop-blur-xl bg-cue-soft border border-cue-hair rounded-cue-lg p-5">
           {/* Status Header with Animated Dot */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -104,7 +104,7 @@ export function RecordingSettingsPanel({
             {recordingState === 'recording' && (
               <button
                 onClick={() => setShowQualityIndicator(!showQualityIndicator)}
-                className="p-1.5 hover:bg-white/5 rounded transition-colors"
+                className="p-1.5 hover:bg-cue-soft rounded transition-colors"
               >
                 <Gauge className={`w-4 h-4 ${showQualityIndicator ? 'text-cue-lime' : 'text-cue-muted'}`} />
               </button>
@@ -113,7 +113,7 @@ export function RecordingSettingsPanel({
 
           {/* Recording Title */}
           {currentRecording && (
-            <div className="text-sm p-2 rounded bg-white/5">
+            <div className="text-sm p-2 rounded bg-cue-soft">
               <span className="text-cue-muted">Title: </span>
               <span className="text-cue-text font-medium">{currentRecording.title}</span>
             </div>
@@ -121,7 +121,7 @@ export function RecordingSettingsPanel({
 
           {/* Stats Grid */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex items-center gap-3 bg-white/5 p-3 rounded-cue border border-white/[0.08]">
+            <div className="flex items-center gap-3 bg-cue-soft p-3 rounded-cue border border-cue-hair">
               <div className="p-2 rounded-cue bg-cue-danger/20">
                 <Clock className="w-5 h-5 text-cue-danger" />
               </div>
@@ -130,7 +130,7 @@ export function RecordingSettingsPanel({
                 <div className="text-cue-text font-bold text-lg">{formatDuration(duration)}</div>
               </div>
             </div>
-            <div className="flex items-center gap-3 bg-white/5 p-3 rounded-cue border border-white/[0.08]">
+            <div className="flex items-center gap-3 bg-cue-soft p-3 rounded-cue border border-cue-hair">
               <div className="p-2 rounded-cue bg-cue-lime/15">
                 <HardDrive className="w-5 h-5 text-cue-lime" />
               </div>
@@ -212,13 +212,13 @@ export function RecordingSettingsPanel({
             )}
 
             {role !== 'host' && recordingState !== 'idle' && (
-              <div className="flex-1 px-4 py-3 rounded-cue-lg bg-cue-raised border border-white/[0.08] text-cue-muted text-sm text-center">
+              <div className="flex-1 px-4 py-3 rounded-cue-lg bg-cue-raised border border-cue-hair text-cue-muted text-sm text-center">
                 Recording controls are only available to the host
               </div>
             )}
 
             {role !== 'host' && recordingState === 'idle' && (
-              <div className="flex-1 px-4 py-3 rounded-cue-lg bg-cue-raised border border-white/[0.08] text-cue-muted text-sm text-center">
+              <div className="flex-1 px-4 py-3 rounded-cue-lg bg-cue-raised border border-cue-hair text-cue-muted text-sm text-center">
                 Only the host can start recording
               </div>
             )}
@@ -262,7 +262,7 @@ export function RecordingSettingsPanel({
               className={`px-4 py-3 rounded-cue-lg text-sm font-medium transition-all backdrop-blur-xl ${
                 qualitySettings.streamingQuality === quality
                   ? 'bg-cue-lime/15 text-cue-lime border border-cue-lime/25 shadow-cue-card'
-                  : 'bg-white/5 border border-white/[0.08] text-cue-muted hover:bg-white/10 hover:text-cue-text'
+                  : 'bg-cue-soft border border-cue-hair text-cue-muted hover:bg-cue-hover hover:text-cue-text'
               } ${isRecording ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               {quality}
@@ -286,7 +286,7 @@ export function RecordingSettingsPanel({
               className={`px-4 py-4 rounded-cue-lg text-left transition-all backdrop-blur-xl ${
                 qualitySettings.videoQuality === quality
                   ? 'bg-cue-lime/15 text-cue-lime border border-cue-lime/25 shadow-cue-card'
-                  : 'bg-white/5 border border-white/[0.08] text-cue-muted hover:bg-white/10 hover:text-cue-text'
+                  : 'bg-cue-soft border border-cue-hair text-cue-muted hover:bg-cue-hover hover:text-cue-text'
               } ${isRecording ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <div className="font-medium">{quality.toUpperCase()}</div>
@@ -320,7 +320,7 @@ export function RecordingSettingsPanel({
               className={`px-4 py-4 rounded-cue-lg text-left transition-all backdrop-blur-xl ${
                 qualitySettings.audioQuality === option.value
                   ? 'bg-cue-lime/15 text-cue-lime border border-cue-lime/25 shadow-cue-card'
-                  : 'bg-white/5 border border-white/[0.08] text-cue-muted hover:bg-white/10 hover:text-cue-text'
+                  : 'bg-cue-soft border border-cue-hair text-cue-muted hover:bg-cue-hover hover:text-cue-text'
               }`}
             >
               <div className="font-medium">{option.label}</div>
@@ -331,7 +331,7 @@ export function RecordingSettingsPanel({
       </div>
 
       {/* Audio Enhancements */}
-      <div className="space-y-4 backdrop-blur-xl bg-white/5 border border-white/[0.08] rounded-cue-lg p-5">
+      <div className="space-y-4 backdrop-blur-xl bg-cue-soft border border-cue-hair rounded-cue-lg p-5">
         <h4 className="text-cue-text font-medium flex items-center gap-2">
           <Volume2 className="w-4 h-4 text-cue-lime" />
           Audio Enhancements
@@ -377,7 +377,7 @@ export function RecordingSettingsPanel({
       </div>
 
       {/* Upload Timing */}
-      <div className="backdrop-blur-xl bg-white/5 border border-white/[0.08] rounded-cue-lg p-5">
+      <div className="backdrop-blur-xl bg-cue-soft border border-cue-hair rounded-cue-lg p-5">
         <h4 className="text-cue-text font-medium flex items-center gap-2 mb-4">
           <Upload className="w-5 h-5 text-cue-lime" />
           Upload Timing
@@ -393,7 +393,7 @@ export function RecordingSettingsPanel({
               className={`w-full px-4 py-3 rounded-cue-lg text-left transition-all backdrop-blur-xl ${
                 uploadTiming === option.value
                   ? 'bg-cue-lime/15 text-cue-lime border border-cue-lime/25 shadow-cue-card'
-                  : 'bg-cue-bg/50 border border-white/[0.08] text-cue-muted hover:bg-white/10 hover:text-cue-text'
+                  : 'bg-cue-bg/50 border border-cue-hair text-cue-muted hover:bg-cue-hover hover:text-cue-text'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -408,7 +408,7 @@ export function RecordingSettingsPanel({
             </button>
           ))}
         </div>
-        <div className="mt-3 text-xs text-cue-muted bg-white/5 border border-white/[0.08] rounded-cue p-3">
+        <div className="mt-3 text-xs text-cue-muted bg-cue-soft border border-cue-hair rounded-cue p-3">
           <span className="text-cue-lime font-medium">Note:</span> Distributed recordings (with multiple participants) always upload during recording, regardless of this setting.
         </div>
       </div>

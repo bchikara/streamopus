@@ -71,10 +71,10 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.99 }}
             transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-            className="relative bg-cue-surface rounded-cue-xl shadow-cue-panel border border-white/[0.08] max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+            className="relative bg-cue-surface rounded-cue-xl shadow-cue-panel border border-cue-hair max-w-2xl w-full max-h-[90vh] overflow-y-auto"
           >
             {/* Header */}
-            <div className={`sticky top-0 backdrop-blur-sm border-b border-white/[0.08] p-6 z-10 ${style.bgColor}`}>
+            <div className={`sticky top-0 backdrop-blur-sm border-b border-cue-hair p-6 z-10 ${style.bgColor}`}>
               <div className="flex items-start gap-4">
                 <div className="flex-shrink-0">
                   <SeverityIcon />
@@ -110,9 +110,9 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
                   {error.recoverySuggestions.map((suggestion, index) => (
                     <div
                       key={index}
-                      className="flex items-start gap-3 bg-cue-raised/50 rounded-cue p-4 border border-white/[0.06] hover:border-white/[0.08] transition-colors"
+                      className="flex items-start gap-3 bg-cue-raised/50 rounded-cue p-4 border border-cue-hair hover:border-cue-hair transition-colors"
                     >
-                      <div className="flex-shrink-0 w-6 h-6 rounded-full bg-cue-lime text-cue-bg flex items-center justify-center text-sm font-bold mt-0.5">
+                      <div className="flex-shrink-0 w-6 h-6 rounded-full bg-cue-lime text-black flex items-center justify-center text-sm font-bold mt-0.5">
                         {index + 1}
                       </div>
                       <p className="text-cue-muted flex-1">{suggestion}</p>
@@ -123,7 +123,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
 
               {/* Technical Details (Expandable) */}
               {error.technicalDetails && (
-                <div className="border border-white/[0.08] rounded-cue overflow-hidden">
+                <div className="border border-cue-hair rounded-cue overflow-hidden">
                   <button
                     onClick={() => setShowTechnicalDetails(!showTechnicalDetails)}
                     className="w-full flex items-center justify-between p-4 bg-cue-raised/50 hover:bg-cue-raised/70 transition-colors"
@@ -138,7 +138,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
                     )}
                   </button>
                   {showTechnicalDetails && (
-                    <div className="p-4 bg-cue-bg/50 border-t border-white/[0.08]">
+                    <div className="p-4 bg-cue-bg/50 border-t border-cue-hair">
                       <pre className="text-xs text-cue-muted font-mono whitespace-pre-wrap break-words">
                         {error.technicalDetails}
                       </pre>
@@ -169,7 +169,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="sticky bottom-0 bg-cue-surface backdrop-blur-sm border-t border-white/[0.08] p-6">
+            <div className="sticky bottom-0 bg-cue-surface backdrop-blur-sm border-t border-cue-hair p-6">
               <div className="flex items-center gap-3">
                 {canRetry && onRetry && (
                   <button
@@ -177,7 +177,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
                       onRetry();
                       onClose();
                     }}
-                    className="flex-1 px-6 py-3 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
+                    className="flex-1 px-6 py-3 bg-cue-lime hover:bg-cue-lime/90 text-black font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
                   >
                     <RefreshCw className="w-4 h-4" />
                     Try Again

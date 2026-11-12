@@ -122,7 +122,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         aria-live="polite"
         aria-label="Notifications"
         style={{ zIndex: 'var(--z-toast)' }}
-        className="pointer-events-none fixed bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-3"
+        className="pointer-events-none fixed bottom-4 left-1/2 flex [.tape-studio_&]:bottom-[112px] -translate-x-1/2 flex-col items-center gap-3"
       >
         <AnimatePresence mode="popLayout">
           {toasts.map((toast) => (
@@ -139,7 +139,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               className="pointer-events-auto"
             >
               <div
-                className="relative overflow-hidden rounded-cue-lg border border-white/[0.08] bg-cue-surface shadow-cue-panel p-4 pl-5 min-w-[320px] max-w-[420px] flex items-start gap-3"
+                className="relative overflow-hidden rounded-cue-lg border border-white/[0.08] [.tape-studio_&]:rounded-[16px] [.tape-studio_&]:border-[1.5px] [.tape-studio_&]:border-black bg-cue-surface shadow-cue-panel p-4 pl-5 min-w-[320px] max-w-[420px] flex items-start gap-3"
               >
                 {/* Status accent bar */}
                 <div className={`absolute inset-y-0 left-0 w-1 ${getAccentBar(toast.type)}`} />

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { logger } from '@/lib/logger';
+import { STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
 import { SetupPicker, type SetupDestinationFull } from './SetupPicker';
 
 // ─── Platform config ──────────────────────────────────────────────────────────
@@ -269,6 +270,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
     const ids = Object.values(egressIdRef.current).filter((x): x is string => Boolean(x));
     if (!ids.length) return;
     try {
+      // The studio's live chip must not read this as the stream dropping (hooks/useLiveStatus.ts).
+      window.dispatchEvent(new Event(STREAM_STOPPED_EVENT));
       await Promise.all(ids.map((egressId) => apiFetch('/api/livekit/egress/stop', { method: 'POST', body: JSON.stringify({ egressId }) })));
     } catch (err) {
       setGlobalError((err as Error).message);
@@ -361,7 +364,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
       width="w-full max-w-md"
       modal
       header={
-        <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.08] px-6 py-4">
+        <div className="flex flex-shrink-0 items-center justify-between border-b border-cue-hair px-6 py-4">
           <div className="flex items-center gap-3">
             <div className={`h-2.5 w-2.5 rounded-full ${isStreaming ? 'animate-pulse bg-cue-danger' : 'bg-cue-faint'}`} />
             <h2 id="cue-sheet-title" className="font-display text-base font-medium tracking-tight text-cue-text">
@@ -376,7 +379,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
           <button
             onClick={onClose}
             aria-label="Close live stream settings"
-            className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+            className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -410,7 +413,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                         setShowAddForm(true);
                       }}
                       disabled={isStreaming}
-                      className="flex flex-col items-center gap-2 p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex flex-col items-center gap-2 p-3 rounded-xl bg-cue-soft hover:bg-cue-hover border border-cue-hair transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Icon className="w-6 h-6 text-cue-text" />
                       <span className="text-cue-text text-xs font-medium truncate w-full text-center">{p.label}</span>
@@ -423,7 +426,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
 
           {/* Add form */}
           {showAddForm && (
-            <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3">
+            <div className="bg-cue-soft border border-cue-hair rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-cue-text font-semibold text-sm">{PLATFORMS[newDest.platform].label}</span>
                 <button onClick={() => setShowAddForm(false)} className="text-cue-muted hover:text-cue-text p-1">
@@ -437,7 +440,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                 placeholder={`Name (e.g. ${PLATFORMS[newDest.platform].label})`}
                 value={newDest.label}
                 onChange={e => setNewDest(p => ({ ...p, label: e.target.value }))}
-                className="w-full bg-black/30 border border-white/10 rounded-cue px-3 py-2 text-cue-text text-sm placeholder:text-cue-faint outline-none focus:border-cue-lime/50"
+                className="w-full bg-black/30 border border-cue-hair rounded-cue px-3 py-2 text-cue-text text-sm placeholder:text-cue-faint outline-none focus:border-cue-lime/50"
               />
 
               {/* Custom RTMP URL (only shown for custom) */}
@@ -447,7 +450,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                   placeholder="RTMP URL (e.g. rtmp://a.rtmp.youtube.com/live2)"
                   value={newDest.rtmpUrl}
                   onChange={e => setNewDest(p => ({ ...p, rtmpUrl: e.target.value }))}
-                  className="w-full bg-black/30 border border-white/10 rounded-cue px-3 py-2 text-cue-text text-sm placeholder:text-cue-faint outline-none focus:border-cue-lime/50 font-mono"
+                  className="w-full bg-black/30 border border-cue-hair rounded-cue px-3 py-2 text-cue-text text-sm placeholder:text-cue-faint outline-none focus:border-cue-lime/50 font-mono"
                 />
               )}
 
@@ -458,7 +461,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                   placeholder="Stream key"
                   value={newDest.streamKey}
                   onChange={e => setNewDest(p => ({ ...p, streamKey: e.target.value }))}
-                  className="w-full bg-black/30 border border-white/10 rounded-cue px-3 py-2 text-cue-text text-sm placeholder:text-cue-faint outline-none focus:border-cue-lime/50 font-mono"
+                  className="w-full bg-black/30 border border-cue-hair rounded-cue px-3 py-2 text-cue-text text-sm placeholder:text-cue-faint outline-none focus:border-cue-lime/50 font-mono"
                 />
                 <p className="text-cue-faint text-xs mt-1">
                   {newDest.platform === 'youtube' && 'Get your stream key from YouTube Studio → Go Live → Stream'}
@@ -473,7 +476,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
               <button
                 onClick={handleAdd}
                 disabled={!newDest.streamKey.trim() && newDest.platform !== 'custom'}
-                className="w-full py-2 bg-cue-lime hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed text-cue-bg font-semibold rounded-lg transition-colors text-sm"
+                className="w-full py-2 bg-cue-lime hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed text-black font-semibold rounded-lg transition-colors text-sm"
               >
                 Add destination
               </button>
@@ -495,7 +498,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                         ? 'bg-cue-danger/10 border-cue-danger/30'
                         : dest.status === 'error'
                         ? 'bg-red-900/20 border-red-700/30'
-                        : 'bg-white/5 border-white/10'
+                        : 'bg-cue-soft border-cue-hair'
                     }`}
                   >
                     {/* Platform icon */}
@@ -513,7 +516,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                           onClick={() => setDestinations(prev => prev.map(d => d.id === dest.id ? { ...d, format: NEXT_FORMAT[d.format] } : d))}
                           title={`This destination gets the ${FORMAT_LABEL[dest.format]} stream. Click to switch to ${FORMAT_LABEL[NEXT_FORMAT[dest.format]]}.`}
                           aria-label={`${dest.label} canvas: ${FORMAT_LABEL[dest.format]}`}
-                          className="rounded-full border border-white/[0.12] px-1.5 py-px text-[10px] font-semibold text-cue-muted hover:text-cue-text disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+                          className="rounded-full border border-cue-hair-strong px-1.5 py-px text-[10px] font-semibold text-cue-muted hover:text-cue-text disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
                         >
                           {FORMAT_LABEL[dest.format]}
                         </button>
@@ -553,7 +556,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                         onClick={() => handleToggle(dest.id)}
                         disabled={dest.status === 'connecting'}
                         className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
-                          dest.enabled ? 'bg-cue-lime' : 'bg-white/20'
+                          dest.enabled ? 'bg-cue-lime' : 'bg-cue-press'
                         }`}
                       >
                         <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${dest.enabled ? 'right-0.5' : 'left-0.5'}`} />
@@ -586,11 +589,11 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
 
         {/* Footer — Go Live button */}
         {destinations.length > 0 && (
-          <div className="px-6 py-4 border-t border-white/10 flex-shrink-0 space-y-2">
+          <div className="px-6 py-4 border-t border-cue-hair flex-shrink-0 space-y-2">
             {isStreaming ? (
               <button
                 onClick={handleStopLive}
-                className="w-full py-3 bg-cue-danger hover:brightness-110 text-cue-bg font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3 bg-cue-danger hover:brightness-110 text-black font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
               >
                 <WifiOff className="w-5 h-5" />
                 Stop Streaming
@@ -599,7 +602,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
               <button
                 onClick={handleGoLive}
                 disabled={enabledCount === 0}
-                className="w-full py-3 bg-cue-lime hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed text-cue-bg font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+                className="w-full py-3 bg-cue-lime hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <Wifi className="w-5 h-5" />
                 Go Live {enabledCount > 0 ? `· ${enabledCount} destination${enabledCount > 1 ? 's' : ''}` : ''}

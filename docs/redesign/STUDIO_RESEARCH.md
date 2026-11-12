@@ -31,7 +31,7 @@ How it was gathered (2026-11-12): web searches; ~240 real user reviews read on T
 - Permission help only when the browser has not allowed the camera yet (Google: explain-first raised "Allow" by 14%, [web.dev](https://web.dev/case-studies/google-meet-permissions-best-practices)).
 - Readable address `/studio/<show-name>`; green room and studio share it.
 
-## Decisions: studio (in progress)
+## Decisions: studio (built 2026-11-12 except where marked)
 
 Layout: **stage first**. The people take the screen; one bottom dock; panels slide in from the right edge only when opened.
 
@@ -44,6 +44,28 @@ Layout: **stage first**. The people take the screen; one bottom dock; panels sli
 7. **Nothing changes the layout without the host** (finding 5). "Focus on speaker" is an opt-in layout, never automatic.
 8. **Remove**: the "coming soon" Share entries (Presentation, Other sources), the separate speaker button (folded into the mic menu), duplicate Script/Teleprompter naming, any AI or upsell surface in the studio (finding 9).
 9. **Later**: live captions; platform chat in the studio (needs S2 sign-ins); audio cue when the stream starts or stops.
+
+### Where each decision lives (built)
+
+| Decision | Code |
+|---|---|
+| 1 Status you can trust | `components/studio/StudioTopBar.tsx` (status line, live chip, drop banner), `hooks/useCaptureHealth.ts` (idle/starting/capturing/stalled; 8 s without a chunk = "Not capturing"), `hooks/useLiveStatus.ts` + backend `listEgress` (asks the egress worker, so a dead "ghost" stream is not shown as live; chime and banner when a stream drops; a host's own stop is not a drop) |
+| 2 Unmistakable mute | `StudioControlBar.tsx` (red "Muted" button, "You're talking while muted" nudge from `hooks/useMutedSpeech.ts`), `VideoTile.tsx` (red Muted badge on the name pill) |
+| 3 Levels | `VideoTile.tsx` TileLevel bars, mic button meter (`hooks/useAudioLevel.ts`) |
+| 4 Labelled dock | `StudioControlBar.tsx`: Record · Mic · Camera · Share · Raise hand (guests) · React · More · Leave/End |
+| 5 More menu | Notes, teleprompter, hide self view; speaker choice is in the mic menu; Settings and Get help are in the top bar's menu |
+| 6 People panel | `ParticipantsSidebar.tsx` + `HandQueue.tsx`: hands in the order they went up, "Mute everyone" (host and producers; emits `participant:mute` per unmuted person, they unmute themselves) |
+| 7 No automatic layout changes | unchanged: layouts only change when the host picks a scene |
+| 8 Removed | coming-soon Share entries, separate speaker button, Script/Teleprompter double naming, old navbar |
+
+Theme mechanics: inside the entered studio the page adds `tape-studio` to `<html>`; `globals.css` flips the `cue-*` colour channels to the light palette under that class, so older dialogs read correctly while each one is rebuilt by hand. New UI uses the tape classes directly (black outlines, `#C7F000`, `#FF3B1F`, `#F6F7F8`, `#4A4E55`). Tailwind scans `contexts/` too (the toast lives there and moves above the dock in the studio).
+
+### Still to move over (next, one at a time)
+
+- Chat panel (empty state, message bubbles), Stream preview panel (the preview box is black until a stream runs; show the stage there), Sounds panel.
+- Dialogs: Invite, settings, end session, recording options menu.
+- Backstage strip: "Not here yet" lists every past guest with the same name (test runs show "Test Guest, Test Guest, ..."): collapse repeats and drop guests who already left.
+- Phone width and Safari.
 
 ## Already built that answers the research
 

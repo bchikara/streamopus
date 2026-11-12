@@ -66,12 +66,12 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
   const now = Date.now();
 
   return (
-    <section aria-label="Backstage" className="border-t border-white/[0.06] px-6 pb-2 pt-3">
+    <section aria-label="Backstage" className="border-t border-cue-hair px-6 pb-2 pt-3">
       <div className="mb-2 flex items-center gap-3">
         <h2 className="text-xs font-semibold text-cue-muted">Backstage <span className="text-cue-faint">{waiting.length}</span></h2>
         <p className="text-[11px] text-cue-faint">Not seen, heard or recorded until you bring them on.</p>
         {waiting.length >= 2 && (
-          <button type="button" onClick={() => emit('stage:all-on')} className="ml-auto rounded-full bg-white px-3 py-1 text-xs font-semibold text-cue-bg hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">
+          <button type="button" onClick={() => emit('stage:all-on')} className="ml-auto rounded-full bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">
             Bring everyone on
           </button>
         )}
@@ -100,7 +100,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
           );
         })}
         {(missing.length > 0 || notOpened.length > 0) && (
-          <li className="flex w-[260px] shrink-0 flex-col justify-between rounded-cue-lg border border-dashed border-white/[0.12] p-3">
+          <li className="flex w-[260px] shrink-0 flex-col justify-between rounded-cue-lg border border-dashed border-cue-hair-strong p-3">
             <div>
               <p className="text-xs font-semibold text-cue-muted">Not here yet</p>
               {missing.length > 0 && <p className="mt-1 text-sm text-cue-text">{missing.map((m) => m.name).join(', ')}</p>}
@@ -111,7 +111,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
               )}
             </div>
             <div className="mt-2 flex gap-1.5">
-              <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-cue-text hover:bg-white/[0.14]">
+              <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-full bg-cue-hover px-3 py-1.5 text-xs font-semibold text-cue-text hover:bg-cue-press">
                 {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copied ? 'Copied' : 'Copy their link'}
               </button>
               <button type="button" onClick={onInvite} className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-cue-muted hover:text-cue-text"><UserPlus className="h-3 w-3" /> Invite</button>

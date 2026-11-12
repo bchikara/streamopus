@@ -52,8 +52,8 @@ export function SetupPicker({ disabled, onApply }: { disabled: boolean; onApply:
         <ul className="space-y-1.5">
           {setups.map((s) => (
             <li key={s.id}>
-              <button type="button" disabled={disabled || loading !== null} onClick={() => void pick(s)} className="flex w-full items-center justify-between rounded-cue border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-left text-sm text-cue-text transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-50">
-                <span className="truncate font-medium">{s.name}{s.isDefault && <span className="ml-2 rounded-full bg-cue-lime px-1.5 py-0.5 text-[10px] font-semibold text-cue-bg">Default</span>}</span>
+              <button type="button" disabled={disabled || loading !== null} onClick={() => void pick(s)} className="flex w-full items-center justify-between rounded-cue border border-cue-hair bg-cue-soft px-3 py-2.5 text-left text-sm text-cue-text transition-colors hover:bg-cue-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-50">
+                <span className="truncate font-medium">{s.name}{s.isDefault && <span className="ml-2 rounded-full bg-cue-lime px-1.5 py-0.5 text-[10px] font-semibold text-black">Default</span>}</span>
                 <span className="text-xs text-cue-muted">{loading === s.id ? 'Loading…' : `${s.destinations.length} destination${s.destinations.length === 1 ? '' : 's'}`}</span>
               </button>
             </li>

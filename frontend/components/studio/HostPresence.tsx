@@ -107,7 +107,7 @@ export function HostPresence(props: HostPresenceProps) {
   if (ended) {
     return (
       <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-cue-bg/95 px-4 backdrop-blur-sm">
-        <div className="w-full max-w-md rounded-cue-xl border border-white/[0.08] bg-cue-surface p-8 text-center shadow-cue-panel">
+        <div className="w-full max-w-md rounded-cue-xl border border-cue-hair bg-cue-surface p-8 text-center shadow-cue-panel">
           <h1 id="show-ended-title" className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">{ended === 'removed' ? 'You were removed' : 'The show has ended'}</h1>
           <p className="mb-6 text-sm text-cue-muted">
             {ended === 'removed' ? 'The host removed you from this session.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
@@ -118,7 +118,7 @@ export function HostPresence(props: HostPresenceProps) {
             </p>
           )}
           <Link href="/" aria-disabled={uploading === true} onClick={(e) => { if (uploading) e.preventDefault(); }}
-            className={`inline-flex rounded-full px-6 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${uploading ? 'cursor-not-allowed bg-white/10 text-cue-muted' : 'bg-cue-lime text-cue-bg hover:bg-cue-lime/90'}`}>
+            className={`inline-flex rounded-full px-6 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40 ${uploading ? 'cursor-not-allowed bg-cue-hover text-cue-muted' : 'bg-cue-lime text-black hover:bg-cue-lime/90'}`}>
             Close
           </Link>
         </div>
@@ -128,7 +128,7 @@ export function HostPresence(props: HostPresenceProps) {
 
   if (awayUntil === null) return null;
   return (
-    <div role="status" className="pointer-events-none fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-white/[0.08] bg-cue-surface/95 px-5 py-2.5 text-sm text-cue-text shadow-cue-panel backdrop-blur">
+    <div role="status" className="pointer-events-none fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-cue-hair bg-cue-surface/95 px-5 py-2.5 text-sm text-cue-text shadow-cue-panel backdrop-blur">
       <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-cue-lime align-middle" aria-hidden="true" />
       The host is reconnecting. Everyone is still recording.
       <span className="ml-2 text-cue-muted">The show ends in {mmss(awayUntil - now)} if they do not come back.</span>

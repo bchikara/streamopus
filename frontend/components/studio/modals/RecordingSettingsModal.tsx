@@ -103,13 +103,13 @@ export function RecordingSettingsModal({
         <>
           <button
             onClick={onClose}
-            className="rounded-cue border border-white/[0.08] px-5 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+            className="rounded-cue border border-cue-hair px-5 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
             Cancel
           </button>
           <button
             onClick={handleSave}
-            className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+            className="rounded-cue bg-cue-lime px-5 py-2.5 text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
           >
             Save settings
           </button>
@@ -120,7 +120,7 @@ export function RecordingSettingsModal({
 
         {/* Network Speed Indicator */}
         {networkSpeed && (
-          <div className="mb-6 p-4 bg-cue-bg border border-white/[0.08] rounded-cue">
+          <div className="mb-6 p-4 bg-cue-bg border border-cue-hair rounded-cue">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <Wifi className="w-5 h-5 text-cue-lime" />
@@ -182,7 +182,7 @@ export function RecordingSettingsModal({
                 </p>
                 <button
                   onClick={applySuggestedSettings}
-                  className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg rounded-cue text-sm font-medium transition-colors"
+                  className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-black rounded-cue text-sm font-medium transition-colors"
                 >
                   Apply Suggested Settings
                 </button>
@@ -234,7 +234,7 @@ export function RecordingSettingsModal({
                   className={`w-full text-left p-4 rounded-cue border-2 transition-all ${
                     isSelected
                       ? 'border-cue-lime bg-cue-lime/15'
-                      : 'border-white/[0.08] bg-cue-bg hover:border-white/[0.12]'
+                      : 'border-cue-hair bg-cue-bg hover:border-cue-hair-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -278,7 +278,7 @@ export function RecordingSettingsModal({
                   className={`p-4 rounded-cue border-2 transition-all ${
                     isSelected
                       ? 'border-cue-lime bg-cue-lime/15'
-                      : 'border-white/[0.08] bg-cue-bg hover:border-white/[0.12]'
+                      : 'border-cue-hair bg-cue-bg hover:border-cue-hair-strong'
                   }`}
                 >
                   <div className="text-center">
@@ -314,7 +314,7 @@ export function RecordingSettingsModal({
                   className={`w-full text-left p-4 rounded-cue border-2 transition-all ${
                     isSelected
                       ? 'border-cue-lime bg-cue-lime/15'
-                      : 'border-white/[0.08] bg-cue-bg hover:border-white/[0.12]'
+                      : 'border-cue-hair bg-cue-bg hover:border-cue-hair-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -340,7 +340,7 @@ export function RecordingSettingsModal({
         </div>
 
         {/* Info Box */}
-        <div className="bg-cue-raised border border-white/[0.06] rounded-cue p-4 mb-6">
+        <div className="bg-cue-raised border border-cue-hair rounded-cue p-4 mb-6">
           <div className="flex gap-3">
             <span className="text-2xl">ℹ️</span>
             <div className="flex-1">

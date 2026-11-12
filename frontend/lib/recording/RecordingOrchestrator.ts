@@ -37,6 +37,9 @@ export interface PerStreamProgress {
   truncated?: boolean;
   /** Times the stream was lost and resumed in a new segment during this take. */
   interruptions?: number;
+  /** Bytes the recorder has actually captured this take, and when it last did (ms epoch). */
+  capturedBytes?: number;
+  lastCaptureAt?: number;
 }
 
 type ProgressListener = (entries: PerStreamProgress[]) => void;

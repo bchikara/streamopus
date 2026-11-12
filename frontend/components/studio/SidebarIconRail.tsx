@@ -23,7 +23,7 @@ interface SidebarIconRailProps {
 const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; runOnly?: boolean }> = [
   { id: 'people', label: 'People', Icon: Users },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
-  { id: 'media', label: 'Media', Icon: Music, runOnly: true },
+  { id: 'media', label: 'Sounds', Icon: Music, runOnly: true },
   { id: 'stream', label: 'Stream', Icon: MonitorPlay, runOnly: true },
 ];
 
@@ -33,7 +33,7 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
       role="tablist"
       aria-label="Studio panels"
       aria-orientation="vertical"
-      className="fixed right-0 top-1/2 -translate-y-1/2 w-14 bg-cue-surface/80 backdrop-blur-xl border-l border-white/[0.08] flex flex-col items-center py-5 gap-5 z-50 rounded-l-cue-xl shadow-cue-panel"
+      className="fixed right-3 top-1/2 z-50 flex w-16 -translate-y-1/2 flex-col items-center gap-1 rounded-[22px] border-2 border-black bg-white py-2 shadow-[0_4px_0_0_#000]"
     >
       {TABS.filter((t) => canRun || !t.runOnly).map(({ id, label, Icon }) => {
         const on = active === id;
@@ -44,12 +44,12 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
             role="tab"
             aria-selected={on}
             onClick={() => onToggle(id)}
-            className={`relative flex flex-col items-center gap-0.5 rounded-cue transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${on ? 'text-cue-lime' : 'text-cue-muted hover:text-cue-text'}`}
+            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-[#C7F000] text-black' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
           >
-            <Icon className="w-4 h-4" aria-hidden="true" />
-            <span className="text-[9px]">{label}</span>
+            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+            <span className="text-[11px] font-medium leading-none">{label}</span>
             {id === 'people' && isHost && joinRequestCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-cue-danger text-cue-text text-[10px] font-bold rounded-full flex items-center justify-center">
+              <span className="absolute right-1 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-black bg-[#FF3B1F] px-1 text-[10px] font-bold text-white">
                 {joinRequestCount}
               </span>
             )}

@@ -32,7 +32,7 @@ import { RecordingAnalyticsModal } from '@/components/studio/modals/RecordingAna
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
-import { StudioNavbar } from '@/components/studio/StudioNavbar';
+import { StudioTopBar } from '@/components/studio/StudioTopBar';
 import { ScriptEditorPanel } from '@/components/studio/ScriptEditorPanel';
 import { SidebarIconRail, type StudioPanel } from '@/components/studio/SidebarIconRail';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
@@ -56,6 +56,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const canRun = role !== 'guest';
   const router = useRouter();
 
+  // Hide-self-view (Jitsi #8477, 25 reactions: a top 'Zoom fatigue' fix). You stay on stage for everyone else.
+  const [selfViewHidden, setSelfViewHidden] = useState(false);
   const session = useHostSession(sessionId, role);
   const {
     user, isJoined, error, joinRequests,
@@ -252,7 +254,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           <p className="text-cue-muted text-sm mb-6">{error}</p>
           <button
             onClick={() => window.location.reload()}
-            className="px-6 py-2.5 bg-cue-lime text-cue-bg text-sm font-semibold rounded-cue hover:bg-cue-lime/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
+            className="px-6 py-2.5 bg-cue-lime text-black text-sm font-semibold rounded-cue hover:bg-cue-lime/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
           >
             Try again
           </button>
@@ -273,7 +275,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
 
   return (
-    <div className="flex h-screen bg-cue-bg relative overflow-hidden">
+    <div className="relative flex h-screen overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
 
       {Array.from(participants.values()).map((p) => (
@@ -305,11 +307,13 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       {/* Main Content */}
       <div className="flex-1 flex relative z-10">
         <div className="flex-1 flex flex-col min-h-0">
-          <StudioNavbar
+          <StudioTopBar
+            sessionId={sessionId}
             title={sessionName}
             isHost={isHost}
-            canInvite={canRun}
-            onBack={() => router.push('/dashboard')}
+            canRun={canRun}
+            roomRecording={beingRecorded}
+            recordingDurationMs={recordingDuration}
             onSettings={() => setShowStudioSettings(true)}
             onInvite={() => setShowInvitePeople(true)}
             onLiveStream={() => setShowLiveStreamPanel(true)}
@@ -341,14 +345,14 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 />
                 <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
                 {backstage.talk?.mine && (
-                  <div role="status" className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full bg-cue-lime py-1.5 pl-4 pr-1.5 text-sm font-semibold text-cue-bg shadow-cue-panel">
+                  <div role="status" className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full bg-cue-lime py-1.5 pl-4 pr-1.5 text-sm font-semibold text-black shadow-cue-panel">
                     Talking privately with {backstage.talk.name}
                     <button type="button" onClick={backstage.endTalk} className="rounded-full bg-cue-bg px-3 py-1 text-xs text-white">End talk</button>
                   </div>
                 )}
                 <ParticipantGrid
                   participants={backstage.onStage}
-                  showSelf={backstage.place === 'stage'}
+                  showSelf={backstage.place === 'stage' && !selfViewHidden}
                   renderTileActions={backstage.renderTileActions}
                   localStream={localStream}
                   localScreenStream={localScreenStream}
@@ -402,6 +406,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               isRecording={beingRecorded}
               isRecordingTransitioning={isRecordingTransitioning}
               recordingDuration={recordingDuration}
+              micStream={localMicStream}
+              selfViewHidden={selfViewHidden}
+              onToggleSelfView={() => setSelfViewHidden((v) => !v)}
               onStartRecording={handleStartRecording}
               onStopRecording={handleStopRecording}
               isMicOn={isMicOn}
@@ -454,6 +461,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onApproveRequest={handleApproveJoinRequest}
         onRejectRequest={handleRejectJoinRequest}
         onInvite={() => setShowInvitePeople(true)}
+        onMuteAll={canRun ? () => {
+          Array.from(participants.values()).forEach((p) => { if (p.isMicOn) socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
+        } : undefined}
       />
 
       {/* Modals — mounted unconditionally and driven by `isOpen`. Do NOT wrap

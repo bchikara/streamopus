@@ -107,7 +107,7 @@ export default function VideoPreview({
   return (
     <div className="relative w-full">
       {/* Video Preview - Dynamic aspect ratio based on camera */}
-      <div className="relative aspect-video w-full flex items-center justify-center bg-cue-raised rounded-cue-xl overflow-hidden border border-white/[0.08]">
+      <div className="relative aspect-video w-full flex items-center justify-center bg-cue-raised rounded-cue-xl overflow-hidden border border-cue-hair">
         <video
           ref={videoRef}
           autoPlay
@@ -117,7 +117,7 @@ export default function VideoPreview({
         />
         {(!cameraEnabled || !stream) && (
           <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center">
-            <div className="w-20 h-20 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mb-3">
+            <div className="w-20 h-20 rounded-full bg-cue-soft border border-cue-hair flex items-center justify-center mb-3">
               <VideoOff className="w-9 h-9 text-cue-faint" strokeWidth={1.5} />
             </div>
             <p className="text-cue-muted text-sm font-medium">Camera is off</p>
@@ -127,12 +127,12 @@ export default function VideoPreview({
         {/* Quality & Effects Badges */}
         {cameraEnabled && stream && (
           <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-            <div className="px-2.5 py-1 bg-black/45 backdrop-blur-md border border-white/12 rounded-cue text-xs font-medium text-white">
+            <div className="px-2.5 py-1 bg-black/45 backdrop-blur-md border border-cue-hair rounded-cue text-xs font-medium text-white">
               {quality}
             </div>
             <button
               onClick={() => setShowEffectsModal(true)}
-              className="px-3 py-1.5 bg-black/45 backdrop-blur-md border border-white/12 hover:bg-black/65 transition-all rounded-cue text-xs font-medium text-white flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-black/45 backdrop-blur-md border border-cue-hair hover:bg-black/65 transition-all rounded-cue text-xs font-medium text-white flex items-center gap-1.5"
             >
               <Sparkles className="w-3.5 h-3.5" />
               Effects
@@ -147,8 +147,8 @@ export default function VideoPreview({
             onClick={onToggleMicrophone}
             className={`w-11 h-11 rounded-full flex items-center justify-center transition-all backdrop-blur-md border ${
               microphoneEnabled
-                ? 'bg-black/45 border-white/15 text-white hover:bg-black/60'
-                : 'bg-white/90 border-transparent text-cue-bg hover:bg-white'
+                ? 'bg-black/45 border-cue-hair-strong text-white hover:bg-black/60'
+                : 'bg-white/90 border-transparent text-black hover:bg-white'
             }`}
             title={microphoneEnabled ? 'Mute microphone' : 'Unmute microphone'}
           >
@@ -158,8 +158,8 @@ export default function VideoPreview({
             onClick={onToggleCamera}
             className={`w-11 h-11 rounded-full flex items-center justify-center transition-all backdrop-blur-md border ${
               cameraEnabled
-                ? 'bg-black/45 border-white/15 text-white hover:bg-black/60'
-                : 'bg-white/90 border-transparent text-cue-bg hover:bg-white'
+                ? 'bg-black/45 border-cue-hair-strong text-white hover:bg-black/60'
+                : 'bg-white/90 border-transparent text-black hover:bg-white'
             }`}
             title={cameraEnabled ? 'Turn off camera' : 'Turn on camera'}
           >

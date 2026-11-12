@@ -35,11 +35,11 @@ export function DeviceNotice() {
       <button
         type="button"
         onClick={() => retryDevice(deviceNotice.device)}
-        className="shrink-0 rounded-full bg-cue-lime px-3.5 py-1.5 text-xs font-semibold text-cue-bg hover:bg-cue-lime/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+        className="shrink-0 rounded-full bg-cue-lime px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-cue-lime/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40"
       >
         {deviceNotice.reason === 'lost' ? copy.action : 'Try again'}
       </button>
-      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className="shrink-0 rounded-full p-1 text-cue-muted hover:bg-white/10 hover:text-cue-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className="shrink-0 rounded-full p-1 text-cue-muted hover:bg-cue-hover hover:text-cue-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40">
         <X className="h-4 w-4" />
       </button>
     </div>

@@ -13,6 +13,7 @@ import HostView from '@/components/studio/views/HostView';
 import ProducerView from '@/components/studio/views/ProducerView';
 import GuestView from '@/components/studio/views/GuestView';
 import { GreenRoom } from '@/components/studio/greenroom/GreenRoom';
+import { tapeFontVars } from '@/components/tape/fonts';
 
 interface SessionData {
   _id: string;
@@ -93,6 +94,14 @@ export default function StudioPage({ params }: StudioPageProps) {
     if (!entered || !sessionId) return;
     return () => { try { sessionStorage.removeItem(enteredKey(sessionId)); } catch { /* per tab only */ } };
   }, [entered, sessionId]);
+
+  // In the studio (past the green room) the light tape theme applies to everything, dialogs included (globals.css .tape-studio).
+  useEffect(() => {
+    if (!entered) return;
+    const classes = ['tape-studio', ...tapeFontVars.split(' ')];
+    document.documentElement.classList.add(...classes);
+    return () => document.documentElement.classList.remove(...classes);
+  }, [entered]);
 
   const enter = () => {
     try { sessionStorage.setItem(enteredKey(sessionId), '1'); } catch { /* still enters, just not remembered */ }

@@ -10,11 +10,11 @@ interface InviteCardProps {
 /** The empty-room tile: who to bring in, with the same two links as the invite modal. */
 export function InviteCard({ sessionId, onClose }: InviteCardProps) {
   return (
-    <div className="w-full h-full bg-white/5 backdrop-blur-xl rounded-cue-xl shadow-cue-panel flex flex-col border border-white/[0.08] overflow-hidden relative">
+    <div className="w-full h-full bg-cue-soft backdrop-blur-xl rounded-cue-xl shadow-cue-panel flex flex-col border border-cue-hair overflow-hidden relative">
       {/* Close button */}
       <button
         onClick={onClose}
-        className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center text-cue-faint hover:text-cue-text transition-colors rounded-full hover:bg-white/5 z-10"
+        className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center text-cue-faint hover:text-cue-text transition-colors rounded-full hover:bg-cue-soft z-10"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

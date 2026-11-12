@@ -82,10 +82,10 @@ export function TrackTile({
           onClick={() => !isLocked && onSelect(track)}
           className={`flex items-center gap-3 p-3 rounded-cue transition-all relative ${
             isLocked
-              ? 'opacity-50 cursor-not-allowed bg-white/5 border border-transparent'
+              ? 'opacity-50 cursor-not-allowed bg-cue-soft border border-transparent'
               : 'cursor-pointer ' + (isSelected
-                  ? 'bg-white/10 border border-cue-lime'
-                  : 'bg-white/5 hover:bg-white/10 border border-transparent')
+                  ? 'bg-cue-hover border border-cue-lime'
+                  : 'bg-cue-soft hover:bg-cue-hover border border-transparent')
           }`}
           title={isLocked ? 'Stop streaming to change tracks' : ''}
         >
@@ -119,7 +119,7 @@ export function TrackTile({
                 e.stopPropagation();
                 onShowOptions(track.id);
               }}
-              className="p-2 hover:bg-white/10 rounded-cue transition-colors"
+              className="p-2 hover:bg-cue-hover rounded-cue transition-colors"
             >
               <MoreVertical className="w-4 h-4 text-cue-muted" />
             </button>
@@ -129,10 +129,10 @@ export function TrackTile({
 
       {/* Options Dropdown - Only for user tracks */}
       {!track.isPreset && showOptions && (
-        <div className="absolute right-0 top-full mt-1 bg-cue-overlay border border-white/[0.08] rounded-cue shadow-cue-panel z-50 overflow-hidden min-w-[140px]">
+        <div className="absolute right-0 top-full mt-1 bg-cue-overlay border border-cue-hair rounded-cue shadow-cue-panel z-50 overflow-hidden min-w-[140px]">
           <button
             onClick={() => onRename(track.id)}
-            className="w-full flex items-center gap-2 px-3 py-2 hover:bg-white/10 text-cue-text text-sm transition-colors"
+            className="w-full flex items-center gap-2 px-3 py-2 hover:bg-cue-hover text-cue-text text-sm transition-colors"
           >
             <Edit2 className="w-4 h-4" />
             Rename

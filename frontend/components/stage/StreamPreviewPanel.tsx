@@ -52,12 +52,12 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
   const sharer = Array.from(onStage.values()).find((p) => p.isScreenSharing && p.screenStream);
   const screen = sharer?.screenStream ? { key: `${sharer.userId}-screen`, name: sharer.userName, stream: sharer.screenStream } : null;
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" width="w-[420px]" edge="right-14" title="What viewers see">
+    <Sheet open={isOpen} onClose={onClose} side="right" width="w-[420px]" edge="right-[88px]" title="What viewers see">
       <div className="space-y-3 p-5">
         <div role="radiogroup" aria-label="Which stream to preview" className="grid grid-cols-3 gap-1 rounded-full bg-white/[0.05] p-1">
           {([['landscape', '16:9'], ['portrait', '9:16'], ['square', '1:1']] as const).map(([value, label]) => (
             <button key={value} type="button" role="radio" aria-checked={format === value} onClick={() => setFormat(value)}
-              className={`rounded-full py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${format === value ? 'bg-cue-lime text-cue-bg' : 'text-cue-muted hover:text-cue-text'}`}>
+              className={`rounded-full py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${format === value ? 'bg-cue-lime text-black' : 'text-cue-muted hover:text-cue-text'}`}>
               {label}
             </button>
           ))}
@@ -65,7 +65,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
         {next && (
           <div>
             <p className="mb-1.5 flex items-center justify-between text-xs font-semibold text-cue-muted"><span>Preview: {next.name}</span>
-              <button type="button" onClick={onTransition} className="rounded-full bg-cue-lime px-3 py-1 text-xs font-semibold text-cue-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">Transition</button>
+              <button type="button" onClick={onTransition} className="rounded-full bg-cue-lime px-3 py-1 text-xs font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">Transition</button>
             </p>
             <div className={`overflow-hidden rounded-cue border-2 border-dashed border-cue-lime/60 ${narrow ? 'mx-auto w-1/2' : ''}`}>
               <SceneRenderer tiles={tiles} scene={next} mode="edit" asset={assetUrl} sources={sources} screen={screen} format={format} brand={brand} />
@@ -73,7 +73,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
           </div>
         )}
         {next && <p className="text-xs font-semibold text-cue-muted">Program: {scene?.name ?? 'Auto layout'}</p>}
-        <div className={`overflow-hidden rounded-cue border ${next ? 'border-cue-live/60' : 'border-white/[0.08]'} ${narrow}`}>
+        <div className={`overflow-hidden rounded-cue border ${next ? 'border-cue-live/60' : 'border-cue-hair'} ${narrow}`}>
           <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} brand={brand} />
         </div>
         {portrait && <p className="text-xs leading-relaxed text-cue-muted">The vertical stream follows this scene: people sit in the phone-safe area, titles stay clear of the app&apos;s buttons. Destinations set to 9:16 get this picture.</p>}

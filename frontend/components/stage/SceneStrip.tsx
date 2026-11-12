@@ -50,8 +50,8 @@ export function SceneStrip({ scene, socket, sessionId, canEdit, screen, studio }
           return (
             <li key={s.id}>
               <button type="button" aria-pressed={on} aria-current={staged ? 'step' : undefined} onClick={() => pick(s.id)} title={s.hotkey ? `Hotkey ${s.hotkey}` : undefined}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${on ? 'bg-cue-lime text-cue-bg' : staged ? 'bg-white/[0.06] text-cue-text ring-2 ring-dashed ring-cue-lime/70' : 'bg-white/[0.06] text-cue-text hover:bg-white/[0.12]'}`}>
-                {s.name}{s.hotkey && <kbd className={`rounded px-1 font-sans text-[10px] ${on ? 'bg-black/15' : 'bg-white/10 text-cue-muted'}`}>{s.hotkey}</kbd>}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/40 ${on ? 'border-[1.5px] border-black bg-[#C7F000] text-black' : staged ? 'bg-cue-soft text-cue-text ring-2 ring-dashed ring-cue-lime/70' : 'bg-cue-soft text-cue-text hover:bg-cue-hover'}`}>
+                {s.name}{s.hotkey && <kbd className={`rounded px-1 font-sans text-[10px] ${on ? 'bg-black/15' : 'bg-cue-hover text-cue-muted'}`}>{s.hotkey}</kbd>}
               </button>
             </li>
           );
@@ -59,12 +59,12 @@ export function SceneStrip({ scene, socket, sessionId, canEdit, screen, studio }
       </ul>
       {studio && (
         <>
-          <button type="button" aria-pressed={studio.on} onClick={studio.toggle} title="Studio Mode: line up the next scene in Preview, then transition" className={`rounded-full px-3 py-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${studio.on ? 'bg-white text-cue-bg' : 'bg-white/[0.06] text-cue-muted hover:text-cue-text'}`}>Studio Mode</button>
-          {studio.on && <button type="button" disabled={!studio.next} onClick={() => { if (studio.next) { goLive(studio.next); studio.setNext(null); } }} className="rounded-full bg-cue-lime px-3 py-1.5 text-xs font-semibold text-cue-bg disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">Transition</button>}
+          <button type="button" aria-pressed={studio.on} onClick={studio.toggle} title="Studio Mode: line up the next scene in Preview, then transition" className={`rounded-full px-3 py-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/40 ${studio.on ? 'bg-white text-black' : 'bg-cue-soft text-cue-muted hover:text-cue-text'}`}>Studio Mode</button>
+          {studio.on && <button type="button" disabled={!studio.next} onClick={() => { if (studio.next) { goLive(studio.next); studio.setNext(null); } }} className="rounded-full bg-cue-lime px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/40">Transition</button>}
         </>
       )}
-      {screen?.needs.map((k) => { const { ask, Icon } = PICK_TEXT[k]; return <button key={k} type="button" onClick={() => void screen.pick(k).then(setNote)} className="flex items-center gap-1.5 rounded-full bg-cue-lime px-3 py-1.5 text-xs font-semibold text-cue-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"><Icon className="h-3.5 w-3.5" /> {ask}</button>; })}
-      {screen?.sharing.map((k) => { const { stop, Icon } = PICK_TEXT[k]; return <button key={k} type="button" onClick={() => screen.stop(k)} className="flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-cue-text hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"><Icon className="h-3.5 w-3.5" /> {stop}</button>; })}
+      {screen?.needs.map((k) => { const { ask, Icon } = PICK_TEXT[k]; return <button key={k} type="button" onClick={() => void screen.pick(k).then(setNote)} className="flex items-center gap-1.5 rounded-full bg-cue-lime px-3 py-1.5 text-xs font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/40"><Icon className="h-3.5 w-3.5" /> {ask}</button>; })}
+      {screen?.sharing.map((k) => { const { stop, Icon } = PICK_TEXT[k]; return <button key={k} type="button" onClick={() => screen.stop(k)} className="flex items-center gap-1.5 rounded-full bg-cue-soft px-3 py-1.5 text-xs font-semibold text-cue-text hover:bg-cue-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/40"><Icon className="h-3.5 w-3.5" /> {stop}</button>; })}
       {note && <span role="status" className="text-xs text-cue-warn">{note}</span>}
       {canEdit && <Link href={`/dashboard/setups/${scene.setupId}/scenes?scene=${scene.sceneId}`} target="_blank" className="flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-cue-muted hover:text-cue-text"><Pencil className="h-3 w-3" /> Edit scenes</Link>}
     </nav>

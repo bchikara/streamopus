@@ -1,7 +1,8 @@
 'use client';
 
-import { Users, Mic, MicOff, Video, VideoOff, Plus, X } from 'lucide-react';
+import { Hand, Mic, MicOff, Plus, Users, Video, VideoOff, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
+import { HandQueue } from '@/components/studio/HandQueue';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 
 interface SidebarUser {
@@ -22,6 +23,28 @@ interface ParticipantsSidebarProps {
   onApproveRequest: (socketId: string) => void;
   onRejectRequest: (socketId: string) => void;
   onInvite: () => void;
+  /** Host and producers: mute every guest's mic (they can unmute themselves). */
+  onMuteAll?: () => void;
+}
+
+const PILL = 'inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium text-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+
+function Person({ name, sub, badge, micOn, camOn, hand, you }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean }) {
+  return (
+    <li className="flex items-center gap-3 px-3 py-2.5">
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black text-[14px] font-semibold ${you ? 'bg-[#C7F000]' : 'bg-white'}`}>{name.charAt(0).toUpperCase() || 'G'}</span>
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 truncate text-[14px] font-medium text-black">
+          <span className="truncate">{name}{you ? ' (you)' : ''}</span>
+          {badge && <span className="rounded-full bg-black px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">{badge}</span>}
+        </p>
+        {sub && <p className="truncate text-[12px] text-[#4A4E55]">{sub}</p>}
+      </div>
+      {hand && <Hand size={16} aria-label="Hand raised" />}
+      <span className={`grid h-7 w-7 place-items-center rounded-full ${micOn ? 'text-black' : 'bg-[#FF3B1F] text-white'}`} aria-label={micOn ? 'Mic on' : 'Muted'}>{micOn ? <Mic size={15} /> : <MicOff size={15} />}</span>
+      <span className="grid h-7 w-7 place-items-center text-black/60" aria-label={camOn ? 'Camera on' : 'Camera off'}>{camOn ? <Video size={15} /> : <VideoOff size={15} />}</span>
+    </li>
+  );
 }
 
 export function ParticipantsSidebar({
@@ -37,145 +60,59 @@ export function ParticipantsSidebar({
   onApproveRequest,
   onRejectRequest,
   onInvite,
+  onMuteAll,
 }: ParticipantsSidebarProps) {
-  // A reference surface: you check who's in the room *while* running it, so this
-  // is a non-modal Sheet — no dimming, no focus trap stranding you away from the
-  // call controls. (It used to dim the room with bg-black/30 to read a list.)
+  // Non-modal: you check who is here while running the show, so the room stays
+  // usable. Invite lives in the top bar; it is repeated only in the empty state.
+  const people = Array.from(participants.values());
   return (
     <Sheet
       open={isOpen}
       onClose={onClose}
       side="right"
       width="w-[380px]"
-      edge="right-14"
+      edge="right-[88px]"
       header={
-        <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-4">
-          <h2 id="cue-sheet-title" className="flex items-center gap-2 font-display text-base font-medium tracking-tight text-cue-text">
-            <Users className="h-4 w-4" />
-            Participants
-            <span className="text-xs text-cue-muted">({participants.size + 1})</span>
+        <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
+          <h2 id="cue-sheet-title" className="flex items-center gap-2 font-tape-display text-[18px] font-medium text-black">
+            People <span className="text-[14px] font-normal text-[#4A4E55]">{participants.size + 1}</span>
           </h2>
-          <div className="flex items-center gap-2">
-            {isHost && (
-              <button
-                onClick={onInvite}
-                className="rounded-cue bg-cue-lime px-3 py-1.5 text-xs font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
-              >
-                Invite
-              </button>
-            )}
-            <button
-              onClick={onClose}
-              aria-label="Close participants"
-              className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+          <button type="button" onClick={onClose} aria-label="Close people" className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+            <X size={16} />
+          </button>
         </div>
       }
     >
-      <div className="space-y-3 p-4">
-          {/* Join Requests — host only */}
-          {isHost && joinRequests.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-cue-muted text-xs font-semibold uppercase tracking-wider mb-2">Join Requests ({joinRequests.length})</p>
-              {joinRequests.map((request) => (
-                <div key={request.socketId} className="p-3 rounded-cue bg-cue-lime/15 border border-cue-lime/25">
-                  <div className="flex items-start gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-full bg-cue-lime flex items-center justify-center flex-shrink-0">
-                      <span className="text-cue-bg font-bold text-sm">{request.userName?.charAt(0).toUpperCase() || 'G'}</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-cue-text font-medium text-sm">{request.userName}</p>
-                      <p className="text-cue-muted text-xs capitalize">Requesting to join</p>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => onRejectRequest(request.socketId)}
-                      className="flex-1 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-cue-text rounded-cue transition-all text-xs font-medium flex items-center justify-center gap-1"
-                    >
-                      <X className="w-3 h-3" /> Reject
-                    </button>
-                    <button
-                      onClick={() => onApproveRequest(request.socketId)}
-                      className="flex-1 px-3 py-1.5 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg rounded-cue transition-all text-xs font-semibold flex items-center justify-center gap-1"
-                    >
-                      <Plus className="w-3 h-3" /> Accept
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Host card (You) */}
-          <div>
-            {joinRequests.length > 0 && (
-              <p className="text-cue-muted text-xs font-semibold uppercase tracking-wider mb-2 mt-4">In Session ({participants.size + 1})</p>
-            )}
-            <div className="p-3 rounded-cue bg-white/5 border border-white/[0.08]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-cue-lime flex items-center justify-center">
-                  <span className="text-cue-bg font-bold text-sm">{user?.name?.charAt(0).toUpperCase() || 'H'}</span>
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-cue-text font-medium text-sm">{user?.name || 'Host'} (You)</p>
-                    <span className="px-2 py-0.5 bg-cue-lime/15 border border-cue-lime/25 rounded text-cue-lime text-[10px] font-semibold uppercase">{role}</span>
-                  </div>
-                  <p className="text-cue-muted text-xs">{user?.email}</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  {isMicOn ? <Mic className="w-4 h-4 text-cue-success" /> : <MicOff className="w-4 h-4 text-cue-danger" />}
-                  {isCameraOn ? <Video className="w-4 h-4 text-cue-success" /> : <VideoOff className="w-4 h-4 text-cue-danger" />}
-                </div>
+      <div className="space-y-4 p-4">
+        {isHost && joinRequests.length > 0 && (
+          <section aria-label="Asking to join" className="space-y-2">
+            <p className="text-[13px] font-semibold">Asking to join · {joinRequests.length}</p>
+            {joinRequests.map((r) => (
+              <div key={r.socketId} className="flex items-center gap-2 rounded-[16px] border-[1.5px] border-black bg-white p-2.5">
+                <span className="min-w-0 flex-1 truncate pl-1 text-[14px] font-medium">{r.userName}</span>
+                <button type="button" onClick={() => onRejectRequest(r.socketId)} className={`${PILL} bg-white hover:bg-[#F6F7F8]`}><X size={13} /> Decline</button>
+                <button type="button" onClick={() => onApproveRequest(r.socketId)} className={`${PILL} bg-[#C7F000] font-semibold`}><Plus size={13} /> Let in</button>
               </div>
-            </div>
-          </div>
+            ))}
+          </section>
+        )}
 
-          {/* Participants list */}
-          {Array.from(participants.values()).map((participant, idx) => (
-            <div key={idx} className="p-3 rounded-cue bg-white/5 border border-white/[0.08]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-cue-raised flex items-center justify-center">
-                  <span className="text-cue-text font-bold text-sm">{participant.userName?.charAt(0).toUpperCase() || 'G'}</span>
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-cue-text font-medium text-sm">{participant.userName || 'Guest'}</p>
-                    {participant.role === 'host' && (
-                      <span className="px-2 py-0.5 bg-cue-lime/15 border border-cue-lime/25 rounded text-cue-lime text-[10px] font-semibold">HOST</span>
-                    )}
-                  </div>
-                  <p className="text-cue-muted text-xs capitalize">{participant.role || 'Guest'}</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  {participant.isMicOn ? <Mic className="w-4 h-4 text-cue-success" /> : <MicOff className="w-4 h-4 text-cue-danger" />}
-                  {participant.isCameraOn ? <Video className="w-4 h-4 text-cue-success" /> : <VideoOff className="w-4 h-4 text-cue-danger" />}
-                </div>
-              </div>
-            </div>
+        <HandQueue participants={participants} canRun={isHost || role === 'producer'} onMuteAll={onMuteAll} />
+
+        <ul aria-label="In the room" className="divide-y divide-black/10 rounded-[16px] border-[1.5px] border-black bg-white">
+          <Person you name={user?.name || 'Host'} sub={user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} />
+          {people.map((p) => (
+            <Person key={p.userId} name={p.userName || 'Guest'} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} />
           ))}
+        </ul>
 
-          {/* Empty state */}
-          {participants.size === 0 && (
-            <div className="text-center py-8 px-4">
-              <div className="w-16 h-16 mx-auto mb-3 bg-white/5 rounded-full flex items-center justify-center">
-                <Users className="w-8 h-8 text-cue-faint" />
-              </div>
-              <p className="text-cue-muted text-sm mb-3">{isHost ? 'No participants yet' : 'Waiting for others to join...'}</p>
-              {isHost && (
-                <button
-                  onClick={onInvite}
-                  className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-sm font-semibold rounded-cue transition-all"
-                >
-                  Invite people
-                </button>
-              )}
-            </div>
-          )}
+        {people.length === 0 && (
+          <div className="px-4 py-6 text-center">
+            <Users className="mx-auto h-7 w-7 text-black/30" />
+            <p className="mt-2 text-[14px] text-[#4A4E55]">{isHost ? 'Nobody else is here yet.' : 'Waiting for others to join…'}</p>
+            {isHost && <button type="button" onClick={onInvite} className={`${PILL} mt-3 bg-[#C7F000] font-semibold`}>Invite people</button>}
+          </div>
+        )}
       </div>
     </Sheet>
   );

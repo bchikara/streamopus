@@ -117,7 +117,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
         <div className="absolute -top-2 -right-2 z-20">
           <button
             onClick={onClose}
-            className="w-10 h-10 rounded-full bg-cue-surface/95 backdrop-blur-xl border border-white/[0.08] hover:bg-cue-bg flex items-center justify-center text-cue-text transition-all shadow-xl"
+            className="w-10 h-10 rounded-full bg-cue-surface/95 backdrop-blur-xl border border-cue-hair hover:bg-cue-bg flex items-center justify-center text-cue-text transition-all shadow-xl"
             title="Close teleprompter"
           >
             <X className="w-5 h-5" />
@@ -154,14 +154,14 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
         </div>
 
         {/* Bottom Control Bar - Compact with Rounded Top */}
-        <div className="relative z-10 h-14 bg-cue-bg/90 backdrop-blur-xl border-t border-white/[0.08] rounded-t-3xl flex items-center justify-center gap-2 px-4">
+        <div className="relative z-10 h-14 bg-cue-bg/90 backdrop-blur-xl border-t border-cue-hair rounded-t-3xl flex items-center justify-center gap-2 px-4">
           {/* Play/Pause Button */}
           <button
             onClick={() => setIsPlaying(!isPlaying)}
             className={`w-9 h-9 rounded-full flex items-center justify-center text-cue-text transition-all shadow-lg ${
               isPlaying
-                ? 'bg-white/20 hover:bg-white/30'
-                : 'bg-white/20 hover:bg-white/30'
+                ? 'bg-cue-press hover:bg-white/30'
+                : 'bg-cue-press hover:bg-white/30'
             }`}
             title={isPlaying ? 'Pause' : 'Play'}
           >
@@ -171,7 +171,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           {/* Reset Button */}
           <button
             onClick={handleReset}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-all"
+            className="w-8 h-8 rounded-full bg-cue-hover hover:bg-cue-press flex items-center justify-center text-cue-text transition-all"
             title="Reset to top"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -182,7 +182,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
             data-settings-button
             onClick={() => setShowSettings(!showSettings)}
             className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
-              showSettings ? 'bg-cue-lime text-cue-bg hover:bg-cue-lime/90' : 'bg-white/10 hover:bg-white/20 text-cue-text'
+              showSettings ? 'bg-cue-lime text-black hover:bg-cue-lime/90' : 'bg-cue-hover hover:bg-cue-press text-cue-text'
             }`}
             title="Settings"
           >
@@ -193,7 +193,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           {showSettings && (
             <div
               ref={settingsPanelRef}
-              className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-cue-overlay/95 backdrop-blur-xl border border-white/[0.08] rounded-cue shadow-cue-panel p-4 min-w-[300px]"
+              className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-cue-overlay/95 backdrop-blur-xl border border-cue-hair rounded-cue shadow-cue-panel p-4 min-w-[300px]"
             >
               <h3 className="text-cue-text font-semibold text-sm mb-3">Teleprompter Settings</h3>
 
@@ -203,7 +203,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
                 <div className="flex items-center gap-3">
                   <button
                     onClick={decreaseFontSize}
-                    className="w-9 h-9 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-all"
+                    className="w-9 h-9 rounded bg-cue-hover hover:bg-cue-press flex items-center justify-center text-cue-text transition-all"
                     title="Decrease font size"
                   >
                     <span className="text-sm font-bold">A-</span>
@@ -211,7 +211,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
                   <span className="text-cue-text text-sm flex-1 text-center">{fontSize}px</span>
                   <button
                     onClick={increaseFontSize}
-                    className="w-9 h-9 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center text-cue-text transition-all"
+                    className="w-9 h-9 rounded bg-cue-hover hover:bg-cue-press flex items-center justify-center text-cue-text transition-all"
                     title="Increase font size"
                   >
                     <span className="text-sm font-bold">A+</span>
@@ -225,7 +225,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
                 <div className="flex items-center gap-3">
                   <button
                     onClick={decreaseSpeed}
-                    className="px-3 py-2 rounded bg-white/10 hover:bg-white/20 text-cue-text text-xs transition-all"
+                    className="px-3 py-2 rounded bg-cue-hover hover:bg-cue-press text-cue-text text-xs transition-all"
                     title="Decrease speed"
                   >
                     Slower
@@ -233,7 +233,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
                   <span className="text-cue-text text-sm flex-1 text-center">{speed.toFixed(1)}x</span>
                   <button
                     onClick={increaseSpeed}
-                    className="px-3 py-2 rounded bg-white/10 hover:bg-white/20 text-cue-text text-xs transition-all"
+                    className="px-3 py-2 rounded bg-cue-hover hover:bg-cue-press text-cue-text text-xs transition-all"
                     title="Increase speed"
                   >
                     Faster

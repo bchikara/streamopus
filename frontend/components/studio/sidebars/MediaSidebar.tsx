@@ -452,24 +452,24 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         onClose={onClose}
         side="right"
         width="w-[420px]"
-        edge="right-14"
+        edge="right-[88px]"
         bodyClassName="flex min-h-0 flex-1 flex-col"
         header={
-          <div className="flex-shrink-0 border-b border-white/[0.08] p-4">
+          <div className="flex-shrink-0 border-b border-cue-hair p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 id="cue-sheet-title" className="font-display text-base font-medium tracking-tight text-cue-text">
-                Media
+                Sounds
               </h2>
               <button
                 onClick={onClose}
                 aria-label="Close media"
-                className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <p className="text-xs leading-relaxed text-cue-muted">
-              Play audio and video files. Anything played while recording is saved as a separate track.
+              Play applause, music beds and clips into the show. Anything played while recording is saved as its own track.
             </p>
           </div>
         }

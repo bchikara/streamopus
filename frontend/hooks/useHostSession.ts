@@ -69,12 +69,14 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   }, [leaveSession]);
 
   useEffect(() => {
+    // recordingDuration is in milliseconds, like the producer's room clock below;
+    // getRecordingDuration() returns seconds.
     if (recordingState === 'recording') {
-      setRecordingDuration(getRecordingDuration());
-      const interval = setInterval(() => setRecordingDuration(getRecordingDuration()), 1000);
+      setRecordingDuration(getRecordingDuration() * 1000);
+      const interval = setInterval(() => setRecordingDuration(getRecordingDuration() * 1000), 1000);
       return () => clearInterval(interval);
     } else if (recordingState === 'paused') {
-      setRecordingDuration(getRecordingDuration());
+      setRecordingDuration(getRecordingDuration() * 1000);
     } else {
       setRecordingDuration(0);
     }

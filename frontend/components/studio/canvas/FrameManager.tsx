@@ -59,10 +59,10 @@ export default function FrameManager() {
   };
 
   return (
-    <div className="w-80 bg-cue-surface/95 backdrop-blur-xl border-r border-white/[0.08] flex flex-col overflow-hidden">
+    <div className="w-80 bg-cue-surface/95 backdrop-blur-xl border-r border-cue-hair flex flex-col overflow-hidden">
       {dialog}
       {/* Header */}
-      <div className="p-4 border-b border-white/[0.08]">
+      <div className="p-4 border-b border-cue-hair">
         <h2 className="text-cue-text font-bold text-lg flex items-center gap-2">
           <Layers className="w-5 h-5 text-cue-lime" />
           Frame Manager
@@ -73,7 +73,7 @@ export default function FrameManager() {
       </div>
 
       {/* Create New Frame */}
-      <div className="p-4 border-b border-white/[0.08] bg-white/5">
+      <div className="p-4 border-b border-cue-hair bg-cue-soft">
         <label className="text-cue-text text-sm font-semibold mb-2 block">
           Create New Frame
         </label>
@@ -84,11 +84,11 @@ export default function FrameManager() {
             value={newFrameName}
             onChange={(e) => setNewFrameName(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && handleCreateFrame()}
-            className="flex-1 bg-white/5 border border-white/[0.08] rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:ring-2 focus:ring-cue-lime"
+            className="flex-1 bg-cue-soft border border-cue-hair rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:ring-2 focus:ring-cue-lime"
           />
           <button
             onClick={handleCreateFrame}
-            className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg rounded-cue transition-colors flex items-center gap-2 font-semibold"
+            className="px-4 py-2 bg-cue-lime hover:bg-cue-lime/90 text-black rounded-cue transition-colors flex items-center gap-2 font-semibold"
           >
             <Plus className="w-4 h-4" />
             Add
@@ -106,7 +106,7 @@ export default function FrameManager() {
 
         {frames.length === 0 ? (
           <div className="text-center py-8">
-            <div className="w-16 h-16 mx-auto mb-3 bg-white/5 rounded-full flex items-center justify-center">
+            <div className="w-16 h-16 mx-auto mb-3 bg-cue-soft rounded-full flex items-center justify-center">
               <LayoutGrid className="w-8 h-8 text-cue-faint" />
             </div>
             <p className="text-cue-muted text-sm">No frames yet</p>
@@ -126,7 +126,7 @@ export default function FrameManager() {
                     ${
                       isActive
                         ? 'bg-cue-lime/15 ring-2 ring-cue-lime'
-                        : 'bg-white/5 hover:bg-white/10'
+                        : 'bg-cue-soft hover:bg-cue-hover'
                     }
                   `}
                 >
@@ -147,7 +147,7 @@ export default function FrameManager() {
                           value={editingName}
                           onChange={(e) => setEditingName(e.target.value)}
                           onKeyPress={(e) => e.key === 'Enter' && saveEdit()}
-                          className="flex-1 bg-white/10 border border-white/[0.08] rounded px-2 py-1 text-cue-text text-sm focus:outline-none focus:ring-2 focus:ring-cue-lime"
+                          className="flex-1 bg-cue-hover border border-cue-hair rounded px-2 py-1 text-cue-text text-sm focus:outline-none focus:ring-2 focus:ring-cue-lime"
                           autoFocus
                         />
                         <button
@@ -196,7 +196,7 @@ export default function FrameManager() {
                         <>
                           <button
                             onClick={() => switchFrame(frame.id)}
-                            className="flex-1 px-3 py-2 bg-cue-success hover:bg-cue-success/90 text-cue-bg text-xs rounded transition-colors flex items-center justify-center gap-1 font-semibold"
+                            className="flex-1 px-3 py-2 bg-cue-success hover:bg-cue-success/90 text-black text-xs rounded transition-colors flex items-center justify-center gap-1 font-semibold"
                             title="Set as LIVE frame for streaming"
                           >
                             <Play className="w-3 h-3" />
@@ -204,7 +204,7 @@ export default function FrameManager() {
                           </button>
                           <button
                             onClick={() => editFrame(frame.id)}
-                            className="flex-1 px-3 py-2 bg-cue-lime hover:bg-cue-lime/90 text-cue-bg text-xs rounded transition-colors flex items-center justify-center gap-1 font-semibold"
+                            className="flex-1 px-3 py-2 bg-cue-lime hover:bg-cue-lime/90 text-black text-xs rounded transition-colors flex items-center justify-center gap-1 font-semibold"
                             title="Edit this frame layout without going LIVE"
                           >
                             <Edit2 className="w-3 h-3" />
@@ -218,7 +218,7 @@ export default function FrameManager() {
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => startEditing(frame.id, frame.name)}
-                        className="p-1.5 hover:bg-white/10 rounded transition-colors"
+                        className="p-1.5 hover:bg-cue-hover rounded transition-colors"
                         title="Rename frame"
                       >
                         <Edit2 className="w-3.5 h-3.5 text-cue-muted" />
@@ -226,7 +226,7 @@ export default function FrameManager() {
 
                       <button
                         onClick={() => duplicateFrame(frame.id)}
-                        className="p-1.5 hover:bg-white/10 rounded transition-colors"
+                        className="p-1.5 hover:bg-cue-hover rounded transition-colors"
                         title="Duplicate frame"
                       >
                         <Copy className="w-3.5 h-3.5 text-cue-muted" />
@@ -258,7 +258,7 @@ export default function FrameManager() {
       </div>
 
       {/* Info Footer */}
-      <div className="p-4 border-t border-white/[0.08] bg-white/5">
+      <div className="p-4 border-t border-cue-hair bg-cue-soft">
         <div className="flex items-start gap-2 text-xs text-cue-muted">
           <Lightbulb className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-cue-lime" />
           <span>

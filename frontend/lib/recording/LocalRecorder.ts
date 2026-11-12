@@ -70,6 +70,8 @@ export interface RecorderOptions {
   /** The recorded stream died; the caller should offer a replacement via replaceStream(). */
   onStreamLost?: () => void;
   onError?: (error: Error) => void;
+  /** Every chunk actually captured (bytes). Proof the take is really recording, for an honest status line. */
+  onChunk?: (bytes: number) => void;
   recordingId?: string;
   /** Crash survival: write chunks to the journal as they are recorded. */
   journal?: JournalTarget;
@@ -185,6 +187,7 @@ export class LocalRecorder {
     recorder.ondataavailable = (event) => {
       if (!event.data || event.data.size === 0) return;
       this.chunks.push(event.data);
+      this.opts.onChunk?.(event.data.size);
       if (journalKey) void takeJournal.appendChunk(journalKey, seq++, event.data);
     };
     recorder.onstop = () => this.handleSegmentStopped(recorder);

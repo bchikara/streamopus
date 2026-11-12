@@ -65,7 +65,7 @@ export default function VideoGrid({ participants, renderVideoTile }: VideoGridPr
         <button
           onClick={handlePrevPage}
           disabled={currentPage === 0}
-          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
           title="Previous page"
         >
           <ChevronLeft className="w-6 h-6" />
@@ -93,7 +93,7 @@ export default function VideoGrid({ participants, renderVideoTile }: VideoGridPr
         <button
           onClick={handleNextPage}
           disabled={currentPage === totalPages - 1}
-          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-white/20 hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
           title="Next page"
         >
           <ChevronRight className="w-6 h-6" />

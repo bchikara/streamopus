@@ -2,7 +2,7 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-12 (crash survival done; green room redesigned; next = studio screen redesign, Safari check)_
+_Last updated: 2026-11-12 (studio call screen redesigned, stage first and light; next = remaining studio panels and dialogs, then Safari)_
 
 ---
 
@@ -50,6 +50,13 @@ Then: S2 as soon as the owner has created the Twitch developer app and the Googl
 - The owner's rules (memory): REST only, no new GraphQL; never cut features, build by priority; keep the tracker (https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8) and this section current; commit each finished piece on its own and push.
 
 **Studio redesign research and decisions: `docs/redesign/STUDIO_RESEARCH.md` (read first).**
+
+## Studio call screen, feature 2 of the light-theme redesign (2026-11-12, BUILT + verified)
+- Owner approved the research-led plan in `docs/redesign/STUDIO_RESEARCH.md` (stage first, light). That file maps each decision to its code; read it before touching the studio.
+- Built: top bar (`StudioTopBar`: show name, honest status line from captured chunks and real egress, live chip, drop banner, ⋯ menu, Invite), labelled dock (`StudioControlBar` rewritten), tiles with level bars and red Muted badge, tape scene chips and right rail (People · Chat · Sounds · Stream), panels open beside the rail, People panel with raise-hand queue and Mute everyone (`HandQueue`), hide self view.
+- Fixed on the way: the host's recording clock showed 0:00 all take (seconds passed where milliseconds were expected; producers were already in ms); toasts sat on top of the dock (Tailwind never scanned `contexts/`); two "saving" notices disagreed (the old pill is hidden in the studio, the top line says "keep this tab open").
+- Verified in Chrome with host + guest: hand queue order, Mute everyone mutes the guest and tells them, recording clock and saving line, panels open. Recorder checks 49/7/5.
+- Next: see "Still to move over" in `docs/redesign/STUDIO_RESEARCH.md` (Chat, Stream preview, Sounds, dialogs, backstage "Not here yet" repeats), then `rec-cross-browser` (Safari).
 
 ## Green room, feature 1 of the light-theme redesign (2026-11-12, BUILT + verified)
 - Owner direction: move the app to the light tape theme **one researched feature at a time** (a global recolour was tried and reverted). Research for this screen (sources in `components/studio/greenroom/ReadinessList.tsx` and the session's chat): wrong mic and missing headphones are the classic failures; a preview proves nothing about sound; firing the permission prompt on load loses people (Meet +14% with an explain-first step); webinar guests drop at every extra step; gamers' real pain is capture-card and game audio.

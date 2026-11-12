@@ -37,7 +37,7 @@ export function MediaAudioPlayer({
   formatTime,
 }: MediaAudioPlayerProps) {
   return (
-    <div className="border-t border-white/[0.08] bg-cue-surface p-4 space-y-3">
+    <div className="border-t border-cue-hair bg-cue-surface p-4 space-y-3">
       {/* Track Info and Controls */}
       <div className="flex items-center justify-between">
         <div className="flex-1 min-w-0">
@@ -60,7 +60,7 @@ export function MediaAudioPlayer({
           <button
             onClick={() => setIsLooping(!isLooping)}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-              isLooping ? 'bg-cue-lime text-cue-bg' : 'bg-white/10 text-cue-muted hover:text-cue-text'
+              isLooping ? 'bg-cue-lime text-black' : 'bg-cue-hover text-cue-muted hover:text-cue-text'
             }`}
             title={isLooping ? 'Loop enabled' : 'Loop disabled'}
           >
@@ -104,8 +104,8 @@ export function MediaAudioPlayer({
             onClick={() => onTogglePlayMode('preview')}
             className={`flex-1 py-2 rounded-cue text-sm font-medium transition-colors ${
               playMode === 'preview'
-                ? 'bg-cue-lime text-cue-bg'
-                : 'bg-white/5 text-cue-muted hover:text-cue-text hover:bg-white/10'
+                ? 'bg-cue-lime text-black'
+                : 'bg-cue-soft text-cue-muted hover:text-cue-text hover:bg-cue-hover'
             }`}
           >
             Preview
@@ -115,14 +115,14 @@ export function MediaAudioPlayer({
             className={`flex-1 py-2 rounded-cue text-sm font-medium transition-colors ${
               playMode === 'live'
                 ? 'bg-cue-danger text-white hover:bg-cue-danger/90'
-                : 'bg-white/5 text-cue-muted hover:text-cue-text hover:bg-white/10'
+                : 'bg-cue-soft text-cue-muted hover:text-cue-text hover:bg-cue-hover'
             }`}
           >
             {playMode === 'live' ? '🔴 Stop Live' : 'Go Live'}
           </button>
           <button
             onClick={() => setVolume(volume > 0 ? 0 : 1)}
-            className="p-2 bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
+            className="p-2 bg-cue-soft hover:bg-cue-hover rounded-lg transition-colors"
           >
             <Volume2 className={`w-5 h-5 ${volume === 0 ? 'text-cue-faint' : 'text-white'}`} />
           </button>

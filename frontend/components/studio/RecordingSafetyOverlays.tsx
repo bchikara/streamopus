@@ -127,7 +127,7 @@ export function RecordingSafetyOverlays() {
               <button
                 onClick={dismissInterrupted}
                 aria-label="Dismiss interrupted recording notice"
-                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
               >
                 <X size={15} />
               </button>
@@ -139,10 +139,11 @@ export function RecordingSafetyOverlays() {
           <motion.div
             key="saving"
             role="status"
+            // In the studio the top status line already says "Saving"; one place only.
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border border-cue-lime/25 bg-cue-surface p-4 shadow-cue-panel"
+            className="pointer-events-auto w-full rounded-cue-lg border border-cue-lime/25 bg-cue-surface p-4 shadow-cue-panel [.tape-studio_&]:hidden"
           >
             <div className="flex items-center gap-3">
               <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-lime/10 text-cue-lime">
@@ -157,7 +158,7 @@ export function RecordingSafetyOverlays() {
               </div>
             </div>
             {percent !== null && (
-              <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.08]">
+              <div className="mt-3 h-1 overflow-hidden rounded-full bg-cue-hover">
                 <div className="h-full rounded-full bg-cue-lime transition-[width] duration-300" style={{ width: `${percent}%` }} />
               </div>
             )}
@@ -239,7 +240,7 @@ export function RecordingSafetyOverlays() {
               <button
                 onClick={() => setFailed(0)}
                 aria-label="Dismiss upload failure notice"
-                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
               >
                 <X size={15} />
               </button>

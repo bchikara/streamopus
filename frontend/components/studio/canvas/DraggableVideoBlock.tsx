@@ -335,7 +335,7 @@ export default function DraggableVideoBlock({ block }: Props) {
         {/* Control Bar (visible on hover or when selected) */}
         {isSelected && (
           <div className="absolute -top-12 left-0 right-0 flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-            <div className="bg-cue-overlay backdrop-blur-xl rounded-cue px-2 py-1.5 flex gap-1 border border-white/[0.08] shadow-cue-panel">
+            <div className="bg-cue-overlay backdrop-blur-xl rounded-cue px-2 py-1.5 flex gap-1 border border-cue-hair shadow-cue-panel">
               {/* Shape Controls */}
               <button
                 onClick={(e) => {
@@ -344,8 +344,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'rectangle'
-                    ? 'bg-cue-lime text-cue-bg'
-                    : 'hover:bg-white/10 text-cue-muted'
+                    ? 'bg-cue-lime text-black'
+                    : 'hover:bg-cue-hover text-cue-muted'
                 }`}
                 title="Rectangle"
               >
@@ -358,8 +358,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'rounded'
-                    ? 'bg-cue-lime text-cue-bg'
-                    : 'hover:bg-white/10 text-cue-muted'
+                    ? 'bg-cue-lime text-black'
+                    : 'hover:bg-cue-hover text-cue-muted'
                 }`}
                 title="Rounded"
               >
@@ -372,8 +372,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'circle'
-                    ? 'bg-cue-lime text-cue-bg'
-                    : 'hover:bg-white/10 text-cue-muted'
+                    ? 'bg-cue-lime text-black'
+                    : 'hover:bg-cue-hover text-cue-muted'
                 }`}
                 title="Circle"
               >
@@ -386,8 +386,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'hexagon'
-                    ? 'bg-cue-lime text-cue-bg'
-                    : 'hover:bg-white/10 text-cue-muted'
+                    ? 'bg-cue-lime text-black'
+                    : 'hover:bg-cue-hover text-cue-muted'
                 }`}
                 title="Hexagon"
               >
@@ -400,8 +400,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'star'
-                    ? 'bg-cue-lime text-cue-bg'
-                    : 'hover:bg-white/10 text-cue-muted'
+                    ? 'bg-cue-lime text-black'
+                    : 'hover:bg-cue-hover text-cue-muted'
                 }`}
                 title="Star"
               >
@@ -414,8 +414,8 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'diamond'
-                    ? 'bg-cue-lime text-cue-bg'
-                    : 'hover:bg-white/10 text-cue-muted'
+                    ? 'bg-cue-lime text-black'
+                    : 'hover:bg-cue-hover text-cue-muted'
                 }`}
                 title="Diamond"
               >
@@ -428,15 +428,15 @@ export default function DraggableVideoBlock({ block }: Props) {
                 }}
                 className={`p-1.5 rounded transition-colors ${
                   block.shape === 'triangle'
-                    ? 'bg-cue-lime text-cue-bg'
-                    : 'hover:bg-white/10 text-cue-muted'
+                    ? 'bg-cue-lime text-black'
+                    : 'hover:bg-cue-hover text-cue-muted'
                 }`}
                 title="Triangle"
               >
                 <Triangle className="w-4 h-4" />
               </button>
 
-              <div className="w-px h-6 bg-white/10 mx-1"></div>
+              <div className="w-px h-6 bg-cue-hover mx-1"></div>
 
               {/* Lock Toggle */}
               <button
@@ -444,7 +444,7 @@ export default function DraggableVideoBlock({ block }: Props) {
                   e.stopPropagation();
                   toggleLock(block.id);
                 }}
-                className="p-1.5 hover:bg-white/10 rounded transition-colors text-cue-muted"
+                className="p-1.5 hover:bg-cue-hover rounded transition-colors text-cue-muted"
                 title={block.locked ? 'Unlock' : 'Lock'}
               >
                 {block.locked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
@@ -456,7 +456,7 @@ export default function DraggableVideoBlock({ block }: Props) {
                   e.stopPropagation();
                   duplicateBlock(block.id);
                 }}
-                className="p-1.5 hover:bg-white/10 rounded transition-colors text-cue-muted"
+                className="p-1.5 hover:bg-cue-hover rounded transition-colors text-cue-muted"
                 title="Duplicate"
               >
                 <Copy className="w-4 h-4" />

@@ -132,16 +132,50 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
   }
 };
 
+/**
+ * GET /api/livekit/egress/list?roomName= — what is actually going out from this
+ * session right now, for the studio's honest live chip (host and producers only).
+ * A compact summary: raw EgressInfo carries BigInt fields that JSON cannot hold.
+ */
+/** Does the egress worker behind this stream still answer? A timeout or "unavailable" means it is gone. */
+async function workerAnswers(client: { updateStream: (id: string, add: string[], remove: string[]) => Promise<unknown> }, egressId: string): Promise<boolean> {
+  const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 2500));
+  try {
+    const result = await Promise.race([client.updateStream(egressId, [], []).then(() => 'ok' as const), timeout]);
+    return result === 'ok';
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    return status !== 503 && status !== 408;
+  }
+}
+
+/** StreamInfo_Status.FAILED in @livekit/protocol (not re-exported by the server SDK). */
+const STREAM_FAILED = 2;
+
 export const listEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { EgressClient } = await import('livekit-server-sdk');
-    const { roomName } = req.query as { roomName: string };
-
+    const { EgressClient, EgressStatus } = await import('livekit-server-sdk');
+    const roomName = String((req.query as { roomName?: string }).roomName ?? '');
+    const access = await findSessionRole(roomName, req.user?.userId);
+    if (access?.role !== 'host' && access?.role !== 'producer') {
+      res.status(403).json({ error: 'Only the host or a producer can see the stream state' });
+      return;
+    }
     const { apiKey, apiSecret, host } = livekitConfig();
-    const egressClient = new EgressClient(host, apiKey, apiSecret);
-
-    const list = await egressClient.listEgress({ roomName });
-    res.json({ egress: list });
+    const client = new EgressClient(host, apiKey, apiSecret);
+    const list = (await client.listEgress({ roomName, active: true })).filter((e) => e.streamResults.length > 0);
+    // LiveKit can keep an egress "active" after its worker died (seen: 8 h after a restart), which would make the
+    // studio say Live with nothing going out. Only a stream whose worker answers counts (a no-op update).
+    const reachable = await Promise.all(list.map((e) => workerAnswers(client, e.egressId)));
+    const streams = list
+      .map((e, i) => ({
+        egressId: e.egressId,
+        active: e.status === EgressStatus.EGRESS_ACTIVE && reachable[i],
+        destinations: e.streamResults.length,
+        failing: e.streamResults.filter((r) => Number(r.status) === STREAM_FAILED).length,
+        error: e.error || undefined,
+      }));
+    res.json({ streams });
   } catch (error) {
     logger.error('LiveKit egress list failed', error as Error);
     res.status(500).json({ error: (error as Error).message || 'Failed to list egress' });

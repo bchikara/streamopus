@@ -4,6 +4,16 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 ---
 
+## Session — 2026-11-12 later (green room and studio redesign, research-led)
+
+**Owner asked** to rework the studio in the light tape look, keep only what people need, and base it on what podcasters, streamers, gamers and webinar hosts actually ask for. Research (~240 reviews, OBS idea votes, GitHub issues, HN) is in `docs/redesign/STUDIO_RESEARCH.md`; the owner chose "stage first".
+
+**Built and verified:** crash survival (`0494f5bb2`), calm home upload line, green room (`a9bfbecc7`), readable `/studio/<show-name>` addresses, research doc (`6732f164d`), then the studio call screen: honest status line, real live chip, labelled dock, mute you cannot miss, levels on tiles, People panel with hand queue and Mute everyone. Fixed the host recording clock stuck at 0:00 and toasts covering the dock.
+
+**Pick up here:** `docs/redesign/STUDIO_RESEARCH.md` → "Still to move over" (Chat, Stream preview, Sounds, dialogs, backstage repeats), then `rec-cross-browser`. S2 still waits on the owner's Twitch and Google apps.
+
+---
+
 ## Session — 2026-11-12 (finished-show recording)
 
 **Asked to continue** with the tracker's `scene-compositor` (P1). Talked it through with the owner first: Cue already records each person; the gap was one video of the show as viewers saw it. Owner: make it an option.

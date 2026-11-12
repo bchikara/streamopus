@@ -7,7 +7,7 @@ export default function CanvasToolbar() {
   const router = useRouter();
 
   return (
-    <div className="h-16 bg-cue-surface/95 backdrop-blur-xl border-b border-white/[0.08] px-6 flex items-center justify-between">
+    <div className="h-16 bg-cue-surface/95 backdrop-blur-xl border-b border-cue-hair px-6 flex items-center justify-between">
       {/* Left: Back + Title */}
       <div className="flex items-center gap-4">
         <button
@@ -20,7 +20,7 @@ export default function CanvasToolbar() {
 
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-cue-lg bg-cue-lime flex items-center justify-center shadow-lg relative overflow-hidden">
-            <Zap className="w-5 h-5 text-cue-bg relative z-10" />
+            <Zap className="w-5 h-5 text-black relative z-10" />
           </div>
           <div>
             <h1 className="text-cue-text font-bold text-lg">Canvas POC</h1>

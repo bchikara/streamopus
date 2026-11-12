@@ -70,7 +70,7 @@ export function UploadQueuePanel({
   return (
     <div className="space-y-6 max-w-3xl">
       {/* Queue Stats Header */}
-      <div className="backdrop-blur-xl bg-white/5 border border-white/[0.08] rounded-cue-lg p-5">
+      <div className="backdrop-blur-xl bg-cue-soft border border-cue-hair rounded-cue-lg p-5">
         <div className="flex items-center justify-between mb-4">
           <h4 className="text-cue-text font-medium flex items-center gap-2">
             <Upload className="w-5 h-5 text-cue-lime" />
@@ -88,8 +88,8 @@ export function UploadQueuePanel({
             }}
             className={`px-4 py-2 rounded-cue text-sm font-medium transition-all flex items-center gap-2 ${
               uploadPaused
-                ? 'bg-cue-success hover:bg-cue-success/90 text-cue-bg'
-                : 'bg-cue-warn hover:bg-cue-warn/90 text-cue-bg'
+                ? 'bg-cue-success hover:bg-cue-success/90 text-black'
+                : 'bg-cue-warn hover:bg-cue-warn/90 text-black'
             }`}
           >
             {uploadPaused ? (
@@ -126,19 +126,19 @@ export function UploadQueuePanel({
 
         {/* Stats Grid */}
         <div className="grid grid-cols-4 gap-4">
-          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-white/[0.06]">
+          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-cue-hair">
             <div className="text-2xl font-bold text-cue-warn">{uploadStats.queued}</div>
             <div className="text-xs text-cue-muted mt-1">Queued</div>
           </div>
-          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-white/[0.06]">
+          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-cue-hair">
             <div className="text-2xl font-bold text-cue-lime">{uploadStats.uploading}</div>
             <div className="text-xs text-cue-muted mt-1">Uploading</div>
           </div>
-          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-white/[0.06]">
+          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-cue-hair">
             <div className="text-2xl font-bold text-cue-success">{uploadStats.completed}</div>
             <div className="text-xs text-cue-muted mt-1">Completed</div>
           </div>
-          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-white/[0.06]">
+          <div className="bg-cue-raised/50 rounded-cue p-3 text-center border border-cue-hair">
             <div className="text-2xl font-bold text-cue-danger">{uploadStats.failed}</div>
             <div className="text-xs text-cue-muted mt-1">Failed</div>
           </div>
@@ -162,7 +162,7 @@ export function UploadQueuePanel({
         <button
           onClick={retryFailedUploads}
           disabled={uploadStats.failed === 0}
-          className="px-4 py-3 rounded-cue-lg backdrop-blur-xl bg-white/5 border border-white/[0.08] text-cue-text hover:bg-white/10 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 font-medium"
+          className="px-4 py-3 rounded-cue-lg backdrop-blur-xl bg-cue-soft border border-cue-hair text-cue-text hover:bg-cue-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 font-medium"
         >
           <RotateCcw className="w-4 h-4" />
           Retry Failed ({uploadStats.failed})
@@ -170,7 +170,7 @@ export function UploadQueuePanel({
         <button
           onClick={clearCompletedUploads}
           disabled={uploadStats.completed === 0}
-          className="px-4 py-3 rounded-cue-lg backdrop-blur-xl bg-white/5 border border-white/[0.08] text-cue-text hover:bg-white/10 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 font-medium"
+          className="px-4 py-3 rounded-cue-lg backdrop-blur-xl bg-cue-soft border border-cue-hair text-cue-text hover:bg-cue-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 font-medium"
         >
           <CheckCircle className="w-4 h-4" />
           Clear Completed ({uploadStats.completed})
@@ -178,7 +178,7 @@ export function UploadQueuePanel({
       </div>
 
       {/* Recordings List */}
-      <div className="backdrop-blur-xl bg-white/5 border border-white/[0.08] rounded-cue-lg p-5">
+      <div className="backdrop-blur-xl bg-cue-soft border border-cue-hair rounded-cue-lg p-5">
         <div className="flex items-center justify-between mb-4">
           <h4 className="text-cue-text font-medium">Recordings</h4>
           {(uploadStats.uploading > 0 || uploadStats.queued > 0) && (
@@ -223,7 +223,7 @@ export function UploadQueuePanel({
                         <span>{(recording.chunkIds?.length ?? recording.chunkCount ?? 0)} chunks</span>
                       </div>
                     </div>
-                    <span className={`text-xs ${config.textColor} capitalize px-2 py-1 rounded bg-white/5`}>
+                    <span className={`text-xs ${config.textColor} capitalize px-2 py-1 rounded bg-cue-soft`}>
                       {recording.status}
                     </span>
                   </div>
@@ -249,7 +249,7 @@ export function UploadQueuePanel({
           ) : (
             chunks.slice(0, 20).map((chunk) => {
               const config = chunkStatusConfig[chunk.status] || {
-                bgClass: 'bg-cue-raised/50 border border-white/[0.06]',
+                bgClass: 'bg-cue-raised/50 border border-cue-hair',
                 textColor: 'text-cue-muted',
                 label: chunk.status || 'Unknown',
                 showProgress: false,
@@ -316,7 +316,7 @@ export function UploadQueuePanel({
       </div>
 
       {/* Background uploads info */}
-      <div className="relative backdrop-blur-xl bg-cue-raised border border-white/[0.06] rounded-cue-lg p-5 overflow-hidden">
+      <div className="relative backdrop-blur-xl bg-cue-raised border border-cue-hair rounded-cue-lg p-5 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
         <div className="relative flex items-start gap-3">
           <Info className="w-5 h-5 text-cue-muted flex-shrink-0 mt-0.5" />

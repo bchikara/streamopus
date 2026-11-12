@@ -5,6 +5,7 @@ import { InviteCard } from '@/components/studio/InviteCard';
 import { FloatingEmojiContainer } from '@/components/studio/FloatingEmoji';
 import { TileConnectionState, type TileConnection } from '@/components/studio/TileConnectionState';
 import { Mic, MicOff, Hand, Pin } from 'lucide-react';
+import { useAudioLevel } from '@/hooks/useAudioLevel';
 
 interface VideoTileParticipant {
   id: string;
@@ -106,7 +107,7 @@ export function VideoTile({
 
       {participant.hasRaisedHand && (
         <div className="absolute top-3 left-3 px-3 py-1.5 bg-cue-lime backdrop-blur-sm rounded-cue flex items-center gap-2 shadow-lg animate-pulse">
-          <Hand className="w-5 h-5 text-cue-bg" />
+          <Hand className="w-5 h-5 text-black" />
         </div>
       )}
 
@@ -121,18 +122,18 @@ export function VideoTile({
         }`}
         title={pinnedParticipantId === participant.id ? 'Unpin' : 'Pin'}
       >
-        <Pin className={`w-5 h-5 ${pinnedParticipantId === participant.id ? 'text-cue-bg' : 'text-white'}`} />
+        <Pin className={`w-5 h-5 ${pinnedParticipantId === participant.id ? 'text-black' : 'text-white'}`} />
       </button>
 
-      <div className={`absolute bottom-3 left-3 px-3 py-1.5 bg-black/60 backdrop-blur-sm rounded-cue flex items-center gap-2 transition-opacity ${
+      {/* Name, live level and an unmistakable mute badge (Jitsi #8325: tiny mute icons "almost invisible";
+          podcasters want to "watch levels for you and your guests"). docs/redesign/STUDIO_RESEARCH.md */}
+      <div className={`absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/75 py-1.5 pl-3 pr-2 backdrop-blur-sm transition-opacity ${
         isScreenShareTile ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
       }`}>
-        <span className="text-white text-sm font-medium">{participant.name}</span>
-        {!isScreenShareTile && (
-          participant.isMicOn
-            ? <Mic className="w-4 h-4 text-cue-success" />
-            : <MicOff className="w-4 h-4 text-cue-danger" />
-        )}
+        <span className="text-[14px] font-medium text-white">{participant.name}</span>
+        {!isScreenShareTile && (participant.isMicOn ? <TileLevel stream={participant.stream} /> : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#FF3B1F] px-2 py-0.5 text-[12px] font-semibold text-white"><MicOff className="h-3.5 w-3.5" /> Muted</span>
+        ))}
       </div>
 
       {reactions.length > 0 && (
@@ -142,5 +143,18 @@ export function VideoTile({
         />
       )}
     </div>
+  );
+}
+
+/** Three bars that follow the person's live level; a mic icon at rest so "on" still reads. */
+function TileLevel({ stream }: { stream: MediaStream | null }) {
+  const level = useAudioLevel(stream);
+  if (level <= 0) return <Mic className="h-4 w-4 text-[#C7F000]" aria-label="Mic on" />;
+  return (
+    <span className="flex h-4 items-end gap-[3px]" aria-label="Speaking">
+      {[0.55, 1, 0.7].map((w, i) => (
+        <span key={i} className="w-[3px] rounded-full bg-[#C7F000] transition-[height] duration-75" style={{ height: `${Math.max(20, Math.min(100, level * w * 160))}%` }} />
+      ))}
+    </span>
   );
 }

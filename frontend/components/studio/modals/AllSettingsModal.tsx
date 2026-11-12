@@ -178,14 +178,14 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
   // scroll lock, motion, z-index rung) still comes from Modal.
   return (
     <Modal open={isOpen} onClose={onClose} maxWidth="max-w-5xl" bare>
-        <div className="relative flex h-[85vh] w-full overflow-hidden rounded-cue-xl border border-white/[0.08] bg-cue-overlay shadow-cue-panel backdrop-blur-2xl">
+        <div className="relative flex h-[85vh] w-full overflow-hidden rounded-cue-xl border border-cue-hair bg-cue-overlay shadow-cue-panel backdrop-blur-2xl">
           {/* Glassy overlay */}
           <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
 
           {/* Sidebar */}
-          <div className="relative w-64 backdrop-blur-xl bg-cue-surface border-r border-white/[0.08] flex flex-col">
+          <div className="relative w-64 backdrop-blur-xl bg-cue-surface border-r border-cue-hair flex flex-col">
             {/* Header */}
-            <div className="p-6 border-b border-white/[0.08]">
+            <div className="p-6 border-b border-cue-hair">
               <div className="flex items-center gap-3 mb-2">
                 <div className="p-2 rounded-cue bg-cue-lime/15 border border-cue-lime/25">
                   <Settings2 className="w-5 h-5 text-cue-lime" />
@@ -207,7 +207,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
                     className={`relative w-full flex items-center gap-3 px-4 py-3 rounded-cue-lg text-sm font-medium transition-all overflow-hidden ${
                       isActive
                         ? 'bg-cue-lime/15 text-cue-text border border-cue-lime/25 shadow-cue-card'
-                        : 'text-cue-muted hover:bg-white/5 hover:text-cue-text'
+                        : 'text-cue-muted hover:bg-cue-soft hover:text-cue-text'
                     }`}
                   >
                     {isActive && (
@@ -221,7 +221,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
             </nav>
 
             {/* Footer */}
-            <div className="p-4 border-t border-white/[0.08]">
+            <div className="p-4 border-t border-cue-hair">
               <div className="text-xs text-cue-faint">
                 <p>Cue Studio v1.0</p>
                 <p className="mt-1">Settings saved automatically</p>
@@ -232,7 +232,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
           {/* Content */}
           <div className="relative flex-1 flex flex-col">
             {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-white/[0.08] backdrop-blur-xl bg-cue-surface">
+            <div className="flex items-center justify-between p-6 border-b border-cue-hair backdrop-blur-xl bg-cue-surface">
               <div>
                 <h3 className="text-xl font-bold text-cue-text capitalize">
                   {tabs.find(t => t.id === activeTab)?.label}
@@ -248,7 +248,7 @@ export default function AllSettingsModal({ isOpen, onClose }: AllSettingsModalPr
               </div>
               <button
                 onClick={onClose}
-                className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-white/10 rounded-cue"
+                className="text-cue-muted hover:text-cue-text transition-colors p-2 hover:bg-cue-hover rounded-cue"
               >
                 <X className="w-5 h-5" />
               </button>

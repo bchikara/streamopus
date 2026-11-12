@@ -437,9 +437,9 @@ export default function ChatSidebar({
       onClose={onClose}
       side="right"
       width="w-full sm:w-[380px] sm:max-w-[380px]"
-      edge="right-14"
+      edge="right-[88px]"
       header={
-        <div className="flex flex-shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-4">
+        <div className="flex flex-shrink-0 items-center justify-between border-b border-cue-hair px-4 py-4">
           <h2 id="cue-sheet-title" className="flex items-center gap-2 font-display text-base font-medium tracking-tight text-cue-text">
             <MessageCircle className="h-4 w-4 text-cue-lime" />
             Chat
@@ -447,7 +447,7 @@ export default function ChatSidebar({
           <button
             onClick={onClose}
             aria-label="Close chat"
-            className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+            className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -470,7 +470,7 @@ export default function ChatSidebar({
         {/* Loading indicator at top - only for pagination */}
         {isLoadingMore && messages.length > 0 && (
           <div className="flex justify-center py-3 mb-2">
-            <div className="bg-black/40 backdrop-blur-sm px-4 py-2 rounded-full border border-white/[0.08]">
+            <div className="bg-black/40 backdrop-blur-sm px-4 py-2 rounded-full border border-cue-hair">
               <Loader2 className="w-5 h-5 text-cue-lime animate-spin" />
             </div>
           </div>
@@ -479,7 +479,7 @@ export default function ChatSidebar({
         {/* Empty state - only show after initial load completes */}
         {messages.length === 0 && !isInitialLoad && (
           <div className="flex flex-col items-center justify-center h-full text-center px-6">
-            <div className="w-16 h-16 rounded-cue-lg bg-white/5 border border-white/[0.08] flex items-center justify-center mb-4">
+            <div className="w-16 h-16 rounded-cue-lg bg-cue-soft border border-cue-hair flex items-center justify-center mb-4">
               <MessageCircle className="w-8 h-8 text-cue-faint" />
             </div>
             <h4 className="text-cue-text text-sm font-medium mb-1">No messages yet</h4>
@@ -505,7 +505,7 @@ export default function ChatSidebar({
               {/* Sticky Day Header - shows only on scroll */}
               {showDateBadges && (
                 <div className="sticky top-0 z-10 flex items-center justify-center py-2 mb-4 transition-opacity duration-300">
-                  <div className="text-xs text-cue-muted bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/[0.08]">
+                  <div className="text-xs text-cue-muted bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-cue-hair">
                     {getDateLabel(firstMessageTime)}
                   </div>
                 </div>
@@ -564,7 +564,7 @@ export default function ChatSidebar({
                       {/* Avatar - only on last message */}
                       <div className="w-8 h-8 flex-shrink-0">
                         {isLastInGroup && (
-                          <div className="w-full h-full rounded-full bg-cue-lime flex items-center justify-center text-cue-bg text-xs font-semibold">
+                          <div className="w-full h-full rounded-full bg-cue-lime flex items-center justify-center text-black text-xs font-semibold">
                             {msg.userName.charAt(0).toUpperCase()}
                           </div>
                         )}
@@ -575,8 +575,8 @@ export default function ChatSidebar({
                         <div
                           className={`relative ${borderRadiusClass} ${
                             isFromCurrentUser
-                              ? 'bg-cue-lime text-cue-bg px-2 pt-2 pb-2'
-                              : 'bg-white/5 text-cue-text border border-white/[0.08] px-3 pt-2 pb-2'
+                              ? 'bg-cue-lime text-black px-2 pt-2 pb-2'
+                              : 'bg-cue-soft text-cue-text border border-cue-hair px-3 pt-2 pb-2'
                           }`}
                           style={{
                             maxWidth: isFromCurrentUser ? '70%' : '75%',
@@ -590,7 +590,7 @@ export default function ChatSidebar({
                               href={msg.linkPreview.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block mb-2 rounded-cue overflow-hidden bg-black/20 border border-white/[0.08] hover:bg-black/30 transition-all cursor-pointer group"
+                              className="block mb-2 rounded-cue overflow-hidden bg-black/20 border border-cue-hair hover:bg-black/30 transition-all cursor-pointer group"
                             >
                               {msg.linkPreview.image && (
                                 // eslint-disable-next-line @next/next/no-img-element -- arbitrary remote preview URL with onError fallback; next/image would change layout and need remote-domain config
@@ -699,10 +699,10 @@ export default function ChatSidebar({
 
         {/* Input area */}
         <div
-          className="flex-shrink-0 p-4 border-t border-white/[0.08] bg-cue-surface/95 backdrop-blur-xl"
+          className="flex-shrink-0 p-4 border-t border-cue-hair bg-cue-surface/95 backdrop-blur-xl"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
-          <div className="bg-white/5 rounded-cue border border-white/[0.08] overflow-hidden hover:border-white/[0.08] transition-all">
+          <div className="bg-cue-soft rounded-cue border border-cue-hair overflow-hidden hover:border-cue-hair transition-all">
             <div className="flex items-center gap-2 px-3 py-3">
               {/* Input field */}
               <input
@@ -722,8 +722,8 @@ export default function ChatSidebar({
                 disabled={!inputValue.trim()}
                 className={`w-8 h-8 rounded-cue flex items-center justify-center transition-all ${
                   inputValue.trim()
-                    ? 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg'
-                    : 'bg-white/5 text-cue-faint cursor-not-allowed'
+                    ? 'bg-cue-lime hover:bg-cue-lime/90 text-black'
+                    : 'bg-cue-soft text-cue-faint cursor-not-allowed'
                 }`}
               >
                 <Send className="w-4 h-4" />

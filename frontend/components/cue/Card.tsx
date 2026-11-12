@@ -23,7 +23,7 @@ export function Card({
 export function Panel({ className = '', children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`rounded-cue-xl border border-white/10 bg-cue-surface shadow-cue-panel ${className}`}
+      className={`rounded-cue-xl border border-cue-hair bg-cue-surface shadow-cue-panel [.tape-studio_&]:border-2 [.tape-studio_&]:border-black [.tape-studio_&]:shadow-[0_6px_0_0_#000] ${className}`}
       {...props}
     >
       {children}

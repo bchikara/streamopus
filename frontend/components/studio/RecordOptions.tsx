@@ -89,12 +89,12 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
         aria-expanded={open}
         aria-label="Recording options"
         title="Recording options"
-        className="w-8 h-10 rounded-full flex items-center justify-center text-cue-muted hover:text-cue-text hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+        className="w-8 h-10 rounded-full flex items-center justify-center text-cue-muted hover:text-cue-text hover:bg-cue-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40"
       >
         <ChevronDown className="w-4 h-4" />
       </button>
       {open && (
-        <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 mb-3 w-80 rounded-cue bg-cue-surface border border-white/[0.08] shadow-cue-panel p-4 z-50">
+        <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 mb-3 w-80 rounded-cue bg-cue-surface border border-cue-hair shadow-cue-panel p-4 z-50">
           <p className="text-xs font-semibold uppercase tracking-wider text-cue-faint mb-3">Every take saves</p>
           <p className="text-sm text-cue-text mb-4">Each person&apos;s camera and mic as their own track.</p>
           <label className="flex items-start gap-3 cursor-pointer">
@@ -108,7 +108,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
               aria-checked={on}
               disabled={saving}
               onClick={() => void change(!on)}
-              className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-60 ${on ? 'bg-cue-lime' : 'bg-white/15'}`}
+              className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40 disabled:opacity-60 ${on ? 'bg-cue-lime' : 'bg-cue-press'}`}
             >
               <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${on ? 'left-[22px] bg-cue-bg' : 'left-0.5 bg-white'}`} />
             </button>

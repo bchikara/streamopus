@@ -55,7 +55,7 @@ export function StudioLoading({
   return (
     <div className="flex min-h-screen flex-col bg-cue-bg" role="status" aria-live="polite">
       {/* Navbar skeleton — the room's chrome arrives first (Loom). */}
-      <div className="flex h-14 flex-shrink-0 items-center justify-between border-b border-white/[0.06] px-5">
+      <div className="flex h-14 flex-shrink-0 items-center justify-between border-b border-cue-hair px-5">
         <div className="flex items-center gap-3">
           <Pulse className="h-6 w-6 rounded-cue" />
           <Pulse className="h-3.5 w-32 rounded-full" />
@@ -109,7 +109,7 @@ export function StudioLoading({
       {/* Control-bar skeleton — completes the silhouette of the room. The lobby
           has no control bar, so claiming one there would be a false promise. */}
       {variant === 'room' && (
-        <div className="flex h-20 flex-shrink-0 items-center justify-center gap-3 border-t border-white/[0.06]">
+        <div className="flex h-20 flex-shrink-0 items-center justify-center gap-3 border-t border-cue-hair">
           {[0, 0.1, 0.2, 0.3].map((delay, i) => (
             <Pulse key={i} className="h-11 w-11 rounded-full" delay={delay} />
           ))}

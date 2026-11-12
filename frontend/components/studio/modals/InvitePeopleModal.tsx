@@ -41,11 +41,11 @@ export default function InvitePeopleModal({ isOpen, onClose, sessionId }: Invite
           <InviteLinks sessionId={sessionId} />
         </section>
 
-        <section className="space-y-3 border-t border-white/[0.06] pt-6">
+        <section className="space-y-3 border-t border-cue-hair pt-6">
           <div className="flex items-center gap-2.5">
             <Mail className="h-4 w-4 text-cue-faint" />
             <h3 className="text-sm font-medium text-cue-muted">Invite via email</h3>
-            <span className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-cue-faint">
+            <span className="rounded-full border border-cue-hair px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-cue-faint">
               Not yet available
             </span>
           </div>

@@ -155,7 +155,7 @@ export default function ConnectionIndicator({
       {/* Tooltip */}
       {showTooltip && (
         <div className="absolute top-full left-0 mt-2 z-50 w-64">
-          <div className="bg-cue-overlay border border-white/[0.08] rounded-lg p-3 shadow-xl">
+          <div className="bg-cue-overlay border border-cue-hair rounded-lg p-3 shadow-xl">
             {/* Header */}
             <div className="flex items-center gap-2 mb-2">
               <div className={`w-2 h-2 rounded-full ${bgColor}`} />
@@ -198,7 +198,7 @@ export default function ConnectionIndicator({
             )}
 
             {/* Tooltip arrow */}
-            <div className="absolute -top-1 left-4 w-2 h-2 bg-cue-overlay border-l border-t border-white/[0.08] transform rotate-45" />
+            <div className="absolute -top-1 left-4 w-2 h-2 bg-cue-overlay border-l border-t border-cue-hair transform rotate-45" />
           </div>
         </div>
       )}

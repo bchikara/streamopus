@@ -72,9 +72,9 @@ export default function CanvasSidebar() {
   };
 
   return (
-    <div className="w-80 bg-cue-surface/95 backdrop-blur-xl border-l border-white/[0.08] flex flex-col overflow-hidden">
+    <div className="w-80 bg-cue-surface/95 backdrop-blur-xl border-l border-cue-hair flex flex-col overflow-hidden">
       {/* Sidebar Header */}
-      <div className="p-4 border-b border-white/[0.08]">
+      <div className="p-4 border-b border-cue-hair">
         <h2 className="text-cue-text font-bold text-lg flex items-center gap-2">
           <Palette className="w-5 h-5 text-cue-lime" />
           Block Controls
@@ -92,7 +92,7 @@ export default function CanvasSidebar() {
       </div>
 
       {/* Add New Block Section */}
-      <div className="p-4 border-b border-white/[0.08] bg-white/5">
+      <div className="p-4 border-b border-cue-hair bg-cue-soft">
         <label className="text-cue-text text-sm font-semibold mb-2 block">
           Add Block
         </label>
@@ -105,8 +105,8 @@ export default function CanvasSidebar() {
               onClick={() => setSelectedBlockType(blockType.type)}
               className={`p-2 rounded-cue transition-all flex flex-col items-center justify-center gap-1 ${
                 selectedBlockType === blockType.type
-                  ? 'bg-cue-lime text-cue-bg ring-2 ring-cue-lime'
-                  : 'bg-white/5 text-cue-muted hover:bg-white/10'
+                  ? 'bg-cue-lime text-black ring-2 ring-cue-lime'
+                  : 'bg-cue-soft text-cue-muted hover:bg-cue-hover'
               }`}
               title={blockType.label}
             >
@@ -124,11 +124,11 @@ export default function CanvasSidebar() {
             value={newBlockName}
             onChange={(e) => setNewBlockName(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && handleAddBlock()}
-            className="flex-1 bg-white/5 border border-white/[0.08] rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:ring-2 focus:ring-cue-lime"
+            className="flex-1 bg-cue-soft border border-cue-hair rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:ring-2 focus:ring-cue-lime"
           />
           <button
             onClick={handleAddBlock}
-            className="px-4 py-2 bg-cue-lime hover:bg-cue-lime text-cue-bg rounded-cue transition-colors flex items-center gap-2 font-semibold"
+            className="px-4 py-2 bg-cue-lime hover:bg-cue-lime text-black rounded-cue transition-colors flex items-center gap-2 font-semibold"
           >
             <Plus className="w-4 h-4" />
             Add
@@ -137,7 +137,7 @@ export default function CanvasSidebar() {
       </div>
 
       {/* Canvas Settings */}
-      <div className="p-4 border-b border-white/[0.08] space-y-3">
+      <div className="p-4 border-b border-cue-hair space-y-3">
         <h3 className="text-cue-text text-sm font-semibold mb-2">Settings</h3>
 
         {/* Show Grid Toggle */}
@@ -208,7 +208,7 @@ export default function CanvasSidebar() {
 
       {/* Selected Block Properties */}
       {selectedBlockId && blocks.find(b => b.id === selectedBlockId) && (
-        <div className="p-4 border-b border-white/[0.08] bg-cue-lime/10">
+        <div className="p-4 border-b border-cue-hair bg-cue-lime/10">
           {(() => {
             const selectedBlock = blocks.find(b => b.id === selectedBlockId)!;
             return (
@@ -278,7 +278,7 @@ export default function CanvasSidebar() {
 
         {blocks.length === 0 ? (
           <div className="text-center py-8">
-            <div className="w-16 h-16 mx-auto mb-3 bg-white/5 rounded-full flex items-center justify-center">
+            <div className="w-16 h-16 mx-auto mb-3 bg-cue-soft rounded-full flex items-center justify-center">
               <Plus className="w-8 h-8 text-cue-faint" />
             </div>
             <p className="text-cue-muted text-sm">No blocks yet</p>
@@ -301,7 +301,7 @@ export default function CanvasSidebar() {
                     ${
                       selectedBlockId === block.id
                         ? 'bg-cue-lime/15 ring-2 ring-cue-lime'
-                        : 'bg-white/5 hover:bg-white/10'
+                        : 'bg-cue-soft hover:bg-cue-hover'
                     }
                   `}
                 >
@@ -321,7 +321,7 @@ export default function CanvasSidebar() {
                           e.stopPropagation();
                           toggleVisibility(block.id);
                         }}
-                        className="p-1 hover:bg-white/10 rounded transition-colors"
+                        className="p-1 hover:bg-cue-hover rounded transition-colors"
                         title={block.visible ? 'Hide' : 'Show'}
                       >
                         {block.visible ? (
@@ -335,7 +335,7 @@ export default function CanvasSidebar() {
                           e.stopPropagation();
                           toggleLock(block.id);
                         }}
-                        className="p-1 hover:bg-white/10 rounded transition-colors"
+                        className="p-1 hover:bg-cue-hover rounded transition-colors"
                         title={block.locked ? 'Unlock' : 'Lock'}
                       >
                         {block.locked ? (
@@ -372,10 +372,10 @@ export default function CanvasSidebar() {
       </div>
 
       {/* Bottom Actions */}
-      <div className="p-4 border-t border-white/[0.08] space-y-2">
+      <div className="p-4 border-t border-cue-hair space-y-2">
         <button
           onClick={updateCurrentFrame}
-          className="w-full px-4 py-2.5 bg-cue-lime hover:bg-cue-lime text-cue-bg rounded-cue transition-colors flex items-center justify-center gap-2 font-semibold"
+          className="w-full px-4 py-2.5 bg-cue-lime hover:bg-cue-lime text-black rounded-cue transition-colors flex items-center justify-center gap-2 font-semibold"
         >
           <Save className="w-4 h-4" />
           Save to Current Frame

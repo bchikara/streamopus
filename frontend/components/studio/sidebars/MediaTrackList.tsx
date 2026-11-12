@@ -43,19 +43,19 @@ export function MediaTrackList({
   return (
     <>
       {/* Search and View Toggle */}
-      <div className="p-4 space-y-3 border-b border-white/10">
+      <div className="p-4 space-y-3 border-b border-cue-hair">
         <div className="flex items-center gap-2">
           <input
             type="text"
             placeholder="Search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 bg-white/5 border border-white/[0.08] rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:border-cue-lime/25"
+            className="flex-1 bg-cue-soft border border-cue-hair rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:border-cue-lime/25"
           />
           <button
             onClick={() => setViewMode('grid')}
             className={`p-2 rounded-cue transition-colors ${
-              viewMode === 'grid' ? 'bg-cue-lime text-cue-bg' : 'bg-white/5 text-cue-muted hover:text-cue-text'
+              viewMode === 'grid' ? 'bg-cue-lime text-black' : 'bg-cue-soft text-cue-muted hover:text-cue-text'
             }`}
           >
             <Grid3x3 className="w-5 h-5" />
@@ -63,7 +63,7 @@ export function MediaTrackList({
           <button
             onClick={() => setViewMode('list')}
             className={`p-2 rounded-cue transition-colors ${
-              viewMode === 'list' ? 'bg-cue-lime text-cue-bg' : 'bg-white/5 text-cue-muted hover:text-cue-text'
+              viewMode === 'list' ? 'bg-cue-lime text-black' : 'bg-cue-soft text-cue-muted hover:text-cue-text'
             }`}
           >
             <List className="w-5 h-5" />
@@ -77,7 +77,7 @@ export function MediaTrackList({
           className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-cue transition-colors font-medium text-sm ${
             playMode === 'live'
               ? 'bg-cue-raised text-cue-faint cursor-not-allowed opacity-50'
-              : 'bg-cue-lime hover:bg-cue-lime/90 text-cue-bg'
+              : 'bg-cue-lime hover:bg-cue-lime/90 text-black'
           }`}
           title={playMode === 'live' ? 'Stop streaming to upload media' : 'Upload media'}
         >
