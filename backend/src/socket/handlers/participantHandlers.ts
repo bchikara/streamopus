@@ -7,6 +7,7 @@ import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
 import mongoose from 'mongoose';
 import { stopProgramRecording } from '../../services/programRecording';
+import { recordingSyncPayload } from './recordingHandlers';
 import {
   socketToParticipant,
   pendingJoinRequests,
@@ -216,15 +217,9 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       });
 
       const session = await Session.findById(sessionId);
-      if (session?.recordingActive && session.activeRecordingId) {
-        socket.emit('recording-started', {
-          sessionId,
-          recordingStartTime: session.recordingStartTime?.getTime(),
-          sessionStartTime: session.startedAt?.getTime() || session.recordingStartTime?.getTime(),
-          recordingId: session.activeRecordingId,
-          recommendedQuality: session.recordingQuality || { videoQuality: '1080p', audioQuality: 'high' },
-        });
-      }
+      // Joining mid-take (late join or page refresh): the take's state, not a "start now",
+      // so the joiner records from its real place on the take's timeline.
+      if (session?.recordingActive && session.activeRecordingId) socket.emit('recording-state-sync', recordingSyncPayload(session, sessionId));
 
       logger.debug('Participant joined studio', { sessionId, userId, role });
     } catch (error) {

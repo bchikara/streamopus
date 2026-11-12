@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 
 import { logger } from '@/lib/logger';
@@ -9,6 +9,7 @@ import { resolveUserId } from '@/lib/auth/user';
 import { stageStore } from '@/lib/studio/stageStore';
 
 import type { RecordingQualitySettings, StreamType } from '@/types/recording';
+import { takeOriginFrom } from '@/lib/recording/takeOrigin';
 import type { RecordingStartedPayload } from '@/types/studio-events';
 
 interface UseGuestRecordingTriggerOptions {
@@ -27,6 +28,21 @@ interface UseGuestRecordingTriggerOptions {
 const DEFAULT_VIDEO_QUALITY = '1080p';
 const DEFAULT_AUDIO_QUALITY = 'high';
 const STREAMING_QUALITY = '720p';
+/**
+ * After a refresh or a late join the "take is running" reply usually arrives
+ * before this person's camera is published. Starting then records only the
+ * mic for the whole take, so wait for the camera up to this long (someone with
+ * their camera off starts with the mic once it runs out).
+ */
+const MEDIA_WAIT_MS = 4000;
+
+interface PendingStart {
+  recordingId: string;
+  sessionId: string;
+  quality?: { videoQuality?: string; audioQuality?: string };
+  origin?: number;
+  since: number;
+}
 
 /**
  * Drives the local recording orchestrator from server signals:
@@ -53,26 +69,27 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
     recordingId: string,
     sessionId: string,
     recommendedQuality?: { videoQuality?: string; audioQuality?: string },
-  ) => {
+    takeOrigin?: number,
+  ): Promise<boolean> => {
     if (recordingOrchestrator.isRecording()) {
       if (recordingOrchestrator.getCurrentRecordingId() === recordingId) {
         // Already recording this exact recording — don't restart and lose the segment.
-        return;
+        return true;
       }
       logger.warn('[Recording] sync for a different recordingId while active — ignoring to avoid restart', {
         active: recordingOrchestrator.getCurrentRecordingId(), incoming: recordingId,
       });
-      return;
+      return true;
     }
 
     const participantId = resolveUserId(user);
     if (!participantId) {
       logger.warn('[Recording] no user — cannot start local recording');
-      return;
+      return false;
     }
     if (!projectIdForSession) {
       logger.warn('[Recording] no project linked to session — cannot start local recording');
-      return;
+      return false;
     }
 
     const streams: Partial<Record<StreamType, MediaStream>> = {};
@@ -86,7 +103,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
 
     if (Object.keys(streams).length === 0) {
       logger.warn('[Recording] no enabled streams to record');
-      return;
+      return false;
     }
 
     const qualitySettings: RecordingQualitySettings = {
@@ -105,9 +122,12 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
         participantId,
         streams,
         qualitySettings,
+        takeOrigin,
       });
+      return true;
     } catch (err) {
       logger.error('[Recording] start failed', err as Error);
+      return true;
     }
   }, [user, projectIdForSession, isCameraOn, isMicOn, localStream, localMicStream, localScreenStream]);
 
@@ -118,6 +138,20 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
     return Boolean(id && state && state.stage.includes(id));
   }, [user]);
   const roomRecordingRef = useRef(false);
+  const pendingRef = useRef<PendingStart | null>(null);
+  const [pendingTick, setPendingTick] = useState(0);
+
+  // A resumed or late start waits for the camera (MEDIA_WAIT_MS), then records what there is.
+  // Stays pending while nothing can be recorded yet, so it starts as soon as media arrives.
+  useEffect(() => {
+    const p = pendingRef.current;
+    if (!p) return;
+    const cameraLive = !!localStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled);
+    if (!cameraLive && Date.now() - p.since < MEDIA_WAIT_MS) return;
+    void startLocalRecording(p.recordingId, p.sessionId, p.quality, p.origin).then((started) => {
+      if (started && pendingRef.current === p) pendingRef.current = null;
+    });
+  }, [pendingTick, localStream, isCameraOn, isMicOn, startLocalRecording]);
 
   useEffect(() => {
     if (!socket) return;
@@ -138,16 +172,22 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       recordingInProgress: boolean;
       recordingId: string | null;
       recommendedQuality: { videoQuality?: string; audioQuality?: string };
+      recordingStartTime?: number | null;
+      participantJoinTime?: number;
     }) => {
       if (!data.recordingInProgress || !data.recordingId) return;
       roomRecordingRef.current = true;
       onRecordingStateChange(true);
       if (role !== 'host' && !onStageNow()) return;
-      await startLocalRecording(data.recordingId, data.sessionId, data.recommendedQuality);
+      if (recordingOrchestrator.getCurrentRecordingId() === data.recordingId) return;
+      pendingRef.current = { recordingId: data.recordingId, sessionId: data.sessionId, quality: data.recommendedQuality, origin: takeOriginFrom(data), since: Date.now() };
+      setPendingTick((t) => t + 1);
+      setTimeout(() => setPendingTick((t) => t + 1), MEDIA_WAIT_MS + 50);
     };
 
     const onRecordingStopped = () => {
       roomRecordingRef.current = false;
+      pendingRef.current = null;
       onRecordingStateChange(false);
       recordingOrchestrator.stop().catch((err) =>
         logger.error('[Recording] stop failed', err as Error),

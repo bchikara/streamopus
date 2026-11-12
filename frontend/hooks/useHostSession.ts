@@ -13,6 +13,7 @@ import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/Recordi
 import { logger } from '@/lib/logger';
 import { uploadQueueManager } from '@/lib/upload/UploadQueueManager';
 
+import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import type { JoinRequestPayload, ParticipantTimeoutPayload } from '@/types/studio-events';
 
 export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer') {
@@ -312,7 +313,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     if (role === 'producer') { producerRecording(false); return; }
     setIsRecordingTransitioning(true);
     try {
-      const recordingId = currentRecording?.id;
+      // After a page refresh this tab never started the take itself: fall back to the take the room
+      // reported (recording-state-sync), or the room would keep recording everyone else.
+      const recordingId = currentRecording?.id ?? recordingOrchestrator.getCurrentRecordingId() ?? roomRecordingIdRef.current ?? undefined;
       const recordingStartTime = currentRecording?.startTime || Date.now();
 
       // Tell the room first: everyone (and the server's finished-show recording) stops at the moment

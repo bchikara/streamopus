@@ -1,9 +1,26 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
-import Session from '../../models/Session';
+import Session, { ISession } from '../../models/Session';
 import { broadcastStage, endTalksOf } from '../../services/stageState';
 import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
+
+/**
+ * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
+ * start and the server's clock now, so the joiner can place their recording on
+ * the take's timeline (frontend lib/recording/takeOrigin.ts).
+ */
+export function recordingSyncPayload(session: ISession, sessionId: string) {
+  return {
+    sessionId,
+    recordingInProgress: session.recordingActive || false,
+    recordingStartTime: session.recordingStartTime?.getTime() || null,
+    sessionStartTime: session.startedAt?.getTime() || Date.now(),
+    recordingId: session.recordingActive ? session.activeRecordingId : null,
+    participantJoinTime: Date.now(),
+    recommendedQuality: session.recordingQuality || { videoQuality: '1080p', audioQuality: 'high' },
+  };
+}
 
 export function registerRecordingHandlers(io: Server, socket: Socket): void {
   socket.on('start-recording', async (data: {
@@ -81,15 +98,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
     try {
       const session = await Session.findById(sessionId);
       if (!session) return;
-      socket.emit('recording-state-sync', {
-        sessionId,
-        recordingInProgress: session.recordingActive || false,
-        recordingStartTime: session.recordingStartTime?.getTime() || null,
-        sessionStartTime: session.startedAt?.getTime() || Date.now(),
-        recordingId: session.recordingActive ? session.activeRecordingId : null,
-        participantJoinTime: Date.now(),
-        recommendedQuality: session.recordingQuality || { videoQuality: '1080p', audioQuality: 'high' },
-      });
+      socket.emit('recording-state-sync', recordingSyncPayload(session, sessionId));
     } catch (error) {
       logger.error('Error querying recording state', { sessionId, error: (error as Error).message });
     }

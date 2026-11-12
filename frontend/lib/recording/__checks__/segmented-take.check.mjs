@@ -395,5 +395,22 @@ console.log('\n14. stop twice at once (the host\'s click and the room\'s echo): 
   ok('one segment, one take-complete', uploads.length === 1 && takeCalls.length === 1 && failed === 0, { uploads: uploads.length, takes: takeCalls.length, failed });
 }
 
+console.log('\n15. joining or coming back mid-take: segments are placed on the take\'s timeline');
+{
+  reset();
+  const origin = Date.now() - 7000;
+  await orch.start({ ...base('rec-15', { camera: camStream() }), takeOrigin: origin });
+  await tick(20);
+  const failed = await finish();
+  ok('first segment starts ~7s into the take', uploads.length === 1 && uploads[0].segmentStartMs >= 7000 && uploads[0].segmentStartMs < 8000, uploads.map((u) => u.segmentStartMs));
+  ok('take-complete carries the take start', takeCalls[0]?.body.startedAt === origin, takeCalls[0]?.body.startedAt);
+  ok('nothing failed', failed === 0, failed);
+  reset();
+  await orch.start({ ...base('rec-15b', { camera: camStream() }), takeOrigin: Date.now() + 60000 });
+  await tick(20);
+  await finish();
+  ok('an origin in the future is clamped to now (offset about 0)', uploads[0]?.segmentStartMs >= 0 && uploads[0]?.segmentStartMs < 50, uploads.map((u) => u.segmentStartMs));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

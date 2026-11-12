@@ -76,7 +76,7 @@ export class TakeRun {
   get id(): string { return this.options.recordingId; }
 
   async start(): Promise<void> {
-    this.takeStartedAt = Date.now();
+    this.takeStartedAt = Math.min(this.options.takeOrigin ?? Date.now(), Date.now());
     const entries = Object.entries(this.options.streams) as [StreamType, MediaStream | undefined][];
     for (const [streamType, stream] of entries) {
       if (stream) await this.startStream(streamType, stream);
@@ -92,6 +92,7 @@ export class TakeRun {
     const entry: ActiveStream = { recorder: null as unknown as LocalRecorder, progress, segments: new Map(), summary: null, startFailed: false };
     entry.recorder = new LocalRecorder({
       stream, participantId: o.participantId, streamType, qualitySettings: o.qualitySettings, recordingId: o.recordingId,
+      takeOrigin: this.takeStartedAt,
       onSegment: (segment) => this.uploadSegment(streamType, entry, segment),
       onTakeEnd: (summary) => this.handleTakeEnd(streamType, entry, summary),
       onStreamLost: () => this.offerReplacement(streamType, entry),

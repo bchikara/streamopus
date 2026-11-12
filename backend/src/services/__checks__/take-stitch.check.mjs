@@ -133,6 +133,12 @@ console.log('\n8. a lost stretch is filled, so the track keeps the take\'s lengt
   const g = svc.gapsBetween([pr(3), pr(4), pr(2)], [0, 5000, 9300]);
   ok('gaps from start times: 2s after the first, sub-0.5s jitter ignored', g[0] === 0 && Math.abs(g[1] - 2) < 0.01 && g[2] === 0, JSON.stringify(g));
   ok('no start times means no padding', svc.gapsBetween([pr(3), pr(4)]).every((x) => x === 0));
+  const late = svc.gapsBetween([pr(3), pr(4)], [7000, 10000]);
+  ok('a late start is padded before the first segment', Math.abs(late[0] - 7) < 0.01 && late[1] === 0, JSON.stringify(late));
+  ok('a start under 0.5s is jitter, not a late start', svc.gapsBetween([pr(3)], [300])[0] === 0);
+  const lt = await svc.stitchTakeSegments([a1], [4000]);
+  ok('late joiner track is padded to its place in the take (~7s)', near(lt.durationSec, 7, 0.5), `got ${lt.durationSec}`);
+  svc.removeStitchOutput(lt.outputPath);
   // a1 3s at 0, a2 4s starting at 5s (a 2s outage): the track must be ~9s and still in sync.
   const t = await svc.stitchTakeSegments([a1, a2], [0, 5000]);
   ok('padded take is ~9s, not 7s', near(t.durationSec, 9, 0.5), `got ${t.durationSec}`);

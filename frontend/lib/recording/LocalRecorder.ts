@@ -56,6 +56,13 @@ export interface RecorderOptions {
   onStreamLost?: () => void;
   onError?: (error: Error) => void;
   recordingId?: string;
+  /**
+   * When the take began, on this device's clock (ms since epoch). Someone who
+   * joins or comes back (page refresh) after the take started records from a
+   * later point; measuring segment starts from the take's start puts their
+   * track in its real place on the timeline. Defaults to when this recorder starts.
+   */
+  takeOrigin?: number;
 }
 
 type Closing = 'rotate' | 'final' | null;
@@ -67,6 +74,8 @@ export class LocalRecorder {
   private waveformGenerator: StreamWaveformGenerator | null = null;
   private chunks: Blob[] = [];
   private takeStartedAt = 0;
+  /** Segment start offsets are measured from here (the take's start, never later than now). */
+  private origin = 0;
   private segmentStartedAt = 0;
   private nextIndex = 0;
   private interruptions = 0;
@@ -123,6 +132,7 @@ export class LocalRecorder {
   async start(): Promise<void> {
     if (this.takeStartedAt) throw new Error('LocalRecorder.start called twice');
     this.takeStartedAt = Date.now();
+    this.origin = Math.min(this.opts.takeOrigin ?? this.takeStartedAt, this.takeStartedAt);
     this.startSegment(this.stream);
   }
 
@@ -187,7 +197,7 @@ export class LocalRecorder {
     const blob = new Blob(this.chunks, { type: this.chunks[0]?.type || recorder.mimeType || 'video/webm' });
     this.chunks = [];
     if (blob.size > 0) {
-      const segment = { blob, index: this.nextIndex++, startOffsetMs: this.segmentStartedAt - this.takeStartedAt, durationMs };
+      const segment = { blob, index: this.nextIndex++, startOffsetMs: this.segmentStartedAt - this.origin, durationMs };
       try {
         this.opts.onSegment(segment);
       } catch (err) {

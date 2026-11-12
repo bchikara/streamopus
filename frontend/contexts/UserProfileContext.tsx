@@ -79,7 +79,9 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
   // Check if token exists before running query (Discord approach)
   // Use state to make it reactive
-  const [hasToken, setHasToken] = React.useState(false);
+  // null = not checked yet. Until the first check runs, the user is unknown, not signed out:
+  // reporting "not loading, no user" on the first render sent a refreshed studio to sign-in.
+  const [hasToken, setHasToken] = React.useState<boolean | null>(null);
 
   React.useEffect(() => {
     const checkToken = () => {
@@ -162,7 +164,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
   const value = {
     user,
-    loading,
+    loading: hasToken === null || loading,
     error,
     updateProfile,
     deleteAccount,

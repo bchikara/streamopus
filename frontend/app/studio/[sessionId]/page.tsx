@@ -62,7 +62,8 @@ export default function StudioPage({ params }: StudioPageProps) {
   // Everyone passes the green room first (camera, mic, name).
   useEffect(() => {
     if (access === 'signin') {
-      router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}`)}`);
+      // Keep the query: losing ?fromSetup on the way back sent people who had already passed the green room back to it.
+      router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}${fromSetup ? '?fromSetup=true' : ''}`)}`);
     } else if (access === 'ok' && !fromSetup) {
       router.replace(`/studio/${sessionId}/lobby`);
     }

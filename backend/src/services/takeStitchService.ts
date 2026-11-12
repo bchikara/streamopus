@@ -142,13 +142,14 @@ async function stitchByCopy(probes: SegmentProbe[], workDir: string): Promise<{ 
  * Seconds of lost media before each segment: where it started (from the
  * recorder's clock) minus where the previous one ended. Padding these keeps a
  * participant's track as long as the take, so after a reconnect they stay in
- * sync with everyone else instead of running early. Index 0 is always 0.
+ * sync with everyone else instead of running early. Before the first segment
+ * the gap is its own start: someone who joined or came back (page refresh)
+ * after the take began starts at their real place on the take's timeline.
  */
 export function gapsBetween(probes: SegmentProbe[], startsMs?: number[]): number[] {
   if (!startsMs || startsMs.length !== probes.length || startsMs.some((v) => !Number.isFinite(v))) return probes.map(() => 0);
   return probes.map((_, i) => {
-    if (i === 0) return 0;
-    const gap = (startsMs[i] - startsMs[i - 1]) / 1000 - probes[i - 1].durationSec;
+    const gap = i === 0 ? startsMs[0] / 1000 : (startsMs[i] - startsMs[i - 1]) / 1000 - probes[i - 1].durationSec;
     return gap >= MIN_GAP_SEC ? Math.round(gap * 1000) / 1000 : 0;
   });
 }

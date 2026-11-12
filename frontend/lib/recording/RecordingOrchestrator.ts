@@ -13,6 +13,8 @@ export interface OrchestratorStartOptions {
   qualitySettings: RecordingQualitySettings;
   /** Name for the assembled Recording. */
   title?: string;
+  /** When the take began on this device's clock, for someone joining or coming back mid-take (LocalRecorder takeOrigin). */
+  takeOrigin?: number;
 }
 
 export interface PerStreamProgress {
