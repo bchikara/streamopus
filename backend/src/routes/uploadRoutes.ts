@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { uploadController } from '../controllers/uploadController';
-import { chunkUploadController } from '../controllers/chunkUploadController';
-import { upload, chunkUpload } from '../services/uploadService';
+import { upload } from '../services/uploadService';
 import { protect } from '../middleware/authMiddleware';
 import { listInFlight } from '../controllers/inFlightController';
 
@@ -53,13 +52,6 @@ router.get(
   '/download/:trackId',
   protect,
   uploadController.downloadTrack.bind(uploadController)
-);
-
-router.post(
-  '/chunk',
-  protect,
-  chunkUpload.single('file'),
-  chunkUploadController.uploadChunk.bind(chunkUploadController)
 );
 
 export default router;

@@ -7,7 +7,6 @@ import { editExportResolvers } from './editExportResolvers';
 import { transcriptResolvers } from './transcriptResolvers';
 import { backgroundResolvers } from './backgroundResolvers';
 import { uploadResolvers } from './uploadResolvers';
-import chunkResolvers from './chunkResolvers';
 import multipartUploadResolvers from './multipartUploadResolvers';
 
 export const resolvers = {
@@ -19,7 +18,6 @@ export const resolvers = {
     ...recordingResolvers.Query,
     ...editExportResolvers.Query,
     ...transcriptResolvers.Query,
-    ...chunkResolvers.Query,
     ...multipartUploadResolvers.Query,
   },
   Mutation: {
@@ -30,7 +28,6 @@ export const resolvers = {
     ...recordingResolvers.Mutation,
     ...editExportResolvers.Mutation,
     ...multipartUploadResolvers.Mutation,
-    ...chunkResolvers.Mutation,
   },
   Project: projectResolvers.Project,
   Session: sessionResolvers.Session,

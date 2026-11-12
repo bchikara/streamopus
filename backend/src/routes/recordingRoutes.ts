@@ -1,8 +1,6 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
 import {
-  createStudioRecording,
-  finalizeRecording,
   generateTranscript,
   translateAudioTrack,
   deleteRecording,
@@ -16,12 +14,6 @@ router.post('/takes/:clientId/complete', protect, completeTake);
 
 // GET /api/recordings/takes/:clientId/status — the caller's part of a take: assembling, ready or error
 router.get('/takes/:clientId/status', protect, getTakeStatus);
-
-// POST /api/recordings — create a studio recording
-router.post('/', protect, createStudioRecording);
-
-// POST /api/recordings/finalize — queue finalization of a distributed recording
-router.post('/finalize', protect, finalizeRecording);
 
 // POST /api/recordings/:id/transcript — trigger transcription
 router.post('/:id/transcript', protect, generateTranscript);

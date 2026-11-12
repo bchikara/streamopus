@@ -48,8 +48,6 @@ import './queues/audioExtractionQueue';
 import './queues/transcriptionQueue';
 import './queues/audioTranslationQueue';
 import './queues/waveformQueue';
-import './queues/chunkUploadQueue';
-import './queues/finalizeRecordingQueue';
 import './queues/recordingProcessingQueue';
 import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
