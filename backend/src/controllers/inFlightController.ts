@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { MultipartUpload } from '../models/MultipartUpload';
-import { Project } from '../models/Project';
+import { Project, Recording } from '../models/Project';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 
@@ -13,6 +13,11 @@ import { logger } from '../utils/logger';
  * A take's uploads can be one file or many segments; they are grouped by
  * (recordingClientId, userId). Only unfinished groups from the last 7 days
  * are returned. "Stalled" means no part landed for STALL_MS.
+ *
+ * A person whose part of the take is already assembled (Recording
+ * takeParts.<userId> ready) is not listed: an unfinished upload left over
+ * from before a refresh or crash was superseded (re-sent from the crash
+ * journal), and their take is safe.
  */
 
 const STALL_MS = 2 * 60 * 1000;
@@ -42,6 +47,16 @@ interface UploadLean {
   updatedAt: Date;
 }
 
+/** "<takeId>:<userId>" for every person whose part of these takes is already assembled. */
+async function savedParts(firsts: UploadLean[]): Promise<Set<string>> {
+  const takeIds = [...new Set(firsts.map((u) => u.recordingClientId).filter((x): x is string => Boolean(x)))];
+  if (!takeIds.length) return new Set();
+  const recs = await Recording.find({ tempRecordingId: { $in: takeIds } }).select('tempRecordingId takeParts').lean<{ tempRecordingId: string; takeParts?: Record<string, { status?: string }> }[]>();
+  const out = new Set<string>();
+  recs.forEach((r) => Object.entries(r.takeParts ?? {}).forEach(([userId, part]) => { if (part?.status === 'ready') out.add(`${r.tempRecordingId}:${userId}`); }));
+  return out;
+}
+
 export const listInFlight = async (req: Request, res: Response): Promise<void> => {
   try {
     const owner = new mongoose.Types.ObjectId(req.user!.userId);
@@ -59,7 +74,9 @@ export const listInFlight = async (req: Request, res: Response): Promise<void> =
       const key = `${u.recordingClientId ?? u.uploadId}:${String(u.userId)}`;
       groups.set(key, [...(groups.get(key) ?? []), u]);
     }
-    const unfinished = [...groups.entries()].filter(([, list]) => list.some((u) => u.status !== 'completed' && u.status !== 'aborted'));
+    const open = [...groups.entries()].filter(([, list]) => list.some((u) => u.status !== 'completed' && u.status !== 'aborted'));
+    const saved = await savedParts(open.map(([, list]) => list[0]));
+    const unfinished = open.filter(([, list]) => !saved.has(`${list[0].recordingClientId}:${String(list[0].userId)}`));
     const people = await User.find({ _id: { $in: [...new Set(unfinished.map(([, l]) => String(l[0].userId)))] } }).select('_id name').lean<{ _id: mongoose.Types.ObjectId; name: string }[]>();
     const nameOf = new Map(people.map((p) => [String(p._id), p.name]));
 

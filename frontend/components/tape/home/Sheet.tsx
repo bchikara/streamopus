@@ -218,37 +218,57 @@ function GroupSafety({ takes }: { takes: Take[] }) {
  * the one place the home says plainly whether everyone's work is safe yet,
  * and what to do when it isn't.
  */
+/**
+ * Takes still saving, as one calm line (owner: the old red box per person read
+ * as an alarm). Expands to one row per person. Only a real failure is red; an
+ * upload waiting on someone's computer is not an error: the crash journal
+ * (lib/recording/takeJournal.ts) sends it when they open Cue again.
+ */
 function UploadingLine({ rows }: { rows: InFlight[] }) {
-  const bad = rows.some((r) => r.state !== 'uploading');
+  const failed = rows.filter((r) => r.state === 'failed');
+  const waiting = rows.filter((r) => r.state === 'stalled');
+  const takes = new Set(rows.map((r) => r.takeKey.split(':')[0])).size;
+  const people = [...new Set(rows.map((r) => r.person))];
+  const headline = failed.length
+    ? `${failed.length === 1 ? '1 upload' : `${failed.length} uploads`} didn’t finish`
+    : waiting.length
+      ? `${takes === 1 ? '1 take is' : `${takes} takes are`} waiting to finish saving`
+      : `Saving ${takes === 1 ? '1 take' : `${takes} takes`}`;
   return (
-    <Line when={<><span className="block font-tape-display text-[22px] font-medium text-black">Now</span>{bad ? 'Needs attention' : 'Uploading'}</>}>
-      <div className={`rounded-[18px] p-4 ${bad ? 'border-2 border-[#FF3B1F] bg-[#FFF1EE]' : 'bg-[#F6F7F8]'}`} aria-live="polite">
-        <p className="text-[17px] font-medium">{bad ? 'Some takes are not safe yet' : 'Takes are still uploading'}</p>
-        <ul className="mt-3 space-y-3">
-          {rows.slice(0, 5).map((r) => {
+    <Line when={<><span className="block font-tape-display text-[22px] font-medium text-black">Now</span>Saving</>}>
+      <details className="group rounded-[18px] bg-[#F6F7F8] p-4" aria-live="polite">
+        <summary className={`flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-3 gap-y-1 ${FOCUS}`}>
+          <span className="text-[17px] font-medium">
+            {failed.length > 0 && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#FF3B1F] align-middle" aria-hidden="true" />}
+            {headline}
+            <span className="font-normal text-[#4A4E55]"> · {people.slice(0, 3).join(', ')}{people.length > 3 ? ` +${people.length - 3}` : ''}</span>
+          </span>
+          <span className="text-[14px] text-[#4A4E55] group-open:hidden">Details</span>
+          <span className="hidden text-[14px] text-[#4A4E55] group-open:inline">Hide</span>
+        </summary>
+        <ul className="mt-3 space-y-3 border-t border-black/10 pt-3">
+          {rows.map((r) => {
             const pct = r.bytesTotal ? Math.min(99, Math.floor((r.bytesDone / r.bytesTotal) * 100)) : 0;
-            const mins = Math.max(1, Math.round((Date.now() - +new Date(r.lastActivity)) / 60000));
             return (
-              <li key={r.takeKey}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px]">
+              <li key={r.takeKey} className="text-[14px]">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span><b className="font-semibold">{r.person}</b> <span className="text-[#4A4E55]">in {r.showName}</span></span>
-                  <span className={`tabular-nums ${r.state === 'uploading' ? 'text-[#4A4E55]' : 'font-semibold text-[#C42A14]'}`}>
-                    {r.state === 'uploading' ? `${pct}%` : r.state === 'failed' ? 'Upload failed' : `Stalled ${mins} min at ${pct}%`}
+                  <span className={`tabular-nums ${r.state === 'failed' ? 'font-semibold text-[#C42A14]' : 'text-[#4A4E55]'}`}>
+                    {r.state === 'uploading' ? `${pct}%` : r.state === 'failed' ? 'Upload failed' : `${pct}%, waiting`}
                   </span>
                 </div>
-                <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-white" role="progressbar" aria-label={`${r.person}'s upload`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                  <span className={`block h-full rounded-full ${r.state === 'uploading' ? 'bg-black' : 'bg-[#FF3B1F]'}`} style={{ width: `${pct}%` }} />
-                </span>
-                {r.state !== 'uploading' && (
-                  <p className="mt-1.5 text-[13px] text-[#4A4E55]">
-                    If {r.person}&apos;s Cue tab is still open, it keeps trying on its own. If the tab was closed, the part that did not upload cannot be recovered yet.
-                  </p>
+                {r.state === 'uploading' && (
+                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-label={`${r.person}'s upload`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                    <span className="block h-full rounded-full bg-black" style={{ width: `${pct}%` }} />
+                  </span>
                 )}
+                {r.state === 'stalled' && <p className="mt-1 text-[13px] text-[#4A4E55]">Kept on {r.person}&apos;s computer. It finishes saving when they open Cue again.</p>}
+                {r.state === 'failed' && <p className="mt-1 text-[13px] text-[#4A4E55]">Ask {r.person} to open Cue again; it retries from what their computer kept.</p>}
               </li>
             );
           })}
         </ul>
-      </div>
+      </details>
     </Line>
   );
 }

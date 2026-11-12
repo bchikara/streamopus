@@ -157,9 +157,11 @@ export function useHome() {
     if (n) needs.push({ key: `m-${t.id}`, tone: 'lime', text: `${n} moment${n === 1 ? '' : 's'} to review from ${t.showName}`, action: 'Review', href: `/dashboard/library?show=${t.showId}`, review: { takeId: t.id, title: t.showName } });
     if (t.tracks.some((k) => k.status === 'error')) needs.push({ key: `e-${t.id}`, tone: 'red', text: `A track in ${t.showName} did not finish`, action: 'Check', href: `/dashboard/library?show=${t.showId}` });
   });
-  inFlight.filter((f) => f.state !== 'uploading').forEach((f) => needs.unshift({
+  // Only a failed upload needs the host. One waiting on someone's computer finishes when they open Cue
+  // again (crash journal), and the calm "Saving" line on the timeline already shows it.
+  inFlight.filter((f) => f.state === 'failed').forEach((f) => needs.unshift({
     key: `u-${f.takeKey}`, tone: 'red', action: 'See',
-    text: f.state === 'failed' ? `${f.person}'s upload failed in ${f.showName}` : `${f.person}'s upload stalled in ${f.showName}`,
+    text: `${f.person}'s upload didn’t finish in ${f.showName}`,
     href: `/dashboard/library?show=${f.projectId}`,
   }));
   upcoming.filter((b) => !b.started && b.invitees === 0 && b.people.length === 0 && b.at - now > 30 * 60000 && b.at - now < 7 * 86400000).forEach((b) => needs.push({ key: `g-${b.id}`, tone: 'grey', text: `No guest invited to ${b.name}`, action: 'Invite', href: '/dashboard/schedule' }));
