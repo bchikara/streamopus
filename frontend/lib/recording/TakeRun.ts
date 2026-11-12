@@ -1,6 +1,7 @@
 'use client';
 
 import { LocalRecorder, type RecordedSegment, type TakeSummary } from './LocalRecorder';
+import { planResume, takeJournal } from './takeJournal';
 import { RecordingUploadWorker, recordingApiOrigin } from '@/lib/upload/RecordingUploadWorker';
 import { logger } from '@/lib/logger';
 import type { StreamType } from '@/types/recording';
@@ -30,7 +31,8 @@ interface SegmentUpload {
 }
 
 interface ActiveStream {
-  recorder: LocalRecorder;
+  /** Null for a stream only recovered from the crash journal (nothing is recording it now). */
+  recorder: LocalRecorder | null;
   progress: PerStreamProgress;
   segments: Map<number, SegmentUpload>;
   /** Set by onTakeEnd: the recorder will produce no more segments. */
@@ -77,13 +79,40 @@ export class TakeRun {
 
   async start(): Promise<void> {
     this.takeStartedAt = Math.min(this.options.takeOrigin ?? Date.now(), Date.now());
+    // After a crash or refresh: what this take left in the journal, and where each stream's numbering continues.
+    const plan = planResume(await takeJournal.segmentsOf(this.id, this.options.participantId));
     const entries = Object.entries(this.options.streams) as [StreamType, MediaStream | undefined][];
     for (const [streamType, stream] of entries) {
-      if (stream) await this.startStream(streamType, stream);
+      if (stream) await this.startStream(streamType, stream, plan[streamType]?.next ?? 0);
     }
+    await this.adoptRecovered(plan);
   }
 
-  private async startStream(streamType: StreamType, stream: MediaStream): Promise<void> {
+  /** Uploads what an earlier run of this take recorded but never sent, under its original numbers. */
+  private async adoptRecovered(plan: ReturnType<typeof planResume>): Promise<void> {
+    const o = this.options;
+    for (const [streamType, p] of Object.entries(plan) as [StreamType, NonNullable<(typeof plan)[StreamType]>][]) {
+      let entry = this.active.get(streamType);
+      if (!entry) {
+        const progress: PerStreamProgress = { streamType, participantId: o.participantId, recordingId: o.recordingId, percent: 0, uploadedBytes: 0, totalBytes: 0, speed: 0, status: 'uploading' };
+        entry = { recorder: null, progress, segments: new Map(), summary: { segmentCount: p.next, truncated: false, interruptions: 0 }, startFailed: false };
+        this.active.set(streamType, entry);
+      }
+      for (const seg of p.pending) {
+        const blob = await takeJournal.readBlob(seg);
+        if (!blob) {
+          entry.segments.set(seg.index, { totalBytes: 0, uploadedBytes: 0, speed: 0, status: 'failed', error: 'Recovered segment had no media', attempts: 0, blob: null, worker: null });
+          continue;
+        }
+        logger.info('[TakeRun] uploading a segment recovered after a crash', { streamType, index: seg.index, bytes: blob.size, take: this.id });
+        this.uploadSegment(streamType, entry, { blob, index: seg.index, startOffsetMs: seg.startOffsetMs, durationMs: seg.lastChunkAt - seg.startedAt, journalKey: seg.key });
+      }
+      this.refresh(entry);
+    }
+    void this.maybeCompleteTake();
+  }
+
+  private async startStream(streamType: StreamType, stream: MediaStream, indexBase = 0): Promise<void> {
     const o = this.options;
     const progress: PerStreamProgress = {
       streamType, participantId: o.participantId, recordingId: o.recordingId,
@@ -94,6 +123,8 @@ export class TakeRun {
       stream, participantId: o.participantId, streamType, qualitySettings: o.qualitySettings, recordingId: o.recordingId,
       // Only a take joined or resumed mid-way has an earlier origin; a fresh take starts at its first segment.
       takeOrigin: o.takeOrigin !== undefined ? this.takeStartedAt : undefined,
+      indexBase,
+      journal: { takeId: o.recordingId, participantId: o.participantId, projectId: o.projectId, sessionId: o.sessionId, title: o.title },
       onSegment: (segment) => this.uploadSegment(streamType, entry, segment),
       onTakeEnd: (summary) => this.handleTakeEnd(streamType, entry, summary),
       onStreamLost: () => this.offerReplacement(streamType, entry),
@@ -101,7 +132,7 @@ export class TakeRun {
     });
     this.active.set(streamType, entry);
     try {
-      await entry.recorder.start();
+      await entry.recorder?.start();
     } catch (error) {
       progress.status = 'failed';
       progress.error = error instanceof Error ? error.message : String(error);
@@ -126,6 +157,7 @@ export class TakeRun {
     upload.worker = new RecordingUploadWorker({
       onProgress: (p) => { upload.uploadedBytes = p.uploadedBytes; upload.speed = p.speed; this.refresh(entry); },
       onComplete: () => {
+        if (segment.journalKey) void takeJournal.markUploaded(segment.journalKey);
         upload.status = 'completed';
         upload.uploadedBytes = upload.totalBytes;
         upload.speed = 0;
@@ -161,7 +193,7 @@ export class TakeRun {
     entry.progress.interruptions = summary.interruptions;
     if (summary.truncated) {
       entry.progress.truncated = true;
-      logger.warn('[TakeRun] take ended while media was lost', { streamType, recordingId: this.id, reason: entry.recorder.getTruncationReason() });
+      logger.warn('[TakeRun] take ended while media was lost', { streamType, recordingId: this.id, reason: entry.recorder?.getTruncationReason() });
     }
     this.refresh(entry);
     void this.maybeCompleteTake();
@@ -170,7 +202,7 @@ export class TakeRun {
   /** Stream lost: if a live replacement is already known, resume on it immediately. */
   private offerReplacement(streamType: StreamType, entry: ActiveStream): void {
     const candidate = candidateFor(streamType, this.latestStreams);
-    if (candidate) entry.recorder.replaceStream(candidate);
+    if (candidate) entry.recorder?.replaceStream(candidate);
   }
 
   /** The current local streams; a recorder whose stream died resumes on the replacement. */
@@ -179,19 +211,19 @@ export class TakeRun {
     this.active.forEach((entry, streamType) => {
       if (entry.summary) return;
       const candidate = candidateFor(streamType, streams);
-      if (candidate) entry.recorder.replaceStream(candidate);
+      if (candidate) entry.recorder?.replaceStream(candidate);
     });
   }
 
   async stop(): Promise<void> {
     await Promise.all(Array.from(this.active.values()).map(({ recorder }) =>
-      recorder.stop().catch((err) => logger.error('[TakeRun] recorder stop failed', err))));
+      recorder?.stop().catch((err) => logger.error('[TakeRun] recorder stop failed', err))));
   }
 
   abort(): void {
     this.aborted = true;
     this.active.forEach(({ recorder, segments }) => {
-      try { recorder.destroy(); } catch (err) { logger.debug('[TakeRun] destroy failed', { err: String(err) }); }
+      try { recorder?.destroy(); } catch (err) { logger.debug('[TakeRun] destroy failed', { err: String(err) }); }
       segments.forEach((s) => s.worker?.abort());
     });
     this.active.clear();
@@ -226,6 +258,8 @@ export class TakeRun {
     }
     this.completing = false;
     if (this.aborted) return;
+    // Saved: the crash journal for this take is no longer needed. Kept on failure, so a later visit can retry.
+    if (this.outcome.ok) void takeJournal.dropTake(this.id, this.options.participantId);
     this.active.forEach((entry) => this.refresh(entry, false));
     this.hooks.onSettled(this);
   }

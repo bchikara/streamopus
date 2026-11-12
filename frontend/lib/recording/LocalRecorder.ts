@@ -1,6 +1,7 @@
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings } from '@/types/recording';
 import { StreamWaveformGenerator } from './StreamWaveformGenerator';
+import { segmentKey, takeJournal } from './takeJournal';
 
 const VIDEO_QUALITY_BITRATES = {
   '480p': 500_000,
@@ -29,7 +30,21 @@ export interface RecordedSegment {
   /** Start of this segment, ms from the start of the take. */
   startOffsetMs: number;
   durationMs: number;
+  /** The segment's crash-survival record (lib/recording/takeJournal.ts), cleared once uploaded. */
+  journalKey?: string;
 }
+
+/** Keep each segment's chunks in IndexedDB as they are recorded, so a crash or refresh loses at most one chunk. */
+export interface JournalTarget {
+  takeId: string;
+  participantId: string;
+  projectId: string;
+  sessionId: string;
+  title?: string;
+}
+
+/** How often a chunk is written while recording (the most a crash can lose). */
+const CHUNK_MS = 2000;
 
 export interface TakeSummary {
   /** Segments emitted through onSegment. 0 means nothing was captured. */
@@ -56,6 +71,10 @@ export interface RecorderOptions {
   onStreamLost?: () => void;
   onError?: (error: Error) => void;
   recordingId?: string;
+  /** Crash survival: write chunks to the journal as they are recorded. */
+  journal?: JournalTarget;
+  /** First segment index: after a crash, the indices before it were used by the earlier run. */
+  indexBase?: number;
   /**
    * When the take began, on this device's clock (ms since epoch). Someone who
    * joins or comes back (page refresh) after the take started records from a
@@ -79,6 +98,7 @@ export class LocalRecorder {
   private segmentStartedAt = 0;
   private firstSegmentStarted = false;
   private nextIndex = 0;
+  private journalKey: string | undefined;
   private interruptions = 0;
   /** Why the current MediaRecorder is stopping: switch segments, or end the take. */
   private closing: Closing = null;
@@ -96,6 +116,7 @@ export class LocalRecorder {
   constructor(options: RecorderOptions) {
     this.opts = options;
     this.stream = options.stream;
+    this.nextIndex = options.indexBase ?? 0;
     if (options.recordingId) this.startWaveform(options.stream);
   }
 
@@ -159,8 +180,12 @@ export class LocalRecorder {
     const recorder = new MediaRecorder(stream, this.getRecorderOptions(stream));
     this.mediaRecorder = recorder;
 
+    const journalKey = this.openJournalSegment(recorder);
+    let seq = 0;
     recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size > 0) this.chunks.push(event.data);
+      if (!event.data || event.data.size === 0) return;
+      this.chunks.push(event.data);
+      if (journalKey) void takeJournal.appendChunk(journalKey, seq++, event.data);
     };
     recorder.onstop = () => this.handleSegmentStopped(recorder);
     recorder.onerror = (event: Event) => {
@@ -169,8 +194,24 @@ export class LocalRecorder {
       this.opts.onError?.(error);
     };
     this.watchTracks(stream, recorder);
-    // No timeslice yet: crash persistence (slice 4) adds it with its own runtime proof.
-    recorder.start();
+    // With a journal, chunks every CHUNK_MS are written as they come, so a crash loses at most one.
+    if (journalKey) recorder.start(CHUNK_MS); else recorder.start();
+    this.journalKey = journalKey;
+  }
+
+  /** The segment's journal record (index is provisional: an empty segment is reused under the same key). */
+  private openJournalSegment(recorder: MediaRecorder): string | undefined {
+    const j = this.opts.journal;
+    if (!j) return undefined;
+    const key = segmentKey(j.takeId, j.participantId, this.opts.streamType, this.nextIndex);
+    const now = Date.now();
+    void takeJournal.openSegment({
+      key, takeId: j.takeId, participantId: j.participantId, projectId: j.projectId, sessionId: j.sessionId, title: j.title,
+      stream: this.opts.streamType, index: this.nextIndex, startOffsetMs: this.segmentStartedAt - this.origin,
+      mimeType: recorder.mimeType || this.getRecorderOptions(this.stream).mimeType || 'video/webm',
+      startedAt: now, lastChunkAt: now, uploaded: false,
+    });
+    return key;
   }
 
   /** Any recorded track ending closes the segment; listeners are per-segment so a stale one can't fire twice. */
@@ -200,7 +241,7 @@ export class LocalRecorder {
     const blob = new Blob(this.chunks, { type: this.chunks[0]?.type || recorder.mimeType || 'video/webm' });
     this.chunks = [];
     if (blob.size > 0) {
-      const segment = { blob, index: this.nextIndex++, startOffsetMs: this.segmentStartedAt - this.origin, durationMs };
+      const segment = { blob, index: this.nextIndex++, startOffsetMs: this.segmentStartedAt - this.origin, durationMs, journalKey: this.journalKey };
       try {
         this.opts.onSegment(segment);
       } catch (err) {

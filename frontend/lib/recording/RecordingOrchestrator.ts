@@ -1,6 +1,7 @@
 'use client';
 
 import { TakeRun } from './TakeRun';
+import { takeJournal } from './takeJournal';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings, StreamType, UploadStats } from '@/types/recording';
 
@@ -81,6 +82,29 @@ class RecordingOrchestratorImpl {
       await previous.stop();
     }
     await run.start();
+  }
+
+  /**
+   * Takes this person recorded that never finished uploading because the page
+   * crashed or closed (lib/recording/takeJournal.ts), other than the one the
+   * room is recording now: upload what is left and declare them, so their part
+   * of those takes is assembled after all. Call once the room has said which
+   * take, if any, is running (a running take recovers inside its own run).
+   */
+  async recoverAbandoned(participantId: string, runningTakeId: string | null, qualitySettings: RecordingQualitySettings): Promise<void> {
+    const busy = new Set(Array.from(this.runs).map((r) => r.id));
+    for (const takeId of await takeJournal.pendingTakes(participantId)) {
+      if (takeId === runningTakeId || busy.has(takeId)) continue;
+      const first = (await takeJournal.segmentsOf(takeId, participantId))[0];
+      if (!first) continue;
+      logger.info('[RecordingOrchestrator] recovering a take left by a crash', { takeId });
+      const run = new TakeRun(
+        { recordingId: takeId, sessionId: first.sessionId, projectId: first.projectId, participantId, streams: {}, qualitySettings, title: first.title },
+        { onChange: () => this.emitProgress(), onSettled: (r) => this.settle(r) },
+      );
+      this.runs.add(run);
+      await run.start();
+    }
   }
 
   /** Feed the current local streams (call whenever LiveKit reports them); safe to call on every republish. */

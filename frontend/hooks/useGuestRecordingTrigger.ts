@@ -71,7 +71,8 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
     recommendedQuality?: { videoQuality?: string; audioQuality?: string },
     takeOrigin?: number,
   ): Promise<boolean> => {
-    if (recordingOrchestrator.isRecording()) {
+    // The take being recorded now (earlier takes may still be uploading or recovering; they never block a new one).
+    if (recordingOrchestrator.getCurrentRecordingId()) {
       if (recordingOrchestrator.getCurrentRecordingId() === recordingId) {
         // Already recording this exact recording — don't restart and lose the segment.
         return true;
@@ -175,6 +176,13 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       recordingStartTime?: number | null;
       participantJoinTime?: number;
     }) => {
+      // Now that the room said which take is running, anything else left in the crash journal can be recovered.
+      const me = resolveUserId(user);
+      if (me) {
+        void recordingOrchestrator.recoverAbandoned(me, data.recordingInProgress ? data.recordingId : null, {
+          videoQuality: DEFAULT_VIDEO_QUALITY, streamingQuality: STREAMING_QUALITY, audioQuality: DEFAULT_AUDIO_QUALITY, noiseReduction: true, autoVolume: true,
+        }).catch((err) => logger.error('[Recording] crash recovery failed', err as Error));
+      }
       if (!data.recordingInProgress || !data.recordingId) return;
       roomRecordingRef.current = true;
       onRecordingStateChange(true);
@@ -203,7 +211,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       socket.off('recording-state-sync', onRecordingStateSync);
       socket.off('recording-stopped', onRecordingStopped);
     };
-  }, [socket, role, startLocalRecording, onRecordingStateChange, onStageNow]);
+  }, [socket, role, user, startLocalRecording, onRecordingStateChange, onStageNow]);
 
   // Brought on stage while recording: start (the sync reply carries the
   // recording id). Sent backstage while recording: stop this person's track;
