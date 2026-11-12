@@ -2,7 +2,7 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-12 (finished-show recording)_
+_Last updated: 2026-11-12 (finished-show recording; next = P0 studio reliability)_
 
 ---
 
@@ -24,11 +24,18 @@ _Last updated: 2026-11-12 (finished-show recording)_
 
 **Done in Setups so far:** S0 renderer + local egress; S1 scenes/editor/filters/transitions/Studio Mode/hotkeys; seats and framing; 16:9 + 9:16 + 1:1 canvases per destination; S1b brand kits, scene presets, setup templates. Details in the sections below.
 
-**Next, by priority:**
-1. ~~Composited recording~~ DONE 2026-11-12 (section "Finished-show recording" below). Open bits: the show file misses the first ~2-3 s of a take (egress start-up); production needs egress hosting (`prod-livekit-hosting`).
-2. **S2 connected destinations** (Twitch and YouTube sign-in instead of stream keys): blocked on the owner creating the Twitch developer app and the Google Cloud project with YouTube Data API (docs/setups/PLAN.md "Things only the owner can do").
-3. Then S3 audience chat on screen, S4 engagement, S5/S6 (PLAN.md).
-4. Still open from S-1: Safari and real network-drop tests, a host+guest take in the browser, slice 4 crash survival (IndexedDB + timeslice), streaming R2 upload for long takes, upload path still on GraphQL (planned REST migration).
+**Next, by priority (owner decision 2026-11-12: P0 studio reliability first, "group 1"):**
+Composited recording is done (section "Finished-show recording"). S2 is waiting on the owner's Twitch and Google apps, so build the open **P0** items that need nothing from the owner, in this order, one commit each, tracker + this list updated as each lands:
+1. `live-refresh-rejoin` (bug): a page refresh mid-call must come back as the same person, same role, same stage seat, and resume recording if a take is running. LAUNCH_READINESS known issue #4.
+2. `live-host-migration` (bug): host drops out mid-show; frontend handling of `promoted-to-host` (`shouldFinalizeRecording`) and the host coming back. LAUNCH_READINESS #5.
+3. `rec-late-joiner` (bug): someone who joins during a take starts recording (frontend side of `query-recording-state` / `recording-state-sync`). LAUNCH_READINESS #8.
+4. `rec-backend-linkage` (bug): `chunkUploadController` enqueues `tempRecordingId` but the queue reads `recordingId`; `createStudioRecording` reads the unused Chunk collection; Recording missing `sessionId`.
+5. `live-host-mute-remove`: wire the host-mute handler (`mediaStateHandlers.ts`) to the UI and add remove-from-session. STUDIO_FUNCTIONAL_GAPS S-6.
+6. `live-track-ended-recovery`: recovery UI when a camera or mic stops mid-call (permission revoked, device unplugged). LAUNCH_READINESS #7.
+7. `rec-upload-guard`: warn before closing the tab while uploads run; clean orphaned multipart parts. LAUNCH_READINESS 4.3 / #11.
+8. `live-token-refresh` and `live-unified-conn-state`: refresh LiveKit tokens on long reconnects; one connection state for socket + LiveKit.
+9. `rec-crash-survival` (S-1 slice 4: segments in IndexedDB so a crash loses at most one timeslice), then `rec-cross-browser` (Safari and Firefox recording through stitch).
+Then: S2 as soon as the owner has created the Twitch developer app and the Google Cloud project with YouTube Data API (docs/setups/PLAN.md "Things only the owner can do"); then S3 audience chat, S4, S5/S6. The production P0 items (hosting, data stores, backups, domains, email, billing, legal) need owner decisions or accounts: ask before starting them.
 
 **How to run and test locally:**
 - Video server, plain: `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`. For stream (egress) tests run it as `--node-ip $(ipconfig getifaddr en0) --redis-host 127.0.0.1:6379` instead.

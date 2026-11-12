@@ -10,7 +10,9 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 **Built and verified:** "Also save the finished show" switch in a caret menu next to Record (saved per session). The server records the program with the stream's `/egress` page to an MP4 in R2 and adds it to the take's Recording as a `program` track. Verified in Chrome with real LiveKit, Docker egress and R2 (1080p30, Live scene with brand name tag); switch off records nothing extra. Fixed on the way: host Stop reached the server ~6 s late; `LocalRecorder.stop()` hung when called twice (new check case 14); stage mirrored to the room before any egress. Details in `STATE.md` → "Finished-show recording".
 
-**Pick up here:** `STATE.md` → "START HERE". Next is S2 once the owner creates the Twitch and Google apps; meanwhile the S-1 leftovers.
+**Direction change (owner, end of session):** while S2 waits on the owner's Twitch and Google apps, build the open P0 studio-reliability items first (refresh rejoin, host migration, late joiner, recording linkage, host mute/remove, track-ended recovery, upload guard, token refresh, crash survival, cross-browser). Order in `STATE.md` → "START HERE".
+
+**Pick up here:** `STATE.md` → "START HERE", item 1 `live-refresh-rejoin`.
 
 ---
 
