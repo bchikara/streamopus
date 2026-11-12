@@ -95,6 +95,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
               onTalk={() => emit('talk:start', { userId: p.userId })}
               onEndTalk={() => emit('talk:end')}
               onBringOn={() => emit('stage:set', { userId: p.userId, on: true })}
+              onRemove={() => emit('participant:remove', { userId: p.userId })}
             />
           );
         })}

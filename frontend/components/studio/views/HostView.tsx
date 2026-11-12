@@ -504,7 +504,13 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         participantCount={participants.size}
       />
 
-      {role !== 'host' && <HostPresence socket={socket} sessionId={sessionId} onLeave={leaveSession} />}
+      {role !== 'host' && (
+        <HostPresence
+          socket={socket} sessionId={sessionId} onLeave={leaveSession}
+          isMicOn={isMicOn} isCameraOn={isCameraOn} toggleMic={toggleMic} toggleCamera={toggleCamera}
+          notify={(m) => showToast('info', m, 5000)}
+        />
+      )}
 
       <ReconnectingOverlay
         isVisible={isReconnecting}

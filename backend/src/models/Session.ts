@@ -68,6 +68,8 @@ export interface ISession extends Document {
    * The owner is never listed. The studio, the LiveKit token and uploads all
    * check this list.
    */
+  /** People the host or a producer removed; the join link does not let them back in. */
+  removed?: mongoose.Types.ObjectId[];
   crew: Array<{
     userId: mongoose.Types.ObjectId;
     name: string;
@@ -296,6 +298,7 @@ const SessionSchema = new Schema<ISession>(
       setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
       sceneId: { type: String },
     },
+    removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {
         _id: false,

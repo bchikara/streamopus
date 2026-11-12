@@ -71,6 +71,10 @@ export function useBackstage(o: {
         onSendBackstage={() => emit('stage:set', { userId, on: false })}
         onTalk={() => emit('talk:start', { userId })}
         onEndTalk={() => emit('talk:end')}
+        micOn={p.isMicOn}
+        camOn={p.isCameraOn}
+        onMute={(kind) => emit('participant:mute', { userId, kind })}
+        onRemove={() => emit('participant:remove', { userId })}
       />
     );
   }, [participants, canRun, partnerId, myTalk, me, talkBlocked, emit]);

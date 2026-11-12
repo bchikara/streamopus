@@ -3,18 +3,6 @@ import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 
 export function registerMediaStateHandlers(io: Server, socket: Socket): void {
-  socket.on('mute-participant', async ({ sessionId, targetSocketId, type }: {
-    sessionId: string; targetSocketId: string; type: 'audio' | 'video';
-  }) => {
-    try {
-      const requester = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!requester || requester.role !== 'host') return;
-      socket.to(targetSocketId).emit('host-mute-request', { type });
-    } catch (error) {
-      logger.error('Error muting participant', { sessionId, error: (error as Error).message });
-    }
-  });
-
   socket.on('update-layout', async ({ sessionId, layout }: { sessionId: string; layout: string }) => {
     try {
       const requester = await SessionStateService.getParticipantBySocket(socket.id);

@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Check as CheckIcon, Minus, X, MessageCircle, ArrowUp, PhoneOff } from 'lucide-react';
 import VideoPlayer from '@/components/studio/VideoPlayer';
+import { RemoveButton } from './RemoveButton';
 import type { Check, Tone } from './checks';
 
 /**
@@ -31,6 +32,7 @@ export interface BackstageCardProps {
   onTalk: () => void;
   onEndTalk: () => void;
   onBringOn: () => void;
+  onRemove: () => void;
 }
 
 const BTN = 'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:cursor-not-allowed disabled:opacity-50';
@@ -65,6 +67,7 @@ export function BackstageCard(p: BackstageCardProps) {
             ? <button type="button" onClick={p.onEndTalk} className={`${BTN} bg-cue-lime text-cue-bg`}><PhoneOff className="h-3 w-3" /> End talk</button>
             : <button type="button" onClick={p.onTalk} disabled={p.talk === 'with-other' || Boolean(p.talkBlockedReason)} title={p.talkBlockedReason ?? (p.talk === 'with-other' ? `Talking with ${p.talkPartner}` : 'Talk privately. Not recorded, not heard on stage.')} className={`${BTN} bg-white/[0.08] text-cue-text hover:bg-white/[0.14]`}><MessageCircle className="h-3 w-3" /> Talk</button>}
           <button type="button" onClick={p.onBringOn} className={`${BTN} bg-white text-cue-bg hover:bg-white/90`}><ArrowUp className="h-3 w-3" /> Bring on</button>
+          <RemoveButton name={p.name} onRemove={p.onRemove} className={`${BTN} bg-white/[0.08] text-cue-muted hover:bg-cue-danger hover:text-white`} />
         </div>
         {p.talk !== 'none' && (
           <p className="mt-1.5 text-[11px] font-medium text-cue-lime" role="status">

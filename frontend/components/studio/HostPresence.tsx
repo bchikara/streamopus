@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Socket } from 'socket.io-client';
 
@@ -14,23 +14,52 @@ import { logger } from '@/lib/logger';
  * talking and recording), and only the end of the meeting takes over the
  * screen. The end screen keeps the tab useful while this person's recording
  * finishes uploading, instead of sending them away mid-upload.
+ *
+ * Also what the host does to you (socket/handlers/moderationHandlers.ts): a
+ * mute turns your mic or camera off (only you can turn it back on) with a
+ * short notice, and being removed ends the show for you the same way.
  */
 
-type EndReason = 'host-left' | 'host-ended';
+type EndReason = 'host-left' | 'host-ended' | 'removed';
 
 interface HostPresenceProps {
   socket: Socket | null;
   sessionId: string;
   /** Leaves the call (LiveKit and the studio room) once the show is over. */
   onLeave: () => void;
+  isMicOn: boolean;
+  isCameraOn: boolean;
+  toggleMic: () => void;
+  toggleCamera: () => void;
+  notify: (message: string) => void;
 }
 
-function useUploadsPending(active: boolean): boolean {
-  const [pending, setPending] = useState(false);
+/** Obeys the host's mute: off only, never on. */
+function useHostMute(p: HostPresenceProps): void {
+  const live = useRef(p);
+  live.current = p;
+  useEffect(() => {
+    const { socket, sessionId } = live.current;
+    if (!socket) return;
+    const onMute = (e: { sessionId: string; kind: 'mic' | 'camera' }) => {
+      const c = live.current;
+      if (e.sessionId !== sessionId) return;
+      if (e.kind === 'mic' && c.isMicOn) { c.toggleMic(); c.notify('The host muted your mic. Unmute when you are ready.'); }
+      if (e.kind === 'camera' && c.isCameraOn) { c.toggleCamera(); c.notify('The host turned off your camera. Turn it back on when you are ready.'); }
+    };
+    socket.on('host-mute-request', onMute);
+    return () => { socket.off('host-mute-request', onMute); };
+  }, [p.socket, p.sessionId]);
+}
+
+/** null = this person recorded nothing, so there is nothing to report. */
+function useUploadsPending(active: boolean): boolean | null {
+  const [pending, setPending] = useState<boolean | null>(null);
   useEffect(() => {
     if (!active) return;
-    setPending(recordingOrchestrator.hasPendingUploads());
-    return recordingOrchestrator.onStatsChange((s) => setPending(s.uploading > 0));
+    const read = (s: { uploading: number; completed: number; failed: number }) => setPending(s.uploading > 0 ? true : s.completed + s.failed > 0 ? false : null);
+    read(recordingOrchestrator.getStats());
+    return recordingOrchestrator.onStatsChange(read);
   }, [active]);
   return pending;
 }
@@ -40,7 +69,9 @@ function mmss(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function HostPresence({ socket, sessionId, onLeave }: HostPresenceProps) {
+export function HostPresence(props: HostPresenceProps) {
+  const { socket, sessionId, onLeave } = props;
+  useHostMute(props);
   const [awayUntil, setAwayUntil] = useState<number | null>(null);
   const [ended, setEnded] = useState<EndReason | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -53,16 +84,18 @@ export function HostPresence({ socket, sessionId, onLeave }: HostPresenceProps) 
     const over = (e: { sessionId: string; reason?: string }) => {
       if (e.sessionId !== sessionId) return;
       setAwayUntil(null);
-      setEnded(e.reason === 'host-left' ? 'host-left' : 'host-ended');
+      setEnded(e.reason === 'host-left' || e.reason === 'removed' ? e.reason : 'host-ended');
       // Finish this person's take first (the room already sent recording-stopped), then leave the call.
       recordingOrchestrator.stop()
         .catch((err) => logger.error('[HostPresence] stop before leaving failed', err as Error))
         .finally(onLeave);
     };
+    const removed = (e: { sessionId: string }) => over({ sessionId: e.sessionId, reason: 'removed' });
     socket.on('host-away', away);
     socket.on('host-back', back);
     socket.on('session-ended', over);
-    return () => { socket.off('host-away', away); socket.off('host-back', back); socket.off('session-ended', over); };
+    socket.on('removed-from-session', removed);
+    return () => { socket.off('host-away', away); socket.off('host-back', back); socket.off('session-ended', over); socket.off('removed-from-session', removed); };
   }, [socket, sessionId, onLeave]);
 
   useEffect(() => {
@@ -75,14 +108,16 @@ export function HostPresence({ socket, sessionId, onLeave }: HostPresenceProps) 
     return (
       <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-cue-bg/95 px-4 backdrop-blur-sm">
         <div className="w-full max-w-md rounded-cue-xl border border-white/[0.08] bg-cue-surface p-8 text-center shadow-cue-panel">
-          <h1 id="show-ended-title" className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">The show has ended</h1>
+          <h1 id="show-ended-title" className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">{ended === 'removed' ? 'You were removed' : 'The show has ended'}</h1>
           <p className="mb-6 text-sm text-cue-muted">
-            {ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
+            {ended === 'removed' ? 'The host removed you from this session.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
           </p>
-          <p role="status" className={`mb-6 text-sm font-medium ${uploading ? 'text-cue-text' : 'text-cue-lime'}`}>
-            {uploading ? 'Your recording is still uploading. Keep this tab open until it finishes.' : 'Your recording is saved.'}
-          </p>
-          <Link href="/" aria-disabled={uploading} onClick={(e) => { if (uploading) e.preventDefault(); }}
+          {uploading !== null && (
+            <p role="status" className={`mb-6 text-sm font-medium ${uploading ? 'text-cue-text' : 'text-cue-lime'}`}>
+              {uploading ? 'Your recording is still uploading. Keep this tab open until it finishes.' : 'Your recording is saved.'}
+            </p>
+          )}
+          <Link href="/" aria-disabled={uploading === true} onClick={(e) => { if (uploading) e.preventDefault(); }}
             className={`inline-flex rounded-full px-6 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${uploading ? 'cursor-not-allowed bg-white/10 text-cue-muted' : 'bg-cue-lime text-cue-bg hover:bg-cue-lime/90'}`}>
             Close
           </Link>

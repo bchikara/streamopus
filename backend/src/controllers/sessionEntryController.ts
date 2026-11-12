@@ -131,6 +131,11 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
       email = undefined;
     }
 
+    if (userId && session.removed?.some((r) => String(r) === String(userId))) {
+      res.status(403).json({ success: false, message: 'The host removed you from this session' });
+      return;
+    }
+
     const viaProducerLink = Boolean(session.producerToken && session.producerToken === req.params.token);
     const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink });
     // Like sign-in, the token is also returned so the app can keep it the
