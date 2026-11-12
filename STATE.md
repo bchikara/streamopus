@@ -2,11 +2,24 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-12 (studio third pass: program on stage, real 4K capture, green room devices honoured; next = owner review, real-camera 4K check, Safari)_
+_Last updated: 2026-11-12 end of day (paused until the weekend; studio redesign passes 1-4, studio performance fixes; next = owner review, then the list in START HERE)_
 
 ---
 
-## START HERE (handoff updated 2026-11-11, end of session)
+## START HERE (handoff updated 2026-11-12, end of day; owner resumes on the weekend)
+
+**Weekend pick-up, in order:**
+1. Owner reviews the studio (green room → studio → Scenes, Go live, Settings, Sounds, chat). Fix what they flag first; they send screenshots. Build, do not ask design-option questions (memory: cue-build-dont-ask-design).
+2. `setup-sources-verify` (tracker): add each source to a copy of a setup, go live to the local RTMP sink, record, check picture and sound. Never test on the owner's setups; duplicate and delete after.
+3. `studio-performance`: route timings on a production build (`next build` in a separate checkout or distDir, never over the running dev `.next`), a one-hour session with real devices, 4K CPU.
+4. Remaining old-shape studio dialogs: Visual effects, notes/teleprompter editor, reconnecting overlay, recording analytics.
+5. `rec-cross-browser` (Safari), then phone width. S2 waits on the owner's Twitch and Google apps.
+
+**What 2026-11-12 shipped (all pushed on `redesign-foundation`):** P0 reliability 1-9; green room; studio redesign (see `docs/redesign/STUDIO_RESEARCH.md`, passes 1-4: what was built, removed and why); real capture quality (4K works, camera opens at the chosen size) and the green room's chosen devices are now used in the call; mirror controls; hidden setup sources are silent; green room leaked cameras/mics and 60 fps re-renders fixed (measured); effects library loads on demand; one dropdown style app-wide. Tracker updated (meta/plan strategy, studio-redesign, studio-performance, setup-sources-verify, help-chat-support, help-how-to-connect).
+
+**Gotchas learned today:** `git rm` stages a deletion that the next `git add -- <paths>` commit sweeps in (it happened twice): commit deletions together with the change that needs them. CRLF files (`hooks/useMediaDevices.ts`, backend models) must be edited without converting. The server's `utils/sceneSchema.ts` whitelists layer props per type: a new layer setting must be added there or it silently disappears on save.
+
+## Earlier handoff (2026-11-11)
 
 **Git:** branch `redesign-foundation`, working tree clean, **pushed** to origin. This session's commits, oldest first:
 1. `1e0471b4b` Recording: S-1 segmented takes plus all 10 review fixes (verified in real Chrome).

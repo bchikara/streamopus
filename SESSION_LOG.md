@@ -4,6 +4,14 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 ---
 
+## Session — 2026-11-12 evening (studio passes 2-4, performance; paused for the weekend)
+
+Owner reviewed the studio from screenshots several times; each round was rebuilt and pushed piece by piece: docked panels, Scenes tab and Program/People stage, Go live dialog, one Settings dialog, chat quick messages, soundboard, invite seat, dock camera/mic menus, mirror controls (self view, per person, person and grid layers), joining screen, reaction picker, dropdown style. Real bugs found on the way: capture was always 720p (4K and 1080p were only bitrates); the studio ignored the green room's chosen devices; the setup schema dropped Mirror on save; hidden setup sources kept their device open and metered; the green room leaked camera/mic streams and re-rendered at 60 fps (measured with Playwright: 6 tracks → 2; studio and a 4-minute recording stayed flat).
+
+**Pick up here:** `STATE.md` → START HERE (weekend list).
+
+---
+
 ## Session — 2026-11-12 later (green room and studio redesign, research-led)
 
 **Owner asked** to rework the studio in the light tape look, keep only what people need, and base it on what podcasters, streamers, gamers and webinar hosts actually ask for. Research (~240 reviews, OBS idea votes, GitHub issues, HN) is in `docs/redesign/STUDIO_RESEARCH.md`; the owner chose "stage first".
