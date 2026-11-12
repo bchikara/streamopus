@@ -9,6 +9,7 @@ import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { SceneRenderer, type StageTile } from './SceneRenderer';
 import type { Scene } from '@/lib/stage/scene';
 import { assetUrl } from '@/lib/stage/assets';
+import { programScreen, programTiles } from './programTiles';
 
 /**
  * The Scenes panel: "what viewers see" on top (the same SceneRenderer the
@@ -37,22 +38,20 @@ interface Props {
   onLook?: (userId: string, look: SeatLook) => void;
   /** The scene list (SceneList), shown under the preview. */
   children?: ReactNode;
+  /** The stage already shows the 16:9 program, so the panel does not repeat it. */
+  programOnStage?: boolean;
 }
 
-export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, brand, sources, next, onTransition, looks = {}, onSwap, onLook, children }: Props) {
+export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, brand, sources, next, onTransition, looks = {}, onSwap, onLook, children, programOnStage = false }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const [format, setFormat] = useState<'landscape' | 'portrait' | 'square'>('landscape');
+  const [showSeats, setShowSeats] = useState(false);
   const portrait = format === 'portrait';
   const narrow = format === 'portrait' ? 'mx-auto w-[62%]' : format === 'square' ? 'mx-auto w-[80%]' : '';
-  const tiles: StageTile[] = stageOrder.flatMap((id) => {
-    if (id === me.id) return me.onStage ? [{ key: id, name: me.name, stream: me.stream, cameraOn: me.cameraOn, host: id === hostId, ...looks[id] }] : [];
-    const p = onStage.get(id);
-    return p ? [{ key: id, name: p.userName, stream: p.stream, cameraOn: p.isCameraOn, host: id === hostId, ...looks[id] }] : [];
-  });
+  const tiles: StageTile[] = programTiles({ onStage, stageOrder, me, hostId, looks });
   const selected = tiles.find((t) => t.key === picked) ?? null;
   const seats = onSwap ? { selected: selected?.key ?? null, onSelect: (k: string) => setPicked((cur) => (cur === k ? null : k)), onSwap, accent: '#C7F000' } : undefined;
-  const sharer = Array.from(onStage.values()).find((p) => p.isScreenSharing && p.screenStream);
-  const screen = sharer?.screenStream ? { key: `${sharer.userId}-screen`, name: sharer.userName, stream: sharer.screenStream } : null;
+  const screen = programScreen(onStage);
   const hint = 'text-[12px] leading-relaxed text-[#4A4E55]';
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" width="w-[380px]" docked title="Scenes">
@@ -69,10 +68,16 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
               ))}
             </div>
           </div>
-          <div className={`overflow-hidden rounded-[14px] border-[1.5px] border-black bg-[#111] ${narrow}`}>
-            <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} brand={brand} />
-          </div>
-          {seats && tiles.length > 1 && !selected && <p className={hint}>Drag a person onto someone else to swap seats. Click a person to frame them.</p>}
+          {programOnStage && format === 'landscape' && !selected ? (
+            <p className={hint}>The stage shows this picture now. Pick 9:16 or 1:1 to check the other streams, or{' '}
+              <button type="button" className="font-medium text-black underline underline-offset-2" onClick={() => setShowSeats(true)}>arrange seats here</button>.</p>
+          ) : null}
+          {(!programOnStage || format !== 'landscape' || showSeats || selected) && (
+            <div className={`overflow-hidden rounded-[14px] border-[1.5px] border-black bg-[#111] ${narrow}`}>
+              <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} brand={brand} />
+            </div>
+          )}
+          {seats && tiles.length > 1 && !selected && (!programOnStage || showSeats) && <p className={hint}>Drag a person onto someone else to swap seats. Click a person to frame them.</p>}
           {selected && onLook && (
             <SeatFraming name={selected.name} look={{ fit: selected.fit ?? 'fill', fx: selected.fx ?? 50, fy: selected.fy ?? 50 }} onChange={(look) => onLook(selected.key, look)} onDone={() => setPicked(null)} />
           )}

@@ -14,6 +14,7 @@ import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
 import { StreamPreviewPanel } from '@/components/stage/StreamPreviewPanel';
 import { SceneHotkeys, SceneList } from '@/components/stage/SceneStrip';
+import { ProgramStage } from '@/components/stage/ProgramStage';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
 import { MediaSidebar } from '@/components/studio/sidebars';
@@ -56,6 +57,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   // Hide-self-view (Jitsi #8477, 25 reactions: a top 'Zoom fatigue' fix). You stay on stage for everyone else.
   const [selfViewHidden, setSelfViewHidden] = useState(false);
+  // Program (the on-air scene, as viewers see it) or People (the plain grid).
+  const [stageView, setStageView] = useState<'program' | 'people'>('program');
   const session = useHostSession(sessionId, role);
   const {
     user, isJoined, error, joinRequests,
@@ -342,31 +345,53 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     <button type="button" onClick={backstage.endTalk} className="rounded-full bg-cue-bg px-3 py-1 text-xs text-white">End talk</button>
                   </div>
                 )}
-                <ParticipantGrid
-                  participants={backstage.onStage}
-                  showSelf={backstage.place === 'stage' && !selfViewHidden}
-                  renderTileActions={backstage.renderTileActions}
-                  localStream={localStream}
-                  localScreenStream={localScreenStream}
-                  user={user}
-                  isHost={canRun}
-                  isScreenSharing={isScreenSharing}
-                  isCameraOn={isCameraOn}
-                  isMicOn={isMicOn}
-                  hasRaisedHand={hasRaisedHand}
-                  showInviteCard={showInviteCard && participants.size === 0}
-                  participantReactions={participantReactions}
-                  onReactionComplete={(participantId, reactionId) => {
-                    setParticipantReactions((prev) => {
-                      const updated = new Map(prev);
-                      const existing = updated.get(participantId) || [];
-                      updated.set(participantId, existing.filter(r => r.id !== reactionId));
-                      return updated;
-                    });
-                  }}
-                  onHideInviteCard={() => setShowInviteCard(false)}
-                  sessionId={sessionId}
-                />
+                {canRun && backstage.liveScene?.active && (
+                  <div role="radiogroup" aria-label="Stage shows" className="absolute left-3 top-3 z-20 flex rounded-full border-[1.5px] border-black bg-white p-0.5">
+                    {([['program', 'Program'], ['people', 'People']] as const).map(([v, label]) => (
+                      <button key={v} type="button" role="radio" aria-checked={stageView === v} onClick={() => setStageView(v)}
+                        title={v === 'program' ? 'What viewers see: the on-air scene' : 'Everyone on stage as tiles, to manage people'}
+                        className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${stageView === v ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>{label}</button>
+                    ))}
+                  </div>
+                )}
+                {canRun && stageView === 'program' && backstage.liveScene?.active ? (
+                  <ProgramStage
+                    scene={backstage.liveScene.active}
+                    brand={backstage.liveScene.brand}
+                    sources={sceneSources.streams}
+                    onStage={backstage.onStage}
+                    stageOrder={backstage.stageOrder}
+                    looks={backstage.looks}
+                    me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
+                    hostId={backstage.hostId}
+                  />
+                ) : (
+                  <ParticipantGrid
+                    participants={backstage.onStage}
+                    showSelf={backstage.place === 'stage' && !selfViewHidden}
+                    renderTileActions={backstage.renderTileActions}
+                    localStream={localStream}
+                    localScreenStream={localScreenStream}
+                    user={user}
+                    isHost={canRun}
+                    isScreenSharing={isScreenSharing}
+                    isCameraOn={isCameraOn}
+                    isMicOn={isMicOn}
+                    hasRaisedHand={hasRaisedHand}
+                    showInviteCard={showInviteCard && participants.size === 0}
+                    participantReactions={participantReactions}
+                    onReactionComplete={(participantId, reactionId) => {
+                      setParticipantReactions((prev) => {
+                        const updated = new Map(prev);
+                        const existing = updated.get(participantId) || [];
+                        updated.set(participantId, existing.filter(r => r.id !== reactionId));
+                        return updated;
+                      });
+                    }}
+                    onHideInviteCard={() => setShowInviteCard(false)}
+                    sessionId={sessionId}
+                  />
+                )}
                 <Teleprompter
                   isOpen={showTeleprompter}
                   onClose={handleCloseTeleprompter}
@@ -471,6 +496,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           sources={sceneSources.streams}
           next={studioOn && nextScene ? backstage.liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
           onTransition={() => { const ls = backstage.liveScene; if (ls && nextScene) socket?.emit('scene:set', { sessionId, setupId: ls.setupId, sceneId: nextScene }); setNextScene(null); }}
+          programOnStage={stageView === 'program' && Boolean(backstage.liveScene?.active)}
         >
           <SceneList scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />
         </StreamPreviewPanel>
