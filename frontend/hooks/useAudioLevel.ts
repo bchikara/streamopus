@@ -28,7 +28,8 @@ export function useAudioLevel(stream: MediaStream | null | undefined, enabled = 
         let sum = 0;
         for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
         smooth = smooth * 0.5 + Math.min(1, Math.sqrt(sum / data.length) * 3.2) * 0.5;
-        setLevel(smooth < 0.02 ? 0 : smooth);
+        // 5% steps: an unchanged value skips the re-render.
+        setLevel(smooth < 0.04 ? 0 : Math.round(smooth * 20) / 20);
       }, 66);
     } catch { /* no Web Audio: the meter stays flat */ }
     return () => { clearInterval(timer); void ctx?.close().catch(() => undefined); };

@@ -13,7 +13,7 @@ import { useMediaDevices } from '@/hooks/useMediaDevices';
 import VideoPreview from '@/components/studio/VideoPreview';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { LocalVideoTrack } from 'livekit-client';
-import { BackgroundProcessor, supportsModernBackgroundProcessors } from '@livekit/track-processors';
+import type { BackgroundProcessor } from '@livekit/track-processors';
 import { ChromaKeyProcessor } from '@/lib/video/ChromaKeyProcessor';
 import { useDeviceCheckReport } from '@/hooks/useDeviceCheckReport';
 import { useUplinkCheck } from '@/hooks/useUplinkCheck';
@@ -56,7 +56,8 @@ function useMicLevel(stream: MediaStream | null, enabled: boolean): number {
       src.connect(analyser);
       const data = new Uint8Array(analyser.fftSize);
       let smoothed = 0;
-      const tick = () => {
+      let last = 0;
+      const tick = (now: number = performance.now()) => {
         // RMS of the time-domain waveform = perceived loudness, then scale up
         // (speech rarely maxes the range) and smooth so the bars feel natural.
         analyser.getByteTimeDomainData(data);
@@ -65,7 +66,9 @@ function useMicLevel(stream: MediaStream | null, enabled: boolean): number {
         const rms = Math.sqrt(sumSq / data.length);
         const lvl = Math.min(1, rms * 3.2); // boost: speaking ~0.05-0.3 rms → visible
         smoothed = smoothed * 0.5 + lvl * 0.5;
-        setLevel(smoothed);
+        // ~15 updates a second, in 5% steps: setting state every frame re-rendered
+        // the whole green room 60 times a second for as long as it was open.
+        if (now - last >= 66) { last = now; setLevel(Math.round(smoothed * 20) / 20); }
         raf = requestAnimationFrame(tick);
       };
       tick();
@@ -190,13 +193,16 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
       teardownChroma();
 
       // AI blur / background — LiveKit processor (GPU, single pipeline).
-      if (!aiEffect || !supportsModernBackgroundProcessors()) { teardownAi(); setPreviewStream(stream); return; }
+      if (!aiEffect) { teardownAi(); setPreviewStream(stream); return; }
+      // Loaded only when an AI effect is on (MediaPipe is heavy).
+      const { BackgroundProcessor: makeProcessor, supportsModernBackgroundProcessors } = await import('@livekit/track-processors');
+      if (!supportsModernBackgroundProcessors()) { teardownAi(); setPreviewStream(stream); return; }
       try {
         if (previewTrackRef.current && processorRef.current) {
           await processorRef.current.switchTo(aiOpts);
         } else {
           const lvt = new LocalVideoTrack(src.clone());
-          const proc = BackgroundProcessor({ ...aiOpts, segmenterOptions: { delegate: 'GPU' } }, undefined);
+          const proc = makeProcessor({ ...aiOpts, segmenterOptions: { delegate: 'GPU' } }, undefined);
           await lvt.setProcessor(proc);
           previewTrackRef.current = lvt;
           processorRef.current = proc;
