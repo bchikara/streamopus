@@ -8,13 +8,14 @@ _Last updated: 2026-11-11 (end of session)_
 
 ## START HERE (handoff written 2026-11-11, end of session)
 
-**Uncommitted on `redesign-foundation` (40 files), two independent sets. Nothing was lost when the laptop shut down; checked file by file.**
-1. **Seats and framing (today, done + verified):** backend `models/Session.ts`, `services/stageState.ts`, `socket/handlers/stageHandlers.ts`; frontend `components/stage/{SeatDrag,SeatFraming,LayerStage,SceneRenderer,StreamPreviewPanel}.tsx`, `components/studio/backstage/useBackstage.tsx`, `components/studio/views/HostView.tsx`, `lib/stage/{scene,useStageRoom}.ts`, `lib/studio/routing.ts`. Ready to commit on its own.
-2. **S-1 recording slices 2+3+3b (from 2026-11-10), review findings fixed 2026-11-11:** everything under `lib/recording/`, `lib/upload/`, `contexts/RecordingContext.tsx`, `contexts/ResilientStudioContext.tsx`, `public/recording.worker.js`, backend `takeController.ts`, `takeAssemblyQueue.ts`, `takeStitchService.ts`, `MultipartUpload.ts`, `Project.ts`, `r2Service.ts`, `uploadRecordingService.ts`, `recordingRoutes.ts`, `server.ts`, `types/*`, the GraphQL upload typeDefs and resolver. All 10 review findings fixed and verified in real Chrome (see "S-1 review findings: FIXED"). Ready to commit as its own commit. New files: `frontend/lib/recording/TakeRun.ts`, `backend/src/services/takeParts.ts`; also touches `lib/streaming/LiveKitManager.ts` and `queues/finalizeRecordingQueue.ts`.
+**Committed on `redesign-foundation` (2026-11-11), working tree clean, not pushed:**
+1. `1e0471b4b` Recording: S-1 segmented takes plus all 10 review fixes (verified in real Chrome).
+2. `97a6f9dee` Stage: drag to swap seats, per-person Fill/Fit and crop focus.
+3. `91d12e361` Setups: 9:16 vertical version of every scene, vertical stream per destination (slice 1).
 
 **Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint has only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). Checks all pass: `lib/stage/__checks__/*` (layout, people, scene), `lib/recording/__checks__/segmented-take.check.mjs` (31), `backend/src/services/__checks__/take-stitch.check.mjs` (21), `backend/src/queues/__checks__/take-assembly.check.ts` (20).
 
-**Next:** S-1 fixed and 9:16 slice 1 built (both verified, uncommitted). Continue 9:16 slice 2 (hand-edited vertical layout per scene + Sync from landscape, canvas per destination saved on Setups, real portrait egress test), then S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`). Three uncommitted sets now: seats, S-1, 9:16; commit each on its own when the owner asks.
+**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). Continue 9:16 slice 2 (hand-edited vertical layout per scene + Sync from landscape, canvas per destination saved on Setups, real portrait egress test), then S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`).
 
 **How to run and test locally (works, used today):**
 - `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`; `cd backend && npm run dev`; `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
@@ -25,7 +26,7 @@ _Last updated: 2026-11-11 (end of session)_
 - Gotcha: stop the backend dev server before `take-assembly.check.ts`, or its queue worker steals the check's job and fails it ("missing segments 0").
 - Gotcha: `backend/src/models/Session.ts` uses CRLF line endings; edit without converting them.
 
-## 9:16 vertical canvas, slice 1 (2026-11-11, BUILT + verified, uncommitted)
+## 9:16 vertical canvas, slice 1 (2026-11-11, BUILT + verified, committed)
 - Every scene has a 9:16 version built automatically from the landscape one ("sync from landscape", StreamYard's approach): `frontend/lib/stage/vertical.ts` (`verticalScene`, `CANVAS`, `PORTRAIT_SAFE` = top 13%, bottom 25%, sides 2.5%). Backdrops fill the tall canvas; the people grid goes in the phone-safe box (stacks itself); a full-canvas screen or nested scene becomes a 16:9 band; titles, lower thirds, widgets and small media keep width share and look, anchored to the nearest safe edge. Checks: `lib/stage/__checks__/vertical.check.mjs`.
 - Renderer: `SceneRenderer format="portrait"`, `LayerStage canvas` (people px, overlay gap, radius and name tags follow the canvas; name tags scale by 1920/1080 on 9:16).
 - Stream: `POST /api/livekit/egress/start` takes `format: 'portrait'` → layout `portrait`, 1080x1920 encoding; `/egress` reads `layout=portrait`. Studio go-live panel: each destination has a 16:9 / 9:16 chip (TikTok and Instagram default 9:16); one egress per canvas, toggling while live adds/removes from the right one or starts it.
@@ -33,7 +34,7 @@ _Last updated: 2026-11-11 (end of session)_
 - Verified (Playwright, real LiveKit): editor preview is 9:16 (on a throwaway copy of the default setup, deleted after); vertical `/egress` page with host + guest stacks both people inside the safe area with readable name tags.
 - **Not yet:** a real portrait egress through the Docker egress + RTMP sink (needs `docker-compose.dev.yml` egress running); editing the vertical layout by hand (custom per-scene 9:16 layers stored on the scene, with "Sync from landscape" to reset; needs `sceneSchema` support); per-destination canvas saved on Setups (today only in the studio panel); doc 08's 9:16 preset rules (Spotlight top 65%).
 
-## S-1 review findings: FIXED (2026-11-11, verified, uncommitted)
+## S-1 review findings: FIXED (2026-11-11, verified, committed)
 All 10 findings from the code review are fixed:
 1. Sync: `takeStitchService.gapsBetween` pads lost stretches (from `segmentStartMs`) with black and silence, so a track keeps the take's length. Jitter under 0.5 s is ignored.
 2. New take during upload: each take is a `TakeRun` (`frontend/lib/recording/TakeRun.ts`) owning its recorders, uploads and outcome; the orchestrator keeps the current take plus earlier ones still settling.
@@ -50,7 +51,7 @@ Also fixed (pre-existing, found in the browser test): after turning the camera o
 **Not yet tested:** Safari, a real network drop mid-take, a host plus guest take in the browser. Test recordings from these runs are on the e2e test account's session.
 **Still open from S-1:** slice 4 (crash survival: IndexedDB + timeslice), streaming upload of big stitched files, waveform for later segments, upload ownership checks in `finalizeMultipartUpload`/`completePart`, and the upload path still uses GraphQL (planned REST migration).
 
-## Seats and framing in the stream (2026-11-11, BUILT + verified, uncommitted)
+## Seats and framing in the stream (2026-11-11, BUILT + verified, committed)
 - In the studio's "What viewers see" panel the host or a producer drags one person onto another to swap seats (StreamYard pattern) and clicks a person to frame them: Fill or Fit, and a focus pad that moves the crop (Riverside per-speaker crop, Meet "show full video"). `components/stage/SeatDrag.tsx`, `SeatFraming.tsx`.
 - Saved per session, not on the scene (people change every show): `Session.seats { order, look[] }`, socket `stage:swap` and `stage:look` (host or producer only, both people must be on stage). Stage state and room metadata (v3: `host`, `order`, `looks`) carry it, so the stream renderer sits and frames people the same way; v2 metadata still reads.
 - Verified with Playwright (host + guest, fake devices): swap in the preview, saved to Mongo, Fit sets `contain`, focus 20/30 on the video, and the egress page (`/egress`, real LiveKit) shows the swapped order and the focus. Test session reset after.
