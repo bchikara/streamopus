@@ -2,29 +2,43 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-11 (end of session)_
+_Last updated: 2026-11-11 (end of session, after S1b)_
 
 ---
 
-## START HERE (handoff written 2026-11-11, end of session)
+## START HERE (handoff updated 2026-11-11, end of session)
 
-**Committed on `redesign-foundation` (2026-11-11), working tree clean, not pushed:**
+**Git:** branch `redesign-foundation`, working tree clean, **pushed** to origin. This session's commits, oldest first:
 1. `1e0471b4b` Recording: S-1 segmented takes plus all 10 review fixes (verified in real Chrome).
 2. `97a6f9dee` Stage: drag to swap seats, per-person Fill/Fit and crop focus.
-3. `91d12e361` Setups: 9:16 vertical version of every scene, vertical stream per destination (slice 1).
+3. `91d12e361` + `75849c68c` Setups: 9:16 canvas (automatic version of every scene, hand placement with "Sync from 16:9", canvas per destination, own 1080x1920 stream).
+4. `f1ffe45a0` Setups: square 1:1 canvas (same model, 1080x1080 stream), portrait Spotlight preset, people preview stepper (replaced the "Preview with" dropdown).
+5. `e1e657d36` + `4c298c239` Setups: brand kits (shared brands, tokens in scenes, Brand tab, brand swatches, templates follow the brand).
+6. `5bbff9f61` Setups: save a scene as a preset and a setup as a template ("Yours" in Add scenes and New setup).
 
-**Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint has only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). Checks all pass: `lib/stage/__checks__/*` (layout, people, scene), `lib/recording/__checks__/segmented-take.check.mjs` (31), `backend/src/services/__checks__/take-stitch.check.mjs` (21), `backend/src/queues/__checks__/take-assembly.check.ts` (20).
+**Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). All checks pass:
+- frontend `lib/stage/__checks__/`: layout, people, scene (`node --experimental-strip-types <file>`), vertical, brand, templates (`node <file>`, they bundle with esbuild)
+- frontend `lib/recording/__checks__/segmented-take.check.mjs` (43)
+- backend `src/services/__checks__/take-stitch.check.mjs` (29), `src/queues/__checks__/take-assembly.check.ts` (27, `npx tsx`, stop the dev backend first)
 
-**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). 9:16 and 1:1 are finished (hand placement, canvas per destination, real 1080x1920 and 1080x1080 streams verified), and the people dropdown became a stepper. S1b is done (brand kits, scene presets, setup templates). Next: the composited local recording (P1 `scene-compositor`), then S2 connected destinations once the Twitch and Google apps exist (P1 `scene-compositor`).
+**Done in Setups so far:** S0 renderer + local egress; S1 scenes/editor/filters/transitions/Studio Mode/hotkeys; seats and framing; 16:9 + 9:16 + 1:1 canvases per destination; S1b brand kits, scene presets, setup templates. Details in the sections below.
 
-**How to run and test locally (works, used today):**
-- `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`; `cd backend && npm run dev`; `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
-- Playwright lives in a scratch folder (`npm i playwright@1.56.1`), Chrome channel, args `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --autoplay-policy=no-user-gesture-required`, `ignoreHTTPSErrors`.
-- Test host: `e2e-host@test.local` / `TestPass123`. Test session `6af40471c845a38a4dc6ee15`, join link `/join/lB1uvW_OJJRr` (guest: fill "Your name", "Join now" twice). Studio: lobby → "Enter studio"; host clicks "Bring on" for the guest; the Stream tab (role tab) opens "What viewers see". The live scene may be "Starting soon" (no people): click the "Live" scene chip first.
-- Reset the test session before and after: `mongosh opus --eval 'db.sessions.updateOne({_id:ObjectId("6af40471c845a38a4dc6ee15")},{$set:{crew:[],stage:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1}})'`.
-- Stream renderer check: open `/egress?url=ws://localhost:7880&token=<jwt>` with a hidden subscribe-only token for the room (sign with `livekit-server-sdk` after `import 'dotenv/config'`; the raw `.env` secret line has a trailing character that dotenv strips, so reading it with grep gives a 401).
-- Gotcha: stop the backend dev server before `take-assembly.check.ts`, or its queue worker steals the check's job and fails it ("missing segments 0").
-- Gotcha: `backend/src/models/Session.ts` uses CRLF line endings; edit without converting them.
+**Next, by priority:**
+1. **Composited local recording** (tracker `scene-compositor`, P1): the host's recording should also capture the program (the scene viewers see), not only per-person tracks. Keep recording behind its current interface (desktop app later, see memory/PLAN "Desktop app").
+2. **S2 connected destinations** (Twitch and YouTube sign-in instead of stream keys): blocked on the owner creating the Twitch developer app and the Google Cloud project with YouTube Data API (docs/setups/PLAN.md "Things only the owner can do").
+3. Then S3 audience chat on screen, S4 engagement, S5/S6 (PLAN.md).
+4. Still open from S-1: Safari and real network-drop tests, a host+guest take in the browser, slice 4 crash survival (IndexedDB + timeslice), streaming R2 upload for long takes, upload path still on GraphQL (planned REST migration).
+
+**How to run and test locally:**
+- Video server, plain: `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`. For stream (egress) tests run it as `--node-ip $(ipconfig getifaddr en0) --redis-host 127.0.0.1:6379` instead.
+- Backend `cd backend && npm run dev`; frontend `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
+- Stream tests: `colima start`, then `docker start cue-rtmp cue-egress` (containers already exist; how they were made is in `docs/local-dev.md`). Go live to `rtmp://cue-rtmp:1935/live` with any key; record with `ffmpeg -i rtmp://localhost:19350/live/<key> -t 6 -c copy out.mp4` and `ffprobe` it. `POST /api/livekit/egress/start` takes `format: 'portrait' | 'square'`.
+- Playwright in a scratch folder (`npm i playwright@1.56.1`), `channel: 'chrome'`, args `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --autoplay-policy=no-user-gesture-required`, `ignoreHTTPSErrors`.
+- Test host: `e2e-host@test.local` / `TestPass123`. **Its setups (e.g. "Game night") are the owner's working data: test on a duplicate** (`POST /api/setups/:id/duplicate`), delete it after, and delete any test brands/templates. Test session `6af40471c845a38a4dc6ee15`, join link `/join/lB1uvW_OJJRr` (guest: "Your name", "Join now" twice). Studio: lobby → "Enter studio"; host clicks "Bring on"; "Stream" is a role=tab. The live scene may be "Starting soon" (no people): click the "Live" scene chip.
+- Reset the test session before and after: `mongosh opus --eval 'db.sessions.updateOne({_id:ObjectId("6af40471c845a38a4dc6ee15")},{$set:{crew:[],stage:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1}})'`.
+- Stream page check: `/egress?url=ws://localhost:7880&token=<jwt>&layout=portrait|square` with a hidden subscribe-only token for the room (sign with `livekit-server-sdk` after `import 'dotenv/config'`; reading the `.env` secret with grep gives a 401, the line has a trailing character).
+- Gotchas: stop the dev backend before `take-assembly.check.ts`; `backend/src/models/Session.ts`, `Project.ts` and some others use CRLF, edit without converting; scene-editor row actions only show on hover.
+- The owner's rules (memory): REST only, no new GraphQL; never cut features, build by priority; keep the tracker (https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8) and this section current; commit each finished piece on its own and push.
 
 ## S1b slice 1: brand kits (2026-11-11, BUILT + verified)
 - A brand kit is its own document, shared by any of the user's setups (`backend/src/models/Brand.ts`, `utils/brandSchema.ts`, REST `/api/brands`; `Setup.brandId`). Holds colours (accent, primary, background, surface, text), heading and body fonts (10 Google Fonts), name-tag style (bar, pill, box, minimal), webcam frame (radius, border, colour) and logo.

@@ -14,7 +14,14 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 **Then (owner: "s-1 fixed... and then 9:16"):** fixed all 10 S-1 findings plus a pre-existing camera button bug, verified with checks (recorder 43, stitch 29, end-to-end 27) and a real Chrome recording (camera off/on → one 16.2 s Recording). Built 9:16 slice 1: automatic vertical version of every scene, portrait egress per destination, vertical previews in studio and editor, verified in the browser.
 
-**Pick up here:** `STATE.md` → "START HERE".
+**Then, same evening (owner: "push and continue", "start with s1b"):**
+- 9:16 slice 2: hand-placed vertical layouts (per-layer overrides, "Sync from 16:9", a lens so every editor tool works on 9:16), canvas per destination saved on Setups, a real 1080x1920 stream through local Docker egress.
+- Owner disliked the "Preview with N people" dropdown: replaced by a compact stepper that greys out on scenes with nobody. Finished formats: portrait Spotlight (top 65%), square 1:1 end to end (1080x1080 stream verified).
+- S1b: brand kits (shared brand per user, tokens `@accent`/`@heading`/`@logo` in scenes, Brand tab with live preview, brand swatches in the editor, starter templates follow the brand, live streams update), then scene presets and setup templates ("Yours" in Add scenes and New setup).
+- Bugs found and fixed by the checks: Setups editor dropped each destination's canvas choice on save; alpha colour tokens were rejected; editor hit layer sat under the picture on 9:16. One commit missed a file (fixed in `4c298c239`).
+- Everything committed and pushed; tracker updated (stream-multi-aspect done, brand kit and templates library partial).
+
+**Pick up here:** `STATE.md` → "START HERE". Next is the composited local recording (P1), then S2 once the owner creates the Twitch and Google apps.
 
 ---
 
