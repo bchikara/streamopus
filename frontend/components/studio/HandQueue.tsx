@@ -19,7 +19,9 @@ export function HandQueue({ participants, canRun, onMuteAll }: { participants: M
   const queue = [...raised].sort((a, b) => (raisedAt.current.get(a.userId) ?? 0) - (raisedAt.current.get(b.userId) ?? 0));
   const unmuted = Array.from(participants.values()).filter((p) => p.isMicOn).length;
 
-  if (!queue.length && !(canRun && onMuteAll)) return null;
+  // Mute everyone is about other people: hidden when you are alone.
+  const canMuteAll = canRun && onMuteAll && participants.size > 0;
+  if (!queue.length && !canMuteAll) return null;
   return (
     <div className="space-y-3">
       {queue.length > 0 && (
@@ -35,7 +37,7 @@ export function HandQueue({ participants, canRun, onMuteAll }: { participants: M
           </ol>
         </section>
       )}
-      {canRun && onMuteAll && (
+      {canMuteAll && (
         <button type="button" onClick={onMuteAll} disabled={unmuted === 0}
           className="flex w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-black bg-white py-2 text-[14px] font-medium transition-colors hover:bg-[#F6F7F8] disabled:opacity-40">
           <MicOff size={15} /> {unmuted === 0 ? 'Everyone is muted' : `Mute everyone (${unmuted})`}
