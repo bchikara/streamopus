@@ -52,63 +52,28 @@ export function StudioLoading({
     return () => clearTimeout(t);
   }, []);
 
-  // The silhouette of the light studio (top bar, stage, rail, dock), in the
-  // tape look, with the status card where the stage will be.
+  // A clean light page: the wordmark and one status card. Grey placeholder
+  // tiles read as empty boxes on white (owner, 2026-11-12).
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-white font-tape text-black" role="status" aria-live="polite">
-      <header className="flex h-[60px] flex-shrink-0 items-center justify-between px-5 sm:px-6">
+    <div className="flex h-screen flex-col overflow-hidden bg-white font-tape text-black" role="status" aria-live="polite" data-variant={variant}>
+      <header className="flex h-[60px] flex-shrink-0 items-center px-5 sm:px-6">
         <Wordmark className="!text-[20px]" />
-        <div className="flex items-center gap-2">
-          <Pulse className="h-9 w-24 rounded-full" />
-          <Pulse className="h-9 w-20 rounded-full" delay={0.1} />
-        </div>
       </header>
-
-      <div className="flex min-h-0 flex-1 gap-3 pb-4 pl-4 pr-3">
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-4">
-          <div className="relative grid w-full flex-1 place-items-center">
-            {variant === 'lobby' ? (
-              <Pulse className="absolute inset-0 rounded-[28px]" />
-            ) : (
-              <div className="absolute inset-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Pulse className="h-full w-full rounded-[28px]" />
-                <Pulse className="h-full w-full rounded-[28px]" delay={0.15} />
-              </div>
-            )}
-            <div className="relative rounded-[20px] border-2 border-black bg-white px-7 py-5 text-center shadow-[0_4px_0_0_#000]">
-              <div className="flex items-center justify-center gap-2.5">
-                <span className="h-4 w-4 flex-shrink-0 animate-spin rounded-full border-2 border-black/15 border-t-black" aria-hidden="true" />
-                <p className="font-tape-display text-[20px] font-medium">{label}</p>
-              </div>
-              {detail && <p className="mt-1 text-[14px] text-[#4A4E55]">{detail}</p>}
-              {slow && (
-                <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
-                  className="mx-auto mt-3 max-w-xs text-[13px] leading-relaxed text-[#4A4E55]">
-                  {slowHint}
-                </motion.p>
-              )}
-            </div>
+      <div className="grid flex-1 place-items-center px-6 pb-[60px]">
+        <div className="rounded-[20px] border-2 border-black bg-white px-7 py-5 text-center shadow-[0_4px_0_0_#000]">
+          <div className="flex items-center justify-center gap-2.5">
+            <span className="h-4 w-4 flex-shrink-0 animate-spin rounded-full border-2 border-black/15 border-t-black" aria-hidden="true" />
+            <p className="font-tape-display text-[20px] font-medium">{label}</p>
           </div>
-          {variant === 'room' && (
-            <div className="flex h-[84px] w-[520px] max-w-full flex-shrink-0 items-center justify-center gap-3 rounded-[28px] border-2 border-black/10 px-5">
-              {[0, 0.05, 0.1, 0.15, 0.2, 0.25].map((delay, i) => <Pulse key={i} className="h-11 w-11 rounded-full" delay={delay} />)}
-            </div>
+          {detail && <p className="mt-1 text-[14px] text-[#4A4E55]">{detail}</p>}
+          {slow && (
+            <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
+              className="mx-auto mt-3 max-w-xs text-[13px] leading-relaxed text-[#4A4E55]">
+              {slowHint}
+            </motion.p>
           )}
         </div>
-        {variant === 'room' && <Pulse className="h-[220px] w-16 flex-shrink-0 rounded-[22px]" delay={0.2} />}
       </div>
     </div>
-  );
-}
-
-/** Skeleton block, staggered so the page breathes as one surface. */
-function Pulse({ className, delay = 0 }: { className: string; delay?: number }) {
-  return (
-    <motion.div
-      aria-hidden
-      className={`bg-[#F6F7F8] ${className}`}
-      animate={{ opacity: [0.6, 1, 0.6] }}
-      transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut', delay }}
-    />
   );
 }
