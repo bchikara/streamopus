@@ -81,7 +81,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
   }, [open]);
 
   return (
-    <div ref={boxRef} className="relative -ml-1.5">
+    <div ref={boxRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -89,7 +89,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
         aria-expanded={open}
         aria-label="Recording options"
         title="Recording options"
-        className="grid h-10 w-8 place-items-center rounded-full text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
+        className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black/15 bg-white text-black transition-colors hover:border-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
       >
         <ChevronDown className="w-4 h-4" />
       </button>

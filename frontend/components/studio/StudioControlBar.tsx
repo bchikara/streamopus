@@ -6,6 +6,7 @@ import type { Socket } from 'socket.io-client';
 import {
   ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Hand, Mic, MicOff, Monitor, MonitorOff,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
+  FlipHorizontal,
 } from 'lucide-react';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
@@ -13,6 +14,8 @@ import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { RecordOptions } from '@/components/studio/RecordOptions';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
+import { useSelfMirror } from '@/hooks/useSelfMirror';
+import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 
 /**
  * The studio's control dock (docs/redesign/STUDIO_RESEARCH.md). Every control
@@ -58,7 +61,7 @@ function Popover({ open, onClose, children, align = 'center' }: { open: boolean;
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div ref={ref} role="menu" className={`absolute bottom-full z-50 mb-3 w-64 overflow-hidden rounded-[16px] border-2 border-black bg-white py-1 text-black shadow-[0_4px_0_0_#000] ${align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}>
+    <div ref={ref} role="menu" className={`absolute bottom-full z-50 mb-3 max-h-[60vh] w-72 overflow-y-auto rounded-[16px] border-2 border-black bg-white py-1 text-black shadow-[0_4px_0_0_#000] ${align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}>
       {children}
     </div>
   );
@@ -138,6 +141,8 @@ function Signal({ quality, state, rtt, loss }: { quality: string; state: string;
   const reconnecting = state === 'reconnecting' || state === 'connecting';
   const s = reconnecting ? { bars: 0, label: 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
   const bad = !reconnecting && s.bars <= 1;
+  // Calm by default (Meet/Zoom): nothing to see while the connection is fine.
+  if (!reconnecting && s.bars >= 3) return null;
   const title = `Connection: ${s.label}${rtt ? ` · ${Math.round(rtt)} ms` : ''}${loss ? ` · ${loss.toFixed(1)}% lost` : ''}`;
   return (
     <div className="flex flex-col items-center gap-1" title={title} role="img" aria-label={title}>
@@ -157,16 +162,17 @@ function MicControl(p: StudioControlBarProps) {
   return (
     <DockButton label={p.isMicOn ? 'Mute' : 'Muted'} danger={!p.isMicOn} onClick={p.onToggleMic} pressed={!p.isMicOn} title={p.isMicOn ? 'Mute your mic' : 'Unmute your mic'}
       level={p.isMicOn ? level : 0} icon={p.isMicOn ? <Mic size={19} /> : <MicOff size={19} />}>
-      <button type="button" aria-label="Speaker settings" onClick={() => p.setShowSpeakerMenu(!p.showSpeakerMenu)}
+      <button type="button" aria-label="Microphone and speaker" onClick={() => p.setShowSpeakerMenu(!p.showSpeakerMenu)}
         className={`absolute -right-1 top-0 grid h-5 w-5 place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={p.showSpeakerMenu} onClose={() => p.setShowSpeakerMenu(false)}>
-        <p className="px-4 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-wide text-[#6B6F76]">Sound plays through</p>
+        <DockDeviceList kind="microphone" locked={p.isRecording} onPicked={() => p.setShowSpeakerMenu(false)} />
+        <p className="mt-1 border-t border-black/10 px-4 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-wide text-[#6B6F76]">Sound plays through</p>
         {p.audioOutputDevices.length === 0
           ? <p className="px-4 py-2.5 text-[13px] text-[#4A4E55]">Your browser picks the speaker.</p>
           : p.audioOutputDevices.map((d) => (
             <button key={d.deviceId} role="menuitemradio" aria-checked={p.selectedSpeaker === d.deviceId} type="button" onClick={() => { p.onSelectSpeaker(d.deviceId); p.setShowSpeakerMenu(false); }}
               className={`${ITEM} ${p.selectedSpeaker === d.deviceId ? 'font-semibold' : ''}`}>
-              <span className={`h-2.5 w-2.5 rounded-full border-[1.5px] border-black ${p.selectedSpeaker === d.deviceId ? 'bg-[#C7F000]' : ''}`} />
+              <Radio on={p.selectedSpeaker === d.deviceId} />
               <span className="truncate">{d.label || 'Speaker'}</span>
             </button>
           ))}
@@ -177,6 +183,26 @@ function MicControl(p: StudioControlBarProps) {
           <button type="button" onClick={() => { nudge.dismiss(); p.onToggleMic(); }} className="ml-1 font-semibold underline">Unmute</button>
         </div>
       )}
+    </DockButton>
+  );
+}
+
+function CameraControl(p: StudioControlBarProps) {
+  const [open, setOpen] = useState(false);
+  const [mirror, setMirror] = useSelfMirror();
+  return (
+    <DockButton label={p.isCameraOn ? 'Camera' : 'Camera off'} danger={!p.isCameraOn} pressed={!p.isCameraOn} onClick={p.onToggleCamera}
+      title={p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera'} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />}>
+      <button type="button" aria-label="Camera settings" onClick={() => setOpen((v) => !v)}
+        className={`absolute -right-1 top-0 grid h-5 w-5 place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
+      <Popover open={open} onClose={() => setOpen(false)}>
+        <DockDeviceList kind="camera" locked={p.isRecording} onPicked={() => setOpen(false)} />
+        <button type="button" role="menuitemcheckbox" aria-checked={mirror} onClick={() => setMirror(!mirror)} className={`${ITEM} mt-1 border-t border-black/10`}>
+          <FlipHorizontal size={16} />
+          <span className="flex-1">Mirror my view <span className="block text-[12px] text-[#4A4E55]">Only for you. Others and the stream see the true picture.</span></span>
+          <span className={`relative h-5 w-8 shrink-0 rounded-full border-[1.5px] border-black ${mirror ? 'bg-[#C7F000]' : 'bg-white'}`}><span className={`absolute top-[2px] h-3 w-3 rounded-full bg-black transition-[left] ${mirror ? 'left-[14px]' : 'left-[2px]'}`} /></span>
+        </button>
+      </Popover>
     </DockButton>
   );
 }
@@ -238,7 +264,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
     <div className="flex justify-center px-4 pb-4 pt-2">
       <div className="flex items-end gap-2.5 rounded-[28px] border-2 border-black bg-white px-4 pb-2 pt-2.5 shadow-[0_4px_0_0_#000] sm:gap-3.5 sm:px-5">
         {p.canRecord ? (
-          <div className="flex items-end gap-1 self-center pb-3">
+          <div className="flex items-center gap-2 self-center pb-3">
             <button type="button" onClick={p.isRecording ? p.onStopRecording : p.onStartRecording} disabled={p.isRecordingTransitioning}
               title={p.isRecordingTransitioning ? 'One moment' : p.isRecording ? 'Stop recording' : 'Start recording'}
               className={`inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>
@@ -251,8 +277,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
 
         <span className="mx-1 h-10 w-px self-center bg-black/10" aria-hidden="true" />
         <MicControl {...p} />
-        <DockButton label={p.isCameraOn ? 'Camera' : 'Camera off'} danger={!p.isCameraOn} pressed={!p.isCameraOn} onClick={p.onToggleCamera}
-          title={p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera'} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />} />
+        <CameraControl {...p} />
         <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
           onClick={p.isScreenSharing ? p.onStopScreenShare : p.onStartScreenShare} title={p.isScreenSharing ? 'Stop sharing your screen' : 'Share your screen'}
           icon={p.isScreenSharing ? <MonitorOff size={19} /> : <Monitor size={19} />} />
