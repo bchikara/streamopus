@@ -75,9 +75,16 @@ The owner flagged the first pass: panels floating with a gap and covering Invite
 - **Home** with no shows: one line and "Record a test" (the sample-episode card and AI step are gone).
 - Removed dead code: EndSessionModal (the dock's End menu ends for everyone), SampleShow.
 
+### Third pass (owner screenshots, 2026-11-12, built)
+
+- **Stage shows the program**: when a scene is on air, host and producers see it on the stage exactly as viewers get it (StreamYard/Restream model); a "Program / People" switch returns to the plain grid. Guests always see the grid. The Scenes panel no longer repeats the 16:9 picture.
+- **Recording quality is real**: the camera now opens at the chosen quality (it was always 720p, so 4K and 1080p were only bitrates). The call's top layer is capped at 2.5 Mbps with simulcast. Settings shows what the camera actually gives ("3840×2160 at 30 fps"). Quality is remembered per computer.
+- **Green room devices are used**: the studio opened the browser's default camera and mic, ignoring the green room's choice. Fixed; Settings can switch camera and mic (locked while recording, so a take never changes source).
+- Sounds: "Stop for everyone" stops the sound locally too. People: Mute everyone hidden when alone. Dock: lime ring on the mic while you talk; connection as four bars and a word. Tiles: muted is a small red mic badge. Empty seat: a grey tile. Chat: one-tap backstage messages.
+
 ### Still open
 
-- Switching camera or mic mid-call (no control exists; touches the live recorder, so build it with a recorder check).
+- Check 4K with a real 4K camera (Playwright's fake camera reports 3840×2160 at 20 fps): CPU and file sizes on a normal laptop.
 - Phone width and Safari (`rec-cross-browser`).
 - Old-style screens outside the studio's main path: Visual effects, teleprompter/notes editor, reconnecting overlay, recording analytics dialog.
 

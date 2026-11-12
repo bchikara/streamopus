@@ -2,7 +2,7 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-12 (studio second pass done from owner screenshots; next = owner review, then mid-call device switching and Safari)_
+_Last updated: 2026-11-12 (studio third pass: program on stage, real 4K capture, green room devices honoured; next = owner review, real-camera 4K check, Safari)_
 
 ---
 
