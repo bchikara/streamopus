@@ -77,6 +77,7 @@ export class LocalRecorder {
   /** Segment start offsets are measured from here (the take's start, never later than now). */
   private origin = 0;
   private segmentStartedAt = 0;
+  private firstSegmentStarted = false;
   private nextIndex = 0;
   private interruptions = 0;
   /** Why the current MediaRecorder is stopping: switch segments, or end the take. */
@@ -152,7 +153,9 @@ export class LocalRecorder {
     this.stream = stream;
     this.waiting = false;
     this.chunks = [];
-    this.segmentStartedAt = Date.now();
+    // The first segment starts with the take (one clock reading, so a fresh take is at offset 0 exactly).
+    this.segmentStartedAt = this.firstSegmentStarted ? Date.now() : this.takeStartedAt;
+    this.firstSegmentStarted = true;
     const recorder = new MediaRecorder(stream, this.getRecorderOptions(stream));
     this.mediaRecorder = recorder;
 
