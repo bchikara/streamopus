@@ -33,7 +33,8 @@ export function useLocalSources(scenes: Scene[]) {
   const [desktop, setDesktop] = useState<MediaStream | null>(null);
   const [, bump] = useState(0);
 
-  const wanted = Array.from(new Set(scenes.flatMap((s) => s.layers).map(sourceKey).filter((k): k is string => Boolean(k) && k !== 'display' && k !== 'desktop'))).sort().join(',');
+  // Only sources that are showing: a hidden layer's camera and mic are closed (hidden means off, not just invisible).
+  const wanted = Array.from(new Set(scenes.flatMap((s) => s.layers).filter((l) => l.visible).map(sourceKey).filter((k): k is string => Boolean(k) && k !== 'display' && k !== 'desktop'))).sort().join(',');
   useEffect(() => sync(devices.current, wanted, () => bump((n) => n + 1)), [wanted]);
   useEffect(() => () => { devices.current.forEach((s) => s.getTracks().forEach((t) => t.stop())); }, []);
   useEffect(() => () => screen?.getTracks().forEach((t) => t.stop()), [screen]);
@@ -62,6 +63,6 @@ export function useLocalSources(scenes: Scene[]) {
     return m;
   };
   /** The stream whose sound a layer carries, for the mixer's meter. */
-  const audioOf = (l: Layer): MediaStream | null => { const s = streamOf(l); return s && s.getAudioTracks().length ? s : null; };
+  const audioOf = (l: Layer): MediaStream | null => { if (!l.visible) return null; const s = streamOf(l); return s && s.getAudioTracks().length ? s : null; };
   return { forScene, audioOf, preview };
 }

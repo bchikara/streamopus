@@ -52,6 +52,17 @@ const volToDb = (v: number) => (v <= 0.001 ? -Infinity : 20 * Math.log10(v));
 const dbToVol = (db: number) => (db <= FLOOR_DB ? 0 : 10 ** (db / 20));
 const fmtDb = (db: number) => (db === -Infinity ? '-inf dB' : `${db.toFixed(1)} dB`);
 
+/** A hidden source is off: no sound in the stream or the recording (app/egress skips it too). */
+function HiddenChannel({ l }: { l: Layer }) {
+  const { Icon } = kindOf(l);
+  return (
+    <li className="flex items-center gap-1.5 rounded-[10px] px-2 py-2 text-[#9AA0A8]">
+      <Icon size={13} className="shrink-0" /><span className="min-w-0 flex-1 truncate text-[13px] font-medium">{l.name}</span>
+      <span className="inline-flex items-center gap-1 text-[12px]"><VolumeX size={13} /> Hidden, not heard</span>
+    </li>
+  );
+}
+
 function Channel({ l, stream, preview, commit }: { l: Layer; stream: MediaStream | null; preview: (p: Partial<Layer>) => void; commit: (p: Partial<Layer>) => void }) {
   const { Icon } = kindOf(l);
   const muted = Boolean(l.muted) || (l.type === 'video' && Boolean(l.props.muted));
@@ -86,7 +97,9 @@ export function Mixer({ scene, streamOf, preview, commit }: { scene: Scene; stre
       <div className="min-h-0 flex-1 overflow-y-auto">
         <p className="mb-1.5 px-2 text-[12px] text-[#6B6F76]">Everyone’s mic on stage is always in the mix.</p>
         {channels.length === 0 ? <p className="px-2 text-[12px] text-[#6B6F76]">No other sound in this scene yet. Add game or desktop audio, a mic, a capture card or a video.</p>
-          : <ul className="space-y-0.5">{channels.map((l) => <Channel key={l.id} l={l} stream={streamOf(l)} preview={(p) => preview(l.id, p)} commit={(p) => commit(l.id, p)} />)}</ul>}
+          : <ul className="space-y-0.5">{channels.map((l) => (l.visible
+            ? <Channel key={l.id} l={l} stream={streamOf(l)} preview={(p) => preview(l.id, p)} commit={(p) => commit(l.id, p)} />
+            : <HiddenChannel key={l.id} l={l} />))}</ul>}
       </div>
     </section>
   );
