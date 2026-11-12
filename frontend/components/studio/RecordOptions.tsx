@@ -89,18 +89,18 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
         aria-expanded={open}
         aria-label="Recording options"
         title="Recording options"
-        className="w-8 h-10 rounded-full flex items-center justify-center text-cue-muted hover:text-cue-text hover:bg-cue-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40"
+        className="grid h-10 w-8 place-items-center rounded-full text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
       >
         <ChevronDown className="w-4 h-4" />
       </button>
       {open && (
-        <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 mb-3 w-80 rounded-cue bg-cue-surface border border-cue-hair shadow-cue-panel p-4 z-50">
-          <p className="text-xs font-semibold uppercase tracking-wider text-cue-faint mb-3">Every take saves</p>
-          <p className="text-sm text-cue-text mb-4">Each person&apos;s camera and mic as their own track.</p>
+        <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 w-80 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000]">
+          <p className="mb-1 text-[14px] font-semibold">Every take saves</p>
+          <p className="mb-4 text-[13px] text-[#4A4E55]">Each person&apos;s camera and mic as their own track.</p>
           <label className="flex items-start gap-3 cursor-pointer">
             <span className="flex-1">
-              <span className="block text-sm font-medium text-cue-text">Also save the finished show</span>
-              <span className="block text-xs text-cue-muted mt-0.5">One video exactly as viewers see it, with scenes, layouts, name tags and your brand.</span>
+              <span className="block text-[14px] font-semibold">Also save the finished show</span>
+              <span className="mt-0.5 block text-[13px] text-[#4A4E55]">One video exactly as viewers see it, with scenes, layouts, name tags and your brand.</span>
             </span>
             <button
               type="button"
@@ -108,12 +108,12 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
               aria-checked={on}
               disabled={saving}
               onClick={() => void change(!on)}
-              className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40 disabled:opacity-60 ${on ? 'bg-cue-lime' : 'bg-cue-press'}`}
+              className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-60 ${on ? 'bg-[#C7F000]' : 'bg-white'}`}
             >
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${on ? 'left-[22px] bg-cue-bg' : 'left-0.5 bg-white'}`} />
+              <span className={`absolute top-[3px] h-[15px] w-[15px] rounded-full bg-black transition-[left] ${on ? 'left-[19px]' : 'left-[3px]'}`} />
             </button>
           </label>
-          {isRecording && <p className="text-xs text-cue-muted mt-3">Changes apply from your next take.</p>}
+          {isRecording && <p className="mt-3 text-[13px] text-[#4A4E55]">Changes apply from your next take.</p>}
         </div>
       )}
     </div>

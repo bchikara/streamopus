@@ -17,7 +17,6 @@ import { SceneHotkeys, SceneList } from '@/components/stage/SceneStrip';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
 import { MediaSidebar } from '@/components/studio/sidebars';
-import EndSessionModal from '@/components/studio/modals/EndSessionModal';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
 import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
@@ -63,7 +62,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     isRecording, recordingDuration, isRecordingTransitioning,
     recordingSettings, updateRecordingSettings, completedRecordingData,
     handleStartRecording, handleStopRecording,
-    handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
+    handleApproveJoinRequest, handleRejectJoinRequest,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare, contextStopScreenShare,
@@ -126,7 +125,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // Element sidebar states
 
   // Session state
-  const [showEndSessionModal, setShowEndSessionModal] = useState(false);
 
   // Speaker selection state
   const [showSpeakerMenu, setShowSpeakerMenu] = useState(false);
@@ -506,12 +504,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
 
 
-      <EndSessionModal
-        isOpen={showEndSessionModal}
-        onClose={() => setShowEndSessionModal(false)}
-        onConfirm={handleEndSession}
-        participantCount={participants.size}
-      />
 
       <DeviceNotice />
 
