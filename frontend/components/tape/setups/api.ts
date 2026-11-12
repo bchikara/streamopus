@@ -1,6 +1,7 @@
 import { api } from '@/lib/api';
 import type { Scene } from '@/lib/stage/scene';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
+import { cloneScenes, type SceneTemplate } from './scenes/templates';
 
 /** Setups over REST (/api/setups). Shapes mirror controllers/setupController.ts. */
 
@@ -101,3 +102,22 @@ export async function setSetupBrand(setupId: string, brandId: string | null): Pr
 }
 /** The brand a setup draws with: its own kit, else Cue's default look. */
 export const brandOf = (setup: Pick<Setup, 'brandId'>, brands: Brand[]): Brand => brands.find((b) => b.id === setup.brandId) ?? DEFAULT_BRAND;
+
+// The user's own templates: scene presets and whole setups (S1b).
+export interface UserTemplate { id: string; kind: 'scene' | 'setup'; name: string; scenes: Scene[]; brandId: string | null; createdAt: string }
+type TemplateBody = { success?: boolean; message?: string; templates?: UserTemplate[]; template?: UserTemplate };
+export async function listTemplates(): Promise<UserTemplate[]> {
+  const r = (await api.get('/api/templates')) as TemplateBody;
+  return r.templates ?? [];
+}
+export async function saveTemplate(t: { kind: 'scene' | 'setup'; name: string; scenes: Scene[]; brandId?: string | null }): Promise<{ template?: UserTemplate; error?: string }> {
+  const r = (await api.post('/api/templates', t)) as TemplateBody;
+  return r.template ? { template: r.template } : { error: r.message ?? 'Could not save the template.' };
+}
+export const deleteTemplate = (id: string) => api.delete(`/api/templates/${id}`);
+/** A saved template in the same shape as the starter show types, so both pickers list them together. */
+export const asSceneTemplate = (t: UserTemplate): SceneTemplate => ({
+  id: t.id, name: t.name, hero: Math.max(0, t.scenes.findIndex((s) => s.layers.some((l) => l.type === 'grid' || l.type === 'person'))),
+  forWho: t.kind === 'scene' ? 'Your scene preset' : `Your setup template · ${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'}`,
+  scenes: () => cloneScenes(t.scenes), mine: { kind: t.kind, brandId: t.brandId },
+});

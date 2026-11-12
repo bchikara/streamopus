@@ -14,7 +14,7 @@ import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const TILES: StageTile[] = [{ key: 'h', name: 'Host', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
 
-export function NewSetupDialog({ open, onClose, onCreate, busy, error }: { open: boolean; onClose: () => void; onCreate: (name: string, t: SceneTemplate | null) => void; busy: boolean; error: string | null }) {
+export function NewSetupDialog({ open, onClose, onCreate, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (name: string, t: SceneTemplate | null) => void; busy: boolean; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState('');
   const [pick, setPick] = useState<SceneTemplate | null>(SCENE_TEMPLATES[0]);
@@ -32,14 +32,14 @@ export function NewSetupDialog({ open, onClose, onCreate, busy, error }: { open:
         </label>
         <p className="mb-2 mt-5 text-[13px] text-[#6B6F76]">Start from</p>
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {SCENE_TEMPLATES.map((t) => {
+          {[...mine, ...SCENE_TEMPLATES].map((t) => {
             const scenes = t.scenes();
             return (
               <li key={t.id}>
                 <button type="button" aria-pressed={pick?.id === t.id} onClick={() => setPick(t)} className={`w-full rounded-[16px] border p-2 text-left ${pick?.id === t.id ? 'border-black ring-1 ring-black' : 'border-[#E3E5E8] hover:border-[#9AA0A8]'} ${FOCUS}`}>
                   <span className="pointer-events-none block overflow-hidden rounded-[10px]" aria-hidden><SceneRenderer tiles={TILES} scene={scenes[t.hero] ?? scenes[0]} mode="edit" /></span>
                   <span className="mt-2 block px-1 text-[14px] font-semibold">{t.name}</span>
-                  <span className="block px-1 pb-1 text-[12px] text-[#6B6F76]">{scenes.length} scenes: {scenes.map((s) => s.name).join(', ')}</span>
+                  <span className="block px-1 pb-1 text-[12px] text-[#6B6F76]">{t.mine && <b className="mr-1 font-semibold text-black">Yours ·</b>}{scenes.length} scene{scenes.length === 1 ? '' : 's'}: {scenes.map((s) => s.name).join(', ')}</span>
                 </button>
               </li>
             );

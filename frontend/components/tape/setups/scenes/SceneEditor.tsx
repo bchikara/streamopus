@@ -16,6 +16,7 @@ import { useLocalSources } from './useLocalSources';
 import { editScene, patchLayer, patchLayers } from './useSceneDoc';
 import { OVERRIDES, syncFromLandscape } from '@/lib/stage/vertical';
 import { PeopleStepper } from './PeopleStepper';
+import { asSceneTemplate, deleteTemplate, listTemplates, saveTemplate, type UserTemplate } from '../api';
 import { MultiPanel } from './MultiPanel';
 import { SceneSettings } from './SceneSettings';
 import { Splitter, useStoredSize } from './Splitter';
@@ -103,6 +104,8 @@ const ASPECT = { landscape: 16 / 9, portrait: 9 / 16, square: 1 } as const;
 
 export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, brand = DEFAULT_BRAND }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number; brand?: Brand }) {
   const [canvasMode, setCanvasMode] = useStoredSize('vertical', 0, 0, CANVAS_MODES.length - 1);
+  const [mine, setMine] = useState<UserTemplate[]>([]);
+  useEffect(() => { void listTemplates().then(setMine); }, []);
   const format = CANVAS_MODES[canvasMode].format;
   const w = useWorkspace(setupId, initial, firstScene, rev, format);
   const local = useLocalSources(w.doc.scenes);
@@ -129,6 +132,13 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   const previewMany = (p: Record<string, Partial<Layer>>) => doc.preview(patchLayers(doc.scenes, scene.id, p));
   const commitMany = (p: Record<string, Partial<Layer>>) => doc.commit(patchLayers(doc.scenes, scene.id, p));
   const many = w.selected.length > 1 ? w.layerOps.pick(w.selected) : [];
+  /** Saves the scene as it really is (both canvases' placements), not the view of the canvas being edited. */
+  const savePreset = async () => {
+    const real = w.realDoc.scenes.find((s) => s.id === scene.id) ?? scene;
+    const r = await saveTemplate({ kind: 'scene', name: real.name, scenes: [real] });
+    if (r.template) setMine((m) => [r.template!, ...m]);
+    return r.error ?? null;
+  };
 
   return (
     <BrandContext.Provider value={brand}>
@@ -204,7 +214,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
                 <Inspector layer={layer} scene={scene} scenes={doc.scenes} onTest={local.preview} onRenameScene={(n) => w.sceneOps.rename(scene.id, n)} onAlign={(a) => w.layerOps.align([layer.id], a)}
                   preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)} />
               ) : many.length === 0 ? (
-                <SceneSettings scene={scene} all={doc.scenes} onChange={(p) => w.sceneOps.update(scene.id, p)} />
+                <SceneSettings scene={scene} all={doc.scenes} onChange={(p) => w.sceneOps.update(scene.id, p)} onSavePreset={savePreset} />
               ) : (
                 <MultiPanel layers={many} onAlign={(a) => w.layerOps.align(w.selected, a)} onToggle={(k) => w.layerOps.toggle(w.selected, k)} onDuplicate={() => w.layerOps.duplicate(w.selected)} onRemove={() => w.layerOps.remove(w.selected)} />
               )}
@@ -214,7 +224,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
       </div>
       <AddSourceDialog open={adding} scenes={doc.scenes} currentSceneId={scene.id} onClose={() => setAdding(false)} onAdd={w.layerOps.addKind} onReuse={w.layerOps.reuse} />
       <ContextMenu menu={menu} hidden={menuLayer ? !menuLayer.visible : false} locked={Boolean(menuLayer?.locked)} canPaste={w.canPaste} onClose={() => setMenu(null)} onCommand={(c) => w.command(c, menu?.layerId ?? null)} />
-      <TemplateDialog open={templates} onClose={() => setTemplates(false)} onPick={w.sceneOps.template} />
+      <TemplateDialog open={templates} onClose={() => setTemplates(false)} onPick={w.sceneOps.template} mine={mine.map(asSceneTemplate)}
+        onDelete={(t) => void deleteTemplate(t.id).then(() => setMine((m) => m.filter((x) => x.id !== t.id)))} />
     </div>
     </BrandContext.Provider>
   );

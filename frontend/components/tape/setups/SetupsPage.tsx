@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Copy, Pencil, Plus, Star } from 'lucide-react';
+import { ArrowLeft, Check, Copy, LayoutTemplate, Pencil, Plus, Star } from 'lucide-react';
 import Link from 'next/link';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
@@ -10,7 +10,7 @@ import { NewSetupDialog } from './NewSetupDialog';
 import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
 import { SetupGallery, usedText, type CardActions } from './SetupGallery';
-import { brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, listSetups, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
+import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, listSetups, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import type { SceneTemplate } from './scenes/templates';
 import { BrandPanel } from './BrandPanel';
 import type { Brand } from '@/lib/stage/brand';
@@ -34,7 +34,13 @@ function useSetups() {
   return { setups, failed, load, replace };
 }
 
-function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands }: { setup: Setup; mode: Mode; go: (m: Mode | null) => void; onSaved: (s: Setup) => void; onChanged: () => void; brands: Brand[]; onBrands: (b: Brand[]) => void }) {
+function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTemplate }: { setup: Setup; mode: Mode; go: (m: Mode | null) => void; onSaved: (s: Setup) => void; onChanged: () => void; brands: Brand[]; onBrands: (b: Brand[]) => void; onTemplate: (t: UserTemplate) => void }) {
+  const [templated, setTemplated] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const saveAsTemplate = async () => {
+    setTemplated('saving');
+    const r = await saveTemplate({ kind: 'setup', name: setup.name, scenes: setup.scenes, brandId: setup.brandId ?? null });
+    if (r.template) { onTemplate(r.template); setTemplated('saved'); } else setTemplated('error');
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -53,6 +59,10 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands }: { set
         <span className="text-[14px] text-[#6B6F76]">{setup.quality} · {usedText(setup.lastUsedAt)}</span>
         <div className="ml-auto flex gap-2">
           {!setup.isDefault && <button type="button" onClick={() => void makeDefault(setup.id).then(onChanged)} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><Star size={15} /> Make default</button>}
+          <button type="button" disabled={templated === 'saving'} onClick={() => void saveAsTemplate()} title="Save these scenes and this brand as a template for new setups (stream keys are not included)"
+            className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black disabled:opacity-50 ${FOCUS}`}>
+            {templated === 'saved' ? <Check size={15} /> : <LayoutTemplate size={15} />}{templated === 'saved' ? 'Saved as template' : templated === 'error' ? 'Could not save. Retry' : 'Save as template'}
+          </button>
           <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><Copy size={15} /> Duplicate</button>
           <Link href={`/dashboard/setups/${setup.id}/scenes`} className={`flex items-center gap-1.5 rounded-full bg-black px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}><Pencil size={15} /> Edit scenes</Link>
         </div>
@@ -95,7 +105,8 @@ export function SetupsPage() {
   const asked = params.get('mode');
   const mode: Mode = asked === 'destinations' || asked === 'brand' ? asked : 'scenes';
   const [brands, setBrands] = useState<Brand[]>([]);
-  useEffect(() => { void listBrands().then(setBrands); }, []);
+  const [templates, setTemplates] = useState<UserTemplate[]>([]);
+  useEffect(() => { void listBrands().then(setBrands); void listTemplates().then(setTemplates); }, []);
   const current = setups?.find((s) => s.id === selectedId) ?? null;
   const go = (id: string | null, m: Mode = 'scenes') => router.replace(id ? `/dashboard/setups?setup=${id}&mode=${m}` : '/dashboard/setups', { scroll: false });
 
@@ -109,6 +120,8 @@ export function SetupsPage() {
   const create = async (name: string, t: SceneTemplate | null) => {
     setBusy(true); setCreateError(null);
     const r = await createFromScenes(name, t ? t.scenes() : undefined);
+    // A saved setup template brings its brand along, if that brand still exists.
+    if (r.setup && t?.mine?.brandId && brands.some((b) => b.id === t.mine!.brandId)) await setSetupBrand(r.setup.id, t.mine.brandId);
     setBusy(false);
     if (!r.setup) { setCreateError(r.error ?? 'Could not create the setup.'); return; }
     setCreating(false);
@@ -132,9 +145,9 @@ export function SetupsPage() {
         {failed && <p role="alert" className="mt-8 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your setups didn’t load. Reload the page to try again.</p>}
         {!setups && !failed && <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading your setups">{[0, 1, 2].map((i) => <div key={i} className="h-[300px] animate-pulse rounded-[18px] bg-[#F6F7F8]" />)}</div>}
         {setups && !current && <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />}
-        {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} />}
+        {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} onTemplate={(x) => setTemplates((l) => [x, ...l])} />}
       </main>
-      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(n, t) => void create(n, t)} busy={busy} error={createError} />
+      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(n, t) => void create(n, t)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
     </div>
   );
 }

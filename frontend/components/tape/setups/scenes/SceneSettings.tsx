@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { DEFAULT_TRANSITION, type Scene, type Transition } from '@/lib/stage/scene';
 import { FIELD, FilePick, LABEL } from './SourceFields';
 
@@ -15,7 +16,8 @@ const TYPES: Array<{ id: Transition['type']; label: string; hint: string }> = [
 ];
 const KEYS = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`)];
 
-export function SceneSettings({ scene, all, onChange }: { scene: Scene; all: Scene[]; onChange: (patch: Partial<Scene>) => void }) {
+export function SceneSettings({ scene, all, onChange, onSavePreset }: { scene: Scene; all: Scene[]; onChange: (patch: Partial<Scene>) => void; onSavePreset?: () => Promise<string | null> }) {
+  const [preset, setPreset] = useState<'idle' | 'saving' | 'saved' | string>('idle');
   const t = scene.transition ?? DEFAULT_TRANSITION;
   const setT = (p: Partial<Transition>) => onChange({ transition: { ...t, ...p } });
   const taken = new Map(all.filter((s) => s.id !== scene.id && s.hotkey).map((s) => [s.hotkey!, s.name]));
@@ -52,6 +54,16 @@ export function SceneSettings({ scene, all, onChange }: { scene: Scene; all: Sce
         </label>
         {scene.hotkey && taken.has(scene.hotkey) && <p className="text-[12px] text-[#C42A14]">{scene.hotkey} is also set for {taken.get(scene.hotkey)}. Pick another key.</p>}
       </section>
+      {onSavePreset && (
+        <section className="space-y-2 border-t border-[#E3E5E8] px-4 py-4">
+          <h3 className="text-[12px] font-semibold">Preset</h3>
+          <p className="text-[12px] leading-snug text-[#6B6F76]">Save this scene to reuse it in any setup. It appears under “Yours” when you add scenes.</p>
+          <button type="button" disabled={preset === 'saving'} onClick={() => { setPreset('saving'); void onSavePreset().then((err) => setPreset(err ?? 'saved')); }}
+            className="w-full rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium hover:bg-black hover:text-white disabled:opacity-40">{preset === 'saving' ? 'Saving…' : 'Save as preset'}</button>
+          {preset === 'saved' && <p role="status" className="text-[12px] text-[#4A4E55]">Saved to your presets.</p>}
+          {preset !== 'idle' && preset !== 'saving' && preset !== 'saved' && <p role="alert" className="text-[12px] text-[#C42A14]">{preset}</p>}
+        </section>
+      )}
     </div>
   );
 }

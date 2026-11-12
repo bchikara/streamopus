@@ -8,7 +8,29 @@ import { newId, newLayer, type Layer, type LayerType, type Scene } from '@/lib/s
  * installs in the setup's own brand and follows it when the brand changes.
  */
 
-export interface SceneTemplate { id: string; name: string; forWho: string; hero: number; scenes: () => Scene[] }
+/** `mine`: a template the user saved (a scene preset or a whole setup), with the brand a setup template used. */
+export interface SceneTemplate { id: string; name: string; forWho: string; hero: number; scenes: () => Scene[]; mine?: { kind: 'scene' | 'setup'; brandId: string | null } }
+
+/**
+ * Copies of saved scenes with fresh scene and layer ids, so a template can be
+ * added any number of times. Scene sources and per-canvas placements follow
+ * the new ids.
+ */
+export function cloneScenes(scenes: Scene[]): Scene[] {
+  const sceneIds = new Map(scenes.map((s) => [s.id, newId()]));
+  return scenes.map((s) => {
+    const layerIds = new Map(s.layers.map((l) => [l.id, newId()]));
+    const remap = <T,>(o?: Record<string, T>) => (o ? Object.fromEntries(Object.entries(o).filter(([k]) => layerIds.has(k)).map(([k, v]) => [layerIds.get(k)!, v])) : undefined);
+    return {
+      ...s, id: sceneIds.get(s.id)!, hotkey: '', nested: undefined,
+      layers: s.layers.map((l) => ({
+        ...l, id: layerIds.get(l.id)!, crop: { ...l.crop }, filters: l.filters?.map((f) => ({ ...f })),
+        props: l.type === 'scene' && sceneIds.has(String(l.props.sceneId)) ? { ...l.props, sceneId: sceneIds.get(String(l.props.sceneId))! } : { ...l.props },
+      })),
+      vertical: remap(s.vertical), square: remap(s.square),
+    };
+  });
+}
 
 const L = (type: LayerType, at: Partial<Layer> & { props?: Layer['props'] } = {}): Layer => {
   const base = newLayer(type);

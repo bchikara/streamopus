@@ -43,7 +43,7 @@ function SceneRow({ s, all, current, only, onPick, onRename, onDuplicate, onDele
         </button>
         {editing && <Rename value={s.name} className="min-w-0 flex-1 text-[13px] font-medium" onDone={(n) => { setEditing(false); onRename(n); }} />}
         <span className="hidden gap-0.5 group-hover:flex group-focus-within:flex">
-          <button type="button" aria-label={`Settings for ${s.name}`} title="Transition and hotkey" onClick={onSettings} className={ICON}><Settings2 size={13} /></button>
+          <button type="button" aria-label={`Settings for ${s.name}`} title="Scene settings: transition, hotkey, save as preset" onClick={onSettings} className={ICON}><Settings2 size={13} /></button>
           <button type="button" aria-label={`Rename ${s.name}`} onClick={() => setEditing(true)} className={ICON}><Pencil size={13} /></button>
           <button type="button" aria-label={`Duplicate ${s.name}`} onClick={onDuplicate} className={ICON}><Copy size={13} /></button>
           <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={() => setConfirm(true)} className={ICON}><Trash2 size={13} /></button>

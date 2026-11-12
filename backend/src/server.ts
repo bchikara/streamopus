@@ -37,6 +37,7 @@ import clipRoutes from './routes/clipRoutes';
 import libraryRoutes from './routes/libraryRoutes';
 import setupRoutes from './routes/setupRoutes';
 import brandRoutes from './routes/brandRoutes';
+import templateRoutes from './routes/templateRoutes';
 import voiceRoutes from './routes/voiceRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
@@ -178,6 +179,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/library', libraryRoutes);
   app.use('/api/setups', setupRoutes);
   app.use('/api/brands', brandRoutes);
+  app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
   app.use('/api/exports', exportRoutes);
 
