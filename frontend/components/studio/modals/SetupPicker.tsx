@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
@@ -19,7 +19,7 @@ const headers = (): HeadersInit => {
   return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 };
 
-export function SetupPicker({ disabled, onApply }: { disabled: boolean; onApply: (name: string, d: SetupDestinationFull[]) => void }) {
+export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (name: string, d: SetupDestinationFull[]) => void; preferId?: string; active?: string | null }) {
   const [setups, setSetups] = useState<SetupSummary[] | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   useEffect(() => {
@@ -42,24 +42,35 @@ export function SetupPicker({ disabled, onApply }: { disabled: boolean; onApply:
     }
   };
 
+  // Load the show's setup (or the default) once, so Go live is one click.
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (!setups || autoPicked.current || active || disabled) return;
+    autoPicked.current = true;
+    const first = setups.find((s) => s.id === preferId) ?? setups.find((s) => s.isDefault);
+    if (first) void pick(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once when the list arrives; pick is stable in effect
+  }, [setups]);
+
   if (setups === null) return null;
   return (
-    <div>
-      <p className="mb-2 text-xs font-semibold text-cue-muted">Go live with a setup</p>
+    <section className="space-y-2">
+      <p className="text-[14px] font-semibold">Setup</p>
       {setups.length === 0 ? (
-        <p className="text-sm text-cue-muted">Save your destinations once in <Link href="/dashboard/setups" className="text-cue-lime underline">Setups</Link> and they appear here.</p>
+        <p className="text-[13px] text-[#4A4E55]">Save your destinations once in <Link href="/dashboard/setups" className="font-medium text-black underline">Setups</Link> and they appear here.</p>
       ) : (
-        <ul className="space-y-1.5">
-          {setups.map((s) => (
-            <li key={s.id}>
-              <button type="button" disabled={disabled || loading !== null} onClick={() => void pick(s)} className="flex w-full items-center justify-between rounded-cue border border-cue-hair bg-cue-soft px-3 py-2.5 text-left text-sm text-cue-text transition-colors hover:bg-cue-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-50">
-                <span className="truncate font-medium">{s.name}{s.isDefault && <span className="ml-2 rounded-full bg-cue-lime px-1.5 py-0.5 text-[10px] font-semibold text-black">Default</span>}</span>
-                <span className="text-xs text-cue-muted">{loading === s.id ? 'Loading…' : `${s.destinations.length} destination${s.destinations.length === 1 ? '' : 's'}`}</span>
+        <div role="radiogroup" aria-label="Setup" className="flex flex-wrap gap-2">
+          {setups.map((s) => {
+            const on = active === s.name;
+            return (
+              <button key={s.id} type="button" role="radio" aria-checked={on} disabled={disabled || loading !== null} onClick={() => void pick(s)}
+                className={`rounded-full border-[1.5px] px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black ${on ? 'border-black bg-black text-white' : 'border-black/25 bg-white text-black hover:border-black'}`}>
+                {s.name} <span className={on ? 'text-white/70' : 'text-[#4A4E55]'}>· {loading === s.id ? '…' : s.destinations.length}</span>
               </button>
-            </li>
-          ))}
-        </ul>
+            );
+          })}
+        </div>
       )}
-    </div>
+    </section>
   );
 }
