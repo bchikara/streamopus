@@ -4,7 +4,10 @@ import { logger } from '@/lib/logger';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Video, VideoOff, Mic, MicOff, Sparkles } from 'lucide-react';
-import VisualEffectsModal from './VisualEffectsModal';
+import dynamic from 'next/dynamic';
+
+// Loaded the first time someone opens Effects, not with the green room.
+const VisualEffectsModal = dynamic(() => import('./VisualEffectsModal'), { ssr: false });
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import type { VideoEffect } from '@/types/media';
 import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
@@ -169,13 +172,13 @@ export default function VideoPreview({
       </div>
 
       {/* Visual Effects Modal */}
-      <VisualEffectsModal
+      {showEffectsModal && <VisualEffectsModal
         isOpen={showEffectsModal}
         onClose={() => setShowEffectsModal(false)}
         onApplyEffect={handleApplyEffect}
         currentEffect={currentEffect}
         stream={stream}
-      />
+      />}
     </div>
   );
 }

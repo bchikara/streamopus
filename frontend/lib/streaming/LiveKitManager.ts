@@ -35,11 +35,10 @@ import {
   Participant,
   RoomConnectOptions,
 } from 'livekit-client';
-import {
-  BackgroundProcessor,
-  type BackgroundProcessorWrapper,
-  supportsBackgroundProcessors,
-} from '@livekit/track-processors';
+// The effects library (MediaPipe segmentation) loads only when someone turns
+// an effect on, not with every studio page.
+import type { BackgroundProcessorWrapper } from '@livekit/track-processors';
+const processors = () => import('@livekit/track-processors');
 
 export type StreamType = 'camera' | 'screen' | 'audio';
 
@@ -379,6 +378,7 @@ export class LiveKitManager {
       this.chromaProcessor = null;
     }
 
+    const { BackgroundProcessor, supportsBackgroundProcessors } = await processors();
     if (effect.type !== 'none' && !supportsBackgroundProcessors()) {
       throw new Error('Background processors are not supported in this browser');
     }
@@ -429,6 +429,7 @@ export class LiveKitManager {
       return;
     }
 
+    const { BackgroundProcessor, supportsBackgroundProcessors } = await processors();
     if (!supportsBackgroundProcessors()) return;
     if (!this.backgroundProcessor) {
       this.backgroundProcessor = BackgroundProcessor(
