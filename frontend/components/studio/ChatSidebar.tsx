@@ -31,6 +31,9 @@ interface ChatSidebarProps {
 
 const MESSAGES_PER_PAGE = 20;
 
+/** One-tap messages people send while running a live show (backstage cues). */
+const QUICK = ['Can you hear me?', 'Starting in 1 minute', "You're on next", 'Please mute', 'Be right back'];
+
 export default function ChatSidebar({
   isOpen,
   onClose,
@@ -366,8 +369,9 @@ export default function ChatSidebar({
     loadMessages(new Date(oldestMessage.timestamp));
   };
 
-  const handleSendMessage = () => {
-    if (!inputValue.trim() || !socket) return;
+  const handleSendMessage = (text?: string) => {
+    const body = (text ?? inputValue).trim();
+    if (!body || !socket) return;
 
     // Stop typing indicator
     if (typingTimeoutRef.current) {
@@ -384,7 +388,7 @@ export default function ChatSidebar({
       sessionId,
       userId: currentUserId,
       userName: currentUserName,
-      message: inputValue.trim(),
+      message: body,
       type: 'text',
       timestamp: Date.now(),
     });
@@ -476,10 +480,10 @@ export default function ChatSidebar({
 
         {/* Empty state - only show after initial load completes */}
         {messages.length === 0 && !isInitialLoad && (
-          <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-            <MessageCircle className="mb-3 h-7 w-7 text-black/30" />
-            <p className="text-[14px] font-medium text-black">No messages yet</p>
-            <p className="mt-1 text-[13px] text-[#4A4E55]">Only people in the studio see this chat. Viewers and recordings never do.</p>
+          <div className="mt-auto px-2 pb-1">
+            <MessageCircle className="mb-2 h-6 w-6 text-black/30" />
+            <p className="text-[14px] font-medium text-black">Talk behind the scenes</p>
+            <p className="mt-0.5 text-[13px] text-[#4A4E55]">Only people in the studio see this chat. Viewers and recordings never do.</p>
           </div>
         )}
 
@@ -694,6 +698,16 @@ export default function ChatSidebar({
           className="flex-shrink-0 border-t-[1.5px] border-black bg-white p-3"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
+          {!inputValue && (
+            <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Quick messages">
+              {QUICK.map((q) => (
+                <button key={q} type="button" onClick={() => handleSendMessage(q)}
+                  className="shrink-0 rounded-full border-[1.5px] border-black/20 bg-white px-3 py-1 text-[13px] text-black transition-colors hover:border-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="overflow-hidden rounded-full border-[1.5px] border-black bg-white">
             <div className="flex items-center gap-2 py-1 pl-4 pr-1">
               {/* Input field */}
@@ -710,7 +724,7 @@ export default function ChatSidebar({
 
               {/* Send button */}
               <button
-                onClick={handleSendMessage}
+                onClick={() => handleSendMessage()}
                 disabled={!inputValue.trim()}
                 aria-label="Send"
                 className={`grid h-9 w-9 place-items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${
