@@ -65,10 +65,10 @@ const oneOf = <T extends string>(v: unknown, options: readonly T[], dflt: T): T 
 
 function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
   switch (type) {
-    case 'person': return { bind: /^(host|speaker|guest-\d{1,2}|user:[0-9a-f]{24})$/.test(String(p.bind)) ? String(p.bind) : 'host', nameTag: bool(p.nameTag, true) };
+    case 'person': return { bind: /^(host|speaker|guest-\d{1,2}|user:[0-9a-f]{24})$/.test(String(p.bind)) ? String(p.bind) : 'host', nameTag: bool(p.nameTag, true), mirror: bool(p.mirror, false) };
     case 'grid': return {
       nameTags: bool(p.nameTags, true), layout: oneOf(p.layout, ['auto', 'spotlight', 'row', 'speaker'] as const, 'auto'),
-      fit: oneOf(p.fit, ['fill', 'fit'] as const, 'fill'), edge: bool(p.edge, false), avoid: bool(p.avoid, true),
+      fit: oneOf(p.fit, ['fill', 'fit'] as const, 'fill'), edge: bool(p.edge, false), avoid: bool(p.avoid, true), mirror: bool(p.mirror, false),
     };
     case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
     case 'image': return { src: media(p.src), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };

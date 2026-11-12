@@ -145,6 +145,7 @@ function GridFields({ p, set }: { p: Layer['props']; set: (v: Layer['props']) =>
       <label className={CHECK}><input type="checkbox" checked={Boolean(p.edge)} onChange={(e) => set({ edge: e.target.checked })} /> Edge to edge (no gaps or corners)</label>
       <label className={CHECK}><input type="checkbox" checked={p.avoid !== false} onChange={(e) => set({ avoid: e.target.checked })} /> Make room for titles and banners</label>
       <label className={CHECK}><input type="checkbox" checked={Boolean(p.nameTags)} onChange={(e) => set({ nameTags: e.target.checked })} /> Name tags</label>
+      <label className={CHECK}><input type="checkbox" checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror everyone's video (name tags stay readable)</label>
       <p className="text-[12px] text-[#6B6F76]">Everyone on stage who isn’t placed in a Person source. The host comes first.</p>
     </>
   );
