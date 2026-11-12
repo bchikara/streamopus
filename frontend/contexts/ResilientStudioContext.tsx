@@ -24,6 +24,7 @@ import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { logger } from '@/lib/logger';
 import { stageStore } from '@/lib/studio/stageStore';
+import { useLocalDevices, type DeviceNotice, type LocalDevice } from '@/hooks/useLocalDevices';
 import { useStageRouting } from '@/hooks/useStageRouting';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -101,6 +102,10 @@ interface ResilientStudioContextValue {
 
   toggleCamera: () => void;
   toggleMic: () => void;
+  /** A camera or mic that stopped or could not start, with a one-click retry (hooks/useLocalDevices.ts). */
+  deviceNotice: DeviceNotice | null;
+  retryDevice: (device: LocalDevice) => void;
+  dismissDeviceNotice: () => void;
   toggleRaiseHand: () => void;
   sendReaction: (emoji: string) => void;
   startScreenShare: () => Promise<void>;
@@ -203,6 +208,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
   const studioManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const { toggleCamera, toggleMic, onDeviceLost, deviceNotice, retryDevice, dismissDeviceNotice } = useLocalDevices({
+    managerRef: studioManagerRef, sessionIdRef, socket, isCameraOn, isMicOn, setIsCameraOn, setIsMicOn,
+  });
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
 
   // LiveKit handles getUserMedia internally — local streams arrive via onLocalStreamsReady.
@@ -332,17 +340,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           setIsScreenSharing(false);
           socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
         },
-        onLocalTrackEnded: (source) => {
-          if (source === 'camera') {
-            setIsCameraOn(false);
-            socket?.emit('camera-state-changed', { sessionId: sessionIdRef.current, isCameraOn: false });
-            showToast('error', 'Camera access was lost. Re-enable it from the toolbar or check browser permissions.');
-          } else {
-            setIsMicOn(false);
-            socket?.emit('mic-state-changed', { sessionId: sessionIdRef.current, isMicOn: false });
-            showToast('error', 'Microphone access was lost. Re-enable it from the toolbar or check browser permissions.');
-          }
-        },
+        onLocalTrackEnded: (source) => onDeviceLost(source),
       });
 
       await manager.join({
@@ -377,7 +375,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
     }
-  }, [socket, isConnected, showToast, mediaSettings.videoEffect]);
+  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost]);
 
   const leaveSession = useCallback(() => {
     if (sessionIdRef.current) socket?.emit('leave-studio', sessionIdRef.current);
@@ -454,23 +452,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     };
   }, [socket]);
 
-  const toggleCamera = useCallback(() => {
-    const manager = studioManagerRef.current;
-    if (!manager) return;
-    const next = !isCameraOn;
-    manager.toggleCamera(next).catch((err) => logger.error('[ResilientStudio] toggleCamera failed', err));
-    setIsCameraOn(next);
-    socket?.emit('camera-state-changed', { sessionId: sessionIdRef.current, isCameraOn: next });
-  }, [isCameraOn, socket]);
-
-  const toggleMic = useCallback(() => {
-    const manager = studioManagerRef.current;
-    if (!manager) return;
-    const next = !isMicOn;
-    manager.toggleMicrophone(next).catch((err) => logger.error('[ResilientStudio] toggleMic failed', err));
-    setIsMicOn(next);
-    socket?.emit('mic-state-changed', { sessionId: sessionIdRef.current, isMicOn: next });
-  }, [isMicOn, socket]);
 
   const toggleRaiseHand = useCallback(() => {
     setHasRaisedHand(prev => {
@@ -587,6 +568,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     participants,
     isCameraOn,
     isMicOn,
+    deviceNotice,
+    retryDevice,
+    dismissDeviceNotice,
     hasRaisedHand,
     isScreenSharing,
     isRecording,
