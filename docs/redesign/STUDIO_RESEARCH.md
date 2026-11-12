@@ -82,6 +82,13 @@ The owner flagged the first pass: panels floating with a gap and covering Invite
 - **Green room devices are used**: the studio opened the browser's default camera and mic, ignoring the green room's choice. Fixed; Settings can switch camera and mic (locked while recording, so a take never changes source).
 - Sounds: "Stop for everyone" stops the sound locally too. People: Mute everyone hidden when alone. Dock: lime ring on the mic while you talk; connection as four bars and a word. Tiles: muted is a small red mic badge. Empty seat: a grey tile. Chat: one-tap backstage messages.
 
+### Fourth pass (owner screenshots, 2026-11-12, built)
+
+- **Mirror**: only your own view is mirrored (camera caret > Mirror my view, remembered per computer); guests and the backstage card show the true picture. The host can mirror a person (Scenes > arrange seats > Mirror); it is saved on the session (`seats.look.flip`) so the program, the stream and everyone's tiles follow. Person layers in the setup editor have Mirror (video only; the name tag stays readable). The OBS-style "Flip horizontal" transform would also flip text.
+- **Dock**: camera and mic choice in the caret menus (with speakers under the mic), locked while recording; connection bars only appear when the connection is weak (calm by default); the Record caret is its own circle.
+- **Green room**: every check mark explains itself on hover. "Chat support" and "How to connect" in Need help? do nothing yet: tracked as `help-chat-support`, `help-how-to-connect`.
+- **Joining screen**: the light studio's silhouette with a status card (the old skeleton was invisible on white).
+
 ### Still open
 
 - Check 4K with a real 4K camera (Playwright's fake camera reports 3840×2160 at 20 fps): CPU and file sizes on a normal laptop.
