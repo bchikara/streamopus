@@ -62,7 +62,13 @@ export function arrangePeople(n: number, size: { w: number; h: number }, opts: {
   if (n <= 0) px = [];
   else if (preset === 'speaker') px = Array.from({ length: n }, (_, i) => (i === featured ? box : { x: 0, y: 0, w: 0, h: 0 }));
   else if (preset === 'row') px = autoGrid(n, box, gap, 1);
-  else if (preset === 'spotlight' && n > 1) {
+  else if (preset === 'spotlight' && n > 1 && box.h > box.w) {
+    // Tall box (9:16): the featured person takes the top 65%, everyone else shares one row below (docs/setups/08).
+    const mainH = (box.h - gap) * 0.65;
+    const below = autoGrid(n - 1, { x: 0, y: mainH + gap, w: box.w, h: box.h - mainH - gap }, gap, 1);
+    px = [];
+    for (let i = 0, s = 0; i < n; i++) px.push(i === featured ? { x: 0, y: 0, w: box.w, h: mainH } : below[s++]);
+  } else if (preset === 'spotlight' && n > 1) {
     const mainW = (box.w - gap) * 0.72;
     const side = autoGrid(n - 1, { x: mainW + gap, y: 0, w: box.w - mainW - gap, h: box.h }, gap);
     px = [];

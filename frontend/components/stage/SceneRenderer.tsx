@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { autoLayout, type Rect } from '@/lib/stage/layout';
 import type { Scene, StagePerson as StageTile } from '@/lib/stage/scene';
 import { SeatDrag, type SeatControls } from './SeatDrag';
-import { CANVAS, PORTRAIT_SAFE, verticalScene, type CanvasFormat } from '@/lib/stage/vertical';
+import { CANVAS, PORTRAIT_SAFE, SQUARE_SAFE, canvasScene, type CanvasFormat } from '@/lib/stage/vertical';
 import { newLayer } from '@/lib/stage/scene';
 import { LayerStage, type StageMode } from './LayerStage';
 import { SceneTransition } from './SceneTransition';
@@ -74,21 +74,23 @@ interface RendererProps {
   placed?: boolean;
 }
 
-/** Without a setup, the vertical stream is everyone in the phone-safe box. */
-const PORTRAIT_FALLBACK: Scene = {
-  id: 'portrait-auto', name: 'Auto',
-  layers: [newLayer('grid', { id: 'portrait-grid', x: PORTRAIT_SAFE.side, y: PORTRAIT_SAFE.top, w: 100 - PORTRAIT_SAFE.side * 2, h: 100 - PORTRAIT_SAFE.top - PORTRAIT_SAFE.bottom })],
+/** Without a setup, a 9:16 or 1:1 stream is everyone in that canvas's safe box. */
+const fallback = (safe: { top: number; bottom: number; side: number }): Scene => ({
+  id: 'canvas-auto', name: 'Auto',
+  layers: [newLayer('grid', { id: 'canvas-grid', x: safe.side, y: safe.top, w: 100 - safe.side * 2, h: 100 - safe.top - safe.bottom })],
   transition: { type: 'cut', ms: 0, src: '', cutAt: 0 },
-};
+});
+const FALLBACK = { portrait: fallback(PORTRAIT_SAFE), square: fallback(SQUARE_SAFE) };
+const ASPECT_CLASS: Record<CanvasFormat, string> = { landscape: 'aspect-video', portrait: 'aspect-[9/16]', square: 'aspect-square' };
 
 export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape', placed = false }: RendererProps) {
-  const portrait = format === 'portrait';
-  const shown = scene ?? (portrait ? PORTRAIT_FALLBACK : null);
+  const other = format === 'landscape' ? null : format;
+  const shown = scene ?? (other ? FALLBACK[other] : null);
   if (shown) {
     return (
-      <div className={`relative w-full overflow-hidden ${portrait ? 'aspect-[9/16]' : 'aspect-video'}`} style={{ background: look.background, containerType: 'size' }}>
+      <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: look.background, containerType: 'size' }}>
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset}
-          render={(s) => <LayerStage scene={portrait && !placed ? verticalScene(s) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
+          render={(s) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
       </div>
     );
   }

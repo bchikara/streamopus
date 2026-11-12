@@ -15,7 +15,7 @@ _Last updated: 2026-11-11 (end of session)_
 
 **Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint has only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). Checks all pass: `lib/stage/__checks__/*` (layout, people, scene), `lib/recording/__checks__/segmented-take.check.mjs` (31), `backend/src/services/__checks__/take-stitch.check.mjs` (21), `backend/src/queues/__checks__/take-assembly.check.ts` (20).
 
-**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). 9:16 slice 2 also done (hand-placed vertical layouts, canvas per destination on Setups, real 1080x1920 stream verified). Next: S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`).
+**Next:** S-1 fixed and 9:16 slice 1 built (both verified, committed). 9:16 and 1:1 are finished (hand placement, canvas per destination, real 1080x1920 and 1080x1080 streams verified), and the people dropdown became a stepper. Next: S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`).
 
 **How to run and test locally (works, used today):**
 - `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`; `cd backend && npm run dev`; `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
@@ -26,13 +26,18 @@ _Last updated: 2026-11-11 (end of session)_
 - Gotcha: stop the backend dev server before `take-assembly.check.ts`, or its queue worker steals the check's job and fails it ("missing segments 0").
 - Gotcha: `backend/src/models/Session.ts` uses CRLF line endings; edit without converting them.
 
+## Canvas formats finished + people preview control (2026-11-11, BUILT + verified)
+- **Square 1:1** end to end like 9:16: `canvasScene(scene, 'square')` (small 4% title-safe margin, no phone bands), hand placement stored on `Scene.square`, editor mode 1:1, studio preview 16:9 / 9:16 / 1:1, destinations 16:9 / 9:16 / 1:1 (Setups editor and the studio chip cycles), egress `layout=square` at 1080x1080. `lib/stage/vertical.ts` is now format-generic (`placeLayer(l, format)`, `fromCanvas`, `OVERRIDES`).
+- **Portrait presets** (doc 08): Spotlight in a tall box puts the featured person in the top 65% with the others in one row below (`peopleLayout.ts`). The editor's 9:16 preview warns when 3+ people share an Auto grid ("every face is small on a phone").
+- **People preview control** (owner: "I don't like this people dropdown"): the 12-option "Preview with" select is replaced by a compact stepper (`scenes/PeopleStepper.tsx`: − n +, arrow/Home/End keys) that disables itself on scenes with nobody in them. "Sync from landscape" is now "Sync from 16:9" and never wraps.
+- Verified: people check incl. 9:16 Spotlight, canvas check with square cases, Playwright (stepper, disabled on Starting soon, 1:1 drag saved only on `square`, Sync clears it), and a real 1080x1080 stream through local egress.
+
 ## 9:16 vertical canvas, slice 2 (2026-11-11, BUILT + verified)
 - Hand-placed vertical layouts (Streamlabs dual output: shared sources, own placement): `Scene.vertical` holds per-layer overrides of `x y w h rotation crop visible`, only the fields that differ from the automatic placement; everything else follows landscape. `fromVertical` writes a 9:16 edit back; `syncFromLandscape` clears it. Backend `sceneSchema` validates and clamps it and drops unknown layer ids.
 - Editor: canvas switch **16:9 / Both / 9:16** (`SceneEditor.tsx`). On 9:16 the workspace sees the document through a lens (`useCanvasDoc` in `useWorkspace.ts`), so every tool (drag, resize, crop, align, nudge, Transform menu incl. Fit to screen, inspector, undo) works unchanged; "Sync from landscape" appears when the scene has overrides. Fixed: the editor's hit layer now sits above the picture (`z-10`); on 9:16 the picture was catching clicks.
 - Setups: each destination stores its canvas (`format`, TikTok and Instagram default 9:16); the Setups editor has a 16:9 / 9:16 switch per destination and go-live uses it.
 - Verified: vertical check 18/18 (overrides, sharing, visibility per canvas, sync); backend sanitizer; Playwright on a throwaway setup copy (drag on 9:16 saved as one override, landscape untouched, Sync clears it); **real portrait stream**: Docker egress → RTMP receiver delivered 1080x1920 with audio, both people stacked in the safe area.
 - Local egress test needs: `colima start`, `docker start cue-rtmp cue-egress`, LiveKit run with `--node-ip $(ipconfig getifaddr en0) --redis-host 127.0.0.1:6379` (see docs/local-dev.md).
-- Left for 9:16: doc 08's portrait presets (Spotlight top 65%), square 1:1, a vertical thumbnail in the scene list.
 
 ## 9:16 vertical canvas, slice 1 (2026-11-11, BUILT + verified, committed)
 - Every scene has a 9:16 version built automatically from the landscape one ("sync from landscape", StreamYard's approach): `frontend/lib/stage/vertical.ts` (`verticalScene`, `CANVAS`, `PORTRAIT_SAFE` = top 13%, bottom 25%, sides 2.5%). Backdrops fill the tall canvas; the people grid goes in the phone-safe box (stacks itself); a full-canvas screen or nested scene becomes a 16:9 band; titles, lower thirds, widgets and small media keep width share and look, anchored to the nearest safe edge. Checks: `lib/stage/__checks__/vertical.check.mjs`.

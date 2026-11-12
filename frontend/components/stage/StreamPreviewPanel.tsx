@@ -36,8 +36,9 @@ interface Props {
 
 export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, sources, next, onTransition, looks = {}, onSwap, onLook }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
-  const [format, setFormat] = useState<'landscape' | 'portrait'>('landscape');
+  const [format, setFormat] = useState<'landscape' | 'portrait' | 'square'>('landscape');
   const portrait = format === 'portrait';
+  const narrow = format === 'portrait' ? 'mx-auto w-[62%]' : format === 'square' ? 'mx-auto w-[80%]' : '';
   const tiles: StageTile[] = stageOrder.flatMap((id) => {
     if (id === me.id) return me.onStage ? [{ key: id, name: me.name, stream: me.stream, cameraOn: me.cameraOn, host: id === hostId, ...looks[id] }] : [];
     const p = onStage.get(id);
@@ -50,8 +51,8 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" width="w-[420px]" edge="right-14" title="What viewers see">
       <div className="space-y-3 p-5">
-        <div role="radiogroup" aria-label="Which stream to preview" className="grid grid-cols-2 gap-1 rounded-full bg-white/[0.05] p-1">
-          {([['landscape', 'Landscape 16:9'], ['portrait', 'Vertical 9:16']] as const).map(([value, label]) => (
+        <div role="radiogroup" aria-label="Which stream to preview" className="grid grid-cols-3 gap-1 rounded-full bg-white/[0.05] p-1">
+          {([['landscape', '16:9'], ['portrait', '9:16'], ['square', '1:1']] as const).map(([value, label]) => (
             <button key={value} type="button" role="radio" aria-checked={format === value} onClick={() => setFormat(value)}
               className={`rounded-full py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${format === value ? 'bg-cue-lime text-cue-bg' : 'text-cue-muted hover:text-cue-text'}`}>
               {label}
@@ -63,16 +64,17 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
             <p className="mb-1.5 flex items-center justify-between text-xs font-semibold text-cue-muted"><span>Preview: {next.name}</span>
               <button type="button" onClick={onTransition} className="rounded-full bg-cue-lime px-3 py-1 text-xs font-semibold text-cue-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">Transition</button>
             </p>
-            <div className={`overflow-hidden rounded-cue border-2 border-dashed border-cue-lime/60 ${portrait ? 'mx-auto w-1/2' : ''}`}>
+            <div className={`overflow-hidden rounded-cue border-2 border-dashed border-cue-lime/60 ${narrow ? 'mx-auto w-1/2' : ''}`}>
               <SceneRenderer tiles={tiles} scene={next} mode="edit" asset={assetUrl} sources={sources} screen={screen} format={format} />
             </div>
           </div>
         )}
         {next && <p className="text-xs font-semibold text-cue-muted">Program: {scene?.name ?? 'Auto layout'}</p>}
-        <div className={`overflow-hidden rounded-cue border ${next ? 'border-cue-live/60' : 'border-white/[0.08]'} ${portrait ? 'mx-auto w-[62%]' : ''}`}>
+        <div className={`overflow-hidden rounded-cue border ${next ? 'border-cue-live/60' : 'border-white/[0.08]'} ${narrow}`}>
           <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} />
         </div>
-        {portrait && <p className="text-xs leading-relaxed text-cue-muted">The vertical stream follows this scene automatically: people sit in the phone-safe area, titles stay clear of the app&apos;s buttons. Destinations set to 9:16 get this picture.</p>}
+        {portrait && <p className="text-xs leading-relaxed text-cue-muted">The vertical stream follows this scene: people sit in the phone-safe area, titles stay clear of the app&apos;s buttons. Destinations set to 9:16 get this picture.</p>}
+        {format === 'square' && <p className="text-xs leading-relaxed text-cue-muted">The square stream follows this scene. Destinations set to 1:1 get this picture.</p>}
         {seats && tiles.length > 1 && !selected && <p className="text-xs leading-relaxed text-cue-muted">Drag a person onto someone else to swap seats. Click a person to frame them.</p>}
         {selected && onLook && (
           <SeatFraming name={selected.name} look={{ fit: selected.fit ?? 'fill', fx: selected.fx ?? 50, fy: selected.fy ?? 50 }} onChange={(look) => onLook(selected.key, look)} onDone={() => setPicked(null)} />

@@ -14,7 +14,8 @@ import { LayerList, SceneList } from './SidePanels';
 import { TemplateDialog } from './TemplateDialog';
 import { useLocalSources } from './useLocalSources';
 import { editScene, patchLayer, patchLayers } from './useSceneDoc';
-import { syncFromLandscape } from '@/lib/stage/vertical';
+import { OVERRIDES, syncFromLandscape } from '@/lib/stage/vertical';
+import { PeopleStepper } from './PeopleStepper';
 import { MultiPanel } from './MultiPanel';
 import { SceneSettings } from './SceneSettings';
 import { Splitter, useStoredSize } from './Splitter';
@@ -89,12 +90,18 @@ function useFit(aspect: number) {
   return { ref, w: box.w ? Math.max(120, Math.min(box.w, box.h * aspect)) : 0 };
 }
 
-/** 0: edit 16:9; 1: edit 16:9 with the 9:16 version beside it; 2: edit the 9:16 canvas. */
-const CANVAS_MODES = [{ label: '16:9', title: 'Edit the landscape canvas' }, { label: 'Both', title: 'Edit landscape and watch the 9:16 version beside it' }, { label: '9:16', title: 'Edit the vertical canvas (TikTok, Reels, Shorts)' }] as const;
+/** 0: edit 16:9; 1: edit 16:9 with the 9:16 version beside it; 2: edit the 9:16 canvas; 3: edit the 1:1 canvas. */
+const CANVAS_MODES = [
+  { label: '16:9', title: 'Edit the landscape canvas', format: 'landscape' },
+  { label: 'Both', title: 'Edit landscape and watch the 9:16 version beside it', format: 'landscape' },
+  { label: '9:16', title: 'Edit the vertical canvas (TikTok, Reels, Shorts)', format: 'portrait' },
+  { label: '1:1', title: 'Edit the square canvas (feed posts)', format: 'square' },
+] as const;
+const ASPECT = { landscape: 16 / 9, portrait: 9 / 16, square: 1 } as const;
 
 export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number }) {
-  const [canvasMode, setCanvasMode] = useStoredSize('vertical', 0, 0, 2);
-  const format = canvasMode === 2 ? 'portrait' : 'landscape';
+  const [canvasMode, setCanvasMode] = useStoredSize('vertical', 0, 0, CANVAS_MODES.length - 1);
+  const format = CANVAS_MODES[canvasMode].format;
   const w = useWorkspace(setupId, initial, firstScene, rev, format);
   const local = useLocalSources(w.doc.scenes);
   const [adding, setAdding] = useState(false);
@@ -107,7 +114,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
   const [scenesW, setScenesW, resetScenes] = useStoredSize('scenes', 300, 200, 560);
   const [mixerW, setMixerW, resetMixer] = useStoredSize('mixer', 320, 220, 560);
   const [propsW, setPropsW, resetProps] = useStoredSize('props', 300, 240, 520);
-  const fit = useFit(format === 'portrait' ? 9 / 16 : 16 / 9);
+  const fit = useFit(ASPECT[format]);
   const { notice, clearNotice } = w.doc;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2200); return () => window.clearTimeout(t); }, [notice, clearNotice]);
   useEditorKeys(w.keys, adding || templates || menu !== null);
@@ -142,15 +149,11 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
               className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${canvasMode === i ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{m.label}</button>
           ))}
         </div>
-        {format === 'portrait' && w.realDoc.scenes.find((s) => s.id === scene.id)?.vertical && (
-          <button type="button" onClick={() => w.realDoc.commit(editScene(w.realDoc.scenes, scene.id, syncFromLandscape))} title="Drop your 9:16 changes for this scene and follow the landscape layout again"
-            className={`rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}>Sync from landscape</button>
+        {format !== 'landscape' && w.realDoc.scenes.find((s) => s.id === scene.id)?.[OVERRIDES[format]] && (
+          <button type="button" onClick={() => w.realDoc.commit(editScene(w.realDoc.scenes, scene.id, (s) => syncFromLandscape(s, format)))} title={`Drop your ${CANVAS_MODES[canvasMode].label} changes for this scene and follow the landscape layout again`}
+            className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}>Sync from 16:9</button>
         )}
-        <label className="flex items-center gap-1.5 text-[13px] text-[#4A4E55]" title="How many people on stage to preview the layout with">Preview with
-          <select value={people} onChange={(e) => setPeople(Number(e.target.value))} className="rounded-full border border-[#D5D8DC] bg-white px-2 py-1 text-[13px] font-medium text-black">
-            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} {i ? 'people' : 'person'}</option>)}
-          </select>
-        </label>
+        <PeopleStepper value={people} onChange={setPeople} disabled={!scene.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)} />
         <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
         <Link href={`/dashboard/setups?setup=${setupId}`} className={`ml-2 rounded-full bg-black px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}>Done</Link>
       </header>
@@ -170,7 +173,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
             </div>
             <p aria-live="polite" className={`pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
           </main>
-          {canvasMode === 1 && <VerticalPreview scene={scene} scenes={doc.scenes} people={people} sources={local.forScene(scene)} />}
+          {canvasMode === 1 && <VerticalPreview scene={w.realDoc.scenes.find((s) => s.id === scene.id) ?? scene} scenes={doc.scenes} people={people} sources={local.forScene(scene)} />}
           </div>
           <Splitter axis="y" invert label="Resize the docks" size={dockH} onSize={setDockH} onReset={resetDock} />
           <div className="flex shrink-0 border-t border-[#E3E5E8] bg-[#F7F8F9]" style={{ height: dockH }}>

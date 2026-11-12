@@ -24,9 +24,9 @@ function DestinationRow({ d, onChange, onRemove }: { d: DestinationDraft; onChan
           {PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_NAME[p]}</option>)}
         </select>
         <div role="radiogroup" aria-label="Canvas for this destination" className="flex shrink-0 rounded-full bg-[#F1F2F4] p-0.5">
-          {(['landscape', 'portrait'] as const).map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={d.format === f} onClick={() => onChange({ ...d, format: f })} title={f === 'portrait' ? 'Send the vertical 9:16 version (TikTok, Reels, Shorts)' : 'Send the landscape 16:9 version'}
-              className={`rounded-full px-2.5 py-1.5 text-[13px] font-medium ${d.format === f ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{f === 'portrait' ? '9:16' : '16:9'}</button>
+          {([['landscape', '16:9', 'Send the landscape 16:9 version'], ['portrait', '9:16', 'Send the vertical 9:16 version (TikTok, Reels, Shorts)'], ['square', '1:1', 'Send the square 1:1 version (feed posts)']] as const).map(([f, label, hint]) => (
+            <button key={f} type="button" role="radio" aria-checked={d.format === f} onClick={() => onChange({ ...d, format: f })} title={hint}
+              className={`rounded-full px-2.5 py-1.5 text-[13px] font-medium ${d.format === f ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{label}</button>
           ))}
         </div>
         <input aria-label="Label (optional)" value={d.label} onChange={(e) => onChange({ ...d, label: e.target.value })} placeholder="Label, e.g. Main channel" className={`${FIELD} min-w-0 flex-1`} />

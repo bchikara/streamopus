@@ -37,9 +37,9 @@ export const PLACEMENT = ['x', 'y', 'w', 'h', 'rotation', 'crop', 'visible'] as 
 export type Placement = Partial<Pick<Layer, (typeof PLACEMENT)[number]>>;
 /**
  * `nested`: scenes this one shows through Scene sources, sent with the live scene. `hotkey`: switches to it live.
- * `vertical`: per-layer placement on the 9:16 canvas where the host moved it by hand; every other layer follows the landscape scene.
+ * `vertical` / `square`: per-layer placement on the 9:16 / 1:1 canvas where the host moved it by hand; every other layer follows the landscape scene.
  */
-export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement> }
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
 
 /** `fit`, `fx`, `fy`: this person's own framing (Fill or Fit, crop focus in percent), set in the studio. */
 export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean; fit?: 'fill' | 'fit'; fx?: number; fy?: number }

@@ -41,8 +41,9 @@ function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>): Array
 function Template() {
   const params = useSearchParams();
   const view = useStageRoom(params.get('url'), params.get('token'));
-  // LiveKit passes the egress `layout`; 'portrait' is the 9:16 stream (1080x1920).
-  const format = params.get('layout') === 'portrait' || params.get('format') === 'portrait' ? 'portrait' : 'landscape';
+  // LiveKit passes the egress `layout`: 'portrait' is the 9:16 stream (1080x1920), 'square' the 1:1 one (1080x1080).
+  const asked = params.get('layout') ?? params.get('format');
+  const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
   const started = useRef(false);
 
   useEffect(() => {

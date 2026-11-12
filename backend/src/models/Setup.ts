@@ -18,7 +18,7 @@ export interface ISetupDestination {
   keyCipher: string;
   keyLast4: string;
   /** Which canvas this destination gets: the 16:9 stream or the 9:16 one. */
-  format?: 'landscape' | 'portrait';
+  format?: 'landscape' | 'portrait' | 'square';
 }
 
 /** TikTok and Instagram take vertical video; everyone else starts landscape. */
@@ -45,7 +45,7 @@ const DestinationSchema = new Schema<ISetupDestination>({
   rtmpUrl: { type: String, required: true, trim: true, maxlength: 300 },
   keyCipher: { type: String, required: true },
   keyLast4: { type: String, required: true },
-  format: { type: String, enum: ['landscape', 'portrait'] },
+  format: { type: String, enum: ['landscape', 'portrait', 'square'] },
 });
 
 const SetupSchema = new Schema<ISetup>({

@@ -36,7 +36,7 @@ export type Filter = { id: string } & (
 export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
 /** Where a layer sits on the 9:16 canvas when the host placed it by hand (frontend lib/stage/vertical.ts). */
 export type Placement = Partial<Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'crop' | 'visible'>>;
-export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement> }
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
 export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom'] as const;
@@ -135,7 +135,7 @@ function layer(raw: unknown): Layer | null {
   };
 }
 
-/** Per-layer 9:16 placement, only for layers that exist, each field clamped like a layer's. */
+/** Per-layer 9:16 or 1:1 placement, only for layers that exist, each field clamped like a layer's. */
 function verticalPlacement(raw: unknown, layers: Layer[]): Record<string, Placement> | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const out: Record<string, Placement> = {};
@@ -170,7 +170,8 @@ export function sanitizeScenes(input: unknown): Scene[] | string {
     const hotkey = typeof s.hotkey === 'string' && /^[a-z0-9]$|^F([1-9]|1[0-2])$/i.test(s.hotkey) ? s.hotkey : '';
     const clean = layers.map(layer).filter((x): x is Layer => x !== null);
     const vertical = verticalPlacement(s.vertical, clean);
-    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: clean, transition: transition(s.transition), hotkey, ...(vertical ? { vertical } : {}) });
+    const square = verticalPlacement(s.square, clean);
+    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: clean, transition: transition(s.transition), hotkey, ...(vertical ? { vertical } : {}), ...(square ? { square } : {}) });
   }
   return scenes;
 }

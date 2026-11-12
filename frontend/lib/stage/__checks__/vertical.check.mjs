@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = path.join(root, 'node_modules', '.cue-check', 'vertical.mjs');
 execSync(`npx --no-install esbuild lib/stage/vertical.ts --bundle --platform=node --format=esm --outfile="${out}" --log-level=error`, { cwd: root });
-const { verticalScene, PORTRAIT_SAFE, fromVertical, syncFromLandscape, placeLayer } = await import(out);
+const { verticalScene, PORTRAIT_SAFE, SQUARE_SAFE, fromVertical, fromCanvas, canvasScene, syncFromLandscape, placeLayer } = await import(out);
 let fail = 0;
 const t = (name, ok, extra = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 const L = (type, x, y, w, h, props = {}) => ({ id: `${type}-${x}-${y}`, type, name: type, x, y, w, h, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, props });
@@ -49,5 +49,20 @@ t('landscape scene is not modified', scene.layers[1].y === 2.22);
   const hidden = fromVertical(scene, { ...v, layers: v.layers.map((l) => (l.type === 'image' ? { ...l, visible: false } : l)) });
   t('hiding on 9:16 only hides it there', hidden.layers[5].visible === true && verticalScene(hidden).layers[5].visible === false);
   t('Sync from landscape clears every override', syncFromLandscape(saved).vertical === undefined);
+}
+
+// Square 1:1 follows the same rules with a small margin, and keeps its own hand placement.
+{
+  const sq = canvasScene(scene, 'square');
+  const g = sq.layers.find((l) => l.type === 'grid');
+  t('square: people fill the box inside a small margin', g.y === SQUARE_SAFE.top && g.h === 100 - SQUARE_SAFE.top - SQUARE_SAFE.bottom);
+  const band = sq.layers.find((l) => l.type === 'screen');
+  t('square: a full screen keeps 16:9 as a band', Math.abs((band.w * 1080) / (band.h * 1080) - 16 / 9) < 0.01, JSON.stringify(band));
+  const moved = { ...sq, layers: sq.layers.map((l) => (l.type === 'text' ? { ...l, y: 50 } : l)) };
+  const saved = fromCanvas(scene, moved, 'square');
+  t('square: a move is stored on `square`, not on `vertical`', saved.square && !saved.vertical && saved.square[scene.layers[3].id].y === 50);
+  const both = fromVertical(saved, { ...verticalScene(saved), layers: verticalScene(saved).layers.map((l) => (l.type === 'text' ? { ...l, y: 30 } : l)) });
+  t('editing 9:16 keeps the square overrides', both.square?.[scene.layers[3].id]?.y === 50 && both.vertical?.[scene.layers[3].id]?.y === 30);
+  t('Sync on square leaves 9:16 alone', !syncFromLandscape(both, 'square').square && syncFromLandscape(both, 'square').vertical);
 }
 process.exit(fail ? 1 : 0);

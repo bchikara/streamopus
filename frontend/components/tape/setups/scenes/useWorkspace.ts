@@ -7,7 +7,7 @@ import { blankScene, type SceneTemplate } from './templates';
 import { widgetStart, type SourceKind } from './sources';
 import { transform, type TransformAction } from './transform';
 import { cloneLayer, editScene, patchLayers, useSceneDoc } from './useSceneDoc';
-import { CANVAS, fromVertical, verticalScene, type CanvasFormat } from '@/lib/stage/vertical';
+import { CANVAS, canvasScene, fromCanvas, type CanvasFormat } from '@/lib/stage/vertical';
 
 /** Editor state and every action on scenes and sources, shared by the panels, canvas, menu and keys. */
 
@@ -91,15 +91,15 @@ function useLayerOps(doc: ReturnType<typeof useSceneDoc>, scene: Scene, selected
 }
 
 /**
- * The document seen through one canvas. On 9:16 every scene shows its
- * vertical layers, and edits are written back as per-layer overrides
+ * The document seen through one canvas. On 9:16 or 1:1 every scene shows
+ * that canvas's layers, and edits are written back as per-layer overrides
  * (lib/stage/vertical.ts), so every tool (drag, align, nudge, transform,
  * inspector, undo) works on either canvas unchanged.
  */
 function useCanvasDoc(real: ReturnType<typeof useSceneDoc>, format: CanvasFormat): ReturnType<typeof useSceneDoc> {
-  const scenes = useMemo(() => (format === 'portrait' ? real.scenes.map(verticalScene) : real.scenes), [real.scenes, format]);
-  if (format !== 'portrait') return real;
-  const back = (next: Scene[]) => next.map((v) => fromVertical(real.scenes.find((s) => s.id === v.id), v));
+  const scenes = useMemo(() => (format === 'landscape' ? real.scenes : real.scenes.map((s) => canvasScene(s, format))), [real.scenes, format]);
+  if (format === 'landscape') return real;
+  const back = (next: Scene[]) => next.map((v) => fromCanvas(real.scenes.find((s) => s.id === v.id), v, format));
   return { ...real, scenes, preview: (next: Scene[]) => real.preview(back(next)), commit: (next: Scene[]) => real.commit(back(next)) };
 }
 

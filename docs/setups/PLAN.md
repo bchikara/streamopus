@@ -64,7 +64,7 @@ Until an approval arrives, that platform keeps working through manual RTMP.
 
 ### S5: Vertical and pro layouts
 - 9:16 layout per scene with "sync from landscape", and dual output (a second egress).
-- **Slice 1 done 2026-11-11:** automatic 9:16 version of every scene (`lib/stage/vertical.ts`), portrait egress (1080x1920) per destination, vertical previews in the studio and editor. **Slice 2 done the same day:** hand-placed 9:16 layouts (per-layer overrides, Sync from landscape), canvas per destination saved on Setups, a real 1080x1920 stream verified through local egress. Left: portrait presets from doc 08, square 1:1.
+- **Slice 1 done 2026-11-11:** automatic 9:16 version of every scene (`lib/stage/vertical.ts`), portrait egress (1080x1920) per destination, vertical previews in the studio and editor. **Slice 2 done the same day:** hand-placed 9:16 layouts (per-layer overrides, Sync from landscape), canvas per destination saved on Setups, a real 1080x1920 stream verified through local egress. **Finished 2026-11-11:** portrait Spotlight preset, square 1:1 (auto layout, hand placement, its own 1080x1080 stream), canvas per destination for all three.
 - Pin a specific person to a slot.
 - Intro, outro and stinger clips; custom font upload.
 - A free-form layout editor (drag, resize, layer), starting from the canvas prototype.

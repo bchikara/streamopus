@@ -26,4 +26,8 @@ const row = arrangePeople(4, FULL, { preset: 'row' });
 t('row: everyone in one row', rows(row) === '4');
 const spk = arrangePeople(3, FULL, { preset: 'speaker', featured: 1 });
 t('speaker: only the speaker is shown', spk[1].w === 100 && spk[0].w === 0 && spk[2].w === 0);
+const tallSp = arrangePeople(4, { w: 1032, h: 1190 }, { preset: 'spotlight', featured: 0 });
+t('9:16 spotlight: featured on top, full width, about 65% tall', tallSp[0].y === 0 && tallSp[0].w > 99 && Math.abs(tallSp[0].h - 65) < 2, JSON.stringify(tallSp[0]));
+t('9:16 spotlight: the others share one row below', new Set(tallSp.slice(1).map((r) => r.y.toFixed(2))).size === 1 && tallSp.slice(1).every((r) => r.y > tallSp[0].h));
+t('9:16 spotlight: inside and no overlap', tallSp.every(inside) && tallSp.every((a, i) => tallSp.every((b, j) => i === j || !overlap(a, b))));
 process.exit(fail ? 1 : 0);

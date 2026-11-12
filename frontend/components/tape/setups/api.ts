@@ -29,10 +29,10 @@ export const FIXED_URL: Partial<Record<Platform, string>> = {
   facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
 };
 
-export interface SetupDestination { id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' }
+export interface SetupDestination { id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' | 'square' }
 export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; destinations: SetupDestination[]; scenes: Scene[]; scenesRev?: number }
 
-export interface DestinationDraft { id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' }
+export interface DestinationDraft { id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' | 'square' }
 /** TikTok and Instagram take vertical video; everyone else starts landscape. */
 export const defaultFormat = (p: string): 'landscape' | 'portrait' => (p === 'tiktok' || p === 'instagram' ? 'portrait' : 'landscape');
 export interface SetupDraft { id?: string; name: string; quality: '720p' | '1080p'; destinations: DestinationDraft[] }

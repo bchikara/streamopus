@@ -76,7 +76,9 @@ const PLATFORMS: Record<Platform, { label: string; rtmpUrl: string; color: strin
 type StreamStatus = 'idle' | 'connecting' | 'live' | 'error';
 
 /** Which canvas a destination gets: TikTok and Instagram are vertical by default (docs/setups/02, PRISM/Streamlabs dual output). */
-type Format = 'landscape' | 'portrait';
+type Format = 'landscape' | 'portrait' | 'square';
+const FORMAT_LABEL: Record<Format, string> = { landscape: '16:9', portrait: '9:16', square: '1:1' };
+const NEXT_FORMAT: Record<Format, Format> = { landscape: 'portrait', portrait: 'square', square: 'landscape' };
 const defaultFormat = (p: string): Format => (p === 'tiktok' || p === 'instagram' ? 'portrait' : 'landscape');
 
 interface Destination {
@@ -508,12 +510,12 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
                         <button
                           type="button"
                           disabled={isStreaming}
-                          onClick={() => setDestinations(prev => prev.map(d => d.id === dest.id ? { ...d, format: d.format === 'portrait' ? 'landscape' : 'portrait' } : d))}
-                          title={dest.format === 'portrait' ? 'Vertical stream (9:16). Click for landscape.' : 'Landscape stream (16:9). Click for vertical.'}
-                          aria-label={`${dest.label} canvas: ${dest.format === 'portrait' ? '9:16 vertical' : '16:9 landscape'}`}
+                          onClick={() => setDestinations(prev => prev.map(d => d.id === dest.id ? { ...d, format: NEXT_FORMAT[d.format] } : d))}
+                          title={`This destination gets the ${FORMAT_LABEL[dest.format]} stream. Click to switch to ${FORMAT_LABEL[NEXT_FORMAT[dest.format]]}.`}
+                          aria-label={`${dest.label} canvas: ${FORMAT_LABEL[dest.format]}`}
                           className="rounded-full border border-white/[0.12] px-1.5 py-px text-[10px] font-semibold text-cue-muted hover:text-cue-text disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
                         >
-                          {dest.format === 'portrait' ? '9:16' : '16:9'}
+                          {FORMAT_LABEL[dest.format]}
                         </button>
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">

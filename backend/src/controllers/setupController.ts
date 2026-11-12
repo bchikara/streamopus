@@ -52,7 +52,7 @@ function buildDestinations(input: unknown, existing: ISetupDestination[] = []): 
       platform, label: raw.label?.trim() || undefined, rtmpUrl,
       keyCipher: key ? seal(key) : prior!.keyCipher,
       keyLast4: key ? key.slice(-4) : prior!.keyLast4,
-      format: raw.format === 'portrait' || raw.format === 'landscape' ? raw.format : defaultFormat(platform),
+      format: raw.format === 'portrait' || raw.format === 'landscape' || raw.format === 'square' ? raw.format : defaultFormat(platform),
     });
   }
   return out;
