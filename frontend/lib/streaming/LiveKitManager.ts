@@ -94,8 +94,25 @@ export interface JoinOptions {
   participantName: string;
   enableCamera?: boolean;
   enableMicrophone?: boolean;
-  videoQuality?: '480p' | '720p' | '1080p' | '4k';
+  videoQuality?: CaptureQuality;
+  /** The camera and mic picked in the green room (null: the browser's default). */
+  cameraId?: string | null;
+  micId?: string | null;
 }
+
+export type CaptureQuality = '480p' | '720p' | '1080p' | '4k';
+
+/**
+ * The camera opens at the recording quality, so each person's local recording
+ * is saved at that size (Riverside's model: record locally in full quality,
+ * send the call lighter). The call's top layer is capped so a 4K camera does
+ * not cost 4K upload; viewers' tiles pull the lower simulcast layers.
+ */
+const CALL_PUBLISH = {
+  videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 },
+  simulcast: true,
+  videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
+};
 
 const QUALITY_PRESETS = {
   '480p': VideoPresets.h540,
@@ -127,6 +144,9 @@ export class LiveKitManager {
    * accident while the stage state is still arriving.
    */
   private policy: SubscriptionPolicy | null = null;
+
+  /** What the camera and mic were opened with, for re-enables and rejoins. */
+  private capture: { quality: CaptureQuality; cameraId: string | null; micId: string | null } = { quality: '1080p', cameraId: null, micId: null };
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
@@ -169,7 +189,8 @@ export class LiveKitManager {
   }
 
   async join(options: JoinOptions): Promise<void> {
-    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
+    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '1080p', cameraId = null, micId = null } = options;
+    this.capture = { quality: videoQuality, cameraId, micId };
 
     const { token, wsUrl } = await this.fetchToken(roomName, identity, participantName);
     this.joinContext = { roomName, identity, participantName, wsUrl };
@@ -182,7 +203,7 @@ export class LiveKitManager {
     this.applySubscriptionPolicy();
 
     if (enableCamera || enableMicrophone) {
-      await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality });
+      await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality, cameraId, micId });
     } else {
       // Still emit so the consumer can finalize isCameraOn/isMicOn UI state to false.
       this.callbacks.onLocalStreamsReady(this.localStreams);
@@ -192,21 +213,27 @@ export class LiveKitManager {
   async publishCameraAndMic(options: {
     enableCamera?: boolean;
     enableMicrophone?: boolean;
-    videoQuality?: '480p' | '720p' | '1080p' | '4k';
+    videoQuality?: CaptureQuality;
+    cameraId?: string | null;
+    micId?: string | null;
   }): Promise<void> {
-    const { enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
+    const { enableCamera = true, enableMicrophone = true, videoQuality = '1080p', cameraId = null, micId = null } = options;
     const preset = QUALITY_PRESETS[videoQuality];
+    // Turning the camera back on later (setCameraEnabled) reuses these.
+    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution: preset.resolution, ...(cameraId ? { deviceId: cameraId } : {}) };
+    this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...(micId ? { deviceId: micId } : {}) };
+    this.room.options.publishDefaults = { ...this.room.options.publishDefaults, ...CALL_PUBLISH };
 
     // Publish mic first so it can be added to the camera MediaStream below.
     if (enableMicrophone) {
-      const audioTrack = await createLocalAudioTrack();
+      const audioTrack = await createLocalAudioTrack(micId ? { deviceId: micId } : undefined);
       await this.room.localParticipant.publishTrack(audioTrack);
     }
 
     if (enableCamera) {
-      const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution });
+      const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution, ...(cameraId ? { deviceId: cameraId } : {}) });
       await this.applyBackgroundProcessorIfNeeded(videoTrack);
-      await this.room.localParticipant.publishTrack(videoTrack);
+      await this.room.localParticipant.publishTrack(videoTrack, CALL_PUBLISH);
     }
 
     this.rebuildLocalStreamsFromPublications();
@@ -289,6 +316,34 @@ export class LiveKitManager {
       if (cameraPub?.track) {
         await this.applyBackgroundProcessorIfNeeded(cameraPub.track as LocalVideoTrack);
       }
+    }
+    this.rebuildLocalStreamsFromPublications();
+    this.callbacks.onLocalStreamsReady(this.localStreams);
+  }
+
+  /** Reopen the camera at a new recording quality (not during a take: the recorder holds the old track). */
+  async setCaptureQuality(quality: CaptureQuality): Promise<void> {
+    this.capture.quality = quality;
+    const preset = QUALITY_PRESETS[quality];
+    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution: preset.resolution };
+    const track = this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+    if (track && !track.isMuted) {
+      await track.restartTrack({ resolution: preset.resolution, ...(this.capture.cameraId ? { deviceId: this.capture.cameraId } : {}) });
+    }
+    this.rebuildLocalStreamsFromPublications();
+    this.callbacks.onLocalStreamsReady(this.localStreams);
+  }
+
+  /** Switch to another camera or mic (not during a take, for the same reason). */
+  async switchDevice(kind: 'camera' | 'microphone', deviceId: string): Promise<void> {
+    if (kind === 'camera') {
+      this.capture.cameraId = deviceId;
+      this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, deviceId };
+      await this.room.switchActiveDevice('videoinput', deviceId);
+    } else {
+      this.capture.micId = deviceId;
+      this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, deviceId };
+      await this.room.switchActiveDevice('audioinput', deviceId);
     }
     this.rebuildLocalStreamsFromPublications();
     this.callbacks.onLocalStreamsReady(this.localStreams);

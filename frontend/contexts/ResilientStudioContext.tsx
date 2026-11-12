@@ -19,7 +19,11 @@ import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
-import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
+import { LiveKitManager, type ParticipantStream, type BackgroundEffect, type CaptureQuality } from '@/lib/streaming/LiveKitManager';
+import { useRecording } from '@/contexts/RecordingContext';
+
+const CAPTURE: readonly CaptureQuality[] = ['480p', '720p', '1080p', '4k'];
+const asCaptureQuality = (q: string): CaptureQuality => (CAPTURE as readonly string[]).includes(q) ? (q as CaptureQuality) : '1080p';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { logger } from '@/lib/logger';
 import { stageStore } from '@/lib/studio/stageStore';
@@ -79,7 +83,12 @@ interface ProviderProps {
 
 export function ResilientStudioProvider({ children }: ProviderProps) {
   const { socket, isConnected } = useSocket();
-  const { settings: mediaSettings } = useMediaSettings();
+  const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
+  const { qualitySettings } = useRecording();
+  // Read at join time (and on every rejoin): the devices picked in the green
+  // room and the recording quality, which sets the camera's capture size.
+  const captureRef = useRef({ cameraId: mediaSettings.selectedCamera, micId: mediaSettings.selectedMicrophone, quality: qualitySettings.videoQuality });
+  captureRef.current = { cameraId: mediaSettings.selectedCamera, micId: mediaSettings.selectedMicrophone, quality: qualitySettings.videoQuality };
   const { user } = useUserProfile();
   const { projectIdForSession } = useSession();
   const { showToast } = useToast();
@@ -257,6 +266,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
         participantName: userName,
         enableCamera: camOn,
         enableMicrophone: micOn,
+        videoQuality: asCaptureQuality(captureRef.current.quality),
+        cameraId: captureRef.current.cameraId,
+        micId: captureRef.current.micId,
       });
 
       studioManagerRef.current = manager;
@@ -478,6 +490,13 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, []);
 
   const getRoom = useCallback(() => studioManagerRef.current?.getRoom() ?? null, []);
+  const setCaptureQuality = useCallback(async (quality: string) => {
+    await studioManagerRef.current?.setCaptureQuality(asCaptureQuality(quality));
+  }, []);
+  const switchDevice = useCallback(async (kind: 'camera' | 'microphone', deviceId: string) => {
+    await studioManagerRef.current?.switchDevice(kind, deviceId);
+    updateMediaSettings(kind === 'camera' ? { selectedCamera: deviceId } : { selectedMicrophone: deviceId });
+  }, [updateMediaSettings]);
   const value: ResilientStudioContextValue = {
     sessionId,
     getRoom,
@@ -518,6 +537,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     startMediaAudioStream,
     stopMediaAudioStream,
     setBackgroundEffect,
+    setCaptureQuality,
+    switchDevice,
   };
 
   return (

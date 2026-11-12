@@ -75,6 +75,8 @@ const defaultUploadStats: UploadStats = {
   totalSize: 0,
 };
 
+const QUALITY_KEY = 'cue:recording-quality';
+
 const defaultQuality: RecordingQualitySettings = {
   videoQuality: '1080p',
   streamingQuality: '720p',
@@ -105,6 +107,13 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
   const [currentRecording, setCurrentRecording] = useState<Recording | null>(null);
   const [lastCompletedRecording, setLastCompletedRecording] = useState<Recording | null>(null);
   const [qualitySettings, setQualitySettings] = useState<RecordingQualitySettings>(defaultQuality);
+  // The chosen quality is remembered on this computer (it sets the camera's capture size).
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(QUALITY_KEY);
+      if (saved) setQualitySettings((prev) => ({ ...prev, ...(JSON.parse(saved) as Partial<RecordingQualitySettings>) }));
+    } catch { /* default quality */ }
+  }, []);
   const [uploadStats, setUploadStats] = useState<UploadStats>(defaultUploadStats);
   const [recordingMode, setRecordingMode] = useState<RecordingMode>('audio-video');
   const [recordingTitle, setRecordingTitle] = useState('');
@@ -244,7 +253,11 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
    */
 
   const updateQualitySettings = useCallback((settings: Partial<RecordingQualitySettings>) => {
-    setQualitySettings(prev => ({ ...prev, ...settings }));
+    setQualitySettings(prev => {
+      const next = { ...prev, ...settings };
+      try { localStorage.setItem(QUALITY_KEY, JSON.stringify({ videoQuality: next.videoQuality, audioQuality: next.audioQuality })); } catch { /* not remembered */ }
+      return next;
+    });
   }, []);
 
   const setUploadTiming = useCallback((_timing: 'during' | 'after') => {}, []);

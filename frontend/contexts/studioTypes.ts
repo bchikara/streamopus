@@ -78,6 +78,10 @@ export interface ResilientStudioContextValue {
 
   toggleCamera: () => void;
   toggleMic: () => void;
+  /** Reopen the camera at a recording quality ('4k', '1080p', ...). Not during a take. */
+  setCaptureQuality: (quality: string) => Promise<void>;
+  /** Use another camera or mic. Not during a take. */
+  switchDevice: (kind: 'camera' | 'microphone', deviceId: string) => Promise<void>;
   /** A camera or mic that stopped or could not start, with a one-click retry (hooks/useLocalDevices.ts). */
   deviceNotice: DeviceNotice | null;
   retryDevice: (device: LocalDevice) => void;
