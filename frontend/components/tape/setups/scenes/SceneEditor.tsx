@@ -8,6 +8,7 @@ import { AddSourceDialog } from './AddSourceDialog';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { Mixer } from './Mixer';
 import { EditorCanvas } from './EditorCanvas';
+import { VerticalPreview } from './VerticalPreview';
 import { Inspector } from './Inspector';
 import { LayerList, SceneList } from './SidePanels';
 import { TemplateDialog } from './TemplateDialog';
@@ -95,6 +96,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
   const [cropMode, setCropMode] = useState(false);
   const [sceneSettings, setSceneSettings] = useState(false);
   const [people, setPeople] = useStoredSize('people', 3, 1, 12);
+  const [vertical, setVertical] = useStoredSize('vertical', 0, 0, 1);
   const [dockH, setDockH, resetDock] = useStoredSize('dock', 260, 140, 520);
   const [scenesW, setScenesW, resetScenes] = useStoredSize('scenes', 300, 200, 560);
   const [mixerW, setMixerW, resetMixer] = useStoredSize('mixer', 320, 220, 560);
@@ -128,7 +130,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
           <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden xl:inline">{label}</span></button>
         ))}
         <button type="button" aria-pressed={cropMode} disabled={!layer || AUDIO_ONLY.includes(layer.type)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden xl:inline">Crop</span></button>
-        <label className="ml-auto flex items-center gap-1.5 text-[13px] text-[#4A4E55]" title="How many people on stage to preview the layout with">Preview with
+        <button type="button" aria-pressed={vertical === 1} onClick={() => setVertical(vertical ? 0 : 1)} title="Show the 9:16 version this scene streams to TikTok, Reels and Shorts" className={`ml-auto rounded-full px-2.5 py-1.5 text-[13px] font-medium ${vertical ? 'bg-black text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>Vertical 9:16</button>
+        <label className="flex items-center gap-1.5 text-[13px] text-[#4A4E55]" title="How many people on stage to preview the layout with">Preview with
           <select value={people} onChange={(e) => setPeople(Number(e.target.value))} className="rounded-full border border-[#D5D8DC] bg-white px-2 py-1 text-[13px] font-medium text-black">
             {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} {i ? 'people' : 'person'}</option>)}
           </select>
@@ -145,12 +148,15 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0 }
       )}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <main ref={fit.ref} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected([]); }}>
+          <div className="flex min-h-0 flex-1">
+          <main ref={fit.ref} className="relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected([]); }}>
             <div style={{ width: fit.w || undefined }} className="w-full">
               <EditorCanvas scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} people={people} scenes={doc.scenes} onPreview={previewMany} onCommit={commitMany} />
             </div>
             <p aria-live="polite" className={`pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
           </main>
+          {vertical === 1 && <VerticalPreview scene={scene} scenes={doc.scenes} people={people} sources={local.forScene(scene)} />}
+          </div>
           <Splitter axis="y" invert label="Resize the docks" size={dockH} onSize={setDockH} onReset={resetDock} />
           <div className="flex shrink-0 border-t border-[#E3E5E8] bg-[#F7F8F9]" style={{ height: dockH }}>
             <div className="min-h-0 overflow-y-auto p-3" style={{ width: scenesW }}>

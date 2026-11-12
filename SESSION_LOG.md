@@ -4,6 +4,20 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 ---
 
+## Session — 2026-11-11 evening (Setups: seats and framing; health check after a laptop shutdown)
+
+**Asked to continue.** I first started on browser-verifying the S-1 recording work; the owner stopped that: the thread to continue was **Setups**, plus keeping the tracker current. Lesson: "continue" for this owner means the Setups thread in `docs/setups/PLAN.md` and the tracker, not the oldest open item.
+
+**Built (uncommitted, verified):** drag one person onto another in the studio's "What viewers see" to swap seats; click a person for Fill or Fit and a crop focus. Saved per session (`Session.seats`), sent to the stream through room metadata v3, so the egress renderer matches. Playwright with host + guest + the real `/egress` page: 9/9 checks pass. Tracker item `live-layout-switching` notes updated.
+
+**Laptop shut down mid-session.** Checked afterwards: no lost or truncated files, tsc clean both sides, all checks pass (take-assembly needs the dev backend stopped). Ran `/code-review medium` over the whole uncommitted diff: 2 issues in the seats code fixed (Session.ts CRLF churn, non-atomic look write); 10 likely bugs in the S-1 recording set recorded in `STATE.md` → "S-1 review findings", not yet fixed.
+
+**Then (owner: "s-1 fixed... and then 9:16"):** fixed all 10 S-1 findings plus a pre-existing camera button bug, verified with checks (recorder 43, stitch 29, end-to-end 27) and a real Chrome recording (camera off/on → one 16.2 s Recording). Built 9:16 slice 1: automatic vertical version of every scene, portrait egress per destination, vertical previews in studio and editor, verified in the browser.
+
+**Pick up here:** `STATE.md` → "START HERE".
+
+---
+
 ## Session — 2026-09-17 (Clipper slice 4 — render on keep)
 
 **Asked "what next?", picked Clipper slice 4 over the other two open threads and built it.** The reasoning, so it isn't re-litigated: slice 4 was the only remaining work that turns mock into product — detection already wrote real `Clip` rows, but the review sheet deliberately had no Download button because rendering didn't exist. S-1 (mid-recording truncation) is more serious but is **blocked on hands-on verification** — real camera over `dev:https`, ffprobe the R2 blob in Chrome AND Safari; headless recorded 0 chunks last attempt and playwright isn't a dependency. The cheap studio wins (S-4/S-3/S-6) polish the strongest part of the product.

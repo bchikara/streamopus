@@ -2,9 +2,60 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-11_
+_Last updated: 2026-11-11 (end of session)_
 
 ---
+
+## START HERE (handoff written 2026-11-11, end of session)
+
+**Uncommitted on `redesign-foundation` (40 files), two independent sets. Nothing was lost when the laptop shut down; checked file by file.**
+1. **Seats and framing (today, done + verified):** backend `models/Session.ts`, `services/stageState.ts`, `socket/handlers/stageHandlers.ts`; frontend `components/stage/{SeatDrag,SeatFraming,LayerStage,SceneRenderer,StreamPreviewPanel}.tsx`, `components/studio/backstage/useBackstage.tsx`, `components/studio/views/HostView.tsx`, `lib/stage/{scene,useStageRoom}.ts`, `lib/studio/routing.ts`. Ready to commit on its own.
+2. **S-1 recording slices 2+3+3b (from 2026-11-10), review findings fixed 2026-11-11:** everything under `lib/recording/`, `lib/upload/`, `contexts/RecordingContext.tsx`, `contexts/ResilientStudioContext.tsx`, `public/recording.worker.js`, backend `takeController.ts`, `takeAssemblyQueue.ts`, `takeStitchService.ts`, `MultipartUpload.ts`, `Project.ts`, `r2Service.ts`, `uploadRecordingService.ts`, `recordingRoutes.ts`, `server.ts`, `types/*`, the GraphQL upload typeDefs and resolver. All 10 review findings fixed and verified in real Chrome (see "S-1 review findings: FIXED"). Ready to commit as its own commit. New files: `frontend/lib/recording/TakeRun.ts`, `backend/src/services/takeParts.ts`; also touches `lib/streaming/LiveKitManager.ts` and `queues/finalizeRecordingQueue.ts`.
+
+**Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint has only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). Checks all pass: `lib/stage/__checks__/*` (layout, people, scene), `lib/recording/__checks__/segmented-take.check.mjs` (31), `backend/src/services/__checks__/take-stitch.check.mjs` (21), `backend/src/queues/__checks__/take-assembly.check.ts` (20).
+
+**Next:** S-1 fixed and 9:16 slice 1 built (both verified, uncommitted). Continue 9:16 slice 2 (hand-edited vertical layout per scene + Sync from landscape, canvas per destination saved on Setups, real portrait egress test), then S1b (brand kit, save scene and setup as templates), then the composited local recording (P1 `scene-compositor`). Three uncommitted sets now: seats, S-1, 9:16; commit each on its own when the owner asks.
+
+**How to run and test locally (works, used today):**
+- `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`; `cd backend && npm run dev`; `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
+- Playwright lives in a scratch folder (`npm i playwright@1.56.1`), Chrome channel, args `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --autoplay-policy=no-user-gesture-required`, `ignoreHTTPSErrors`.
+- Test host: `e2e-host@test.local` / `TestPass123`. Test session `6af40471c845a38a4dc6ee15`, join link `/join/lB1uvW_OJJRr` (guest: fill "Your name", "Join now" twice). Studio: lobby → "Enter studio"; host clicks "Bring on" for the guest; the Stream tab (role tab) opens "What viewers see". The live scene may be "Starting soon" (no people): click the "Live" scene chip first.
+- Reset the test session before and after: `mongosh opus --eval 'db.sessions.updateOne({_id:ObjectId("6af40471c845a38a4dc6ee15")},{$set:{crew:[],stage:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1}})'`.
+- Stream renderer check: open `/egress?url=ws://localhost:7880&token=<jwt>` with a hidden subscribe-only token for the room (sign with `livekit-server-sdk` after `import 'dotenv/config'`; the raw `.env` secret line has a trailing character that dotenv strips, so reading it with grep gives a 401).
+- Gotcha: stop the backend dev server before `take-assembly.check.ts`, or its queue worker steals the check's job and fails it ("missing segments 0").
+- Gotcha: `backend/src/models/Session.ts` uses CRLF line endings; edit without converting them.
+
+## 9:16 vertical canvas, slice 1 (2026-11-11, BUILT + verified, uncommitted)
+- Every scene has a 9:16 version built automatically from the landscape one ("sync from landscape", StreamYard's approach): `frontend/lib/stage/vertical.ts` (`verticalScene`, `CANVAS`, `PORTRAIT_SAFE` = top 13%, bottom 25%, sides 2.5%). Backdrops fill the tall canvas; the people grid goes in the phone-safe box (stacks itself); a full-canvas screen or nested scene becomes a 16:9 band; titles, lower thirds, widgets and small media keep width share and look, anchored to the nearest safe edge. Checks: `lib/stage/__checks__/vertical.check.mjs`.
+- Renderer: `SceneRenderer format="portrait"`, `LayerStage canvas` (people px, overlay gap, radius and name tags follow the canvas; name tags scale by 1920/1080 on 9:16).
+- Stream: `POST /api/livekit/egress/start` takes `format: 'portrait'` → layout `portrait`, 1080x1920 encoding; `/egress` reads `layout=portrait`. Studio go-live panel: each destination has a 16:9 / 9:16 chip (TikTok and Instagram default 9:16); one egress per canvas, toggling while live adds/removes from the right one or starts it.
+- Studio "What viewers see": Landscape 16:9 / Vertical 9:16 switch. Scene editor: "Vertical 9:16" toggle shows the vertical version beside the canvas with the platform bands dashed (`scenes/VerticalPreview.tsx`).
+- Verified (Playwright, real LiveKit): editor preview is 9:16 (on a throwaway copy of the default setup, deleted after); vertical `/egress` page with host + guest stacks both people inside the safe area with readable name tags.
+- **Not yet:** a real portrait egress through the Docker egress + RTMP sink (needs `docker-compose.dev.yml` egress running); editing the vertical layout by hand (custom per-scene 9:16 layers stored on the scene, with "Sync from landscape" to reset; needs `sceneSchema` support); per-destination canvas saved on Setups (today only in the studio panel); doc 08's 9:16 preset rules (Spotlight top 65%).
+
+## S-1 review findings: FIXED (2026-11-11, verified, uncommitted)
+All 10 findings from the code review are fixed:
+1. Sync: `takeStitchService.gapsBetween` pads lost stretches (from `segmentStartMs`) with black and silence, so a track keeps the take's length. Jitter under 0.5 s is ignored.
+2. New take during upload: each take is a `TakeRun` (`frontend/lib/recording/TakeRun.ts`) owning its recorders, uploads and outcome; the orchestrator keeps the current take plus earlier ones still settling.
+3. "Saved" waits for assembly: after the 202 the client polls `GET /api/recordings/takes/:clientId/status` until this participant's part is ready or error.
+4. Upload failures: a failed segment is retried (3 attempts, keeps the blob); if it still fails only that stream is lost, the others are declared.
+5. Shared status: each participant's assembly is `Recording.takeParts.<userId>` (`backend/src/services/takeParts.ts`); the Recording's status is derived from all parts in one write (any assembling = processing, else any ready = ready, all failed = error).
+6. Half-saved retries: a stream is skipped only once marked done (`takeParts.<uid>.streams.<stream>`); otherwise its partial tracks are cleared and it is redone.
+7. `finalizeRecordingQueue` upserts its Recording, so retries no longer hit the unique take index. Local DB has no duplicate (projectId, tempRecordingId); check production before the index ships.
+8. Camera off falls back to the mic even when the mic shares the camera stream's track, and a track stopped without an `ended` event (LiveKit mute) also rotates (`LocalRecorder.replaceStream`).
+9. Stitch temp dir removed on failure. 10. Segments probed 4 at a time.
+Also fixed (pre-existing, found in the browser test): after turning the camera off the button flipped back to "Turn off camera", so it could not be turned on again. `LiveKitManager.rebuildLocalStreamsFromPublications` now ignores a muted/stopped camera, and the mic button reads whether the mic track is enabled.
+
+**Verified:** recorder check 43/43 (new: retry, two takes at once, assembly failure, shared mic track, silent camera stop), stitch check 29/29 (new: gap padding, temp cleanup), take-assembly check 27/27 (new: per-participant status, half-saved retry). **Real Chrome** (Playwright, fake devices, real LiveKit, Mongo, R2): record 16.3 s, camera off at 6 s and on at 10 s → 3 segments → one Recording, camera track 16.23 s, "Recording saved" shown after the server reported ready.
+**Not yet tested:** Safari, a real network drop mid-take, a host plus guest take in the browser. Test recordings from these runs are on the e2e test account's session.
+**Still open from S-1:** slice 4 (crash survival: IndexedDB + timeslice), streaming upload of big stitched files, waveform for later segments, upload ownership checks in `finalizeMultipartUpload`/`completePart`, and the upload path still uses GraphQL (planned REST migration).
+
+## Seats and framing in the stream (2026-11-11, BUILT + verified, uncommitted)
+- In the studio's "What viewers see" panel the host or a producer drags one person onto another to swap seats (StreamYard pattern) and clicks a person to frame them: Fill or Fit, and a focus pad that moves the crop (Riverside per-speaker crop, Meet "show full video"). `components/stage/SeatDrag.tsx`, `SeatFraming.tsx`.
+- Saved per session, not on the scene (people change every show): `Session.seats { order, look[] }`, socket `stage:swap` and `stage:look` (host or producer only, both people must be on stage). Stage state and room metadata (v3: `host`, `order`, `looks`) carry it, so the stream renderer sits and frames people the same way; v2 metadata still reads.
+- Verified with Playwright (host + guest, fake devices): swap in the preview, saved to Mongo, Fit sets `contain`, focus 20/30 on the video, and the egress page (`/egress`, real LiveKit) shows the swapped order and the focus. Test session reset after.
+- After the review: `stage:look` writes in one pipeline update (no duplicate looks on quick changes). Re-verified, 9/9 browser checks pass.
+- Next: 9:16 canvas, then S1b (brand kit, save scene and setup as templates).
 
 ## Setups S1 parity batch (2026-11-11, BUILT + verified, see docs/setups/07)
 - Editor: multi-select (click, Cmd/Shift-click, box select, Cmd+A, Esc), align and distribute, Cmd-drag without snapping, named undo with a notice, delete-scene confirm, Scene source (nested scenes travel with the live scene), OBS dB meters (per channel, peak hold, after the fader, fader in dB), filters per source (chroma key, colour, mask, shadow, blur; `components/stage/filters.tsx`), per-scene transitions (cut, fade, slide, stinger; `components/stage/SceneTransition.tsx`) and hotkeys.
@@ -184,7 +235,17 @@ New: **`docs/STUDIO_FUNCTIONAL_GAPS.md`** (S-1…S-9, every claim with file:line
 
 **Slice 1 (timeslice) attempted and DELIBERATELY REVERTED — do not re-apply without runtime proof.** The "concatenation is byte-identical" reasoning is sound but unproven, and that line runs on *every* recording, so a wrong assumption corrupts all captures instead of failing loudly. `playwright` isn't a dependency and headless Chrome with a fake device recorded **0 chunks**, so my harness proved nothing. Verification recipe is in the doc: real app over `dev:https`, real camera, `ffprobe` the R2 blob, check Chrome *and* Safari.
 
-**Next on S-1:** slice 2 (segment lifecycle, frontend only — `flushSegment`/`buildRecorder`, a `closingSegment` discriminator, and an authoritative `onRecordingEnd`, since `isFinal` alone races). Then slice 3, which is the one that actually fixes truncation. Note honestly: slices 1–3b fix truncation only — **crash survival needs slice 4 (IndexedDB)**; with no reconnects there's exactly one in-memory segment, so a tab crash is still total loss.
+### S-1 slices 2 + 3 + 3b BUILT (2026-11-10, uncommitted) — a lost stream no longer ends the take
+
+Design: the recorder works in **segments**. A recorded track dying (reconnect, device switch, camera off, permission revoked) closes the segment and uploads it immediately; recording resumes in a new segment when LiveKit reports a replacement (`ResilientStudioContext.onLocalStreamsReady → recordingOrchestrator.updateStreams`). A camera take falls back to the mic while the camera is off. Segment uploads carry `streamType/segmentIndex/segmentStartMs`; `finalizeMultipartUpload` no longer mints a Recording for them. After Stop, once every segment landed, the client calls `POST /api/recordings/takes/:clientId/complete {streams:{camera:n,...}}` → 409 listing missing indexes (never stitches across a gap) or 202 → `takeAssemblyQueue` downloads, stitches (`takeStitchService`: concat DEMUXER + stream copy when params match, re-encode with letterbox/black/silence fill when they don't, duration guard rejects short output), uploads, and builds **one Recording per session take** — host and guests share the host's take id, tracks are `take-<userId>-<stream>`, unique `(projectId,tempRecordingId)` index + E11000 read-back handles parallel assembly. Camera + screen now land in one Recording (before: one Recording per upload).
+
+Verified: `backend/src/services/__checks__/take-stitch.check.mjs` (21, real ffmpeg, proves `concat:` protocol drops segments), `frontend/lib/recording/__checks__/segmented-take.check.mjs` (31, REAL orchestrator+recorder vs fake MediaRecorder; replaces the retired settle-path/truncation-signal mirror checks), `backend/src/queues/__checks__/take-assembly.check.ts` (20, live Mongo `opus-e2e` + Redis + R2 + ffmpeg, cleans up). tsc + eslint clean both sides (the 1 frontend eslint error is pre-existing in `scripts/recolor-lottie.js`).
+
+**NOT yet verified: a real browser.** Needs `npm run dev:https`, a real camera, Chrome AND Safari: record, toggle camera off/on mid-take, drop network briefly, stop → one Recording, ffprobe the camera track. Until then the tracker keeps this item at `partial`.
+
+Known follow-ups (not done): (1) **sync** — gaps between segments are not padded, so after an outage that participant's track is shorter than wall-clock; `segmentStartMs` is stored for padding; (2) `uploadToR2` buffers the whole stitched file in memory — switch to a streaming upload before long takes; (3) `finalizeMultipartUpload`/`completePart` don't check the upload belongs to the caller (pre-existing; security review); (4) waveform generator only covers the first segment; (5) slice 4 (IndexedDB + timeslice) still owns crash survival.
+
+**Next on S-1:** browser verification above, then slice 4. (Historical plan for slice 2 follows.) Slice 2 (segment lifecycle, frontend only — `flushSegment`/`buildRecorder`, a `closingSegment` discriminator, and an authoritative `onRecordingEnd`, since `isFinal` alone races). Then slice 3, which is the one that actually fixes truncation. Note honestly: slices 1–3b fix truncation only — **crash survival needs slice 4 (IndexedDB)**; with no reconnects there's exactly one in-memory segment, so a tab crash is still total loss.
 
 ---
 

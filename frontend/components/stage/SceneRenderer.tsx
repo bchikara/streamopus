@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react';
 import { autoLayout, type Rect } from '@/lib/stage/layout';
 import type { Scene, StagePerson as StageTile } from '@/lib/stage/scene';
 import { SeatDrag, type SeatControls } from './SeatDrag';
+import { CANVAS, PORTRAIT_SAFE, verticalScene, type CanvasFormat } from '@/lib/stage/vertical';
+import { newLayer } from '@/lib/stage/scene';
 import { LayerStage, type StageMode } from './LayerStage';
 import { SceneTransition } from './SceneTransition';
 
@@ -66,14 +68,25 @@ interface RendererProps {
   scenes?: Scene[];
   /** Studio preview only: drag people to swap seats and click one to frame them. */
   seats?: SeatControls;
+  /** 16:9 (default) or the 9:16 vertical version of the same scene. */
+  format?: CanvasFormat;
 }
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats }: RendererProps) {
-  if (scene) {
+/** Without a setup, the vertical stream is everyone in the phone-safe box. */
+const PORTRAIT_FALLBACK: Scene = {
+  id: 'portrait-auto', name: 'Auto',
+  layers: [newLayer('grid', { id: 'portrait-grid', x: PORTRAIT_SAFE.side, y: PORTRAIT_SAFE.top, w: 100 - PORTRAIT_SAFE.side * 2, h: 100 - PORTRAIT_SAFE.top - PORTRAIT_SAFE.bottom })],
+  transition: { type: 'cut', ms: 0, src: '', cutAt: 0 },
+};
+
+export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape' }: RendererProps) {
+  const portrait = format === 'portrait';
+  const shown = scene ?? (portrait ? PORTRAIT_FALLBACK : null);
+  if (shown) {
     return (
-      <div className="relative aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>
-        <SceneTransition scene={scene} animate={mode === 'live'} asset={asset}
-          render={(s) => <LayerStage scene={s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} />} />
+      <div className={`relative w-full overflow-hidden ${portrait ? 'aspect-[9/16]' : 'aspect-video'}`} style={{ background: look.background, containerType: 'size' }}>
+        <SceneTransition scene={shown} animate={mode === 'live'} asset={asset}
+          render={(s) => <LayerStage scene={portrait ? verticalScene(s) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
       </div>
     );
   }

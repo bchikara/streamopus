@@ -51,11 +51,14 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
 
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { EgressClient, StreamOutput } = await import('livekit-server-sdk');
-    const { roomName, destinations } = req.body as {
+    const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
+    const { roomName, destinations, format } = req.body as {
       roomName: string;
       destinations: Array<{ url: string; streamKey: string }>;
+      /** 'portrait' = the 9:16 version of the scene at 1080x1920 (TikTok, Reels, Shorts). */
+      format?: string;
     };
+    const portrait = format === 'portrait';
 
     if (!roomName || !destinations?.length) {
       res.status(400).json({ error: 'roomName and destinations are required' });
@@ -75,11 +78,13 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     );
 
     // Cue's own renderer (stage only, branded) when configured; LiveKit's default grid otherwise.
+    // The template reads `layout` to choose the canvas; a vertical stream is its own egress at 1080x1920.
     const info = await egressClient.startRoomCompositeEgress(roomName, new StreamOutput({ urls: streamUrls }), {
-      layout: 'stage',
+      layout: portrait ? 'portrait' : 'stage',
       ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
+      ...(portrait ? { encodingOptions: new EncodingOptions({ width: 1080, height: 1920, framerate: 30, videoBitrate: 4500, audioBitrate: 128 }) } : {}),
     });
-    logger.info('LiveKit egress started', { roomName, egressId: info.egressId });
+    logger.info('LiveKit egress started', { roomName, egressId: info.egressId, format: portrait ? 'portrait' : 'landscape' });
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);

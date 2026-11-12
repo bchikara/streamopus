@@ -27,7 +27,7 @@ interface Drag { kind: 'move' | Handle; crop: boolean; aspect: boolean; x0: numb
 interface Marquee { x0: number; y0: number; x1: number; y1: number; add: boolean; /** Selected on a plain click (a background clicked without dragging). */ click?: string }
 
 /** Stand-in people so a layout can be judged for any headcount before going live. */
-const sample = (n: number): StageTile[] => Array.from({ length: n }, (_, i) => (i === 0 ? { key: 'host', name: 'Host', stream: null, cameraOn: false, host: true } : { key: `g${i}`, name: `Guest ${i}`, stream: null, cameraOn: false }));
+export const sample = (n: number): StageTile[] => Array.from({ length: n }, (_, i) => (i === 0 ? { key: 'host', name: 'Host', stream: null, cameraOn: false, host: true } : { key: `g${i}`, name: `Guest ${i}`, stream: null, cameraOn: false }));
 
 function resized(o: Layer, h: Handle, dx: number, dy: number, aspect: boolean, lines: { xs: number[]; ys: number[] }) {
   let left = o.x, right = o.x + o.w, top = o.y, bottom = o.y + o.h;

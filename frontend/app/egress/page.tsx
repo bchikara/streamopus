@@ -41,6 +41,8 @@ function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>): Array
 function Template() {
   const params = useSearchParams();
   const view = useStageRoom(params.get('url'), params.get('token'));
+  // LiveKit passes the egress `layout`; 'portrait' is the 9:16 stream (1080x1920).
+  const format = params.get('layout') === 'portrait' || params.get('format') === 'portrait' ? 'portrait' : 'landscape';
   const started = useRef(false);
 
   useEffect(() => {
@@ -55,7 +57,7 @@ function Template() {
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
       <div className="w-full">
-        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={view.scene} asset={assetUrl} sources={view.sources.video} />
+        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={view.scene} asset={assetUrl} sources={view.sources.video} format={format} />
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
       {sceneSound(view.scene, view.sources.audio).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}

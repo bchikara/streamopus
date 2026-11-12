@@ -75,9 +75,14 @@ const PLATFORMS: Record<Platform, { label: string; rtmpUrl: string; color: strin
 
 type StreamStatus = 'idle' | 'connecting' | 'live' | 'error';
 
+/** Which canvas a destination gets: TikTok and Instagram are vertical by default (docs/setups/02, PRISM/Streamlabs dual output). */
+type Format = 'landscape' | 'portrait';
+const defaultFormat = (p: string): Format => (p === 'tiktok' || p === 'instagram' ? 'portrait' : 'landscape');
+
 interface Destination {
   id: string;
   platform: Platform;
+  format: Format;
   label: string;
   rtmpUrl: string;
   streamKey: string;
@@ -137,7 +142,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
   });
 
   // egressId is stored per-session (one composite egress covers all destinations)
-  const egressIdRef = useRef<string | null>(null);
+  /** One running egress per canvas: a vertical destination gets its own 1080x1920 stream. */
+  const egressIdRef = useRef<Partial<Record<Format, string>>>({});
 
   const effectiveRoom = roomName || sessionId || 'default-room';
 
@@ -166,6 +172,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
               return {
                 id: `seed-${platform}`,
                 platform,
+                format: defaultFormat(platform),
                 label: preset.label,
                 rtmpUrl: preset.rtmpUrl,
                 streamKey: '',
@@ -189,6 +196,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
       return {
         id: `setup-${i}-${Date.now()}`,
         platform,
+        format: defaultFormat(d.platform),
         label: d.label || (platform === 'custom' ? (OTHER_NAMES[d.platform] ?? 'Custom RTMP') : PLATFORMS[platform].label),
         rtmpUrl: d.url,
         streamKey: d.streamKey,
@@ -207,6 +215,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
     const dest: Destination = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       platform: newDest.platform,
+      format: defaultFormat(newDest.platform),
       label: newDest.label || preset.label,
       rtmpUrl: newDest.rtmpUrl || preset.rtmpUrl,
       streamKey: newDest.streamKey,
@@ -233,35 +242,36 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
     setIsStreaming(true);
     enabled.forEach(d => setDestStatus(d.id, 'connecting'));
 
-    try {
-      const data = await apiFetch('/api/livekit/egress/start', {
-        method: 'POST',
-        body: JSON.stringify({
-          roomName: effectiveRoom,
-          destinations: enabled.map(d => ({ url: d.rtmpUrl, streamKey: d.streamKey })),
-        }),
-      });
-      egressIdRef.current = data.egressId;
-      enabled.forEach(d => setDestStatus(d.id, 'live'));
-    } catch (err) {
-      enabled.forEach(d => setDestStatus(d.id, 'error', (err as Error).message));
-      setGlobalError((err as Error).message);
-      setIsStreaming(false);
-    }
+    const formats = Array.from(new Set(enabled.map(d => d.format)));
+    const results = await Promise.all(formats.map(async (format) => {
+      const group = enabled.filter(d => d.format === format);
+      try {
+        const data = await apiFetch('/api/livekit/egress/start', {
+          method: 'POST',
+          body: JSON.stringify({ roomName: effectiveRoom, format, destinations: group.map(d => ({ url: d.rtmpUrl, streamKey: d.streamKey })) }),
+        });
+        egressIdRef.current[format] = data.egressId;
+        group.forEach(d => setDestStatus(d.id, 'live'));
+        return true;
+      } catch (err) {
+        group.forEach(d => setDestStatus(d.id, 'error', (err as Error).message));
+        setGlobalError((err as Error).message);
+        return false;
+      }
+    }));
+    if (!results.some(Boolean)) setIsStreaming(false);
   };
 
   // ─── Stop Live ─────────────────────────────────────────────────────────────
   const handleStopLive = async () => {
-    if (!egressIdRef.current) return;
+    const ids = Object.values(egressIdRef.current).filter((x): x is string => Boolean(x));
+    if (!ids.length) return;
     try {
-      await apiFetch('/api/livekit/egress/stop', {
-        method: 'POST',
-        body: JSON.stringify({ egressId: egressIdRef.current }),
-      });
+      await Promise.all(ids.map((egressId) => apiFetch('/api/livekit/egress/stop', { method: 'POST', body: JSON.stringify({ egressId }) })));
     } catch (err) {
       setGlobalError((err as Error).message);
     } finally {
-      egressIdRef.current = null;
+      egressIdRef.current = {};
       setIsStreaming(false);
       setDestinations(prev => prev.map(d => ({ ...d, status: 'idle', error: undefined })));
     }
@@ -284,8 +294,24 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
       return;
     }
 
-    // While live: add or remove from running egress
-    if (!egressIdRef.current) return;
+    // While live: add or remove from the egress of this destination's canvas
+    const egressId = egressIdRef.current[dest.format];
+    if (!egressId) {
+      if (dest.enabled) return;
+      // First destination of this canvas while live: start its stream.
+      setDestStatus(id, 'connecting');
+      try {
+        const data = await apiFetch('/api/livekit/egress/start', {
+          method: 'POST',
+          body: JSON.stringify({ roomName: effectiveRoom, format: dest.format, destinations: [{ url: dest.rtmpUrl, streamKey: dest.streamKey }] }),
+        });
+        egressIdRef.current[dest.format] = data.egressId;
+        setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
+      } catch (err) {
+        setDestStatus(id, 'error', (err as Error).message);
+      }
+      return;
+    }
     const fullUrl = dest.streamKey
       ? `${dest.rtmpUrl.replace(/\/$/, '')}/${dest.streamKey}`
       : dest.rtmpUrl;
@@ -296,7 +322,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
         setDestStatus(id, 'connecting');
         await apiFetch('/api/livekit/egress/update', {
           method: 'POST',
-          body: JSON.stringify({ egressId: egressIdRef.current, removeUrls: [fullUrl] }),
+          body: JSON.stringify({ egressId, removeUrls: [fullUrl] }),
         });
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: false, status: 'idle' } : d));
       } else {
@@ -304,7 +330,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
         setDestStatus(id, 'connecting');
         await apiFetch('/api/livekit/egress/update', {
           method: 'POST',
-          body: JSON.stringify({ egressId: egressIdRef.current, addUrls: [fullUrl] }),
+          body: JSON.stringify({ egressId, addUrls: [fullUrl] }),
         });
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
       }
@@ -477,7 +503,19 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
 
                     {/* Info */}
                     <div className="flex-1 min-w-0">
-                      <div className="text-cue-text text-sm font-medium truncate">{dest.label}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-cue-text text-sm font-medium truncate">{dest.label}</span>
+                        <button
+                          type="button"
+                          disabled={isStreaming}
+                          onClick={() => setDestinations(prev => prev.map(d => d.id === dest.id ? { ...d, format: d.format === 'portrait' ? 'landscape' : 'portrait' } : d))}
+                          title={dest.format === 'portrait' ? 'Vertical stream (9:16). Click for landscape.' : 'Landscape stream (16:9). Click for vertical.'}
+                          aria-label={`${dest.label} canvas: ${dest.format === 'portrait' ? '9:16 vertical' : '16:9 landscape'}`}
+                          className="rounded-full border border-white/[0.12] px-1.5 py-px text-[10px] font-semibold text-cue-muted hover:text-cue-text disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50"
+                        >
+                          {dest.format === 'portrait' ? '9:16' : '16:9'}
+                        </button>
+                      </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         {dest.status === 'idle' && !dest.streamKey.trim() && dest.platform !== 'custom' && (
                           <span className="text-yellow-500/80 text-xs">Needs stream key</span>
