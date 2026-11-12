@@ -25,11 +25,12 @@ interface Device { deviceId: string; label: string }
 
 const BTN = 'rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
-function Mark({ tone }: { tone: Tone }) {
-  if (tone === 'ok') return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000]" aria-label="Ready"><Check size={14} strokeWidth={3} /></span>;
-  if (tone === 'warn') return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#FFB020] text-[13px] font-bold" aria-label="Needs a look">!</span>;
-  if (tone === 'wait') return <span className="h-6 w-6 shrink-0 animate-spin rounded-full border-2 border-black/15 border-t-black" aria-label="Checking" />;
-  return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black/25 text-black/40" aria-label="Off"><Minus size={14} /></span>;
+function Mark({ tone, why }: { tone: Tone; why?: string }) {
+  // Each mark says what it means on hover; the row's note says why.
+  if (tone === 'ok') return <span title="Ready" className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000]" aria-label="Ready"><Check size={14} strokeWidth={3} /></span>;
+  if (tone === 'warn') return <span title={why ? `Worth a look: ${why}` : 'Worth a look'} className="grid h-6 w-6 shrink-0 cursor-help place-items-center rounded-full border-[1.5px] border-black bg-[#FFB020] text-[13px] font-bold" aria-label={why ? `Worth a look: ${why}` : 'Worth a look'}>!</span>;
+  if (tone === 'wait') return <span title="Checking" className="h-6 w-6 shrink-0 animate-spin rounded-full border-2 border-black/15 border-t-black" aria-label="Checking" />;
+  return <span title="Off" className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black/25 text-black/40" aria-label="Off"><Minus size={14} /></span>;
 }
 
 function Picker({ label, value, devices, onChange }: { label: string; value: string | null; devices: Device[]; onChange: (id: string) => void }) {
@@ -50,7 +51,7 @@ function Picker({ label, value, devices, onChange }: { label: string; value: str
 function Row({ tone, title, note, action }: { tone: Tone; title: ReactNode; note?: ReactNode; action?: ReactNode }) {
   return (
     <li className="flex items-start gap-3 px-3 py-3">
-      <Mark tone={tone} />
+      <Mark tone={tone} why={typeof note === 'string' ? note : undefined} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2 text-[15px] text-black">{title}</div>
         {note && <p className="mt-0.5 text-[13px] leading-snug text-[#4A4E55]">{note}</p>}
