@@ -63,6 +63,12 @@ export async function switchDevice(
 export function useLocalDevices(o: Options) {
   const { managerRef, sessionIdRef, socket, isCameraOn, isMicOn, setIsCameraOn, setIsMicOn } = o;
   const [deviceNotice, setDeviceNotice] = useState<DeviceNotice | null>(null);
+  /**
+   * What the person wants on, as opposed to what is published right now: a dropped
+   * connection unpublishes everything, and a rejoin must bring back what they had.
+   * Changed only by their own toggles, a host mute, a device stopping, or a join.
+   */
+  const wanted = useRef<Record<LocalDevice, boolean>>({ camera: true, microphone: true });
 
   const announce = useCallback((device: LocalDevice, on: boolean) => {
     if (device === 'camera') {
@@ -77,7 +83,8 @@ export function useLocalDevices(o: Options) {
   const setDevice = useCallback(async (device: LocalDevice, on: boolean) => {
     const manager = managerRef.current;
     if (!manager) return;
-    await switchDevice(manager, device, on, announce, setDeviceNotice);
+    wanted.current[device] = on;
+    if (!(await switchDevice(manager, device, on, announce, setDeviceNotice)) && on) wanted.current[device] = false;
   }, [managerRef, announce]);
 
   const toggleCamera = useCallback(() => { void setDevice('camera', !isCameraOn); }, [setDevice, isCameraOn]);
@@ -86,6 +93,7 @@ export function useLocalDevices(o: Options) {
   /** A device stopped on its own (LiveKitManager onLocalTrackEnded). Stable, so a join-time callback can keep it. */
   const lostRef = useRef<(device: LocalDevice) => void>(() => {});
   lostRef.current = (device: LocalDevice) => {
+    wanted.current[device] = false;
     announce(device, false);
     setDeviceNotice({ device, reason: 'lost' });
   };
@@ -96,6 +104,8 @@ export function useLocalDevices(o: Options) {
     toggleMic,
     onDeviceLost,
     deviceNotice,
+    /** Read what the person wants on (for a rejoin), or set it (at join). */
+    wantedDevices: wanted,
     retryDevice: useCallback((device: LocalDevice) => { void setDevice(device, true); }, [setDevice]),
     dismissDeviceNotice: useCallback(() => setDeviceNotice(null), []),
   };

@@ -19,108 +19,16 @@ import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
-import type { Room } from 'livekit-client';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect } from '@/lib/streaming/LiveKitManager';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { logger } from '@/lib/logger';
 import { stageStore } from '@/lib/studio/stageStore';
-import { useLocalDevices, type DeviceNotice, type LocalDevice } from '@/hooks/useLocalDevices';
+import { useLocalDevices } from '@/hooks/useLocalDevices';
+import { useAutoRejoin } from '@/hooks/useAutoRejoin';
 import { useStageRouting } from '@/hooks/useStageRouting';
 
-export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
-export type ConnectionQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'disconnected';
-
-export interface ConnectionMetrics {
-  rtt: number;
-  packetLoss: number;
-  jitter: number;
-  bandwidth: number;
-  bitrate: number;
-}
-
-export interface StudioParticipant {
-  socketId: string;
-  userId: string;
-  userName: string;
-  role: 'host' | 'producer' | 'guest';
-  stream: MediaStream | null;
-  screenStream: MediaStream | null;
-  mediaStream?: MediaStream | null;
-  isCameraOn: boolean;
-  isMicOn: boolean;
-  hasRaisedHand: boolean;
-  isScreenSharing: boolean;
-  connectionState: string;
-  reconnectingSince?: number;
-  connectionQuality?: ConnectionQuality;
-}
-
-export interface GlobalAudioSetting {
-  volume: number;
-  muted: boolean;
-}
-
-interface ResilientStudioContextValue {
-  sessionId: string | null;
-  /** The live LiveKit room, for publishing scene sources (webcams, screens, extra mics). */
-  getRoom: () => Room | null;
-  role: 'host' | 'producer' | 'guest';
-
-  localStream: MediaStream | null;
-  localMicStream: MediaStream | null;
-  localScreenStream: MediaStream | null;
-  screenStream: MediaStream | null;
-  audioStream: MediaStream | null;
-
-  participants: Map<string, StudioParticipant>;
-  isCameraOn: boolean;
-  isMicOn: boolean;
-  hasRaisedHand: boolean;
-  isScreenSharing: boolean;
-  isRecording: boolean;
-
-  connectionState: ConnectionState;
-  connectionQuality: ConnectionQuality;
-  connectionMetrics: ConnectionMetrics;
-  isReconnecting: boolean;
-  isAutoRejoining: boolean;
-  reconnectAttempt: number;
-  maxRetries: number;
-
-  // Audio settings (per-source volume/mute map)
-  globalAudioSettings: Map<string, GlobalAudioSetting>;
-
-  // Session lifecycle
-  joinSession: (
-    sessionId: string,
-    userId: string,
-    userName: string,
-    role: 'host' | 'producer' | 'guest',
-    config?: { isCameraOn?: boolean; isMicOn?: boolean }
-  ) => Promise<void>;
-  leaveSession: () => void;
-
-  toggleCamera: () => void;
-  toggleMic: () => void;
-  /** A camera or mic that stopped or could not start, with a one-click retry (hooks/useLocalDevices.ts). */
-  deviceNotice: DeviceNotice | null;
-  retryDevice: (device: LocalDevice) => void;
-  dismissDeviceNotice: () => void;
-  toggleRaiseHand: () => void;
-  sendReaction: (emoji: string) => void;
-  startScreenShare: () => Promise<void>;
-  stopScreenShare: () => void;
-
-  updateParticipantVolume: (sourceId: string, volume: number) => void;
-  toggleParticipantMute: (sourceId: string) => void;
-
-  // Media audio (music/SFX playback in session)
-  startMediaAudioStream: (audioElement: HTMLAudioElement) => Promise<void>;
-  stopMediaAudioStream: () => void;
-
-  // Background processor (blur or virtual background applied to camera track at the source)
-  setBackgroundEffect: (effect: BackgroundEffect) => Promise<void>;
-}
+import type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting, ResilientStudioContextValue } from './studioTypes';
+export type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting } from './studioTypes';
 
 const defaultMetrics: ConnectionMetrics = { rtt: 0, packetLoss: 0, jitter: 0, bandwidth: 0, bitrate: 0 };
 
@@ -200,7 +108,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [connectionQuality, setConnectionQuality] = useState<ConnectionQuality>('good');
   const isReconnectingDerived = connectionState === 'reconnecting' || connectionState === 'disconnected';
   const [connectionMetrics] = useState<ConnectionMetrics>(defaultMetrics);
-  const [isAutoRejoining] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const maxRetries = 10;
 
@@ -208,7 +115,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
   const studioManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const { toggleCamera, toggleMic, onDeviceLost, deviceNotice, retryDevice, dismissDeviceNotice } = useLocalDevices({
+  const { toggleCamera, toggleMic, onDeviceLost, deviceNotice, retryDevice, dismissDeviceNotice, wantedDevices } = useLocalDevices({
     managerRef: studioManagerRef, sessionIdRef, socket, isCameraOn, isMicOn, setIsCameraOn, setIsMicOn,
   });
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
@@ -237,6 +144,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
     const camOn = config?.isCameraOn ?? true;
     const micOn = config?.isMicOn ?? true;
+    wantedDevices.current = { camera: camOn, microphone: micOn };
 
     try {
       // Participants map is keyed by userId (= LiveKit identity, passed in by us).
@@ -375,10 +283,24 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
     }
-  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost]);
+  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, wantedDevices]);
+
+  const { attempt: rejoinAttempt } = useAutoRejoin({
+    livekitState, sessionIdRef, managerRef: studioManagerRef,
+    rejoin: async () => {
+      const u = userInfoRef.current;
+      const sid = sessionIdRef.current;
+      // What they had on before the drop (the drop itself unpublished everything).
+      const want = wantedDevices.current;
+      if (u && sid) await joinSession(sid, u.userId, u.userName, u.role, { isCameraOn: want.camera, isMicOn: want.microphone });
+    },
+  });
+  const isAutoRejoining = rejoinAttempt > 0;
 
   const leaveSession = useCallback(() => {
     if (sessionIdRef.current) socket?.emit('leave-studio', sessionIdRef.current);
+    // Leaving on purpose: no automatic rejoin (hooks/useAutoRejoin.ts).
+    sessionIdRef.current = null;
     stageStore.reset();
     const manager = studioManagerRef.current;
     if (manager) {
@@ -579,7 +501,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     connectionMetrics,
     isReconnecting: isReconnectingDerived,
     isAutoRejoining,
-    reconnectAttempt,
+    // One ladder for both transports: the socket's reconnects and the video room's rejoins.
+    reconnectAttempt: Math.max(reconnectAttempt, rejoinAttempt),
     maxRetries,
     globalAudioSettings,
     joinSession,

@@ -1,0 +1,99 @@
+/** Types of the studio context (contexts/ResilientStudioContext.tsx), kept apart so the provider stays small. */
+import type { Room } from 'livekit-client';
+import type { BackgroundEffect } from '@/lib/streaming/LiveKitManager';
+import type { DeviceNotice, LocalDevice } from '@/hooks/useLocalDevices';
+
+export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+export type ConnectionQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'disconnected';
+
+export interface ConnectionMetrics {
+  rtt: number;
+  packetLoss: number;
+  jitter: number;
+  bandwidth: number;
+  bitrate: number;
+}
+
+export interface StudioParticipant {
+  socketId: string;
+  userId: string;
+  userName: string;
+  role: 'host' | 'producer' | 'guest';
+  stream: MediaStream | null;
+  screenStream: MediaStream | null;
+  mediaStream?: MediaStream | null;
+  isCameraOn: boolean;
+  isMicOn: boolean;
+  hasRaisedHand: boolean;
+  isScreenSharing: boolean;
+  connectionState: string;
+  reconnectingSince?: number;
+  connectionQuality?: ConnectionQuality;
+}
+
+export interface GlobalAudioSetting {
+  volume: number;
+  muted: boolean;
+}
+
+export interface ResilientStudioContextValue {
+  sessionId: string | null;
+  /** The live LiveKit room, for publishing scene sources (webcams, screens, extra mics). */
+  getRoom: () => Room | null;
+  role: 'host' | 'producer' | 'guest';
+
+  localStream: MediaStream | null;
+  localMicStream: MediaStream | null;
+  localScreenStream: MediaStream | null;
+  screenStream: MediaStream | null;
+  audioStream: MediaStream | null;
+
+  participants: Map<string, StudioParticipant>;
+  isCameraOn: boolean;
+  isMicOn: boolean;
+  hasRaisedHand: boolean;
+  isScreenSharing: boolean;
+  isRecording: boolean;
+
+  connectionState: ConnectionState;
+  connectionQuality: ConnectionQuality;
+  connectionMetrics: ConnectionMetrics;
+  isReconnecting: boolean;
+  isAutoRejoining: boolean;
+  reconnectAttempt: number;
+  maxRetries: number;
+
+  // Audio settings (per-source volume/mute map)
+  globalAudioSettings: Map<string, GlobalAudioSetting>;
+
+  // Session lifecycle
+  joinSession: (
+    sessionId: string,
+    userId: string,
+    userName: string,
+    role: 'host' | 'producer' | 'guest',
+    config?: { isCameraOn?: boolean; isMicOn?: boolean }
+  ) => Promise<void>;
+  leaveSession: () => void;
+
+  toggleCamera: () => void;
+  toggleMic: () => void;
+  /** A camera or mic that stopped or could not start, with a one-click retry (hooks/useLocalDevices.ts). */
+  deviceNotice: DeviceNotice | null;
+  retryDevice: (device: LocalDevice) => void;
+  dismissDeviceNotice: () => void;
+  toggleRaiseHand: () => void;
+  sendReaction: (emoji: string) => void;
+  startScreenShare: () => Promise<void>;
+  stopScreenShare: () => void;
+
+  updateParticipantVolume: (sourceId: string, volume: number) => void;
+  toggleParticipantMute: (sourceId: string) => void;
+
+  // Media audio (music/SFX playback in session)
+  startMediaAudioStream: (audioElement: HTMLAudioElement) => Promise<void>;
+  stopMediaAudioStream: () => void;
+
+  // Background processor (blur or virtual background applied to camera track at the source)
+  setBackgroundEffect: (effect: BackgroundEffect) => Promise<void>;
+}
