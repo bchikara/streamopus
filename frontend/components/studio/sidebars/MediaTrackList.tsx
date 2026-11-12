@@ -1,6 +1,6 @@
 'use client';
 
-import { Music, Grid3x3, List, Upload } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { TrackTile, AudioTrack } from './TrackTile';
 
 interface MediaTrackListProps {
@@ -22,6 +22,31 @@ interface MediaTrackListProps {
   formatTime: (seconds: number) => string;
 }
 
+function Pads({ title, tracks, p }: { title: string; tracks: AudioTrack[]; p: MediaTrackListProps }) {
+  if (!tracks.length) return null;
+  return (
+    <section>
+      <h4 className="mb-2 text-[13px] font-semibold text-black">{title}</h4>
+      <div className="grid grid-cols-2 gap-2">
+        {tracks.map((track) => (
+          <TrackTile
+            key={track.id}
+            track={track}
+            isSelected={p.selectedTrack?.id === track.id}
+            isLocked={p.playMode === 'live'}
+            onSelect={p.onTrackSelect}
+            onShowOptions={(id) => p.setShowOptions(p.showOptions === id ? null : id)}
+            showOptions={p.showOptions === track.id}
+            onRename={p.onRename}
+            onDelete={p.onDelete}
+            formatTime={p.formatTime}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function MediaTrackList({
   viewMode,
   setViewMode,
@@ -40,143 +65,32 @@ export function MediaTrackList({
   onFileChange,
   formatTime,
 }: MediaTrackListProps) {
+  const p: MediaTrackListProps = { viewMode, setViewMode, searchQuery, setSearchQuery, filteredTracks, selectedTrack, playMode, showOptions, setShowOptions, onTrackSelect, onRename, onDelete, onUploadClick, fileInputRef, onFileChange, formatTime };
+  const live = playMode === 'live';
   return (
-    <>
-      {/* Search and View Toggle */}
-      <div className="p-4 space-y-3 border-b border-cue-hair">
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            placeholder="Search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 bg-cue-soft border border-cue-hair rounded-cue px-3 py-2 text-cue-text text-sm placeholder-cue-faint focus:outline-none focus:border-cue-lime/25"
-          />
-          <button
-            onClick={() => setViewMode('grid')}
-            className={`p-2 rounded-cue transition-colors ${
-              viewMode === 'grid' ? 'bg-cue-lime text-black' : 'bg-cue-soft text-cue-muted hover:text-cue-text'
-            }`}
-          >
-            <Grid3x3 className="w-5 h-5" />
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`p-2 rounded-cue transition-colors ${
-              viewMode === 'list' ? 'bg-cue-lime text-black' : 'bg-cue-soft text-cue-muted hover:text-cue-text'
-            }`}
-          >
-            <List className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Upload Button */}
-        <button
-          onClick={() => playMode !== 'live' && onUploadClick()}
-          disabled={playMode === 'live'}
-          className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-cue transition-colors font-medium text-sm ${
-            playMode === 'live'
-              ? 'bg-cue-raised text-cue-faint cursor-not-allowed opacity-50'
-              : 'bg-cue-lime hover:bg-cue-lime/90 text-black'
-          }`}
-          title={playMode === 'live' ? 'Stop streaming to upload media' : 'Upload media'}
-        >
-          <Upload className="w-4 h-4" />
-          Upload media
-        </button>
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      {live && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">Everyone hears this sound. Stop it to pick another.</p>}
+      {filteredTracks.length > 8 && (
         <input
-          ref={fileInputRef}
-          type="file"
-          accept="audio/*"
-          multiple
-          onChange={onFileChange}
-          className="hidden"
+          type="search"
+          placeholder="Find a sound"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] text-black placeholder:text-[#4A4E55] focus:outline-none"
         />
-      </div>
-
-      {/* Track Browser */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {/* Live Mode Lock Banner */}
-        {playMode === 'live' && (
-          <div className="mb-4 p-3 bg-cue-danger/10 border border-cue-danger/30 rounded-cue flex items-start gap-3">
-            <svg className="w-5 h-5 text-cue-danger flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-            </svg>
-            <div>
-              <p className="text-cue-danger text-sm font-medium">Track selection locked</p>
-              <p className="text-cue-danger/80 text-xs mt-1">
-                Click "Stop Live" to change tracks
-              </p>
-            </div>
-          </div>
-        )}
-
-        {filteredTracks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center py-12">
-            <Music className="w-16 h-16 text-cue-faint mb-4" />
-            <p className="text-cue-muted text-sm">
-              {searchQuery ? 'No tracks found' : 'No audio tracks available'}
-            </p>
-            <p className="text-cue-faint text-xs mt-1">
-              {searchQuery ? 'Try a different search' : 'Upload audio files to get started'}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {/* Preset Tracks Section */}
-            {filteredTracks.some(t => t.isPreset) && (
-              <div>
-                <h4 className="text-cue-muted text-xs font-semibold uppercase tracking-wider mb-2 px-1">
-                  Preset Audio
-                </h4>
-                <div className={viewMode === 'grid' ? 'grid grid-cols-3 gap-3' : 'space-y-2'}>
-                  {filteredTracks.filter(t => t.isPreset).map((track) => (
-                    <TrackTile
-                      key={track.id}
-                      track={track}
-                      viewMode={viewMode}
-                      isSelected={selectedTrack?.id === track.id}
-                      isLocked={playMode === 'live'}
-                      onSelect={onTrackSelect}
-                      onShowOptions={(id) => setShowOptions(showOptions === id ? null : id)}
-                      showOptions={showOptions === track.id}
-                      onRename={onRename}
-                      onDelete={onDelete}
-                      formatTime={formatTime}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* User Uploaded Tracks Section */}
-            {filteredTracks.some(t => !t.isPreset) && (
-              <div>
-                <h4 className="text-cue-muted text-xs font-semibold uppercase tracking-wider mb-2 px-1">
-                  Your Uploads
-                </h4>
-                <div className={viewMode === 'grid' ? 'grid grid-cols-3 gap-3' : 'space-y-2'}>
-                  {filteredTracks.filter(t => !t.isPreset).map((track) => (
-                    <TrackTile
-                      key={track.id}
-                      track={track}
-                      viewMode={viewMode}
-                      isSelected={selectedTrack?.id === track.id}
-                      isLocked={playMode === 'live'}
-                      onSelect={onTrackSelect}
-                      onShowOptions={(id) => setShowOptions(showOptions === id ? null : id)}
-                      showOptions={showOptions === track.id}
-                      onRename={onRename}
-                      onDelete={onDelete}
-                      formatTime={formatTime}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </>
+      )}
+      {filteredTracks.length === 0 && searchQuery && <p className="text-[13px] text-[#4A4E55]">No sound matches “{searchQuery}”.</p>}
+      <Pads title="Your sounds" tracks={filteredTracks.filter((t) => !t.isPreset)} p={p} />
+      <Pads title="Built in" tracks={filteredTracks.filter((t) => t.isPreset)} p={p} />
+      <button
+        type="button"
+        onClick={() => !live && onUploadClick()}
+        disabled={live}
+        className="flex w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-dashed border-black/40 py-2.5 text-[14px] font-medium text-black transition-colors hover:border-black hover:bg-[#F6F7F8] disabled:opacity-40"
+      >
+        <Upload className="h-4 w-4" /> Add your own sound
+      </button>
+      <input ref={fileInputRef} type="file" accept="audio/*" multiple onChange={onFileChange} className="hidden" />
+    </div>
   );
 }

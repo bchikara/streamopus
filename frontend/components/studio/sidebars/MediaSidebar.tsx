@@ -140,7 +140,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
   // Handle track selection - lazy load on demand
   const handleTrackSelect = async (track: AudioTrack) => {
     if (playMode === 'live') {
-      showToast('warning', 'Stop Live before changing tracks — switching mid-stream causes playback glitches.');
+      showToast('warning', 'Stop the sound for everyone before picking another.');
       return;
     }
 
@@ -249,7 +249,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
     if (mode === 'live') {
       if (audioRef.current.paused) {
         logger.warn('[Media] Go Live blocked: audio is paused (browsers block autoplay)');
-        showToast('warning', 'Press play first, then Go Live — browsers block audio from starting on its own.');
+        showToast('warning', 'Press play first, then Play to everyone. Browsers block sound from starting on its own.');
         setPlayMode(previousMode);
         return;
       }
@@ -451,26 +451,18 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         open={isOpen}
         onClose={onClose}
         side="right"
-        width="w-[420px]"
-        edge="right-[88px]"
+        width="w-[360px]"
+        docked
         bodyClassName="flex min-h-0 flex-1 flex-col"
         header={
-          <div className="flex-shrink-0 border-b border-cue-hair p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 id="cue-sheet-title" className="font-display text-base font-medium tracking-tight text-cue-text">
-                Sounds
-              </h2>
-              <button
-                onClick={onClose}
-                aria-label="Close media"
-                className="rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
-              >
+          <div className="flex-shrink-0 border-b-[1.5px] border-black px-4 py-3.5">
+            <div className="flex items-center justify-between">
+              <h2 id="cue-sheet-title" className="font-tape-display text-[18px] font-medium text-black">Sounds</h2>
+              <button type="button" onClick={onClose} aria-label="Close sounds" className="grid h-8 w-8 place-items-center rounded-full text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-xs leading-relaxed text-cue-muted">
-              Play applause, music beds and clips into the show. Anything played while recording is saved as its own track.
-            </p>
+            <p className="mt-0.5 text-[13px] text-[#4A4E55]">Play a sound into the show. While recording it is saved as its own track.</p>
           </div>
         }
       >
