@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Loader2 } from 'lucide-react';
+import { Wordmark } from '@/components/tape/SiteChrome';
 
 /**
  * The join wait — one component for every "getting you into the studio" moment.
@@ -42,7 +42,7 @@ interface StudioLoadingProps {
 export function StudioLoading({
   label,
   detail,
-  slowHint = 'This is taking longer than usual. Check your connection — we’re still trying.',
+  slowHint = 'This is taking longer than usual. Check your connection, we are still trying.',
   variant = 'room',
 }: StudioLoadingProps) {
   const [slow, setSlow] = useState(false);
@@ -52,83 +52,62 @@ export function StudioLoading({
     return () => clearTimeout(t);
   }, []);
 
+  // The silhouette of the light studio (top bar, stage, rail, dock), in the
+  // tape look, with the status card where the stage will be.
   return (
-    <div className="flex min-h-screen flex-col bg-cue-bg" role="status" aria-live="polite">
-      {/* Navbar skeleton — the room's chrome arrives first (Loom). */}
-      <div className="flex h-14 flex-shrink-0 items-center justify-between border-b border-cue-hair px-5">
-        <div className="flex items-center gap-3">
-          <Pulse className="h-6 w-6 rounded-cue" />
-          <Pulse className="h-3.5 w-32 rounded-full" />
-        </div>
+    <div className="flex h-screen flex-col overflow-hidden bg-white font-tape text-black" role="status" aria-live="polite">
+      <header className="flex h-[60px] flex-shrink-0 items-center justify-between px-5 sm:px-6">
+        <Wordmark className="!text-[20px]" />
         <div className="flex items-center gap-2">
-          <Pulse className="h-7 w-7 rounded-full" />
-          <Pulse className="h-7 w-7 rounded-full" />
+          <Pulse className="h-9 w-24 rounded-full" />
+          <Pulse className="h-9 w-20 rounded-full" delay={0.1} />
         </div>
-      </div>
+      </header>
 
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 px-6 py-8">
-        {variant === 'lobby' ? (
-          /* Preview beside a join panel — mirrors the real lobby's 2-column grid. */
-          <div className="grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1fr_1.5fr]">
-            <div className="order-2 space-y-3 lg:order-1">
-              <Pulse className="h-3.5 w-24 rounded-full" />
-              <Pulse className="h-11 w-full rounded-cue" delay={0.1} />
-              <Pulse className="h-11 w-full rounded-cue" delay={0.2} />
-              <Pulse className="h-12 w-40 rounded-full" delay={0.3} />
+      <div className="flex min-h-0 flex-1 gap-3 pb-4 pl-4 pr-3">
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-4">
+          <div className="relative grid w-full flex-1 place-items-center">
+            {variant === 'lobby' ? (
+              <Pulse className="absolute inset-0 rounded-[28px]" />
+            ) : (
+              <div className="absolute inset-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Pulse className="h-full w-full rounded-[28px]" />
+                <Pulse className="h-full w-full rounded-[28px]" delay={0.15} />
+              </div>
+            )}
+            <div className="relative rounded-[20px] border-2 border-black bg-white px-7 py-5 text-center shadow-[0_4px_0_0_#000]">
+              <div className="flex items-center justify-center gap-2.5">
+                <span className="h-4 w-4 flex-shrink-0 animate-spin rounded-full border-2 border-black/15 border-t-black" aria-hidden="true" />
+                <p className="font-tape-display text-[20px] font-medium">{label}</p>
+              </div>
+              {detail && <p className="mt-1 text-[14px] text-[#4A4E55]">{detail}</p>}
+              {slow && (
+                <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
+                  className="mx-auto mt-3 max-w-xs text-[13px] leading-relaxed text-[#4A4E55]">
+                  {slowHint}
+                </motion.p>
+              )}
             </div>
-            <Pulse className="order-1 aspect-video w-full rounded-cue-xl lg:order-2" delay={0.15} />
           </div>
-        ) : (
-          /* Two tiles reads as "a room"; one reads as "a video". */
-          <div className="grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2">
-            <Pulse className="aspect-video w-full rounded-cue-xl" />
-            <Pulse className="aspect-video w-full rounded-cue-xl" delay={0.15} />
-          </div>
-        )}
-
-        <div className="text-center">
-          <div className="flex items-center justify-center gap-2.5">
-            <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin text-cue-lime" />
-            <p className="text-base font-medium text-cue-text">{label}</p>
-          </div>
-          {detail && <p className="mt-1.5 text-sm text-cue-muted">{detail}</p>}
-
-          {slow && (
-            <motion.p
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
-              className="mx-auto mt-4 max-w-xs text-xs leading-relaxed text-cue-faint"
-            >
-              {slowHint}
-            </motion.p>
+          {variant === 'room' && (
+            <div className="flex h-[84px] w-[520px] max-w-full flex-shrink-0 items-center justify-center gap-3 rounded-[28px] border-2 border-black/10 px-5">
+              {[0, 0.05, 0.1, 0.15, 0.2, 0.25].map((delay, i) => <Pulse key={i} className="h-11 w-11 rounded-full" delay={delay} />)}
+            </div>
           )}
         </div>
+        {variant === 'room' && <Pulse className="h-[220px] w-16 flex-shrink-0 rounded-[22px]" delay={0.2} />}
       </div>
-
-      {/* Control-bar skeleton — completes the silhouette of the room. The lobby
-          has no control bar, so claiming one there would be a false promise. */}
-      {variant === 'room' && (
-        <div className="flex h-20 flex-shrink-0 items-center justify-center gap-3 border-t border-cue-hair">
-          {[0, 0.1, 0.2, 0.3].map((delay, i) => (
-            <Pulse key={i} className="h-11 w-11 rounded-full" delay={delay} />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
 
-/**
- * Skeleton block. Staggered so the page breathes as one surface instead of
- * flashing in lockstep.
- */
+/** Skeleton block, staggered so the page breathes as one surface. */
 function Pulse({ className, delay = 0 }: { className: string; delay?: number }) {
   return (
     <motion.div
       aria-hidden
-      className={`bg-cue-surface ${className}`}
-      animate={{ opacity: [0.55, 0.85, 0.55] }}
+      className={`bg-[#F6F7F8] ${className}`}
+      animate={{ opacity: [0.6, 1, 0.6] }}
       transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut', delay }}
     />
   );
