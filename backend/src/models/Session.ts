@@ -40,6 +40,10 @@ export interface ISession extends Document {
     videoQuality: string;
     audioQuality: string;
   };
+  /** Also save the finished show (the composited program) with each take. Off unless the host turns it on. */
+  recordProgram?: boolean;
+  /** The server recording of the program for the take being recorded (services/programRecording.ts). */
+  programRecording?: { egressId: string; recordingId: string; key: string; startedAt: Date };
 
   // Participant event tracking (for distributed recording sync)
   participantEvents: Array<{
@@ -225,6 +229,13 @@ const SessionSchema = new Schema<ISession>(
     recordingQuality: {
       videoQuality: String,
       audioQuality: String,
+    },
+    recordProgram: { type: Boolean, default: false },
+    programRecording: {
+      egressId: String,
+      recordingId: String,
+      key: String,
+      startedAt: Date,
     },
     participantEvents: [
       {

@@ -40,8 +40,11 @@ const DERIVED_STATUS = {
   },
 };
 
+/** The take part for the server recording of the finished show (services/programRecording.ts). */
+export const PROGRAM_PART = 'program';
+
 const partPath = (userId: string) => {
-  if (!/^[0-9a-f]{24}$/i.test(userId)) throw new Error(`Invalid participant id for a take: ${userId}`);
+  if (userId !== PROGRAM_PART && !/^[0-9a-f]{24}$/i.test(userId)) throw new Error(`Invalid participant id for a take: ${userId}`);
   return `takeParts.${userId}`;
 };
 

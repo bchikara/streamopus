@@ -13,6 +13,7 @@ import {
   updateSessionScript,
   joinByToken,
 } from '../controllers/sessionController';
+import { getRecordProgram, putRecordProgram } from '../controllers/programRecordingController';
 
 const router = express.Router();
 
@@ -33,5 +34,8 @@ router.get('/:id/invite-links', protect, getInviteLinks);
 router.post('/:id/check', protect, reportCheck);
 router.get('/:id/script', protect, getSessionScript);
 router.put('/:id/script', protect, updateSessionScript);
+// GET/PUT /api/sessions/:id/record-program — the "Also save the finished show" switch
+router.get('/:id/record-program', protect, getRecordProgram);
+router.put('/:id/record-program', protect, putRecordProgram);
 
 export default router;

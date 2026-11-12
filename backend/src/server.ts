@@ -54,6 +54,7 @@ import './queues/recordingProcessingQueue';
 import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
 import './queues/takeAssemblyQueue';
+import './queues/programRecordingQueue';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;

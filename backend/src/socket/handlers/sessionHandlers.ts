@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import Session from '../../models/Session';
 import { pendingJoinRequests } from './sharedState';
+import { stopProgramRecording } from '../../services/programRecording';
 
 export function registerSessionHandlers(io: Server, socket: Socket): void {
   socket.on('check-session-state', async (data: { sessionId: string; userId: string }) => {
@@ -50,6 +51,7 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
         session.activeRecordingId = undefined;
         session.recordingQuality = undefined;
         await session.save();
+        await stopProgramRecording(sessionId);
         io.to(`studio:${sessionId}`).emit('recording-stopped', {
           sessionId,
           recordingEndTime: session.recordingEndTime.getTime(),

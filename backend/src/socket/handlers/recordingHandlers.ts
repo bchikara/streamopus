@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import Session from '../../models/Session';
 import { broadcastStage, endTalksOf } from '../../services/stageState';
+import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
 
 export function registerRecordingHandlers(io: Server, socket: Socket): void {
   socket.on('start-recording', async (data: {
@@ -39,6 +40,11 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         recommendedQuality,
         recordingId,
       });
+
+      // The finished show, when the host asked for it. Its outcome goes to the whole room so every
+      // host and producer screen agrees; a failure never stops the per-person recording.
+      const program = await startProgramRecording(sessionId, recordingId);
+      if (program.state !== 'off') io.to(`studio:${sessionId}`).emit('program-recording', { sessionId, recordingId, ...program });
     } catch (error) {
       logger.error('Error starting recording', { sessionId, error: (error as Error).message });
     }
@@ -58,6 +64,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       session.activeRecordingId = undefined;
       session.recordingQuality = undefined;
       await session.save();
+      await stopProgramRecording(sessionId);
 
       io.to(`studio:${sessionId}`).emit('recording-stopped', {
         sessionId,

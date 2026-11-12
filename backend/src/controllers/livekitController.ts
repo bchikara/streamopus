@@ -2,16 +2,7 @@ import { Request, Response } from 'express';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
-
-function livekitConfig() {
-  return {
-    apiKey: process.env.LIVEKIT_API_KEY || 'devkey',
-    apiSecret: process.env.LIVEKIT_API_SECRET || 'secret',
-    wsUrl: process.env.LIVEKIT_WS_URL || 'ws://localhost:7880',
-    // The server SDK needs an http(s) address; a bare host:port made every egress call fail with "Invalid URL".
-    host: (process.env.LIVEKIT_WS_URL || 'ws://localhost:7880').replace(/^ws(s?):\/\//, 'http$1://'),
-  };
-}
+import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -70,6 +61,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    await syncStageToRoom(roomName);
     const { apiKey, apiSecret, host } = livekitConfig();
     const egressClient = new EgressClient(host, apiKey, apiSecret);
 

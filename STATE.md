@@ -2,7 +2,7 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-11 (end of session, after S1b)_
+_Last updated: 2026-11-12 (finished-show recording)_
 
 ---
 
@@ -15,6 +15,7 @@ _Last updated: 2026-11-11 (end of session, after S1b)_
 4. `f1ffe45a0` Setups: square 1:1 canvas (same model, 1080x1080 stream), portrait Spotlight preset, people preview stepper (replaced the "Preview with" dropdown).
 5. `e1e657d36` + `4c298c239` Setups: brand kits (shared brands, tokens in scenes, Brand tab, brand swatches, templates follow the brand).
 6. `5bbff9f61` Setups: save a scene as a preset and a setup as a template ("Yours" in Add scenes and New setup).
+7. (2026-11-12) Recording: "Also save the finished show" (program recording on the server, see section below).
 
 **Health at handoff:** tsc clean both sides; backend eslint 0/0; frontend eslint only the 3 pre-existing items (`scripts/recolor-lottie.js` error, 2 warnings in untouched files). All checks pass:
 - frontend `lib/stage/__checks__/`: layout, people, scene (`node --experimental-strip-types <file>`), vertical, brand, templates (`node <file>`, they bundle with esbuild)
@@ -24,13 +25,14 @@ _Last updated: 2026-11-11 (end of session, after S1b)_
 **Done in Setups so far:** S0 renderer + local egress; S1 scenes/editor/filters/transitions/Studio Mode/hotkeys; seats and framing; 16:9 + 9:16 + 1:1 canvases per destination; S1b brand kits, scene presets, setup templates. Details in the sections below.
 
 **Next, by priority:**
-1. **Composited local recording** (tracker `scene-compositor`, P1): the host's recording should also capture the program (the scene viewers see), not only per-person tracks. Keep recording behind its current interface (desktop app later, see memory/PLAN "Desktop app").
+1. ~~Composited recording~~ DONE 2026-11-12 (section "Finished-show recording" below). Open bits: the show file misses the first ~2-3 s of a take (egress start-up); production needs egress hosting (`prod-livekit-hosting`).
 2. **S2 connected destinations** (Twitch and YouTube sign-in instead of stream keys): blocked on the owner creating the Twitch developer app and the Google Cloud project with YouTube Data API (docs/setups/PLAN.md "Things only the owner can do").
 3. Then S3 audience chat on screen, S4 engagement, S5/S6 (PLAN.md).
 4. Still open from S-1: Safari and real network-drop tests, a host+guest take in the browser, slice 4 crash survival (IndexedDB + timeslice), streaming R2 upload for long takes, upload path still on GraphQL (planned REST migration).
 
 **How to run and test locally:**
 - Video server, plain: `cd Opus && LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`. For stream (egress) tests run it as `--node-ip $(ipconfig getifaddr en0) --redis-host 127.0.0.1:6379` instead.
+- Finished-show recording test: as for stream tests (colima, `cue-egress`, LiveKit with `--node-ip` and redis), turn on the switch in the caret menu next to Record, choose the **Live** scene chip (the test setup's "Starting soon" is only a "Video capture" layer, which the headless browser does not have, so it records an empty background), record, stop, then download `program/<sessionId>/<takeId>.mp4` with `R2FileManager.downloadFromR2` and look at a frame. Turn the switch off after (`PUT /api/sessions/:id/record-program {recordProgram:false}`).
 - Backend `cd backend && npm run dev`; frontend `cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https` (https://localhost:3000, API https://localhost:8000).
 - Stream tests: `colima start`, then `docker start cue-rtmp cue-egress` (containers already exist; how they were made is in `docs/local-dev.md`). Go live to `rtmp://cue-rtmp:1935/live` with any key; record with `ffmpeg -i rtmp://localhost:19350/live/<key> -t 6 -c copy out.mp4` and `ffprobe` it. `POST /api/livekit/egress/start` takes `format: 'portrait' | 'square'`.
 - Playwright in a scratch folder (`npm i playwright@1.56.1`), `channel: 'chrome'`, args `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --autoplay-policy=no-user-gesture-required`, `ignoreHTTPSErrors`.
@@ -39,6 +41,14 @@ _Last updated: 2026-11-11 (end of session, after S1b)_
 - Stream page check: `/egress?url=ws://localhost:7880&token=<jwt>&layout=portrait|square` with a hidden subscribe-only token for the room (sign with `livekit-server-sdk` after `import 'dotenv/config'`; reading the `.env` secret with grep gives a 401, the line has a trailing character).
 - Gotchas: stop the dev backend before `take-assembly.check.ts`; `backend/src/models/Session.ts`, `Project.ts` and some others use CRLF, edit without converting; scene-editor row actions only show on hover.
 - The owner's rules (memory): REST only, no new GraphQL; never cut features, build by priority; keep the tracker (https://claude.ai/artifact/91yiYFVEY4kKoRoQxgqGv8) and this section current; commit each finished piece on its own and push.
+
+## Finished-show recording (2026-11-12, BUILT + verified)
+- Owner asked for it as an **option**: the studio's Record button has a caret menu "Recording options" with **Also save the finished show** (`frontend/components/studio/RecordOptions.tsx`). Off by default, saved on the session (`Session.recordProgram`, REST `GET/PUT /api/sessions/:id/record-program`, host or producer may change it). Every take still saves each person's own tracks.
+- How: a browser cannot record part of its own page, so the web app records the program on the **server** with the same `/egress` page the stream uses: `RoomCompositeEgress` to an MP4 file in R2 at 1080p30 (`backend/src/services/programRecording.ts`). It starts and stops with the session's recording state (Stop, host ends the session, host drops out with nobody to promote, GraphQL stopSessionRecording). `programRecordingQueue` waits for LiveKit to finish the file and adds it to the take's Recording as one video track (`sourceType: 'program'`, `sourceId: 'program'`; no extracted audio track, so the show is not transcribed twice). The take part `takeParts.program` is registered when the take starts, so the Recording stays "processing" until the file is attached. If it fails to start, the room gets a `program-recording` event and the host sees a warning; the person tracks are unaffected.
+- Desktop app later: the local recorder interface is untouched; the app can capture its own window and upload the program as a normal take stream instead of the server egress.
+- Fixed on the way: the host's Stop now tells the room **before** winding down its own recorder (it used to be ~6 s late); `LocalRecorder.stop()` is safe to call twice (the room's stop echo made a second call that left the first one waiting forever; check case 14). Before any egress starts (stream or recording) the stage, scene and brand are mirrored to the room again (`syncStageToRoom`), since the mirror on join can run before the LiveKit room exists.
+- Verified: Playwright with real LiveKit + Docker egress + R2: switch on → take → Recording `ready` with the host camera track and a 1920x1080 30 fps H.264 + AAC show file showing the Live scene with the brand name tag; Recording stayed `processing` until the show file landed; switch off → no egress, no program part. REST guards: 400 on a non-boolean, 401 signed out. Checks: recorder 45/45, stitch 29, take-assembly 27, stage checks, tsc (project 5.9.3) and eslint clean on changed files.
+- Known: the file starts ~2-3 s after Record (egress start-up), so it is a little shorter than the person tracks. Test recordings from this run are in the e2e host's project.
 
 ## S1b slice 1: brand kits (2026-11-11, BUILT + verified)
 - A brand kit is its own document, shared by any of the user's setups (`backend/src/models/Brand.ts`, `utils/brandSchema.ts`, REST `/api/brands`; `Setup.brandId`). Holds colours (accent, primary, background, surface, text), heading and body fonts (10 Google Fonts), name-tag style (bar, pill, box, minimal), webcam frame (radius, border, colour) and logo.

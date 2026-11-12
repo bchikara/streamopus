@@ -6,6 +6,7 @@ import Session from '../../models/Session';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
 import mongoose from 'mongoose';
+import { stopProgramRecording } from '../../services/programRecording';
 import {
   socketToParticipant,
   pendingJoinRequests,
@@ -297,6 +298,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
             session.activeRecordingId = undefined;
             session.recordingQuality = undefined;
             await session.save();
+            await stopProgramRecording(sessionId);
 
             const { addFinalizeRecordingJob } = await import('../../queues/finalizeRecordingQueue');
             await addFinalizeRecordingJob({

@@ -380,5 +380,20 @@ console.log('\n13. 202 is not "saved": the client waits for assembly, and a fail
   ok('the take counts as failed, so the crash marker stays', failed === 1, failed);
 }
 
+console.log('\n14. stop twice at once (the host\'s click and the room\'s echo): both return, one take');
+{
+  reset();
+  await orch.start(base('rec-14', { camera: camStream() }));
+  await tick(20);
+  let done = 0;
+  const first = orch.stop().then(() => { done++; });
+  const second = orch.stop().then(() => { done++; });
+  const timeout = new Promise((r) => setTimeout(r, 2000, 'timeout'));
+  const outcome = await Promise.race([Promise.all([first, second]).then(() => 'both'), timeout]);
+  ok('both stop() calls resolve', outcome === 'both' && done === 2, { outcome, done });
+  const failed = await orch.waitForUploads();
+  ok('one segment, one take-complete', uploads.length === 1 && takeCalls.length === 1 && failed === 0, { uploads: uploads.length, takes: takeCalls.length, failed });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

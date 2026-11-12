@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import mongoose, { HydratedDocument } from 'mongoose';
 import Session, { ISession } from '../../models/Session';
+import { stopProgramRecording } from '../../services/programRecording';
 import { GraphQLContext } from '../context';
 
 type ParticipantEvent = ISession['participantEvents'][number];
@@ -94,6 +95,7 @@ export const sessionResolvers = {
         session.recordingActive = false;
         session.recordingEndTime = new Date();
         await session.save();
+        await stopProgramRecording(sessionId);
         return serializeSession(session);
       } catch (error) {
         if (error instanceof GraphQLError) throw error;

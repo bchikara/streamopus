@@ -4,6 +4,16 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 ---
 
+## Session — 2026-11-12 (finished-show recording)
+
+**Asked to continue** with the tracker's `scene-compositor` (P1). Talked it through with the owner first: Cue already records each person; the gap was one video of the show as viewers saw it. Owner: make it an option.
+
+**Built and verified:** "Also save the finished show" switch in a caret menu next to Record (saved per session). The server records the program with the stream's `/egress` page to an MP4 in R2 and adds it to the take's Recording as a `program` track. Verified in Chrome with real LiveKit, Docker egress and R2 (1080p30, Live scene with brand name tag); switch off records nothing extra. Fixed on the way: host Stop reached the server ~6 s late; `LocalRecorder.stop()` hung when called twice (new check case 14); stage mirrored to the room before any egress. Details in `STATE.md` → "Finished-show recording".
+
+**Pick up here:** `STATE.md` → "START HERE". Next is S2 once the owner creates the Twitch and Google apps; meanwhile the S-1 leftovers.
+
+---
+
 ## Session — 2026-11-11 evening (Setups: seats and framing; health check after a laptop shutdown)
 
 **Asked to continue.** I first started on browser-verifying the S-1 recording work; the owner stopped that: the thread to continue was **Setups**, plus keeping the tracker current. Lesson: "continue" for this owner means the Setups thread in `docs/setups/PLAN.md` and the tracker, not the oldest open item.

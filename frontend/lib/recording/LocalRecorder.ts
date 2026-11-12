@@ -79,6 +79,8 @@ export class LocalRecorder {
   private ended = false;
   private truncationReason: string | null = null;
   private stopResolve: (() => void) | null = null;
+  /** The stop in progress: a second stop() (the host's click and the room's echo) waits on the same one. */
+  private stopping: Promise<void> | null = null;
   private trackCleanup: (() => void) | null = null;
 
   constructor(options: RecorderOptions) {
@@ -278,7 +280,9 @@ export class LocalRecorder {
   /** Ends the take. Resolves after the final segment has been handed to onSegment and onTakeEnd has fired. */
   async stop(): Promise<void> {
     if (this.ended || !this.takeStartedAt) return;
+    if (this.stopping) return this.stopping;
     const done = new Promise<void>((resolve) => { this.stopResolve = resolve; });
+    this.stopping = done;
     this.pendingStream = null;
     const recorder = this.mediaRecorder;
     if (this.waiting || !recorder || recorder.state === 'inactive') {

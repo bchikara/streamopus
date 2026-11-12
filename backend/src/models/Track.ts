@@ -6,7 +6,7 @@ export interface ITrack extends Document {
 
   // Source identification
   sourceId: string; // 'camera-1', 'screen-1', 'mic-1', etc.
-  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'hdmi' | 'browser';
+  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'hdmi' | 'browser' | 'program';
   sourceName: string; // Display name: "John's Camera", "Screen Share", etc.
 
   // Track type
@@ -95,7 +95,7 @@ const TrackSchema = new Schema<ITrack>(
     },
     sourceType: {
       type: String,
-      enum: ['camera', 'screen', 'mic', 'system-audio', 'hdmi', 'browser'],
+      enum: ['camera', 'screen', 'mic', 'system-audio', 'hdmi', 'browser', 'program'],
       required: true,
     },
     sourceName: {

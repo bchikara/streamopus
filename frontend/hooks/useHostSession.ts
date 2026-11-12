@@ -315,12 +315,14 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       const recordingId = currentRecording?.id;
       const recordingStartTime = currentRecording?.startTime || Date.now();
 
+      // Tell the room first: everyone (and the server's finished-show recording) stops at the moment
+      // the host clicked, not after the host's own recorder has wound down.
+      if (recordingId) socket?.emit('stop-recording', { sessionId, recordingId });
+      const endTime = Date.now();
+
       await stopRecording();
 
-      if (recordingId) {
-        setCompletedRecordingData({ recordingId, startTime: recordingStartTime, endTime: Date.now() });
-        socket?.emit('stop-recording', { sessionId, recordingId });
-      }
+      if (recordingId) setCompletedRecordingData({ recordingId, startTime: recordingStartTime, endTime });
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error('[Host] Failed to stop recording:', error);

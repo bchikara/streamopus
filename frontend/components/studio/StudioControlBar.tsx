@@ -7,6 +7,7 @@ import type { Socket } from 'socket.io-client';
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import ConnectionIndicator from '@/components/studio/ConnectionIndicator';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
+import { RecordOptions } from '@/components/studio/RecordOptions';
 import { ConnectionQuality, ConnectionState } from '@/lib/connection/types';
 import {
   Mic, Video, Smile, Hand, FileText, PhoneOff,
@@ -137,6 +138,7 @@ export function StudioControlBar({
             <span>{isRecordingTransitioning ? 'Processing...' : isRecording ? 'Recording' : 'Record'}</span>
           </button>
         )}
+        {canRecord && <RecordOptions sessionId={sessionId} isRecording={isRecording} socket={socket} onShowToast={onShowToast} />}
 
         <button
           onClick={onToggleMic}

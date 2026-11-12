@@ -1,0 +1,144 @@
+import Session from '../models/Session';
+import { env } from '../config/env';
+import { logger } from '../utils/logger';
+import { egressClient, syncStageToRoom } from './livekitServer';
+import { ensureRecording, setTakePart, PROGRAM_PART } from './takeParts';
+import { addProgramRecordingJob } from '../queues/programRecordingQueue';
+
+/**
+ * The finished show: an optional extra track on a take that looks exactly like
+ * what viewers saw (scenes, layout, name tags, brand, overlays), next to the
+ * per-person tracks every take already has.
+ *
+ * A browser cannot record part of its own page, so the web app records the
+ * program on the server with the same /egress page the live stream uses
+ * (Riverside and StreamYard record their composites server-side too). The
+ * host's local recording interface is untouched: the desktop app can later
+ * capture its own window and upload the program as a normal take stream instead.
+ *
+ * Start and stop follow the session's recording state, so every way a take
+ * ends (Stop, the host ending the session, the host dropping out) also ends
+ * the program recording.
+ */
+
+export type ProgramStartResult = { state: 'off' } | { state: 'on' } | { state: 'failed'; reason: string };
+
+export function programKey(sessionId: string, recordingId: string): string {
+  return `program/${sessionId}/${recordingId.replace(/[^\w.-]/g, '_')}.mp4`;
+}
+
+async function startEgress(sessionId: string, key: string): Promise<string> {
+  const { EncodedFileOutput, EncodedFileType, S3Upload, EncodingOptionsPreset } = await import('livekit-server-sdk');
+  const file = new EncodedFileOutput({
+    fileType: EncodedFileType.MP4,
+    filepath: key,
+    output: {
+      case: 's3',
+      value: new S3Upload({
+        accessKey: env.R2_ACCESS_KEY_ID,
+        secret: env.R2_SECRET_ACCESS_KEY,
+        bucket: env.R2_BUCKET_NAME,
+        endpoint: env.R2_ENDPOINT,
+        region: 'auto',
+        forcePathStyle: true,
+      }),
+    },
+  });
+  const client = await egressClient();
+  const info = await client.startRoomCompositeEgress(sessionId, file, {
+    layout: 'stage',
+    ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
+    encodingOptions: EncodingOptionsPreset.H264_1080P_30,
+  });
+  return info.egressId;
+}
+
+/**
+ * The take's Recording is shared with every participant's tracks; the program
+ * is one more part of it, so the Recording stays "processing" until the show
+ * file is attached too. Idempotent. Returns the Recording's id.
+ */
+async function markAssembling(t: { sessionId: string; recordingId: string; startedAt?: Date; projectId: string; userId: string; name?: string }): Promise<string> {
+  const recording = await ensureRecording({
+    recordingClientId: t.recordingId,
+    userId: t.userId,
+    projectId: t.projectId,
+    sessionId: t.sessionId,
+    name: t.name || 'Recording',
+    streams: {},
+    startedAt: t.startedAt ? new Date(t.startedAt).getTime() : undefined,
+  });
+  await setTakePart(String(recording._id), PROGRAM_PART, 'assembling');
+  return String(recording._id);
+}
+
+/** Called when a take starts. Never throws: the per-person recording goes ahead whatever happens here. */
+export async function startProgramRecording(sessionId: string, recordingId: string): Promise<ProgramStartResult> {
+  try {
+    const session = await Session.findById(sessionId).select('recordProgram programRecording projectId userId name');
+    if (!session?.recordProgram) return { state: 'off' };
+    if (!env.R2_ENDPOINT || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) {
+      return { state: 'failed', reason: 'File storage is not set up on this server' };
+    }
+    // A program recording left over from a take that never stopped cleanly is closed out first.
+    if (session.programRecording?.egressId) await stopProgramRecording(sessionId);
+
+    const key = programKey(sessionId, recordingId);
+    await syncStageToRoom(sessionId);
+    const egressId = await startEgress(sessionId, key);
+    const startedAt = new Date();
+    await Session.updateOne({ _id: sessionId }, { $set: { programRecording: { egressId, recordingId, key, startedAt } } });
+    // Registered now, not at stop: the host's own tracks often finish assembling before the show file
+    // exists, and the Recording must not read "ready" in between.
+    if (session.projectId) await markAssembling({ sessionId, recordingId, startedAt, projectId: String(session.projectId), userId: String(session.userId), name: session.name });
+    logger.info('Program recording started', { sessionId, recordingId, egressId });
+    return { state: 'on' };
+  } catch (error) {
+    logger.error('Program recording failed to start', { sessionId, recordingId, error: (error as Error).message });
+    return { state: 'failed', reason: 'The video server could not start recording the show' };
+  }
+}
+
+/**
+ * Called whenever a take ends. Claims the running program recording in one
+ * write (so two stop paths never both handle it), stops the egress, and hands
+ * the file to the program-recording queue, which attaches it to the take's
+ * Recording once LiveKit has finished writing it. Never throws.
+ */
+export async function stopProgramRecording(sessionId: string): Promise<void> {
+  try {
+    const prior = await Session.findOneAndUpdate(
+      { _id: sessionId, 'programRecording.egressId': { $type: 'string' } },
+      { $unset: { programRecording: 1 } },
+      { new: false, projection: { programRecording: 1, projectId: 1, userId: 1, name: 1 } },
+    );
+    const program = prior?.programRecording;
+    if (!prior || !program?.egressId) return;
+
+    try {
+      await (await egressClient()).stopEgress(program.egressId);
+    } catch (error) {
+      // Already ended on its own (room closed, limit reached): the queue still collects the file.
+      logger.warn('Program recording stop: egress already ended', { egressId: program.egressId, error: (error as Error).message });
+    }
+    if (!prior.projectId) {
+      logger.warn('Program recording has no project to save into', { sessionId, egressId: program.egressId });
+      return;
+    }
+
+    const recordingId = await markAssembling({
+      sessionId, recordingId: program.recordingId, startedAt: program.startedAt,
+      projectId: String(prior.projectId), userId: String(prior.userId), name: prior.name,
+    });
+    await addProgramRecordingJob({
+      egressId: program.egressId,
+      recordingId,
+      hostUserId: String(prior.userId),
+      key: program.key,
+      name: prior.name || 'Recording',
+    });
+    logger.info('Program recording stopped', { sessionId, egressId: program.egressId });
+  } catch (error) {
+    logger.error('Program recording failed to stop', { sessionId, error: (error as Error).message });
+  }
+}
