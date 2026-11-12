@@ -54,7 +54,7 @@ export default function EmojiReactionPicker({
   return (
     <div
       ref={pickerRef}
-      className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-[#2a2d45]/95 backdrop-blur-xl border border-cue-hair-strong rounded-2xl shadow-2xl p-3 z-[100] animate-scale-in"
+      className="absolute bottom-full left-1/2 z-[100] mb-3 -translate-x-1/2 rounded-[18px] border-2 border-black bg-white p-2 shadow-[0_4px_0_0_#000] animate-scale-in"
       style={{
         animation: 'scaleIn 0.2s ease-out',
       }}
@@ -72,14 +72,14 @@ export default function EmojiReactionPicker({
         }
       `}</style>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1">
         {REACTION_EMOJIS.map((reaction) => (
           <button
             key={reaction.emoji}
             onClick={() => {
               onSelectEmoji(reaction.emoji);
             }}
-            className="w-12 h-12 rounded-xl bg-cue-hover hover:bg-cue-press hover:scale-110 flex items-center justify-center text-2xl transition-all duration-200 active:scale-95"
+            className="grid h-11 w-11 place-items-center rounded-full text-[24px] transition-transform duration-150 hover:scale-110 hover:bg-[#F6F7F8] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
             title={reaction.name}
           >
             {reaction.emoji}
