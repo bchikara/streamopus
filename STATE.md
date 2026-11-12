@@ -2,7 +2,7 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-11-12 (finished-show recording; next = P0 studio reliability)_
+_Last updated: 2026-11-12 (P0 studio reliability items 1-8 done; next = item 9 crash survival)_
 
 ---
 

@@ -10,9 +10,17 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 **Built and verified:** "Also save the finished show" switch in a caret menu next to Record (saved per session). The server records the program with the stream's `/egress` page to an MP4 in R2 and adds it to the take's Recording as a `program` track. Verified in Chrome with real LiveKit, Docker egress and R2 (1080p30, Live scene with brand name tag); switch off records nothing extra. Fixed on the way: host Stop reached the server ~6 s late; `LocalRecorder.stop()` hung when called twice (new check case 14); stage mirrored to the room before any egress. Details in `STATE.md` → "Finished-show recording".
 
-**Direction change (owner, end of session):** while S2 waits on the owner's Twitch and Google apps, build the open P0 studio-reliability items first (refresh rejoin, host migration, late joiner, recording linkage, host mute/remove, track-ended recovery, upload guard, token refresh, crash survival, cross-browser). Order in `STATE.md` → "START HERE".
+**Direction change (owner):** while S2 waits on the owner's Twitch and Google apps, build the open P0 studio-reliability items first. Done the same session, each verified in Chrome with a host and a guest (real LiveKit) and committed on its own:
+- Page refresh rejoin (`9706ce34b`): a refresh no longer bounces to the green room; recording resumes on the take's timeline (take start + server clock, camera wait, stitcher pads a late start); host Stop works after a refresh. Late joiners covered by the same path.
+- Host drops out (`1af4cec50`, owner chose "wait for host"): everyone keeps recording, guests see "The host is reconnecting", 3 min grace (`HOST_GRACE_SECONDS`), then the take is saved and the show ends; guests get an end screen that waits for their upload. Nobody is promoted any more.
+- Dead legacy recording path removed (`db29befa2`): the old single-blob REST/GraphQL endpoints and queues that held the linkage bugs.
+- Host/producer moderation (`bd7d1ff66`): mute, camera off, remove (join link refuses removed people).
+- Camera/mic recovery (`bf0008a5a`): notice with one-click "Turn camera back on"; failed turn-on rolls back.
+- Abandoned R2 multipart uploads cleaned hourly (`6fe6e5c65`); leave warning verified.
+- Auto-rejoin of the video room with a fresh token, one reconnect ladder (`2a414f0f1`).
+- Fixed on the way: a flaky 1 ms first-segment offset in the recorder (`ab7b1c778`).
 
-**Pick up here:** `STATE.md` → "START HERE", item 1 `live-refresh-rejoin`.
+**Pick up here:** `STATE.md` → "START HERE", item 9: `rec-crash-survival` (S-1 slice 4: keep segments in IndexedDB so a crash or refresh loses at most one timeslice; today the refreshing person's pre-refresh footage is black in their track), then `rec-cross-browser`. Then S2 as soon as the owner has the Twitch and Google apps.
 
 ---
 
