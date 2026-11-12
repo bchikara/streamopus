@@ -24,7 +24,7 @@ const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; 
   { id: 'people', label: 'People', Icon: Users },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
   { id: 'media', label: 'Sounds', Icon: Music, runOnly: true },
-  { id: 'stream', label: 'Stream', Icon: MonitorPlay, runOnly: true },
+  { id: 'stream', label: 'Scenes', Icon: MonitorPlay, runOnly: true },
 ];
 
 export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onToggle }: SidebarIconRailProps) {
@@ -33,7 +33,7 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
       role="tablist"
       aria-label="Studio panels"
       aria-orientation="vertical"
-      className="fixed right-3 top-1/2 z-50 flex w-16 -translate-y-1/2 flex-col items-center gap-1 rounded-[22px] border-2 border-black bg-white py-2 shadow-[0_4px_0_0_#000]"
+      className="flex w-16 shrink-0 flex-col items-center gap-1 self-start rounded-[22px] border-2 border-black bg-white py-2"
     >
       {TABS.filter((t) => canRun || !t.runOnly).map(({ id, label, Icon }) => {
         const on = active === id;

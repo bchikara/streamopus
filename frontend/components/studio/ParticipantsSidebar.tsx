@@ -71,7 +71,7 @@ export function ParticipantsSidebar({
       onClose={onClose}
       side="right"
       width="w-[380px]"
-      edge="right-[88px]"
+      docked
       header={
         <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
           <h2 id="cue-sheet-title" className="flex items-center gap-2 font-tape-display text-[18px] font-medium text-black">

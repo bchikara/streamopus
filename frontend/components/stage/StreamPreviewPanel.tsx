@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Sheet } from '@/components/cue/Sheet';
 import type { SeatLook } from '@/lib/studio/routing';
 import type { Brand } from '@/lib/stage/brand';
@@ -11,9 +11,9 @@ import type { Scene } from '@/lib/stage/scene';
 import { assetUrl } from '@/lib/stage/assets';
 
 /**
- * "What viewers see": the same SceneRenderer the stream uses (app/egress),
- * fed from the same stage list, so the host can check the output while
- * running the show. Host and producers only.
+ * The Scenes panel: "what viewers see" on top (the same SceneRenderer the
+ * stream uses, app/egress, fed from the same stage list) and the scene list
+ * below it, like OBS's preview and scene dock. Host and producers only.
  */
 
 interface Props {
@@ -35,9 +35,11 @@ interface Props {
   looks?: Record<string, SeatLook>;
   onSwap?: (a: string, b: string) => void;
   onLook?: (userId: string, look: SeatLook) => void;
+  /** The scene list (SceneList), shown under the preview. */
+  children?: ReactNode;
 }
 
-export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, brand, sources, next, onTransition, looks = {}, onSwap, onLook }: Props) {
+export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, brand, sources, next, onTransition, looks = {}, onSwap, onLook, children }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const [format, setFormat] = useState<'landscape' | 'portrait' | 'square'>('landscape');
   const portrait = format === 'portrait';
@@ -51,38 +53,44 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
   const seats = onSwap ? { selected: selected?.key ?? null, onSelect: (k: string) => setPicked((cur) => (cur === k ? null : k)), onSwap, accent: '#C7F000' } : undefined;
   const sharer = Array.from(onStage.values()).find((p) => p.isScreenSharing && p.screenStream);
   const screen = sharer?.screenStream ? { key: `${sharer.userId}-screen`, name: sharer.userName, stream: sharer.screenStream } : null;
+  const hint = 'text-[12px] leading-relaxed text-[#4A4E55]';
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" width="w-[420px]" edge="right-[88px]" title="What viewers see">
-      <div className="space-y-3 p-5">
-        <div role="radiogroup" aria-label="Which stream to preview" className="grid grid-cols-3 gap-1 rounded-full bg-white/[0.05] p-1">
-          {([['landscape', '16:9'], ['portrait', '9:16'], ['square', '1:1']] as const).map(([value, label]) => (
-            <button key={value} type="button" role="radio" aria-checked={format === value} onClick={() => setFormat(value)}
-              className={`rounded-full py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${format === value ? 'bg-cue-lime text-black' : 'text-cue-muted hover:text-cue-text'}`}>
-              {label}
-            </button>
-          ))}
+    <Sheet open={isOpen} onClose={onClose} side="right" width="w-[380px]" docked title="Scenes">
+      <div className="space-y-4 p-4">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <p className="text-[13px] font-semibold">{next ? `On air: ${scene?.name ?? 'Auto layout'}` : 'What viewers see'}</p>
+            <div role="radiogroup" aria-label="Which stream to preview" className="flex rounded-full border-[1.5px] border-black p-0.5">
+              {([['landscape', '16:9'], ['portrait', '9:16'], ['square', '1:1']] as const).map(([value, label]) => (
+                <button key={value} type="button" role="radio" aria-checked={format === value} onClick={() => setFormat(value)}
+                  className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${format === value ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={`overflow-hidden rounded-[14px] border-[1.5px] border-black bg-[#111] ${narrow}`}>
+            <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} brand={brand} />
+          </div>
+          {seats && tiles.length > 1 && !selected && <p className={hint}>Drag a person onto someone else to swap seats. Click a person to frame them.</p>}
+          {selected && onLook && (
+            <SeatFraming name={selected.name} look={{ fit: selected.fit ?? 'fill', fx: selected.fx ?? 50, fy: selected.fy ?? 50 }} onChange={(look) => onLook(selected.key, look)} onDone={() => setPicked(null)} />
+          )}
+          {portrait && <p className={hint}>Destinations set to 9:16 get this picture. People sit in the phone-safe area.</p>}
+          {format === 'square' && <p className={hint}>Destinations set to 1:1 get this picture.</p>}
         </div>
         {next && (
-          <div>
-            <p className="mb-1.5 flex items-center justify-between text-xs font-semibold text-cue-muted"><span>Preview: {next.name}</span>
-              <button type="button" onClick={onTransition} className="rounded-full bg-cue-lime px-3 py-1 text-xs font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">Transition</button>
+          <div className="space-y-2">
+            <p className="flex items-center justify-between text-[13px] font-semibold">Next: {next.name}
+              <button type="button" onClick={onTransition} className="rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">Transition</button>
             </p>
-            <div className={`overflow-hidden rounded-cue border-2 border-dashed border-cue-lime/60 ${narrow ? 'mx-auto w-1/2' : ''}`}>
+            <div className={`overflow-hidden rounded-[14px] border-[1.5px] border-dashed border-black bg-[#111] ${narrow ? 'mx-auto w-1/2' : ''}`}>
               <SceneRenderer tiles={tiles} scene={next} mode="edit" asset={assetUrl} sources={sources} screen={screen} format={format} brand={brand} />
             </div>
           </div>
         )}
-        {next && <p className="text-xs font-semibold text-cue-muted">Program: {scene?.name ?? 'Auto layout'}</p>}
-        <div className={`overflow-hidden rounded-cue border ${next ? 'border-cue-live/60' : 'border-cue-hair'} ${narrow}`}>
-          <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} brand={brand} />
-        </div>
-        {portrait && <p className="text-xs leading-relaxed text-cue-muted">The vertical stream follows this scene: people sit in the phone-safe area, titles stay clear of the app&apos;s buttons. Destinations set to 9:16 get this picture.</p>}
-        {format === 'square' && <p className="text-xs leading-relaxed text-cue-muted">The square stream follows this scene. Destinations set to 1:1 get this picture.</p>}
-        {seats && tiles.length > 1 && !selected && <p className="text-xs leading-relaxed text-cue-muted">Drag a person onto someone else to swap seats. Click a person to frame them.</p>}
-        {selected && onLook && (
-          <SeatFraming name={selected.name} look={{ fit: selected.fit ?? 'fill', fx: selected.fx ?? 50, fy: selected.fy ?? 50 }} onChange={(look) => onLook(selected.key, look)} onDone={() => setPicked(null)} />
-        )}
-        <p className="text-xs leading-relaxed text-cue-muted">This is the stream: only people on stage, in this layout, with name tags. Backstage guests and producers never appear in it.</p>
+        {children}
+        <p className={hint}>Only people on stage appear in the stream. Backstage guests and producers never do.</p>
       </div>
     </Sheet>
   );

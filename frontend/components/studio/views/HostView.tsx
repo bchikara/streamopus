@@ -13,9 +13,8 @@ import { BackstageStrip } from '@/components/studio/backstage/BackstageStrip';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
 import { StreamPreviewPanel } from '@/components/stage/StreamPreviewPanel';
-import { SceneStrip } from '@/components/stage/SceneStrip';
-import CleanStudioSettingsPanel from '@/components/studio/modals/CleanStudioSettingsPanel';
-import AllSettingsModal from '@/components/studio/modals/AllSettingsModal';
+import { SceneHotkeys, SceneList } from '@/components/stage/SceneStrip';
+import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
 import { MediaSidebar } from '@/components/studio/sidebars';
 import EndSessionModal from '@/components/studio/modals/EndSessionModal';
@@ -114,7 +113,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // Modal states
   const [showInvitePeople, setShowInvitePeople] = useState(false);
   const [showStudioSettings, setShowStudioSettings] = useState(false);
-  const [showAllSettings, setShowAllSettings] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
   const [showInviteCard, setShowInviteCard] = useState(true);
   // One panel slot on the right: opening one closes the other.
@@ -275,7 +273,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-white font-tape text-black">
+    <div className="relative flex h-screen flex-col overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
 
       {Array.from(participants.values()).map((p) => (
@@ -296,28 +294,24 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           />
         ))}
 
-      <SidebarIconRail
-        canRun={canRun}
+
+      {canRun && <SceneHotkeys scene={backstage.liveScene} socket={socket} sessionId={sessionId} studio={studio} />}
+
+      <StudioTopBar
+        sessionId={sessionId}
+        title={sessionName}
         isHost={isHost}
-        active={panel}
-        joinRequestCount={joinRequests.length}
-        onToggle={togglePanel}
+        canRun={canRun}
+        roomRecording={beingRecorded}
+        recordingDurationMs={recordingDuration}
+        onSettings={() => setShowStudioSettings(true)}
+        onInvite={() => setShowInvitePeople(true)}
+        onLiveStream={() => setShowLiveStreamPanel(true)}
       />
 
-      {/* Main Content */}
-      <div className="flex-1 flex relative z-10">
-        <div className="flex-1 flex flex-col min-h-0">
-          <StudioTopBar
-            sessionId={sessionId}
-            title={sessionName}
-            isHost={isHost}
-            canRun={canRun}
-            roomRecording={beingRecorded}
-            recordingDurationMs={recordingDuration}
-            onSettings={() => setShowStudioSettings(true)}
-            onInvite={() => setShowInvitePeople(true)}
-            onLiveStream={() => setShowLiveStreamPanel(true)}
-          />
+      {/* Stage, then the open panel (docked, nothing covered), then the rail. */}
+      <div className="relative z-10 flex min-h-0 flex-1 gap-3 pb-4 pl-4 pr-3">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
 
           {/* Video Area */}
           <div className="flex-1 flex flex-col min-h-0">
@@ -333,8 +327,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               />
             )}
 
-            <div className="flex-1 relative flex items-center justify-center px-6 py-6 min-h-0">
-              <div className={`relative w-full h-full ${showScriptEditor ? 'max-w-[75%]' : 'max-w-[85%]'} max-h-full mx-auto transition-all duration-300`}>
+            <div className="flex-1 relative flex items-center justify-center px-0 pb-3 min-h-0">
+              <div className={`relative w-full h-full max-w-full max-h-full mx-auto transition-all duration-300`}>
                 <GuestBackstage
                   place={role === 'guest' ? backstage.place : null}
                   hostName={backstage.hostName}
@@ -382,8 +376,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 />
               </div>
             </div>
-
-            {canRun && <SceneStrip scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />}
 
             {canRun && (
               <BackstageStrip
@@ -446,7 +438,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
             />
           </div>
         </div>
-      </div>
 
       <ParticipantsSidebar
         isOpen={panel === 'people'}
@@ -465,20 +456,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           Array.from(participants.values()).forEach((p) => { if (p.isMicOn) socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
         } : undefined}
       />
-
-      {/* Modals — mounted unconditionally and driven by `isOpen`. Do NOT wrap
-          these in `{showX && ...}`: each one owns an AnimatePresence keyed on
-          isOpen, and an outer gate unmounts that wrapper the instant the flag
-          flips, so the exit animation never plays and the modal hard-cuts out. */}
-      <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
-      <CleanStudioSettingsPanel
-        isOpen={showStudioSettings}
-        onClose={() => setShowStudioSettings(false)}
-        onOpenAllSettings={() => { setShowStudioSettings(false); setShowAllSettings(true); }}
-      />
-      <AllSettingsModal isOpen={showAllSettings} onClose={() => setShowAllSettings(false)} />
-      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} />
-
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
       {canRun && (
         <StreamPreviewPanel
@@ -496,9 +473,10 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           sources={sceneSources.streams}
           next={studioOn && nextScene ? backstage.liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
           onTransition={() => { const ls = backstage.liveScene; if (ls && nextScene) socket?.emit('scene:set', { sessionId, setupId: ls.setupId, sceneId: nextScene }); setNextScene(null); }}
-        />
+        >
+          <SceneList scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />
+        </StreamPreviewPanel>
       )}
-
       <ChatSidebar
         isOpen={panel === 'chat'}
         onClose={closePanel}
@@ -507,6 +485,26 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         currentUserName={resolveUserName(user, 'User')}
         socket={socket}
       />
+
+      <SidebarIconRail
+        canRun={canRun}
+        isHost={isHost}
+        active={panel}
+        joinRequestCount={joinRequests.length}
+        onToggle={togglePanel}
+      />
+      </div>
+
+
+      {/* Modals — mounted unconditionally and driven by `isOpen`. Do NOT wrap
+          these in `{showX && ...}`: each one owns an AnimatePresence keyed on
+          isOpen, and an outer gate unmounts that wrapper the instant the flag
+          flips, so the exit animation never plays and the modal hard-cuts out. */}
+      <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
+      <StudioSettings isOpen={showStudioSettings} onClose={() => setShowStudioSettings(false)} />
+      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={backstage.liveScene?.setupId} />
+
+
 
       <EndSessionModal
         isOpen={showEndSessionModal}

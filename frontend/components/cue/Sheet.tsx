@@ -25,6 +25,7 @@ export function Sheet({
   footer,
   bodyClassName = 'min-h-0 flex-1 overflow-y-auto',
   edge,
+  docked = false,
   children,
 }: {
   open: boolean;
@@ -48,6 +49,12 @@ export function Sheet({
    * passes right-14 so its panels open beside the panel rail, not over it.
    */
   edge?: string;
+  /**
+   * Studio panels: render in the page flow as a column (the parent row places
+   * it between the stage and the rail) instead of floating over the room.
+   * Nothing is covered, so there is no shadow and no dimming.
+   */
+  docked?: boolean;
   children: React.ReactNode;
 }) {
   const panelRef = useOverlayBehavior({ open: open && modal, onClose });
@@ -69,6 +76,33 @@ export function Sheet({
       };
 
   const titleId = title ? 'cue-sheet-title' : undefined;
+
+  const titleRow = header ?? (title && (
+    <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
+      <h2 id={titleId} className="font-tape-display text-[18px] font-medium text-black">{title}</h2>
+      <button type="button" onClick={onClose} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+        <X size={16} />
+      </button>
+    </div>
+  ));
+
+  if (docked) {
+    if (!open) return null;
+    return (
+      <motion.aside
+        role="complementary"
+        aria-labelledby={titleId}
+        initial={reduced ? { opacity: 0 } : { opacity: 0, x: 16 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.18, ease: CUE_EASE }}
+        className={`flex h-full ${width} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black`}
+      >
+        {titleRow}
+        <div className={bodyClassName}>{children}</div>
+        {footer && <div className="flex-shrink-0 border-t-[1.5px] border-black p-4">{footer}</div>}
+      </motion.aside>
+    );
+  }
 
   return (
     <AnimatePresence>
