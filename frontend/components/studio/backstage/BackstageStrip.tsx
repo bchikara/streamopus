@@ -55,7 +55,13 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
   const present = Array.from(participants.values());
   const waiting = present.filter((p) => p.role === 'guest' && placeOf(state, p.userId) === 'backstage');
   const presentIds = new Set(present.map((p) => p.userId));
-  const missing = crew.filter((c) => c.role === 'guest' && !presentIds.has(c.userId) && c.userId !== me);
+  // A guest who rejoined comes back as a new user with the same name: count
+  // each name once, and not at all when someone by that name is here.
+  const presentNames = new Set(present.map((p) => p.userName.trim().toLowerCase()));
+  const missing = Array.from(new Set(crew
+    .filter((c) => c.role === 'guest' && !presentIds.has(c.userId) && c.userId !== me)
+    .map((c) => c.name.trim())
+    .filter((n) => n && !presentNames.has(n.toLowerCase()))));
   const opened = new Set(crew.map((c) => c.email?.toLowerCase()).filter(Boolean));
   const notOpened = invitees.filter((i) => !opened.has(i.email.toLowerCase()));
   if (waiting.length === 0 && missing.length === 0 && notOpened.length === 0) return null;
@@ -66,12 +72,12 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
   const now = Date.now();
 
   return (
-    <section aria-label="Backstage" className="border-t border-cue-hair px-6 pb-2 pt-3">
+    <section aria-label="Backstage" className="px-2 pb-3 pt-1">
       <div className="mb-2 flex items-center gap-3">
-        <h2 className="text-xs font-semibold text-cue-muted">Backstage <span className="text-cue-faint">{waiting.length}</span></h2>
-        <p className="text-[11px] text-cue-faint">Not seen, heard or recorded until you bring them on.</p>
+        <h2 className="text-[13px] font-semibold text-black">Backstage <span className="font-normal text-[#4A4E55]">{waiting.length}</span></h2>
+        <p className="text-[12px] text-[#4A4E55]">Not seen, heard or recorded until you bring them on.</p>
         {waiting.length >= 2 && (
-          <button type="button" onClick={() => emit('stage:all-on')} className="ml-auto rounded-full bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">
+          <button type="button" onClick={() => emit('stage:all-on')} className="ml-auto rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
             Bring everyone on
           </button>
         )}
@@ -100,21 +106,21 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
           );
         })}
         {(missing.length > 0 || notOpened.length > 0) && (
-          <li className="flex w-[260px] shrink-0 flex-col justify-between rounded-cue-lg border border-dashed border-cue-hair-strong p-3">
+          <li className="flex w-[260px] shrink-0 flex-col justify-between rounded-[16px] border-[1.5px] border-dashed border-black/30 bg-white p-3">
             <div>
-              <p className="text-xs font-semibold text-cue-muted">Not here yet</p>
-              {missing.length > 0 && <p className="mt-1 text-sm text-cue-text">{missing.map((m) => m.name).join(', ')}</p>}
+              <p className="text-[12px] font-semibold text-[#4A4E55]">Not here yet</p>
+              {missing.length > 0 && <p className="mt-1 text-[14px] text-black">{missing.join(', ')}</p>}
               {notOpened.length > 0 && (
-                <p className="mt-1 text-[11px] text-cue-faint" title="Invited by email and hasn't opened the link yet">
+                <p className="mt-1 text-[12px] text-[#4A4E55]" title="Invited by email and hasn't opened the link yet">
                   Invited, link not opened: {notOpened.map((i) => i.email + (i.role === 'producer' ? ' (producer)' : '')).join(', ')}
                 </p>
               )}
             </div>
             <div className="mt-2 flex gap-1.5">
-              <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-full bg-cue-hover px-3 py-1.5 text-xs font-semibold text-cue-text hover:bg-cue-press">
+              <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[12px] font-semibold text-black hover:bg-[#F6F7F8]">
                 {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copied ? 'Copied' : 'Copy their link'}
               </button>
-              <button type="button" onClick={onInvite} className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-cue-muted hover:text-cue-text"><UserPlus className="h-3 w-3" /> Invite</button>
+              <button type="button" onClick={onInvite} className="flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold text-[#4A4E55] hover:text-black"><UserPlus className="h-3 w-3" /> Invite</button>
             </div>
           </li>
         )}
