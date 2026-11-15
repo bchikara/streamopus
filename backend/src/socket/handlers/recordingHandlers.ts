@@ -1,9 +1,9 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
-import SessionStateService from '../../services/SessionStateService';
 import Session, { ISession } from '../../models/Session';
 import { broadcastStage, endTalksOf } from '../../services/stageState';
 import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
+import { roleIn, runsSession } from './access';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -30,8 +30,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
   }) => {
     const { sessionId, recordingId, recommendedQuality } = data;
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || (participant.role !== 'host' && participant.role !== 'producer')) return;
+      if (!(await runsSession(socket, sessionId))) return;
 
       const session = await Session.findById(sessionId);
       if (!session) return;
@@ -70,8 +69,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
   socket.on('stop-recording', async (data: { sessionId: string; recordingId: string }) => {
     const { sessionId, recordingId } = data;
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || (participant.role !== 'host' && participant.role !== 'producer')) return;
+      if (!(await runsSession(socket, sessionId))) return;
 
       const session = await Session.findById(sessionId);
       if (!session) return;
@@ -96,6 +94,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
   socket.on('query-recording-state', async (data: { sessionId: string }) => {
     const { sessionId } = data;
     try {
+      if (!(await roleIn(socket, sessionId))) return;
       const session = await Session.findById(sessionId);
       if (!session) return;
       socket.emit('recording-state-sync', recordingSyncPayload(session, sessionId));

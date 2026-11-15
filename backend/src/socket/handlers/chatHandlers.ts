@@ -4,6 +4,9 @@ import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import ChatMessage from '../../models/ChatMessage';
 import { fetchLinkPreview, extractUrls } from '../../services/linkPreviewService';
+import { roleIn, socketUserId } from './access';
+
+const MAX_MESSAGE = 4000;
 
 interface ChatMessageData {
   sessionId: string;
@@ -20,17 +23,22 @@ interface ChatMessageData {
 export function registerChatHandlers(io: Server, socket: Socket): void {
   socket.on('chat-message', async (data: ChatMessageData) => {
     try {
+      // Who is talking comes from the signed-in socket, never from the payload.
+      if (!(await roleIn(socket, data.sessionId))) return;
+      if (typeof data.message !== 'string' || !data.message.trim() || data.message.length > MAX_MESSAGE) return;
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      const userId = socketUserId(socket) as string;
+      const userName = participant && String(participant.userId) === userId ? participant.name : (typeof data.userName === 'string' ? data.userName.slice(0, 80) : 'Guest');
+      const type = (['text', 'emoji', 'sticker', 'link'] as const).includes(data.type) ? data.type : 'text';
 
       const urls = extractUrls(data.message);
 
       const chatMessage = new ChatMessage({
         sessionId: new mongoose.Types.ObjectId(data.sessionId),
-        userId: data.userId,
-        userName: data.userName,
+        userId,
+        userName,
         message: data.message,
-        type: urls.length > 0 ? 'link' : data.type,
+        type: urls.length > 0 ? 'link' : type,
         timestamp: new Date(data.timestamp),
         linkPreview: data.linkPreview,
         emojiUrl: data.emojiUrl,
@@ -44,8 +52,8 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
       io.to(`studio:${data.sessionId}`).emit('chat-message-received', {
         id: messageId,
         sessionId: data.sessionId,
-        userId: data.userId,
-        userName: data.userName,
+        userId,
+        userName,
         message: data.message,
         type: chatMessage.type,
         timestamp: data.timestamp,
@@ -75,9 +83,9 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
 
   socket.on('chat-typing-start', async (data: { sessionId: string; userId: string; userName: string }) => {
     try {
+      if (!(await roleIn(socket, data.sessionId))) return;
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
-      socket.to(`studio:${data.sessionId}`).emit('chat-user-typing', { userId: data.userId, userName: data.userName });
+      socket.to(`studio:${data.sessionId}`).emit('chat-user-typing', { userId: socketUserId(socket), userName: participant?.name ?? data.userName });
     } catch (error) {
       logger.error('Error handling chat typing-start', { error: (error as Error).message });
     }
@@ -85,9 +93,8 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
 
   socket.on('chat-typing-stop', async (data: { sessionId: string; userId: string }) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
-      socket.to(`studio:${data.sessionId}`).emit('chat-user-stopped-typing', { userId: data.userId });
+      if (!(await roleIn(socket, data.sessionId))) return;
+      socket.to(`studio:${data.sessionId}`).emit('chat-user-stopped-typing', { userId: socketUserId(socket) });
     } catch (error) {
       logger.error('Error handling chat typing-stop', { error: (error as Error).message });
     }
@@ -95,10 +102,9 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
 
   socket.on('chat-load-messages', async (data: { sessionId: string; before?: Date; limit?: number }) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) { socket.emit('chat-error', { error: 'Unauthorized' }); return; }
+      if (!(await roleIn(socket, data.sessionId))) { socket.emit('chat-error', { error: 'Unauthorized' }); return; }
 
-      const limit = data.limit || 20;
+      const limit = Math.min(Math.max(Number(data.limit) || 20, 1), 100);
       const query: Record<string, unknown> = {
         sessionId: new mongoose.Types.ObjectId(data.sessionId),
         isDeleted: false,
@@ -131,13 +137,14 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
 
   socket.on('chat-delete-message', async (data: { sessionId: string; messageId: string; userId: string }) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      const role = await roleIn(socket, data.sessionId);
+      if (!role || !mongoose.Types.ObjectId.isValid(data.messageId)) return;
 
-      const message = await ChatMessage.findById(data.messageId);
+      const message = await ChatMessage.findOne({ _id: data.messageId, sessionId: data.sessionId });
       if (!message) { socket.emit('chat-error', { error: 'Message not found' }); return; }
 
-      if (message.userId !== data.userId && participant.role !== 'host') {
+      // Your own message, or anything when you run the show.
+      if (String(message.userId) !== socketUserId(socket) && role !== 'host' && role !== 'producer') {
         socket.emit('chat-error', { error: 'Unauthorized to delete this message' });
         return;
       }

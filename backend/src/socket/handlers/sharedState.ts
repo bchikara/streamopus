@@ -24,7 +24,8 @@ const SESSION_IDLE_GRACE_MS = 10 * 60 * 1000;
 export async function handleLeaveStudio(socket: Socket, sessionId: string, io: Server, isPermanent = false): Promise<void> {
   try {
     const participant = await SessionStateService.getParticipantBySocket(socket.id);
-    if (!participant) return;
+    // Only the session this socket is actually in, whatever the payload names.
+    if (!participant || String(participant.sessionId) !== String(sessionId)) return;
 
     const status = isPermanent ? 'left' : 'disconnected';
     await SessionStateService.updateParticipantStatus(String(participant._id), status);

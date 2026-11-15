@@ -11,11 +11,6 @@ interface AuthedSocket extends Socket {
   userEmail?: string;
 }
 
-interface TranscriptProgressPayload {
-  userId?: string;
-  [key: string]: unknown;
-}
-
 let io: Server;
 
 export function initializeSocket(httpServer: HTTPServer): Server {
@@ -73,15 +68,8 @@ export function initializeSocket(httpServer: HTTPServer): Server {
       socket.join(`user:${userId}`);
     });
 
-    // Whisper service emits transcript-progress to this socket; relay to the owning user's room.
-    socket.on('transcript-progress', (data: TranscriptProgressPayload) => {
-      const targetUserId = data.userId || (socket as AuthedSocket).userId;
-      if (targetUserId) {
-        io.to(`user:${targetUserId}`).emit('transcript-progress', data);
-      } else {
-        io.emit('transcript-progress', data);
-      }
-    });
+    // Transcription progress reaches people through the server's webhook
+    // (controllers/transcriptionController), never relayed from one client to another.
   });
 
   try {

@@ -1,12 +1,12 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
+import { runsSession } from './access';
 
 export function registerPlaybackHandlers(io: Server, socket: Socket): void {
   async function resolveHostSession(providedSessionId?: string): Promise<string | null> {
-    const participant = await SessionStateService.getParticipantBySocket(socket.id);
-    if (!participant || (participant.role !== 'host' && participant.role !== 'producer')) return null;
-    return providedSessionId || String(participant.sessionId);
+    const sessionId = providedSessionId || String((await SessionStateService.getParticipantBySocket(socket.id))?.sessionId ?? '');
+    return (await runsSession(socket, sessionId)) ? sessionId : null;
   }
 
   socket.on('media:play', async (data: { sessionId?: string; trackId: string; trackName: string; currentTime: number; isLooping: boolean; filename?: string }) => {
@@ -62,11 +62,10 @@ export function registerPlaybackHandlers(io: Server, socket: Socket): void {
 
   socket.on('media-stream-started', async (data: { sessionId: string }) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || (participant.role !== 'host' && participant.role !== 'producer') || !participant.userId) return;
+      if (!(await runsSession(socket, data.sessionId))) return;
       socket.to(`studio:${data.sessionId}`).emit('media-stream-started', {
         hostSocketId: socket.id,
-        hostUserId: participant.userId.toString(),
+        hostUserId: String((socket.data as { userId?: string }).userId),
       });
     } catch (error) {
       logger.error('Error handling media-stream-started', { sessionId: data.sessionId, error: (error as Error).message });
@@ -75,8 +74,7 @@ export function registerPlaybackHandlers(io: Server, socket: Socket): void {
 
   socket.on('media-stream-stopped', async (data: { sessionId: string }) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || (participant.role !== 'host' && participant.role !== 'producer')) return;
+      if (!(await runsSession(socket, data.sessionId))) return;
       socket.to(`studio:${data.sessionId}`).emit('media-stream-stopped', { hostSocketId: socket.id });
     } catch (error) {
       logger.error('Error handling media-stream-stopped', { sessionId: data.sessionId, error: (error as Error).message });

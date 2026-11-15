@@ -1,7 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
-import SessionStateService from '../../services/SessionStateService';
 import Participant from '../../models/Participant';
+import { hostsSession, roleIn } from './access';
 
 export function registerAudioHandlers(io: Server, socket: Socket): void {
   socket.on('update-audio-settings', async (data: {
@@ -13,8 +13,7 @@ export function registerAudioHandlers(io: Server, socket: Socket): void {
     settings: { volume: number; muted: boolean };
   }) => {
     try {
-      const requester = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!requester || requester.role !== 'host') {
+      if (!(await hostsSession(socket, data.sessionId))) {
         socket.emit('error', { message: 'Only host can adjust audio settings' });
         return;
       }
@@ -58,8 +57,7 @@ export function registerAudioHandlers(io: Server, socket: Socket): void {
 
   socket.on('request-audio-settings', async (data: { sessionId: string }) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!(await roleIn(socket, data.sessionId))) return;
 
       const participants = await Participant.find({ sessionId: data.sessionId });
 

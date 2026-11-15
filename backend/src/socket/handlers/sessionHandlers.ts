@@ -3,11 +3,14 @@ import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import { pendingJoinRequests } from './sharedState';
 import { stopTakeForEveryone } from '../../services/hostPresence';
+import { hostsSession, roleIn, socketUserId } from './access';
 
 export function registerSessionHandlers(io: Server, socket: Socket): void {
   socket.on('check-session-state', async (data: { sessionId: string; userId: string }) => {
-    const { sessionId, userId } = data;
+    const { sessionId } = data;
+    const userId = socketUserId(socket) ?? '';
     try {
+      if (!(await roleIn(socket, sessionId))) return;
       const { session } = await SessionStateService.getSessionWithParticipants(sessionId);
       const rejoinStatus = await SessionStateService.canUserRejoin(sessionId, userId);
       socket.emit('session-state', {
@@ -25,8 +28,7 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
 
   socket.on('start-session', async (sessionId: string) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || participant.role !== 'host') return;
+      if (!(await hostsSession(socket, sessionId))) return;
       await SessionStateService.updateSessionStatus(sessionId, 'active');
       io.to(`studio:${sessionId}`).emit('session-started', { sessionId });
     } catch (error) {
@@ -36,8 +38,7 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
 
   socket.on('end-session', async (sessionId: string) => {
     try {
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant || participant.role !== 'host') return;
+      if (!(await hostsSession(socket, sessionId))) return;
 
       // If recording is still active, stop it cleanly first so every participant's
       // orchestrator finalizes its upload — otherwise guests would be left recording

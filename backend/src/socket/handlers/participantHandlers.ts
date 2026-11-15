@@ -8,6 +8,7 @@ import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '.
 import mongoose from 'mongoose';
 import { recordingSyncPayload } from './recordingHandlers';
 import { hostAway, hostBack } from '../../services/hostPresence';
+import { hostsSession, socketUserId } from './access';
 import {
   socketToParticipant,
   pendingJoinRequests,
@@ -40,8 +41,13 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
   socket.on('request-join-studio', async (data: {
     sessionId: string; userId: string; userName: string; role: 'guest' | 'producer';
   }) => {
-    const { sessionId, userId, userName, role } = data;
+    // Who is asking comes from the signed-in socket; the name is only what they typed.
+    const { sessionId } = data;
+    const userId = socketUserId(socket) as string;
+    const userName = typeof data.userName === 'string' ? data.userName.slice(0, 80) : 'Guest';
+    const role: 'guest' | 'producer' = data.role === 'producer' ? 'producer' : 'guest';
     try {
+      if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
       const existing = await Participant.findOne({ sessionId, userId, approvedAt: { $exists: true } });
       if (existing) { socket.emit('join-approved', { sessionId }); return; }
 
@@ -82,8 +88,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
 
   socket.on('approve-join-request', async ({ sessionId, socketId }: { sessionId: string; socketId: string }) => {
     try {
-      const host = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!host || host.role !== 'host') return;
+      if (!(await hostsSession(socket, sessionId))) return;
 
       const requests = pendingJoinRequests.get(sessionId);
       const idx = requests?.findIndex(r => r.socketId === socketId);
@@ -114,12 +119,12 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
 
   socket.on('reject-join-request', async ({ sessionId, socketId }: { sessionId: string; socketId: string }) => {
     try {
-      const host = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!host || host.role !== 'host') return;
+      if (!(await hostsSession(socket, sessionId))) return;
 
       const requests = pendingJoinRequests.get(sessionId);
       const idx = requests?.findIndex(r => r.socketId === socketId);
-      if (idx !== undefined && idx !== -1) requests!.splice(idx, 1);
+      if (idx === undefined || idx === -1) return;
+      requests!.splice(idx, 1);
 
       io.to(socketId).emit('join-rejected', { sessionId });
     } catch (error) {
@@ -230,8 +235,14 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
     }
   });
 
-  socket.on('signal', (data: SignalData) => {
-    socket.to(data.to).emit('signal', { from: socket.id, signal: data.signal, type: data.type });
+  // Only to one other person in a studio this socket has joined, never to a room name.
+  socket.on('signal', async (data: SignalData) => {
+    if (typeof data?.to !== 'string' || data.to.includes(':')) return;
+    const rooms = [...socket.rooms].filter((r) => r.startsWith('studio:') && !r.endsWith(':control'));
+    if (!rooms.length) return;
+    const peers = await io.in(rooms).fetchSockets();
+    if (!peers.some((p) => p.id === data.to)) return;
+    io.to(data.to).emit('signal', { from: socket.id, signal: data.signal, type: data.type });
   });
 
   socket.on('browser-close', async (data: { sessionId: string; userId?: string }) => {

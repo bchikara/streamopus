@@ -1,12 +1,12 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
+import { hostsSession, roleIn } from './access';
 
 export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('update-layout', async ({ sessionId, layout }: { sessionId: string; layout: string }) => {
     try {
-      const requester = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!requester || requester.role !== 'host') return;
+      if (!(await hostsSession(socket, sessionId))) return;
       socket.to(`studio:${sessionId}`).emit('layout-changed', { layout });
     } catch (error) {
       logger.error('Error updating layout', { sessionId, error: (error as Error).message });
@@ -16,7 +16,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('camera-state-changed', async ({ sessionId, isCameraOn }: { sessionId: string; isCameraOn: boolean }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       await SessionStateService.updateMediaState(String(participant._id), { isCameraOn });
       io.to(`studio:${sessionId}`).emit('participant-camera-changed', {
         socketId: socket.id,
@@ -32,7 +32,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('mic-state-changed', async ({ sessionId, isMicOn }: { sessionId: string; isMicOn: boolean }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       await SessionStateService.updateMediaState(String(participant._id), { isMicOn });
       io.to(`studio:${sessionId}`).emit('participant-mic-changed', {
         socketId: socket.id,
@@ -48,7 +48,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('raise-hand-changed', async ({ sessionId, hasRaisedHand }: { sessionId: string; hasRaisedHand: boolean }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       io.to(`studio:${sessionId}`).emit('participant-raise-hand-changed', {
         socketId: socket.id,
         participantId: String(participant._id),
@@ -63,7 +63,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('send-reaction', async ({ sessionId, emoji }: { sessionId: string; emoji: string }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       io.to(`studio:${sessionId}`).emit('participant-reaction', {
         socketId: socket.id,
         participantId: String(participant._id),
@@ -79,7 +79,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('screen-share-started', async ({ sessionId }: { sessionId: string }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       await SessionStateService.updateMediaState(String(participant._id), { isScreenSharing: true });
       io.to(`studio:${sessionId}`).emit('participant-screen-share-started', {
         socketId: socket.id, participantId: String(participant._id),
@@ -93,7 +93,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('screen-share-stopped', async ({ sessionId }: { sessionId: string }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       await SessionStateService.updateMediaState(String(participant._id), { isScreenSharing: false });
       io.to(`studio:${sessionId}`).emit('participant-screen-share-stopped', {
         socketId: socket.id, participantId: String(participant._id),
@@ -109,7 +109,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       if (!participant.additionalSources) participant.additionalSources = [];
       participant.additionalSources.push({ sourceId, sourceName, sourceType });
       await participant.save();
@@ -125,7 +125,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('additional-source-removed', async ({ sessionId, sourceId }: { sessionId: string; sourceId: string }) => {
     try {
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
-      if (!participant) return;
+      if (!participant || !(await roleIn(socket, sessionId))) return;
       if (participant.additionalSources) {
         participant.additionalSources = participant.additionalSources.filter(s => s.sourceId !== sourceId);
         await participant.save();
