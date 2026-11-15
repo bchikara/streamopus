@@ -49,7 +49,7 @@ export function CallSheetHome() {
     { id: 'rec', label: 'Start a take', hint: 'R', run: actions.record, keywords: 'record new' },
     { id: 'invite', label: 'Copy a guest link', hint: 'I', run: actions.invite, keywords: 'invite guest join' },
     { id: 'live', label: 'Go live', hint: 'L', href: '/dashboard/hosting', keywords: 'stream broadcast' },
-    { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule', keywords: 'schedule calendar' },
+    { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule?book=1', keywords: 'schedule calendar' },
     { id: 'library', label: 'Library', hint: 'G L', href: '/dashboard/library', keywords: 'shows recordings sessions' },
     { id: 'clips', label: 'Review moments', href: '/dashboard/grow', keywords: 'clips ai' },
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', run: () => setHelp(true) },

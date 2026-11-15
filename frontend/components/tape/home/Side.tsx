@@ -29,7 +29,7 @@ export function Console({ onRecord, onInvite, busy }: { onRecord: () => void; on
       </button>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <Link href="/dashboard/hosting" className={`${key} ${FOCUS}`}><span className="flex items-center gap-2"><Radio size={18} /> Go live</span><span className={kbd}>L</span></Link>
-        <Link href="/dashboard/schedule" className={`${key} ${FOCUS}`}><span className="flex items-center gap-2"><CalendarPlus size={18} /> Book</span><span className={kbd}>B</span></Link>
+        <Link href="/dashboard/schedule?book=1" className={`${key} ${FOCUS}`}><span className="flex items-center gap-2"><CalendarPlus size={18} /> Book</span><span className={kbd}>B</span></Link>
       </div>
       <button type="button" onClick={onInvite} disabled={busy === 'invite'} className={`${key} mt-3 ${FOCUS}`}>
         <span className="flex items-center gap-2">{busy === 'invite' ? <Loader2 size={18} className="animate-spin" /> : <Link2 size={18} />} Copy guest link</span>

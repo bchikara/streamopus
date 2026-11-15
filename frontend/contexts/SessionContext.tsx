@@ -11,7 +11,7 @@ interface Invitee {
   role: 'guest' | 'audience' | 'producer';
 }
 
-interface Session {
+export interface Session {
   id: string;
   userId: string;
   name: string;

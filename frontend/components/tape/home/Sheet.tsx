@@ -83,7 +83,7 @@ function BookingLine({ b }: { b: Booking }) {
           <p className="mt-1 text-[14px] text-[#4A4E55]">{b.started ? `Started ${Math.max(1, Math.round((Date.now() - b.at) / 60000))} min ago` : inWords(b.at)} · {guestsLine(b)}</p>
         </div>
         <div className="flex gap-2">
-          {!b.invitees && !b.people.length && !b.started && <Link href="/dashboard/schedule" className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium ${FOCUS}`}><UserPlus size={15} /> Invite</Link>}
+          {!b.invitees && !b.people.length && !b.started && <Link href={`/dashboard/schedule?edit=${b.id}`} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium ${FOCUS}`}><UserPlus size={15} /> Invite</Link>}
           <Link href={`/studio/${b.id}`} className={`rounded-full bg-black px-4 py-2 text-[14px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>{b.started ? 'Rejoin' : 'Enter studio'}</Link>
         </div>
         {b.people.length > 0 && (
@@ -128,7 +128,7 @@ function NothingBooked() {
     <Line when={<span className="block font-tape-display text-[22px] font-medium text-[#9AA0A8]">Next</span>}>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-2 border-dashed border-[#C9CDD2] p-4">
         <p className="text-[16px] text-[#4A4E55]">Nothing booked. Pick a time and send your guest one link.</p>
-        <Link href="/dashboard/schedule" className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium hover:bg-black hover:text-white ${FOCUS}`}><CalendarPlus size={15} /> Book a session</Link>
+        <Link href="/dashboard/schedule?book=1" className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium hover:bg-black hover:text-white ${FOCUS}`}><CalendarPlus size={15} /> Book a session</Link>
       </div>
     </Line>
   );

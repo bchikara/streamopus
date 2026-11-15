@@ -1,0 +1,190 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { useSession, type Session } from '@/contexts/SessionContext';
+import { useLibrary } from '../library/data';
+import { clock, slotOf, zoneName } from './time';
+
+/**
+ * Booking a session: the few things a host decides when planning an
+ * episode (Riverside's "Schedule a recording", Calendly's event form): what
+ * it is, when, how long, who is coming. Everything else (scenes, destinations)
+ * belongs to Setups. Opens as a drawer from the right so the list stays in view.
+ */
+
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const FIELD = `w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[16px] ${FOCUS}`;
+const LENGTHS = [30, 45, 60, 90, 120, 180];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const ymdOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addMinutes = (hm: string, m: number) => {
+  const [h, mi] = hm.split(':').map(Number);
+  const t = (h * 60 + mi + m) % 1440;
+  return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`;
+};
+
+/** Tomorrow at the next whole hour of the working day: the usual time someone books for. */
+function defaults() {
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  return { date: ymdOf(d), start: '10:00' };
+}
+
+function minutesBetween(start: string, end: string): number {
+  const toM = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+  const diff = toM(end) - toM(start);
+  return diff > 0 ? diff : diff + 1440;
+}
+
+export function BookingForm({ editing, onClose, onBooked }: { editing?: Session; onClose: () => void; onBooked: (id: string) => void }) {
+  const { createSession, updateSession } = useSession();
+  const { data: library } = useLibrary();
+  const zones = useMemo(() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } }, []);
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const first = defaults();
+
+  const [name, setName] = useState(editing?.name ?? '');
+  const [date, setDate] = useState(editing ? String(editing.date).slice(0, 10) : first.date);
+  const [start, setStart] = useState(editing?.startTime ?? first.start);
+  const [length, setLength] = useState(editing ? minutesBetween(editing.startTime, editing.endTime) : 60);
+  const [zone, setZone] = useState(editing?.timezone || browserZone);
+  const [pickZone, setPickZone] = useState(false);
+  const [showId, setShowId] = useState(editing?.projectId ?? '');
+  const [guests, setGuests] = useState<string[]>(editing?.invitees?.map((i) => i.email) ?? []);
+  const [draft, setDraft] = useState('');
+  const [note, setNote] = useState(editing?.description ?? '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { nameRef.current?.focus(); }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const lengths = LENGTHS.includes(length) ? LENGTHS : [...LENGTHS, length].sort((a, b) => a - b);
+  const slot = slotOf({ date, startTime: start, endTime: addMinutes(start, length), timezone: zone });
+  const inPast = slot.end < Date.now();
+
+  const addGuest = (raw: string) => {
+    const emails = raw.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean);
+    const bad = emails.find((e) => !EMAIL.test(e));
+    if (bad) { setError(`${bad} is not an email address`); return false; }
+    setGuests((g) => [...g, ...emails.filter((e) => !g.includes(e))]);
+    setDraft(''); setError('');
+    return true;
+  };
+
+  const save = async (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    if (draft.trim() && !addGuest(draft)) return;
+    if (!name.trim()) { setError('Give it a name so you and your guests know what it is.'); nameRef.current?.focus(); return; }
+    if (inPast) { setError('That time has already passed. Pick a later time.'); return; }
+    const all = draft.trim() ? [...guests, ...draft.split(/[\s,;]+/).filter(Boolean)] : guests;
+    const input = {
+      name: name.trim(), date, startTime: start, endTime: addMinutes(start, length), timezone: zone,
+      description: note.trim() || undefined,
+      invitees: all.map((email) => ({ email, role: editing?.invitees?.find((i) => i.email === email)?.role ?? ('guest' as const) })),
+    };
+    setSaving(true); setError('');
+    try {
+      if (editing) { await updateSession(editing.id, { ...input, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); onBooked(editing.id); }
+      else { const s = await createSession(input, showId || undefined); onBooked(s.id); }
+    } catch (err) {
+      setError(err instanceof Error && err.message !== 'Request failed' ? err.message : 'Could not save the booking. Check your connection and try again.');
+    } finally { setSaving(false); }
+  };
+
+  const label = 'mb-1.5 block text-[14px] font-medium';
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form role="dialog" aria-modal="true" aria-label={editing ? 'Edit booking' : 'Book a session'} onSubmit={save} className="flex h-full w-full max-w-[460px] flex-col border-l-2 border-black bg-white">
+        <div className="flex items-center justify-between border-b border-[#E3E5E8] px-6 py-4">
+          <h2 className="font-tape-display text-[26px] font-medium">{editing ? 'Edit booking' : 'Book a session'}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          <div>
+            <label htmlFor="b-name" className={label}>What is it?</label>
+            <input id="b-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="Episode 12 with Sam" maxLength={120} className={FIELD} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="b-date" className={label}>Day</label>
+              <input id="b-date" type="date" value={date} min={ymdOf(new Date())} onChange={(e) => setDate(e.target.value)} required className={FIELD} />
+            </div>
+            <div>
+              <label htmlFor="b-time" className={label}>Starts</label>
+              <input id="b-time" type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} required className={FIELD} />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="b-length" className={label}>How long</label>
+            <select id="b-length" value={length} onChange={(e) => setLength(Number(e.target.value))} className={FIELD}>
+              {lengths.map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`}</option>)}
+            </select>
+            <p className="mt-1.5 text-[14px] text-[#4A4E55]">
+              Ends at {clock(slot.end)} {zoneName(zone, slot.start)}.{' '}
+              {pickZone ? null : <button type="button" onClick={() => setPickZone(true)} className={`rounded underline underline-offset-2 hover:text-black ${FOCUS}`}>Change time zone</button>}
+            </p>
+            {pickZone && zones.length > 0 && (
+              <select aria-label="Time zone" value={zone} onChange={(e) => setZone(e.target.value)} className={`${FIELD} mt-2`}>
+                {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+              </select>
+            )}
+          </div>
+
+          {library && library.shows.length > 0 && (
+            <div>
+              <label htmlFor="b-show" className={label}>Show</label>
+              <select id="b-show" value={showId} onChange={(e) => setShowId(e.target.value)} className={FIELD}>
+                <option value="">A new show named after this booking</option>
+                {library.shows.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <p className="mt-1.5 text-[14px] text-[#4A4E55]">Takes from this session are saved with the show in your library.</p>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="b-guests" className={label}>Guests <span className="font-normal text-[#6B6F76]">(optional)</span></label>
+            {guests.length > 0 && (
+              <ul className="mb-2 flex flex-wrap gap-2" aria-label="Guests">
+                {guests.map((g) => (
+                  <li key={g} className="flex items-center gap-1 rounded-full bg-[#F6F7F8] py-1 pl-3 pr-1 text-[14px]">
+                    {g}
+                    <button type="button" onClick={() => setGuests((all) => all.filter((x) => x !== g))} aria-label={`Remove ${g}`} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#E3E5E8] ${FOCUS}`}><X size={13} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <input id="b-guests" type="email" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); addGuest(draft); } }} onBlur={() => { if (draft.trim()) addGuest(draft); }} placeholder="sam@example.com" className={FIELD} />
+            <p className="mt-1.5 text-[14px] text-[#4A4E55]">Cue does not email guests yet. After booking, send them the guest link or the calendar invite.</p>
+          </div>
+
+          <div>
+            <label htmlFor="b-note" className={label}>Note for guests <span className="font-normal text-[#6B6F76]">(optional)</span></label>
+            <textarea id="b-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} placeholder="Wear headphones. We'll talk about the launch." className={`${FIELD} resize-none`} />
+            <p className="mt-1.5 text-[14px] text-[#4A4E55]">Goes into the calendar invite.</p>
+          </div>
+        </div>
+
+        <div className="border-t border-[#E3E5E8] px-6 py-4">
+          {error && <p role="alert" className="mb-3 text-[14px] font-medium text-[#C42A14]">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className={`rounded-full border-[1.5px] border-black px-5 py-2.5 text-[15px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Cancel</button>
+            <button type="submit" disabled={saving} className={`rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold shadow-[0_4px_0_0_#000] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`}>
+              {saving ? 'Saving…' : editing ? 'Save changes' : 'Book it'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -24,7 +24,7 @@ export function useStudioKeys(k: StudioKeys) {
       if (e.metaKey || e.ctrlKey || e.altKey || el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
       if (document.querySelector('[role="dialog"]')) return;
       const key = e.key.toLowerCase();
-      const map: Record<string, () => void> = { r: k.record, i: k.invite, l: () => k.go('/dashboard/hosting'), b: () => k.go('/dashboard/schedule'), '?': k.openHelp, '/': k.openSearch };
+      const map: Record<string, () => void> = { r: k.record, i: k.invite, l: () => k.go('/dashboard/hosting'), b: () => k.go('/dashboard/schedule?book=1'), '?': k.openHelp, '/': k.openSearch };
       const fn = map[key];
       if (fn) { e.preventDefault(); fn(); }
     };

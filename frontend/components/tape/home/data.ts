@@ -164,7 +164,7 @@ export function useHome() {
     text: `${f.person}'s upload didn’t finish in ${f.showName}`,
     href: `/dashboard/library?show=${f.projectId}`,
   }));
-  upcoming.filter((b) => !b.started && b.invitees === 0 && b.people.length === 0 && b.at - now > 30 * 60000 && b.at - now < 7 * 86400000).forEach((b) => needs.push({ key: `g-${b.id}`, tone: 'grey', text: `No guest invited to ${b.name}`, action: 'Invite', href: '/dashboard/schedule' }));
+  upcoming.filter((b) => !b.started && b.invitees === 0 && b.people.length === 0 && b.at - now > 30 * 60000 && b.at - now < 7 * 86400000).forEach((b) => needs.push({ key: `g-${b.id}`, tone: 'grey', text: `No guest invited to ${b.name}`, action: 'Invite', href: `/dashboard/schedule?edit=${b.id}` }));
 
   const groups: TakeGroup[] = [];
   takes.slice(0, 30).forEach((t) => {

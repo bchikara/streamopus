@@ -16,7 +16,7 @@ export function FirstRun({ onRecord }: { onRecord: () => void }) {
     <section aria-label="Get started" className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] bg-[#F6F7F8] px-6 py-6 sm:px-8">
       <div className="min-w-0">
         <h2 className="font-tape-display text-[24px] font-medium leading-tight">No shows yet</h2>
-        <p className="mt-1 text-[15px] text-[#4A4E55]">Record a 30 second test to check your camera and mic. Or <Link href="/dashboard/schedule" className={`font-medium text-black underline underline-offset-4 ${FOCUS}`}>book a time with a guest</Link>.</p>
+        <p className="mt-1 text-[15px] text-[#4A4E55]">Record a 30 second test to check your camera and mic. Or <Link href="/dashboard/schedule?book=1" className={`font-medium text-black underline underline-offset-4 ${FOCUS}`}>book a time with a guest</Link>.</p>
       </div>
       <button type="button" onClick={onRecord} className={`shrink-0 rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] ${FOCUS}`}>
         Record a test
