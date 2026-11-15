@@ -54,7 +54,7 @@ export function CallSheetHome() {
     { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule?book=1', keywords: 'schedule calendar' },
     { id: 'library', label: 'Library', hint: 'G L', href: '/dashboard/library', keywords: 'shows recordings sessions' },
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', run: () => setHelp(true) },
-    { id: 'account', label: 'Account', href: '/dashboard/account', keywords: 'settings profile password sign out delete' },
+    { id: 'settings', label: 'Settings', href: '/dashboard/settings', keywords: 'account profile password audio video microphone camera shortcuts sign out delete data' },
     ...home.shows.filter((s) => s.recordingCount > 0).map((s) => ({ id: s.id, label: s.name, hint: `${s.recordingCount} takes`, href: `/dashboard/library?show=${s.id}`, keywords: 'show' })),
     ...home.takes.slice(0, 60).map((t) => {
       const d = new Date(t.createdAt);

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogOut, Search, UserRound } from 'lucide-react';
+import { LogOut, Search, Settings } from 'lucide-react';
 import { useAuth } from '@/contexts/auth';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
@@ -48,7 +48,7 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch?: () =>
   );
 }
 
-/** The account menu (Linear, Figma): who you are, Account, Sign out. Profile and settings live on one Account page. */
+/** The account menu (Linear, Figma): who you are, Settings, Sign out. */
 function AccountMenu() {
   const { user } = useUserProfile();
   const { logout } = useAuth();
@@ -75,7 +75,7 @@ function AccountMenu() {
             <p className="truncate text-[13px] text-[#6B6F76]">{user?.email}</p>
           </div>
           <div className="border-t border-[#E3E5E8] pt-1.5">
-            <Link role="menuitem" href="/dashboard/account" onClick={() => setOpen(false)} className={item}><UserRound size={15} /> Account</Link>
+            <Link role="menuitem" href="/dashboard/settings" onClick={() => setOpen(false)} className={item}><Settings size={15} /> Settings</Link>
             <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} /> Sign out</button>
           </div>
         </div>

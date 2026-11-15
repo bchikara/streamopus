@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-// Profile and Settings are one Account page.
+// Account and profile live in Settings.
 export default function Page(): never {
-  redirect('/dashboard/account');
+  redirect('/dashboard/settings');
 }

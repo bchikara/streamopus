@@ -63,7 +63,7 @@ function useEditorKeys(handlers: Keys, paused: boolean) {
   }, [handlers, paused]);
 }
 
-const SHORTCUTS = [['Click, ⌘-click, Shift-click', 'Select one, add, range'], ['Drag on empty canvas', 'Select by box'], ['⌘A / Esc', 'Select all, none'], ['Drag', 'Move (⌘ held: no snapping)'], ['Shift + corner', 'Keep the shape'], ['Alt + handle', 'Crop'], ['Arrows', 'Nudge (Shift for more)'], ['⌘C / ⌘V', 'Copy, paste'], ['⌘D', 'Duplicate'], ['Delete', 'Remove'], ['⌘Z / ⇧⌘Z', 'Undo, redo'], ['Right-click', 'Transform and more']];
+export const EDITOR_SHORTCUTS: [string, string][] = [['Click, ⌘-click, Shift-click', 'Select one, add, range'], ['Drag on empty canvas', 'Select by box'], ['⌘A / Esc', 'Select all, none'], ['Drag', 'Move (⌘ held: no snapping)'], ['Shift + corner', 'Keep the shape'], ['Alt + handle', 'Crop'], ['Arrows', 'Nudge (Shift for more)'], ['⌘C / ⌘V', 'Copy, paste'], ['⌘D', 'Duplicate'], ['Delete', 'Remove'], ['⌘Z / ⇧⌘Z', 'Undo, redo'], ['Right-click', 'Transform and more']];
 
 function Shortcuts() {
   const [open, setOpen] = useState(false);
@@ -72,7 +72,7 @@ function Shortcuts() {
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={TOOL}><Keyboard size={17} /></button>
       {open && (
         <dl className="absolute left-0 top-11 z-40 grid w-[280px] grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-[12px] border-2 border-black bg-white p-3 text-[12px] text-[#4A4E55] shadow-[0_4px_0_0_#000]">
-          {SHORTCUTS.map(([k, v]) => <Fragment key={k}><dt className="font-medium text-black">{k}</dt><dd>{v}</dd></Fragment>)}
+          {EDITOR_SHORTCUTS.map(([k, v]) => <Fragment key={k}><dt className="font-medium text-black">{k}</dt><dd>{v}</dd></Fragment>)}
         </dl>
       )}
     </div>

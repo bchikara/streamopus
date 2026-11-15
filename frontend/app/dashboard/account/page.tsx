@@ -1,5 +1,6 @@
-import { AccountPage } from '@/components/tape/account/AccountPage';
+import { redirect } from 'next/navigation';
 
-export default function Page() {
-  return <AccountPage />;
+// Account and profile live in Settings.
+export default function Page(): never {
+  redirect('/dashboard/settings');
 }

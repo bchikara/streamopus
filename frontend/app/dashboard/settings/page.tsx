@@ -1,6 +1,5 @@
-import { redirect } from 'next/navigation';
+import { SettingsPage } from '@/components/tape/settings/SettingsPage';
 
-// Profile and Settings are one Account page.
-export default function Page(): never {
-  redirect('/dashboard/account');
+export default function Page() {
+  return <SettingsPage />;
 }
