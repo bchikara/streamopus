@@ -10,6 +10,8 @@ export interface IUser extends Document {
   provider: 'local' | 'google' | 'github' | 'guest';
   providerId?: string;
   emailVerified: boolean;
+  /** Billing plan (config/plans.ts); set by billing, free until then. */
+  plan?: 'free' | 'creator' | 'pro' | 'business';
   /** Raised to sign the account out everywhere (services/tokenVersion). */
   tokenVersion?: number;
   emailVerificationToken?: string;
@@ -72,6 +74,11 @@ const userSchema = new Schema<IUser>(
     emailVerified: {
       type: Boolean,
       default: false,
+    },
+    plan: {
+      type: String,
+      enum: ['free', 'creator', 'pro', 'business'],
+      default: 'free',
     },
     tokenVersion: {
       type: Number,

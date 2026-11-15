@@ -8,6 +8,7 @@ import { logger } from '../utils/logger';
 import { addTranscriptionJob } from '../queues/transcriptionQueue';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { purgeRecordingData } from '../services/recordingPurge';
+import { refuseAi } from '../services/usage';
 
 export const generateTranscript = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -25,6 +26,13 @@ export const generateTranscript = async (req: Request, res: Response): Promise<v
     const project = await Project.findOne({ _id: recording.projectId, userId: user.userId });
     if (!project) {
       res.status(403).json({ success: false, message: 'Unauthorized' });
+      return;
+    }
+
+    // AI time is the recording's length, charged to the show's owner (the caller here).
+    const refused = await refuseAi(user.userId, Number(recording.duration) || 0);
+    if (refused) {
+      res.status(402).json({ success: false, message: refused, limit: 'ai' });
       return;
     }
 

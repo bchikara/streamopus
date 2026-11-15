@@ -14,6 +14,8 @@ interface Env {
   REDIS_PORT: number;
   /** Proxy hops in front of the app (load balancer = 1), so rate limits see the visitor's address. */
   TRUST_PROXY: number;
+  /** Refuse work past a plan's monthly limits (usage is always counted). On in production. */
+  USAGE_ENFORCE: boolean;
 
   JWT_SECRET: string;
   JWT_REFRESH_SECRET: string;
@@ -103,6 +105,7 @@ export const env: Env = {
   REDIS_HOST: optional('REDIS_HOST', '127.0.0.1'),
   REDIS_PORT: num('REDIS_PORT', 6379),
   TRUST_PROXY: num('TRUST_PROXY', 0),
+  USAGE_ENFORCE: bool('USAGE_ENFORCE', IS_PROD),
 
   JWT_SECRET: required('JWT_SECRET'),
   JWT_REFRESH_SECRET: required('JWT_REFRESH_SECRET'),

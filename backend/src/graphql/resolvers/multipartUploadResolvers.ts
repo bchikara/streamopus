@@ -6,6 +6,7 @@ import { Track } from '../../models/Track';
 import { createRecordingFromUpload } from '../../services/uploadRecordingService';
 import { logger } from '../../utils/logger';
 import { canUploadTo, findSessionRole } from '../../services/sessionAccess';
+import { refuseStorage } from '../../services/usage';
 
 function requireAuth(context: GraphQLContext): void {
   if (!context.user) {
@@ -76,6 +77,11 @@ const multipartUploadResolvers = {
       requireAuth(context);
       await assertMayInitiate(context.user!.userId, input.projectId, input.sessionId);
       logger.debug('MultipartUpload initiating', { userId: context.user!.userId });
+      // Storage limits apply to added files, never to studio takes (those carry a session).
+      if (!input.sessionId) {
+        const refused = await refuseStorage(context.user!.userId, Number((input as { fileSize?: number }).fileSize) || 0);
+        if (refused) throw new GraphQLError(refused, { extensions: { code: 'PLAN_LIMIT', limit: 'storage' } });
+      }
       return r2MultipartService.initiateUpload({ userId: context.user!.userId, ...input });
     },
 

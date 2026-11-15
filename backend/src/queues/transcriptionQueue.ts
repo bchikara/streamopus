@@ -9,6 +9,7 @@ import { logger } from '../utils/logger';
 import type { TranscriptionJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { transcribeParts } from '../services/transcriptMerge';
+import { addAiSeconds } from '../services/usage';
 
 export type { TranscriptionJob } from '../types/jobs';
 
@@ -112,6 +113,14 @@ transcriptionQueue.process(async (job) => {
     );
 
     if (!recording) throw new Error(`Recording not found: ${recordingId}`);
+
+    // Count the AI time against the show's owner (recording length, else the audio's).
+    try {
+      const owner = await Project.findById(recording.projectId).select('userId').lean<{ userId?: unknown }>();
+      if (owner?.userId) await addAiSeconds(String(owner.userId), Number(recording.duration) || transcript.duration || 0);
+    } catch (usageErr) {
+      logger.warn('AI usage not counted', { recordingId, error: (usageErr as Error).message });
+    }
 
     // Auto-name the parent project from the transcript when it's still untitled.
     // Repeat creators never have to name their work manually.

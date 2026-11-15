@@ -1,6 +1,8 @@
 import { env } from './config/env';
 
 import { startInviteReminders } from './services/inviteReminders';
+import { startStreamUsage } from './services/usage';
+import usageRoutes from './routes/usageRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -181,6 +183,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/transcripts', transcriptRoutes);
   app.use('/api/clips', clipRoutes);
   app.use('/api/library', libraryRoutes);
+  app.use('/api/usage', usageRoutes);
   app.use('/api/setups', setupRoutes);
   app.use('/api/brands', brandRoutes);
   app.use('/api/templates', templateRoutes);
@@ -203,6 +206,7 @@ async function startServer(): Promise<http.Server | https.Server> {
 startServer()
   .then((server) => {
     startInviteReminders();
+    startStreamUsage();
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {

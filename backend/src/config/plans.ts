@@ -1,0 +1,31 @@
+/**
+ * What each plan includes per calendar month. Draft numbers for the owner to
+ * set (2026-11-15): they follow the cost estimate (about $1.5-3 of AI per
+ * recorded hour, $0.6-1.5 per streamed hour, $15 per TB stored) so a plan's
+ * usage stays well under its price. Change them here; nothing else hard-codes
+ * them. Billing (Stripe) will set User.plan; until then everyone is on free.
+ */
+
+export type PlanId = 'free' | 'creator' | 'pro' | 'business';
+
+export interface Plan {
+  id: PlanId;
+  name: string;
+  /** Monthly price in US dollars, shown on the usage page. */
+  price: number;
+  /** Recording hours AI may process (transcripts, moments, clips). */
+  aiHours: number;
+  /** Hours streamed live to platforms. */
+  streamHours: number;
+  /** Everything stored: recordings, uploads, clips. */
+  storageGb: number;
+}
+
+export const PLANS: Record<PlanId, Plan> = {
+  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5 },
+  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100 },
+  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500 },
+  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000 },
+};
+
+export const planOf = (id: unknown): Plan => PLANS[(typeof id === 'string' && id in PLANS ? id : 'free') as PlanId];

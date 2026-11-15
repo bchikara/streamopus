@@ -13,6 +13,7 @@ import { logger } from '../utils/logger';
 import type { UploadResult } from '../types/services';
 import { canUploadTo } from '../services/sessionAccess';
 import { emitToRecordingOwner } from '../services/ownerEmit';
+import { refuseStorage } from '../services/usage';
 
 /** Track files are reachable only by the owner of the project they belong to. */
 async function ownsRecordingProject(projectId: unknown, userId: string): Promise<boolean> {
@@ -49,6 +50,11 @@ export class UploadController {
       if (!req.file) {
         res.status(400).json({ error: 'No file uploaded' });
         return;
+      }
+      // Storage limits apply to added files, never to a studio take in progress.
+      if (!req.body.sessionId) {
+        const refused = await refuseStorage(userId, req.file.size);
+        if (refused) { res.status(402).json({ error: refused, message: refused, limit: 'storage' }); return; }
       }
 
       const result = processUploadedFile(req.file);

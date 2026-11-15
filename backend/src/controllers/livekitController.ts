@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
+import { openStreamRun, refuseStream, settleStreams } from '../services/usage';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -61,6 +62,14 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    // Streams are billed to the session's host.
+    const hostId = String(access.session.userId);
+    const refused = await refuseStream(hostId);
+    if (refused) {
+      res.status(402).json({ error: refused, limit: 'stream' });
+      return;
+    }
+
     await syncStageToRoom(roomName);
     const { apiKey, apiSecret, host } = livekitConfig();
     const egressClient = new EgressClient(host, apiKey, apiSecret);
@@ -77,6 +86,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       ...(canvas ? { encodingOptions: new EncodingOptions({ width: canvas.width, height: canvas.height, framerate: 30, videoBitrate: 4500, audioBitrate: 128 }) } : {}),
     });
     logger.info('LiveKit egress started', { roomName, egressId: info.egressId, format: canvas?.layout ?? 'landscape' });
+    await openStreamRun(info.egressId, roomName, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);
@@ -115,6 +125,7 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     const egressClient = new EgressClient(host, apiKey, apiSecret);
 
     const info = await egressClient.stopEgress(egressId);
+    void settleStreams().catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {

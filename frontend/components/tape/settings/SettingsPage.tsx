@@ -11,6 +11,7 @@ import { useReduceMotion } from '@/lib/prefs/motion';
 import { AccountRows, DeleteAccount, DownloadData, Password, SignOut } from './AccountSections';
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
+import { PlanSection } from './PlanSection';
 
 /**
  * Settings: a list of sections on the left and one section at a time on the
@@ -23,6 +24,7 @@ import { Group, Kbd, Row, Toggle } from './parts';
 
 const SECTIONS = [
   { id: 'account', label: 'Account', intro: 'Who you are in Cue.' },
+  { id: 'plan', label: 'Plan & usage', intro: 'What your plan includes and what you have used this month.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
   { id: 'audio', label: 'Audio', intro: 'Your microphone and speaker on this computer.' },
   { id: 'video', label: 'Video', intro: 'Your camera on this computer.' },
@@ -53,6 +55,7 @@ function Section({ id }: { id: SectionId }) {
   const [reduce, setReduce] = useReduceMotion();
   switch (id) {
     case 'account': return <AccountRows />;
+    case 'plan': return <PlanSection />;
     case 'security': return (
       <Group>
         <Row title="Password" hint="We email you a link to set a new one."><Password /></Row>
