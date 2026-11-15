@@ -146,7 +146,8 @@ export function ParticipantGrid({
   );
 
   const pinnedParticipant = pinnedParticipantId ? allParticipants.find(p => p.id === pinnedParticipantId) : null;
-  const otherParticipants = pinnedParticipant ? allParticipants.filter(p => p.id !== pinnedParticipantId) : allParticipants;
+  // The invite card is not a person: with someone pinned it would sit alone on a page of tiny cells.
+  const otherParticipants = pinnedParticipant ? allParticipants.filter(p => p.id !== pinnedParticipantId && p.id !== 'invite-card') : allParticipants;
 
   if (!pinnedParticipant) {
     return <VideoGrid participants={allParticipants} renderVideoTile={renderTile} />;
@@ -186,21 +187,21 @@ export function ParticipantGrid({
       <div className="relative w-full h-full flex items-center gap-4">
         {totalPages > 1 && (
           <button
-            onClick={() => setCarouselPage(prev => Math.max(0, prev - 1))}
+            aria-label="Previous page" onClick={() => setCarouselPage(prev => Math.max(0, prev - 1))}
             disabled={carouselPage === 0}
-            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+            className="flex-shrink-0 w-11 h-11 rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
           >
-            <ChevronLeft className="w-6 h-6" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
         )}
         <div className="flex-1 h-full">{content}</div>
         {totalPages > 1 && (
           <button
-            onClick={() => setCarouselPage(prev => Math.min(totalPages - 1, prev + 1))}
+            aria-label="Next page" onClick={() => setCarouselPage(prev => Math.min(totalPages - 1, prev + 1))}
             disabled={carouselPage === totalPages - 1}
-            className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
+            className="flex-shrink-0 w-11 h-11 rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
           >
-            <ChevronRight className="w-6 h-6" />
+            <ChevronRight className="w-5 h-5" />
           </button>
         )}
       </div>

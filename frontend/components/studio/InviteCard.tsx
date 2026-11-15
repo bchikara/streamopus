@@ -48,11 +48,12 @@ export function InviteCard({ sessionId, onClose }: InviteCardProps) {
   };
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-y-auto rounded-[28px] bg-[#F6F7F8] p-6 text-black">
+    <div className="relative flex h-full w-full overflow-y-auto rounded-[28px] bg-[#F6F7F8] p-6 text-black">
       <button type="button" onClick={onClose} aria-label="Hide" title="Hide until someone joins" className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-black/5 hover:text-black ${FOCUS}`}>
         <X size={16} />
       </button>
-      <div className="w-full max-w-[420px]">
+      {/* m-auto rather than flex centering: when the tile is short the card scrolls instead of losing its top. */}
+      <div className="m-auto w-full max-w-[420px] py-2">
         <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-black bg-[#C7F000]"><UserPlus size={20} /></span>
         <h2 className="mt-4 font-tape-display text-[26px] font-medium leading-tight">Invite people</h2>
         <p className="mt-1 text-[15px] text-[#4A4E55]">They join from the browser and wait backstage until you bring them on.</p>

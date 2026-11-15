@@ -65,10 +65,10 @@ export default function VideoGrid({ participants, renderVideoTile }: VideoGridPr
         <button
           onClick={handlePrevPage}
           disabled={currentPage === 0}
-          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
-          title="Previous page"
+          className="flex-shrink-0 w-11 h-11 rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+          aria-label="Previous page"
         >
-          <ChevronLeft className="w-6 h-6" />
+          <ChevronLeft className="w-5 h-5" />
         </button>
       )}
 
@@ -93,10 +93,10 @@ export default function VideoGrid({ participants, renderVideoTile }: VideoGridPr
         <button
           onClick={handleNextPage}
           disabled={currentPage === totalPages - 1}
-          className="flex-shrink-0 w-12 h-12 rounded-full bg-black/80 backdrop-blur-xl border border-cue-hair-strong hover:bg-black/90 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-xl"
-          title="Next page"
+          className="flex-shrink-0 w-11 h-11 rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+          aria-label="Next page"
         >
-          <ChevronRight className="w-6 h-6" />
+          <ChevronRight className="w-5 h-5" />
         </button>
       )}
     </div>
