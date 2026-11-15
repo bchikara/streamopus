@@ -56,7 +56,7 @@ export function GuestBackstage({ place, hostName, talkingWith, localStream, isCa
         <p className="mt-1 text-sm text-cue-muted">
           {talkingWith
             ? <>Talking privately with <span className="text-cue-lime">{talkingWith}</span>. Nobody else can hear you, and this isn’t recorded.</>
-            : <>{hostName} will bring you on. Nobody on stage can see or hear you, and you’re not being recorded. Keep this tab open.</>}
+            : <>{hostName && hostName.toLowerCase() !== 'someone' ? hostName : 'The host'} will bring you on. Nobody on stage can see or hear you, and you’re not being recorded. Keep this tab open.</>}
         </p>
         {uploadLine(upload) && (
           <p className={`mt-2 text-sm font-medium ${upload && upload.failed > 0 ? 'text-cue-danger' : upload && upload.pending > 0 ? 'text-cue-warn' : 'text-cue-lime'}`}>{uploadLine(upload)}</p>
