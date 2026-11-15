@@ -384,6 +384,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   isOpen={showTeleprompter}
                   onClose={handleCloseTeleprompter}
                   scriptContent={scriptContent}
+                  onEdit={() => { handleCloseTeleprompter(); setShowScriptEditor(true); }}
                 />
               </div>
             </div>
