@@ -29,7 +29,6 @@ import streamRoutes from './routes/streamRoutes';
 import uploadRoutes from './routes/uploadRoutes';
 import backgroundRoutes from './routes/backgroundRoutes';
 import transcriptionRoutes from './routes/transcriptionRoutes';
-import waveformChunkRoutes from './routes/waveformChunkRoutes';
 import livekitRoutes from './routes/livekitRoutes';
 import projectRoutes from './routes/projectRoutes';
 import recordingRoutes from './routes/recordingRoutes';
@@ -167,7 +166,6 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/upload', uploadRoutes);
   app.use('/api/backgrounds', backgroundRoutes);
   app.use('/api/transcription', transcriptionRoutes);
-  app.use('/api/waveform-chunks', waveformChunkRoutes);
   app.use('/api/livekit', livekitRoutes);
   app.use('/api/projects', projectRoutes);
   app.use('/api/recordings', recordingRoutes);

@@ -3,6 +3,7 @@ import { sendSessionInvites } from '../services/sessionInvites';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import UserSessionScript from '../models/UserSessionScript';
+import { Project } from '../models/Project';
 import { logger } from '../utils/logger';
 import { roleInSession } from '../services/sessionAccess';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
@@ -131,8 +132,8 @@ export const getSessions = async (req: Request, res: Response): Promise<void> =>
       if (endDate) query.date.$lte = new Date(endDate as string);
     }
 
-    const limitNum = parseInt(limit as string) || 50;
-    const pageNum = parseInt(page as string) || 1;
+    const limitNum = Math.min(Math.max(parseInt(limit as string) || 50, 1), 200);
+    const pageNum = Math.max(parseInt(page as string) || 1, 1);
     const skip = (pageNum - 1) * limitNum;
 
     const sessions = await Session.find(query).sort({ date: 1, createdAt: -1 }).limit(limitNum).skip(skip);
@@ -260,7 +261,12 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
     // Link the session to a studio (Project). This is how the new-studio /
     // detail Schedule flows attach a session — without it the session was
     // orphaned and never appeared in the studio's Sessions tab.
+    // Only one of the host's own shows: uploads trust session.projectId.
     if (projectId && mongoose.Types.ObjectId.isValid(projectId)) {
+      if (!(await Project.exists({ _id: projectId, userId: req.user?.userId }))) {
+        res.status(404).json({ success: false, message: 'Show not found' });
+        return;
+      }
       session.projectId = new mongoose.Types.ObjectId(projectId);
     }
     if (name) session.name = name;
@@ -335,7 +341,8 @@ export const getSessionScript = async (req: Request, res: Response): Promise<voi
     }
 
     const session = await Session.findById(id);
-    if (!session) {
+    // Only people on the session keep a script for it.
+    if (!session || !roleInSession(session, userId)) {
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }
@@ -351,7 +358,11 @@ export const getSessionScript = async (req: Request, res: Response): Promise<voi
 export const updateSessionScript = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { content } = req.body;
+    const { content } = req.body as { content?: unknown };
+    if (content !== undefined && (typeof content !== 'string' || content.length > 200_000)) {
+      res.status(400).json({ success: false, message: 'Script is too long' });
+      return;
+    }
     const userId = req.user?.userId;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -360,7 +371,8 @@ export const updateSessionScript = async (req: Request, res: Response): Promise<
     }
 
     const session = await Session.findById(id);
-    if (!session) {
+    // Only people on the session keep a script for it.
+    if (!session || !roleInSession(session, userId)) {
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }

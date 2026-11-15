@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { Project, Recording, Edit, Export } from '../models/Project';
 import { Track, ITrack as IStudioTrack } from '../models/Track';
 import { Transcript } from '../models/Transcript';
@@ -76,10 +77,16 @@ export const generateTranscript = async (req: Request, res: Response): Promise<v
 
 export const translateAudioTrack = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { recordingId, targetLanguage, voiceId } = req.body;
+    // The recording comes from the URL and must sit in one of the caller's shows.
+    const recordingId = req.params.id;
+    const { targetLanguage, voiceId } = req.body as { targetLanguage?: unknown; voiceId?: unknown };
+    if (typeof targetLanguage !== 'string' || !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(targetLanguage) || typeof voiceId !== 'string' || voiceId.length > 100) {
+      res.status(400).json({ success: false, message: 'Choose a language and a voice' });
+      return;
+    }
 
-    const recording = await Recording.findById(recordingId);
-    if (!recording) {
+    const recording = mongoose.Types.ObjectId.isValid(recordingId) ? await Recording.findById(recordingId) : null;
+    if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) {
       res.status(404).json({ success: false, message: 'Recording not found' });
       return;
     }

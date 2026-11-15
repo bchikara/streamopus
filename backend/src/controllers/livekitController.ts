@@ -84,13 +84,30 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
+/**
+ * Stop and update act on an egress by id, so the room it streams must be a
+ * session the caller runs; otherwise anyone holding an id could end someone's
+ * stream or copy it to their own server.
+ */
+async function egressYouRun(egressId: unknown, userId: string | undefined): Promise<boolean> {
+  if (typeof egressId !== 'string' || !egressId) return false;
+  const { EgressClient } = await import('livekit-server-sdk');
+  const { apiKey, apiSecret, host } = livekitConfig();
+  const [info] = await new EgressClient(host, apiKey, apiSecret).listEgress({ egressId }).catch(() => []);
+  if (!info?.roomName) return false;
+  const access = await findSessionRole(info.roomName, userId);
+  return access?.role === 'host' || access?.role === 'producer';
+}
+
+const STREAM_URL = /^(rtmps?|srt):\/\/[^\s]{3,500}$/;
+
 export const stopEgress = async (req: Request, res: Response): Promise<void> => {
   try {
     const { EgressClient } = await import('livekit-server-sdk');
     const { egressId } = req.body as { egressId: string };
 
-    if (!egressId) {
-      res.status(400).json({ error: 'egressId is required' });
+    if (!(await egressYouRun(egressId, req.user?.userId))) {
+      res.status(403).json({ error: 'Only the host or a producer of this session can change its stream' });
       return;
     }
 
@@ -115,8 +132,13 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
       removeUrls?: string[];
     };
 
-    if (!egressId) {
-      res.status(400).json({ error: 'egressId is required' });
+    if (!(await egressYouRun(egressId, req.user?.userId))) {
+      res.status(403).json({ error: 'Only the host or a producer of this session can change its stream' });
+      return;
+    }
+
+    if (!Array.isArray(addUrls) || !Array.isArray(removeUrls) || addUrls.length + removeUrls.length > 10 || ![...addUrls, ...removeUrls].every((u) => typeof u === 'string' && STREAM_URL.test(u))) {
+      res.status(400).json({ error: 'Stream addresses must be rtmp, rtmps or srt links' });
       return;
     }
 
