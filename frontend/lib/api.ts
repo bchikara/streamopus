@@ -40,7 +40,8 @@ class ApiClient {
         return {
           ...data,
           success: false,
-          message: data.message || 'Request failed',
+          // Rate limits and some handlers send `error`, not `message` (e.g. "Too many sign-in attempts").
+          message: data.message || data.error || 'Request failed',
           errors: data.errors,
           error: data.error,
           status: response.status,

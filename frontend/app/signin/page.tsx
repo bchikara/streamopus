@@ -92,11 +92,12 @@ export default function SignInPage() {
           router.push('/dashboard');
         }, 1000);
       } else {
-        showToast('error', result.message || 'Sign in failed. Please try again.');
+        // On the page, not only a toast: a failed sign-in must stay readable until they try again.
+        setErrors((prev) => ({ ...prev, form: result.message || 'Sign in failed. Please try again.' }));
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'An error occurred. Please try again.';
-      showToast('error', message);
+      setErrors((prev) => ({ ...prev, form: message }));
     } finally {
       setLoading(false);
     }
@@ -266,6 +267,7 @@ export default function SignInPage() {
           <Link href="/forgot-password" className={`text-sm ${authLink}`}>Forgot password?</Link>
         </div>
 
+        {errors.form && <p role="alert" className="mb-3 rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">{errors.form}</p>}
         <motion.button
           type="submit"
           disabled={loading}
