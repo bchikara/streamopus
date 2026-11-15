@@ -18,9 +18,22 @@ const BELIEFS = [
 ] as const;
 
 const STATUS = [
-  { stage: 'Working today', items: ['The studio: invite guests with a link', 'Recording on every guest’s own device, safe through dropped connections', 'Transcription and translation'] },
-  { stage: 'Being built now', items: ['Finding the best moments and cutting clips', 'Captions and post drafts', 'Scheduling and publishing'] },
-  { stage: 'Next', items: ['Going live on several platforms at once', 'Clips posted while you are still live, with your approval', 'Brand kits and layout templates'] },
+  { stage: 'Working today', items: [
+    'The studio: guests join from a link, no download',
+    'Recording on every guest’s own device, safe through dropped connections',
+    'Going live to YouTube, Twitch or any stream key, several at once, with your scenes and brand',
+    'Booking sessions, with email invites, calendar events and reminders',
+  ] },
+  { stage: 'Being built now', items: ['Transcripts and translation', 'Finding the best moments and cutting clips', 'Captions and post drafts', 'Scheduling and publishing'] },
+  { stage: 'Next', items: ['Clips posted while you are still live, with your approval', 'A meeting assistant that takes notes and follows up on what was agreed', 'A desktop app for game and screen capture'] },
+] as const;
+
+/** Who Cue is for, and what it does for each of them today (the segments the product research looked at). */
+const FOR = [
+  { who: 'Podcasters', what: 'Record each guest in full quality on their own device, then find the moments worth posting.' },
+  { who: 'Streamers and gamers', what: 'Scenes, a capture card or your game, and one Go live button to every platform you stream to.' },
+  { who: 'Teachers and webinar hosts', what: 'Book a session, send one invite, share your screen and read your notes from a teleprompter.' },
+  { who: 'Churches and live events', what: 'Saved setups so a volunteer team goes live the same way every week.' },
 ] as const;
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black';
@@ -58,6 +71,27 @@ export function AboutPage() {
         </div>
       </section>
 
+      <section className="border-t border-[#E3E5E8]" aria-labelledby="for-title">
+        <div className="mx-auto max-w-[1280px] px-5 py-24 sm:px-8 sm:py-32">
+          <h2 id="for-title" className={`max-w-[18ch] ${H2}`}>Made for people who show up live.</h2>
+          <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {FOR.map((f) => (
+              <li key={f.who} className="rounded-[22px] border-2 border-black bg-white p-6 shadow-[0_4px_0_0_#000]">
+                <p className="text-[20px] font-semibold leading-snug">{f.who}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-[#4A4E55]">{f.what}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-16 grid gap-6 rounded-[22px] bg-[#F6F7F8] p-6 sm:p-8 lg:grid-cols-[minmax(0,7fr)_auto] lg:items-center">
+            <div>
+              <p className="text-[20px] font-semibold">How we build it</p>
+              <p className="mt-2 max-w-[60ch] text-[16px] leading-relaxed text-[#4A4E55]">Every screen starts from what creators ask for and what the best tools already get right, and nothing ships until it works in a real browser with a real guest. If something gets in your way, tell us: it changes what we build next.</p>
+            </div>
+            <Link href="/contact" className={`justify-self-start rounded-full border-[1.5px] border-black bg-white px-5 py-2.5 font-medium hover:bg-white/70 ${FOCUS}`}>Tell us what you need</Link>
+          </div>
+        </div>
+      </section>
+
       <section className="border-t border-[#E3E5E8] bg-[#F6F7F8]" aria-labelledby="status-title">
         <div className="mx-auto max-w-[1280px] px-5 py-24 sm:px-8 sm:py-32">
           <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
@@ -76,7 +110,7 @@ export function AboutPage() {
             <h2 id="join-title" className={`max-w-[16ch] ${H2}`}>Record your next episode in Cue.</h2>
             <p className="mt-4 max-w-[44ch] text-[17px] leading-relaxed">Free to start, no card needed. Bring a guest and see what a dropped connection does to your track: nothing.</p>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-[16px]">
-              <Link href="/signup" className={`rounded-full border-2 border-black bg-[#C7F000] px-6 py-3 font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>Start recording free</Link>
+              <Link href="/signup" className={`rounded-full border-2 border-black bg-white px-6 py-3 font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>Start recording free</Link>
               <Link href="/contact" className={`rounded font-medium underline decoration-black decoration-2 underline-offset-[6px] ${FOCUS}`}>Talk to us</Link>
             </div>
           </div>
