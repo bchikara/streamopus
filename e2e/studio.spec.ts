@@ -58,7 +58,7 @@ test('Go live: pick a setup on home, land in the studio on its scenes with the G
   await page.getByRole('button', { name: /Go live/ }).first().click({ timeout: 120_000 });
   const sheet = page.getByRole('dialog', { name: 'Go live' });
   // A setup that is not the default, to prove the choice is carried through.
-  await sheet.getByRole('radio', { name: /podcast/i }).click();
+  await sheet.getByRole('radio', { name: /^podcast\b/i }).click();
   await sheet.getByRole('button', { name: /^Go live$/ }).click();
   await page.waitForURL(/\/studio\//, { timeout: 60_000 });
   try {
