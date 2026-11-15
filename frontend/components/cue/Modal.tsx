@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { Panel } from './Card';
@@ -41,7 +42,10 @@ export function Modal({
   const titleId = title ? 'cue-modal-title' : undefined;
   const descId = description ? 'cue-modal-desc' : undefined;
 
-  return (
+  // Rendered at the top of the page (portal): a dialog inside a transformed or
+  // stacked parent would otherwise sit under sticky headers and lose its full-screen backdrop.
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -93,5 +97,5 @@ export function Modal({
         </motion.div>
       )}
     </AnimatePresence>
-  );
+  , document.body);
 }
