@@ -31,9 +31,9 @@ test('teleprompter: notes, start, it scrolls, text is readable', async ({ page }
   await page.getByRole('button', { name: /Read as a teleprompter/ }).click();
   const prompter = page.getByRole('region', { name: 'Teleprompter' }).or(page.locator('section[aria-label="Teleprompter"]'));
   await expect(prompter.first()).toBeVisible();
-  // The script is white on the dark prompter (it once rendered black on black).
+  // The script is readable: black on the light prompter (it once rendered black on black).
   const colour = await page.locator('section[aria-label="Teleprompter"] [style*="font-size"]').first().evaluate((el) => getComputedStyle(el).color);
-  expect(colour).toBe('rgb(255, 255, 255)');
+  expect(colour).toBe('rgb(0, 0, 0)');
   await page.getByRole('button', { name: /^Start$/ }).click();
   await page.waitForTimeout(7000);
   const scrolled = await page.locator('section[aria-label="Teleprompter"] .overflow-y-auto').first().evaluate((el) => el.scrollTop);

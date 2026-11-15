@@ -162,7 +162,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
 
   const empty = !scriptContent.replace(/<[^>]*>/g, '').trim();
 
-  const TOOL = 'grid h-9 min-w-9 place-items-center rounded-full px-2 text-white/85 hover:bg-white/10 hover:text-white disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C7F000]';
+  const TOOL = 'grid h-9 min-w-9 place-items-center rounded-full px-2 text-[#2B2E33] hover:bg-[#F6F7F8] hover:text-black disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
   return (
     <AnimatePresence>
       {isOpen && (
@@ -174,18 +174,18 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
           animate={{ opacity: 1, y: 0 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
           transition={{ duration: 0.18, ease: CUE_EASE }}
-          className="pointer-events-auto w-[min(760px,100%)] overflow-hidden rounded-[22px] border-2 border-black bg-[#0B0B0C] text-white shadow-[0_4px_0_0_#000]"
+          className="pointer-events-auto w-[min(760px,100%)] overflow-hidden rounded-[22px] border-2 border-black bg-white text-black shadow-[0_4px_0_0_#000]"
         >
-          <header className="flex items-center gap-2 border-b border-white/10 py-1.5 pl-4 pr-1.5">
+          <header className="flex items-center gap-2 border-b border-[#E3E5E8] py-1.5 pl-4 pr-1.5">
             <p className="text-[13px] font-semibold">Teleprompter</p>
-            <p className="min-w-0 flex-1 truncate text-[12px] text-white/55">{voice.error ?? 'Only you see this. It is not in the recording or the stream.'}</p>
+            <p className="min-w-0 flex-1 truncate text-[12px] text-[#6B6F76]">{voice.error ?? 'Only you see this. It is not in the recording or the stream.'}</p>
             {onEdit && <button type="button" onClick={onEdit} className={TOOL} aria-label="Edit script" title="Edit script"><Pencil className="h-4 w-4" /></button>}
             <button type="button" onClick={onClose} className={TOOL} aria-label="Close teleprompter" title="Close (Esc)"><X className="h-4 w-4" /></button>
           </header>
 
           <div className="relative">
-            {!empty && <span className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-dashed border-[#C7F000]/45" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true" />}
-            {!empty && <span className="pointer-events-none absolute left-2 z-10 -translate-y-1/2 text-[#C7F000]" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true">▶</span>}
+            {!empty && <span className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-[#C7F000]" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true" />}
+            {!empty && <span className="pointer-events-none absolute left-2 z-10 -translate-y-1/2 text-black" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true">▶</span>}
             <div
               ref={box}
               onWheel={onManualScroll}
@@ -197,24 +197,24 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
                 <div className="grid h-full place-items-center text-center">
                   <div>
                     <p className="text-[18px] font-medium">No script yet</p>
-                    <p className="mt-1 text-[14px] text-white/60">Write your intro, questions or talking points in Notes.</p>
+                    <p className="mt-1 text-[14px] text-[#4A4E55]">Write your intro, questions or talking points in Notes.</p>
                     {onEdit && <button type="button" onClick={onEdit} className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-4 py-2 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000]"><Pencil className="h-4 w-4" /> Write your script</button>}
                   </div>
                 </div>
               ) : (
                 <>
                   <div style={{ height: height * READ_LINE }} />
-                  <div ref={text} className="text-center font-medium leading-[1.45] text-white [&_*]:text-white" style={{ fontSize: `${size}px`, transform: mirror ? 'scaleX(-1)' : undefined }} />
+                  <div ref={text} className="text-center font-medium leading-[1.45] text-black [&_*]:text-black" style={{ fontSize: `${size}px`, transform: mirror ? 'scaleX(-1)' : undefined }} />
                   <div style={{ height: height * 0.75 }} />
                 </>
               )}
             </div>
-            {count > 0 && <div className="absolute inset-0 grid place-items-center bg-black/60 font-tape-display text-[72px]" role="status" aria-live="assertive">{count}</div>}
+            {count > 0 && <div className="absolute inset-0 grid place-items-center bg-white/75 font-tape-display text-[72px] text-black" role="status" aria-live="assertive">{count}</div>}
           </div>
 
           {!empty && (
-            <div className="flex flex-wrap items-center justify-center gap-1 border-t border-white/10 px-2 py-1.5">
-              <button type="button" onClick={start} disabled={follow} title={follow ? 'Your voice moves the script' : 'Space'} className="flex h-9 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 text-[13px] font-semibold text-black disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C7F000]">
+            <div className="flex flex-wrap items-center justify-center gap-1 border-t border-[#E3E5E8] px-2 py-1.5">
+              <button type="button" onClick={start} disabled={follow} title={follow ? 'Your voice moves the script' : 'Space'} className="flex h-9 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 text-[13px] font-semibold text-black disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
                 {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {playing ? 'Pause' : 'Start'}
               </button>
               <span className="flex items-center" title="Speed (↑ ↓)">
@@ -222,23 +222,23 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
                 <span className="w-[64px] text-center text-[12px] font-semibold tabular-nums">Speed {speed % 1 ? speed.toFixed(1) : speed}</span>
                 <button type="button" onClick={() => bump(1)} className={TOOL} aria-label="Faster" disabled={follow}><ChevronUp className="h-4 w-4" /></button>
               </span>
-              <span className="h-5 w-px bg-white/15" aria-hidden="true" />
+              <span className="h-5 w-px bg-black/10" aria-hidden="true" />
               <button type="button" onClick={() => resize(-4)} className={`${TOOL} text-[13px] font-semibold`} aria-label="Smaller text">A−</button>
               <button type="button" onClick={() => resize(4)} className={`${TOOL} text-[15px] font-semibold`} aria-label="Larger text">A+</button>
-              <span className="h-5 w-px bg-white/15" aria-hidden="true" />
+              <span className="h-5 w-px bg-black/10" aria-hidden="true" />
               {canFollow && (
                 <button type="button" onClick={() => { setPlaying(false); setFollow((f) => !f); }} aria-pressed={follow}
                   title="Uses your browser's speech service (Chrome sends the audio to Google). Off by default."
-                  className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${follow ? 'bg-[#C7F000] text-black' : 'text-white/85 hover:bg-white/10'}`}>
+                  className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${follow ? 'border-[1.5px] border-black bg-[#C7F000] text-black' : 'text-[#2B2E33] hover:bg-[#F6F7F8]'}`}>
                   <Mic className="h-3.5 w-3.5" /> {follow ? (voice.listening ? 'Following your voice' : 'Starting…') : 'Follow my voice'}
                 </button>
               )}
-              <button type="button" onClick={() => setPrefs((p) => ({ ...p, mirror: !p.mirror }))} aria-pressed={mirror} title="Flip the text for a teleprompter glass" className={`${TOOL} text-[13px] font-semibold ${mirror ? '!bg-white !text-black' : ''}`}>Mirror</button>
+              <button type="button" onClick={() => setPrefs((p) => ({ ...p, mirror: !p.mirror }))} aria-pressed={mirror} title="Flip the text for a teleprompter glass" className={`${TOOL} text-[13px] font-semibold ${mirror ? '!bg-black !text-white' : ''}`}>Mirror</button>
               <button type="button" onClick={toTop} className={TOOL} aria-label="Back to the top" title="Back to the top"><RotateCcw className="h-4 w-4" /></button>
             </div>
           )}
-          <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize" onPointerDown={startResize} className="flex h-3 cursor-ns-resize items-center justify-center hover:bg-white/5">
-            <span className="h-1 w-10 rounded-full bg-white/30" />
+          <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize" onPointerDown={startResize} className="flex h-3 cursor-ns-resize items-center justify-center hover:bg-[#F6F7F8]">
+            <span className="h-1 w-10 rounded-full bg-black/20" />
           </div>
         </motion.section>
         </div>
