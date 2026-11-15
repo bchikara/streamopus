@@ -10,6 +10,7 @@ import { SafetyNote } from './SafetyNote';
 import { SessionFiles } from './SessionFiles';
 import { SessionMoments } from './SessionMoments';
 import { SessionTranscript } from './SessionTranscript';
+import { DeleteSession, SessionTitle } from './SessionActions';
 import { length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
 
 /**
@@ -92,7 +93,10 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
         {status === 'failed' && <p role="alert" className="mt-6 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">This session didn’t load. Reload the page to try again.</p>}
         {item && (
           <>
-            <h1 className="mt-3 font-tape-display text-[clamp(2rem,4vw,3.2rem)] font-medium leading-[1.02] tracking-[-0.03em]">{item.name}</h1>
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+              <h1 className="min-w-0"><SessionTitle item={item} onRenamed={(name) => setItem((cur) => cur && { ...cur, name })} /></h1>
+              <DeleteSession item={item} />
+            </div>
             <div role="tablist" aria-label="Session" className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
               {modes.map((m) => (
                 <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
