@@ -266,7 +266,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       <StudioLoading
         label="Joining the studio"
         detail="Setting up your camera and mic"
-        slowHint="Still connecting. If this doesn’t clear, reload the page — nothing is recording yet."
+        slowHint="Still connecting. If this does not clear, reload the page. Anything you already recorded is kept."
       />
     );
   }
