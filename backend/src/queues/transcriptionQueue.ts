@@ -7,6 +7,7 @@ import { Transcript } from '../models/Transcript';
 import { getIO } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { TranscriptionJob } from '../types/jobs';
+import { emitToRecordingOwner } from '../services/ownerEmit';
 
 export type { TranscriptionJob } from '../types/jobs';
 
@@ -39,7 +40,7 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
     if (userId) {
       io.to(`user:${userId}`).emit(event, data);
     } else {
-      io.emit(event, data);
+      emitToRecordingOwner(event, data);
     }
   } catch {
     /* non-critical: a UI emit must never fail the job */
@@ -224,7 +225,7 @@ export async function addTranscriptionJob(
       if (userId) {
         io.to(`user:${userId}`).emit('queue-position-update', positionData);
       } else {
-        io.emit('queue-position-update', positionData);
+        emitToRecordingOwner('queue-position-update', positionData);
       }
     } catch { /* non-critical */ }
   }

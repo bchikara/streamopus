@@ -8,6 +8,7 @@ import { getIO } from '../services/socketService';
 import { R2FileManager } from '../services/r2Service';
 import { logger } from '../utils/logger';
 import type { WaveformJob } from '../types/jobs';
+import { emitToRecordingOwner } from '../services/ownerEmit';
 
 export type { WaveformJob } from '../types/jobs';
 
@@ -146,7 +147,7 @@ waveformQueue.on('completed', async (job) => {
 waveformQueue.on('failed', async (job, err) => {
   logger.error('Waveform job failed', { jobId: job?.id, error: err.message });
   if (job?.data) {
-    try { getIO().emit('waveform-error', { recordingId: job.data.recordingId, trackId: job.data.trackId, error: err.message }); } catch { /* non-critical */ }
+    try { emitToRecordingOwner('waveform-error', { recordingId: job.data.recordingId, trackId: job.data.trackId, error: err.message }); } catch { /* non-critical */ }
   }
   try { await job.remove(); } catch { /* best-effort */ }
   const { QueueManagementService } = await import('../services/queueManagementService');
@@ -156,7 +157,7 @@ waveformQueue.on('failed', async (job, err) => {
 waveformQueue.on('stalled', async (job) => {
   logger.warn('Waveform job stalled', { jobId: job.id });
   try {
-    getIO().emit('waveform-progress', {
+    emitToRecordingOwner('waveform-progress', {
       recordingId: job.data.recordingId, trackId: job.data.trackId,
       progress: 0, status: 'Retrying waveform generation...',
     });

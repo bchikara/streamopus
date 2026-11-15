@@ -9,6 +9,7 @@ import { Track } from '../models/Track';
 import { getIO, getIOSafe } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { AudioExtractionJob } from '../types/jobs';
+import { emitToRecordingOwner } from '../services/ownerEmit';
 
 export type { AudioExtractionJob } from '../types/jobs';
 
@@ -32,7 +33,7 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
     if (userId) {
       io.to(`user:${userId}`).emit(event, data);
     } else {
-      io.emit(event, data);
+      emitToRecordingOwner(event, data);
     }
   } catch {
     /* non-critical: never let a UI emit break extraction */

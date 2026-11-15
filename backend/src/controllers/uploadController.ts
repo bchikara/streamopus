@@ -12,6 +12,7 @@ import { R2FileManager } from '../services/r2Service';
 import { logger } from '../utils/logger';
 import type { UploadResult } from '../types/services';
 import { canUploadTo } from '../services/sessionAccess';
+import { emitToRecordingOwner } from '../services/ownerEmit';
 
 /** Track files are reachable only by the owner of the project they belong to. */
 async function ownsRecordingProject(projectId: unknown, userId: string): Promise<boolean> {
@@ -148,9 +149,7 @@ export class UploadController {
         logger.debug('Waveform generation job queued', { recordingId: String(recording._id), queuePosition });
 
         if (queuePosition > 0) {
-          const { getIO } = await import('../services/socketService');
-          const io = getIO();
-          io.emit('queue-position-update', {
+          emitToRecordingOwner('queue-position-update', {
             recordingId: String(recording._id),
             trackId: audioTrackId,
             position: queuePosition,
@@ -248,9 +247,7 @@ export class UploadController {
           const queuePosition = waitingJobs.findIndex((j) => j.id === job.id) + 1;
           logger.debug('Waveform generation job queued (multi-upload)', { recordingId: String(recording._id), queuePosition });
           if (queuePosition > 0) {
-            const { getIO } = await import('../services/socketService');
-            const io = getIO();
-            io.emit('queue-position-update', { recordingId: String(recording._id), trackId: String(audioTrack._id), position: queuePosition, queueType: 'waveform', status: `Waveform generation queued - Position #${queuePosition}` });
+            emitToRecordingOwner('queue-position-update', { recordingId: String(recording._id), trackId: String(audioTrack._id), position: queuePosition, queueType: 'waveform', status: `Waveform generation queued - Position #${queuePosition}` });
           }
         }
 

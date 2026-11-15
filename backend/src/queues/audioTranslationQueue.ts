@@ -5,11 +5,11 @@ import { Transcript } from '../models/Transcript';
 import { TranslationService } from '../services/translationService';
 import { generateAIVoice } from '../services/aiVoiceService';
 import { addTranscriptionJob, transcriptionQueue } from './transcriptionQueue';
-import { getIO } from '../services/socketService';
 import { WaveformService } from '../services/waveformService';
 import { logger } from '../utils/logger';
 
 import type { AudioTranslationJob } from '../types/jobs';
+import { emitToRecordingOwner } from '../services/ownerEmit';
 
 export type { AudioTranslationJob } from '../types/jobs';
 
@@ -29,10 +29,9 @@ export const audioTranslationQueue = new Queue<AudioTranslationJob>('audio-trans
 
 audioTranslationQueue.process(async (job) => {
   const { recordingId, targetLanguage, voiceId, trackId } = job.data;
-  const io = getIO();
 
   const emitProgress = (progress: number, status: string) =>
-    io.emit('translation-progress', { recordingId, trackId, progress, status });
+    emitToRecordingOwner('translation-progress', { recordingId, trackId, progress, status });
 
   logger.info('Audio translation started', { jobId: job.id, recordingId, targetLanguage });
 
@@ -184,7 +183,7 @@ audioTranslationQueue.process(async (job) => {
         track.waveformData = waveformData;
         await updatedRecording.save();
 
-        io.emit('translation-complete', {
+        emitToRecordingOwner('translation-complete', {
           recordingId,
           trackId,
           track: {
@@ -227,7 +226,7 @@ audioTranslationQueue.process(async (job) => {
       if (track) {
         track.status = 'error';
         await rec.save();
-        io.emit('translation-error', { recordingId, trackId, error: userMessage, errorType });
+        emitToRecordingOwner('translation-error', { recordingId, trackId, error: userMessage, errorType });
       }
     }
 
