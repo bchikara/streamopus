@@ -318,7 +318,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       />
 
       {/* Stage, then the open panel (docked, nothing covered), then the rail. */}
-      <div className="relative z-10 flex min-h-0 flex-1 gap-3 pb-4 pl-4 pr-3">
+      <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 pb-2 sm:pb-4 sm:pl-4 sm:pr-3">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
 
           {/* Video Area */}

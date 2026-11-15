@@ -39,10 +39,10 @@ function DockButton({ label, icon, onClick, active, danger, title, disabled, pre
     <div className="relative flex flex-col items-center gap-1">
       <button type="button" onClick={onClick} title={title ?? label} aria-pressed={pressed} disabled={disabled}
         style={level > 0.04 ? { boxShadow: `0 0 0 ${Math.round(2 + Math.min(1, level) * 5)}px #C7F000` } : undefined}
-        className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-[colors,box-shadow] duration-75 disabled:opacity-40 ${tone} ${FOCUS}`}>
+        className={`grid h-10 w-10 place-items-center rounded-full border-[1.5px] transition-[colors,box-shadow] sm:h-11 sm:w-11 duration-75 disabled:opacity-40 ${tone} ${FOCUS}`}>
         {icon}
       </button>
-      <span className={`text-[11px] font-medium leading-none ${danger ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{label}</span>
+      <span className={`hidden whitespace-nowrap text-[11px] font-medium leading-none sm:block ${danger ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{label}</span>
       {children}
     </div>
   );
@@ -71,9 +71,9 @@ const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] h
 
 function GuestRecIndicator({ isRecording }: { isRecording: boolean }) {
   return (
-    <span role="status" aria-live="polite" className={`inline-flex items-center gap-2 rounded-full border-[1.5px] px-3 py-2 text-[13px] font-semibold ${isRecording ? 'border-black bg-[#FF3B1F] text-white' : 'border-black/15 text-[#4A4E55]'}`}>
+    <span role="status" aria-live="polite" className={`items-center gap-2 rounded-full border-[1.5px] px-3 py-2 text-[13px] font-semibold ${isRecording ? 'inline-flex border-black bg-[#FF3B1F] text-white' : 'hidden border-black/15 text-[#4A4E55] sm:inline-flex'}`}>
       <span className={`h-2 w-2 rounded-full ${isRecording ? 'animate-pulse bg-white' : 'bg-black/30'}`} aria-hidden="true" />
-      {isRecording ? 'You are being recorded' : 'Not recording'}
+      {isRecording ? <><span className="sm:hidden">Rec</span><span className="hidden sm:inline">You are being recorded</span></> : 'Not recording'}
     </span>
   );
 }
@@ -146,12 +146,12 @@ function Signal({ quality, state, rtt, loss }: { quality: string; state: string;
   const title = `Connection: ${s.label}${rtt ? ` · ${Math.round(rtt)} ms` : ''}${loss ? ` · ${loss.toFixed(1)}% lost` : ''}`;
   return (
     <div className="flex flex-col items-center gap-1" title={title} role="img" aria-label={title}>
-      <span className="flex h-11 items-end gap-[3px] pb-3">
+      <span className="flex h-11 items-end gap-[3px] pb-3 max-sm:items-center max-sm:pb-0">
         {[1, 2, 3, 4].map((n) => (
           <span key={n} className={`w-[4px] rounded-full ${n <= s.bars ? (bad ? 'bg-[#FF3B1F]' : 'bg-black') : 'bg-black/15'}`} style={{ height: `${4 + n * 4}px` }} />
         ))}
       </span>
-      <span className={`text-[11px] font-medium leading-none ${bad ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{s.label}</span>
+      <span className={`hidden text-[11px] font-medium leading-none sm:block ${bad ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{s.label}</span>
     </div>
   );
 }
@@ -259,12 +259,21 @@ function LeaveControl(p: StudioControlBarProps) {
   );
 }
 
+/** Phone browsers cannot share a screen (no getDisplayMedia), so the button is left out there. */
+function useCanShareScreen(): boolean {
+  const [can, setCan] = useState(true);
+  useEffect(() => { setCan(typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'); }, []);
+  return can;
+}
+
 export function StudioControlBar(p: StudioControlBarProps) {
+  const canShare = useCanShareScreen();
+  // Phones: icons only, tighter spacing, no dividers, so the whole bar fits a 360 px screen (Meet's mobile call bar).
   return (
-    <div className="flex justify-center px-4 pb-4 pt-2">
-      <div className="flex items-end gap-2.5 rounded-[28px] border-2 border-black bg-white px-4 pb-2 pt-2.5 shadow-[0_4px_0_0_#000] sm:gap-3.5 sm:px-5">
+    <div className="flex justify-center px-2 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 sm:px-4 sm:pb-4">
+      <div className="flex max-w-full items-center gap-1.5 rounded-[28px] border-2 border-black bg-white px-2.5 py-2 shadow-[0_4px_0_0_#000] sm:items-end sm:gap-3.5 sm:px-5 sm:pb-2 sm:pt-2.5">
         {p.canRecord ? (
-          <div className="flex items-center gap-2 self-center pb-3">
+          <div className="flex items-center gap-2 self-center sm:pb-3">
             <button type="button" onClick={p.isRecording ? p.onStopRecording : p.onStartRecording} disabled={p.isRecordingTransitioning}
               title={p.isRecordingTransitioning ? 'One moment' : p.isRecording ? 'Stop recording' : 'Start recording'}
               className={`inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>
@@ -273,14 +282,14 @@ export function StudioControlBar(p: StudioControlBarProps) {
             </button>
             <RecordOptions sessionId={p.sessionId} isRecording={p.isRecording} socket={p.socket} onShowToast={p.onShowToast} />
           </div>
-        ) : <div className="self-center pb-3"><GuestRecIndicator isRecording={p.isRecording} /></div>}
+        ) : <div className="self-center sm:pb-3"><GuestRecIndicator isRecording={p.isRecording} /></div>}
 
-        <span className="mx-1 h-10 w-px self-center bg-black/10" aria-hidden="true" />
+        <span className="mx-1 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <MicControl {...p} />
         <CameraControl {...p} />
-        <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
+        {(canShare || p.isScreenSharing) && <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
           onClick={p.isScreenSharing ? p.onStopScreenShare : p.onStartScreenShare} title={p.isScreenSharing ? 'Stop sharing your screen' : 'Share your screen'}
-          icon={p.isScreenSharing ? <MonitorOff size={19} /> : <Monitor size={19} />} />
+          icon={p.isScreenSharing ? <MonitorOff size={19} /> : <Monitor size={19} />} />}
         {!p.isHost && (
           <DockButton label={p.hasRaisedHand ? 'Lower hand' : 'Raise hand'} active={p.hasRaisedHand} pressed={p.hasRaisedHand} onClick={p.onToggleRaiseHand} icon={<Hand size={19} />} />
         )}
@@ -288,7 +297,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
           <EmojiReactionPicker isOpen={p.showReactionPicker} onClose={() => p.setShowReactionPicker(false)} onSelectEmoji={p.onSendReaction} />
         </DockButton>
         <MoreControl {...p} />
-        <span className="mx-1 h-10 w-px self-center bg-black/10" aria-hidden="true" />
+        <span className="mx-1 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <Signal quality={p.connectionQuality} state={p.connectionState} rtt={p.connectionMetrics?.rtt} loss={p.connectionMetrics?.packetLoss} />
         <LeaveControl {...p} />
       </div>

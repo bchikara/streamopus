@@ -95,7 +95,8 @@ export function Sheet({
         initial={reduced ? { opacity: 0 } : { opacity: 0, x: 16 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.18, ease: CUE_EASE }}
-        className={`flex h-full ${width} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black`}
+        // Phones: the panel covers the screen below the top bar (a bottom sheet), never a sliver beside the video.
+        className={`flex h-full ${width} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-16 max-sm:z-40 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:rounded-b-none`}
       >
         {titleRow}
         <div className={bodyClassName}>{children}</div>

@@ -294,9 +294,13 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
     setTimeout(onEnter, 150);
   };
 
+  const [asking, setAsking] = useState(false);
   const handleAllowAccess = async () => {
-    const got = await requestMediaStream(true, true);
-    setPerm(got ? 'granted' : 'denied');
+    setAsking(true);
+    try {
+      const got = await requestMediaStream(true, true);
+      setPerm(got ? 'granted' : 'denied');
+    } finally { setAsking(false); }
   };
 
   const studioName = sessionData?.session?.name?.trim() || 'Your studio';
@@ -369,8 +373,9 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
 
       <div className="flex min-h-[calc(100vh-5rem)] items-center justify-center px-4 pb-10 sm:px-6">
         <div className="grid w-full max-w-5xl items-start gap-10 lg:grid-cols-[1fr_1.35fr]">
-          {/* Preview first on phones; beside the panel on wide screens (Meet, Zoom and Riverside's layout). */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="order-first min-w-0 lg:order-last lg:pt-12">
+          {/* Preview first on phones; beside the panel on wide screens (Meet, Zoom and Riverside's layout). Before the camera is
+              allowed, phones show the title and name first and the permission card under them. */}
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className={`${ready ? 'order-first' : 'order-last'} min-w-0 lg:order-last lg:pt-12`}>
             {ready ? (
               <div className="overflow-hidden rounded-[28px] border-2 border-black bg-black shadow-[0_6px_0_0_#000]">
                 <VideoPreview
@@ -385,7 +390,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             ) : perm === 'unknown' ? (
               <div className="min-h-[320px] rounded-[28px] bg-[#F6F7F8]" aria-hidden="true" />
             ) : (
-              <PermissionHelp blocked={perm === 'denied'} onAllow={() => void handleAllowAccess()} />
+              <PermissionHelp blocked={perm === 'denied'} asking={asking} onAllow={() => void handleAllowAccess()} />
             )}
           </motion.div>
 
@@ -425,10 +430,13 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             )}
 
             {/* Until the camera is allowed, the one action is in the permission card beside this. */}
+            {/* On phones the join button stays at the bottom of the screen while the checks scroll (Meet's mobile pre-join). */}
             {ready && (
-              <button onClick={handleJoin} disabled={isJoining} className={`mt-5 flex w-full items-center justify-center gap-2 py-3.5 text-base ${PRIMARY}`}>
-                {isJoining ? 'Joining…' : <>{ctaLabel} →</>}
-              </button>
+              <div className="sticky bottom-0 z-10 -mx-4 mt-5 bg-white/95 px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+                <button onClick={handleJoin} disabled={isJoining} className={`flex w-full items-center justify-center gap-2 py-3.5 text-base ${PRIMARY}`}>
+                  {isJoining ? 'Joining…' : <>{ctaLabel} →</>}
+                </button>
+              </div>
             )}
             {ready && <p className="mt-2.5 text-center text-[13px] text-[#6B6F76]">Nothing here is required. You can change any of it inside the studio too.</p>}
             {!ready && (

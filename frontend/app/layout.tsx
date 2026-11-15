@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Fraunces, Figtree, IBM_Plex_Mono } from 'next/font/google'
 import './globals.css'
 import { RootProvider } from '@/components'
@@ -27,6 +27,9 @@ const fontCockpitMono = IBM_Plex_Mono({
   weight: ['400', '500'],
   display: 'swap',
 })
+
+// viewportFit cover lets fixed bars sit above the iPhone home indicator (env(safe-area-inset-bottom)).
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
 
 export const metadata: Metadata = {
   title: 'Cue — The all-in-one creator studio',

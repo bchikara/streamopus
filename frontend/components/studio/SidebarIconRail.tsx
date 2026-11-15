@@ -6,6 +6,8 @@ import { Users, MessageCircle, Music, MonitorPlay } from 'lucide-react';
  * The studio's one side-panel switcher (Meet / Zoom pattern: a single panel
  * slot on the right, one tab open at a time, the active tab lit). Opening a
  * panel replaces the one that was open; clicking the lit tab closes it.
+ * On phones it is a small row over the stage's top corner, so the video gets
+ * the full width (Meet's mobile call screen keeps chat and people at the top).
  */
 
 export type StudioPanel = 'people' | 'chat' | 'media' | 'stream';
@@ -33,7 +35,7 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
       role="tablist"
       aria-label="Studio panels"
       aria-orientation="vertical"
-      className="flex w-16 shrink-0 flex-col items-center gap-1 self-start rounded-[22px] border-2 border-black bg-white py-2"
+      className="flex w-16 shrink-0 flex-col items-center gap-1 self-start rounded-[22px] border-2 border-black bg-white py-2 max-sm:absolute max-sm:right-3 max-sm:top-1 max-sm:z-20 max-sm:w-auto max-sm:flex-row max-sm:rounded-full max-sm:px-1 max-sm:py-1"
     >
       {TABS.filter((t) => canRun || !t.runOnly).map(({ id, label, Icon }) => {
         const on = active === id;
@@ -44,10 +46,12 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
             role="tab"
             aria-selected={on}
             onClick={() => onToggle(id)}
-            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-[#C7F000] text-black' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
+            title={label}
+            aria-label={label}
+            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors max-sm:w-10 max-sm:rounded-full max-sm:py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-[#C7F000] text-black' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
           >
             <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-            <span className="text-[11px] font-medium leading-none">{label}</span>
+            <span className="text-[11px] font-medium leading-none max-sm:hidden">{label}</span>
             {id === 'people' && isHost && joinRequestCount > 0 && (
               <span className="absolute right-1 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-black bg-[#FF3B1F] px-1 text-[10px] font-bold text-white">
                 {joinRequestCount}
