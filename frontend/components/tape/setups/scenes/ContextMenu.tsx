@@ -45,7 +45,7 @@ export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand
     <button type="button" role="menuitem" disabled={off} onClick={() => run(c)} className={ITEM}><span className="flex-1">{label}</span>{kbd && <kbd className="font-sans text-[12px] text-[#9AA0A8]">{kbd}</kbd>}</button>
   );
   return (
-    <div ref={ref} role="menu" aria-label="Source actions" style={{ left, top }} className="fixed z-50 w-[220px] rounded-[12px] border border-[#E3E5E8] bg-white p-1 shadow-[0_12px_40px_rgba(0,0,0,0.16)]">
+    <div ref={ref} role="menu" aria-label="Source actions" style={{ left, top }} className="fixed z-50 w-[220px] rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000]">
       <Item c="copy" label="Copy" kbd="⌘C" off={!has} />
       <Item c="paste" label="Paste" kbd="⌘V" off={!canPaste} />
       <Item c="duplicate" label="Duplicate" kbd="⌘D" off={!has} />
@@ -54,7 +54,7 @@ export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand
         <div className="relative" onMouseEnter={() => setSub(true)} onMouseLeave={() => setSub(false)}>
           <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub} onClick={() => setSub((v) => !v)} onKeyDown={(e) => e.key === 'ArrowRight' && setSub(true)} className={ITEM}><span className="flex-1">Transform</span><ChevronRight size={14} /></button>
           {sub && (
-            <div role="menu" aria-label="Transform" className={`absolute w-[230px] rounded-[12px] border border-[#E3E5E8] bg-white p-1 shadow-[0_12px_40px_rgba(0,0,0,0.16)] ${left > window.innerWidth - 480 ? 'right-full mr-1' : 'left-full ml-1'} ${top + 520 > window.innerHeight ? 'bottom-0' : 'top-0'}`}>
+            <div role="menu" aria-label="Transform" className={`absolute w-[230px] rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000] ${left > window.innerWidth - 480 ? 'right-full mr-1' : 'left-full ml-1'} ${top + 520 > window.innerHeight ? 'bottom-0' : 'top-0'}`}>
               {TRANSFORM_ITEMS.map((t) => <Item key={t.action} c={`t:${t.action}`} label={t.label} off={locked} />)}
             </div>
           )}

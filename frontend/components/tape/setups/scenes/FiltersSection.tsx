@@ -95,7 +95,7 @@ export function FiltersSection({ layer, preview, commit }: { layer: Layer; previ
       <div className="relative">
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={`flex w-full items-center justify-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] py-1.5 text-[13px] font-medium hover:border-black ${FOCUS}`}><Plus size={14} /> Add filter</button>
         {open && (
-          <ul role="menu" className="absolute left-0 right-0 z-20 mt-1 rounded-[12px] border border-[#E3E5E8] bg-white p-1 shadow-[0_12px_40px_rgba(0,0,0,0.16)]">
+          <ul role="menu" className="absolute left-0 right-0 z-20 mt-1 rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000]">
             {FILTER_KINDS.map((k) => <li key={k.type}><button type="button" role="menuitem" onClick={() => { write([...list, k.make()], true); setOpen(false); }} className="w-full rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[#F1F2F4]">{k.label}</button></li>)}
           </ul>
         )}

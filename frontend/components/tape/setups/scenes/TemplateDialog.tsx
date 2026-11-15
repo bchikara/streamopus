@@ -43,7 +43,7 @@ export function TemplateDialog({ open, onClose, onPick, mine = [], onDelete }: {
   const pick = (t: SceneTemplate) => { onPick(t); onClose(); };
   return (
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-label="Add scenes from a template"
-      className="m-auto w-[min(960px,calc(100vw-32px))] rounded-[20px] border border-[#E3E5E8] bg-white p-0 text-black shadow-[0_24px_80px_rgba(0,0,0,0.18)] backdrop:bg-black/30">
+      className="m-auto w-[min(960px,calc(100vw-32px))] rounded-[20px] border-2 border-black bg-white p-0 text-black shadow-[0_6px_0_0_#000] backdrop:bg-black/30">
       <div className="flex items-center border-b border-[#E3E5E8] px-5 py-4">
         <div><h2 className="text-[18px] font-semibold">Add scenes</h2><p className="text-[13px] text-[#6B6F76]">Adds a copy to this setup. Everything stays editable.</p></div>
         <button type="button" onClick={onClose} aria-label="Close" className={`ml-auto grid h-9 w-9 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} /></button>

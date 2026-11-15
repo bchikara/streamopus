@@ -14,6 +14,7 @@ import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserT
 import type { SceneTemplate } from './scenes/templates';
 import { BrandPanel } from './BrandPanel';
 import { useStartLive } from '../golive/useStartLive';
+import { BTN_DARK, BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import type { Brand } from '@/lib/stage/brand';
 
 /**
@@ -60,23 +61,23 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
         {setup.isDefault && <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-semibold">Default</span>}
         <span className="text-[14px] text-[#6B6F76]">{setup.quality} · {usedText(setup.lastUsedAt)}</span>
         <div className="ml-auto flex gap-2">
-          {!setup.isDefault && <button type="button" onClick={() => void makeDefault(setup.id).then(onChanged)} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><Star size={15} /> Make default</button>}
+          {!setup.isDefault && <button type="button" onClick={() => void makeDefault(setup.id).then(onChanged)} className={BTN_SECONDARY}><Star size={15} /> Make default</button>}
           <button type="button" disabled={templated === 'saving'} onClick={() => void saveAsTemplate()} title="Save these scenes and this brand as a template for new setups (stream keys are not included)"
-            className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black disabled:opacity-50 ${FOCUS}`}>
+            className={BTN_SECONDARY}>
             {templated === 'saved' ? <Check size={15} /> : <LayoutTemplate size={15} />}{templated === 'saved' ? 'Saved as template' : templated === 'error' ? 'Could not save. Retry' : 'Save as template'}
           </button>
-          <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><Copy size={15} /> Duplicate</button>
-          <Link href={`/dashboard/setups/${setup.id}/scenes`} className={`flex items-center gap-1.5 rounded-full bg-black px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}><Pencil size={15} /> Edit scenes</Link>
+          <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={BTN_SECONDARY}><Copy size={15} /> Duplicate</button>
+          <Link href={`/dashboard/setups/${setup.id}/scenes`} className={BTN_DARK}><Pencil size={15} /> Edit scenes</Link>
         </div>
       </div>
       {/* A setup is for going live: start straight from it (OBS and Streamlabs users press Go live from their scenes), or open the room first for guests. */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void start({ setupId: setup.id, name: setup.name, live: true })} disabled={!!busy}
-          className={`flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold shadow-[0_4px_0_0_#000] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`}>
+          className={BTN_PRIMARY}>
           {busy === 'live' ? <Loader2 size={16} className="animate-spin" /> : <Radio size={16} />} Go live with this setup
         </button>
         <button type="button" onClick={() => void start({ setupId: setup.id, name: setup.name, live: false })} disabled={!!busy}
-          className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-4 py-2.5 text-[15px] font-medium hover:bg-[#F6F7F8] disabled:opacity-60 ${FOCUS}`}>
+          className={BTN_SECONDARY}>
           {busy === 'room' ? <Loader2 size={16} className="animate-spin" /> : <Users size={16} />} Open in studio
         </button>
         <span className="text-[13px] text-[#6B6F76]">{setup.destinations.length ? `Streams to ${setup.destinations.length} destination${setup.destinations.length === 1 ? '' : 's'}` : 'Add destinations below, or when you go live'}</span>
@@ -155,7 +156,7 @@ export function SetupsPage() {
               <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Setups</h1>
               <p className="mt-2 max-w-[60ch] text-[16px] text-[#4A4E55]">Everything a show needs, saved once: its scenes, look and where it streams. Pick one when you go live.</p>
             </div>
-            <button type="button" onClick={() => setCreating(true)} className={`flex items-center gap-1.5 rounded-full bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold hover:brightness-95 ${FOCUS}`}><Plus size={17} /> New setup</button>
+            <button type="button" onClick={() => setCreating(true)} className={BTN_PRIMARY}><Plus size={17} /> New setup</button>
           </div>
         )}
         {failed && <p role="alert" className="mt-8 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your setups didn’t load. Reload the page to try again.</p>}

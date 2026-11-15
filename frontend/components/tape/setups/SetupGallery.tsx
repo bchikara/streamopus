@@ -8,6 +8,7 @@ import { assetUrl } from '@/lib/stage/assets';
 import { PlatformMark } from './PlatformMark';
 import type { Setup } from './api';
 import type { Brand } from '@/lib/stage/brand';
+import { CARD, CARD_NEW, CHIP, FOCUS, MENU, MENU_ITEM } from '../ui';
 
 /**
  * All setups as cards (Streamlabs' scene-collection manager, Figma's file
@@ -15,7 +16,6 @@ import type { Brand } from '@/lib/stage/brand';
  * streams, when it was last used, and the everyday actions in a menu.
  */
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const TILES: StageTile[] = [{ key: 'h', name: 'Host', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
 
 export const usedText = (iso: string | null) => (iso ? `Used ${new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : 'Not used yet');
@@ -32,12 +32,12 @@ function CardMenu({ s, act, onRename }: { s: Setup; act: CardActions; onRename: 
     window.addEventListener('pointerdown', close);
     return () => window.removeEventListener('pointerdown', close);
   }, [open]);
-  const item = 'block w-full rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[#F1F2F4]';
+  const item = MENU_ITEM;
   return (
     <div ref={ref} className="relative">
       <button type="button" aria-label={`More for ${s.name}`} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`grid h-8 w-8 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><MoreHorizontal size={18} /></button>
       {open && (
-        <div role="menu" className="absolute right-0 z-20 mt-1 w-[220px] rounded-[12px] border border-[#E3E5E8] bg-white p-1 shadow-[0_12px_40px_rgba(0,0,0,0.16)]">
+        <div role="menu" className={`absolute right-0 z-20 mt-1 w-[220px] ${MENU}`}>
           {confirm ? (
             <div className="space-y-2 p-2 text-[13px]">
               <p>Delete <b>{s.name}</b>? Its scenes and saved stream keys go with it.</p>
@@ -62,7 +62,7 @@ function SetupCard({ s, act, brand }: { s: Setup; act: CardActions; brand?: Bran
   const [renaming, setRenaming] = useState(false);
   const first = s.scenes[0];
   return (
-    <li className="group rounded-[18px] border border-[#E3E5E8] bg-white p-2 transition-shadow hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)]">
+    <li className={`group border-2 border-transparent transition-colors hover:border-black ${CARD}`}>
       <button type="button" onClick={() => act.open(s)} className={`block w-full overflow-hidden rounded-[12px] ${FOCUS}`} aria-label={`Open ${s.name}`}>
         <span className="pointer-events-none block" aria-hidden>{first && <SceneRenderer tiles={TILES} scene={first} scenes={s.scenes} mode="edit" asset={assetUrl} brand={brand} />}</span>
       </button>
@@ -76,7 +76,7 @@ function SetupCard({ s, act, brand }: { s: Setup; act: CardActions; brand?: Bran
           <p className="mt-0.5 text-[13px] text-[#6B6F76]">{s.scenes.length} scene{s.scenes.length === 1 ? '' : 's'} · {s.quality} · {usedText(s.lastUsedAt)}</p>
           <div className="mt-2 flex items-center gap-1.5">
             {s.destinations.length ? s.destinations.map((d) => <PlatformMark key={d.id} platform={d.platform} className="h-6 w-6" />)
-              : <span className="rounded-full bg-[#FFF6E5] px-2 py-0.5 text-[12px] text-[#5C4100]">No destinations yet</span>}
+              : <span className={CHIP}>No destinations yet</span>}
           </div>
         </div>
         <CardMenu s={s} act={act} onRename={() => setRenaming(true)} />
@@ -90,7 +90,7 @@ export function SetupGallery({ setups, act, onNew, brands = [] }: { setups: Setu
     <ul className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
       {setups.map((s) => <SetupCard key={s.id} s={s} act={act} brand={brands.find((b) => b.id === s.brandId)} />)}
       <li>
-        <button type="button" onClick={onNew} className={`grid h-full min-h-[260px] w-full place-items-center rounded-[18px] border-[1.5px] border-dashed border-[#C9CDD2] text-center hover:border-black ${FOCUS}`}>
+        <button type="button" onClick={onNew} className={`grid h-full min-h-[260px] w-full place-items-center text-center ${CARD_NEW}`}>
           <span><Plus size={26} className="mx-auto" /><span className="mt-2 block text-[15px] font-semibold">New setup</span><span className="block text-[13px] text-[#6B6F76]">Start from a show type or blank</span></span>
         </button>
       </li>

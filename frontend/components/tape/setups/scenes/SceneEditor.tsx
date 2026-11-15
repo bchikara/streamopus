@@ -71,7 +71,7 @@ function Shortcuts() {
     <div className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={TOOL}><Keyboard size={17} /></button>
       {open && (
-        <dl className="absolute left-0 top-11 z-40 grid w-[280px] grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-[12px] border border-[#E3E5E8] bg-white p-3 text-[12px] text-[#4A4E55] shadow-[0_12px_40px_rgba(0,0,0,0.16)]">
+        <dl className="absolute left-0 top-11 z-40 grid w-[280px] grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-[12px] border-2 border-black bg-white p-3 text-[12px] text-[#4A4E55] shadow-[0_4px_0_0_#000]">
           {SHORTCUTS.map(([k, v]) => <Fragment key={k}><dt className="font-medium text-black">{k}</dt><dd>{v}</dd></Fragment>)}
         </dl>
       )}

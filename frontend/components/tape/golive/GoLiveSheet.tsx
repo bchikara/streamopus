@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, Radio, Users, X } from 'lucide-react';
 import { listSetups, PLATFORM_NAME, type Platform, type Setup } from '../setups/api';
 import { useStartLive } from './useStartLive';
+import { CARD_PICK } from '../ui';
 
 /**
  * Go live starts from a setup, the way streamers already work: OBS and
@@ -69,7 +70,7 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
                   {setups.map((s) => (
                     <li key={s.id}>
                       <button type="button" role="radio" aria-checked={pick === s.id} onClick={() => setPick(s.id)}
-                        className={`flex w-full items-start gap-3 rounded-[16px] border-2 p-3.5 text-left ${pick === s.id ? 'border-black bg-[#F6F7F8]' : 'border-[#E3E5E8] hover:border-black'} ${FOCUS}`}>
+                        className={`flex w-full items-start gap-3 !p-3.5 text-left ${CARD_PICK}`}>
                         <span className={`mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 border-black ${pick === s.id ? 'bg-black' : ''}`}>{pick === s.id && <span className="h-1.5 w-1.5 rounded-full bg-[#C7F000]" />}</span>
                         <span className="min-w-0">
                           <span className="flex items-center gap-2 text-[16px] font-semibold">{s.name}{s.isDefault && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 text-[11px] font-semibold">Default</span>}</span>

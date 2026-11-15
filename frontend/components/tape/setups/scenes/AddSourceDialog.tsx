@@ -44,7 +44,7 @@ export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, 
 
   return (
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-label="Add a source"
-      className="m-auto h-[min(760px,calc(100vh-48px))] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-[20px] border border-[#E3E5E8] bg-white p-0 text-black shadow-[0_24px_80px_rgba(0,0,0,0.18)] backdrop:bg-black/30">
+      className="m-auto h-[min(760px,calc(100vh-48px))] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-[20px] border-2 border-black bg-white p-0 text-black shadow-[0_6px_0_0_#000] backdrop:bg-black/30">
       <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex items-center gap-1 border-b border-[#E3E5E8] px-4 py-3">
           <div role="tablist" aria-label="Source types" className="flex gap-1">
