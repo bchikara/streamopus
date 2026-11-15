@@ -51,16 +51,22 @@ test('toasts: the same message pressed ten times shows once', async ({ page, con
   await expect(page.locator('[aria-label="Notifications"] > div')).toHaveCount(1);
 });
 
-test('home "Go live" opens the studio with the Go live dialog', async ({ page }) => {
+test('Go live: pick a setup on home, land in the studio on its scenes with the Go live dialog', async ({ page }) => {
   await signIn(page);
   await page.goto('/dashboard');
   const since = Date.now();
   await page.getByRole('button', { name: /Go live/ }).first().click({ timeout: 120_000 });
+  const sheet = page.getByRole('dialog', { name: 'Go live' });
+  // A setup that is not the default, to prove the choice is carried through.
+  await sheet.getByRole('radio', { name: /podcast/i }).click();
+  await sheet.getByRole('button', { name: /^Go live$/ }).click();
   await page.waitForURL(/\/studio\//, { timeout: 60_000 });
   try {
     await page.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 });
     await expect(page.getByRole('dialog', { name: /Go live/i })).toBeVisible({ timeout: 60_000 });
-    expect(new URL(page.url()).searchParams.get('golive')).toBeNull();
+    expect(new URL(page.url()).search).toBe('');
+    // The session now runs the podcast setup.
+    await expect.poll(() => mongo(`const u=db.users.findOne({email:"${E2E.email}"}); const s=db.sessions.find({userId:u._id,createdAt:{$gt:new Date(${since})}}).toArray()[0]; const st=s&&s.live&&db.setups.findOne({_id:s.live.setupId}); print(st?st.name:"none")`), { timeout: 30_000 }).toBe('podcast');
   } finally {
     // The session this test made (the test account's only one created since it started).
     mongo(`const u=db.users.findOne({email:"${E2E.email}"}); db.sessions.find({userId:u._id,createdAt:{$gt:new Date(${since})}}).forEach(s=>{db.projects.deleteOne({_id:s.projectId}); db.sessions.deleteOne({_id:s._id})})`);

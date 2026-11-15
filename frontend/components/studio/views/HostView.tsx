@@ -17,6 +17,7 @@ import { SceneHotkeys, SceneList } from '@/components/stage/SceneStrip';
 import { ProgramStage } from '@/components/stage/ProgramStage';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
+import { useGoLiveRequest } from '@/components/studio/backstage/useGoLiveRequest';
 import { MediaSidebar } from '@/components/studio/sidebars';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
 import Teleprompter from '@/components/studio/Teleprompter';
@@ -114,14 +115,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showInvitePeople, setShowInvitePeople] = useState(false);
   const [showStudioSettings, setShowStudioSettings] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
-  // Home's "Go live" lands here with ?golive=1: open the Go live dialog once, then drop the flag so a refresh does not reopen it.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get('golive') !== '1') return;
-    setShowLiveStreamPanel(true);
-    url.searchParams.delete('golive');
-    window.history.replaceState(window.history.state, '', url.pathname + url.search);
-  }, []);
+  const requestedSetup = useGoLiveRequest({ socket, isHost, hostId: backstage.hostId, liveSetupId: backstage.liveScene?.setupId, sessionId, onOpenGoLive: () => setShowLiveStreamPanel(true) });
   const [showInviteCard, setShowInviteCard] = useState(true);
   // One panel slot on the right: opening one closes the other.
   const [panel, setPanel] = useState<StudioPanel | null>(null);
@@ -535,7 +529,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           flips, so the exit animation never plays and the modal hard-cuts out. */}
       <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
       <StudioSettings isOpen={showStudioSettings} onClose={() => setShowStudioSettings(false)} />
-      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={backstage.liveScene?.setupId} />
+      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={requestedSetup ?? backstage.liveScene?.setupId} />
 
 
 

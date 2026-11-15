@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Check, Copy, LayoutTemplate, Pencil, Plus, Star } from 'lucide-react';
+import { ArrowLeft, Check, Copy, LayoutTemplate, Loader2, Pencil, Plus, Radio, Star, Users } from 'lucide-react';
 import Link from 'next/link';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
@@ -13,6 +13,7 @@ import { SetupGallery, usedText, type CardActions } from './SetupGallery';
 import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, listSetups, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import type { SceneTemplate } from './scenes/templates';
 import { BrandPanel } from './BrandPanel';
+import { useStartLive } from '../golive/useStartLive';
 import type { Brand } from '@/lib/stage/brand';
 
 /**
@@ -36,6 +37,7 @@ function useSetups() {
 
 function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTemplate }: { setup: Setup; mode: Mode; go: (m: Mode | null) => void; onSaved: (s: Setup) => void; onChanged: () => void; brands: Brand[]; onBrands: (b: Brand[]) => void; onTemplate: (t: UserTemplate) => void }) {
   const [templated, setTemplated] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const { start, busy } = useStartLive();
   const saveAsTemplate = async () => {
     setTemplated('saving');
     const r = await saveTemplate({ kind: 'setup', name: setup.name, scenes: setup.scenes, brandId: setup.brandId ?? null });
@@ -66,6 +68,18 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
           <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] px-3.5 py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><Copy size={15} /> Duplicate</button>
           <Link href={`/dashboard/setups/${setup.id}/scenes`} className={`flex items-center gap-1.5 rounded-full bg-black px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}><Pencil size={15} /> Edit scenes</Link>
         </div>
+      </div>
+      {/* A setup is for going live: start straight from it (OBS and Streamlabs users press Go live from their scenes), or open the room first for guests. */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => void start({ setupId: setup.id, name: setup.name, live: true })} disabled={!!busy}
+          className={`flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold shadow-[0_4px_0_0_#000] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`}>
+          {busy === 'live' ? <Loader2 size={16} className="animate-spin" /> : <Radio size={16} />} Go live with this setup
+        </button>
+        <button type="button" onClick={() => void start({ setupId: setup.id, name: setup.name, live: false })} disabled={!!busy}
+          className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-4 py-2.5 text-[15px] font-medium hover:bg-[#F6F7F8] disabled:opacity-60 ${FOCUS}`}>
+          {busy === 'room' ? <Loader2 size={16} className="animate-spin" /> : <Users size={16} />} Open in studio
+        </button>
+        <span className="text-[13px] text-[#6B6F76]">{setup.destinations.length ? `Streams to ${setup.destinations.length} destination${setup.destinations.length === 1 ? '' : 's'}` : 'Add destinations below, or when you go live'}</span>
       </div>
       <div role="tablist" aria-label="Setup" className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
         {(['scenes', 'brand', 'destinations'] as const).map((m) => (

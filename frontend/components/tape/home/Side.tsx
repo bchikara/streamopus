@@ -15,7 +15,7 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
  * Engineering / Raycast: one big primary control, shortcuts printed on the
  * keys so people learn them). Red belongs to Record only.
  */
-export function Console({ onRecord, onInvite, onGoLive, busy }: { onRecord: () => void; onInvite: () => void; onGoLive: () => void; busy: 'record' | 'invite' | 'live' | null }) {
+export function Console({ onRecord, onInvite, onGoLive, busy }: { onRecord: () => void; onInvite: () => void; onGoLive: () => void; busy: 'record' | 'invite' | null }) {
   const key = 'flex w-full items-center justify-between rounded-[16px] border-2 border-black bg-white px-4 py-3.5 text-[16px] font-semibold shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:opacity-70';
   const kbd = 'rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76]';
   return (
@@ -28,7 +28,7 @@ export function Console({ onRecord, onInvite, onGoLive, busy }: { onRecord: () =
         <span className="rounded-md border border-white/50 px-1.5 text-[12px] font-medium text-white/85">R</span>
       </button>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <button type="button" onClick={onGoLive} disabled={busy === 'live'} className={`${key} ${FOCUS}`}><span className="flex items-center gap-2">{busy === 'live' ? <Loader2 size={18} className="animate-spin" /> : <Radio size={18} />} Go live</span><span className={kbd}>L</span></button>
+        <button type="button" onClick={onGoLive} className={`${key} ${FOCUS}`}><span className="flex items-center gap-2"><Radio size={18} /> Go live</span><span className={kbd}>L</span></button>
         <Link href="/dashboard/schedule?book=1" className={`${key} ${FOCUS}`}><span className="flex items-center gap-2"><CalendarPlus size={18} /> Book</span><span className={kbd}>B</span></Link>
       </div>
       <button type="button" onClick={onInvite} disabled={busy === 'invite'} className={`${key} mt-3 ${FOCUS}`}>

@@ -17,7 +17,7 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
   const router = useRouter();
   const { createQuickSession } = useSession();
   const { showToast } = useToast();
-  const [busy, setBusy] = useState<'record' | 'invite' | 'live' | null>(null);
+  const [busy, setBusy] = useState<'record' | 'invite' | null>(null);
 
   const record = useCallback(async () => {
     if (busy) return;
@@ -28,20 +28,6 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
     } catch (err) {
       logger.error('Could not start a take', err);
       showToast('error', 'Could not start a take. Check your connection and try again.');
-      setBusy(null);
-    }
-  }, [busy, createQuickSession, router, showToast]);
-
-  // Go live: a fresh session, through the green room, into the studio with the Go live dialog open.
-  const goLive = useCallback(async () => {
-    if (busy) return;
-    setBusy('live');
-    try {
-      const s = await createQuickSession();
-      router.push(`/studio/${s.id}?golive=1`);
-    } catch (err) {
-      logger.error('Could not open the studio to go live', err);
-      showToast('error', 'Could not open the studio. Check your connection and try again.');
       setBusy(null);
     }
   }, [busy, createQuickSession, router, showToast]);
@@ -69,5 +55,5 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
     }
   }, [busy, createQuickSession, nextBooking, openLink, showToast]);
 
-  return { record, invite, goLive, busy };
+  return { record, invite, busy };
 }
