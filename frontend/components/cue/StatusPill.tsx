@@ -81,7 +81,7 @@ export function StatusPill({
           transition={reduced ? { duration: 0.15 } : { duration: 0.22, ease: CUE_EASE }}
         >
           <div
-            className={`flex items-center gap-2.5 rounded-full border ${TONE_BORDER[tone]} bg-cue-overlay/95 py-2 pl-3 pr-4 shadow-cue-card backdrop-blur-md`}
+            className={`flex items-center gap-2.5 rounded-full border ${TONE_BORDER[tone]} bg-cue-overlay/95 py-2 pl-3 pr-4 shadow-cue-card backdrop-blur-md [.tape-studio_&]:border-[1.5px] [.tape-studio_&]:border-black [.tape-studio_&]:bg-white [.tape-studio_&]:shadow-[0_3px_0_0_#000]`}
           >
             {icon && <span className={`flex-shrink-0 ${TONE_ICON[tone]}`}>{icon}</span>}
             <div className="flex items-baseline gap-2">

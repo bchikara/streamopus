@@ -89,35 +89,35 @@ function ConnectionLostDialog({
           className="fixed inset-0 flex items-center justify-center p-6"
           {...motionProps.backdrop}
         >
-          <div className="absolute inset-0 bg-cue-bg/80 backdrop-blur-md" />
+          <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" />
 
           <motion.div
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="connection-lost-title"
-            className="relative w-full max-w-md rounded-cue-xl border border-cue-hair bg-cue-surface p-7 shadow-cue-panel"
+            className="relative w-full max-w-md rounded-[24px] border-2 border-black bg-white p-7 text-black shadow-[0_4px_0_0_#000]"
             {...motionProps.panel}
           >
-            <span className="grid h-11 w-11 place-items-center rounded-cue bg-cue-danger/15 text-cue-danger">
+            <span className="grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-black bg-[#FF3B1F] text-white">
               <WifiOff size={20} />
             </span>
 
             <h2
               id="connection-lost-title"
-              className="mt-5 font-display text-xl font-medium tracking-tight text-cue-text"
+              className="mt-5 font-tape-display text-[24px] font-medium leading-tight text-black"
             >
               We lost the connection
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-cue-muted">
+            <p className="mt-2 text-[14px] leading-relaxed text-[#4A4E55]">
               We couldn’t get you back into the studio.{' '}
               {reason
                 ? reason
                 : 'This is usually your network rather than anything on your side of the recording.'}
             </p>
 
-            <div className="mt-5 rounded-cue border border-cue-hair bg-cue-raised/60 p-4">
-              <p className="text-xs font-medium text-cue-text">Worth trying, in order</p>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-cue-muted">
+            <div className="mt-5 rounded-[16px] bg-[#F6F7F8] p-4">
+              <p className="text-[13px] font-semibold text-black">Worth trying, in order</p>
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-[#4A4E55]">
                 <li>Check your internet connection, then rejoin</li>
                 <li>Turn off any VPN or proxy and try again</li>
                 <li>Switch to a wired network or a different Wi-Fi band</li>
@@ -131,7 +131,7 @@ function ConnectionLostDialog({
                   window.location.reload();
                 }}
                 disabled={reloading}
-                className="flex flex-1 items-center justify-center gap-2 rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 disabled:opacity-70"
+                className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-4 py-2.5 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-70"
               >
                 {reloading ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -143,7 +143,7 @@ function ConnectionLostDialog({
               {onCancel && (
                 <button
                   onClick={onCancel}
-                  className="flex items-center justify-center gap-2 rounded-cue border border-cue-hair px-4 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                  className="flex items-center justify-center gap-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2.5 text-[14px] font-medium text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
                 >
                   <LogOut size={15} />
                   Leave
@@ -151,7 +151,7 @@ function ConnectionLostDialog({
               )}
             </div>
 
-            <p className="mt-4 text-center text-xs text-cue-faint">
+            <p className="mt-4 text-center text-[13px] text-[#4A4E55]">
               Anything already recorded is stored locally and still uploads.
             </p>
           </motion.div>
