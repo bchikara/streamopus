@@ -1,7 +1,7 @@
 import express from 'express';
 import { listPresence } from '../controllers/presenceController';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
-import { inviteLimiter, sessionEntryLimiter } from '../middleware/rateLimit';
+import { inviteLimiter, sessionEntryIpLimiter, sessionEntryLimiter } from '../middleware/rateLimit';
 import { sendInvites } from '../controllers/inviteController';
 import { enterSession, getInviteLinks, reportCheck } from '../controllers/sessionEntryController';
 import {
@@ -22,7 +22,7 @@ const router = express.Router();
 // '/:id' routes so 'join' isn't captured as a session id.
 router.get('/join/:token', joinByToken);
 // Enter by link: signed-in visitors join the crew, others become a named guest.
-router.post('/join/:token/enter', sessionEntryLimiter, optionalAuth, enterSession);
+router.post('/join/:token/enter', sessionEntryIpLimiter, sessionEntryLimiter, optionalAuth, enterSession);
 // Who is in the caller's sessions right now (live sockets only). Before '/:id'.
 router.get('/presence', protect, listPresence);
 

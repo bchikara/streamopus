@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { protect } from '../middleware/authMiddleware';
+import { heavyWorkLimiter } from '../middleware/rateLimit';
 import { listBackgrounds, uploadBackground, deleteBackground } from '../controllers/backgroundController';
 
 const router = Router();
@@ -18,7 +19,7 @@ const upload = multer({
 });
 
 router.get('/', protect, listBackgrounds);
-router.post('/', protect, upload.single('file'), uploadBackground);
+router.post('/', protect, heavyWorkLimiter, upload.single('file'), uploadBackground);
 router.delete('/:id', protect, deleteBackground);
 
 export default router;

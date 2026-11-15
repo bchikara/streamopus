@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
+import { heavyWorkLimiter } from '../middleware/rateLimit';
 import { listVoices, listVoicesByGender, generateVoice, previewVoice } from '../controllers/voiceController';
 
 const router = Router();
@@ -13,7 +14,7 @@ router.get('/', protect, (req, res) => {
 });
 
 // POST /api/voices/generate — generate AI voice from text
-router.post('/generate', protect, generateVoice);
+router.post('/generate', protect, heavyWorkLimiter, generateVoice);
 
 // POST /api/voices/:id/preview — generate a preview clip for a voice
 router.post('/:id/preview', protect, previewVoice);

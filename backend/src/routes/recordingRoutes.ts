@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
+import { heavyWorkLimiter } from '../middleware/rateLimit';
 import {
   generateTranscript,
   translateAudioTrack,
@@ -16,10 +17,10 @@ router.post('/takes/:clientId/complete', protect, completeTake);
 router.get('/takes/:clientId/status', protect, getTakeStatus);
 
 // POST /api/recordings/:id/transcript — trigger transcription
-router.post('/:id/transcript', protect, generateTranscript);
+router.post('/:id/transcript', protect, heavyWorkLimiter, generateTranscript);
 
 // POST /api/recordings/:id/translate — start audio track translation
-router.post('/:id/translate', protect, translateAudioTrack);
+router.post('/:id/translate', protect, heavyWorkLimiter, translateAudioTrack);
 
 // DELETE /api/recordings/:id
 router.delete('/:id', protect, deleteRecording);

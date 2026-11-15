@@ -1,5 +1,12 @@
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import expressRateLimit, { ipKeyGenerator, type Options } from 'express-rate-limit';
 import type { Request } from 'express';
+import { RedisRateLimitStore } from './rateLimitStore';
+
+/** Every limiter counts in Redis (shared across instances, kept across restarts) and fails open. */
+let named = 0;
+function rateLimit(options: Partial<Options>) {
+  return expressRateLimit({ ...options, store: new RedisRateLimitStore(`l${++named}`), passOnStoreError: true });
+}
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
@@ -53,13 +60,40 @@ export const contactLimiter = rateLimit({
   message: { success: false, error: 'Too many messages from this connection. Try again in an hour.' },
 });
 
-/** Entering a session by link. Generous for real guests, a ceiling for scripts making identities. */
+/**
+ * Entering a session by link. Counted per connection and link, so a studio
+ * full of guests on one network, or a test run, does not lock out other
+ * sessions; a wider per-connection ceiling still stops scripts making
+ * identities across many links.
+ */
 export const sessionEntryLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 30,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
+  message: { success: false, error: 'Too many attempts to join this session from this connection. Try again later.' },
+});
+
+export const sessionEntryIpLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
   message: { success: false, error: 'Too many attempts to join from this connection. Try again later.' },
+});
+
+/**
+ * Work that runs a model or stores a file (AI voice, audio translation,
+ * image uploads): per signed-in person, so place it after protect.
+ */
+export const heavyWorkLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'That is a lot in one hour. Try again a little later.' },
 });
 
 /** Invite emails: generous for a host, a ceiling for anyone trying to use Cue to send mail. */

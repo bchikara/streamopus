@@ -58,6 +58,8 @@ const PORT = env.PORT;
 const ADMIN_USER_ID = env.ADMIN_USER_ID;
 
 const app: Application = express();
+// Behind a load balancer, read the visitor's address from it (rate limits key on it).
+if (env.TRUST_PROXY > 0) app.set('trust proxy', env.TRUST_PROXY);
 
 // ── HTTP/HTTPS server ────────────────────────────────────────────────────────
 
