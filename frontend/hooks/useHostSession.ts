@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useRecording } from '@/contexts/RecordingContext';
+import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -20,6 +21,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const { user, loading: userLoading } = useUserProfile();
   const { socket, isConnected } = useSocket();
   const { showToast } = useToast();
+  const { settings: mediaSettings } = useMediaSettings();
+  const mediaSettingsRef = useRef(mediaSettings);
+  mediaSettingsRef.current = mediaSettings;
 
   const {
     participants, localStream, localMicStream, localScreenStream,
@@ -98,7 +102,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
           ]);
 
         await withTimeout(
-          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role),
+          // Camera and mic as the person left them in the green room (it used to always open both).
+          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role, { isCameraOn: mediaSettingsRef.current.cameraEnabled !== false, isMicOn: mediaSettingsRef.current.microphoneEnabled !== false }),
           30000,
           'joinSession'
         );
