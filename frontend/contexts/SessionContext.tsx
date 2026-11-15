@@ -9,6 +9,8 @@ import { CREATE_PROJECT, GET_PROJECTS } from '@/lib/graphql/projects';
 interface Invitee {
   email: string;
   role: 'guest' | 'audience' | 'producer';
+  /** When Cue last emailed this person the invite. */
+  invitedAt?: string;
 }
 
 export interface Session {
@@ -71,13 +73,6 @@ interface UpdateSessionInput {
   projectId?: string;
 }
 
-interface SendInviteInput {
-  email: string;
-  sessionName: string;
-  sessionDate: string;
-  sessionTime: string;
-  inviterName: string;
-}
 
 interface SessionContextType {
   sessions: Session[];
@@ -101,7 +96,6 @@ interface SessionContextType {
   createProject: (name?: string, description?: string) => Promise<string>;
   updateSession: (id: string, input: UpdateSessionInput) => Promise<Session>;
   deleteSession: (id: string) => Promise<void>;
-  sendInvite: (input: SendInviteInput) => Promise<void>;
   refetchSessions: () => Promise<void>;
 
   createSessionModalOpen: boolean;
@@ -317,17 +311,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const sendInvite = async (input: SendInviteInput): Promise<void> => {
-    try {
-      await apiFetch('/api/invite/send', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
-    } catch (err) {
-      logger.error('Failed to send invite:', err);
-      throw err;
-    }
-  };
 
   const value = {
     sessions,
@@ -340,7 +323,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     createProject,
     updateSession,
     deleteSession,
-    sendInvite,
     refetchSessions,
     createSessionModalOpen,
     setCreateSessionModalOpen,

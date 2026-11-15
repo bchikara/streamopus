@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useSession, type Session } from '@/contexts/SessionContext';
 import { useLibrary } from '../library/data';
+import { API_BASE_URL } from '@/lib/api-config';
 import { clock, slotOf, zoneName } from './time';
 
 /**
@@ -19,6 +20,12 @@ const LENGTHS = [30, 45, 60, 90, 120, 180];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+async function emailInvites(sessionId: string, emails: string[]) {
+  const token = localStorage.getItem('token');
+  const r = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/invites`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ emails, role: 'guest' }) });
+  if (!r.ok) throw new Error(String(r.status));
+}
 const ymdOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addMinutes = (hm: string, m: number) => {
   const [h, mi] = hm.split(':').map(Number);
@@ -39,7 +46,7 @@ function minutesBetween(start: string, end: string): number {
 }
 
 export function BookingForm({ editing, onClose, onBooked }: { editing?: Session; onClose: () => void; onBooked: (id: string) => void }) {
-  const { createSession, updateSession } = useSession();
+  const { createSession, updateSession, refetchSessions } = useSession();
   const { data: library } = useLibrary();
   const zones = useMemo(() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } }, []);
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -92,8 +99,14 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
     };
     setSaving(true); setError('');
     try {
-      if (editing) { await updateSession(editing.id, { ...input, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); onBooked(editing.id); }
-      else { const s = await createSession(input, showId || undefined); onBooked(s.id); }
+      let id: string;
+      if (editing) { await updateSession(editing.id, { ...input, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); id = editing.id; }
+      else { id = (await createSession(input, showId || undefined)).id; }
+      // Riverside and Calendly email guests at booking; only people not emailed before get one.
+      const fresh = all.map((e) => e.toLowerCase()).filter((e) => !editing?.invitees?.some((i) => i.email.toLowerCase() === e && i.invitedAt));
+      if (fresh.length) await emailInvites(id, fresh).catch(() => undefined);
+      await refetchSessions();
+      onBooked(id);
     } catch (err) {
       setError(err instanceof Error && err.message !== 'Request failed' ? err.message : 'Could not save the booking. Check your connection and try again.');
     } finally { setSaving(false); }
@@ -165,7 +178,7 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
               </ul>
             )}
             <input id="b-guests" type="email" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); addGuest(draft); } }} onBlur={() => { if (draft.trim()) addGuest(draft); }} placeholder="sam@example.com" className={FIELD} />
-            <p className="mt-1.5 text-[14px] text-[#4A4E55]">Cue does not email guests yet. After booking, send them the guest link or the calendar invite.</p>
+            <p className="mt-1.5 text-[14px] text-[#4A4E55]">We email each guest the link and a calendar invite when you book, then remind them a day and an hour before.</p>
           </div>
 
           <div>

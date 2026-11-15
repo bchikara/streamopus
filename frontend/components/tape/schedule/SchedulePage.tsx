@@ -1,15 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BTN_PRIMARY, BTN_PRIMARY_SM } from '../ui';
+import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2, UserPlus } from 'lucide-react';
 import { useSession, type Session } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { BookingForm } from './BookingForm';
+import { InviteSheet } from '../invite/InviteSheet';
 import { clock, dayLabel, downloadIcs, googleCalendarUrl, guestLink, isBooking, lengthLabel, slotOf, untilLabel, zoneName, type Slot } from './time';
 
 /**
@@ -95,7 +96,7 @@ function guests(s: Session): string {
   return 'No guest added';
 }
 
-function Booking({ r, now, onEdit, onCancel }: { r: Row; now: number; onEdit: () => void; onCancel: () => void }) {
+function Booking({ r, now, onEdit, onCancel, onInvite }: { r: Row; now: number; onEdit: () => void; onCancel: () => void; onInvite: () => void }) {
   const { s, slot } = r;
   const on = now >= slot.start - 15 * 60000;
   return (
@@ -111,7 +112,7 @@ function Booking({ r, now, onEdit, onCancel }: { r: Row; now: number; onEdit: ()
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <CopyLink s={s} />
+        <button type="button" onClick={onInvite} className={BTN_SECONDARY}><UserPlus size={15} /> Invite</button>
         <Menu s={s} onEdit={onEdit} onCancel={onCancel} />
         <Link href={`/studio/${s.id}`} className={BTN_PRIMARY_SM}>Enter studio</Link>
       </div>
@@ -119,18 +120,19 @@ function Booking({ r, now, onEdit, onCancel }: { r: Row; now: number; onEdit: ()
   );
 }
 
-function Booked({ s, onDone }: { s: Session; onDone: () => void }) {
+function Booked({ s, onDone, onInvite }: { s: Session; onDone: () => void; onInvite: () => void }) {
   return (
     <section aria-label="Booked" className="mb-8 rounded-[20px] border-2 border-black bg-white p-5 shadow-[0_4px_0_0_#000] sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 text-[14px] font-medium"><span className="grid h-5 w-5 place-items-center rounded-full bg-[#C7F000]"><Check size={12} strokeWidth={3} /></span> Booked</p>
           <h2 className="mt-1 font-tape-display text-[26px] font-medium leading-tight">{s.name}</h2>
-          <p className="mt-1 text-[15px] text-[#4A4E55]">{dayLabel(slotOf(s).start)}, {clock(slotOf(s).start)}. Send your guest the link; it works on any browser, no account needed.</p>
+          <p className="mt-1 text-[15px] text-[#4A4E55]">{dayLabel(slotOf(s).start)}, {clock(slotOf(s).start)}.{s.invitees?.some((i) => i.invitedAt) ? ` Invite emailed to ${s.invitees.filter((i) => i.invitedAt).length} ${s.invitees.filter((i) => i.invitedAt).length === 1 ? 'person' : 'people'}, with a calendar invite; reminders go out a day and an hour before.` : ' Invite your guests: they join from any browser, no account needed.'}</p>
         </div>
         <button type="button" onClick={onDone} className={`rounded-full px-3 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Done</button>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" onClick={onInvite} className={BTN_PRIMARY_SM}><UserPlus size={15} /> Invite people</button>
         <CopyLink s={s} />
         <a href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" className={PILL}><CalendarPlus size={15} /> Add to Google Calendar</a>
         <button type="button" onClick={() => downloadIcs(s)} className={PILL}><CalendarPlus size={15} /> Download invite (.ics)</button>
@@ -147,16 +149,20 @@ export function SchedulePage() {
   const { days, missed, now } = useBookings(sessions);
   const [form, setForm] = useState<{ editing?: Session } | null>(null);
   const [bookedId, setBookedId] = useState<string | null>(null);
+  const [inviteId, setInviteId] = useState<string | null>(null);
 
-  // ?book=1 opens the form (home's "Book a session"); ?edit=<id> opens one booking (home's "Invite").
+  // ?book=1 opens the form (home's "Book a session"); ?edit=<id> one booking; ?invite=<id> the invite panel (home's "Needs you").
   const editId = params.get('edit');
   const wantsBook = params.get('book');
+  const inviteParam = params.get('invite');
   useEffect(() => {
     if (wantsBook) { setForm({}); router.replace('/dashboard/schedule'); return; }
+    if (inviteParam) { setInviteId(inviteParam); router.replace('/dashboard/schedule'); return; }
     if (!editId) return;
     const s = sessions.find((x) => x.id === editId);
     if (s) { setForm({ editing: s }); router.replace('/dashboard/schedule'); }
-  }, [wantsBook, editId, sessions, router]);
+  }, [wantsBook, editId, inviteParam, sessions, router]);
+  const inviting = inviteId ? sessions.find((x) => x.id === inviteId) : undefined;
 
   const cancel = useCallback(async (s: Session) => {
     try { await updateSession(s.id, { status: 'cancelled' }); showToast('success', `${s.name} cancelled`); }
@@ -180,13 +186,14 @@ export function SchedulePage() {
           </button>
         </div>
 
-        {booked && <Booked s={booked} onDone={() => setBookedId(null)} />}
+        {booked && <Booked s={booked} onDone={() => setBookedId(null)} onInvite={() => setInviteId(booked.id)} />}
+        {inviting && <InviteSheet session={inviting} onClose={() => setInviteId(null)} />}
 
         {days.length > 0 ? days.map((d) => (
           <section key={d.label} aria-label={d.label} className="mb-8">
             <h2 className="mb-3 text-[15px] font-semibold">{d.label}</h2>
             <ul className="space-y-3">
-              {d.rows.map((r) => <Booking key={r.s.id} r={r} now={now} onEdit={() => setForm({ editing: r.s })} onCancel={() => void cancel(r.s)} />)}
+              {d.rows.map((r) => <Booking key={r.s.id} r={r} now={now} onEdit={() => setForm({ editing: r.s })} onCancel={() => void cancel(r.s)} onInvite={() => setInviteId(r.s.id)} />)}
             </ul>
           </section>
         )) : !loading && (

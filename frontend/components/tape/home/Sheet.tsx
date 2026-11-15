@@ -8,6 +8,8 @@ import { ChevronDown } from 'lucide-react';
 import { takeFrame, type Booking, type InFlight, type Readiness, type Take, type TakeGroup } from './data';
 import { Editable } from './Editable';
 import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
+import { InviteSheet } from '../invite/InviteSheet';
+import { useSession } from '@/contexts/SessionContext';
 
 export interface Renames { show: (id: string, name: string) => Promise<boolean>; take: (id: string, name: string) => Promise<boolean> }
 
@@ -76,6 +78,9 @@ function Line({ when, children }: { when: React.ReactNode; children: React.React
 }
 
 function BookingLine({ b }: { b: Booking }) {
+  const { sessions } = useSession();
+  const [inviting, setInviting] = useState(false);
+  const session = sessions.find((x) => x.id === b.id);
   return (
     <Line when={<><span className="block font-tape-display text-[22px] font-medium text-black">{time(b.at)}</span>{day(b.at)}</>}>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-[#F6F7F8] p-4">
@@ -84,7 +89,8 @@ function BookingLine({ b }: { b: Booking }) {
           <p className="mt-1 text-[14px] text-[#4A4E55]">{b.started ? `Started ${Math.max(1, Math.round((Date.now() - b.at) / 60000))} min ago` : inWords(b.at)} · {guestsLine(b)}</p>
         </div>
         <div className="flex gap-2">
-          {!b.invitees && !b.people.length && !b.started && <Link href={`/dashboard/schedule?edit=${b.id}`} className={BTN_SECONDARY}><UserPlus size={15} /> Invite</Link>}
+          {!b.started && session && <button type="button" onClick={() => setInviting(true)} className={BTN_SECONDARY}><UserPlus size={15} /> Invite</button>}
+          {inviting && session && <InviteSheet session={session} onClose={() => setInviting(false)} />}
           <Link href={`/studio/${b.id}`} className={BTN_PRIMARY_SM}>{b.started ? 'Rejoin' : 'Enter studio'}</Link>
         </div>
         {b.people.length > 0 && (

@@ -1,0 +1,162 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, Copy, Loader2, Mail, X } from 'lucide-react';
+import { useSession, type Session } from '@/contexts/SessionContext';
+import { API_BASE_URL } from '@/lib/api-config';
+import { tapeFontVars } from '../fonts';
+import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { clock, dayLabel, slotOf } from '../schedule/time';
+
+/**
+ * Invite people to a session, from wherever you are (home, Bookings, the
+ * studio). Built from what hosts ask for: an email with the link, the time
+ * as a calendar event and what to have ready (Riverside's studio invite,
+ * Calendly's confirmation), a ready-made message for text or DM because many
+ * hosts send links there (StreamYard: paste it anywhere), and who has been
+ * has been invited. Reminders go out by
+ * themselves a day and an hour before.
+ */
+
+type Role = 'guest' | 'producer';
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function useLinks(sessionId: string) {
+  const [links, setLinks] = useState<{ guest: string; producer: string } | null>(null);
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    void fetch(`${API_BASE_URL}/api/sessions/${sessionId}/invite-links`, { credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { guest: string; producer: string } | null) => { if (d) setLinks({ guest: `${window.location.origin}/join/${d.guest}`, producer: `${window.location.origin}/join/${d.producer}` }); });
+  }, [sessionId]);
+  return links;
+}
+
+function CopyButton({ text, label }: { text: string | null; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" disabled={!text} onClick={() => { if (text) void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 2000); }); }} className={BTN_SECONDARY}>
+      {done ? <Check size={15} /> : <Copy size={15} />} {done ? 'Copied' : label}
+    </button>
+  );
+}
+
+export function InviteSheet({ session, onClose }: { session: Session; onClose: () => void }) {
+  const { refetchSessions } = useSession();
+  const links = useLinks(session.id);
+  const [role, setRole] = useState<Role>('guest');
+  const [emails, setEmails] = useState<string[]>([]);
+  const [draft, setDraft] = useState('');
+  const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error'; text?: string }>({ kind: 'idle' });
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+
+  const slot = slotOf(session);
+  const ahead = slot.end > Date.now();
+  const when = ahead ? `${dayLabel(slot.start)}, ${clock(slot.start)}` : null;
+  const link = links ? (role === 'producer' ? links.producer : links.guest) : null;
+  const message = useMemo(() => link && [
+    `You're invited to ${session.name}${when ? ` on ${when}` : ''}.`,
+    `Join from your browser (no download, no account): ${link}`,
+    'Before you join: wear headphones, use Chrome, Edge or Safari, and find a quiet room.',
+  ].join('\n'), [link, session.name, when]);
+
+  const add = (raw: string) => {
+    const list = raw.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const bad = list.find((e) => !EMAIL.test(e));
+    if (bad) { setState({ kind: 'error', text: `${bad} is not an email address.` }); return false; }
+    setEmails((cur) => Array.from(new Set([...cur, ...list])));
+    setDraft(''); setState({ kind: 'idle' });
+    return true;
+  };
+
+  const send = async (list = emails, as = role) => {
+    const all = draft.trim() ? (add(draft) ? Array.from(new Set([...list, ...draft.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean)])) : null) : list;
+    if (!all || !all.length) { if (all) setState({ kind: 'error', text: 'Add an email address first.' }); return; }
+    setState({ kind: 'sending' });
+    const token = localStorage.getItem('token');
+    try {
+      const r = await fetch(`${API_BASE_URL}/api/sessions/${session.id}/invites`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ emails: all, role: as }) });
+      const d = (await r.json()) as { sent?: string[]; failed?: string[]; message?: string };
+      if (!r.ok && !d.sent?.length) throw new Error(d.message || 'Could not send the invites.');
+      setEmails([]);
+      setState({ kind: d.failed?.length ? 'error' : 'done', text: d.failed?.length ? `Sent to ${d.sent?.length ?? 0}. Could not reach ${d.failed.join(', ')}.` : `Invite sent to ${d.sent?.join(', ')}.` });
+      await refetchSessions();
+    } catch (e) { setState({ kind: 'error', text: e instanceof Error ? e.message : 'Could not send the invites.' }); }
+  };
+
+  const invited = (session.invitees ?? []).filter((i) => i.role === 'guest' || i.role === 'producer');
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={`Invite people to ${session.name}`} className={`flex max-h-[90vh] w-full max-w-[560px] flex-col ${DIALOG}`}>
+        <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
+          <div className="min-w-0">
+            <h2 className="font-tape-display text-[28px] font-medium leading-tight">Invite people</h2>
+            <p className="mt-1 truncate text-[15px] text-[#4A4E55]">{session.name}{when ? ` · ${when}` : ''}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-6 pt-3">
+          <div role="radiogroup" aria-label="Invite as" className={`${SEGMENTED} w-fit`}>
+            <button type="button" role="radio" aria-checked={role === 'guest'} onClick={() => setRole('guest')} className={SEGMENT}>Guest</button>
+            <button type="button" role="radio" aria-checked={role === 'producer'} onClick={() => setRole('producer')} className={SEGMENT}>Producer</button>
+          </div>
+          <p className="-mt-3 text-[14px] text-[#4A4E55]">{role === 'guest' ? 'Guests are on camera and recorded.' : 'Producers help run the show and are not recorded.'}</p>
+
+          <section className="space-y-2">
+            <label htmlFor="inv-emails" className="text-[15px] font-semibold">Email them</label>
+            {emails.length > 0 && (
+              <ul className="flex flex-wrap gap-2" aria-label="To">
+                {emails.map((e) => <li key={e} className="flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-1 pl-3 pr-1 text-[14px]">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setEmails((c) => c.filter((x) => x !== e))} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} /></button></li>)}
+              </ul>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <input id="inv-emails" type="email" value={draft} placeholder="sam@example.com, alex@example.com" onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); add(draft); } }} className={`${INPUT} min-w-[220px] flex-1`} />
+              <button type="button" onClick={() => void send()} disabled={state.kind === 'sending'} className={BTN_PRIMARY}>
+                {state.kind === 'sending' ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} Send invite
+              </button>
+            </div>
+            <p className="text-[13px] text-[#4A4E55]">They get the link{ahead ? ', a calendar invite' : ''} and what to have ready. {ahead ? 'Reminders go out a day and an hour before.' : ''}</p>
+            {state.text && <p role={state.kind === 'error' ? 'alert' : 'status'} className={`text-[14px] font-medium ${state.kind === 'error' ? 'text-[#C42A14]' : ''}`}>{state.kind === 'done' && <Check size={14} className="mr-1 inline" />}{state.text}</p>}
+          </section>
+
+          <section className="space-y-2">
+            <p className="text-[15px] font-semibold">Or send it yourself</p>
+            <p className="text-[13px] text-[#4A4E55]">For a text, WhatsApp or a DM: a ready message with the {role} link, or just the link.</p>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton text={message} label="Copy invite message" />
+              <CopyButton text={link} label={`Copy ${role} link`} />
+            </div>
+          </section>
+
+          {invited.length > 0 && (
+            <section className="space-y-2">
+              <p className="text-[15px] font-semibold">Invited</p>
+              <ul className={LIST_CARD}>
+                {invited.map((i) => (
+                  <li key={i.email} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[14px]">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{i.email}</span>
+                      <span className="text-[13px] text-[#4A4E55]">{i.role === 'producer' ? 'Producer' : 'Guest'} · {i.invitedAt ? `emailed ${new Date(i.invitedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'not emailed yet'}</span>
+                    </span>
+                    <button type="button" onClick={() => void send([i.email], i.role as Role)} disabled={state.kind === 'sending'} className={BTN_SECONDARY}>{i.invitedAt ? 'Resend' : 'Send'}</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
