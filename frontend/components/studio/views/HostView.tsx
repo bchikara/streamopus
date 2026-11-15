@@ -354,6 +354,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     scene={backstage.liveScene.active}
                     brand={backstage.liveScene.brand}
                     sources={sceneSources.streams}
+                    failed={sceneSources.failed}
                     onStage={backstage.onStage}
                     stageOrder={backstage.stageOrder}
                     looks={backstage.looks}

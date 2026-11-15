@@ -38,6 +38,8 @@ async function release(room: Room | null, c: Captured) {
 export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Room | null; scene: Scene | null; enabled: boolean }) {
   const live = useRef(new Map<string, Captured>());
   const [streams, setStreams] = useState<Map<string, MediaStream>>(new Map());
+  // Devices the scene asks for that this computer could not open (unplugged, or another computer's device).
+  const [failed, setFailed] = useState<string[]>([]);
   const changed = () => setStreams(new Map(Array.from(live.current, ([k, c]) => [k, c.stream])));
   const keys = enabled && scene ? Array.from(new Set(scene.layers.filter((l) => l.visible).map(sourceKey).filter((k): k is string => k !== null))).sort() : [];
   const devices = keys.filter((k) => !(PICKED as readonly string[]).includes(k)).join(',');
@@ -48,6 +50,7 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
     if (!room) return;
     const want = devices ? devices.split(',') : [];
     let alive = true;
+    setFailed((f) => f.filter((k) => want.includes(k)));
     void (async () => {
       for (const [k, c] of live.current) if (!(PICKED as readonly string[]).includes(k) && !want.includes(k)) { live.current.delete(k); await release(room, c); changed(); }
       for (const k of want) {
@@ -56,8 +59,12 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
           const stream = await navigator.mediaDevices.getUserMedia(deviceConstraints(k));
           if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
           live.current.set(k, { stream, pubs: await publish(room, k, stream) });
+          setFailed((f) => f.filter((x) => x !== k));
           changed();
-        } catch (e) { logger.warn('Scene source unavailable', { key: k, error: e instanceof Error ? e.message : String(e) }); }
+        } catch (e) {
+          logger.warn('Scene source unavailable', { key: k, error: e instanceof Error ? e.message : String(e) });
+          if (alive) setFailed((f) => (f.includes(k) ? f : [...f, k]));
+        }
       }
     })();
     return () => { alive = false; };
@@ -86,5 +93,5 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
 
   useEffect(() => () => { const room = getRoom(); live.current.forEach((c) => void release(room, c)); live.current.clear(); }, [getRoom]);
 
-  return { streams, needs, sharing: PICKED.filter((k) => streams.has(k)), pick, stop };
+  return { streams, failed, needs, sharing: PICKED.filter((k) => streams.has(k)), pick, stop };
 }
