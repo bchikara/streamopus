@@ -1,5 +1,6 @@
 import { env } from './config/env';
 
+import { startInviteReminders } from './services/inviteReminders';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -22,7 +23,6 @@ import { serverAdapter as bullBoardAdapter } from './config/bullBoard';
 import authRoutes from './routes/authRoutes';
 import oauthRoutes from './routes/oauthRoutes';
 import userRoutes from './routes/userRoutes';
-import inviteRoutes from './routes/inviteRoutes';
 import contactRoutes from './routes/contactRoutes';
 import sessionRoutes from './routes/sessionRoutes';
 import streamRoutes from './routes/streamRoutes';
@@ -161,7 +161,6 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/auth', authRoutes);
   app.use('/api/oauth', oauthRoutes);
   app.use('/api/user', userRoutes);
-  app.use('/api/invite', inviteRoutes);
   app.use('/api/contact', contactRoutes);
   app.use('/api/sessions', sessionRoutes);
   app.use('/api/stream', streamRoutes);
@@ -197,6 +196,7 @@ async function startServer(): Promise<http.Server | https.Server> {
 
 startServer()
   .then((server) => {
+    startInviteReminders();
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {

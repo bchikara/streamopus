@@ -1,95 +1,33 @@
 import { Request, Response } from 'express';
-import { sendEmail } from '../services/emailService';
+import { findSessionRole } from '../services/sessionAccess';
+import { sendSessionInvites } from '../services/sessionInvites';
 import { logger } from '../utils/logger';
 
-const roleDescriptions: Record<string, string> = {
-  guest: 'You will be able to join the recording session live and participate in the conversation.',
-  audience: "You will be able to watch the live recording session and participate via the chat. You can see and hear everything, but won't be able to participate directly in the conversation.",
-  producer: 'You will be able to assist the host and tune settings, but you will not be recorded. You have behind-the-scenes control including managing the stream and adjusting settings without appearing on camera.',
-};
+/**
+ * POST /api/sessions/:id/invites { emails: string[], role: 'guest' | 'producer' }
+ * The host or a producer emails invites for their session. The server builds
+ * the join link, the email and the calendar event; the old endpoint that
+ * mailed any link a browser sent is gone.
+ */
 
-export const sendInvite = async (req: Request, res: Response): Promise<void> => {
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX = 10;
+
+export const sendInvites = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, role, studioLink, inviterName } = req.body as {
-      email: string;
-      role: 'guest' | 'audience' | 'producer';
-      studioLink: string;
-      inviterName: string;
-    };
-
-    if (!email || !role || !studioLink || !inviterName) {
-      res.status(400).json({ success: false, message: 'Missing required fields' });
-      return;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      res.status(400).json({ success: false, message: 'Invalid email address' });
-      return;
-    }
-
-    const validRoles = ['guest', 'audience', 'producer'];
-    if (!validRoles.includes(role)) {
-      res.status(400).json({ success: false, message: 'Invalid role' });
-      return;
-    }
-
-    const emailHtml = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Studio Invitation</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f4f4f4; }
-            .container { background: white; border-radius: 10px; padding: 30px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-            .header { text-align: center; margin-bottom: 30px; }
-            .logo { font-size: 32px; font-weight: bold; background: linear-gradient(135deg, #8B5CF6 0%, #D97706 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-            .role-badge { display: inline-block; padding: 6px 12px; background: #8B5CF6; color: white; border-radius: 20px; font-size: 12px; font-weight: 600; text-transform: uppercase; margin: 10px 0; }
-            .button { display: inline-block; padding: 14px 28px; background: linear-gradient(135deg, #8B5CF6 0%, #D97706 100%); color: white; text-decoration: none; border-radius: 8px; font-weight: 600; margin: 20px 0; }
-            .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; text-align: center; font-size: 12px; color: #666; }
-            .link-box { background: #f9fafb; padding: 15px; border-radius: 8px; border: 1px solid #e5e7eb; word-break: break-all; margin: 15px 0; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="header"><div class="logo">Opus</div></div>
-            <div class="content">
-              <h2>You're Invited to a Recording Session!</h2>
-              <p><strong>${inviterName}</strong> has invited you to join a recording session on Opus.</p>
-              <div class="role-badge">${role.toUpperCase()}</div>
-              <p>${roleDescriptions[role]}</p>
-              <div style="text-align: center; margin: 30px 0;">
-                <a href="${studioLink}" class="button">Join Studio</a>
-              </div>
-              <p style="color: #666; font-size: 14px;">Or copy and paste this link into your browser:</p>
-              <div class="link-box">${studioLink}</div>
-              <p style="margin-top: 30px; font-size: 14px; color: #666;"><strong>What you'll need:</strong></p>
-              <ul style="font-size: 14px; color: #666;">
-                <li>A working camera and microphone</li>
-                <li>A stable internet connection</li>
-                <li>Chrome, Firefox, Safari, or Edge browser</li>
-              </ul>
-            </div>
-            <div class="footer">
-              <p>This invitation was sent by ${inviterName} via Opus</p>
-              <p>&copy; ${new Date().getFullYear()} Opus. All rights reserved.</p>
-            </div>
-          </div>
-        </body>
-      </html>
-    `;
-
-    await sendEmail({
-      to: email,
-      subject: `${inviterName} invited you to a recording session on Opus`,
-      html: emailHtml,
-    });
-
-    res.status(200).json({ success: true, message: 'Invitation sent successfully' });
+    const access = await findSessionRole(req.params.id, req.user?.userId ? String(req.user.userId) : undefined);
+    if (!access || (access.role !== 'host' && access.role !== 'producer')) { res.status(404).json({ success: false, message: 'Session not found' }); return; }
+    const { emails, role } = req.body as { emails?: unknown; role?: unknown };
+    const list = Array.isArray(emails) ? Array.from(new Set(emails.filter((e): e is string => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean))) : [];
+    if (!list.length) { res.status(400).json({ success: false, message: 'Add at least one email address.' }); return; }
+    if (list.length > MAX) { res.status(400).json({ success: false, message: `Invite up to ${MAX} people at a time.` }); return; }
+    const bad = list.find((e) => !EMAIL.test(e) || e.length > 200);
+    if (bad) { res.status(400).json({ success: false, message: `${bad} is not an email address.` }); return; }
+    const who = role === 'producer' ? 'producer' : 'guest';
+    const result = await sendSessionInvites(access.session, list.map((email) => ({ email, role: who })));
+    res.status(result.sent.length ? 200 : 502).json({ success: result.sent.length > 0, ...result, ...(result.sent.length ? {} : { message: 'Could not send the email. Copy the link instead and try again later.' }) });
   } catch (error) {
-    logger.error('Invite send error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to send invitation email' });
+    logger.error('Send invites failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not send the invites.' });
   }
 };

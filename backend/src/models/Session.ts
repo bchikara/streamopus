@@ -13,7 +13,11 @@ export interface ISession extends Document {
   invitees: Array<{
     email: string;
     role: 'guest' | 'audience' | 'producer';
+    /** When Cue last emailed this person the invite. */
+    invitedAt?: Date;
   }>;
+  /** Reminder emails already sent for the current time (cleared when the booking moves). */
+  remindersSent?: { day?: Date; hour?: Date };
   preRecordedContent: boolean;
   audienceRegistration: boolean;
   liveStreamDestinations: boolean;
@@ -172,8 +176,10 @@ const SessionSchema = new Schema<ISession>(
           enum: ['guest', 'audience', 'producer'],
           required: true,
         },
+        invitedAt: { type: Date },
       },
     ],
+    remindersSent: { day: { type: Date }, hour: { type: Date } },
     preRecordedContent: {
       type: Boolean,
       default: false,

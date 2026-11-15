@@ -1,7 +1,8 @@
 import express from 'express';
 import { listPresence } from '../controllers/presenceController';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
-import { sessionEntryLimiter } from '../middleware/rateLimit';
+import { inviteLimiter, sessionEntryLimiter } from '../middleware/rateLimit';
+import { sendInvites } from '../controllers/inviteController';
 import { enterSession, getInviteLinks, reportCheck } from '../controllers/sessionEntryController';
 import {
   createSession,
@@ -31,6 +32,7 @@ router.get('/:id', protect, getSession);
 router.put('/:id', protect, updateSession);
 router.delete('/:id', protect, deleteSession);
 router.get('/:id/invite-links', protect, getInviteLinks);
+router.post('/:id/invites', protect, inviteLimiter, sendInvites);
 router.post('/:id/check', protect, reportCheck);
 router.get('/:id/script', protect, getSessionScript);
 router.put('/:id/script', protect, updateSessionScript);

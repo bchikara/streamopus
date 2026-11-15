@@ -61,3 +61,12 @@ export const sessionEntryLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, error: 'Too many attempts to join from this connection. Try again later.' },
 });
+
+/** Invite emails: generous for a host, a ceiling for anyone trying to use Cue to send mail. */
+export const inviteLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 40,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many invites sent in the last hour. Try again later.' },
+});

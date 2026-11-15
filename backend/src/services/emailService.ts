@@ -5,7 +5,11 @@ interface EmailOptions {
   to: string;
   subject: string;
   html: string;
+  /** Plain-text version (better delivery, and what some mail apps show). */
+  text?: string;
   replyTo?: string;
+  /** A calendar event: Gmail, Outlook and Apple Mail offer "Add to calendar". */
+  icalEvent?: { filename: string; method: 'PUBLISH' | 'REQUEST'; content: string };
 }
 
 // Create Gmail transporter using SMTP
@@ -19,7 +23,7 @@ const createTransporter = () => {
   });
 };
 
-export const sendEmail = async ({ to, subject, html, replyTo }: EmailOptions) => {
+export const sendEmail = async ({ to, subject, html, text, replyTo, icalEvent }: EmailOptions) => {
   try {
     const transporter = createTransporter();
 
@@ -28,7 +32,9 @@ export const sendEmail = async ({ to, subject, html, replyTo }: EmailOptions) =>
       to,
       subject,
       html,
+      ...(text ? { text } : {}),
       ...(replyTo ? { replyTo } : {}),
+      ...(icalEvent ? { icalEvent } : {}),
     };
 
     const info = await transporter.sendMail(mailOptions);

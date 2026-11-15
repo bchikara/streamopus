@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { sendSessionInvites } from '../services/sessionInvites';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import UserSessionScript from '../models/UserSessionScript';
@@ -185,6 +186,9 @@ export const getSession = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
+/** Day, times and zone of a booking, to tell when it moved. */
+const slotKey = (s: { date: Date; startTime: string; endTime: string; timezone: string }) => `${new Date(s.date).toISOString().slice(0, 10)}|${s.startTime}|${s.endTime}|${s.timezone}`;
+
 export const updateSession = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
@@ -209,6 +213,7 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
       res.status(403).json({ success: false, message: 'Not authorized to update this session' });
       return;
     }
+    const timeBefore = slotKey(session);
 
     if (date) {
       const sessionDate = new Date(date);
@@ -236,7 +241,11 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
           return;
         }
       }
-      session.invitees = invitees;
+      // Keep when each person was last emailed (the form only sends email and role).
+      session.invitees = invitees.map((i: { email: string; role: 'guest' | 'audience' | 'producer' }) => {
+        const was = session.invitees.find((x) => x.email.toLowerCase() === String(i.email).toLowerCase());
+        return { email: i.email, role: i.role, ...(was?.invitedAt ? { invitedAt: was.invitedAt } : {}) };
+      });
     }
 
     if (status) {
@@ -271,7 +280,15 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
       session.streamDestinations = streamDestinations.filter((s: unknown) => typeof s === 'string');
     }
 
+    const moved = slotKey(session) !== timeBefore;
+    if (moved) session.remindersSent = {};
     await session.save();
+    // Riverside does the same: when a booking moves, everyone already invited gets the new time and calendar event.
+    const emailed = session.invitees.filter((i) => i.invitedAt && (i.role === 'guest' || i.role === 'producer'));
+    if (moved && session.status === 'scheduled' && emailed.length) {
+      void sendSessionInvites(session, emailed.map((i) => ({ email: i.email, role: i.role as 'guest' | 'producer' })), 'update')
+        .catch((e: Error) => logger.warn('Time-change emails failed', { sessionId: id, error: e.message }));
+    }
     res.status(200).json({ success: true, message: 'Session updated successfully', session });
   } catch (error) {
     logger.error('Session update error', error as Error);
