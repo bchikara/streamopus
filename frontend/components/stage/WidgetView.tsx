@@ -92,7 +92,8 @@ export function WidgetView({ layer, edit }: { layer: Layer; edit: boolean }) {
     case 'lowerThird': return <LowerThird p={p} />;
     case 'ticker': return <Ticker p={p} id={layer.id} />;
     case 'goal': return <GoalBar p={p} />;
-    case 'custom': return <iframe title={layer.name} srcDoc={String(p.html)} sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;
+    // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
+    case 'custom': return <iframe title={layer.name} srcDoc={`<style>html,body{margin:0;overflow:hidden;background:transparent}</style>${String(p.html)}`} scrolling="no" sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;
     default: return <Countdown p={p} edit={edit} />;
   }
 }

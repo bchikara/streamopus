@@ -196,7 +196,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
       return srcs.length ? <Slideshow srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} /> : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images" /> : null;
     }
     case 'web': return p.url
-      ? <iframe src={String(p.url)} title={layer.name} sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
+      ? <iframe src={String(p.url)} title={layer.name} scrolling="no" sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
       : ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: paste ${p.widget ? 'its widget link' : 'an https address'}`} /> : null;
     case 'scene': {
       const child = ctx.depth < 3 ? ctx.scenes.find((s) => s.id === String(p.sceneId)) : undefined;
