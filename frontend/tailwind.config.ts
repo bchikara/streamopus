@@ -118,7 +118,7 @@ const config: Config = {
         'cue-lime': '0 0 0 1px rgba(199,240,0,0.4), 0 8px 30px -8px rgba(199,240,0,0.25)',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'], // legacy
+        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'], // legacy
         mono: ['JetBrains Mono', 'monospace'],
         // Cue type: Fraunces display serif + Figtree humanist sans body.
         // Wired via next/font in app/layout (CSS vars below).

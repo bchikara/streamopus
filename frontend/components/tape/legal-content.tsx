@@ -62,6 +62,7 @@ export const PRIVACY: readonly LegalSection[] = [
           <li><strong>Our database and hosting providers</strong> store account and project data.</li>
           <li><strong>Our email provider</strong> delivers account emails and invitations.</li>
           <li><strong>Platforms you connect</strong> receive the streams and posts you send them.</li>
+          <li><strong>Google</strong>, only if you sign in with Google or a host uses a Google font in their show (see the <a href="/cookies">cookie policy</a>).</li>
           <li><strong>A payment processor</strong> will handle payments once paid plans launch. We will not store full card numbers.</li>
         </ul>
         <p>We may also disclose information when the law requires it.</p>
@@ -139,24 +140,45 @@ export const TERMS: readonly LegalSection[] = [
 
 export const COOKIES_SUMMARY = (
   <p>
-    Cue uses two cookies, both to keep you signed in. There are no advertising cookies and no third-party trackers.
+    Cue uses two cookies, both to keep you signed in, and keeps your preferences and unfinished uploads in your browser.
+    No advertising, no analytics, no trackers. Because everything here is needed for Cue to work, there is no cookie banner to click through.
   </p>
 );
 
 export const COOKIES: readonly LegalSection[] = [
-  { id: 'what', title: 'What cookies are', body: <p>Cookies are small files a website stores in your browser so it can remember something between pages, such as that you are signed in.</p> },
+  { id: 'what', title: 'What cookies are', body: <p>Cookies are small files a website stores in your browser so it can remember something between pages, such as that you are signed in. Browser storage does the same job for larger things, such as a recording waiting to upload.</p> },
   {
-    id: 'ours', title: 'The cookies Cue uses', body: (
+    id: 'ours', title: 'The cookies Cue sets', body: (
       <>
         <ul>
-          <li><strong>accessToken:</strong> proves you are signed in. It is HTTP-only, so scripts on the page cannot read it, and it expires quickly.</li>
-          <li><strong>refreshToken:</strong> lets Cue sign you back in without asking for your password every time. It is HTTP-only and lasts longer.</li>
+          <li><strong>accessToken:</strong> proves you are signed in. HTTP-only, so scripts on the page cannot read it. Lasts 7 days.</li>
+          <li><strong>refreshToken:</strong> keeps you signed in for longer without asking for your password. HTTP-only. Lasts 30 days.</li>
         </ul>
-        <p>Both are essential: without them you cannot use your account. They are never used for advertising or to follow you across other sites.</p>
+        <p>Signing out removes both. Changing your password signs you out on every device.</p>
       </>
     ),
   },
-  { id: 'storage', title: 'Storage in your browser', body: <p>Cue also keeps some data in your browser&apos;s own storage, such as your studio preferences and, while you record, the parts of the recording that are still waiting to upload. This is what lets a recording survive a dropped connection. It stays on your device and is cleared once the upload is complete.</p> },
-  { id: 'none', title: 'What we do not use', body: <p>No advertising cookies, no social media tracking pixels and no third-party analytics cookies. If that ever changes we will update this page and ask for your consent where the law requires it.</p> },
-  { id: 'control', title: 'Your choices', body: <p>You can delete or block cookies in your browser settings. If you block Cue&apos;s cookies you will not be able to sign in. Questions go to <Mail />.</p> },
+  {
+    id: 'storage', title: 'What Cue keeps in your browser', body: (
+      <ul>
+        <li><strong>Your sign-in</strong>, so the app can talk to Cue&apos;s servers.</li>
+        <li><strong>Your settings</strong>: studio sound, camera effect, mirror, teleprompter and editor layout, language.</li>
+        <li><strong>The recording you are in</strong>, so a refresh puts you back in the same take.</li>
+        <li><strong>Recording parts still uploading.</strong> This is what lets a take survive a dropped connection or a closed tab. They stay on your device and are deleted once they reach Cue.</li>
+      </ul>
+    ),
+  },
+  {
+    id: 'others', title: 'Other companies', body: (
+      <>
+        <p>Cue&apos;s pages load nothing from advertisers or analytics companies, and Cue&apos;s own fonts come from Cue&apos;s servers. Two features do reach Google, only when you use them:</p>
+        <ul>
+          <li><strong>Sign in with Google.</strong> On the sign-in and sign-up pages, Google&apos;s sign-in button is loaded from Google. Google may set its own cookie there, for example to remember that you closed its sign-in prompt. Google&apos;s privacy policy covers that.</li>
+          <li><strong>Brand fonts.</strong> If a host picks a Google font for their show&apos;s titles and overlays, the studio loads that font from Google Fonts for the people in the studio.</li>
+        </ul>
+      </>
+    ),
+  },
+  { id: 'none', title: 'Why there is no cookie banner', body: <p>The law asks for your consent before a site stores things it does not need, such as advertising or analytics cookies. Everything above is needed to sign you in, keep your settings or save your recording, so it does not need a banner. If Cue ever adds anything optional, we will ask first and update this page.</p> },
+  { id: 'control', title: 'Your choices', body: <p>You can delete or block cookies and site data in your browser settings. If you block Cue&apos;s cookies you will not be able to sign in, and clearing site data during a take deletes any parts not yet uploaded. You can download or delete everything in your account from Settings. Questions go to <Mail />.</p> },
 ];

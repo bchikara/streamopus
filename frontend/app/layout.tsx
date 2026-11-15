@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Fraunces, Figtree, IBM_Plex_Mono } from 'next/font/google'
+import { Fraunces, Figtree, IBM_Plex_Mono, Inter } from 'next/font/google'
 import './globals.css'
 import { RootProvider } from '@/components'
 
@@ -18,6 +18,14 @@ const fontBody = Figtree({
   subsets: ['latin'],
   variable: '--font-body',
   weight: ['400', '500', '600'],
+  display: 'swap',
+})
+
+// Inter for the older screens. next/font serves it from Cue itself, so no
+// page asks Google's servers for a font (that shares the visitor's address).
+const fontLegacy = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
   display: 'swap',
 })
 
@@ -55,10 +63,8 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${fontDisplay.variable} ${fontBody.variable} ${fontCockpitMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${fontDisplay.variable} ${fontBody.variable} ${fontCockpitMono.variable} ${fontLegacy.variable}`} suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
       <body className="antialiased" suppressHydrationWarning>
         <RootProvider>
