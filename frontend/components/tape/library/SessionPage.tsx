@@ -48,7 +48,7 @@ function Overview({ item, onMode }: { item: SessionDetail; onMode: (m: Mode) => 
           <div><dt className="text-[13px] text-[#6B6F76]">Recorded</dt><dd>{when(item.at)}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
-          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} /></dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">A camera and a mic file for each person, every take.</p></dd></div>
         </dl>
         <div className="space-y-2">
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full rounded-full bg-black px-5 py-3 text-[15px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
