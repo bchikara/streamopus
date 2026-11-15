@@ -7,6 +7,8 @@ import { logger } from '@/lib/logger';
 import { rememberToken } from '@/lib/auth/rememberToken';
 import { GUEST_SESSION_KEY } from '@/components/tape/GuestHome';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { tapeFontVars } from '@/components/tape/fonts';
+import { Wordmark } from '@/components/tape/SiteChrome';
 
 interface JoinSession {
   id: string;
@@ -83,83 +85,73 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     router.push(`/signin?redirect=${encodeURIComponent(`/join/${token}`)}`);
   };
 
+  const when = session?.date ? new Date(session.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+  const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+  const PRIMARY = `h-12 w-full rounded-full border-2 border-black bg-[#C7F000] text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${FOCUS}`;
+
+  // The first screen every guest sees, in the light tape look of the green room it leads to.
   return (
-    <div className="flex min-h-screen items-center justify-center bg-cue-bg px-4 font-body text-cue-text">
-      <div className="w-full max-w-md rounded-cue-xl border border-white/[0.08] bg-cue-surface p-8 shadow-cue-panel">
-        {/* Brand */}
-        <div className="mb-6 flex items-center gap-2.5">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-cue-lime font-display text-base font-semibold text-cue-bg">C</span>
-          <span className="font-display text-xl font-medium tracking-tight">Cue</span>
+    <div className={`${tapeFontVars} flex min-h-screen flex-col bg-white font-tape text-black`}>
+      <header className="flex h-[60px] items-center px-5 sm:px-6"><Wordmark className="!text-[20px]" /></header>
+      <main className="grid flex-1 place-items-center px-4 pb-[60px]">
+        <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-7 shadow-[0_4px_0_0_#000] sm:p-8">
+          {loading ? (
+            <div className="flex items-center justify-center py-12" role="status" aria-label="Loading">
+              <span className="h-7 w-7 animate-spin rounded-full border-2 border-black/15 border-t-black" />
+            </div>
+          ) : error ? (
+            <div className="py-4 text-center">
+              <h1 className="font-tape-display text-[24px] font-medium leading-tight">This link does not work</h1>
+              <p className="mt-2 text-[14px] text-[#4A4E55]">{/[.!?]$/.test(error.trim()) ? error : `${error}.`} Ask the host to send you a new one.</p>
+            </div>
+          ) : session ? (
+            <>
+              <span className="inline-block rounded-full border-[1.5px] border-black bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-semibold">You&apos;re invited</span>
+              <h1 className="mt-3 font-tape-display text-[30px] font-medium leading-tight tracking-[-0.01em]">{session.name}</h1>
+              {(when || session.startTime) && (
+                <p className="mt-1 text-[14px] text-[#4A4E55]">{[when, session.startTime ? `${session.startTime}${session.endTime ? `–${session.endTime}` : ''}` : ''].filter(Boolean).join(' · ')}</p>
+              )}
+
+              {user ? (
+                <div className="mt-6 space-y-2">
+                  <button type="button" onClick={joinAsMember} disabled={entering} className={PRIMARY}>
+                    {entering ? 'Joining…' : `Continue as ${user.name}`}
+                  </button>
+                  <p className="text-center text-[13px] text-[#4A4E55]">You&apos;ll join with the role the host gave you.</p>
+                </div>
+              ) : (
+                <div className="mt-6 space-y-3">
+                  <label className="block text-[14px] font-semibold" htmlFor="guest-name">Your name</label>
+                  <input
+                    id="guest-name"
+                    type="text"
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') joinAsGuest(); }}
+                    placeholder="Your name"
+                    autoFocus
+                    autoComplete="name"
+                    className="h-12 w-full rounded-[14px] border-[1.5px] border-black/25 bg-white px-4 text-[15px] text-black outline-none placeholder:text-[#9AA0A8] focus:border-black"
+                  />
+                  <button type="button" onClick={joinAsGuest} disabled={!guestName.trim() || entering} className={PRIMARY}>
+                    {entering ? 'Joining…' : 'Join now'}
+                  </button>
+                  <p className="text-center text-[13px] text-[#4A4E55]">No download, no account. You check your camera and mic next.</p>
+                </div>
+              )}
+
+              {enterError && <p role="alert" className="mt-3 text-center text-[14px] text-[#C42A14]">{enterError}</p>}
+
+              {!user && (
+                <p className="mt-5 border-t border-black/10 pt-4 text-center text-[14px] text-[#4A4E55]">
+                  Have an account?{' '}
+                  <button type="button" onClick={signInToJoin} className={`font-medium text-black underline underline-offset-4 ${FOCUS}`}>Sign in to join</button>
+                </p>
+              )}
+            </>
+          ) : null}
         </div>
-
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-cue-lime" />
-          </div>
-        ) : error ? (
-          <div className="py-6 text-center">
-            <h1 className="mb-2 font-display text-xl font-medium tracking-tight">Can’t join this session</h1>
-            <p className="text-sm text-cue-muted">{error}</p>
-          </div>
-        ) : session ? (
-          <>
-            <p className="font-cockpit text-[11px] font-semibold uppercase tracking-wider text-cue-lime">
-              You’re invited to join
-            </p>
-            <h1 className="mt-1 font-display text-2xl font-medium tracking-tight">{session.name}</h1>
-            <p className="mt-1 text-sm text-cue-muted">
-              {session.startTime}{session.endTime ? `–${session.endTime}` : ''}
-            </p>
-
-            {user ? (
-            <div className="mt-6 space-y-3">
-              <button
-                onClick={joinAsMember}
-                disabled={entering}
-                className="h-11 w-full rounded-full bg-cue-lime text-sm font-medium text-cue-bg transition-all hover:brightness-105"
-              >
-                Continue as {user.name}
-              </button>
-              <p className="text-center text-sm text-cue-muted">
-                You&apos;ll join with the role the host gave you.
-              </p>
-            </div>
-            ) : (
-            <div className="mt-6 space-y-3">
-              <input
-                type="text"
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') joinAsGuest(); }}
-                placeholder="Your name"
-                autoFocus
-                className="h-11 w-full rounded-cue-lg border border-white/[0.08] bg-cue-raised px-3.5 text-sm text-cue-text placeholder-cue-faint outline-none transition-colors focus:border-cue-lime/55 focus:ring-2 focus:ring-cue-lime/30"
-              />
-              <button
-                onClick={joinAsGuest}
-                disabled={!guestName.trim() || entering}
-                className="h-11 w-full rounded-full bg-cue-lime text-sm font-medium text-cue-bg transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {entering ? 'Joining…' : 'Join now'}
-              </button>
-            </div>
-            )}
-
-            {enterError && (
-              <p role="alert" className="mt-3 text-center text-sm text-cue-danger">{enterError}</p>
-            )}
-
-            {!user && (
-              <div className="mt-4 text-center text-sm text-cue-muted">
-                Have an account?{' '}
-                <button onClick={signInToJoin} className="font-medium text-cue-lime transition-colors hover:brightness-110">
-                  Sign in to join
-                </button>
-              </div>
-            )}
-          </>
-        ) : null}
-      </div>
+      </main>
     </div>
   );
 }
