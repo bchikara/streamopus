@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { cleanRich, textToHtml } from '@/lib/text/cleanRich';
 
 import { Bold, Italic, Underline, Play, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
@@ -66,6 +67,15 @@ export function ScriptEditorPanel({ open, onClose, scriptEditorRef, currentFontS
           ref={scriptEditorRef}
           contentEditable
           onInput={(e) => { setEmpty(!(e.currentTarget.textContent ?? '').trim()); onScriptChange(); }}
+          onPaste={(e) => {
+            // Paste keeps paragraphs, lists, bold and italic, never colours or backgrounds (lib/text/cleanRich).
+            e.preventDefault();
+            const html = e.clipboardData.getData('text/html');
+            const clean = html ? cleanRich(html) : textToHtml(e.clipboardData.getData('text/plain'));
+            document.execCommand('insertHTML', false, clean);
+            setEmpty(!(e.currentTarget.textContent ?? '').trim());
+            onScriptChange();
+          }}
           role="textbox"
           aria-multiline="true"
           aria-label="Notes"

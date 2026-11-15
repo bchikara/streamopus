@@ -5,6 +5,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ChevronDown, ChevronUp, Mic, Pause, Pencil, Play, RotateCcw, X } from 'lucide-react';
 import { CUE_EASE } from '@/components/cue/overlay';
 import { normalise, useVoiceFollow, voiceFollowSupported } from '@/hooks/useVoiceFollow';
+import { cleanRich } from '@/lib/text/cleanRich';
 
 /**
  * The teleprompter, built from what people ask of one (owner, 2026-11-14):
@@ -35,13 +36,17 @@ interface TeleprompterProps {
 const PREFS = 'cue:prompter';
 const READ_LINE = 0.3;
 
-interface Prefs { speed: number; size: number; height: number; mirror: boolean }
-const DEFAULTS: Prefs = { speed: 4, size: 34, height: 260, mirror: false };
+type See = 'solid' | 'see' | 'clear';
+interface Prefs { speed: number; size: number; height: number; mirror: boolean; see: See }
+// See-through by default: teleprompter apps (Teleprompter.com, VODIUM, Prompt+, Speakflow) let you see the call behind the script.
+const DEFAULTS: Prefs = { speed: 4, size: 34, height: 260, mirror: false, see: 'see' };
+const SEE_BG: Record<See, string> = { solid: 'rgba(255,255,255,1)', see: 'rgba(255,255,255,0.62)', clear: 'rgba(255,255,255,0.18)' };
+const SEE_LABEL: Record<See, string> = { solid: 'Solid', see: 'See-through', clear: 'Clear' };
 
 function readPrefs(): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS) ?? '{}') as Partial<Prefs>;
-    return { speed: Number(p.speed) || 4, size: Number(p.size) || 34, height: Math.min(560, Math.max(160, Number(p.height) || 260)), mirror: p.mirror === true };
+    return { speed: Number(p.speed) || 4, size: Number(p.size) || 34, height: Math.min(560, Math.max(160, Number(p.height) || 260)), mirror: p.mirror === true, see: p.see === 'solid' || p.see === 'clear' ? p.see : 'see' };
   } catch { return DEFAULTS; }
 }
 
@@ -73,7 +78,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
   const reduced = useReducedMotion();
   const [playing, setPlaying] = useState(false);
   const [count, setCount] = useState(0);
-  const [{ speed, size, height, mirror }, setPrefs] = useState<Prefs>(DEFAULTS);
+  const [{ speed, size, height, mirror, see }, setPrefs] = useState<Prefs>(DEFAULTS);
   const [follow, setFollow] = useState(false);
   const [words, setWords] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
@@ -82,12 +87,13 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
   const canFollow = voiceFollowSupported();
 
   useEffect(() => { setPrefs(readPrefs()); }, []);
-  useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify({ speed, size, height, mirror })); } catch { /* not remembered */ } }, [speed, size, height, mirror]);
+  useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify({ speed, size, height, mirror, see })); } catch { /* not remembered */ } }, [speed, size, height, mirror, see]);
 
   // Render the script and index its words whenever it changes.
   useLayoutEffect(() => {
     if (!isOpen || !text.current) return;
-    text.current.innerHTML = scriptContent;
+    // Scripts saved before paste cleaning may still carry colours and backgrounds: drop them here too.
+    text.current.innerHTML = cleanRich(scriptContent);
     spans.current = wrapWords(text.current);
     setWords(spans.current.map((s) => normalise(s.textContent ?? '')));
   }, [isOpen, scriptContent]);
@@ -174,16 +180,16 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
           animate={{ opacity: 1, y: 0 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
           transition={{ duration: 0.18, ease: CUE_EASE }}
-          className="pointer-events-auto w-[min(760px,100%)] overflow-hidden rounded-[22px] border-2 border-black bg-white text-black shadow-[0_4px_0_0_#000]"
+          className="pointer-events-auto w-[min(760px,100%)] overflow-hidden rounded-[22px] border-2 border-black text-black shadow-[0_4px_0_0_#000]"
         >
-          <header className="flex items-center gap-2 border-b border-[#E3E5E8] py-1.5 pl-4 pr-1.5">
+          <header className="flex items-center gap-2 border-b border-[#E3E5E8] bg-white py-1.5 pl-4 pr-1.5">
             <p className="text-[13px] font-semibold">Teleprompter</p>
             <p className="min-w-0 flex-1 truncate text-[12px] text-[#6B6F76]">{voice.error ?? 'Only you see this. It is not in the recording or the stream.'}</p>
             {onEdit && <button type="button" onClick={onEdit} className={TOOL} aria-label="Edit script" title="Edit script"><Pencil className="h-4 w-4" /></button>}
             <button type="button" onClick={onClose} className={TOOL} aria-label="Close teleprompter" title="Close (Esc)"><X className="h-4 w-4" /></button>
           </header>
 
-          <div className="relative">
+          <div className="relative transition-colors" style={{ background: SEE_BG[see] }}>
             {!empty && <span className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-[#C7F000]" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true" />}
             {!empty && <span className="pointer-events-none absolute left-2 z-10 -translate-y-1/2 text-black" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true">▶</span>}
             <div
@@ -204,7 +210,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
               ) : (
                 <>
                   <div style={{ height: height * READ_LINE }} />
-                  <div ref={text} className="text-center font-medium leading-[1.45] text-black [&_*]:text-black" style={{ fontSize: `${size}px`, transform: mirror ? 'scaleX(-1)' : undefined }} />
+                  <div ref={text} className="text-center font-medium leading-[1.45] text-black [&_*]:text-black" style={{ fontSize: `${size}px`, transform: mirror ? 'scaleX(-1)' : undefined, textShadow: see === 'solid' ? undefined : '0 0 3px #fff, 0 0 8px #fff, 0 0 14px rgba(255,255,255,0.9)' }} />
                   <div style={{ height: height * 0.75 }} />
                 </>
               )}
@@ -213,7 +219,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
           </div>
 
           {!empty && (
-            <div className="flex flex-wrap items-center justify-center gap-1 border-t border-[#E3E5E8] px-2 py-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-1 border-t border-[#E3E5E8] bg-white px-2 py-1.5">
               <button type="button" onClick={start} disabled={follow} title={follow ? 'Your voice moves the script' : 'Space'} className="flex h-9 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 text-[13px] font-semibold text-black disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
                 {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {playing ? 'Pause' : 'Start'}
               </button>
@@ -234,10 +240,11 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
                 </button>
               )}
               <button type="button" onClick={() => setPrefs((p) => ({ ...p, mirror: !p.mirror }))} aria-pressed={mirror} title="Flip the text for a teleprompter glass" className={`${TOOL} text-[13px] font-semibold ${mirror ? '!bg-black !text-white' : ''}`}>Mirror</button>
+              <button type="button" onClick={() => setPrefs((p) => ({ ...p, see: p.see === 'solid' ? 'see' : p.see === 'see' ? 'clear' : 'solid' }))} title="How much of the call shows through behind the script" className={`${TOOL} text-[13px] font-semibold`}>{SEE_LABEL[see]}</button>
               <button type="button" onClick={toTop} className={TOOL} aria-label="Back to the top" title="Back to the top"><RotateCcw className="h-4 w-4" /></button>
             </div>
           )}
-          <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize" onPointerDown={startResize} className="flex h-3 cursor-ns-resize items-center justify-center hover:bg-[#F6F7F8]">
+          <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize" onPointerDown={startResize} className="flex h-3 cursor-ns-resize items-center justify-center bg-white hover:bg-[#F6F7F8]">
             <span className="h-1 w-10 rounded-full bg-black/20" />
           </div>
         </motion.section>
