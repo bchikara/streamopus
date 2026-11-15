@@ -5,7 +5,7 @@ import { CONTACT_EMAIL } from './site';
 /**
  * Plain-language drafts that describe what Cue actually does today:
  * recordings made in the browser and stored in Cloudflare R2, live calls over
- * LiveKit, transcription and translation on Cue's own services, two sign-in
+ * LiveKit, transcription on Cue's own services (translation via Google Translate), two sign-in
  * cookies and no advertising or analytics trackers. Pending legal review.
  */
 
@@ -48,7 +48,7 @@ export const PRIVACY: readonly LegalSection[] = [
   {
     id: 'ai', title: 'AI and your recordings', body: (
       <>
-        <p>Transcription and translation currently run on Cue&apos;s own services. We do not sell your recordings, and we do not use them to train AI models that are offered to anyone else.</p>
+        <p>Transcription runs on Cue&apos;s own services. When you translate a transcript or make a dubbed track, the text is sent to Google Translate to be translated. We do not sell your recordings, and we do not use them to train AI models that are offered to anyone else.</p>
         <p>If we ever add an outside AI provider for a feature, we will list it below and in this policy before your recordings are sent to it.</p>
       </>
     ),
@@ -62,7 +62,7 @@ export const PRIVACY: readonly LegalSection[] = [
           <li><strong>Our database and hosting providers</strong> store account and project data.</li>
           <li><strong>Our email provider</strong> delivers account emails and invitations.</li>
           <li><strong>Platforms you connect</strong> receive the streams and posts you send them.</li>
-          <li><strong>Google</strong>, only if you sign in with Google or a host uses a Google font in their show (see the <a href="/cookies">cookie policy</a>).</li>
+          <li><strong>Google</strong>: Google Translate translates transcripts and dubbed tracks when you ask for them; Google sign-in and Google fonts only if you use them (see the <a href="/cookies">cookie policy</a>).</li>
           <li><strong>A payment processor</strong> will handle payments once paid plans launch. We will not store full card numbers.</li>
         </ul>
         <p>We may also disclose information when the law requires it.</p>
