@@ -15,8 +15,10 @@ export const resendVerification = async (req: Request, res: Response) => {
     const user = await User.findOne({ email: email.toLowerCase() })
       .select('+emailVerificationToken +emailVerificationExpires');
 
-    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
-    if (user.emailVerified) return res.status(400).json({ success: false, message: 'Email is already verified' });
+    // The same answer whether or not the address has an account, so this
+    // cannot be used to find out who is signed up.
+    const sent = { success: true, message: 'If that address has an account waiting to be verified, a new link is on its way.' };
+    if (!user || user.emailVerified) return res.status(200).json(sent);
 
     const verificationToken = generateEmailVerificationToken();
     user.emailVerificationToken = verificationToken;
@@ -25,10 +27,10 @@ export const resendVerification = async (req: Request, res: Response) => {
 
     await sendVerificationEmail(user.email, user.name, verificationToken);
 
-    res.status(200).json({ success: true, message: 'Verification email sent! Please check your inbox.' });
+    res.status(200).json(sent);
   } catch (error: unknown) {
     logger.error('Resend verification error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to resend verification email', error: error instanceof Error ? error.message : String(error) });
+    res.status(500).json({ success: false, message: 'Failed to resend verification email' });
   }
 };
 

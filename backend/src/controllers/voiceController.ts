@@ -29,6 +29,12 @@ export const listVoicesByGender = async (req: Request, res: Response): Promise<v
 
 export const generateVoice = async (req: Request, res: Response): Promise<void> => {
   try {
+    // One script's worth of text per request: each call runs a speech model.
+    const text = (req.body as { text?: unknown })?.text;
+    if (typeof text !== 'string' || !text.trim() || text.length > 20_000) {
+      res.status(400).json({ success: false, message: 'Text must be between 1 and 20,000 characters' });
+      return;
+    }
     const result = await generateAIVoice(req.body);
     res.status(result.success ? 200 : 500).json(result);
   } catch (error: unknown) {

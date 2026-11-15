@@ -21,11 +21,10 @@ export const forgotPassword = async (req: Request, res: Response) => {
       });
     }
 
+    // Same answer for accounts that sign in with Google or GitHub, so this
+    // cannot be used to learn how (or whether) someone is signed up.
     if (user.provider !== 'local') {
-      return res.status(400).json({
-        success: false,
-        message: `This account uses ${user.provider} authentication. Please sign in with ${user.provider}.`,
-      });
+      return res.status(200).json({ success: true, message: 'If an account exists with this email, a password reset link has been sent.' });
     }
 
     const resetToken = generatePasswordResetToken();
@@ -40,7 +39,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
       return res.status(500).json({ success: false, message: 'Failed to send password reset email' });
     }
 
-    res.status(200).json({ success: true, message: 'Password reset link sent! Please check your email.' });
+    res.status(200).json({ success: true, message: 'If an account exists with this email, a password reset link has been sent.' });
   } catch (error: unknown) {
     logger.error('Forgot password error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to process password reset request', error: error instanceof Error ? error.message : String(error) });
