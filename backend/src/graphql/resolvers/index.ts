@@ -1,5 +1,4 @@
 import { userResolvers } from './userResolvers';
-import { oauthResolvers } from './oauthResolvers';
 import { sessionResolvers } from './sessionResolvers';
 import projectResolvers from './projectResolvers';
 import { recordingResolvers } from './recordingResolvers';
@@ -22,7 +21,6 @@ export const resolvers = {
   },
   Mutation: {
     ...userResolvers.Mutation,
-    ...oauthResolvers.Mutation,
     ...sessionResolvers.Mutation,
     ...projectResolvers.Mutation,
     ...recordingResolvers.Mutation,

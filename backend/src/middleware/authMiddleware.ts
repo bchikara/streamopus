@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 import User from '../models/User';
+import { tokenStillValid } from '../services/tokenVersion';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace -- global augmentation of Express.Request has no ES-module equivalent
@@ -31,11 +32,13 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
 
     try {
       const decoded = verifyAccessToken(token);
+      if (!(await tokenStillValid(decoded.userId, decoded.tv))) throw new Error('Signed out');
       req.user = { userId: decoded.userId, email: decoded.email };
-      next();
     } catch {
       res.status(401).json({ success: false, message: 'Invalid or expired token. Please sign in again.' });
+      return;
     }
+    next();
   } catch (error) {
     logger.error('Auth middleware error', error as Error);
     res.status(500).json({ success: false, message: 'Authentication failed' });
@@ -74,7 +77,7 @@ export const optionalAuth = async (req: Request, res: Response, next: NextFuncti
     if (token) {
       try {
         const decoded = verifyAccessToken(token);
-        req.user = { userId: decoded.userId, email: decoded.email };
+        if (await tokenStillValid(decoded.userId, decoded.tv)) req.user = { userId: decoded.userId, email: decoded.email };
       } catch {
         // Invalid token — continue without user attached
       }

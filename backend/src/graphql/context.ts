@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
-import User from '../models/User';
+import { tokenStillValid } from '../services/tokenVersion';
 import type { GraphQLContext } from '../types';
 
 export type { GraphQLContext } from '../types';
@@ -25,9 +25,8 @@ export async function createContext({ req, res }: { req: Request; res: Response 
     // Verify token if it exists
     if (token) {
       const decoded = verifyAccessToken(token);
-      // Verify user still exists
-      const userExists = await User.findById(decoded.userId);
-      if (userExists) {
+      // The account still exists and has not signed out everywhere since.
+      if (await tokenStillValid(decoded.userId, decoded.tv)) {
         user = { userId: decoded.userId };
       }
     }

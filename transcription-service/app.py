@@ -56,6 +56,7 @@ def send_progress_update(recording_id, progress_percent, status='Transcribing...
             requests.post(
                 f'{BACKEND_URL}/api/transcription/progress',
                 json={'recordingId': recording_id, 'progress': progress_percent},
+                headers={'x-webhook-secret': os.environ.get('TRANSCRIPTION_WEBHOOK_SECRET', '')},
                 timeout=2
             )
     except Exception as e:

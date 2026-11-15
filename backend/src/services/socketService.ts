@@ -3,6 +3,7 @@ import { Server, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { Redis } from 'ioredis';
 import { verifyAccessToken } from '../utils/jwt';
+import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
 
@@ -33,7 +34,7 @@ export function initializeSocket(httpServer: HTTPServer): Server {
     },
   });
 
-  io.use((socket: Socket, next) => {
+  io.use(async (socket: Socket, next) => {
     try {
       // Prefer the explicit handshake token (unambiguous); fall back to the
       // cookie. Cookie order is unreliable when a client-set and a server-set
@@ -45,6 +46,7 @@ export function initializeSocket(httpServer: HTTPServer): Server {
       if (!token) return next(new Error('Authentication required'));
 
       const decoded = verifyAccessToken(token);
+      if (!(await tokenStillValid(decoded.userId, decoded.tv))) return next(new Error('Invalid or expired token'));
       (socket as AuthedSocket).userId = decoded.userId;
       // Also on socket.data so room-wide lookups (fetchSockets, which crosses
       // the Redis adapter) can tell who each socket belongs to.

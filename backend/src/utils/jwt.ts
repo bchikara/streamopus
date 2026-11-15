@@ -5,6 +5,8 @@ import mongoose from 'mongoose';
 interface TokenPayload {
   userId: string;
   email: string;
+  /** Account token version at sign-in (services/tokenVersion). */
+  tv?: number;
 }
 
 const getJWTSecret = (): string => {
@@ -24,7 +26,7 @@ function toUserId(user: IUser): string {
 }
 
 export const generateAccessToken = (user: IUser): string => {
-  const payload: TokenPayload = { userId: toUserId(user), email: user.email };
+  const payload: TokenPayload = { userId: toUserId(user), email: user.email, tv: user.tokenVersion ?? 0 };
   const options: SignOptions = { expiresIn: (process.env.JWT_EXPIRE || '7d') as SignOptions['expiresIn'] };
   return jwt.sign(payload, getJWTSecret(), options);
 };
@@ -35,8 +37,14 @@ export const generateRefreshToken = (user: IUser): string => {
   return jwt.sign(payload, getJWTRefreshSecret(), options);
 };
 
+/**
+ * Only a sign-in token: email-verification and reset tokens share the secret
+ * but carry a purpose and no user, and must never open the app.
+ */
 export const verifyAccessToken = (token: string): TokenPayload => {
-  return jwt.verify(token, getJWTSecret()) as TokenPayload;
+  const decoded = jwt.verify(token, getJWTSecret(), { algorithms: ['HS256'] }) as Partial<TokenPayload> & { purpose?: unknown };
+  if (decoded.purpose !== undefined || typeof decoded.userId !== 'string' || !decoded.userId) throw new Error('Not a sign-in token');
+  return decoded as TokenPayload;
 };
 
 export const verifyRefreshToken = (token: string): TokenPayload => {

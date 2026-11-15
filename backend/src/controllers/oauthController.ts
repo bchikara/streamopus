@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import axios from 'axios';
-import User from '../models/User';
+import User, { IUser } from '../models/User';
 import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 
@@ -26,6 +26,22 @@ function setCookies(res: Response, accessToken: string, refreshToken: string) {
   });
 }
 
+/**
+ * Signing in with Google or GitHub to an email that already has an account.
+ * If that account never proved it owns the email, whoever made it may not be
+ * this person, so its password goes: otherwise someone could sign up with a
+ * victim's address first and keep a way in after the victim arrives.
+ */
+async function linkSocial(user: IUser, provider: 'google' | 'github', providerId: string, picture?: string): Promise<void> {
+  if (user.provider === provider) return;
+  if (!user.emailVerified) user.password = undefined;
+  user.provider = provider;
+  user.providerId = providerId;
+  user.picture = user.picture || picture;
+  user.emailVerified = true;
+  await user.save();
+}
+
 export const googleAuth = async (req: Request, res: Response) => {
   try {
     const { credential } = req.body;
@@ -33,13 +49,18 @@ export const googleAuth = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'Google credential is required' });
     }
 
+    // Without our client id the token's audience would go unchecked, and a
+    // token issued to any other Google app would sign in here.
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      return res.status(503).json({ success: false, message: 'Google sign-in is not set up' });
+    }
     const ticket = await googleClient.verifyIdToken({
       idToken: credential,
       audience: process.env.GOOGLE_CLIENT_ID,
     });
 
     const payload = ticket.getPayload();
-    if (!payload?.email) {
+    if (!payload?.email || payload.email_verified !== true) {
       return res.status(400).json({ success: false, message: 'Invalid Google token' });
     }
 
@@ -47,13 +68,7 @@ export const googleAuth = async (req: Request, res: Response) => {
 
     let user = await User.findOne({ email: email.toLowerCase() });
     if (user) {
-      if (user.provider !== 'google') {
-        user.provider = 'google';
-        user.providerId = googleId;
-        user.picture = picture || user.picture;
-        user.emailVerified = true;
-        await user.save();
-      }
+      await linkSocial(user, 'google', googleId, picture);
     } else {
       user = await User.create({
         name: name || 'Google User', email: email.toLowerCase(), picture,
@@ -78,7 +93,7 @@ export const googleAuth = async (req: Request, res: Response) => {
     });
   } catch (error: unknown) {
     logger.error('Google auth error', error as Error);
-    res.status(500).json({ success: false, message: 'Google authentication failed', error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Google authentication failed' });
   }
 };
 
@@ -119,13 +134,7 @@ export const githubAuth = async (req: Request, res: Response) => {
 
     let user = await User.findOne({ email: email.toLowerCase() });
     if (user) {
-      if (user.provider !== 'github') {
-        user.provider = 'github';
-        user.providerId = githubId.toString();
-        user.picture = avatar_url || user.picture;
-        user.emailVerified = true;
-        await user.save();
-      }
+      await linkSocial(user, 'github', githubId.toString(), avatar_url);
     } else {
       user = await User.create({
         name: name || 'GitHub User', email: email.toLowerCase(), picture: avatar_url,
@@ -149,7 +158,7 @@ export const githubAuth = async (req: Request, res: Response) => {
     });
   } catch (error: unknown) {
     logger.error('GitHub auth error', error as Error);
-    res.status(500).json({ success: false, message: 'GitHub authentication failed', error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'GitHub authentication failed' });
   }
 };
 

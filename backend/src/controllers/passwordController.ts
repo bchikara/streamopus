@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { generatePasswordResetToken } from '../utils/jwt';
 import { sendPasswordResetEmail } from '../services/emailService';
 import { deleteAccountWithContents } from '../services/accountDeletion';
+import { forgetTokenVersion } from '../services/tokenVersion';
 
 export const forgotPassword = async (req: Request, res: Response) => {
   try {
@@ -68,12 +69,15 @@ export const resetPassword = async (req: Request, res: Response) => {
     user.password = password;
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
+    // A new password signs out every device, including any stolen session.
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
+    forgetTokenVersion(String(user._id));
 
     res.status(200).json({ success: true, message: 'Password reset successful! You can now sign in with your new password.' });
   } catch (error: unknown) {
     logger.error('Reset password error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to reset password', error: error instanceof Error ? error.message : String(error) });
+    res.status(500).json({ success: false, message: 'Failed to reset password' });
   }
 };
 

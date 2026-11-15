@@ -105,16 +105,7 @@ export const userTypeDefs = gql`
   }
 
   type Mutation {
-    signup(input: SignupInput!): AuthPayload!
-    verifyEmail(token: String!): AuthPayload!
-    signin(input: SigninInput!): AuthPayload!
-    googleAuth(token: String!): AuthPayload!
-    githubAuth(code: String!): AuthPayload!
+    # Sign-in, sign-up, password and OAuth live in REST (/api/auth, /api/oauth).
     updateProfile(input: UpdateProfileInput!): User!
-    deleteAccount: AuthPayload!
-    forgotPassword(input: ForgotPasswordInput!): AuthPayload!
-    resetPassword(input: ResetPasswordInput!): AuthPayload!
-    resendVerification(email: String!): AuthPayload!
-    logout: AuthPayload!
   }
 `;

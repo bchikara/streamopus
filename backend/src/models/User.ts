@@ -10,6 +10,8 @@ export interface IUser extends Document {
   provider: 'local' | 'google' | 'github' | 'guest';
   providerId?: string;
   emailVerified: boolean;
+  /** Raised to sign the account out everywhere (services/tokenVersion). */
+  tokenVersion?: number;
   emailVerificationToken?: string;
   emailVerificationExpires?: Date;
   passwordResetToken?: string;
@@ -70,6 +72,10 @@ const userSchema = new Schema<IUser>(
     emailVerified: {
       type: Boolean,
       default: false,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     emailVerificationToken: {
       type: String,
