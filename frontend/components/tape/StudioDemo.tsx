@@ -303,23 +303,32 @@ function CompareSlider() {
   );
 }
 
-/** Tile footer: the copy on the person's own machine. It never stops while they're recording. */
+/**
+ * Tile footer: the copy on the person's own machine. It never stops while
+ * they're recording, and it says so in words (ready, recording, saved), the
+ * way the app's own take status does.
+ */
 function LocalCopy({ person, phase, elapsed }: { person: Person; phase: Phase; elapsed: number }) {
   const fill = phase === 'idle' ? 0 : phase === 'saved' ? 100 : Math.min(96, 8 + elapsed * 3);
+  const saved = phase === 'saved';
+  const live = phase !== 'idle' && !saved;
+  const label = saved ? `Saved on ${person.device}` : live ? `Recording on ${person.device}` : `Ready to record on ${person.device}`;
   return (
-    <div className="flex items-center gap-[0.9cqw] px-[1.2cqw] py-[0.9cqw]">
-      <span className="grid h-[2.4cqw] w-[2.4cqw] shrink-0 place-items-center rounded-[0.6cqw]" style={{ background: phase === 'idle' ? '#EEF0F2' : LIME }}>
-        <HardDrive className="h-[60%] w-[60%]" strokeWidth={2} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="flex justify-between gap-2">
-          <span className="truncate">Saved on {person.device}</span>
-          <span className="font-medium tabular-nums">{timecode(elapsed)}</span>
-        </p>
-        <span className="mt-[0.4cqw] block h-[0.5cqw] min-h-[3px] overflow-hidden rounded-full bg-[#EEF0F2]">
-          <span className="block h-full rounded-full bg-black transition-[width] duration-200" style={{ width: `${fill}%` }} />
-        </span>
+    <div className="border-t-2 border-black px-[1.4cqw] py-[1.1cqw]">
+      <div className="flex items-center gap-[0.8cqw]">
+        {saved ? (
+          <span className="grid h-[1.9cqw] w-[1.9cqw] shrink-0 place-items-center rounded-full border-[0.15cqw] border-black bg-[#C7F000]"><Check className="h-[65%] w-[65%]" strokeWidth={3} /></span>
+        ) : live ? (
+          <span className="h-[1.1cqw] w-[1.1cqw] shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />
+        ) : (
+          <HardDrive className="h-[1.9cqw] w-[1.9cqw] shrink-0" strokeWidth={2} aria-hidden="true" />
+        )}
+        <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+        <span className="shrink-0 rounded-full border-[0.12cqw] border-black px-[0.7em] py-[0.1em] font-semibold tabular-nums">{timecode(elapsed)}</span>
       </div>
+      <span className="mt-[0.9cqw] block h-[0.9cqw] min-h-[6px] overflow-hidden rounded-full border-[0.12cqw] border-black bg-white">
+        <span className="block h-full rounded-full bg-[#C7F000] transition-[width] duration-200" style={{ width: `${fill}%` }} />
+      </span>
     </div>
   );
 }
