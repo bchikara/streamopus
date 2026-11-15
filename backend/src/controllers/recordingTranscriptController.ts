@@ -1,0 +1,69 @@
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import { Project, Recording } from '../models/Project';
+import { Transcript } from '../models/Transcript';
+import { TranslationService } from '../services/translationService';
+import { logger } from '../utils/logger';
+
+/**
+ * A take's transcript over REST, for the Library session page (it replaces
+ * the GraphQL read and the browser-side translate call of the old show page,
+ * which only worked on a developer machine). Owner only.
+ */
+
+const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+
+async function ownedRecording(req: Request) {
+  const id = req.params.id;
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  const recording = await Recording.findById(id).select('projectId transcriptStatus');
+  if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) return null;
+  return recording;
+}
+
+/** GET /api/recordings/:id/transcript: status, and the words when there is a transcript. */
+export const getRecordingTranscript = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const recording = await ownedRecording(req);
+    if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    const t = await Transcript.findOne({ recordingId: recording._id }).lean();
+    res.json({
+      success: true,
+      status: t ? 'ready' : recording.transcriptStatus ?? 'none',
+      transcript: t && {
+        language: t.language,
+        words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text })),
+        translations: t.translations.map((x) => ({ language: x.language, text: x.fullText, at: x.translatedAt })),
+      },
+    });
+  } catch (error) {
+    logger.error('getRecordingTranscript failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the transcript' });
+  }
+};
+
+/** POST /api/recordings/:id/transcript/translations {language}: translate on the server and keep it. */
+export const translateRecordingTranscript = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const language = (req.body as { language?: unknown })?.language;
+    if (typeof language !== 'string' || !LANG.test(language)) { res.status(400).json({ success: false, message: 'Pick a language' }); return; }
+    const recording = await ownedRecording(req);
+    if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    const t = await Transcript.findOne({ recordingId: recording._id });
+    if (!t) { res.status(409).json({ success: false, message: 'Make the transcript first' }); return; }
+    if (language === t.language) { res.status(400).json({ success: false, message: 'That is the language it was spoken in' }); return; }
+
+    // The service hands back the original text when it is down; say so instead.
+    if (!(await TranslationService.checkHealth())) { res.status(503).json({ success: false, message: 'Translation is not available right now. Try again in a few minutes.' }); return; }
+    const text = await TranslationService.translateText(t.fullText, language, t.language || 'en');
+
+    const entry = { language, fullText: text, translatedAt: new Date() };
+    const at = t.translations.findIndex((x) => x.language === language);
+    if (at >= 0) t.translations[at] = entry; else t.translations.push(entry);
+    await t.save();
+    res.json({ success: true, translation: { language, text, at: entry.translatedAt } });
+  } catch (error) {
+    logger.error('translateRecordingTranscript failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not translate the transcript' });
+  }
+};

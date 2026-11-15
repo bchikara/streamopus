@@ -9,20 +9,32 @@ import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
 import { SessionFiles } from './SessionFiles';
 import { SessionMoments } from './SessionMoments';
+import { SessionTranscript } from './SessionTranscript';
 import { length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
 
 /**
  * One session, opened. Modes on the same object rather than separate pages
- * (Lightroom's Library/Develop, Resolve's pages): Overview, Files, Moments.
+ * (Lightroom's Library/Develop, Resolve's pages): Overview, Transcript, Files,
+ * Moments. The chosen take carries across modes.
  * Publish arrives as a fourth mode once publishing is real; until then it is
  * not shown. Research: docs/APP_STRUCTURE_RESEARCH.md.
  */
 
-type Mode = 'overview' | 'files' | 'moments';
+type Mode = 'overview' | 'transcript' | 'files' | 'moments';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
-function Overview({ item, onMode }: { item: SessionDetail; onMode: (m: Mode) => void }) {
-  const [takeId, setTakeId] = useState(item.takes[0]?.id);
+function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: string; onTake: (id: string) => void }) {
+  if (item.takes.length < 2) return null;
+  return (
+    <ul className="mb-4 flex flex-wrap gap-2" aria-label="Takes">
+      {item.takes.map((t, n) => (
+        <li key={t.id}><button type="button" aria-pressed={t.id === takeId} onClick={() => onTake(t.id)} className={`rounded-full border-[1.5px] px-3.5 py-1.5 text-[14px] font-medium ${t.id === takeId ? 'border-black bg-black text-white' : 'border-[#E3E5E8] hover:border-black'} ${FOCUS}`}>Take {n + 1} · {length(t.duration)}</button></li>
+      ))}
+    </ul>
+  );
+}
+
+function Overview({ item, takeId, onTake, onMode }: { item: SessionDetail; takeId: string; onTake: (id: string) => void; onMode: (m: Mode) => void }) {
   const take = item.takes.find((t) => t.id === takeId) ?? item.takes[0];
   // Studio takes keep their picture as a track; play the camera (or screen) track that's ready.
   const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.type === 'video' && t.status === 'ready');
@@ -36,13 +48,7 @@ function Overview({ item, onMode }: { item: SessionDetail; onMode: (m: Mode) => 
         {playable
           ? <video key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
           : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">This take has no video to play yet.</div>}
-        {item.takes.length > 1 && (
-          <ul className="mt-3 flex flex-wrap gap-2" aria-label="Takes">
-            {item.takes.map((t, n) => (
-              <li key={t.id}><button type="button" aria-pressed={t.id === take.id} onClick={() => setTakeId(t.id)} className={`rounded-full border-[1.5px] px-3.5 py-1.5 text-[14px] font-medium ${t.id === take.id ? 'border-black bg-black text-white' : 'border-[#E3E5E8] hover:border-black'} ${FOCUS}`}>Take {n + 1} · {length(t.duration)}</button></li>
-            ))}
-          </ul>
-        )}
+        <div className="mt-3"><TakePicker item={item} takeId={take.id} onTake={onTake} /></div>
       </div>
       <aside className="space-y-6">
         <dl className="space-y-3 text-[15px]">
@@ -63,10 +69,13 @@ function Overview({ item, onMode }: { item: SessionDetail; onMode: (m: Mode) => 
 export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const { item, status, setItem } = useSessionDetail(sessionKey);
   const [mode, setMode] = useState<Mode>('overview');
+  const [takeId, setTakeId] = useState('');
+  const take = item?.takes.find((t) => t.id === takeId) ?? item?.takes[0];
   const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
   const waiting = item?.clips.filter((c) => c.status === 'suggested').length ?? 0;
   const modes: Array<{ id: Mode; label: string }> = [
     { id: 'overview', label: 'Overview' },
+    { id: 'transcript', label: 'Transcript' },
     { id: 'files', label: 'Files' },
     { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
   ];
@@ -84,13 +93,19 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
         {item && (
           <>
             <h1 className="mt-3 font-tape-display text-[clamp(2rem,4vw,3.2rem)] font-medium leading-[1.02] tracking-[-0.03em]">{item.name}</h1>
-            <div role="tablist" aria-label="Session" className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
+            <div role="tablist" aria-label="Session" className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
               {modes.map((m) => (
-                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
+                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
               ))}
             </div>
             <div role="tabpanel" className="mt-8">
-              {mode === 'overview' && <Overview item={item} onMode={setMode} />}
+              {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} />}
+              {mode === 'transcript' && take && (
+                <>
+                  <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
+                  <SessionTranscript key={take.id} take={take} people={new Set(take.tracks.map((t) => t.person)).size} />
+                </>
+              )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
               {mode === 'moments' && <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} />}
             </div>

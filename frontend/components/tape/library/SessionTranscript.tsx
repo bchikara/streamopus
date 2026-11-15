@@ -1,0 +1,170 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy, Download, Loader2, Search } from 'lucide-react';
+import { api } from '@/lib/api';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
+import { trackUrl, type SessionTake } from './data';
+import { clock, download, languageName, LANGUAGES, toLines, toSrt, toText, type Line, type Word } from './transcriptText';
+
+/**
+ * A take's transcript beside its video (Loom and Riverside put it on the
+ * right): click a line to jump there, the line being spoken is marked, search,
+ * copy, download as text or SRT subtitles, and read it in another language.
+ * Translations are whole text without timings, so they read as paragraphs
+ * rather than pretending to line up word by word.
+ */
+
+interface Translation { language: string; text: string }
+interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[] } | null }
+
+function useTranscript(takeId: string) {
+  const [data, setData] = useState<Data | null>(null);
+  const load = useCallback(() => api.get(`/api/recordings/${takeId}/transcript`).then((r) => {
+    const b = r as { success?: boolean } & Partial<Data>;
+    setData(b.success ? { status: b.status ?? 'none', transcript: b.transcript ?? null } : { status: 'failed', transcript: null });
+  }), [takeId]);
+  useEffect(() => { setData(null); void load(); }, [load]);
+  // While it is being written, look again every few seconds.
+  const busy = data?.status === 'queued' || data?.status === 'processing';
+  useEffect(() => {
+    if (!busy) return;
+    const t = window.setInterval(() => void load(), 5000);
+    return () => window.clearInterval(t);
+  }, [busy, load]);
+  return { data, setData, load };
+}
+
+function mark(text: string, q: string) {
+  if (!q) return text;
+  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'));
+  return parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded bg-[#C7F000] px-0.5 text-black">{p}</mark> : p));
+}
+
+function Start({ takeId, status, onStarted }: { takeId: string; status: string; onStarted: () => void }) {
+  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const start = async () => {
+    setState({ busy: true });
+    const r = (await api.post(`/api/recordings/${takeId}/transcript`)) as { success?: boolean; message?: string };
+    if (r.success) onStarted(); else setState({ busy: false, error: r.message || 'Could not start the transcript.' });
+  };
+  return (
+    <div className="rounded-[20px] bg-[#F6F7F8] p-6">
+      <p className="text-[17px] font-medium">{status === 'error' ? 'The transcript didn’t finish.' : 'No transcript for this take yet.'}</p>
+      <p className="mt-1 text-[15px] text-[#4A4E55]">Cue writes down everything said, with times, so you can search it, quote it and make subtitles.</p>
+      <button type="button" onClick={() => void start()} disabled={state.busy} className={`mt-4 ${BTN_PRIMARY}`}>
+        {state.busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {status === 'error' ? 'Try again' : 'Make the transcript'}
+      </button>
+      {state.error && <p role="alert" className="mt-3 text-[14px] text-[#C42A14]">{state.error}</p>}
+    </div>
+  );
+}
+
+function TranslateTo({ takeId, have, onDone }: { takeId: string; have: string[]; onDone: (t: Translation) => void }) {
+  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const go = async (language: string) => {
+    if (!language) return;
+    setState({ busy: true });
+    const r = (await api.post(`/api/recordings/${takeId}/transcript/translations`, { language })) as { success?: boolean; message?: string; translation?: Translation };
+    if (r.translation) { setState({ busy: false }); onDone(r.translation); } else setState({ busy: false, error: r.message || 'Could not translate it.' });
+  };
+  return (
+    <span className="inline-flex items-center gap-2">
+      <select aria-label="Translate to" value="" disabled={state.busy} onChange={(e) => void go(e.target.value)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[14px] ${FOCUS}`}>
+        <option value="">{state.busy ? 'Translating…' : 'Translate to…'}</option>
+        {LANGUAGES.filter(([c]) => !have.includes(c)).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+      </select>
+      {state.error && <span role="alert" className="text-[13px] text-[#C42A14]">{state.error}</span>}
+    </span>
+  );
+}
+
+export function SessionTranscript({ take, people }: { take: SessionTake; people: number }) {
+  const { data, setData, load } = useTranscript(take.id);
+  const video = useRef<HTMLMediaElement | null>(null);
+  const setMedia = (el: HTMLMediaElement | null) => { video.current = el; };
+  const [now, setNow] = useState(0);
+  const [q, setQ] = useState('');
+  const [lang, setLang] = useState('');
+  const [copied, setCopied] = useState(false);
+  const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.status === 'ready' && (t.type === 'video' || t.type === 'audio'));
+
+  const t = data?.transcript;
+  const lines = useMemo<Line[]>(() => (t ? toLines(t.words) : []), [t]);
+  const translation = t?.translations.find((x) => x.language === lang);
+  const shown = q ? lines.filter((l) => l.text.toLowerCase().includes(q.toLowerCase())) : lines;
+  const current = lines.findIndex((l) => now >= l.start && now < l.end + 0.6);
+
+  const seek = (sec: number) => { const v = video.current; if (!v) return; v.currentTime = sec; void v.play().catch(() => undefined); };
+  const copy = () => { void navigator.clipboard.writeText(translation ? translation.text : toText(lines)).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }); };
+  const base = take.name.replace(/[^\w\- ]+/g, '').trim() || 'transcript';
+
+  const player = playable
+    ? playable.type === 'video'
+      ? <video ref={setMedia} key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
+      : <audio ref={setMedia} key={playable.id} src={trackUrl(playable.id)} controls onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} className="w-full" />
+    : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">This take has nothing to play yet.</div>;
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
+      <div className="lg:sticky lg:top-24 lg:self-start">{player}</div>
+      <section aria-label="Transcript" className="min-w-0">
+        {!data && <div className="h-[320px] animate-pulse rounded-[20px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading the transcript" />}
+        {data?.status === 'failed' && <p role="alert" className="rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">The transcript didn’t load. Reload the page to try again.</p>}
+        {data && !t && (data.status === 'queued' || data.status === 'processing') && (
+          <div className="rounded-[20px] bg-[#F6F7F8] p-6" role="status">
+            <p className="flex items-center gap-2 text-[17px] font-medium"><Loader2 size={17} className="animate-spin" aria-hidden /> Writing the transcript</p>
+            <p className="mt-1 text-[15px] text-[#4A4E55]">It usually takes a few minutes. You can leave this page; it will be here when you come back.</p>
+          </div>
+        )}
+        {data && !t && ['none', 'pending', 'error'].includes(data.status) && <Start takeId={take.id} status={data.status} onStarted={() => void load()} />}
+
+        {t && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[14px] font-medium ${FOCUS}`}>
+                <option value="">{languageName(t.language)} (spoken)</option>
+                {t.translations.map((x) => <option key={x.language} value={x.language}>{languageName(x.language)}</option>)}
+              </select>
+              <TranslateTo takeId={take.id} have={[t.language, ...t.translations.map((x) => x.language)]} onDone={(tr) => { setData((d) => d && d.transcript ? { ...d, transcript: { ...d.transcript, translations: [...d.transcript.translations.filter((x) => x.language !== tr.language), tr] } } : d); setLang(tr.language); }} />
+              <span className="ml-auto flex gap-2">
+                <button type="button" onClick={copy} className={BTN_SECONDARY}>{copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? 'Copied' : 'Copy'}</button>
+              </span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => download(`${base}${translation ? `-${lang}` : ''}.txt`, translation ? translation.text : toText(lines))} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Text</button>
+              {!translation && <button type="button" onClick={() => download(`${base}.srt`, toSrt(t.words), 'application/x-subrip')} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Subtitles (SRT)</button>}
+            </div>
+            {people > 1 && <p className="mt-3 text-[13px] text-[#6B6F76]">Made from one recorded track, so other voices may be quieter or missing.</p>}
+
+            {translation ? (
+              <div className="mt-5 whitespace-pre-wrap rounded-[20px] bg-[#F6F7F8] p-5 text-[16px] leading-relaxed">{translation.text}</div>
+            ) : (
+              <>
+                <label className="relative mt-5 block">
+                  <span className="sr-only">Search the transcript</span>
+                  <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6F76]" aria-hidden />
+                  <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search what was said" className={`${INPUT} pl-9`} />
+                </label>
+                {q && <p className="mt-2 text-[13px] text-[#6B6F76]" role="status">{shown.length} {shown.length === 1 ? 'line' : 'lines'} with “{q}”</p>}
+                <ol className="mt-3 max-h-[62vh] space-y-1 overflow-y-auto pr-1">
+                  {shown.map((l) => {
+                    const on = !q && lines[current] === l;
+                    return (
+                      <li key={l.start}>
+                        <button type="button" onClick={() => seek(l.start)} aria-current={on ? 'true' : undefined} className={`grid w-full grid-cols-[52px_minmax(0,1fr)] gap-3 rounded-[12px] px-3 py-2 text-left text-[15px] leading-relaxed ${on ? 'bg-[#F6F7F8]' : 'hover:bg-[#F6F7F8]'} ${FOCUS}`}>
+                          <span className={`pt-0.5 text-[13px] tabular-nums ${on ? 'font-semibold text-black' : 'text-[#6B6F76]'}`}>{clock(l.start)}</span>
+                          <span>{mark(l.text, q)}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
