@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { deleteAccountWithContents } from '../services/accountDeletion';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
 import { logger } from '../utils/logger';
@@ -195,9 +196,9 @@ export const deleteAccount = async (
       return;
     }
 
-    const user = await User.findByIdAndDelete(req.user.userId);
+    const result = await deleteAccountWithContents(String(req.user.userId));
 
-    if (!user) {
+    if (!result) {
       res.status(404).json({
         success: false,
         message: 'User not found',

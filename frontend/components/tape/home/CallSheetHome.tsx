@@ -53,9 +53,8 @@ export function CallSheetHome() {
     { id: 'live', label: 'Go live', hint: 'L', run: () => setGoLive(true), keywords: 'stream broadcast twitch youtube' },
     { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule?book=1', keywords: 'schedule calendar' },
     { id: 'library', label: 'Library', hint: 'G L', href: '/dashboard/library', keywords: 'shows recordings sessions' },
-    { id: 'clips', label: 'Review moments', href: '/dashboard/grow', keywords: 'clips ai' },
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', run: () => setHelp(true) },
-    { id: 'settings', label: 'Settings', href: '/dashboard/settings' },
+    { id: 'account', label: 'Account', href: '/dashboard/account', keywords: 'settings profile password sign out delete' },
     ...home.shows.filter((s) => s.recordingCount > 0).map((s) => ({ id: s.id, label: s.name, hint: `${s.recordingCount} takes`, href: `/dashboard/library?show=${s.id}`, keywords: 'show' })),
     ...home.takes.slice(0, 60).map((t) => {
       const d = new Date(t.createdAt);

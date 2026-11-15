@@ -1,7 +1,10 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Search } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { LogOut, Search, UserRound } from 'lucide-react';
+import { useAuth } from '@/contexts/auth';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Wordmark } from '../SiteChrome';
@@ -18,7 +21,6 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
 export type Place = 'today' | 'library' | 'setups';
 
 export function AppBar({ current, onSearch }: { current: Place; onSearch?: () => void }) {
-  const { user } = useUserProfile();
   const link = (place: Place, href: string, label: string) => (
     <Link href={href} aria-current={current === place ? 'page' : undefined} className={`rounded ${current === place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{label}</Link>
   );
@@ -39,9 +41,45 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch?: () =>
             <Search size={15} /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="rounded border border-[#C9CDD2] px-1 text-[12px]">⌘K</kbd>
           </button>
           )}
-          <Link href="/dashboard/profile" aria-label="Your profile" className={`rounded-full ${FOCUS}`}><Avatar name={user?.name || 'You'} src={user?.picture} size="sm" /></Link>
+          <AccountMenu />
         </div>
       </div>
     </header>
+  );
+}
+
+/** The account menu (Linear, Figma): who you are, Account, Sign out. Profile and settings live on one Account page. */
+function AccountMenu() {
+  const { user } = useUserProfile();
+  const { logout } = useAuth();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const item = `flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[#F6F7F8] ${FOCUS}`;
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu" className={`rounded-full ${FOCUS}`}>
+        <Avatar name={user?.name || 'You'} src={user?.picture} size="sm" />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[16px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
+          <div className="px-3 pb-2 pt-1.5">
+            <p className="truncate text-[15px] font-semibold">{user?.name}</p>
+            <p className="truncate text-[13px] text-[#6B6F76]">{user?.email}</p>
+          </div>
+          <div className="border-t border-[#E3E5E8] pt-1.5">
+            <Link role="menuitem" href="/dashboard/account" onClick={() => setOpen(false)} className={item}><UserRound size={15} /> Account</Link>
+            <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} /> Sign out</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

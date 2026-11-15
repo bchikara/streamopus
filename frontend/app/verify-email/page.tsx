@@ -145,7 +145,7 @@ export default function VerifyEmailPage() {
 
         {/* Continue into the app once verified (in another tab / already done).
             If not yet verified, middleware safely bounces to /signin. */}
-        <Link href="/dashboard/projects" className={`inline-block ${authPrimaryBtn}`}>I&apos;ve verified — continue</Link>
+        <Link href="/dashboard" className={`inline-block ${authPrimaryBtn}`}>I&apos;ve verified — continue</Link>
         <p className="mt-4 text-sm">
           <Link href="/" className={authLink}>Back to home</Link>
         </p>

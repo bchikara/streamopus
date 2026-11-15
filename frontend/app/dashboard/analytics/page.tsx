@@ -1,17 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { BarChart3 } from 'lucide-react';
-import { DashboardShell } from '@/components/cue';
-import { ComingSoon } from '@/components/cue/dashboard/ComingSoon';
-
-export default function AnalyticsPage() {
-  return (
-    <DashboardShell title="Analytics">
-      <ComingSoon
-        icon={BarChart3}
-        title="Analytics is coming"
-        body="Track views, watch-time, audience growth, and which clips are landing — across every platform you publish to, in one place."
-      />
-    </DashboardShell>
-  );
+// Analytics was dropped as a page (docs/APP_STRUCTURE_RESEARCH.md); numbers become a recap on each session.
+export default function Page(): never {
+  redirect('/dashboard');
 }

@@ -3,6 +3,7 @@ import User from '../models/User';
 import { logger } from '../utils/logger';
 import { generatePasswordResetToken } from '../utils/jwt';
 import { sendPasswordResetEmail } from '../services/emailService';
+import { deleteAccountWithContents } from '../services/accountDeletion';
 
 export const forgotPassword = async (req: Request, res: Response) => {
   try {
@@ -76,11 +77,12 @@ export const resetPassword = async (req: Request, res: Response) => {
   }
 };
 
+/** Deletes the account and everything in it (services/accountDeletion), then signs out. */
 export const deleteAccount = async (req: Request, res: Response) => {
   try {
     const userId = req.user?.userId;
-    const user = await User.findByIdAndDelete(userId);
-    if (!user) {
+    const result = userId ? await deleteAccountWithContents(String(userId)) : null;
+    if (!result) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
     res.clearCookie('accessToken');

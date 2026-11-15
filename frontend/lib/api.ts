@@ -110,6 +110,9 @@ export const authApi = {
 
   logout: () => api.post('/api/auth/logout'),
 
+  /** Deletes the account and everything in it (server: services/accountDeletion). */
+  deleteAccount: () => api.delete('/api/auth/account'),
+
   getCurrentUser: () => api.get('/api/auth/me'),
 };
 

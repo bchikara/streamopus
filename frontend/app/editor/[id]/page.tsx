@@ -102,7 +102,7 @@ export default function EditorPage() {
       <div className="h-screen bg-opus-dark-900 flex flex-col items-center justify-center p-8">
         <h2 className="text-2xl font-bold text-white mb-4">Recording not found</h2>
         <button
-          onClick={() => router.push('/dashboard/projects')}
+          onClick={() => router.push('/dashboard/library')}
           className="btn-secondary px-6 py-3 rounded-xl"
         >
           Back to Projects
