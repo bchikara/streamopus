@@ -28,6 +28,15 @@ export function ChromaDefs({ layer }: { layer: Layer }) {
 }
 
 /** CSS for the layer's frame (shadow, mask) and for its content (colour, blur, key). */
+/** The shapes a source can take (Settings: Shape). */
+export const MASK: Record<string, string> = {
+  circle: 'circle(closest-side)',
+  rounded: 'inset(0 round 12%)',
+  pill: 'inset(0 round 9999px)',
+  hexagon: 'polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)',
+  diamond: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)',
+};
+
 export function filterStyles(l: Layer): { frame: React.CSSProperties; content: React.CSSProperties } {
   const content: string[] = [], frame: string[] = [];
   const out: { frame: React.CSSProperties; content: React.CSSProperties } = { frame: {}, content: {} };
@@ -36,7 +45,7 @@ export function filterStyles(l: Layer): { frame: React.CSSProperties; content: R
     if (f.type === 'color') content.push(`brightness(${1 + f.brightness}) contrast(${1 + f.contrast}) saturate(${1 + f.saturation}) hue-rotate(${f.hue}deg)`);
     if (f.type === 'blur') content.push(`blur(${f.amount / 19.2}cqw)`);
     if (f.type === 'shadow') frame.push(`drop-shadow(0 ${f.size / 76.8}cqw ${f.size / 19.2}cqw ${f.color})`);
-    if (f.type === 'mask') out.frame.clipPath = f.shape === 'circle' ? 'circle(closest-side)' : 'inset(0 round 12%)';
+    if (f.type === 'mask') out.frame.clipPath = MASK[f.shape] ?? MASK.circle;
   }
   if (content.length) out.content.filter = content.join(' ');
   if (frame.length) out.frame.filter = frame.join(' ');

@@ -26,7 +26,7 @@ export type Filter = { id: string } & (
   | { type: 'color'; on: boolean; brightness: number; contrast: number; saturation: number; hue: number }
   | { type: 'blur'; on: boolean; amount: number }
   | { type: 'chroma'; on: boolean; key: 'green' | 'blue'; strength: number }
-  | { type: 'mask'; on: boolean; shape: 'circle' | 'rounded' }
+  | { type: 'mask'; on: boolean; shape: 'circle' | 'rounded' | 'pill' | 'hexagon' | 'diamond' }
   | { type: 'shadow'; on: boolean; size: number; color: string });
 export type FilterType = Filter['type'];
 /** How a scene comes on screen (OBS transitions). */
@@ -109,7 +109,8 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     image: { name: 'Image', w: 20, h: 20, props: { src: '', fit: 'contain' } },
     video: { name: 'Video', w: 40, h: 40, props: { src: '', loop: true, muted: true, fit: 'cover' } },
     text: { name: 'Text', x: 5, y: 80, w: 50, h: 10, props: { text: 'Your text', size: 3, color: '#ffffff', weight: 600, align: 'left', background: '#00000000' } },
-    color: { name: 'Background', x: 0, y: 0, w: 100, h: 100, props: { color: '#121316' } },
+    // A new shape starts as a visible lime box with an outline in the middle; Fill (Layout) makes it a background.
+    color: { name: 'Shape', x: 38, y: 30, w: 24, h: 40, props: { color: '#C7F000', stroke: '#000000', strokeWidth: 6 } },
     camera: { name: 'Webcam', x: 66, y: 60, w: 30, h: 33.75, radius: 16, props: { device: '', deviceId: '', audioDevice: '', audioDeviceId: '', mirror: false, fit: 'cover' } },
     desktop: { name: 'Game or desktop audio', x: 2, y: 88, w: 14, h: 8, props: {} },
     display: { name: 'Screen capture', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain', audio: true } },

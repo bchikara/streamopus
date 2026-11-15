@@ -270,7 +270,16 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
     );
     case 'slideshow': return <SlideshowFields layer={layer} set={set} />;
     case 'text': return <TextFields layer={layer} preview={preview} commit={commit} />;
-    case 'color': return <ColorField label="Colour" value={String(p.color)} onChange={(v) => set({ color: v })} />;
+    case 'color': return (
+      <>
+        <ColorField label="Fill" value={String(p.color)} onChange={(v) => set({ color: v })} />
+        <ColorField label="Outline" value={String(p.stroke ?? '#000000')} onChange={(v) => set({ stroke: v })} />
+        <label className={LABEL}>Outline width (px)
+          <input type="number" min={0} max={40} value={Number(p.strokeWidth) || 0} onChange={(e) => set({ strokeWidth: Math.max(0, Math.min(40, Number(e.target.value) || 0)) })} className={`${FIELD} mt-0.5`} />
+        </label>
+        <p className="text-[12px] text-[#6B6F76]">Pick the shape under Appearance. A thin, wide shape makes a line or a bar.</p>
+      </>
+    );
     case 'web': return <WebFields key={layer.id} layer={layer} set={set} />;
     case 'scene': return (
       <>

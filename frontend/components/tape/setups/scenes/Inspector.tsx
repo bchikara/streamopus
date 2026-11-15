@@ -2,7 +2,7 @@
 
 import { Fragment } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Maximize, RotateCw } from 'lucide-react';
-import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
+import { AUDIO_ONLY, newId, type Filter, type Layer, type Scene } from '@/lib/stage/scene';
 import { kindOf } from './sources';
 import { FIELD, LABEL, SourceFields, type Edit } from './SourceFields';
 import type { Align } from './useWorkspace';
@@ -20,6 +20,38 @@ const ALIGN_ROW: Array<{ a: Align; label: string; Icon: typeof Maximize }> = [
   { a: 'right', label: 'Align to right edge', Icon: AlignEndVertical }, { a: 'top', label: 'Align to top', Icon: AlignStartHorizontal },
   { a: 'vcenter', label: 'Centre vertically', Icon: AlignCenterHorizontal }, { a: 'bottom', label: 'Align to bottom', Icon: AlignEndHorizontal },
 ];
+type ShapeId = 'rect' | 'rounded' | 'pill' | 'circle' | 'hexagon' | 'diamond';
+const SHAPES: Array<{ id: ShapeId; label: string; clip: string }> = [
+  { id: 'rect', label: 'Rectangle', clip: 'none' }, { id: 'rounded', label: 'Rounded', clip: 'inset(0 round 22%)' },
+  { id: 'pill', label: 'Pill', clip: 'inset(0 round 9999px)' }, { id: 'circle', label: 'Circle', clip: 'circle(closest-side)' },
+  { id: 'hexagon', label: 'Hexagon', clip: 'polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)' }, { id: 'diamond', label: 'Diamond', clip: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)' },
+];
+
+/**
+ * The shape of any source (a round webcam is the classic streamer look;
+ * Streamlabs and OBS do it with a mask). Kept as the layer's mask filter, so
+ * the stream draws it the same way.
+ */
+function ShapePicker({ layer, commit }: { layer: Layer; commit: Edit }) {
+  const filters = layer.filters ?? [];
+  const mask = filters.find((f) => f.type === 'mask');
+  const current: ShapeId = mask && mask.type === 'mask' && mask.on ? mask.shape : 'rect';
+  const pick = (id: ShapeId) => {
+    const rest = filters.filter((f) => f.type !== 'mask');
+    commit({ filters: id === 'rect' ? rest : [...rest, { id: mask?.id ?? newId(), type: 'mask', on: true, shape: id } as Filter] });
+  };
+  return (
+    <div role="radiogroup" aria-label="Shape" className="grid grid-cols-6 gap-1">
+      {SHAPES.map((sh) => (
+        <button key={sh.id} type="button" role="radio" aria-checked={current === sh.id} onClick={() => pick(sh.id)} title={sh.label} aria-label={sh.label}
+          className={`grid h-9 place-items-center rounded-[8px] border ${current === sh.id ? 'border-black bg-[#C7F000]' : 'border-[#D5D8DC] hover:border-black'} ${FOCUS}`}>
+          <span className="block h-4 w-5 bg-black" style={{ clipPath: sh.clip === 'none' ? undefined : sh.clip }} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const QUICK = `flex flex-1 items-center justify-center gap-1 rounded-[8px] border border-[#D5D8DC] py-1.5 text-[12px] hover:border-black ${FOCUS}`;
 
 function Num({ label, value, onPreview, onCommit, step = 0.5, min, max }: { label: string; value: number; onPreview: (v: number) => void; onCommit: () => void; step?: number; min?: number; max?: number }) {
@@ -80,7 +112,13 @@ export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene
         </Section>
       )}
       {shows && <Section title="Filters"><FiltersSection layer={layer} preview={preview} commit={commit} /></Section>}
-      {shows && <Section title="Appearance"><div className="grid grid-cols-2 gap-2">{t('opacity', 'Opacity %', { step: 5, min: 0, max: 100 })}{t('radius', 'Corners', { step: 1, min: 0, max: 50 })}</div></Section>}
+      {shows && (
+        <Section title="Appearance">
+          <p className={LABEL}>Shape</p>
+          <ShapePicker layer={layer} commit={commit} />
+          <div className="grid grid-cols-2 gap-2">{t('opacity', 'Opacity %', { step: 5, min: 0, max: 100 })}{t('radius', 'Corners', { step: 1, min: 0, max: 50 })}</div>
+        </Section>
+      )}
       {shows && <Section title="Crop (% of the source)"><div className="grid grid-cols-4 gap-2">{c('t', 'Top')}{c('r', 'Right')}{c('b', 'Bottom')}{c('l', 'Left')}</div></Section>}
     </>
   );

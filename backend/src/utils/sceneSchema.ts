@@ -31,7 +31,7 @@ export type Filter = { id: string } & (
   | { type: 'color'; on: boolean; brightness: number; contrast: number; saturation: number; hue: number }
   | { type: 'blur'; on: boolean; amount: number }
   | { type: 'chroma'; on: boolean; key: 'green' | 'blue'; strength: number }
-  | { type: 'mask'; on: boolean; shape: 'circle' | 'rounded' }
+  | { type: 'mask'; on: boolean; shape: 'circle' | 'rounded' | 'pill' | 'hexagon' | 'diamond' }
   | { type: 'shadow'; on: boolean; size: number; color: string });
 /** How a scene comes on screen (OBS transitions), and the key that switches to it live. */
 export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
@@ -78,7 +78,7 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       weight: num(p.weight, 300, 900, 600), align: oneOf(p.align, ['left', 'center', 'right'] as const, 'left'),
       background: colour(p.background, '#00000000'),
     };
-    case 'color': return { color: colour(p.color, '#121316') };
+    case 'color': return { color: colour(p.color, '#121316'), stroke: colour(p.stroke, '#000000'), strokeWidth: num(p.strokeWidth, 0, 40, 0) };
     case 'camera': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200), audioDevice: str(p.audioDevice, 120), audioDeviceId: str(p.audioDeviceId, 200), mirror: bool(p.mirror, false), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
     case 'desktop': return {};
     case 'display': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), audio: bool(p.audio, true) };
@@ -110,7 +110,7 @@ function filter(raw: unknown): Filter | null {
     case 'color': return { id: fid, type: 'color', on, brightness: num(f.brightness, -1, 1, 0), contrast: num(f.contrast, -1, 1, 0), saturation: num(f.saturation, -1, 1, 0), hue: num(f.hue, -180, 180, 0) };
     case 'blur': return { id: fid, type: 'blur', on, amount: num(f.amount, 0, 40, 6) };
     case 'chroma': return { id: fid, type: 'chroma', on, key: oneOf(f.key, ['green', 'blue'] as const, 'green'), strength: num(f.strength, 1, 10, 4) };
-    case 'mask': return { id: fid, type: 'mask', on, shape: oneOf(f.shape, ['circle', 'rounded'] as const, 'circle') };
+    case 'mask': return { id: fid, type: 'mask', on, shape: oneOf(f.shape, ['circle', 'rounded', 'pill', 'hexagon', 'diamond'] as const, 'circle') };
     case 'shadow': return { id: fid, type: 'shadow', on, size: num(f.size, 0, 60, 16), color: colour(f.color, '#000000aa') };
     default: return null;
   }

@@ -6,6 +6,7 @@ import type { CanvasFormat } from '@/lib/stage/vertical';
 import { assetUrl } from '@/lib/stage/assets';
 import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
 import { snapEdge, snapLines, snapMove } from './snap';
+import { CANVAS } from '@/lib/stage/vertical';
 import { useBrand } from './ColorField';
 
 /**
@@ -170,9 +171,31 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
           </div>
         ))}
         {marquee && <div className="pointer-events-none absolute border border-[#C7F000] bg-[#C7F000]/10" style={{ left: `${Math.min(marquee.x0, marquee.x1)}%`, top: `${Math.min(marquee.y0, marquee.y1)}%`, width: `${Math.abs(marquee.x1 - marquee.x0)}%`, height: `${Math.abs(marquee.y1 - marquee.y0)}%` }} />}
+        {single && !single.rotation && !marquee && <Distances l={single} size={CANVAS[format]} />}
         {guides.x !== null && <div className="pointer-events-none absolute inset-y-0 w-px bg-[#FF3B1F]" style={{ left: `${guides.x}%` }} />}
         {guides.y !== null && <div className="pointer-events-none absolute inset-x-0 h-px bg-[#FF3B1F]" style={{ top: `${guides.y}%` }} />}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Distance lines (Streamlabs and OBS): from each edge of the selected source
+ * to the canvas edge, with the gap in canvas pixels, while it is selected and
+ * as it moves. A side that touches the edge shows nothing.
+ */
+function Distances({ l, size }: { l: Layer; size: { w: number; h: number } }) {
+  const gaps = { left: l.x, right: 100 - l.x - l.w, top: l.y, bottom: 100 - l.y - l.h };
+  const px = (pct: number, axis: 'w' | 'h') => Math.round((pct / 100) * size[axis]);
+  const midX = l.x + l.w / 2; const midY = l.y + l.h / 2;
+  const label = 'absolute whitespace-nowrap rounded-[4px] bg-[#FF3B1F] px-1 py-px text-[10px] font-semibold leading-none text-white';
+  const show = (g: number) => g > 0.4;
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+      {show(gaps.left) && <div className="absolute h-0 border-t border-dashed border-[#FF3B1F]" style={{ left: 0, width: `${gaps.left}%`, top: `${midY}%` }}><span className={`${label} left-1/2 -top-4 -translate-x-1/2`}>{px(gaps.left, 'w')}</span></div>}
+      {show(gaps.right) && <div className="absolute h-0 border-t border-dashed border-[#FF3B1F]" style={{ left: `${l.x + l.w}%`, width: `${gaps.right}%`, top: `${midY}%` }}><span className={`${label} left-1/2 -top-4 -translate-x-1/2`}>{px(gaps.right, 'w')}</span></div>}
+      {show(gaps.top) && <div className="absolute w-0 border-l border-dashed border-[#FF3B1F]" style={{ top: 0, height: `${gaps.top}%`, left: `${midX}%` }}><span className={`${label} left-1.5 top-1/2 -translate-y-1/2`}>{px(gaps.top, 'h')}</span></div>}
+      {show(gaps.bottom) && <div className="absolute w-0 border-l border-dashed border-[#FF3B1F]" style={{ top: `${l.y + l.h}%`, height: `${gaps.bottom}%`, left: `${midX}%` }}><span className={`${label} left-1.5 top-1/2 -translate-y-1/2`}>{px(gaps.bottom, 'h')}</span></div>}
     </div>
   );
 }

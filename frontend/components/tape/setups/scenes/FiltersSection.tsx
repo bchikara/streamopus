@@ -52,7 +52,7 @@ function FilterBody({ f, set, done }: { f: Filter; set: (p: Partial<Filter>) => 
         <Slider label="Hue" value={f.hue} min={-180} max={180} step={1} show={(v) => `${v}°`} onPreview={(v) => set({ hue: v })} onCommit={done} />
       </>
     );
-    case 'mask': return <label className={LABEL}>Shape<select value={f.shape} onChange={(e) => { set({ shape: e.target.value as 'circle' | 'rounded' }); done(); }} className={`${FIELD} mt-0.5`}><option value="circle">Circle</option><option value="rounded">Rounded rectangle</option></select></label>;
+    case 'mask': return <label className={LABEL}>Shape<select value={f.shape} onChange={(e) => { set({ shape: e.target.value as 'circle' | 'rounded' | 'pill' | 'hexagon' | 'diamond' }); done(); }} className={`${FIELD} mt-0.5`}><option value="circle">Circle</option><option value="rounded">Rounded rectangle</option><option value="pill">Pill</option><option value="hexagon">Hexagon</option><option value="diamond">Diamond</option></select></label>;
     case 'shadow': return (
       <>
         <Slider label="Size" value={f.size} min={0} max={60} step={1} onPreview={(v) => set({ size: v })} onCommit={done} />

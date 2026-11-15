@@ -18,6 +18,34 @@ import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePers
 
 export type StageMode = 'live' | 'edit';
 
+/**
+ * A shape or colour block: filled, with an optional outline, in the shape
+ * picked under Appearance (rectangle with its corner radius, rounded, pill,
+ * circle, hexagon, diamond). Drawn as a vector so the outline stays whole.
+ */
+function ShapeFill({ layer }: { layer: Layer }) {
+  const p = layer.props;
+  const mask = (layer.filters ?? []).find((f) => f.type === 'mask' && f.on);
+  const shape = mask && mask.type === 'mask' ? mask.shape : 'rect';
+  const sw = Number(p.strokeWidth) || 0;
+  const paint = { fill: String(p.color), stroke: sw ? String(p.stroke ?? '#000') : 'none', strokeWidth: `${(sw * 2) / 19.2}cqw`, vectorEffect: 'non-scaling-stroke' as const };
+  // Corners in percent of the box (rounded and pill as CSS radius on an HTML box, which keeps them round at any size).
+  if (shape === 'rect' || shape === 'rounded' || shape === 'pill') {
+    const radius = shape === 'pill' ? '9999px' : shape === 'rounded' ? '12%' : `${layer.radius / 19.2}cqw`;
+    return <div className="h-full w-full" style={{ background: paint.fill, borderRadius: radius, boxShadow: sw ? `inset 0 0 0 ${sw / 19.2}cqw ${paint.stroke}` : undefined }} />;
+  }
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible" aria-hidden="true">
+      <clipPath id={`shape-${layer.id}`}>
+        {shape === 'circle' ? <ellipse cx="50" cy="50" rx="50" ry="50" /> : <polygon points={shape === 'hexagon' ? '25,0 75,0 100,50 75,100 25,100 0,50' : '50,0 100,50 50,100 0,50'} />}
+      </clipPath>
+      {shape === 'circle'
+        ? <ellipse cx="50" cy="50" rx="50" ry="50" clipPath={`url(#shape-${layer.id})`} style={paint} />
+        : <polygon points={shape === 'hexagon' ? '25,0 75,0 100,50 75,100 25,100 0,50' : '50,0 100,50 50,100 0,50'} clipPath={`url(#shape-${layer.id})`} style={paint} />}
+    </svg>
+  );
+}
+
 function Video({ stream, src, fit, position, loop = true, muted = true, volume = 1 }: { stream?: MediaStream | null; src?: string; fit: string; position?: string; loop?: boolean; muted?: boolean; volume?: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => { const el = ref.current; if (el && stream && el.srcObject !== stream) el.srcObject = stream; }, [stream]);
@@ -168,7 +196,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
   const layer = brandLayer(raw, ctx.brand);
   const p = layer.props;
   switch (layer.type) {
-    case 'color': return <div className="h-full w-full" style={{ background: String(p.color) }} />;
+    case 'color': return <ShapeFill layer={layer} />;
     // eslint-disable-next-line @next/next/no-img-element -- the renderer must draw the creator's exact file (also inside egress), not an optimised proxy
     case 'image': return p.src ? <img src={ctx.asset(String(p.src))} alt="" className="h-full w-full" style={{ objectFit: String(p.fit) as 'contain' }} /> : ctx.mode === 'edit' ? <Placeholder label={raw.props.src === '@logo' ? 'Brand logo: add one in the Brand tab' : 'Image: choose a file'} /> : null;
     case 'video': return p.src ? <Video src={ctx.asset(String(p.src))} fit={String(p.fit)} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted) || ctx.mode === 'edit'} volume={layer.volume ?? 1} /> : ctx.mode === 'edit' ? <Placeholder label="Video: choose a file" /> : null;
@@ -242,7 +270,8 @@ export function LayerStage({ scene, people, screen, mode, accent, brand, asset, 
         return (
           <div key={layer.id} data-layer={layer.id} className="absolute" style={{ left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.w}%`, height: `${layer.h}%`, transform: layerTransform(layer), opacity: layer.opacity, filter: fx.frame.filter }}>
             <ChromaDefs layer={layer} />
-            <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: `${layer.radius / (canvas.w / 100)}cqw`, clipPath: fx.frame.clipPath }}>
+            {/* A shape layer draws its own outline; clipping it would slice the outline off. */}
+            <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: layer.type === 'color' ? undefined : `${layer.radius / (canvas.w / 100)}cqw`, clipPath: layer.type === 'color' ? undefined : fx.frame.clipPath }}>
               <div className="absolute" style={{ ...cropBox(layer.crop), filter: fx.content.filter }}><LayerContent layer={layer} ctx={ctx} /></div>
             </div>
           </div>

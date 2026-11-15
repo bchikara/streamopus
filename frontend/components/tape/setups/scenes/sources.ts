@@ -1,6 +1,6 @@
 import {
   AlarmClock, Bell, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
-  Layers, Mic, Monitor, MonitorUp, Palette, Play, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
+  Layers, Mic, Monitor, MonitorUp, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { Layer, LayerType } from '@/lib/stage/scene';
 
@@ -36,7 +36,7 @@ const media: SourceKind[] = [
   { id: 'image', type: 'image', tab: 'media', label: 'Image', hint: 'Logo, frame or overlay', Icon: ImageIcon, description: 'A logo, overlay or frame. PNG, JPG, GIF, WebP or SVG.', supports: ['Transparent PNG and GIF'] },
   { id: 'slideshow', type: 'slideshow', tab: 'media', label: 'Image slideshow', hint: 'Rotating images', Icon: Images, description: 'Several images that change every few seconds.', supports: ['Up to 20 images', 'Seconds per image'] },
   { id: 'text', type: 'text', tab: 'media', label: 'Text', hint: 'Titles and labels', Icon: Type, description: 'Titles, labels and messages in your own words.', supports: ['Font size, weight, colour', 'Background'] },
-  { id: 'color', type: 'color', tab: 'media', label: 'Colour block', hint: 'Solid colour', Icon: Palette, description: 'A solid background or a coloured block.', supports: ['Any colour'] },
+  { id: 'color', type: 'color', tab: 'media', label: 'Shape', hint: 'Box, circle, bar, frame', Icon: Shapes, description: 'A filled shape with an optional outline: a box, circle, pill, hexagon or diamond, a bar or a frame around a camera.', supports: ['Fill and outline colours', 'Six shapes', 'Lines and bars'] },
 ];
 const nesting: SourceKind[] = [
   { id: 'scene', type: 'scene', tab: 'media', label: 'Scene', hint: 'Another scene inside this one', Icon: Layers, description: 'Shows another scene of this setup, like OBS’s Scene source. Build an overlay once and reuse it everywhere.', supports: ['Edits flow to every scene using it', 'Move, resize and crop like any source'] },
