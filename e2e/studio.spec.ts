@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { hostEntersStudio, resetSession, signIn } from './support/helpers';
+import { E2E, hostEntersStudio, mongo, resetSession, signIn } from './support/helpers';
 
 test.beforeEach(() => resetSession());
 
@@ -49,4 +49,20 @@ test('toasts: the same message pressed ten times shows once', async ({ page, con
   for (let i = 0; i < 10; i++) { await copy.click(); await page.waitForTimeout(150); }
   await page.waitForTimeout(800);
   await expect(page.locator('[aria-label="Notifications"] > div')).toHaveCount(1);
+});
+
+test('home "Go live" opens the studio with the Go live dialog', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/dashboard');
+  const since = Date.now();
+  await page.getByRole('button', { name: /Go live/ }).first().click({ timeout: 120_000 });
+  await page.waitForURL(/\/studio\//, { timeout: 60_000 });
+  try {
+    await page.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 });
+    await expect(page.getByRole('dialog', { name: /Go live/i })).toBeVisible({ timeout: 60_000 });
+    expect(new URL(page.url()).searchParams.get('golive')).toBeNull();
+  } finally {
+    // The session this test made (the test account's only one created since it started).
+    mongo(`const u=db.users.findOne({email:"${E2E.email}"}); db.sessions.find({userId:u._id,createdAt:{$gt:new Date(${since})}}).forEach(s=>{db.projects.deleteOne({_id:s.projectId}); db.sessions.deleteOne({_id:s._id})})`);
+  }
 });

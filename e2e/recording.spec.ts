@@ -19,7 +19,7 @@ test('host and guest: hands, mute everyone, a take saved for both in line', asyn
   await hostEntersStudio(host);
   const { ctx, page: guest } = await newPerson(browser);
   await guestJoins(guest, 'E2E Guest');
-  await bringOn(host);
+  await bringOn(host, 'E2E Guest');
 
   // Raised hands queue in order, Mute everyone reaches the guest.
   await guest.getByRole('button', { name: /Raise hand/ }).click();
@@ -35,7 +35,7 @@ test('host and guest: hands, mute everyone, a take saved for both in line', asyn
   const h = video(tracks, 'E2E Test Host'); const g = video(tracks, 'E2E Guest');
   expect(h && g, JSON.stringify(tracks)).toBeTruthy();
   expect(Math.abs(h!.duration - g!.duration)).toBeLessThan(1.5);
-  expect(tracks.every((t) => t.status === 'ready')).toBe(true);
+  expect(tracks.every((t) => t.status === 'ready'), JSON.stringify(tracks)).toBe(true);
   await ctx.close();
 });
 
@@ -43,7 +43,7 @@ test('a guest who refreshes mid-take keeps the footage from before the refresh',
   await hostEntersStudio(host);
   const { ctx, page: guest } = await newPerson(browser);
   await guestJoins(guest, 'Refresh Guest');
-  await bringOn(host);
+  await bringOn(host, 'Refresh Guest');
   const started = await record(host, 10, async () => {
     await host.waitForTimeout(8000);
     await guest.reload();

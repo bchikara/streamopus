@@ -38,7 +38,7 @@ async function safariGuest(name: string) {
 test('Safari guest records, survives a refresh, and lines up with the host', async ({ page: host }) => {
   await hostEntersStudio(host);
   const guest = await safariGuest('Safari E2E');
-  await bringOn(host);
+  await bringOn(host, 'Safari E2E');
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
   await host.waitForTimeout(8000);

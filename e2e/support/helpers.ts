@@ -48,13 +48,29 @@ export async function guestJoins(page: Page, name: string, opts: { withoutDevice
   await page.goto(E2E.guestLink);
   await page.getByLabel('Your name').fill(name, { timeout: 120_000 });
   await page.getByRole('button', { name: /Join now/i }).click();
+  await guestLeavesGreenRoom(page, opts);
+}
+
+/** From the green room into the studio. */
+export async function guestLeavesGreenRoom(page: Page, opts: { withoutDevices?: boolean } = {}): Promise<void> {
+  // The join page has its own "Join now": wait for the green room so it is not mistaken for the green room's button.
+  await expect(page.getByText('Ready when you are')).toBeVisible({ timeout: 120_000 });
   const allow = page.getByRole('button', { name: /Allow camera and mic/i });
   const enter = page.getByRole('button', { name: /^(Join now|Enter studio)/i });
   await expect(allow.or(enter).first()).toBeVisible({ timeout: 120_000 });
   if (opts.withoutDevices) {
     await page.getByRole('button', { name: /Join without camera or mic/i }).click();
   } else {
-    if (await allow.count()) { await page.bringToFront(); await allow.click(); }
+    // Playwright's WebKit mock camera sometimes never answers the request (measured: about 1 in 3 on the
+    // iPhone profile); the green room then tells a person to reload, so the test does the same, up to 3 times.
+    for (let attempt = 1; await allow.count(); attempt++) {
+      await page.bringToFront();
+      await allow.click();
+      const answered = await enter.first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+      if (answered || attempt === 3) break;
+      await page.reload();
+      await expect(allow.or(enter).first()).toBeVisible({ timeout: 120_000 });
+    }
     await enter.first().click({ timeout: 60_000 });
   }
   await expect(page.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
@@ -68,12 +84,16 @@ export async function newPerson(browser: Browser): Promise<{ ctx: BrowserContext
 
 export interface SavedTrack { name: string; type: string; format: string; duration: number; status: string }
 
-/** Waits for the newest take since `since` to finish assembling and returns its tracks. */
+/**
+ * Waits for the newest take since `since` to finish assembling, and for every
+ * track to finish (each person's audio file is extracted after the take is
+ * marked ready), then returns its tracks.
+ */
 export async function savedTracks(since: number, timeoutMs = 150_000): Promise<{ status: string; tracks: SavedTrack[] }> {
   const deadline = Date.now() + timeoutMs;
   let status = 'none';
   while (Date.now() < deadline) {
-    status = mongo(`const r=db.recordings.find({sessionId:ObjectId("${E2E.sessionId}"),createdAt:{$gt:new Date(${since})}}).sort({createdAt:-1}).limit(1).toArray()[0]; print(r ? r.status : "none")`);
+    status = mongo(`const r=db.recordings.find({sessionId:ObjectId("${E2E.sessionId}"),createdAt:{$gt:new Date(${since})}}).sort({createdAt:-1}).limit(1).toArray()[0]; print(!r ? "none" : r.status !== "ready" ? r.status : db.tracks.countDocuments({recordingId:r._id,status:"processing"}) ? "tracks-processing" : "ready")`);
     if (status === 'ready' || status === 'failed') break;
     await new Promise((r) => setTimeout(r, 4000));
   }
@@ -81,7 +101,8 @@ export async function savedTracks(since: number, timeoutMs = 150_000): Promise<{
   return { status, tracks: JSON.parse(json) as SavedTrack[] };
 }
 
-/** Host brings the first backstage guest on stage. */
-export async function bringOn(host: Page): Promise<void> {
-  await host.getByRole('button', { name: /Bring on/i }).first().click({ timeout: 60_000 });
+/** Host brings a backstage guest on stage: the one named, or the first. */
+export async function bringOn(host: Page, name?: string): Promise<void> {
+  const scope = name ? host.getByRole('listitem', { name: `${name}, backstage` }) : host;
+  await scope.getByRole('button', { name: /Bring on/i }).first().click({ timeout: 60_000 });
 }
