@@ -8,7 +8,8 @@ import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 import { ChunkUploader } from '@/lib/upload/ChunkUploader';
 import { tapeFontVars } from '../fonts';
-import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { VoiceoverMaker } from './VoiceoverMaker';
 import type { LibraryShow } from './data';
 
 /**
@@ -62,6 +63,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
+  const [mode, setMode] = useState<'files' | 'voice'>('files');
   const input = useRef<HTMLInputElement>(null);
   const done = items.length > 0 && items.every((i) => i.state === 'done');
 
@@ -78,9 +80,10 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
     return () => window.removeEventListener('beforeunload', warn);
   }, [busy]);
 
-  const add = (list: FileList | null) => {
-    const files = Array.from(list ?? []).filter((f) => f.type.startsWith('video/') || f.type.startsWith('audio/'));
-    if (list && files.length < list.length) setError('Only video and audio files can be added.'); else setError('');
+  const add = (list: FileList | File[] | null) => {
+    const all = Array.from(list ?? []);
+    const files = all.filter((f) => f.type.startsWith('video/') || f.type.startsWith('audio/'));
+    if (files.length < all.length) setError('Only video and audio files can be added.'); else setError('');
     setItems((cur) => [...cur, ...files.filter((f) => !cur.some((c) => c.file.name === f.name && c.file.size === f.size)).map((file) => ({ file, progress: 0, state: 'waiting' as const }))]);
   };
   const patch = (n: number, p: Partial<Item>) => setItems((cur) => cur.map((it, i) => (i === n ? { ...it, ...p } : it)));
@@ -121,20 +124,26 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
         <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div>
             <h2 className="font-tape-display text-[28px] font-medium leading-tight">Add recordings</h2>
-            <p className="mt-1 text-[15px] text-[#4A4E55]">Video or audio made somewhere else, kept with your shows.</p>
+            <p className="mt-1 text-[15px] text-[#4A4E55]">Video or audio made somewhere else, or a voiceover from text, kept with your shows.</p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`}><X size={18} /></button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-2 pt-3">
           <label className="block text-[15px] font-semibold">Show
-            <select value={show} disabled={busy} onChange={(e) => setShow(e.target.value)} className={`${INPUT} mt-1.5`}>
+            <select value={show} disabled={busy} onChange={(e) => setShow(e.target.value)} className={`${INPUT} mt-1.5 font-normal`}>
               {[...shows, ...(made ? [made] : [])].map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               <option value={NEW}>New show…</option>
             </select>
           </label>
           {show === NEW && <input value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} placeholder="Name of the new show" aria-label="Name of the new show" className={`${INPUT} -mt-2`} />}
 
+          <div role="radiogroup" aria-label="What to add" className={`${SEGMENTED} w-fit`}>
+            <button type="button" role="radio" aria-checked={mode === 'files'} onClick={() => setMode('files')} className={SEGMENT}>Files</button>
+            <button type="button" role="radio" aria-checked={mode === 'voice'} onClick={() => setMode('voice')} className={SEGMENT}>Voiceover</button>
+          </div>
+
+          {mode === 'voice' ? <VoiceoverMaker disabled={busy} onReady={(f) => add([f])} /> : (
           <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) add(e.dataTransfer.files); }}
             className={`grid place-items-center rounded-[20px] border-2 border-dashed px-6 py-8 text-center ${over ? 'border-black bg-[#F6F7F8]' : 'border-[#C9CDD2]'}`}>
             <Upload size={22} aria-hidden />
@@ -142,6 +151,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
             <button type="button" disabled={busy} onClick={() => input.current?.click()} className={`mt-3 ${BTN_SECONDARY}`}>Choose files</button>
             <input ref={input} type="file" accept="video/*,audio/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           </div>
+          )}
 
           {items.length > 0 && (
             <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files">

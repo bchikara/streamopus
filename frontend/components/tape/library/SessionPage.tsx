@@ -10,7 +10,7 @@ import { SafetyNote } from './SafetyNote';
 import { SessionFiles } from './SessionFiles';
 import { SessionMoments } from './SessionMoments';
 import { SessionTranscript } from './SessionTranscript';
-import { DeleteSession, SessionTitle } from './SessionActions';
+import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
 
 /**
@@ -95,7 +95,10 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
           <>
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
               <h1 className="min-w-0"><SessionTitle item={item} onRenamed={(name) => setItem((cur) => cur && { ...cur, name })} /></h1>
-              <DeleteSession item={item} />
+              <div className="flex flex-wrap items-start gap-2">
+                <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />
+                <DeleteSession item={item} />
+              </div>
             </div>
             <div role="tablist" aria-label="Session" className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
               {modes.map((m) => (

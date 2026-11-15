@@ -286,7 +286,6 @@ export default function CreateSessionModal({ isOpen, onClose, onSuccess, editSes
     setShareToken(s.shareToken || null);
     setOpenSection({ schedule: true });
     setDirty(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefill once per open/session
   }, [isOpen, editSessionId, sessions]);
 
   const copyJoinLink = () => {
