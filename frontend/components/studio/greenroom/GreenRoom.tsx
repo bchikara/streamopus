@@ -230,7 +230,15 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   }, []);
 
   // Only open the camera straight away when the browser already allows it; otherwise explain first (PermissionHelp).
+  // Runs once: it used to re-run whenever requestMediaStream changed (the device list refreshes after
+  // access is granted), opening the camera a second time and stopping the one the Allow click opened,
+  // which in Safari sometimes left no picture at all (found 2026-11-14 with WebKit).
+  // It waits for the device list, so a saved camera choice is used.
+  const requestRef = useRef(requestMediaStream);
+  requestRef.current = requestMediaStream;
+  const permChecked = useRef(false);
   useEffect(() => {
+    if (isLoading || permChecked.current) return;
     let alive = true;
     const read = async () => {
       try {
@@ -239,15 +247,16 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
           navigator.permissions.query({ name: 'microphone' as PermissionName }),
         ]);
         if (!alive) return;
-        if (cam.state === 'granted' && mic.state === 'granted') { setPerm('granted'); void requestMediaStream(true, true); }
+        permChecked.current = true; // set only when it really ran (dev mounts effects twice)
+        if (cam.state === 'granted' && mic.state === 'granted') { setPerm('granted'); void requestRef.current(true, true); }
         else setPerm(cam.state === 'denied' || mic.state === 'denied' ? 'denied' : 'prompt');
       } catch {
-        if (alive) setPerm('prompt'); // Firefox and Safari cannot report it: ask with one click
+        if (alive) { permChecked.current = true; setPerm('prompt'); } // Firefox and Safari cannot report it: ask with one click
       }
     };
     void read();
     return () => { alive = false; };
-  }, [requestMediaStream]);
+  }, [isLoading]);
 
   const answerHeadphones = (on: boolean) => {
     setHeadphonesAnswer(on);
