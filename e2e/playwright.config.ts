@@ -1,0 +1,36 @@
+import path from 'node:path';
+import { defineConfig } from '@playwright/test';
+
+/**
+ * End-to-end browser tests against the running local stack (see e2e/README.md):
+ * frontend https://localhost:3000, backend :8000, LiveKit :7880, Mongo, Redis,
+ * and R2 for uploads. Tests share one test session and test account, so they
+ * run one at a time.
+ */
+export default defineConfig({
+  testDir: '.',
+  testMatch: /.*\.spec\.ts/,
+  outputDir: './.results',
+  workers: 1,
+  fullyParallel: false,
+  retries: 0,
+  timeout: 240_000,
+  expect: { timeout: 20_000 },
+  reporter: [['list']],
+  globalSetup: './support/global-setup.ts',
+  use: {
+    baseURL: process.env.E2E_BASE_URL ?? 'https://localhost:3000',
+    // The host is signed in once (support/global-setup.ts); guests use SIGNED_OUT.
+    storageState: path.join(__dirname, '.auth/host.json'),
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1440, height: 900 },
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    channel: 'chrome',
+    // No permissions here: they would reach Safari contexts too, where an explicit list
+    // means "blocked". Chrome's fake-device flag grants camera and mic by itself.
+    launchOptions: {
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+    },
+  },
+});

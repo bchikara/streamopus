@@ -1,0 +1,87 @@
+import { execFileSync } from 'node:child_process';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+/** The throwaway test account, session and its guest link (STATE.md "How to run and test locally"). */
+export const E2E = {
+  email: process.env.E2E_EMAIL ?? 'e2e-host@test.local',
+  password: process.env.E2E_PASSWORD ?? 'TestPass123',
+  sessionId: process.env.E2E_SESSION_ID ?? '6af40471c845a38a4dc6ee15',
+  guestLink: process.env.E2E_GUEST_LINK ?? '/join/lB1uvW_OJJRr',
+  db: process.env.E2E_MONGO_DB ?? 'opus',
+};
+
+/** Runs a mongosh expression against the local database and returns what it prints. */
+export function mongo(expr: string): string {
+  return execFileSync('mongosh', [E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
+}
+
+/** Empty stage, nobody on the crew, no take running, no live scene. */
+export function resetSession(): void {
+  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{crew:[],stage:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1}})`);
+}
+
+/** For guests: the runner would otherwise give every context the host's session. */
+export const SIGNED_OUT = { cookies: [], origins: [] };
+
+/** The host is already signed in (global setup); signs in only if that session is gone. */
+export async function signIn(page: Page): Promise<void> {
+  await page.goto('/dashboard');
+  await page.waitForLoadState('domcontentloaded');
+  if (!new URL(page.url()).pathname.startsWith('/signin')) return;
+  await page.goto('/signin');
+  await page.getByPlaceholder('you@example.com').fill(E2E.email);
+  await page.getByPlaceholder('Enter your password').fill(E2E.password);
+  await page.getByPlaceholder('Enter your password').press('Enter');
+  await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 120_000 });
+}
+
+/** Host: green room, then the studio. */
+export async function hostEntersStudio(page: Page): Promise<void> {
+  await signIn(page);
+  await page.goto(`/studio/${E2E.sessionId}`);
+  await page.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 });
+  await expect(page.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
+}
+
+/** Guest: join page, green room (Allow when the browser asks first), then the studio. */
+export async function guestJoins(page: Page, name: string, opts: { withoutDevices?: boolean } = {}): Promise<void> {
+  await page.goto(E2E.guestLink);
+  await page.getByLabel('Your name').fill(name, { timeout: 120_000 });
+  await page.getByRole('button', { name: /Join now/i }).click();
+  const allow = page.getByRole('button', { name: /Allow camera and mic/i });
+  const enter = page.getByRole('button', { name: /^(Join now|Enter studio)/i });
+  await expect(allow.or(enter).first()).toBeVisible({ timeout: 120_000 });
+  if (opts.withoutDevices) {
+    await page.getByRole('button', { name: /Join without camera or mic/i }).click();
+  } else {
+    if (await allow.count()) { await page.bringToFront(); await allow.click(); }
+    await enter.first().click({ timeout: 60_000 });
+  }
+  await expect(page.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
+}
+
+/** A fresh context (own cookies and storage) for a second person. */
+export async function newPerson(browser: Browser): Promise<{ ctx: BrowserContext; page: Page }> {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, storageState: SIGNED_OUT });
+  return { ctx, page: await ctx.newPage() };
+}
+
+export interface SavedTrack { name: string; type: string; format: string; duration: number; status: string }
+
+/** Waits for the newest take since `since` to finish assembling and returns its tracks. */
+export async function savedTracks(since: number, timeoutMs = 150_000): Promise<{ status: string; tracks: SavedTrack[] }> {
+  const deadline = Date.now() + timeoutMs;
+  let status = 'none';
+  while (Date.now() < deadline) {
+    status = mongo(`const r=db.recordings.find({sessionId:ObjectId("${E2E.sessionId}"),createdAt:{$gt:new Date(${since})}}).sort({createdAt:-1}).limit(1).toArray()[0]; print(r ? r.status : "none")`);
+    if (status === 'ready' || status === 'failed') break;
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  const json = mongo(`const r=db.recordings.find({sessionId:ObjectId("${E2E.sessionId}"),createdAt:{$gt:new Date(${since})}}).sort({createdAt:-1}).limit(1).toArray()[0]; print(JSON.stringify(r ? db.tracks.find({recordingId:r._id}).toArray().map(t=>{const u=db.users.findOne({_id:t.participantId},{name:1}); return {name:(u&&u.name)||String(t.participantId), type:t.type, format:t.format, duration:t.duration, status:t.status}}) : []))`);
+  return { status, tracks: JSON.parse(json) as SavedTrack[] };
+}
+
+/** Host brings the first backstage guest on stage. */
+export async function bringOn(host: Page): Promise<void> {
+  await host.getByRole('button', { name: /Bring on/i }).first().click({ timeout: 60_000 });
+}

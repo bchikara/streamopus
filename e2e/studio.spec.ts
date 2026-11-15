@@ -1,0 +1,52 @@
+import { test, expect } from '@playwright/test';
+import { hostEntersStudio, resetSession, signIn } from './support/helpers';
+
+test.beforeEach(() => resetSession());
+
+test('studio panels open beside the stage', async ({ page }) => {
+  await hostEntersStudio(page);
+  for (const [tab, marker] of [['People', /People/], ['Chat', /Can you hear me\?/], ['Sounds', /Add your own sound/], ['Scenes', /What viewers see|Setup/]] as const) {
+    await page.getByRole('tab', { name: tab }).click();
+    await expect(page.getByText(marker).first()).toBeVisible();
+    await page.getByRole('tab', { name: tab }).click();
+  }
+});
+
+test('settings show the real camera size', async ({ page }) => {
+  await hostEntersStudio(page);
+  await page.getByRole('button', { name: 'More', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: /Settings/ }).click();
+  await expect(page.getByText(/Your camera is giving \d+×\d+/)).toBeVisible();
+});
+
+test('teleprompter: notes, start, it scrolls, text is readable', async ({ page }) => {
+  await hostEntersStudio(page);
+  await page.getByTitle('More', { exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Notes/ }).click();
+  const notes = page.getByRole('textbox', { name: 'Notes' });
+  await notes.click();
+  await page.keyboard.press('Meta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('Welcome to the show. '.repeat(30));
+  await page.getByRole('button', { name: /Read as a teleprompter/ }).click();
+  const prompter = page.getByRole('region', { name: 'Teleprompter' }).or(page.locator('section[aria-label="Teleprompter"]'));
+  await expect(prompter.first()).toBeVisible();
+  // The script is white on the dark prompter (it once rendered black on black).
+  const colour = await page.locator('section[aria-label="Teleprompter"] [style*="font-size"]').first().evaluate((el) => getComputedStyle(el).color);
+  expect(colour).toBe('rgb(255, 255, 255)');
+  await page.getByRole('button', { name: /^Start$/ }).click();
+  await page.waitForTimeout(7000);
+  const scrolled = await page.locator('section[aria-label="Teleprompter"] .overflow-y-auto').first().evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(20);
+});
+
+test('toasts: the same message pressed ten times shows once', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await signIn(page);
+  await page.goto('/dashboard');
+  const copy = page.getByRole('button', { name: /Copy guest link/ });
+  await copy.waitFor({ timeout: 120_000 });
+  for (let i = 0; i < 10; i++) { await copy.click(); await page.waitForTimeout(150); }
+  await page.waitForTimeout(800);
+  await expect(page.locator('[aria-label="Notifications"] > div')).toHaveCount(1);
+});
