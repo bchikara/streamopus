@@ -30,6 +30,24 @@ async function publish(room: Room, key: string, stream: MediaStream): Promise<Lo
   return pubs;
 }
 
+/**
+ * A scene's webcam that is the camera you are already on in the call: reuse a
+ * copy of that track instead of opening the camera a second time (a second
+ * open at another size makes macOS cameras drop frames, so the scene lagged).
+ */
+async function sameAsCallCamera(room: Room, key: string): Promise<MediaStream | null> {
+  if (!key.startsWith('camera:')) return null;
+  const [video, audio] = key.slice('camera:'.length).split('+');
+  const cam = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack;
+  if (!cam || cam.readyState !== 'live' || cam.getSettings().deviceId !== video) return null;
+  const tracks = [cam.clone()];
+  if (audio) {
+    const sound = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: audio }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    tracks.push(...sound.getAudioTracks());
+  }
+  return new MediaStream(tracks);
+}
+
 async function release(room: Room | null, c: Captured) {
   for (const p of c.pubs) if (p.track && room) await room.localParticipant.unpublishTrack(p.track).catch(() => undefined);
   c.stream.getTracks().forEach((t) => t.stop());
@@ -56,7 +74,7 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
       for (const k of want) {
         if (live.current.has(k)) continue;
         try {
-          const stream = await navigator.mediaDevices.getUserMedia(deviceConstraints(k));
+          const stream = (await sameAsCallCamera(room, k)) ?? await navigator.mediaDevices.getUserMedia(deviceConstraints(k));
           if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
           live.current.set(k, { stream, pubs: await publish(room, k, stream) });
           setFailed((f) => f.filter((x) => x !== k));
