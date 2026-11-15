@@ -21,6 +21,7 @@ test('account menu opens Settings; rename; data download', async ({ page }) => {
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
     expect(mongo(`print(db.users.findOne({email:"${E2E.email}"}).name)`)).toBe('E2E Renamed Host');
+    await page.getByRole('link', { name: 'Privacy & data' }).click();
     const download = page.waitForEvent('download', { timeout: 60_000 });
     await page.getByRole('button', { name: 'Download my data' }).click();
     expect((await download).suggestedFilename()).toMatch(/^cue-data-.*\.json$/);
@@ -43,7 +44,7 @@ test('delete account removes the account and what it owns', async ({ browser }) 
     await page.getByPlaceholder('Enter your password').fill('TestPass123');
     await page.getByPlaceholder('Enter your password').press('Enter');
     await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 120_000 });
-    await page.goto('/dashboard/settings');
+    await page.goto('/dashboard/settings?s=privacy');
     await page.getByRole('button', { name: 'Delete my account' }).click({ timeout: 120_000 });
     const confirm = page.getByRole('button', { name: 'Delete everything' });
     await expect(confirm).toBeDisabled();

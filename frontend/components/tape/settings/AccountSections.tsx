@@ -8,7 +8,7 @@ import { useAuth } from '@/contexts/auth';
 import { authApi, userApi } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import { FOCUS } from '../ui';
-import { Row } from './parts';
+import { Group, Row } from './parts';
 
 /** Profile, sign-in and your data: the account half of Settings. */
 
@@ -138,10 +138,10 @@ export function AccountRows() {
   const { user } = useUserProfile();
   const method = user?.provider === 'google' ? 'Google' : user?.provider === 'github' ? 'GitHub' : 'Email and password';
   return (
-    <>
-      <Row title="Name" hint="Guests and the stream see this name."><NameField /></Row>
-      <Row title="Email"><p className="pt-2 text-[15px]">{user?.email}</p></Row>
-      <Row title="Sign-in method"><p className="pt-2 text-[15px]">{method}</p></Row>
-    </>
+    <Group>
+      <Row stack title="Name" hint="Guests and the stream see this name."><NameField /></Row>
+      <Row title="Email"><p className="text-[15px] text-[#4A4E55]">{user?.email}</p></Row>
+      <Row title="Sign-in method"><p className="text-[15px] text-[#4A4E55]">{method}</p></Row>
+    </Group>
   );
 }

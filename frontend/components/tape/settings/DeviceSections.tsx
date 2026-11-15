@@ -7,7 +7,7 @@ import { useRecording } from '@/contexts/RecordingContext';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { readStudioSound, writeStudioSound, STUDIO_SOUND_DEFAULT, type StudioSound } from '@/lib/prefs/studioSound';
 import { BTN_SECONDARY, FOCUS } from '../ui';
-import { Row, Toggle } from './parts';
+import { Group, Row, Toggle } from './parts';
 
 /**
  * Audio and video (Zoom's Audio and Video tabs, Discord's Voice & Video):
@@ -99,31 +99,35 @@ export function AudioSection() {
   const original = !sound.echoCancellation && !sound.noiseSuppression && !sound.autoGainControl;
 
   return (
-    <div className="space-y-6">
-      <Row title="Microphone" hint={named ? undefined : 'Press Test to see your devices by name.'}>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-[240px] flex-1"><DeviceSelect kind="audioinput" label="Microphone" devices={list} value={settings.selectedMicrophone} onChange={(id) => { updateSettings({ selectedMicrophone: id }); if (stream) void test(id); }} /></div>
-          <button type="button" onClick={() => (stream ? (stream.getTracks().forEach((t) => t.stop()), setStream(null)) : void test())} className={BTN_SECONDARY}><Mic size={15} /> {stream ? 'Stop test' : 'Test'}</button>
-        </div>
-        {stream && <div className="mt-3"><Meter stream={stream} /><p className="mt-1.5 text-[13px] text-[#4A4E55]">Talk: the bar should move. It is only on this page; nobody hears it.</p></div>}
-        {error && <p role="alert" className="mt-2 text-[14px] text-[#C42A14]">{error}</p>}
-      </Row>
-      <Row title="Speaker">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-[240px] flex-1"><DeviceSelect kind="audiooutput" label="Speaker" devices={list} value={settings.selectedSpeaker} onChange={(id) => updateSettings({ selectedSpeaker: id })} /></div>
-          <button type="button" onClick={() => void playTest(settings.selectedSpeaker)} className={BTN_SECONDARY}><Play size={15} /> Play a sound</button>
-        </div>
-      </Row>
-      <Row title="Studio sound" hint="How your mic is cleaned up before anyone hears or records it, on this computer. Turn all three off for music or a good mic in a quiet room (Zoom calls this Original sound).">
-        <div className="mb-3 flex flex-wrap gap-2">
-          <button type="button" aria-pressed={!original && sound.echoCancellation && sound.noiseSuppression && sound.autoGainControl} onClick={() => setProcessing(STUDIO_SOUND_DEFAULT)} className={`${BTN_SECONDARY} aria-pressed:bg-black aria-pressed:text-white`}>Standard</button>
-          <button type="button" aria-pressed={original} onClick={() => setProcessing({ echoCancellation: false, noiseSuppression: false, autoGainControl: false })} className={`${BTN_SECONDARY} aria-pressed:bg-black aria-pressed:text-white`}>Original sound</button>
-        </div>
+    <div className="space-y-8">
+      <Group title="Devices">
+        <Row stack title="Microphone" hint={named ? undefined : 'Press Test to see your devices by name.'}>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[240px] flex-1"><DeviceSelect kind="audioinput" label="Microphone" devices={list} value={settings.selectedMicrophone} onChange={(id) => { updateSettings({ selectedMicrophone: id }); if (stream) void test(id); }} /></div>
+            <button type="button" onClick={() => (stream ? (stream.getTracks().forEach((t) => t.stop()), setStream(null)) : void test())} className={BTN_SECONDARY}><Mic size={15} /> {stream ? 'Stop test' : 'Test'}</button>
+          </div>
+          {stream && <div><Meter stream={stream} /><p className="mt-1.5 text-[13px] text-[#4A4E55]">Talk: the bar should move. Only you see this; nobody hears it.</p></div>}
+          {error && <p role="alert" className="text-[14px] text-[#C42A14]">{error}</p>}
+        </Row>
+        <Row stack title="Speaker">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[240px] flex-1"><DeviceSelect kind="audiooutput" label="Speaker" devices={list} value={settings.selectedSpeaker} onChange={(id) => updateSettings({ selectedSpeaker: id })} /></div>
+            <button type="button" onClick={() => void playTest(settings.selectedSpeaker)} className={BTN_SECONDARY}><Play size={15} /> Play a sound</button>
+          </div>
+        </Row>
+      </Group>
+      <Group title="Studio sound">
+        <Row title="Sound profile" hint="Standard cleans up a laptop mic in a normal room. Original sound keeps your mic exactly as it is, for music or a good mic in a quiet room (Zoom calls it the same).">
+          <div role="radiogroup" aria-label="Sound profile" className="flex gap-1 rounded-full bg-[#F6F7F8] p-1">
+            <button type="button" role="radio" aria-checked={!original && sound.echoCancellation && sound.noiseSuppression && sound.autoGainControl} onClick={() => setProcessing(STUDIO_SOUND_DEFAULT)} className={`rounded-full px-4 py-1.5 text-[14px] font-medium aria-checked:bg-black aria-checked:text-white ${FOCUS}`}>Standard</button>
+            <button type="button" role="radio" aria-checked={original} onClick={() => setProcessing({ echoCancellation: false, noiseSuppression: false, autoGainControl: false })} className={`rounded-full px-4 py-1.5 text-[14px] font-medium aria-checked:bg-black aria-checked:text-white ${FOCUS}`}>Original sound</button>
+          </div>
+        </Row>
         <Toggle label="Echo cancellation" hint="Stops others hearing themselves when you use speakers." on={sound.echoCancellation} onChange={(v) => setProcessing({ ...sound, echoCancellation: v })} />
         <Toggle label="Noise suppression" hint="Removes fans, keyboards and street noise." on={sound.noiseSuppression} onChange={(v) => setProcessing({ ...sound, noiseSuppression: v })} />
         <Toggle label="Automatic volume" hint="Evens out loud and quiet speech." on={sound.autoGainControl} onChange={(v) => setProcessing({ ...sound, autoGainControl: v })} />
-        <p className="mt-2 text-[13px] text-[#6B6F76]">Takes effect the next time you join a session.</p>
-      </Row>
+      </Group>
+      <p className="text-[14px] text-[#6B6F76]">Saved on this computer. Takes effect the next time you join a session.</p>
     </div>
   );
 }
@@ -148,31 +152,32 @@ export function VideoSection() {
   const size = stream?.getVideoTracks()[0]?.getSettings();
 
   return (
-    <div className="space-y-6">
-      <Row title="Camera">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-[240px] flex-1"><DeviceSelect kind="videoinput" label="Camera" devices={list} value={settings.selectedCamera} onChange={(id) => { updateSettings({ selectedCamera: id }); if (stream) void test(id); }} /></div>
-          <button type="button" onClick={() => (stream ? (stream.getTracks().forEach((t) => t.stop()), setStream(null)) : void test())} className={BTN_SECONDARY}><Video size={15} /> {stream ? 'Stop preview' : 'Preview'}</button>
-        </div>
-        {stream && (
-          <div className="mt-3 max-w-[420px] overflow-hidden rounded-[16px] bg-black">
-            <video ref={video} autoPlay muted playsInline className="aspect-video w-full object-cover" style={mirror ? { transform: 'scaleX(-1)' } : undefined} />
-            {size?.width && <p className="bg-black px-3 py-1.5 text-[12px] text-white/80">{size.width}×{size.height}{size.frameRate ? ` · ${Math.round(size.frameRate)} fps` : ''}</p>}
+    <div className="space-y-8">
+      <Group title="Camera">
+        <Row stack title="Camera">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[240px] flex-1"><DeviceSelect kind="videoinput" label="Camera" devices={list} value={settings.selectedCamera} onChange={(id) => { updateSettings({ selectedCamera: id }); if (stream) void test(id); }} /></div>
+            <button type="button" onClick={() => (stream ? (stream.getTracks().forEach((t) => t.stop()), setStream(null)) : void test())} className={BTN_SECONDARY}><Video size={15} /> {stream ? 'Stop preview' : 'Preview'}</button>
           </div>
-        )}
-        {error && <p role="alert" className="mt-2 text-[14px] text-[#C42A14]">{error}</p>}
-      </Row>
-      <Row title="Mirror my video">
-        <Toggle label="See yourself like a mirror" hint="Only your own view. Guests, recordings and the stream always get the true picture." on={mirror} onChange={setMirror} />
-      </Row>
-      <Row title="Camera quality" hint="What your camera sends and records. Higher needs a faster computer and connection; 4K only if your camera supports it.">
-        <div role="radiogroup" aria-label="Camera quality" className="flex flex-wrap gap-2">
-          {(['720p', '1080p', '4k'] as const).map((q) => (
-            <button key={q} type="button" role="radio" aria-checked={qualitySettings.videoQuality === q} onClick={() => updateQualitySettings({ videoQuality: q })}
-              className={`${BTN_SECONDARY} aria-checked:bg-black aria-checked:text-white`}>{q === '4k' ? '4K' : q}</button>
-          ))}
-        </div>
-      </Row>
+          {stream && (
+            <div className="max-w-[440px] overflow-hidden rounded-[16px] bg-black">
+              <video ref={video} autoPlay muted playsInline className="aspect-video w-full object-cover" style={mirror ? { transform: 'scaleX(-1)' } : undefined} />
+              {size?.width && <p className="px-3 py-1.5 text-[12px] text-white/80">{size.width}×{size.height}{size.frameRate ? ` · ${Math.round(size.frameRate)} fps` : ''}</p>}
+            </div>
+          )}
+          {error && <p role="alert" className="text-[14px] text-[#C42A14]">{error}</p>}
+        </Row>
+        <Toggle label="Mirror my video" hint="See yourself like a mirror. Only your own view; guests, recordings and the stream always get the true picture." on={mirror} onChange={setMirror} />
+        <Row title="Camera quality" hint="What your camera sends and records. Higher needs a faster computer and connection; 4K only if your camera supports it.">
+          <div role="radiogroup" aria-label="Camera quality" className="flex gap-1 rounded-full bg-[#F6F7F8] p-1">
+            {(['720p', '1080p', '4k'] as const).map((q) => (
+              <button key={q} type="button" role="radio" aria-checked={qualitySettings.videoQuality === q} onClick={() => updateQualitySettings({ videoQuality: q })}
+                className={`rounded-full px-4 py-1.5 text-[14px] font-medium aria-checked:bg-black aria-checked:text-white ${FOCUS}`}>{q === '4k' ? '4K' : q}</button>
+            ))}
+          </div>
+        </Row>
+      </Group>
+      <p className="text-[14px] text-[#6B6F76]">Saved on this computer. The green room uses these, and you can still change them before you go in.</p>
     </div>
   );
 }
