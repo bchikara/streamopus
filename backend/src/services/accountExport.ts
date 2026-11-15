@@ -1,0 +1,68 @@
+import mongoose from 'mongoose';
+import User from '../models/User';
+import Session from '../models/Session';
+import Setup from '../models/Setup';
+import Brand from '../models/Brand';
+import Template from '../models/Template';
+import ChatMessage from '../models/ChatMessage';
+import { Clip } from '../models/Clip';
+import { Track } from '../models/Track';
+import { Transcript } from '../models/Transcript';
+import { Project, Recording } from '../models/Project';
+import { getPresignedDownloadUrl } from './r2Service';
+import { logger } from '../utils/logger';
+
+/**
+ * Everything an account owns, as one JSON file (GDPR access and portability).
+ * Files are listed with download links that work for 7 days. Secrets are
+ * left out: the password hash, sign-in tokens and stream keys (only their
+ * last four characters, as the app shows them).
+ */
+
+const LINK_SECONDS = 7 * 24 * 3600;
+
+async function link(key?: string | null): Promise<string | null> {
+  if (!key || !key.startsWith('uploads/')) return null;
+  try { return await getPresignedDownloadUrl(key, LINK_SECONDS); } catch (e) {
+    logger.warn('Export link failed', { key, error: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+export async function exportAccount(userId: string): Promise<Record<string, unknown> | null> {
+  if (!mongoose.Types.ObjectId.isValid(userId)) return null;
+  const uid = new mongoose.Types.ObjectId(userId);
+  const user = await User.findById(uid).lean();
+  if (!user) return null;
+  const { password: _p, emailVerificationToken: _e, passwordResetToken: _r, passwordResetExpires: _x, ...profile } = user as unknown as Record<string, unknown>;
+
+  const projects = await Project.find({ userId: uid }).lean();
+  const recordings = await Recording.find({ projectId: { $in: projects.map((p) => p._id) } }).lean();
+  const tracks = await Track.find({ recordingId: { $in: recordings.map((r) => r._id) } }).lean<Array<Record<string, unknown> & { s3Key?: string }>>();
+  const transcripts = await Transcript.find({ _id: { $in: recordings.map((r) => (r as { transcriptId?: unknown }).transcriptId).filter(Boolean) } }).lean();
+  const files = await Promise.all(tracks.map(async (t) => ({ ...t, download: await link(t.s3Key) })));
+
+  const sessions = await Session.find({ userId: uid }).lean();
+  const setups = (await Setup.find({ userId: uid }).lean()).map((s) => ({
+    ...s,
+    destinations: (s.destinations ?? []).map(({ keyCipher: _k, ...d }) => d),
+  }));
+  const clips = await Clip.find({ userId: uid }).lean<Array<Record<string, unknown> & { s3Key?: string }>>();
+  const clipFiles = await Promise.all(clips.map(async (c) => ({ ...c, download: await link(c.s3Key) })));
+
+  return {
+    exportedAt: new Date().toISOString(),
+    note: 'Download links work for 7 days. Stream keys are not included; only their last four characters.',
+    profile,
+    shows: projects,
+    recordings,
+    tracks: files,
+    transcripts,
+    sessions,
+    setups,
+    brands: await Brand.find({ userId: uid }).lean(),
+    templates: await Template.find({ userId: uid }).lean(),
+    clips: clipFiles,
+    chatMessages: await ChatMessage.find({ userId: uid }).lean(),
+  };
+}

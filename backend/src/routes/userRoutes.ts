@@ -1,5 +1,5 @@
 import express from 'express';
-import { getProfile, updateProfile, deleteAccount } from '../controllers/userController';
+import { getProfile, updateProfile, deleteAccount, exportData } from '../controllers/userController';
 import { protect } from '../middleware/authMiddleware';
 
 const router = express.Router();
@@ -27,5 +27,8 @@ router.put('/profile', updateProfile);
  * @access  Private
  */
 router.delete('/profile', deleteAccount);
+
+/** GET /api/user/export: everything this account owns, as a JSON download. */
+router.get('/export', exportData);
 
 export default router;

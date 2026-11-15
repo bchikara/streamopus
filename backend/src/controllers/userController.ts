@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { deleteAccountWithContents } from '../services/accountDeletion';
+import { exportAccount } from '../services/accountExport';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
 import { logger } from '../utils/logger';
@@ -222,5 +223,22 @@ export const deleteAccount = async (
         },
       ],
     } as ApiResponse);
+  }
+};
+
+/**
+ * @desc    Download everything this account owns as JSON (files as 7-day links)
+ * @route   GET /api/user/export
+ * @access  Private
+ */
+export const exportData = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const data = req.user ? await exportAccount(String(req.user.userId)) : null;
+    if (!data) { res.status(404).json({ success: false, message: 'User not found' }); return; }
+    res.setHeader('Content-Disposition', `attachment; filename="cue-data-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.json(data);
+  } catch (error: unknown) {
+    logger.error('Data export error', error as Error);
+    res.status(500).json({ success: false, message: 'Could not prepare your data. Try again.' });
   }
 };
