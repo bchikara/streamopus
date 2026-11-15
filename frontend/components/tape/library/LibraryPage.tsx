@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BTN_PRIMARY } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -109,7 +110,8 @@ export function LibraryPage() {
 
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
-      <AppBar current="library" onSearch={() => searchRef.current?.focus()} />
+      {/* The bar's Search (⌘K) searches everything; the box below filters this list (/ jumps to it). */}
+      <AppBar current="library" />
       <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -117,12 +119,12 @@ export function LibraryPage() {
             {data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
           <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2 rounded-full border border-[#E3E5E8] px-3 py-2 text-[15px] focus-within:border-black">
+            <label className="flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
               <Search size={16} className="text-[#6B6F76]" aria-hidden />
               <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-[220px] bg-transparent outline-none placeholder:text-[#9AA0A8]" />
-              <kbd aria-hidden className="rounded border border-[#C9CDD2] px-1 text-[12px] text-[#6B6F76]">/</kbd>
+              <kbd aria-hidden className="rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76]">/</kbd>
             </label>
-            <div role="radiogroup" aria-label="View" className="flex rounded-full border border-[#E3E5E8] p-1">
+            <div role="radiogroup" aria-label="View" className="flex rounded-full border-[1.5px] border-black bg-white p-1">
               {(['list', 'grid'] as const).map((v) => (
                 <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => pickView(v)} className={`grid h-8 w-8 place-items-center rounded-full ${view === v ? 'bg-black text-white' : 'text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
                   {v === 'list' ? <List size={16} /> : <LayoutGrid size={16} />}
@@ -153,7 +155,7 @@ export function LibraryPage() {
                   <div className="rounded-[18px] border-2 border-dashed border-[#C9CDD2] p-8 text-center">
                     <p className="text-[17px] font-medium">{data.items.length === 0 ? 'Nothing recorded yet.' : 'Nothing matches that.'}</p>
                     <p className="mt-1 text-[15px] text-[#6B6F76]">{data.items.length === 0 ? 'Your sessions land here, every track kept safe.' : 'Try another word, or pick All sessions.'}</p>
-                    {data.items.length === 0 && <Link href="/dashboard" className={`mt-4 inline-block rounded-full bg-black px-5 py-2.5 text-[15px] font-medium text-white ${FOCUS}`}>Start recording</Link>}
+                    {data.items.length === 0 && <Link href="/dashboard" className={`mt-4 ${BTN_PRIMARY}`}>Start recording</Link>}
                   </div>
                 ) : view === 'list'
                   ? <ul className="-mx-2 space-y-1">{items.map((i, n) => <Row key={i.key} item={i} selected={n === selected} />)}</ul>

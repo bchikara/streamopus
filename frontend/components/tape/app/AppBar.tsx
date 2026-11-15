@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogOut, Search, Settings } from 'lucide-react';
 import { useAuth } from '@/contexts/auth';
+import { useGlobalSearch } from './GlobalSearch';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Wordmark } from '../SiteChrome';
@@ -36,11 +37,9 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch?: () =>
           </nav>
         </div>
         <div className="flex items-center gap-3">
-{onSearch && (
-          <button type="button" onClick={onSearch} className={`flex items-center gap-2 rounded-full border border-[#E3E5E8] px-3 py-1.5 text-[14px] text-[#6B6F76] hover:border-black hover:text-black ${FOCUS}`}>
-            <Search size={15} /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="rounded border border-[#C9CDD2] px-1 text-[12px]">⌘K</kbd>
-          </button>
-          )}
+{onSearch ? (
+          <SearchButton onClick={onSearch} />
+        ) : <GlobalSearchButton />}
           <AccountMenu />
         </div>
       </div>
@@ -82,4 +81,18 @@ function AccountMenu() {
       )}
     </div>
   );
+}
+
+function SearchButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[14px] text-[#4A4E55] hover:bg-[#F6F7F8] ${FOCUS}`}>
+      <Search size={15} /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium">⌘K</kbd>
+    </button>
+  );
+}
+
+/** Pages without their own command list get the app-wide one (places, actions, shows, sessions). */
+function GlobalSearchButton() {
+  const search = useGlobalSearch();
+  return <><SearchButton onClick={search.open} />{search.ui}</>;
 }

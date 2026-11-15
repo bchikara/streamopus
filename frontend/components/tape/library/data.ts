@@ -21,16 +21,18 @@ export interface SessionDetail { key: string; name: string; showId: string; show
 export const frameUrl = (takeId: string) => `${API_BASE_URL}/api/stream/thumbnail/${takeId}`;
 export const trackUrl = (trackId: string) => `${API_BASE_URL}/api/stream/track/${trackId}`;
 
-export function useLibrary() {
+/** `enabled` false waits (the global search loads it only once opened). */
+export function useLibrary(enabled = true) {
   const [data, setData] = useState<{ items: LibraryItem[]; shows: LibraryShow[] } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (!enabled || data) return;
     void api.get('/api/library').then((r) => {
       const body = r as { success?: boolean; items?: LibraryItem[]; shows?: LibraryShow[] };
       if (body.items && body.shows) setData({ items: body.items, shows: body.shows });
       else setFailed(true);
     });
-  }, []);
+  }, [enabled, data]);
   return { data, failed };
 }
 
