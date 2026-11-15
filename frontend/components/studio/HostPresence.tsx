@@ -106,8 +106,8 @@ export function HostPresence(props: HostPresenceProps) {
 
   if (ended) {
     return (
-      <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-cue-bg/95 px-4 backdrop-blur-sm">
-        <div className="w-full max-w-md rounded-cue-xl border border-cue-hair bg-cue-surface p-8 text-center shadow-cue-panel">
+      <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-white px-4">
+        <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-8 text-center shadow-[0_6px_0_0_#000]">
           <h1 id="show-ended-title" className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">{ended === 'removed' ? 'You were removed' : 'The show has ended'}</h1>
           <p className="mb-6 text-sm text-cue-muted">
             {ended === 'removed' ? 'The host removed you from this session.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}

@@ -32,8 +32,10 @@ export function useScreenShare({
       showToast('success', 'Screen sharing started', 3000);
     } catch (err) {
       const error = err as DOMException;
-      if (error?.name === 'NotAllowedError') {
-        showToast('error', 'Screen share permission denied', 3000);
+      // Closing the picker is a choice, not an error (Chrome reports both as NotAllowedError
+      // unless the browser itself blocks screen capture, which says "system").
+      if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+        if (/system/i.test(error.message)) showToast('error', 'Your computer is blocking screen sharing for this browser. Allow it in system settings.', 5000);
       } else if (error?.name === 'NotFoundError') {
         showToast('error', 'No screen available to share', 3000);
       } else {

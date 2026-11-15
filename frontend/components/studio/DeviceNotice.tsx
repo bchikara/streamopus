@@ -29,8 +29,8 @@ export function DeviceNotice() {
   const copy = COPY[deviceNotice.device];
   const Icon = deviceNotice.device === 'camera' ? Video : Mic;
   return (
-    <div role="alert" className="fixed left-1/2 top-[7.5rem] z-50 flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-cue-lg border border-cue-danger/40 bg-cue-surface/95 px-4 py-3 text-sm text-cue-text shadow-cue-panel backdrop-blur">
-      <Icon className="h-4 w-4 shrink-0 text-cue-danger" aria-hidden="true" />
+    <div role="alert" className="fixed left-1/2 top-[7.5rem] z-50 flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-cue-lg border-[1.5px] border-black bg-cue-surface/95 px-4 py-3 text-sm text-black shadow-[0_4px_0_0_#000]">
+      <Icon className="h-4 w-4 shrink-0 text-[#C42A14]" aria-hidden="true" />
       <p className="flex-1">{deviceNotice.reason === 'lost' ? copy.lost : copy.blocked}</p>
       <button
         type="button"
@@ -39,7 +39,7 @@ export function DeviceNotice() {
       >
         {deviceNotice.reason === 'lost' ? copy.action : 'Try again'}
       </button>
-      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className="shrink-0 rounded-full p-1 text-cue-muted hover:bg-cue-hover hover:text-cue-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40">
+      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className="shrink-0 rounded-full p-1 text-[#4A4E55] hover:bg-cue-hover hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40">
         <X className="h-4 w-4" />
       </button>
     </div>

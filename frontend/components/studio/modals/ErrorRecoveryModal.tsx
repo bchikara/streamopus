@@ -62,7 +62,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
         >
-          <div className="absolute inset-0 bg-cue-bg/80 backdrop-blur-md" onClick={onClose} />
+          <div className="absolute inset-0 bg-black/30" onClick={onClose} />
           <motion.div
             role="alertdialog"
             aria-modal="true"

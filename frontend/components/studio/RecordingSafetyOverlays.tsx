@@ -109,15 +109,15 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border border-cue-warn/30 bg-cue-surface p-4 shadow-cue-panel"
+            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
           >
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-warn/15 text-cue-warn">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-[#FFB020]/15 text-black">
                 <AlertTriangle size={17} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-cue-text">A recording was interrupted</p>
-                <p className="mt-1 text-xs leading-relaxed text-cue-muted">
+                <p className="text-sm font-medium text-black">A recording was interrupted</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#4A4E55]">
                   {interrupted.title ? `“${interrupted.title}” from` : 'A recording from'}{' '}
                   {new Date(interrupted.startTime).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' })}{' '}
                   didn’t finish — the page closed mid-recording, and that footage couldn’t be saved.
@@ -127,7 +127,7 @@ export function RecordingSafetyOverlays() {
               <button
                 onClick={dismissInterrupted}
                 aria-label="Dismiss interrupted recording notice"
-                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
               >
                 <X size={15} />
               </button>
@@ -143,18 +143,18 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border border-cue-lime/25 bg-cue-surface p-4 shadow-cue-panel [.tape-studio_&]:hidden"
+            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000] [.tape-studio_&]:hidden"
           >
             <div className="flex items-center gap-3">
-              <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-lime/10 text-cue-lime">
+              <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-lime/10 text-black">
                 <CloudUpload size={17} />
                 <span className="absolute inset-0 animate-ping rounded-cue bg-cue-lime/10" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-cue-text">
+                <p className="text-sm font-medium text-black">
                   Saving your recording{percent !== null ? ` — ${percent}%` : '…'}
                 </p>
-                <p className="text-xs text-cue-muted">Keep this tab open until it finishes.</p>
+                <p className="text-xs text-[#4A4E55]">Keep this tab open until it finishes.</p>
               </div>
             </div>
             {percent !== null && (
@@ -175,15 +175,15 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border border-cue-warn/30 bg-cue-surface p-4 shadow-cue-panel"
+            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
           >
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-warn/15 text-cue-warn">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-[#FFB020]/15 text-black">
                 <AlertTriangle size={17} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-cue-text">Recording saved, but cut short</p>
-                <p className="mt-1 text-xs leading-relaxed text-cue-muted">
+                <p className="text-sm font-medium text-black">Recording saved, but cut short</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#4A4E55]">
                   {truncatedCount === 1 ? 'A track' : `${truncatedCount} tracks`} stopped early
                   because the camera or mic feed dropped mid-recording. What was captured up to
                   that point is safe in the cloud — the rest wasn’t recorded.
@@ -200,14 +200,14 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto flex w-full items-center gap-3 rounded-cue-lg border border-cue-success/30 bg-cue-surface p-4 shadow-cue-panel"
+            className="pointer-events-auto flex w-full items-center gap-3 rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
           >
-            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-success/15 text-cue-success">
+            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-success/15 text-black">
               <CheckCircle2 size={17} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-cue-text">Recording saved</p>
-              <p className="text-xs text-cue-muted">Every track reached the cloud — safe to close.</p>
+              <p className="text-sm font-medium text-black">Recording saved</p>
+              <p className="text-xs text-[#4A4E55]">Every track reached the cloud — safe to close.</p>
             </div>
           </motion.div>
         )}
@@ -219,17 +219,17 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border border-cue-danger/30 bg-cue-surface p-4 shadow-cue-panel"
+            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
           >
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-danger/15 text-cue-danger">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-danger/15 text-[#C42A14]">
                 <AlertTriangle size={17} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-cue-text">
+                <p className="text-sm font-medium text-black">
                   {failed === 1 ? "A track didn't finish uploading" : `${failed} tracks didn't finish uploading`}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-cue-muted">
+                <p className="mt-1 text-xs leading-relaxed text-[#4A4E55]">
                   {uploadStats.completed > 0
                     ? 'The rest of the recording saved. '
                     : ''}
@@ -240,7 +240,7 @@ export function RecordingSafetyOverlays() {
               <button
                 onClick={() => setFailed(0)}
                 aria-label="Dismiss upload failure notice"
-                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
               >
                 <X size={15} />
               </button>

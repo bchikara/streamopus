@@ -13,9 +13,9 @@ import type { Check, Tone } from './checks';
  */
 
 const TONE: Record<Tone, { cls: string; Icon: typeof CheckIcon }> = {
-  ok: { cls: 'text-cue-lime', Icon: CheckIcon },
-  warn: { cls: 'text-cue-warn', Icon: AlertTriangle },
-  bad: { cls: 'text-cue-danger', Icon: X },
+  ok: { cls: 'text-black', Icon: CheckIcon },
+  warn: { cls: 'text-black', Icon: AlertTriangle },
+  bad: { cls: 'text-[#C42A14]', Icon: X },
   off: { cls: 'text-cue-faint', Icon: Minus },
 };
 

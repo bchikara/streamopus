@@ -408,6 +408,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       socket?.emit('screen-share-started', { sessionId: sessionIdRef.current });
     } catch (err) {
       logger.error('[ResilientStudio] Screen share failed:', err);
+      // The caller says what happened; swallowing this showed "started" after a cancel.
+      throw err;
     }
   }, [socket]);
 

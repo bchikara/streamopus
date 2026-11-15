@@ -65,7 +65,8 @@ export async function guestLeavesGreenRoom(page: Page, opts: { withoutDevices?: 
     // iPhone profile); the green room then tells a person to reload, so the test does the same, up to 3 times.
     for (let attempt = 1; await allow.count(); attempt++) {
       await page.bringToFront();
-      await allow.click();
+      // The green room may already have permission and swap Allow for Join between the count and the click.
+      await allow.click({ timeout: 5_000 }).catch(() => undefined);
       const answered = await enter.first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
       if (answered || attempt === 3) break;
       await page.reload();

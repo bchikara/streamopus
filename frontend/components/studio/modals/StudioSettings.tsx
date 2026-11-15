@@ -60,6 +60,12 @@ function Choice<T extends string>({ name, options, value, onChange, disabled, of
   );
 }
 
+/** The codec LocalRecorder will pick here: WebM with Opus where supported, else MP4 with AAC (Safari). */
+function audioCodec(): string {
+  if (typeof MediaRecorder === 'undefined') return 'compressed audio';
+  return ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'audio/webm;codecs=opus'].some((t) => MediaRecorder.isTypeSupported(t)) ? 'Opus' : 'AAC';
+}
+
 function useDevices(open: boolean) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
@@ -118,7 +124,7 @@ export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: 
           </p>
         ) : null}
         <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />
-        {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} Recorded as Opus, the browser's audio format.</p>}
+        {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} This browser records it as {audioCodec()}.</p>}
       </div>
     </Modal>
   );

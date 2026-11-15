@@ -65,7 +65,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
   const [joinRequests, setJoinRequests] = useState<JoinRequestPayload[]>([]);
 
-  const [showRecordingSettings, setShowRecordingSettings] = useState(false);
   const [showErrorRecovery, setShowErrorRecovery] = useState(false);
   const [currentError, setCurrentError] = useState<RecordingError | null>(null);
   const [errorRetryAction, setErrorRetryAction] = useState<(() => void) | null>(null);
@@ -343,7 +342,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     isAutoRejoining, isReconnecting, reconnectAttempt, maxRetries,
     connectionState, connectionQuality, connectionMetrics,
     socket, showToast,
-    showRecordingSettings, setShowRecordingSettings,
     showErrorRecovery, setShowErrorRecovery,
     currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
     leaveSession,

@@ -81,7 +81,7 @@ export function VideoTile({
   const shouldMirror = !isScreenShareTile && (isLocal ? selfMirror : Boolean(participant.flip));
 
   return (
-    <div className="group relative w-full h-full bg-cue-surface overflow-hidden rounded-cue-xl flex items-center justify-center">
+    <div className="group relative w-full h-full bg-[#14161A] overflow-hidden rounded-[20px] flex items-center justify-center">
       {hasStream && (isScreenShareTile || participant.isCameraOn) ? (
         <VideoPlayer
           stream={displayStream}
@@ -90,15 +90,15 @@ export function VideoTile({
           className="w-full h-full object-contain"
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center bg-cue-raised">
-          <div className="text-center">
-            <div className="w-24 h-24 mx-auto mb-3 bg-cue-lime/15 rounded-full flex items-center justify-center border-2 border-cue-lime/25">
-              <span className="text-cue-text text-3xl font-bold">
+        <div className="w-full h-full flex items-center justify-center bg-[#2B2E33]">
+          <div className="min-w-0 max-w-[90%] text-center">
+            <div className="w-24 h-24 mx-auto mb-3 bg-[#C7F000] rounded-full flex items-center justify-center border-2 border-black">
+              <span className="text-black text-3xl font-bold">
                 {participant.name.charAt(0).toUpperCase()}
               </span>
             </div>
-            <p className="text-cue-text font-medium">{participant.name}</p>
-            <p className="text-cue-muted text-sm mt-1">
+            <p className="truncate font-medium text-white">{participant.name}</p>
+            <p className="mt-1 text-sm text-white/70">
               {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : 'Camera off'}
             </p>
           </div>
@@ -112,7 +112,7 @@ export function VideoTile({
       />
 
       {participant.hasRaisedHand && (
-        <div className="absolute top-3 left-3 px-3 py-1.5 bg-cue-lime backdrop-blur-sm rounded-cue flex items-center gap-2 shadow-lg animate-pulse">
+        <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-3 py-1.5 shadow-[0_3px_0_0_#000] animate-pulse" aria-label="Hand raised">
           <Hand className="w-5 h-5 text-black" />
         </div>
       )}
@@ -121,14 +121,15 @@ export function VideoTile({
 
       <button
         onClick={() => onTogglePin(participant.id)}
-        className={`absolute top-3 right-3 w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-lg opacity-0 group-hover:opacity-100 ${
+        aria-label={pinnedParticipantId === participant.id ? 'Unpin' : 'Pin'}
+        className={`absolute top-3 right-3 w-10 h-10 rounded-full border-[1.5px] border-black flex items-center justify-center transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${
           pinnedParticipantId === participant.id
-            ? 'bg-cue-lime hover:bg-cue-lime/90'
-            : 'bg-black/60 hover:bg-black/80 backdrop-blur-sm'
+            ? 'bg-[#C7F000]'
+            : 'bg-white hover:bg-[#F6F7F8]'
         }`}
         title={pinnedParticipantId === participant.id ? 'Unpin' : 'Pin'}
       >
-        <Pin className={`w-5 h-5 ${pinnedParticipantId === participant.id ? 'text-black' : 'text-white'}`} />
+        <Pin className="w-5 h-5 text-black" />
       </button>
 
       {/* Name, live level and an unmistakable mute badge (Jitsi #8325: tiny mute icons "almost invisible";

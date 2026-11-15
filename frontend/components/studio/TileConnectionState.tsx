@@ -86,7 +86,7 @@ export function TileConnectionState({ state, name, isLocal = false }: TileConnec
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
-            className="pointer-events-none absolute inset-0 z-10 rounded-cue-xl bg-cue-bg/45"
+            className="pointer-events-none absolute inset-0 z-10 rounded-[20px] bg-black/45"
           />
         )}
       </AnimatePresence>
@@ -104,16 +104,16 @@ export function TileConnectionState({ state, name, isLocal = false }: TileConnec
             className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2"
           >
             {state === 'lost' ? (
-              <div className="flex items-center gap-2 rounded-full border border-cue-danger/30 bg-cue-overlay/95 py-2 pl-3 pr-4 shadow-cue-card backdrop-blur-md">
-                <WifiOff size={14} className="flex-shrink-0 text-cue-danger" />
-                <span className="text-xs font-medium text-cue-text">
+              <div className="flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-2 pl-3 pr-4 shadow-[0_4px_0_0_#000]">
+                <WifiOff size={14} className="flex-shrink-0 text-[#C42A14]" />
+                <span className="text-xs font-medium text-black">
                   {name} lost connection
                 </span>
               </div>
             ) : (
-              <div className="flex items-center gap-2 rounded-full border border-cue-warn/30 bg-cue-overlay/95 py-2 pl-3 pr-4 shadow-cue-card backdrop-blur-md">
-                <Loader2 size={14} className="flex-shrink-0 animate-spin text-cue-warn" />
-                <span className="text-xs font-medium text-cue-text">
+              <div className="flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-2 pl-3 pr-4 shadow-[0_4px_0_0_#000]">
+                <Loader2 size={14} className="flex-shrink-0 animate-spin text-black" />
+                <span className="text-xs font-medium text-black">
                   {state === 'connecting' ? 'Connecting' : 'Reconnecting'}
                 </span>
               </div>
@@ -132,9 +132,9 @@ export function TileConnectionState({ state, name, isLocal = false }: TileConnec
             transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
             className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2"
           >
-            <div className="flex items-center gap-2 rounded-full border border-cue-success/30 bg-cue-overlay/95 py-2 pl-3 pr-4 shadow-cue-card backdrop-blur-md">
-              <Check size={14} className="flex-shrink-0 text-cue-success" />
-              <span className="text-xs font-medium text-cue-text">Back</span>
+            <div className="flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-2 pl-3 pr-4 shadow-[0_4px_0_0_#000]">
+              <Check size={14} className="flex-shrink-0 text-black" />
+              <span className="text-xs font-medium text-black">Back</span>
             </div>
           </motion.div>
         )}
@@ -142,9 +142,9 @@ export function TileConnectionState({ state, name, isLocal = false }: TileConnec
 
       {/* Weak connection: a corner badge only. Never dim a working stream. */}
       {state === 'weak' && !showOverlay && (
-        <div className="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-1.5 rounded-full border border-cue-warn/25 bg-cue-overlay/90 px-2 py-1 backdrop-blur-md">
-          <span className="h-1.5 w-1.5 rounded-full bg-cue-warn" />
-          <span className="text-[10px] font-medium uppercase tracking-wide text-cue-warn">Weak</span>
+        <div className="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-2 py-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#FFB020]" />
+          <span className="text-[10px] font-medium uppercase tracking-wide text-black">Weak</span>
         </div>
       )}
     </>

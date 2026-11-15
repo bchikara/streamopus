@@ -472,8 +472,8 @@ export default function ChatSidebar({
         {/* Loading indicator at top - only for pagination */}
         {isLoadingMore && messages.length > 0 && (
           <div className="flex justify-center py-3 mb-2">
-            <div className="bg-black/40 backdrop-blur-sm px-4 py-2 rounded-full border border-cue-hair">
-              <Loader2 className="w-5 h-5 text-cue-lime animate-spin" />
+            <div className="rounded-full bg-[#F6F7F8] px-4 py-2" role="status" aria-label="Loading earlier messages">
+              <Loader2 className="h-5 w-5 animate-spin text-black" />
             </div>
           </div>
         )}
@@ -522,8 +522,8 @@ export default function ChatSidebar({
             >
               {/* User name for other users (not for current user) */}
               {group.userId !== currentUserId && (
-                <div className="pl-10 mb-1">
-                  <span className="text-[12px] font-semibold text-[#4A4E55]">{group.userName}</span>
+                <div className="pl-10 mb-1 min-w-0">
+                  <span className="block truncate text-[12px] font-semibold text-[#4A4E55]">{group.userName}</span>
                 </div>
               )}
 
@@ -586,7 +586,7 @@ export default function ChatSidebar({
                               href={msg.linkPreview.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block mb-2 rounded-cue overflow-hidden bg-black/20 border border-cue-hair hover:bg-black/30 transition-all cursor-pointer group"
+                              className="group mb-2 block cursor-pointer overflow-hidden rounded-[12px] border border-black/10 bg-[#F6F7F8] transition-colors hover:border-black/30"
                             >
                               {msg.linkPreview.image && (
                                 // eslint-disable-next-line @next/next/no-img-element -- arbitrary remote preview URL with onError fallback; next/image would change layout and need remote-domain config
@@ -605,10 +605,10 @@ export default function ChatSidebar({
                                   <p className="text-xs font-semibold line-clamp-1 group-hover:underline">{msg.linkPreview.title}</p>
                                 )}
                                 {msg.linkPreview.description && (
-                                  <p className="text-xs text-cue-muted line-clamp-2 mt-1">{msg.linkPreview.description}</p>
+                                  <p className="mt-1 line-clamp-2 text-xs text-[#4A4E55]">{msg.linkPreview.description}</p>
                                 )}
                                 {msg.linkPreview.siteName && (
-                                  <p className="text-xs text-cue-faint mt-1 flex items-center gap-1">
+                                  <p className="mt-1 flex items-center gap-1 text-xs text-[#6B6F76]">
                                     <LinkIcon className="w-3 h-3" />
                                     {msg.linkPreview.siteName}
                                   </p>
@@ -674,14 +674,14 @@ export default function ChatSidebar({
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-2 text-cue-muted text-sm"
+            className="flex min-w-0 items-center gap-2 text-sm text-[#4A4E55]"
           >
             <div className="flex gap-1">
-              <span className="w-2 h-2 bg-cue-muted rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
-              <span className="w-2 h-2 bg-cue-muted rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
-              <span className="w-2 h-2 bg-cue-muted rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+              <span className="h-2 w-2 rounded-full bg-[#4A4E55] animate-bounce" style={{ animationDelay: '0ms' }}></span>
+              <span className="h-2 w-2 rounded-full bg-[#4A4E55] animate-bounce" style={{ animationDelay: '150ms' }}></span>
+              <span className="h-2 w-2 rounded-full bg-[#4A4E55] animate-bounce" style={{ animationDelay: '300ms' }}></span>
             </div>
-            <span>
+            <span className="min-w-0 truncate">
               {Array.from(typingUsers).slice(0, 2).join(', ')}
               {typingUsers.size > 2 && ` +${typingUsers.size - 2}`}
               {' '}typing...
