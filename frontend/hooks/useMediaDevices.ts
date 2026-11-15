@@ -1,5 +1,6 @@
 'use client';
 
+import { readStudioSound } from '@/lib/prefs/studioSound';
 import { logger } from '@/lib/logger';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -199,9 +200,7 @@ export function useMediaDevices() {
           audio: audioEnabled
             ? {
                 deviceId: state.selectedMicrophone ? { exact: state.selectedMicrophone } : undefined,
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
+                ...readStudioSound(),
               }
             : false,
         };

@@ -15,6 +15,7 @@
  * data channels, and network stats — all built-in, zero custom code needed.
  */
 
+import { readStudioSound } from '@/lib/prefs/studioSound';
 import {
   Room,
   RoomEvent,
@@ -220,12 +221,13 @@ export class LiveKitManager {
     const preset = QUALITY_PRESETS[videoQuality];
     // Turning the camera back on later (setCameraEnabled) reuses these.
     this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution: preset.resolution, ...(cameraId ? { deviceId: cameraId } : {}) };
-    this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...(micId ? { deviceId: micId } : {}) };
+    // Mic processing follows the person's Studio sound settings (Settings > Audio).
+    this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...readStudioSound(), ...(micId ? { deviceId: micId } : {}) };
     this.room.options.publishDefaults = { ...this.room.options.publishDefaults, ...CALL_PUBLISH };
 
     // Publish mic first so it can be added to the camera MediaStream below.
     if (enableMicrophone) {
-      const audioTrack = await createLocalAudioTrack(micId ? { deviceId: micId } : undefined);
+      const audioTrack = await createLocalAudioTrack({ ...readStudioSound(), ...(micId ? { deviceId: micId } : {}) });
       await this.room.localParticipant.publishTrack(audioTrack);
     }
 
