@@ -6,6 +6,14 @@ import mongoose from 'mongoose';
 import Background from '../models/Background';
 import { logger } from '../utils/logger';
 
+/** .png, .jpg or .webp from the first bytes of the file, or null for anything else. */
+function imageExt(buf: Buffer): string | null {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '.png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg';
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return '.webp';
+  return null;
+}
+
 export const listBackgrounds = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user?.userId;
@@ -28,10 +36,17 @@ export const uploadBackground = async (req: Request, res: Response): Promise<voi
       return;
     }
 
+    // The type comes from the file's own bytes, never its name or the
+    // browser's claim: a page named .png would otherwise be served as HTML.
+    const ext = imageExt(req.file.buffer);
+    if (!ext) {
+      res.status(400).json({ success: false, message: 'Use a PNG, JPEG or WebP image' });
+      return;
+    }
+
     const uploadsDir = path.join(process.cwd(), 'uploads', 'backgrounds');
     await mkdir(uploadsDir, { recursive: true });
 
-    const ext = path.extname(req.file.originalname);
     const filename = `${userId}-${Date.now()}${ext}`;
     const filePath = path.join(uploadsDir, filename);
 
@@ -44,7 +59,7 @@ export const uploadBackground = async (req: Request, res: Response): Promise<voi
     });
 
     const url = `/uploads/backgrounds/${filename}`;
-    const name = req.body.name || req.file.originalname;
+    const name = String(req.body.name || req.file.originalname).slice(0, 120);
 
     const background = await Background.create({ userId: new mongoose.Types.ObjectId(userId), url, name });
 
