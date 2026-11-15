@@ -142,15 +142,6 @@ export const GET_PROJECT = gql`
   }
 `;
 
-export const GET_PROJECT_BY_SESSION = gql`
-  ${PROJECT_FRAGMENT}
-  query GetProjectBySession($sessionId: ID!) {
-    projectBySession(sessionId: $sessionId) {
-      ...ProjectFields
-    }
-  }
-`;
-
 export const GET_RECORDING = gql`
   ${RECORDING_FRAGMENT}
   query GetRecording($id: ID!) {
@@ -257,19 +248,6 @@ export const MOVE_RECORDING = gql`
   }
 `;
 
-export const CREATE_EDIT = gql`
-  ${EDIT_FRAGMENT}
-  mutation CreateEdit($input: CreateEditInput!) {
-    createEdit(input: $input) {
-      success
-      message
-      edit {
-        ...EditFields
-      }
-    }
-  }
-`;
-
 export const UPDATE_EDIT = gql`
   ${EDIT_FRAGMENT}
   mutation UpdateEdit($id: ID!, $input: UpdateEditInput!) {
@@ -282,20 +260,6 @@ export const UPDATE_EDIT = gql`
     }
   }
 `;
-
-export const CREATE_EXPORT = gql`
-  ${EXPORT_FRAGMENT}
-  mutation CreateExport($input: CreateExportInput!) {
-    createExport(input: $input) {
-      success
-      message
-      export {
-        ...ExportFields
-      }
-    }
-  }
-`;
-
 
 export const GET_QUEUE_POSITIONS = gql`
   query GetQueuePositions {

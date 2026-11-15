@@ -3,7 +3,6 @@ import { GraphQLError } from 'graphql';
 import { Project, Recording, Edit, Export, IProject } from '../../models/Project';
 import Session from '../../models/Session';
 import { GraphQLContext } from '../context';
-import { logger } from '../../utils/logger';
 
 interface CreateProjectInput {
   name?: string;
@@ -68,32 +67,6 @@ const projectResolvers = {
       return project;
     },
 
-    projectBySession: async (_: unknown, { sessionId }: { sessionId: string }, context: GraphQLContext) => {
-      requireAuth(context);
-      const project = await Project.findOneAndUpdate(
-        { sessionId, userId: context.user!.userId },
-        {
-          $setOnInsert: {
-            userId: context.user!.userId,
-            sessionId,
-            name: 'Untitled Studio Recording',
-            description: '',
-            recordings: [],
-            edits: [],
-            exports: [],
-          },
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-      )
-        .populate('recordings')
-        .populate('edits')
-        .populate('exports')
-        .populate('sessionId');
-
-      logger.debug('projectBySession resolved', { sessionId, projectId: project._id });
-      return project;
-    },
-
     queuePositions: async (_: unknown, __: unknown, context: GraphQLContext) => {
       requireAuth(context);
       const { QueueManagementService } = await import('../../services/queueManagementService');
@@ -104,6 +77,10 @@ const projectResolvers = {
   Mutation: {
     createProject: async (_: unknown, { input }: { input: CreateProjectInput }, context: GraphQLContext) => {
       requireAuth(context);
+      // A show may only be tied to a session this person hosts.
+      if (input.sessionId && !(await Session.exists({ _id: input.sessionId, userId: context.user!.userId }))) {
+        throw new GraphQLError('Session not found', { extensions: { code: 'NOT_FOUND' } });
+      }
       const project = new Project({
         userId: context.user!.userId,
         name: input.name || 'Untitled',

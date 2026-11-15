@@ -250,7 +250,6 @@ export const projectTypeDefs = gql`
   extend type Query {
     projects(sortBy: SortBy): [Project!]!
     project(id: ID!): Project
-    projectBySession(sessionId: ID!): Project
     recording(id: ID!): Recording
     edit(id: ID!): Edit
     projectExports(projectId: ID!): [Export!]!
@@ -265,7 +264,6 @@ export const projectTypeDefs = gql`
     removeShareLink(id: ID!): ProjectPayload!
 
     retryRecordingProcessing(recordingId: ID!): RecordingPayload!
-    uploadFile(input: UploadFileInput!): RecordingPayload!
     updateRecording(id: ID!, input: UpdateRecordingInput!): RecordingPayload!
     moveRecording(recordingId: ID!, targetProjectId: ID!): RecordingPayload!
     deleteRecording(id: ID!): RecordingPayload!
@@ -273,11 +271,9 @@ export const projectTypeDefs = gql`
     translateTranscript(text: String!, targetLanguage: String!): TranslationPayload!
     translateAudioTrack(input: TranslateAudioInput!): TranslateAudioPayload!
 
-    createEdit(input: CreateEditInput!): EditPayload!
     updateEdit(id: ID!, input: UpdateEditInput!): EditPayload!
     deleteEdit(id: ID!): EditPayload!
 
-    createExport(input: CreateExportInput!): ExportPayload!
     deleteExport(id: ID!): ExportPayload!
   }
 `;

@@ -13,12 +13,3 @@ export const SESSION_FRAGMENT = gql`
     updatedAt
   }
 `;
-
-export const GET_SESSION = gql`
-  ${SESSION_FRAGMENT}
-  query GetSession($id: ID!) {
-    session(id: $id) {
-      ...SessionFields
-    }
-  }
-`;

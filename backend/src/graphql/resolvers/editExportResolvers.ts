@@ -1,31 +1,14 @@
 import { GraphQLError } from 'graphql';
-import mongoose, { Document } from 'mongoose';
+import { Document } from 'mongoose';
 import { Project, Edit, Export } from '../../models/Project';
 import { TranslationService } from '../../services/translationService';
 import { GraphQLContext } from '../context';
-
-interface CreateEditInput {
-  projectId: string;
-  recordingId: string;
-  name: string;
-  timeline: string;
-  duration: number;
-}
 
 interface UpdateEditInput {
   name?: string;
   timeline?: string;
   duration?: number;
   thumbnail?: string;
-}
-
-interface CreateExportInput {
-  projectId: string;
-  recordingId: string;
-  editId?: string;
-  name: string;
-  format: string;
-  resolution?: string;
 }
 
 function requireAuth(context: GraphQLContext): void {
@@ -62,25 +45,6 @@ export const editExportResolvers = {
   },
 
   Mutation: {
-    createEdit: async (_: unknown, { input }: { input: CreateEditInput }, context: GraphQLContext) => {
-      requireAuth(context);
-      const project = await Project.findOne({ _id: input.projectId, userId: context.user!.userId });
-      if (!project) {
-        throw new GraphQLError('Unauthorized', { extensions: { code: 'FORBIDDEN' } });
-      }
-      const edit = new Edit({
-        projectId: input.projectId,
-        recordingId: input.recordingId,
-        name: input.name,
-        timeline: input.timeline,
-        duration: input.duration,
-      });
-      await edit.save();
-      project.edits.push(edit._id as mongoose.Types.ObjectId);
-      await project.save();
-      return { success: true, message: 'Edit created successfully', edit };
-    },
-
     updateEdit: async (_: unknown, { id, input }: { id: string; input: UpdateEditInput }, context: GraphQLContext) => {
       requireAuth(context);
       const edit = await Edit.findById(id);
@@ -99,28 +63,9 @@ export const editExportResolvers = {
       return { success: true, message: 'Edit updated successfully', edit };
     },
 
-    createExport: async (_: unknown, { input }: { input: CreateExportInput }, context: GraphQLContext) => {
+    translateTranscript: async (_: unknown, { text, targetLanguage }: { text: string; targetLanguage: string }, context: GraphQLContext) => {
       requireAuth(context);
-      const project = await Project.findOne({ _id: input.projectId, userId: context.user!.userId });
-      if (!project) {
-        throw new GraphQLError('Unauthorized', { extensions: { code: 'FORBIDDEN' } });
-      }
-      const exportJob = new Export({
-        projectId: input.projectId,
-        recordingId: input.recordingId,
-        editId: input.editId,
-        name: input.name,
-        format: input.format,
-        resolution: input.resolution,
-        status: 'pending',
-      });
-      await exportJob.save();
-      project.exports.push(exportJob._id as mongoose.Types.ObjectId);
-      await project.save();
-      return { success: true, message: 'Export created successfully', export: exportJob };
-    },
-
-    translateTranscript: async (_: unknown, { text, targetLanguage }: { text: string; targetLanguage: string }) => {
+      if (text.length > 50_000) throw new GraphQLError('Text is too long to translate', { extensions: { code: 'BAD_USER_INPUT' } });
       const translatedText = await TranslationService.translateText(text, targetLanguage);
       return { translatedText };
     },

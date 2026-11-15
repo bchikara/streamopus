@@ -118,7 +118,6 @@ export const sessionTypeDefs = gql`
 
   extend type Query {
     sessions: [Session!]!
-    session(id: ID!): Session
     mySessions: [Session!]!
     sessionScript(id: ID!): String
   }
@@ -129,8 +128,5 @@ export const sessionTypeDefs = gql`
     deleteSession(id: ID!): InviteResponse!
     sendInvite(input: SendInviteInput!): InviteResponse!
     updateSessionScript(id: ID!, content: String!): String
-    startSessionRecording(sessionId: ID!): Session!
-    stopSessionRecording(sessionId: ID!): Session!
-    trackParticipantEvent(sessionId: ID!, participantId: String!, event: ParticipantEventType!): Session!
   }
 `;

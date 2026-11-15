@@ -1,24 +1,10 @@
-import { randomUUID } from 'crypto';
-import path from 'path';
 import { GraphQLError } from 'graphql';
 import mongoose, { Document } from 'mongoose';
 import { Project, Recording } from '../../models/Project';
 import { Track } from '../../models/Track';
 import { Transcript } from '../../models/Transcript';
 import { GraphQLContext } from '../context';
-import { audioExtractionQueue } from '../../queues/audioExtractionQueue';
 import { logger } from '../../utils/logger';
-
-interface UploadFileInput {
-  projectId: string;
-  name?: string;
-  fileName: string;
-  fileUrl: string;
-  fileType: string;
-  duration: number;
-  speakerCount: number;
-  speakerName?: string;
-}
 
 interface UpdateRecordingInput {
   name?: string;
@@ -37,92 +23,6 @@ function requireAuth(context: GraphQLContext): void {
 // the appropriate post-upload jobs, returning the track ids. Real Track docs are
 // required so the audio-extraction/waveform workers can findById, set url/
 // duration/status, and emit progress (embedded tracks broke all of that).
-async function createTracksAndQueue(
-  input: UploadFileInput,
-  recordingId: mongoose.Types.ObjectId,
-  userId: string,
-): Promise<mongoose.Types.ObjectId[]> {
-  const R2_BUCKET = process.env.R2_BUCKET_NAME || 'opus';
-  const recordingName = input.name || input.fileName;
-  const isVideo = input.fileType.startsWith('video');
-  const isAudio = input.fileType.startsWith('audio');
-  const trackIds: mongoose.Types.ObjectId[] = [];
-
-  if (isVideo) {
-    const audioFileName = `${recordingName.replace(/\.[^/.]+$/, '')}.mp3`;
-    const videoTrack = await Track.create({
-      recordingId, participantId: userId,
-      sourceId: 'upload-video-1', sourceType: 'camera', sourceName: input.fileName,
-      type: 'video', s3Key: input.fileUrl, s3Bucket: R2_BUCKET, url: input.fileUrl,
-      size: 0, codec: 'h264', bitrate: 0, duration: input.duration || 0,
-      status: 'ready', format: input.fileType,
-      chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
-    });
-    const audioTrack = await Track.create({
-      recordingId, participantId: userId,
-      sourceId: 'upload-audio-1', sourceType: 'mic', sourceName: audioFileName,
-      type: 'audio', s3Key: `pending-extraction/${randomUUID()}`, s3Bucket: R2_BUCKET, url: 'pending-extraction',
-      size: 0, codec: 'mp3', bitrate: 128000, duration: 0,
-      status: 'processing', format: 'audio/mpeg',
-      chunkIds: [], chunkCount: 0, qualityProfile: 'high', isOriginalQuality: false, hidden: false,
-    });
-    trackIds.push(videoTrack._id as mongoose.Types.ObjectId, audioTrack._id as mongoose.Types.ObjectId);
-
-    await audioExtractionQueue.add({
-      recordingId: String(recordingId),
-      videoFilePath: path.join(process.cwd(), input.fileUrl),
-      recordingName,
-      trackId: String(audioTrack._id),
-      userId,
-    });
-  } else if (isAudio) {
-    const { waveformQueue } = await import('../../queues/waveformQueue');
-    const { getIO } = await import('../../services/socketService');
-    const io = getIO();
-    const count = Math.max(1, input.speakerCount || 1);
-
-    for (let i = 0; i < count; i++) {
-      const speakerLabel = input.speakerName || (count > 1 ? `Speaker ${i + 1}` : input.fileName);
-      const audioTrack = await Track.create({
-        recordingId, participantId: userId,
-        sourceId: `upload-audio-${i + 1}`, sourceType: 'mic', sourceName: speakerLabel,
-        type: 'audio', s3Key: input.fileUrl, s3Bucket: R2_BUCKET, url: input.fileUrl,
-        size: 0, codec: 'mp3', bitrate: 128000, duration: input.duration || 0,
-        status: 'ready', format: input.fileType, speakerName: speakerLabel,
-        chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
-      });
-      trackIds.push(audioTrack._id as mongoose.Types.ObjectId);
-
-      const job = await waveformQueue.add({
-        recordingId: String(recordingId),
-        trackId: String(audioTrack._id),
-        audioFilePath: path.join(process.cwd(), input.fileUrl),
-      });
-      const waiting = await waveformQueue.getWaiting();
-      const position = waiting.findIndex((j) => j.id === job.id) + 1;
-      if (position > 0) {
-        io.emit('queue-position-update', {
-          recordingId: String(recordingId), trackId: String(audioTrack._id),
-          position, queueType: 'waveform',
-          status: `Waveform generation queued - Position #${position}`,
-        });
-      }
-    }
-  } else {
-    const videoTrack = await Track.create({
-      recordingId, participantId: userId,
-      sourceId: 'upload-video-1', sourceType: 'camera', sourceName: input.fileName,
-      type: 'video', s3Key: input.fileUrl, s3Bucket: R2_BUCKET, url: input.fileUrl,
-      size: 0, codec: 'h264', bitrate: 0, duration: input.duration || 0,
-      status: 'ready', format: input.fileType,
-      chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
-    });
-    trackIds.push(videoTrack._id as mongoose.Types.ObjectId);
-  }
-
-  return trackIds;
-}
-
 export const recordingResolvers = {
   Query: {
     recording: async (_: unknown, { id }: { id: string }, context: GraphQLContext) => {
@@ -140,32 +40,6 @@ export const recordingResolvers = {
   },
 
   Mutation: {
-    uploadFile: async (_: unknown, { input }: { input: UploadFileInput }, context: GraphQLContext) => {
-      requireAuth(context);
-      const project = await Project.findOne({ _id: input.projectId, userId: context.user!.userId });
-      if (!project) {
-        throw new GraphQLError('Project not found', { extensions: { code: 'NOT_FOUND' } });
-      }
-
-      const recording = new Recording({
-        projectId: input.projectId,
-        name: input.fileName,
-        duration: input.duration || 0,
-        videoUrl: input.fileType.startsWith('video') ? input.fileUrl : undefined,
-        status: 'ready',
-      });
-      await recording.save();
-
-      const trackIds = await createTracksAndQueue(input, recording._id as mongoose.Types.ObjectId, context.user!.userId);
-      recording.trackIds = trackIds;
-      await recording.save();
-
-      project.recordings.push(recording._id as mongoose.Types.ObjectId);
-      await project.save();
-
-      return { success: true, message: 'File uploaded successfully', recording };
-    },
-
     updateRecording: async (_: unknown, { id, input }: { id: string; input: UpdateRecordingInput }, context: GraphQLContext) => {
       requireAuth(context);
       const recording = await Recording.findById(id);
