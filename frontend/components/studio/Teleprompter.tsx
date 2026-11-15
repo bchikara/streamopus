@@ -17,6 +17,11 @@ import { normalise, useVoiceFollow, voiceFollowSupported } from '@/hooks/useVoic
  * - Control: 3-2-1 countdown, Space / arrows / Esc, Edit jumps to Notes,
  *   speed and size are remembered.
  * - Private: only you see it; it is never in the recording or the stream.
+ * 2026-11-15 rebuild (owner: controls floated over the stage; research:
+ * Riverside's prompter is one resizable window with speed, size, start point,
+ * flip and voice follow; app reviews ask for finer speed steps that stay
+ * remembered, and bigger text): one window with its controls inside, drag the
+ * bottom edge to resize, half-step speeds, Mirror for glass rigs.
  */
 
 interface TeleprompterProps {
@@ -30,8 +35,14 @@ interface TeleprompterProps {
 const PREFS = 'cue:prompter';
 const READ_LINE = 0.3;
 
-function readPrefs(): { speed: number; size: number } {
-  try { const p = JSON.parse(localStorage.getItem(PREFS) ?? '{}'); return { speed: Number(p.speed) || 4, size: Number(p.size) || 34 }; } catch { return { speed: 4, size: 34 }; }
+interface Prefs { speed: number; size: number; height: number; mirror: boolean }
+const DEFAULTS: Prefs = { speed: 4, size: 34, height: 260, mirror: false };
+
+function readPrefs(): Prefs {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS) ?? '{}') as Partial<Prefs>;
+    return { speed: Number(p.speed) || 4, size: Number(p.size) || 34, height: Math.min(560, Math.max(160, Number(p.height) || 260)), mirror: p.mirror === true };
+  } catch { return DEFAULTS; }
 }
 
 /** Wraps every word of the rendered script in a span so voice follow can find it. */
@@ -57,13 +68,12 @@ function wrapWords(root: HTMLElement): HTMLSpanElement[] {
   return spans;
 }
 
-const BTN = 'grid h-9 min-w-9 place-items-center rounded-full px-2 text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black disabled:opacity-40';
 
 export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }: TeleprompterProps) {
   const reduced = useReducedMotion();
   const [playing, setPlaying] = useState(false);
   const [count, setCount] = useState(0);
-  const [{ speed, size }, setPrefs] = useState({ speed: 4, size: 34 });
+  const [{ speed, size, height, mirror }, setPrefs] = useState<Prefs>(DEFAULTS);
   const [follow, setFollow] = useState(false);
   const [words, setWords] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
@@ -72,7 +82,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
   const canFollow = voiceFollowSupported();
 
   useEffect(() => { setPrefs(readPrefs()); }, []);
-  useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify({ speed, size })); } catch { /* not remembered */ } }, [speed, size]);
+  useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify({ speed, size, height, mirror })); } catch { /* not remembered */ } }, [speed, size, height, mirror]);
 
   // Render the script and index its words whenever it changes.
   useLayoutEffect(() => {
@@ -119,7 +129,14 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
 
   const start = () => { if (playing) setPlaying(false); else setCount(3); };
   const toTop = () => { setPlaying(false); setCount(0); box.current?.scrollTo({ top: 0 }); spans.current.forEach((s) => { s.style.opacity = ''; }); voice.syncTo(0); };
-  const bump = (d: number) => setPrefs((p) => ({ ...p, speed: Math.min(10, Math.max(1, p.speed + d)) }));
+  const bump = (d: number) => setPrefs((p) => ({ ...p, speed: Math.min(10, Math.max(0.5, Math.round((p.speed + d * 0.5) * 2) / 2)) }));
+  // Drag the bottom edge to make the window taller or shorter (Riverside: drag to resize).
+  const startResize = (e: React.PointerEvent) => {
+    const y0 = e.clientY; const h0 = height;
+    const move = (ev: PointerEvent) => setPrefs((p) => ({ ...p, height: Math.min(560, Math.max(160, h0 + ev.clientY - y0)) }));
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
   const resize = (d: number) => setPrefs((p) => ({ ...p, size: Math.min(64, Math.max(20, p.size + d)) }));
 
   // After the reader scrolls by hand, voice follow carries on from the reading line.
@@ -145,6 +162,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
 
   const empty = !scriptContent.replace(/<[^>]*>/g, '').trim();
 
+  const TOOL = 'grid h-9 min-w-9 place-items-center rounded-full px-2 text-white/85 hover:bg-white/10 hover:text-white disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C7F000]';
   return (
     <AnimatePresence>
       {isOpen && (
@@ -156,56 +174,72 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
           animate={{ opacity: 1, y: 0 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
           transition={{ duration: 0.18, ease: CUE_EASE }}
-          className="pointer-events-auto w-[min(720px,100%)]"
+          className="pointer-events-auto w-[min(760px,100%)] overflow-hidden rounded-[22px] border-2 border-black bg-[#0B0B0C] text-white shadow-[0_4px_0_0_#000]"
         >
-          <div className="relative overflow-hidden rounded-[22px] border-2 border-black bg-[#0B0B0C] shadow-[0_4px_0_0_#000]">
-            <span className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-dashed border-[#C7F000]/50" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true" />
-            <span className="pointer-events-none absolute left-2 z-10 -translate-y-1/2 text-[#C7F000]" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true">▶</span>
+          <header className="flex items-center gap-2 border-b border-white/10 py-1.5 pl-4 pr-1.5">
+            <p className="text-[13px] font-semibold">Teleprompter</p>
+            <p className="min-w-0 flex-1 truncate text-[12px] text-white/55">{voice.error ?? 'Only you see this. It is not in the recording or the stream.'}</p>
+            {onEdit && <button type="button" onClick={onEdit} className={TOOL} aria-label="Edit script" title="Edit script"><Pencil className="h-4 w-4" /></button>}
+            <button type="button" onClick={onClose} className={TOOL} aria-label="Close teleprompter" title="Close (Esc)"><X className="h-4 w-4" /></button>
+          </header>
+
+          <div className="relative">
+            {!empty && <span className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-dashed border-[#C7F000]/45" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true" />}
+            {!empty && <span className="pointer-events-none absolute left-2 z-10 -translate-y-1/2 text-[#C7F000]" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true">▶</span>}
             <div
               ref={box}
               onWheel={onManualScroll}
               onPointerUp={onManualScroll}
-              className="h-[min(260px,32vh)] overflow-y-auto px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              style={{ maskImage: 'linear-gradient(to bottom, transparent 0, black 18%, black 82%, transparent 100%)' }}
+              className="overflow-y-auto px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              style={{ height, maskImage: empty ? undefined : 'linear-gradient(to bottom, transparent 0, black 18%, black 82%, transparent 100%)' }}
             >
-              <div style={{ height: `calc(min(260px, 32vh) * ${READ_LINE})` }} />
               {empty ? (
-                <div className="py-6 text-center text-[18px] text-white/60">
-                  Your notes are empty.
-                  {onEdit && <button type="button" onClick={onEdit} className="ml-2 font-semibold text-[#C7F000] underline underline-offset-4">Write them</button>}
+                <div className="grid h-full place-items-center text-center">
+                  <div>
+                    <p className="text-[18px] font-medium">No script yet</p>
+                    <p className="mt-1 text-[14px] text-white/60">Write your intro, questions or talking points in Notes.</p>
+                    {onEdit && <button type="button" onClick={onEdit} className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-4 py-2 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000]"><Pencil className="h-4 w-4" /> Write your script</button>}
+                  </div>
                 </div>
               ) : (
-                <div ref={text} className="text-center font-medium leading-[1.45] text-white [&_*]:text-white" style={{ fontSize: `${size}px` }} />
+                <>
+                  <div style={{ height: height * READ_LINE }} />
+                  <div ref={text} className="text-center font-medium leading-[1.45] text-white [&_*]:text-white" style={{ fontSize: `${size}px`, transform: mirror ? 'scaleX(-1)' : undefined }} />
+                  <div style={{ height: height * 0.75 }} />
+                </>
               )}
-              <div style={{ height: 'calc(min(260px, 32vh) * 0.75)' }} />
             </div>
-            {count > 0 && <div className="absolute inset-0 grid place-items-center bg-black/60 font-tape-display text-[72px] text-white" role="status" aria-live="assertive">{count}</div>}
+            {count > 0 && <div className="absolute inset-0 grid place-items-center bg-black/60 font-tape-display text-[72px]" role="status" aria-live="assertive">{count}</div>}
           </div>
 
-          <div className="mx-auto mt-2 flex w-max max-w-full flex-wrap items-center justify-center gap-1 rounded-full border-2 border-black bg-white px-2 py-1.5 shadow-[0_3px_0_0_#000]">
-            <button type="button" onClick={start} disabled={empty || follow} title={follow ? 'Your voice moves the script' : 'Space'} className="flex h-9 items-center gap-1.5 rounded-full bg-black px-3.5 text-[13px] font-semibold text-white disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
-              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {playing ? 'Pause' : 'Start'}
-            </button>
-            <span className="flex items-center" title="Speed (↑ ↓)">
-              <button type="button" onClick={() => bump(-1)} className={BTN} aria-label="Slower" disabled={follow}><ChevronDown className="h-4 w-4" /></button>
-              <span className="w-[54px] text-center text-[12px] font-semibold tabular-nums">Speed {speed}</span>
-              <button type="button" onClick={() => bump(1)} className={BTN} aria-label="Faster" disabled={follow}><ChevronUp className="h-4 w-4" /></button>
-            </span>
-            <span className="h-5 w-px bg-black/10" aria-hidden="true" />
-            <button type="button" onClick={() => resize(-4)} className={`${BTN} text-[13px] font-semibold`} aria-label="Smaller text">A−</button>
-            <button type="button" onClick={() => resize(4)} className={`${BTN} text-[15px] font-semibold`} aria-label="Larger text">A+</button>
-            {canFollow && (
-              <button type="button" onClick={() => { setPlaying(false); setFollow((f) => !f); }} aria-pressed={follow}
-                title="Uses your browser's speech service (Chrome sends the audio to Google). Off by default."
-                className={`flex h-9 items-center gap-1.5 rounded-full border-[1.5px] px-3 text-[13px] font-semibold ${follow ? 'border-black bg-[#C7F000]' : 'border-black/15 hover:border-black'}`}>
-                <Mic className="h-3.5 w-3.5" /> {follow ? (voice.listening ? 'Following your voice' : 'Starting…') : 'Follow my voice'}
+          {!empty && (
+            <div className="flex flex-wrap items-center justify-center gap-1 border-t border-white/10 px-2 py-1.5">
+              <button type="button" onClick={start} disabled={follow} title={follow ? 'Your voice moves the script' : 'Space'} className="flex h-9 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 text-[13px] font-semibold text-black disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C7F000]">
+                {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {playing ? 'Pause' : 'Start'}
               </button>
-            )}
-            <button type="button" onClick={toTop} className={BTN} aria-label="Back to the top" title="Back to the top"><RotateCcw className="h-4 w-4" /></button>
-            {onEdit && <button type="button" onClick={onEdit} className={BTN} aria-label="Edit notes" title="Edit notes"><Pencil className="h-4 w-4" /></button>}
-            <button type="button" onClick={onClose} className={BTN} aria-label="Close teleprompter" title="Close (Esc)"><X className="h-4 w-4" /></button>
+              <span className="flex items-center" title="Speed (↑ ↓)">
+                <button type="button" onClick={() => bump(-1)} className={TOOL} aria-label="Slower" disabled={follow}><ChevronDown className="h-4 w-4" /></button>
+                <span className="w-[64px] text-center text-[12px] font-semibold tabular-nums">Speed {speed % 1 ? speed.toFixed(1) : speed}</span>
+                <button type="button" onClick={() => bump(1)} className={TOOL} aria-label="Faster" disabled={follow}><ChevronUp className="h-4 w-4" /></button>
+              </span>
+              <span className="h-5 w-px bg-white/15" aria-hidden="true" />
+              <button type="button" onClick={() => resize(-4)} className={`${TOOL} text-[13px] font-semibold`} aria-label="Smaller text">A−</button>
+              <button type="button" onClick={() => resize(4)} className={`${TOOL} text-[15px] font-semibold`} aria-label="Larger text">A+</button>
+              <span className="h-5 w-px bg-white/15" aria-hidden="true" />
+              {canFollow && (
+                <button type="button" onClick={() => { setPlaying(false); setFollow((f) => !f); }} aria-pressed={follow}
+                  title="Uses your browser's speech service (Chrome sends the audio to Google). Off by default."
+                  className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${follow ? 'bg-[#C7F000] text-black' : 'text-white/85 hover:bg-white/10'}`}>
+                  <Mic className="h-3.5 w-3.5" /> {follow ? (voice.listening ? 'Following your voice' : 'Starting…') : 'Follow my voice'}
+                </button>
+              )}
+              <button type="button" onClick={() => setPrefs((p) => ({ ...p, mirror: !p.mirror }))} aria-pressed={mirror} title="Flip the text for a teleprompter glass" className={`${TOOL} text-[13px] font-semibold ${mirror ? '!bg-white !text-black' : ''}`}>Mirror</button>
+              <button type="button" onClick={toTop} className={TOOL} aria-label="Back to the top" title="Back to the top"><RotateCcw className="h-4 w-4" /></button>
+            </div>
+          )}
+          <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize" onPointerDown={startResize} className="flex h-3 cursor-ns-resize items-center justify-center hover:bg-white/5">
+            <span className="h-1 w-10 rounded-full bg-white/30" />
           </div>
-          <p className="mt-1.5 text-center text-[12px] text-[#4A4E55]">{voice.error ?? 'Only you see this. It is not in the recording or the stream.'}</p>
         </motion.section>
         </div>
       )}

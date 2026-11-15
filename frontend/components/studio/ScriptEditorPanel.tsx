@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+
 import { Bold, Italic, Underline, Play, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 
@@ -25,6 +27,13 @@ interface ScriptEditorPanelProps {
 const TOOL = 'grid h-8 min-w-8 place-items-center rounded-full px-2 text-[13px] font-semibold text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black';
 
 export function ScriptEditorPanel({ open, onClose, scriptEditorRef, currentFontSize, onScriptChange, onDecreaseFontSize, onIncreaseFontSize, onApplyFormat, onOpenTeleprompter }: ScriptEditorPanelProps) {
+  const [empty, setEmpty] = useState(true);
+  // The saved notes are put into the editor after it mounts; read whether it holds anything.
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => setEmpty(!(scriptEditorRef.current?.textContent ?? '').trim()), 50);
+    return () => window.clearTimeout(t);
+  }, [open, scriptEditorRef]);
   return (
     <Sheet
       open={open}
@@ -50,18 +59,21 @@ export function ScriptEditorPanel({ open, onClose, scriptEditorRef, currentFontS
         <button type="button" onClick={() => onApplyFormat('italic')} className={TOOL} title="Italic" aria-label="Italic"><Italic className="h-3.5 w-3.5" /></button>
         <button type="button" onClick={() => onApplyFormat('underline')} className={TOOL} title="Underline" aria-label="Underline"><Underline className="h-3.5 w-3.5" /></button>
       </div>
-      <div
-        ref={scriptEditorRef}
-        contentEditable
-        onInput={onScriptChange}
-        role="textbox"
-        aria-multiline="true"
-        aria-label="Notes"
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-black outline-none empty:before:text-[#9AA0A8] empty:before:content-[attr(data-placeholder)]"
-        style={{ fontSize: `${currentFontSize}px` }}
-        suppressContentEditableWarning
-        data-placeholder="Write your intro, questions or talking points. Only you and your producers see them."
-      />
+      {/* A real placeholder element: a CSS ::before placeholder in an editable box ignored the panel's width in Chrome and ran under the side rail. */}
+      <div className="relative min-h-0 flex-1">
+        {empty && <p aria-hidden="true" className="pointer-events-none absolute inset-x-4 top-3 text-[#9AA0A8]" style={{ fontSize: `${currentFontSize}px` }}>Write your intro, questions or talking points. Only you and your producers see them.</p>}
+        <div
+          ref={scriptEditorRef}
+          contentEditable
+          onInput={(e) => { setEmpty(!(e.currentTarget.textContent ?? '').trim()); onScriptChange(); }}
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Notes"
+          className="absolute inset-0 overflow-y-auto break-words px-4 py-3 text-black outline-none"
+          style={{ fontSize: `${currentFontSize}px` }}
+          suppressContentEditableWarning
+        />
+      </div>
       <div className="flex-shrink-0 border-t-[1.5px] border-black p-3">
         <button type="button" onClick={onOpenTeleprompter} className="flex w-full items-center justify-center gap-2 rounded-full bg-black py-2.5 text-[14px] font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
           <Play className="h-4 w-4" /> Read as a teleprompter

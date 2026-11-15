@@ -46,9 +46,8 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
             role="tab"
             aria-selected={on}
             onClick={() => onToggle(id)}
-            title={label}
             aria-label={label}
-            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors max-sm:w-10 max-sm:rounded-full max-sm:py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-[#C7F000] text-black' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
+            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors max-sm:w-10 max-sm:rounded-full max-sm:py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-black text-white' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
           >
             <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
             <span className="text-[11px] font-medium leading-none max-sm:hidden">{label}</span>
