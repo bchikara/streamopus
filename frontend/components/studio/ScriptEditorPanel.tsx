@@ -1,8 +1,18 @@
 'use client';
 
-import { Play, Zap, Bold, Italic, Underline } from 'lucide-react';
+import { Bold, Italic, Underline, Play, X } from 'lucide-react';
+import { Sheet } from '@/components/cue/Sheet';
+
+/**
+ * Notes (script) for the people running the show, as a side panel like Chat,
+ * so the stage never moves when they open. Saved with the show and read back
+ * as a teleprompter. The text is loaded into the editor each time it opens
+ * (hooks/useScriptTeleprompter.ts), so closing the panel loses nothing.
+ */
 
 interface ScriptEditorPanelProps {
+  open: boolean;
+  onClose: () => void;
   scriptEditorRef: React.RefObject<HTMLDivElement | null>;
   currentFontSize: number;
   onScriptChange: () => void;
@@ -12,48 +22,51 @@ interface ScriptEditorPanelProps {
   onOpenTeleprompter: () => void;
 }
 
-export function ScriptEditorPanel({
-  scriptEditorRef,
-  currentFontSize,
-  onScriptChange,
-  onDecreaseFontSize,
-  onIncreaseFontSize,
-  onApplyFormat,
-  onOpenTeleprompter,
-}: ScriptEditorPanelProps) {
+const TOOL = 'grid h-8 min-w-8 place-items-center rounded-full px-2 text-[13px] font-semibold text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black';
+
+export function ScriptEditorPanel({ open, onClose, scriptEditorRef, currentFontSize, onScriptChange, onDecreaseFontSize, onIncreaseFontSize, onApplyFormat, onOpenTeleprompter }: ScriptEditorPanelProps) {
   return (
-    <div className="h-auto bg-cue-surface/50 backdrop-blur-xl px-8 py-3 max-w-[85%] mx-auto w-full">
-      <div className="flex items-center gap-2 mb-2">
-        <button onClick={onDecreaseFontSize} className="px-1.5 py-0.5 text-cue-text hover:bg-cue-hover rounded-cue text-xs font-medium" title="Decrease font size">A-</button>
-        <button onClick={onIncreaseFontSize} className="px-1.5 py-0.5 text-cue-text hover:bg-cue-hover rounded-cue text-xs font-medium" title="Increase font size">A+</button>
-        <div className="w-px h-4 bg-cue-hover"></div>
-        <button onClick={() => onApplyFormat('bold')} className="w-6 h-6 flex items-center justify-center text-cue-text hover:bg-cue-hover rounded-cue" title="Bold">
-          <Bold className="w-3 h-3" />
-        </button>
-        <button onClick={() => onApplyFormat('italic')} className="w-6 h-6 flex items-center justify-center text-cue-text hover:bg-cue-hover rounded-cue" title="Italic">
-          <Italic className="w-3 h-3" />
-        </button>
-        <button onClick={() => onApplyFormat('underline')} className="w-6 h-6 flex items-center justify-center text-cue-text hover:bg-cue-hover rounded-cue" title="Underline">
-          <Underline className="w-3 h-3" />
-        </button>
-        <button
-          onClick={onOpenTeleprompter}
-          className="flex items-center gap-2 px-3 py-1 bg-cue-soft hover:bg-cue-hover rounded-cue text-cue-text transition-all ml-auto"
-        >
-          <Play className="w-3 h-3" />
-          <span className="text-xs font-medium">Teleprompter</span>
-          <Zap className="w-2.5 h-2.5 text-cue-success" />
-        </button>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      side="right"
+      width="w-[360px]"
+      docked
+      bodyClassName="flex min-h-0 flex-1 flex-col"
+      header={
+        <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
+          <h2 id="cue-sheet-title" className="font-tape-display text-[18px] font-medium text-black">Notes</h2>
+          <button type="button" onClick={onClose} aria-label="Close notes" className="grid h-8 w-8 place-items-center rounded-full text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      }
+    >
+      <div className="flex items-center gap-0.5 border-b border-black/10 px-3 py-2" role="toolbar" aria-label="Format notes">
+        <button type="button" onClick={onDecreaseFontSize} className={TOOL} title="Smaller text">A−</button>
+        <button type="button" onClick={onIncreaseFontSize} className={TOOL} title="Larger text">A+</button>
+        <span className="mx-1 h-4 w-px bg-black/10" aria-hidden="true" />
+        <button type="button" onClick={() => onApplyFormat('bold')} className={TOOL} title="Bold" aria-label="Bold"><Bold className="h-3.5 w-3.5" /></button>
+        <button type="button" onClick={() => onApplyFormat('italic')} className={TOOL} title="Italic" aria-label="Italic"><Italic className="h-3.5 w-3.5" /></button>
+        <button type="button" onClick={() => onApplyFormat('underline')} className={TOOL} title="Underline" aria-label="Underline"><Underline className="h-3.5 w-3.5" /></button>
       </div>
       <div
         ref={scriptEditorRef}
         contentEditable
         onInput={onScriptChange}
-        className="w-full h-36 bg-cue-raised/50 border border-cue-hair rounded-cue px-3 py-2 text-sm text-cue-text outline-none focus:border-cue-lime/25 transition-colors overflow-y-auto"
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Notes"
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-black outline-none empty:before:text-[#9AA0A8] empty:before:content-[attr(data-placeholder)]"
         style={{ fontSize: `${currentFontSize}px` }}
         suppressContentEditableWarning
-        data-placeholder="Start typing your script here..."
+        data-placeholder="Write your intro, questions or talking points. Only you and your producers see them."
       />
-    </div>
+      <div className="flex-shrink-0 border-t-[1.5px] border-black p-3">
+        <button type="button" onClick={onOpenTeleprompter} className="flex w-full items-center justify-center gap-2 rounded-full bg-black py-2.5 text-[14px] font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
+          <Play className="h-4 w-4" /> Read as a teleprompter
+        </button>
+      </div>
+    </Sheet>
   );
 }

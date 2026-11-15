@@ -119,7 +119,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showInviteCard, setShowInviteCard] = useState(true);
   // One panel slot on the right: opening one closes the other.
   const [panel, setPanel] = useState<StudioPanel | null>(null);
-  const togglePanel = (next: StudioPanel) => setPanel((cur) => (cur === next ? null : next));
+  const togglePanel = (next: StudioPanel) => { setShowScriptEditor(false); setPanel((cur) => (cur === next ? null : next)); };
+  useEffect(() => { if (showScriptEditor) setPanel(null); }, [showScriptEditor]);
   const closePanel = () => setPanel(null);
   const [showEndDropdown, setShowEndDropdown] = useState(false);
   const endDropdownRef = useRef<HTMLDivElement>(null);
@@ -316,18 +317,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
           {/* Video Area */}
           <div className="flex-1 flex flex-col min-h-0">
-            {showScriptEditor && (
-              <ScriptEditorPanel
-                scriptEditorRef={scriptEditorRef}
-                currentFontSize={currentFontSize}
-                onScriptChange={handleScriptChange}
-                onDecreaseFontSize={decreaseFontSize}
-                onIncreaseFontSize={increaseFontSize}
-                onApplyFormat={applyFormat}
-                onOpenTeleprompter={() => handleOpenTeleprompter(setPinnedParticipantId, setCarouselPage)}
-              />
-            )}
-
             <div className="flex-1 relative flex items-center justify-center px-0 pb-3 min-h-0">
               <div className={`relative w-full h-full max-w-full max-h-full mx-auto transition-all duration-300`}>
                 <GuestBackstage
@@ -463,6 +452,17 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           </div>
         </div>
 
+      <ScriptEditorPanel
+        open={showScriptEditor}
+        onClose={() => setShowScriptEditor(false)}
+        scriptEditorRef={scriptEditorRef}
+        currentFontSize={currentFontSize}
+        onScriptChange={handleScriptChange}
+        onDecreaseFontSize={decreaseFontSize}
+        onIncreaseFontSize={increaseFontSize}
+        onApplyFormat={applyFormat}
+        onOpenTeleprompter={() => handleOpenTeleprompter(setPinnedParticipantId, setCarouselPage)}
+      />
       <ParticipantsSidebar
         isOpen={panel === 'people'}
         onClose={closePanel}
