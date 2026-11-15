@@ -37,6 +37,7 @@ import { SidebarIconRail, type StudioPanel } from '@/components/studio/SidebarIc
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSceneSources } from '@/components/studio/backstage/useSceneSources';
+import { isHoldingScene } from '@/components/studio/modals/GoLiveChecks';
 import '../../../app/studio/script-editor.css';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
@@ -300,6 +301,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       {canRun && <SceneHotkeys scene={backstage.liveScene} socket={socket} sessionId={sessionId} studio={studio} />}
 
       <StudioTopBar
+        holdingScene={isHoldingScene(backstage.liveScene?.active?.name) ? backstage.liveScene?.active?.name : undefined}
         sessionId={sessionId}
         title={sessionName}
         isHost={isHost}
@@ -529,7 +531,12 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           flips, so the exit animation never plays and the modal hard-cuts out. */}
       <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
       <StudioSettings isOpen={showStudioSettings} onClose={() => setShowStudioSettings(false)} />
-      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={requestedSetup ?? backstage.liveScene?.setupId} />
+      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={requestedSetup ?? backstage.liveScene?.setupId}
+        preflight={canRun ? {
+          micOn: isMicOn, cameraOn: isCameraOn, micStream: localMicStream ?? null, scene: backstage.liveScene ?? null,
+          failed: sceneSources.failed, needs: sceneSources.needs,
+          onScene: (sceneId) => { const ls = backstage.liveScene; if (ls) socket?.emit('scene:set', { sessionId, setupId: ls.setupId, sceneId }); },
+        } : undefined} />
 
 
 

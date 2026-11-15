@@ -1,0 +1,121 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, ExternalLink } from 'lucide-react';
+import type { LiveScene } from '@/lib/studio/routing';
+
+/**
+ * The last look before going live, at the top of the Go live dialog. Built
+ * from what goes wrong on real first streams: a black screen or no sound
+ * (OBS forum, Uscreen support: a muted mic or an unplugged source), the wrong
+ * scene on air, and keys missing (StreamYard's first-stream checklist). The
+ * mic check listens for real sound rather than trusting the mute button;
+ * YouTube's Live Control Room shows the same "is it working" view before you
+ * go public. Nothing here blocks Go live: it says what to look at.
+ */
+
+export interface PreflightInput {
+  micOn: boolean;
+  cameraOn: boolean;
+  micStream: MediaStream | null;
+  scene: LiveScene | null;
+  /** Scene devices this computer could not open. */
+  failed: string[];
+  /** Scene sources waiting for a pick (a screen or window to share). */
+  needs: string[];
+  onScene: (sceneId: string) => void;
+}
+
+const HOLDING = /starting|soon|brb|be right back|intermission|break|pause/i;
+export const isHoldingScene = (name?: string) => Boolean(name && HOLDING.test(name));
+
+/** Has the mic picked up real sound in the last few seconds? */
+function useHearing(stream: MediaStream | null, on: boolean): { level: number; heard: boolean } {
+  const [level, setLevel] = useState(0);
+  const [heard, setHeard] = useState(false);
+  const lastLoud = useRef(0);
+  useEffect(() => {
+    const track = stream?.getAudioTracks()[0];
+    if (!on || !track || track.readyState !== 'live') { setLevel(0); setHeard(false); return; }
+    const ctx = new AudioContext();
+    const src = ctx.createMediaStreamSource(new MediaStream([track]));
+    const an = ctx.createAnalyser();
+    an.fftSize = 512;
+    src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const t = window.setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length);
+      const l = Math.min(1, rms * 8);
+      setLevel(l);
+      if (l > 0.08) lastLoud.current = Date.now();
+      setHeard(Date.now() - lastLoud.current < 4000);
+    }, 120);
+    return () => { window.clearInterval(t); src.disconnect(); void ctx.close(); };
+  }, [stream, on]);
+  return { level, heard };
+}
+
+function Row({ ok, title, children }: { ok: boolean; title: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-3 px-3.5 py-3">
+      <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${ok ? 'bg-[#C7F000]' : 'bg-[#FFE7A3]'}`} aria-hidden>
+        {ok ? <Check size={12} strokeWidth={3} /> : <AlertTriangle size={11} strokeWidth={2.5} />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] font-semibold">{title}<span className="sr-only">{ok ? ' (ready)' : ' (check this)'}</span></p>
+        {children && <div className="mt-0.5 text-[13px] text-[#4A4E55]">{children}</div>}
+      </div>
+    </li>
+  );
+}
+
+export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs, onScene }: PreflightInput) {
+  const { level, heard } = useHearing(micStream, micOn);
+  const active = scene?.active;
+  const sourcesOk = failed.length === 0 && needs.length === 0;
+  const notes = [
+    !micOn || !heard ? 1 : 0,
+    !sourcesOk ? 1 : 0,
+  ].reduce((a, b) => a + b, 0);
+
+  return (
+    <section aria-label="Before you go live" className="space-y-2">
+      <p className="text-[14px] font-semibold">Before you go live{notes > 0 && <span className="ml-2 font-normal text-[#6B6F76]">{notes} to look at</span>}</p>
+      <ul className="divide-y divide-black/10 rounded-[16px] border-[1.5px] border-black">
+        {!micOn ? (
+          <Row ok={false} title="Your mic is off">Viewers will not hear you. Turn it on in the bar below, or go live muted on purpose.</Row>
+        ) : (
+          <Row ok={heard} title={heard ? 'Mic is picking you up' : 'Say something to check your mic'}>
+            <span className="mt-1 flex h-1.5 w-40 overflow-hidden rounded-full bg-[#E3E5E8]" role="meter" aria-label="Mic level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}>
+              <span className="h-full rounded-full bg-black transition-[width] duration-100" style={{ width: `${Math.round(level * 100)}%` }} />
+            </span>
+          </Row>
+        )}
+        <Row ok={cameraOn} title={cameraOn ? 'Camera is on' : 'Your camera is off'}>{!cameraOn && 'Fine for a screen-only show; otherwise turn it on below.'}</Row>
+        {scene ? (
+          <Row ok={sourcesOk} title={`Opens on: ${active?.name ?? 'first scene'}`}>
+            {scene.scenes.length > 1 && (
+              <span className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Opening scene">
+                {scene.scenes.map((s) => (
+                  <button key={s.id} type="button" role="radio" aria-checked={s.id === active?.id} onClick={() => onScene(s.id)}
+                    className={`rounded-full border-[1.5px] px-2.5 py-0.5 text-[12px] font-medium ${s.id === active?.id ? 'border-black bg-black text-white' : 'border-[#C9CDD2] bg-white text-black hover:border-black'}`}>{s.name}</button>
+                ))}
+              </span>
+            )}
+            {failed.length > 0 && <span className="mt-1 block">Not connected to this computer: {failed.join(', ')}. That part of the scene will be empty.</span>}
+            {needs.length > 0 && <span className="mt-1 block">This scene shows a screen or window you have not picked yet. Pick it from the stage first.</span>}
+            {isHoldingScene(active?.name) && <span className="mt-1 block">A holding scene: switch to your main scene when you start. Cue reminds you while it is up.</span>}
+            <a href={`/dashboard/setups/${scene.setupId}/scenes`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-medium text-black underline underline-offset-2">
+              Edit scenes in a new tab <ExternalLink size={12} aria-hidden />
+            </a>
+          </Row>
+        ) : (
+          <Row ok title="Shows the people on stage">No setup is in use, so the stream shows everyone on stage as tiles.</Row>
+        )}
+      </ul>
+    </section>
+  );
+}

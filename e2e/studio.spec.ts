@@ -59,11 +59,20 @@ test('Go live: pick a setup on home, land in the studio on its scenes with the G
   const sheet = page.getByRole('dialog', { name: 'Go live' });
   // A setup that is not the default, to prove the choice is carried through.
   await sheet.getByRole('radio', { name: /^podcast\b/i }).click();
+  // Each setup can be fixed in the editor before the show.
+  await expect(sheet.getByRole('link', { name: /Edit scenes of podcast/i })).toHaveAttribute('href', /\/dashboard\/setups\/[a-f0-9]+\/scenes$/);
+  await page.screenshot({ path: 'e2e/.results/golive-chooser.png' });
   await sheet.getByRole('button', { name: /^Go live$/ }).click();
   await page.waitForURL(/\/studio\//, { timeout: 60_000 });
   try {
     await page.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 });
     await expect(page.getByRole('dialog', { name: /Go live/i })).toBeVisible({ timeout: 60_000 });
+    // The last look before going live: the mic really hears sound (Chrome's fake mic beeps), the opening scene is named.
+    const checks = page.getByRole('region', { name: 'Before you go live' });
+    await expect(checks).toBeVisible();
+    await expect(checks.getByText(/^Opens on: /)).toBeVisible();
+    await expect(checks.getByText('Mic is picking you up')).toBeVisible({ timeout: 20_000 });
+    await page.screenshot({ path: 'e2e/.results/golive-checks.png' });
     expect(new URL(page.url()).search).toBe('');
     // The session now runs the podcast setup.
     await expect.poll(() => mongo(`const u=db.users.findOne({email:"${E2E.email}"}); const s=db.sessions.find({userId:u._id,createdAt:{$gt:new Date(${since})}}).toArray()[0]; const st=s&&s.live&&db.setups.findOne({_id:s.live.setupId}); print(st?st.name:"none")`), { timeout: 30_000 }).toBe('podcast');

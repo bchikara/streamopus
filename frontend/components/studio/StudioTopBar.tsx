@@ -64,6 +64,24 @@ function StatusLine({ roomRecording, durationMs }: { roomRecording: boolean; dur
   return null;
 }
 
+/**
+ * Live on a holding scene ("Starting soon", "Be right back"): how long it has
+ * been up, amber after 5 minutes. Streamers report leaving one up for hours
+ * by mistake until chat noticed (r/Twitch).
+ */
+function HoldingReminder({ scene }: { scene: string }) {
+  const [since] = useState(() => Date.now());
+  const [, tick] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 1000); return () => window.clearInterval(t); }, []);
+  const sec = Math.floor((Date.now() - since) / 1000);
+  const long = sec >= 300;
+  return (
+    <span role="status" className={`hidden items-center gap-1.5 rounded-full border-[1.5px] px-3 py-1.5 text-[13px] font-medium tabular-nums sm:inline-flex ${long ? 'border-black bg-[#FFE7A3]' : 'border-[#C9CDD2] bg-white'}`}>
+      Viewers see “{scene}” · {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}
+    </span>
+  );
+}
+
 interface StudioTopBarProps {
   sessionId: string;
   title: string;
@@ -75,6 +93,8 @@ interface StudioTopBarProps {
   onSettings: () => void;
   onInvite: () => void;
   onLiveStream: () => void;
+  /** The on-air scene's name when it is a holding scene (Starting soon, BRB). */
+  holdingScene?: string;
 }
 
 export function StudioTopBar(p: StudioTopBarProps) {
@@ -103,6 +123,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
         <div className="flex shrink-0 justify-center"><StatusLine roomRecording={p.roomRecording} durationMs={p.recordingDurationMs} /></div>
 
         <div className="flex flex-1 items-center justify-end gap-2">
+          {live.live && p.holdingScene && <HoldingReminder key={p.holdingScene} scene={p.holdingScene} />}
           {live.live ? (
             <button type="button" onClick={p.onLiveStream} className={`inline-flex items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-semibold ${live.failing ? 'bg-[#FFB020]' : 'bg-[#FF3B1F] text-white'} ${FOCUS}`}>
               <span className="h-2 w-2 animate-pulse rounded-full bg-current" aria-hidden="true" />

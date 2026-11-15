@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Loader2, Radio, Users, X } from 'lucide-react';
+import { Loader2, Pencil, Radio, Users, X } from 'lucide-react';
 import { listSetups, PLATFORM_NAME, type Platform, type Setup } from '../setups/api';
 import { useStartLive } from './useStartLive';
 import { CARD_PICK } from '../ui';
@@ -14,7 +14,11 @@ import { CARD_PICK } from '../ui';
  * "speed to the first stream"); Restream's New Stream asks where you stream
  * from before anything else. Two ways in: straight to the Go live dialog
  * (solo, the setup's destinations ready), or into the room first to bring
- * guests on (StreamYard's "enter studio, then Go live").
+ * guests on (StreamYard's "enter studio, then Go live"). The setup used last
+ * comes first (Streamlabs and Restream reopen on your last settings). Each
+ * setup has an "Edit scenes" link for a last fix before the show (owner,
+ * 2026-11-15); research found no product that makes editing a step of going
+ * live, so it is a link, and the editor's own Go live carries on from there.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
@@ -35,7 +39,7 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
     let alive = true;
     void listSetups().then((list) => {
       if (!alive) return;
-      const sorted = (list ?? []).slice().sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || +new Date(b.lastUsedAt ?? 0) - +new Date(a.lastUsedAt ?? 0));
+      const sorted = (list ?? []).slice().sort((a, b) => +new Date(b.lastUsedAt ?? 0) - +new Date(a.lastUsedAt ?? 0) || Number(b.isDefault) - Number(a.isDefault));
       setSetups(sorted);
       setPick((p) => p || sorted[0]?.id || '');
     });
@@ -45,6 +49,7 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
   }, [open, onClose]);
 
   const chosen = setups?.find((s) => s.id === pick);
+  const lastUsed = setups?.find((s) => s.lastUsedAt)?.id;
   const go = (live: boolean) => void start({ setupId: chosen?.id, name: chosen?.name, live });
 
   return (
@@ -68,15 +73,18 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
               ) : (
                 <ul role="radiogroup" aria-label="Setup" className="space-y-2">
                   {setups.map((s) => (
-                    <li key={s.id}>
+                    <li key={s.id} className="relative">
                       <button type="button" role="radio" aria-checked={pick === s.id} onClick={() => setPick(s.id)}
-                        className={`flex w-full items-start gap-3 !p-3.5 text-left ${CARD_PICK}`}>
+                        className={`flex w-full items-start gap-3 !p-3.5 !pr-32 text-left ${CARD_PICK}`}>
                         <span className={`mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 border-black ${pick === s.id ? 'bg-black' : ''}`}>{pick === s.id && <span className="h-1.5 w-1.5 rounded-full bg-[#C7F000]" />}</span>
                         <span className="min-w-0">
-                          <span className="flex items-center gap-2 text-[16px] font-semibold">{s.name}{s.isDefault && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 text-[11px] font-semibold">Default</span>}</span>
+                          <span className="flex items-center gap-2 text-[16px] font-semibold">{s.name}{s.id === lastUsed ? <span className="rounded-full bg-[#C7F000] px-2 py-0.5 text-[11px] font-semibold">Last used</span> : s.isDefault && <span className="rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[11px] font-semibold ring-1 ring-[#E3E5E8]">Default</span>}</span>
                           <span className="mt-0.5 block text-[14px] text-[#4A4E55]">{s.scenes.length} scene{s.scenes.length === 1 ? '' : 's'} · {where(s)}</span>
                         </span>
                       </button>
+                      <Link href={`/dashboard/setups/${s.id}/scenes`} onClick={onClose} className={`absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>
+                        <Pencil size={13} aria-hidden /> Edit scenes<span className="sr-only"> of {s.name}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>

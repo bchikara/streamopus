@@ -7,6 +7,8 @@ import { PLATFORMS, type Platform } from './liveStreamPlatforms';
 import { logger } from '@/lib/logger';
 import { STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
 import { SetupPicker, type SetupDestinationFull } from './SetupPicker';
+import { GoLiveChecks, type PreflightInput } from './GoLiveChecks';
+import { API_BASE_URL } from '@/lib/api-config';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -37,13 +39,15 @@ interface LiveStreamPanelProps {
   roomName?: string;
   /** The setup the show is using (its scenes are live): picked automatically. */
   preferSetupId?: string;
+  /** What the studio knows right now, for the checks before going live. */
+  preflight?: PreflightInput;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+/** The configured API address (the page's host on port 8000 only worked in development). */
 function apiBase(): string {
-  if (typeof window === 'undefined') return 'http://localhost:8000';
-  return `${window.location.protocol}//${window.location.hostname}:8000`;
+  return API_BASE_URL;
 }
 
 function authHeaders(): HeadersInit {
@@ -69,7 +73,7 @@ async function apiFetch(path: string, init?: RequestInit) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, preferSetupId }: LiveStreamPanelProps) {
+export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, preferSetupId, preflight }: LiveStreamPanelProps) {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -302,6 +306,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     >
       <div className="max-h-[62vh] space-y-5 overflow-y-auto pr-1">
         {globalError && <p role="alert" className="rounded-[12px] border-[1.5px] border-[#FF3B1F] px-3 py-2 text-[13px] text-[#C42A14]">{globalError}</p>}
+
+        {!isStreaming && preflight && <GoLiveChecks {...preflight} />}
 
         <SetupPicker disabled={isStreaming} onApply={applySetup} preferId={preferSetupId} active={setupName} />
 
