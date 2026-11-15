@@ -13,7 +13,7 @@ import { Search } from 'lucide-react';
 
 export interface Command { id: string; label: string; hint?: string; href?: string; run?: () => void; keywords?: string }
 
-export interface StudioKeys { record: () => void; invite: () => void; go: (href: string) => void; openSearch: () => void; openHelp: () => void }
+export interface StudioKeys { record: () => void; invite: () => void; goLive: () => void; go: (href: string) => void; openSearch: () => void; openHelp: () => void }
 
 /** Single-key shortcuts for the home. Ignored while typing or when a modifier other than ⌘K is held. */
 export function useStudioKeys(k: StudioKeys) {
@@ -24,7 +24,7 @@ export function useStudioKeys(k: StudioKeys) {
       if (e.metaKey || e.ctrlKey || e.altKey || el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
       if (document.querySelector('[role="dialog"]')) return;
       const key = e.key.toLowerCase();
-      const map: Record<string, () => void> = { r: k.record, i: k.invite, l: () => k.go('/dashboard/hosting'), b: () => k.go('/dashboard/schedule?book=1'), '?': k.openHelp, '/': k.openSearch };
+      const map: Record<string, () => void> = { r: k.record, i: k.invite, l: k.goLive, b: () => k.go('/dashboard/schedule?book=1'), '?': k.openHelp, '/': k.openSearch };
       const fn = map[key];
       if (fn) { e.preventDefault(); fn(); }
     };

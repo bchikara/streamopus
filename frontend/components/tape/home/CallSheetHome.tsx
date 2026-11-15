@@ -38,7 +38,7 @@ export function CallSheetHome() {
   const next = home.upcoming.find((b) => !b.started);
   const actions = useStudioActions(next, home.openLink);
   const m = useHomeMutations();
-  const keys = useMemo(() => ({ record: actions.record, invite: actions.invite, go, openSearch: () => setOpen(true), openHelp: () => setHelp(true) }), [actions.record, actions.invite, go]);
+  const keys = useMemo(() => ({ record: actions.record, invite: actions.invite, goLive: actions.goLive, go, openSearch: () => setOpen(true), openHelp: () => setHelp(true) }), [actions.record, actions.invite, actions.goLive, go]);
   useStudioKeys(keys);
 
   const groups = showFilter ? home.groups.filter((g) => g.showId === showFilter) : home.groups;
@@ -48,7 +48,7 @@ export function CallSheetHome() {
   const commands: Command[] = [
     { id: 'rec', label: 'Start a take', hint: 'R', run: actions.record, keywords: 'record new' },
     { id: 'invite', label: 'Copy a guest link', hint: 'I', run: actions.invite, keywords: 'invite guest join' },
-    { id: 'live', label: 'Go live', hint: 'L', href: '/dashboard/hosting', keywords: 'stream broadcast' },
+    { id: 'live', label: 'Go live', hint: 'L', run: actions.goLive, keywords: 'stream broadcast twitch youtube' },
     { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule?book=1', keywords: 'schedule calendar' },
     { id: 'library', label: 'Library', hint: 'G L', href: '/dashboard/library', keywords: 'shows recordings sessions' },
     { id: 'clips', label: 'Review moments', href: '/dashboard/grow', keywords: 'clips ai' },
@@ -85,7 +85,7 @@ export function CallSheetHome() {
             </div>
           )}
           <aside className="order-first space-y-8 lg:order-none lg:sticky lg:top-24 lg:self-start">
-            <Console onRecord={actions.record} onInvite={actions.invite} busy={actions.busy} />
+            <Console onRecord={actions.record} onInvite={actions.invite} onGoLive={actions.goLive} busy={actions.busy} />
             <NeedsYou needs={home.needs} onReview={onReview} />
             <div className="hidden lg:block"><Crew name={user?.name} picture={user?.picture} present={home.present} /></div>
             <div className="hidden lg:block"><Shows shows={home.shows} onCleanup={m.deleteShows} /></div>

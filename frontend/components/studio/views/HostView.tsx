@@ -114,6 +114,14 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showInvitePeople, setShowInvitePeople] = useState(false);
   const [showStudioSettings, setShowStudioSettings] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
+  // Home's "Go live" lands here with ?golive=1: open the Go live dialog once, then drop the flag so a refresh does not reopen it.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('golive') !== '1') return;
+    setShowLiveStreamPanel(true);
+    url.searchParams.delete('golive');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search);
+  }, []);
   const [showInviteCard, setShowInviteCard] = useState(true);
   // One panel slot on the right: opening one closes the other.
   const [panel, setPanel] = useState<StudioPanel | null>(null);
