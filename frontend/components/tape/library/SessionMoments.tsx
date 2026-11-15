@@ -1,6 +1,7 @@
 'use client';
 
 import { api } from '@/lib/api';
+import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import type { Moment, SessionTake } from './data';
 
 /**
@@ -23,7 +24,7 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
   const undo = (m: Moment) => { onChange(m.id, 'suggested'); void api.patch(`/api/clips/${m.id}`, { status: 'suggested' }); };
 
   if (clips.length === 0) {
-    return <p className="rounded-[16px] border border-[#E3E5E8] p-5 text-[15px] text-[#4A4E55]">No moments yet. Cue looks for them once the transcript is ready.</p>;
+    return <p className="rounded-[16px] bg-[#F6F7F8] p-5 text-[15px] text-[#4A4E55]">No moments yet. Cue looks for them once the transcript is ready.</p>;
   }
   const waiting = clips.filter((c) => c.status === 'suggested').length;
   return (
@@ -38,8 +39,8 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
             </span>
             <span className="flex items-center gap-2">
               {m.status === 'suggested' && <>
-                <button type="button" onClick={() => skip(m)} className={`rounded-full border-[1.5px] border-[#C9CDD2] px-4 py-1.5 text-[14px] font-medium hover:border-black ${FOCUS}`}>Skip</button>
-                <button type="button" onClick={() => keep(m)} className={`rounded-full bg-black px-4 py-1.5 text-[14px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>Keep</button>
+                <button type="button" onClick={() => skip(m)} className={BTN_SECONDARY}>Skip</button>
+                <button type="button" onClick={() => keep(m)} className={BTN_PRIMARY_SM}>Keep</button>
               </>}
               {m.status === 'discarded' && <><span className="text-[14px] text-[#6B6F76]">Skipped</span><button type="button" onClick={() => undo(m)} className={`rounded-full px-3 py-1.5 text-[14px] font-medium underline ${FOCUS}`}>Undo</button></>}
               {(m.status === 'rendering' || m.status === 'queued') && <span className="text-[14px] text-[#4A4E55]">Kept, cutting it now</span>}

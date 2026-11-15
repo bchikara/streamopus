@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { BTN_PRIMARY_SM } from '../ui';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { SceneRenderer } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
@@ -149,7 +150,7 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
         {draft && <Editor draft={draft} set={(b) => { setDraft(b); setState('idle'); }} />}
         {draft && (
           <div className="sticky bottom-0 flex items-center gap-3 border-t border-[#E3E5E8] bg-white py-3" title="Saving updates every setup that uses this brand, live streams included">
-            <button type="button" disabled={!dirty || state === 'saving'} onClick={() => void save()} className={`rounded-full bg-black px-5 py-2 text-[14px] font-semibold text-white disabled:opacity-40 ${FOCUS}`}>{state === 'saving' ? 'Saving…' : 'Save brand'}</button>
+            <button type="button" disabled={!dirty || state === 'saving'} onClick={() => void save()} className={BTN_PRIMARY_SM}>{state === 'saving' ? 'Saving…' : 'Save brand'}</button>
             {state === 'saved' && !dirty && <span className="flex items-center gap-1 text-[14px] text-[#4A4E55]"><Check size={15} /> Saved</span>}
             {state === 'error' && <span role="alert" className="text-[14px] text-[#C42A14]">Could not save the brand. Try again.</span>}
             {!confirmDel

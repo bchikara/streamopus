@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import Link from 'next/link';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
@@ -51,9 +52,8 @@ function Overview({ item, onMode }: { item: SessionDetail; onMode: (m: Mode) => 
           <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">A camera and a mic file for each person, every take.</p></dd></div>
         </dl>
         <div className="space-y-2">
-          {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full rounded-full bg-black px-5 py-3 text-[15px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
-          <button type="button" onClick={() => onMode('files')} className={`w-full rounded-full border-[1.5px] border-black px-5 py-3 text-[15px] font-medium hover:bg-black hover:text-white ${FOCUS}`}>Get the files</button>
-          <Link href={`/editor/${take.id}`} className={`flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[15px] font-medium text-[#4A4E55] hover:text-black ${FOCUS}`}><Pencil size={15} aria-hidden /> Open this take in the editor</Link>
+          {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
+          <button type="button" onClick={() => onMode('files')} className={`w-full ${BTN_SECONDARY}`}>Get the files</button>
         </div>
       </aside>
     </div>

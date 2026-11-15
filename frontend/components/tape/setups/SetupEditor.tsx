@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { BTN_PRIMARY, SEGMENT, SEGMENTED } from '../ui';
 import { Plus, Trash2 } from 'lucide-react';
 import { PlatformMark } from './PlatformMark';
 import { FIXED_URL, KEY_HELP, defaultFormat, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
@@ -17,7 +18,7 @@ const FIELD = 'w-full rounded-[12px] border border-[#C9CDD2] bg-white px-3 py-2.
 function DestinationRow({ d, onChange, onRemove }: { d: DestinationDraft; onChange: (d: DestinationDraft) => void; onRemove: () => void }) {
   const fixed = FIXED_URL[d.platform];
   return (
-    <li className="rounded-[16px] border border-[#E3E5E8] p-4">
+    <li className="rounded-[16px] border-[1.5px] border-black bg-white p-4">
       <div className="flex items-center gap-3">
         <PlatformMark platform={d.platform} className="h-8 w-8" />
         <select aria-label="Platform" value={d.platform} onChange={(e) => { const p = e.target.value as Platform; onChange({ ...d, platform: p, rtmpUrl: FIXED_URL[p] ?? '', format: defaultFormat(p) }); }} className={`${FIELD} !w-auto`}>
@@ -62,9 +63,9 @@ export function SetupEditor({ initial, saving, error, onSave, onDelete, onMakeDe
         </label>
         <fieldset className="text-[13px] text-[#6B6F76]">
           <legend>Quality</legend>
-          <div className="mt-1 flex rounded-full border border-[#E3E5E8] p-1">
+          <div className={`mt-1 ${SEGMENTED}`}>
             {(['720p', '1080p'] as const).map((q) => (
-              <button key={q} type="button" aria-pressed={draft.quality === q} onClick={() => setDraft({ ...draft, quality: q })} className={`rounded-full px-4 py-1.5 text-[15px] font-medium ${draft.quality === q ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{q}</button>
+              <button key={q} type="button" aria-pressed={draft.quality === q} onClick={() => setDraft({ ...draft, quality: q })} className={SEGMENT}>{q}</button>
             ))}
           </div>
         </fieldset>
@@ -81,7 +82,7 @@ export function SetupEditor({ initial, saving, error, onSave, onDelete, onMakeDe
 
       {error && <p role="alert" className="rounded-[12px] bg-[#FFF1EE] px-4 py-3 text-[15px] text-[#C42A14]">{error}</p>}
       <div className="flex flex-wrap items-center gap-3 border-t border-[#E3E5E8] pt-6">
-        <button type="submit" disabled={saving} className={`rounded-full bg-black px-6 py-3 text-[15px] font-medium text-white hover:bg-[#2a2a2a] disabled:opacity-60 ${FOCUS}`}>{saving ? 'Saving…' : 'Save setup'}</button>
+        <button type="submit" disabled={saving} className={BTN_PRIMARY}>{saving ? 'Saving…' : 'Save setup'}</button>
         {onMakeDefault && !isDefault && <button type="button" onClick={onMakeDefault} className={`rounded-full border-[1.5px] border-black px-5 py-3 text-[15px] font-medium hover:bg-black hover:text-white ${FOCUS}`}>Use by default</button>}
         {onDelete && <button type="button" onClick={onDelete} className={`ml-auto rounded-full px-4 py-3 text-[15px] font-medium text-[#C42A14] hover:bg-[#FFF1EE] ${FOCUS}`}>Delete setup</button>}
       </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { CalendarPlus, ChevronRight, Clock, Link2, Loader2, Mic, MicOff, Radio, Trash2, Video, VideoOff } from 'lucide-react';
@@ -68,7 +69,7 @@ export function NeedsYou({ needs, onReview }: { needs: Need[]; onReview: (takeId
     const next = items[Math.min(items.length - 1, Math.max(0, i + dir))];
     if (next) { e.preventDefault(); next.focus(); }
   };
-  const row = `flex w-full items-center gap-3 rounded-[14px] border border-[#E3E5E8] bg-white p-3 pr-11 text-left hover:border-black ${FOCUS}`;
+  const row = `flex w-full items-center gap-3 rounded-[14px] border-[1.5px] border-black bg-white p-3 pr-11 text-left hover:bg-[#F6F7F8] ${FOCUS}`;
   return (
     <section aria-labelledby="needs-title">
       <h2 id="needs-title" className="text-[17px] font-semibold">Needs you <span className="font-normal text-[#6B6F76]">{visible.length || ''}</span></h2>
@@ -113,7 +114,7 @@ export function Crew({ name, picture, present }: { name?: string; picture?: stri
             <li key={sid} className="rounded-[14px] border-2 border-black bg-white p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-[14px] font-semibold">{list[0].sessionName}</span>
-                <Link href={`/studio/${sid}`} className={`shrink-0 rounded-full bg-black px-3 py-1 text-[13px] font-medium text-white ${FOCUS}`}>Join</Link>
+                <Link href={`/studio/${sid}`} className={BTN_PRIMARY_SM}>Join</Link>
               </div>
               <ul className="mt-2 space-y-1.5">
                 {list.map((p) => (
@@ -169,7 +170,7 @@ export function Shows({ shows, onCleanup }: { shows: Show[]; onCleanup: (ids: st
           {confirm ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="flex-1">Delete {empty.length} show{empty.length === 1 ? '' : 's'} with no takes? This can&apos;t be undone.</span>
-              <button type="button" onClick={() => setConfirm(false)} className={`rounded-full border-[1.5px] border-[#C9CDD2] bg-white px-3 py-1 font-medium ${FOCUS}`}>Keep</button>
+              <button type="button" onClick={() => setConfirm(false)} className={BTN_SECONDARY}>Keep</button>
               <button type="button" disabled={working} onClick={async () => { setWorking(true); await onCleanup(empty.map((s) => s.id)); setWorking(false); setConfirm(false); }} className={`flex items-center gap-1.5 rounded-full bg-black px-3 py-1 font-medium text-white disabled:opacity-60 ${FOCUS}`}>
                 {working ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} Delete
               </button>

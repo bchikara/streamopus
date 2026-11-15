@@ -1,11 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { FOCUS } from '../ui';
+import { FOCUS, KBD, LIST_CARD } from '../ui';
 
 /**
- * Settings building blocks, matched to the home screen: groups are white
- * cards with a light border (home's "Needs you"), one setting per row with
+ * Settings building blocks, from the shared rules in ../ui: groups are white
+ * cards with a black outline (home's "Needs you"), one setting per row with
  * its name on the left and the control on the right (Linear, GitHub,
  * Discord settings), lime only for what is on.
  */
@@ -14,7 +14,7 @@ export function Group({ title, children }: { title?: string; children: ReactNode
   return (
     <section className="space-y-3">
       {title && <h3 className="text-[15px] font-semibold">{title}</h3>}
-      <div className="divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-[#E3E5E8] bg-white">{children}</div>
+      <div className={LIST_CARD}>{children}</div>
     </section>
   );
 }
@@ -49,5 +49,5 @@ export function Toggle({ label, hint, on, onChange }: { label: string; hint?: st
 
 /** A key, styled like the hints on the home screen. */
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="inline-block whitespace-nowrap rounded-md border border-[#C9CDD2] bg-white px-1.5 py-0.5 font-tape text-[13px] font-medium text-[#4A4E55]">{children}</kbd>;
+  return <kbd className={KBD}>{children}</kbd>;
 }

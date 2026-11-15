@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BTN_PRIMARY, BTN_PRIMARY_SM } from '../ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
@@ -112,9 +113,7 @@ function Booking({ r, now, onEdit, onCancel }: { r: Row; now: number; onEdit: ()
       <div className="flex flex-wrap items-center gap-2">
         <CopyLink s={s} />
         <Menu s={s} onEdit={onEdit} onCancel={onCancel} />
-        <Link href={`/studio/${s.id}`} className={on
-          ? `rounded-full border-2 border-black bg-[#C7F000] px-4 py-2 text-[14px] font-semibold shadow-[0_3px_0_0_#000] ${FOCUS}`
-          : `rounded-full bg-black px-4 py-2 text-[14px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>Enter studio</Link>
+        <Link href={`/studio/${s.id}`} className={BTN_PRIMARY_SM}>Enter studio</Link>
       </div>
     </li>
   );
@@ -194,7 +193,7 @@ export function SchedulePage() {
           <div className="rounded-[20px] border-2 border-dashed border-[#C9CDD2] p-8 text-center">
             <p className="font-tape-display text-[24px] font-medium">Plan your next recording</p>
             <p className="mx-auto mt-2 max-w-md text-[16px] text-[#4A4E55]">Pick a time, then send your guest one link. They join from the browser, no account needed.</p>
-            <button type="button" onClick={() => setForm({})} className={`mx-auto mt-5 flex items-center gap-2 rounded-full bg-black px-5 py-2.5 text-[15px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}><CalendarPlus size={16} /> Book a session</button>
+            <button type="button" onClick={() => setForm({})} className={`mx-auto mt-5 ${BTN_PRIMARY}`}><CalendarPlus size={16} /> Book a session</button>
           </div>
         )}
 

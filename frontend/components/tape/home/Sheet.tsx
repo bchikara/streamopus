@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { takeFrame, type Booking, type InFlight, type Readiness, type Take, type TakeGroup } from './data';
 import { Editable } from './Editable';
+import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 
 export interface Renames { show: (id: string, name: string) => Promise<boolean>; take: (id: string, name: string) => Promise<boolean> }
 
@@ -83,8 +84,8 @@ function BookingLine({ b }: { b: Booking }) {
           <p className="mt-1 text-[14px] text-[#4A4E55]">{b.started ? `Started ${Math.max(1, Math.round((Date.now() - b.at) / 60000))} min ago` : inWords(b.at)} · {guestsLine(b)}</p>
         </div>
         <div className="flex gap-2">
-          {!b.invitees && !b.people.length && !b.started && <Link href={`/dashboard/schedule?edit=${b.id}`} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium ${FOCUS}`}><UserPlus size={15} /> Invite</Link>}
-          <Link href={`/studio/${b.id}`} className={`rounded-full bg-black px-4 py-2 text-[14px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>{b.started ? 'Rejoin' : 'Enter studio'}</Link>
+          {!b.invitees && !b.people.length && !b.started && <Link href={`/dashboard/schedule?edit=${b.id}`} className={BTN_SECONDARY}><UserPlus size={15} /> Invite</Link>}
+          <Link href={`/studio/${b.id}`} className={BTN_PRIMARY_SM}>{b.started ? 'Rejoin' : 'Enter studio'}</Link>
         </div>
         {b.people.length > 0 && (
           <ul className="w-full basis-full space-y-2 border-t border-[#E3E5E8] pt-3" aria-label={`Who is coming to ${b.name}`}>
@@ -128,7 +129,7 @@ function NothingBooked() {
     <Line when={<span className="block font-tape-display text-[22px] font-medium text-[#9AA0A8]">Next</span>}>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-2 border-dashed border-[#C9CDD2] p-4">
         <p className="text-[16px] text-[#4A4E55]">Nothing booked. Pick a time and send your guest one link.</p>
-        <Link href="/dashboard/schedule?book=1" className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium hover:bg-black hover:text-white ${FOCUS}`}><CalendarPlus size={15} /> Book a session</Link>
+        <Link href="/dashboard/schedule?book=1" className={BTN_SECONDARY}><CalendarPlus size={15} /> Book a session</Link>
       </div>
     </Line>
   );
@@ -177,7 +178,7 @@ function GroupLine({ g, momentsByTake, onReview, renames }: { g: TakeGroup; mome
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px]">
               <GroupSafety takes={g.takes} />
               {withMoments && (
-                <button type="button" onClick={() => onReview(withMoments.id, g.showName)} className={`rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold hover:shadow-[0_3px_0_0_#000] ${FOCUS}`}>
+                <button type="button" onClick={() => onReview(withMoments.id, g.showName)} className={BTN_PRIMARY_SM}>
                   Review {moments} moment{moments === 1 ? '' : 's'}
                 </button>
               )}

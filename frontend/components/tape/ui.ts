@@ -3,11 +3,17 @@
  * 2026-11-15: "theme not matching across the app"). Use these instead of
  * hand-written variants.
  *
- * - Main action: lime with a black outline and the hard drop shadow.
- * - Other buttons: white with a black outline, no shadow.
- * - Cards and list rows: grey panels, no border, no shadow; a black outline
- *   on hover or when selected.
- * - Dialogs and menus: white, black outline, hard drop shadow.
+ * Taken from the home screen's strongest part (the Record / Go live / Book
+ * block), so every screen speaks the same language:
+ * - Main action: lime, 2px black outline, hard drop shadow. One per area.
+ * - Every other button: white with a 1.5px black outline, no shadow. No
+ *   black-filled buttons.
+ * - Selected (side lists, tabs, segmented choices): black fill, white text.
+ * - Text boxes, search and dropdowns: 1.5px black outline.
+ * - Panels: grey, no border. Lists and setting rows inside a white card with
+ *   a 1.5px black outline.
+ * - Dialogs and menus: white, 2px black outline, hard drop shadow.
+ * - Switches: lime when on.
  * - Video and scene previews stay dark.
  */
 
@@ -15,7 +21,17 @@ export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visibl
 
 export const BTN_PRIMARY = `inline-flex items-center justify-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
 export const BTN_SECONDARY = `inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
-export const BTN_DARK = `inline-flex items-center justify-center gap-1.5 rounded-full bg-black px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#2B2E33] disabled:opacity-50 ${FOCUS}`;
+/** The main action at a smaller size, for rows and toolbars. */
+export const BTN_PRIMARY_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 py-1.5 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
+/** Selected item in a side list or tab row. */
+export const SELECTED = 'bg-black font-medium text-white';
+export const INPUT = 'w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[15px] text-black outline-none placeholder:text-[#9AA0A8] focus-visible:shadow-[0_0_0_3px_#C7F000]';
+/** A row of choices (720p / 1080p / 4K): outlined track, the chosen one filled black. */
+export const SEGMENTED = 'flex gap-1 rounded-full border-[1.5px] border-black bg-white p-1';
+export const SEGMENT = `rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
+/** White card for a list or setting rows. */
+export const LIST_CARD = 'divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white';
+export const KBD = 'inline-block whitespace-nowrap rounded-md border border-[#C9CDD2] bg-white px-1.5 py-0.5 text-[12px] font-medium text-[#4A4E55]';
 
 export const CARD = 'rounded-[20px] bg-[#F6F7F8] p-2';
 /** A card you click or pick: outlined on hover and when selected (`data-selected` or aria-pressed/checked). */

@@ -14,7 +14,7 @@ import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserT
 import type { SceneTemplate } from './scenes/templates';
 import { BrandPanel } from './BrandPanel';
 import { useStartLive } from '../golive/useStartLive';
-import { BTN_DARK, BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import type { Brand } from '@/lib/stage/brand';
 
 /**
@@ -67,7 +67,7 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
             {templated === 'saved' ? <Check size={15} /> : <LayoutTemplate size={15} />}{templated === 'saved' ? 'Saved as template' : templated === 'error' ? 'Could not save. Retry' : 'Save as template'}
           </button>
           <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={BTN_SECONDARY}><Copy size={15} /> Duplicate</button>
-          <Link href={`/dashboard/setups/${setup.id}/scenes`} className={BTN_DARK}><Pencil size={15} /> Edit scenes</Link>
+          <Link href={`/dashboard/setups/${setup.id}/scenes`} className={BTN_SECONDARY}><Pencil size={15} /> Edit scenes</Link>
         </div>
       </div>
       {/* A setup is for going live: start straight from it (OBS and Streamlabs users press Go live from their scenes), or open the room first for guests. */}

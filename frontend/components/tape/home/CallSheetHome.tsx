@@ -78,7 +78,7 @@ export function CallSheetHome() {
               {filterShows.length > 1 && (
                 <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by show">
                   {[[null, 'All shows'] as const, ...filterShows].map(([id, name]) => (
-                    <button key={id ?? 'all'} type="button" aria-pressed={showFilter === id} onClick={() => setShowFilter(id)} className={`max-w-[220px] truncate rounded-full border-[1.5px] px-3.5 py-1.5 text-[14px] font-medium ${showFilter === id ? 'border-black bg-black text-white' : 'border-[#E3E5E8] hover:border-black'} ${FOCUS}`}>{name}</button>
+                    <button key={id ?? 'all'} type="button" aria-pressed={showFilter === id} onClick={() => setShowFilter(id)} className={`max-w-[220px] truncate rounded-full border-[1.5px] px-3.5 py-1.5 text-[14px] font-medium ${showFilter === id ? 'border-black bg-black text-white' : 'border-black bg-white hover:bg-[#F6F7F8]'} ${FOCUS}`}>{name}</button>
                   ))}
                 </div>
               )}
