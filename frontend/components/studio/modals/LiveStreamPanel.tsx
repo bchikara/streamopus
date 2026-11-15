@@ -5,7 +5,7 @@ import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
 import { PLATFORMS, type Platform } from './liveStreamPlatforms';
 import { logger } from '@/lib/logger';
-import { STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
+import { STREAM_STARTED_EVENT, STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
 import { SetupPicker, type SetupDestinationFull } from './SetupPicker';
 import { GoLiveChecks, type PreflightInput } from './GoLiveChecks';
 import { API_BASE_URL } from '@/lib/api-config';
@@ -207,6 +207,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       }
     }));
     if (!results.some(Boolean)) setIsStreaming(false);
+    else window.dispatchEvent(new Event(STREAM_STARTED_EVENT));
   };
 
   // ─── Stop Live ─────────────────────────────────────────────────────────────
@@ -256,6 +257,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
         });
         egressIdRef.current[dest.format] = data.egressId;
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
+        window.dispatchEvent(new Event(STREAM_STARTED_EVENT));
       } catch (err) {
         setDestStatus(id, 'error', (err as Error).message);
       }

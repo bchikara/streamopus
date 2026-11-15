@@ -14,7 +14,8 @@ const AUDIO_QUALITY_BITRATES = {
   voice: 64_000,
   high: 192_000,
   maximum: 320_000,
-  lossless: 1_500_000,
+  // Opus tops out at 510 kbps; asking for more was silently capped.
+  lossless: 510_000,
 };
 
 /**

@@ -14,7 +14,11 @@ import { logger } from '@/lib/logger';
  */
 
 export const STREAM_STOPPED_EVENT = 'cue:stream-stopped-by-host';
+/** Sent by the Go live dialog when it starts a stream: check every 1.5 s until it is really out. */
+export const STREAM_STARTED_EVENT = 'cue:stream-started-by-host';
 const POLL_MS = 8000;
+const FAST_MS = 1500;
+const FAST_FOR_MS = 45_000;
 
 export interface LiveStatus { live: boolean; destinations: number; failing: number; dropped: boolean; dismiss: () => void }
 
@@ -41,11 +45,14 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
   const [state, setState] = useState({ live: false, destinations: 0, failing: 0, dropped: false });
   const wasLive = useRef(false);
   const stoppedAt = useRef(0);
+  const [changedAt, setChangedAt] = useState(0);
 
   useEffect(() => {
-    const onStop = () => { stoppedAt.current = Date.now(); };
+    const onStop = () => { stoppedAt.current = Date.now(); setChangedAt(Date.now()); };
+    const onStart = () => setChangedAt(Date.now());
     window.addEventListener(STREAM_STOPPED_EVENT, onStop);
-    return () => window.removeEventListener(STREAM_STOPPED_EVENT, onStop);
+    window.addEventListener(STREAM_STARTED_EVENT, onStart);
+    return () => { window.removeEventListener(STREAM_STOPPED_EVENT, onStop); window.removeEventListener(STREAM_STARTED_EVENT, onStart); };
   }, []);
 
   useEffect(() => {
@@ -77,9 +84,12 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
       }
     };
     void poll();
-    const timer = setInterval(() => void poll(), POLL_MS);
-    return () => { alive = false; clearInterval(timer); };
-  }, [enabled, sessionId]);
+    // Right after a start or stop, look often so the chip changes when the stream does.
+    const fast = Date.now() - changedAt < FAST_FOR_MS;
+    const timer = setInterval(() => void poll(), fast ? FAST_MS : POLL_MS);
+    const slow = fast ? window.setTimeout(() => setChangedAt(0), FAST_FOR_MS - (Date.now() - changedAt)) : undefined;
+    return () => { alive = false; clearInterval(timer); window.clearTimeout(slow); };
+  }, [enabled, sessionId, changedAt]);
 
   return { ...state, dismiss: () => setState((s) => ({ ...s, dropped: false })) };
 }

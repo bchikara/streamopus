@@ -7,6 +7,7 @@ import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings } from '@/types/recording';
+import { cameraLimits, micLine, micReport, qualityFits, qualityLabel, type VideoQuality } from '@/lib/media/capabilities';
 
 /**
  * Studio settings: your camera and mic, and how your recording is saved.
@@ -16,6 +17,9 @@ import type { RecordingQualitySettings } from '@/types/recording';
  * and the six-tab "All settings", which held a title field the top bar already
  * shows, a recording-mode switch and a transcript language that nothing read,
  * and four "coming soon" tabs. Each person's own recording uses these.
+ * Sizes the open camera cannot deliver are disabled (lib/media/capabilities).
+ * Browsers record audio as Opus, which tops out at 510 kbps, so the top
+ * choice says so instead of promising lossless.
  */
 
 type Video = RecordingQualitySettings['videoQuality'];
@@ -28,24 +32,26 @@ const VIDEO: ReadonlyArray<{ value: Video; label: string; note: string }> = [
   { value: '480p', label: '480p', note: 'Weak computers only' },
 ];
 const AUDIO: ReadonlyArray<{ value: Audio; label: string; note: string }> = [
-  { value: 'lossless', label: 'Lossless', note: 'For heavy editing' },
+  { value: 'lossless', label: 'Highest', note: '510 kbps, near lossless' },
   { value: 'maximum', label: '320 kbps', note: 'Music and sound design' },
   { value: 'high', label: '192 kbps', note: 'Best for most shows' },
   { value: 'voice', label: 'Voice', note: 'Talk only, smallest' },
 ];
 
-function Choice<T extends string>({ name, options, value, onChange, disabled }: { name: string; options: ReadonlyArray<{ value: T; label: string; note: string }>; value: T; onChange: (v: T) => void; disabled: boolean }) {
+function Choice<T extends string>({ name, options, value, onChange, disabled, off }: { name: string; options: ReadonlyArray<{ value: T; label: string; note: string }>; value: T; onChange: (v: T) => void; disabled: boolean; off?: (v: T) => string | null }) {
   return (
     <fieldset disabled={disabled} className="space-y-2">
       <legend className="mb-2 text-[14px] font-semibold text-black">{name}</legend>
       <div className="grid grid-cols-2 gap-2">
         {options.map((o) => {
           const on = o.value === value;
+          const why = off?.(o.value) ?? null;
+          const no = disabled || Boolean(why);
           return (
-            <label key={o.value} className={`cursor-pointer rounded-[14px] border-[1.5px] px-3 py-2.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-black ${on ? 'border-black bg-[#C7F000]' : 'border-black/20 bg-white hover:border-black'} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
-              <input type="radio" name={name} value={o.value} checked={on} onChange={() => onChange(o.value)} className="sr-only" />
+            <label key={o.value} className={`rounded-[14px] border-[1.5px] px-3 py-2.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-black ${on ? 'border-black bg-[#C7F000]' : 'border-black/20 bg-white'} ${no ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-black'}`}>
+              <input type="radio" name={name} value={o.value} checked={on} disabled={Boolean(why)} onChange={() => onChange(o.value)} className="sr-only" />
               <span className="block text-[14px] font-semibold text-black">{o.label}</span>
-              <span className="block text-[12px] text-[#4A4E55]">{o.note}</span>
+              <span className="block text-[12px] text-[#4A4E55]">{why ?? o.note}</span>
             </label>
           );
         })}
@@ -82,12 +88,14 @@ function DeviceSelect({ label, kind, devices, value, disabled, onPick }: { label
 
 export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { isRecording, qualitySettings, updateQualitySettings } = useRecording();
-  const { localStream, setCaptureQuality, switchDevice } = useResilientStudio();
+  const { localStream, localMicStream, setCaptureQuality, switchDevice } = useResilientStudio();
   const { settings } = useMediaSettings();
   const devices = useDevices(isOpen);
   const [busy, setBusy] = useState(false);
   const track = localStream?.getVideoTracks()[0];
   const actual = track?.getSettings();
+  const limits = cameraLimits(track);
+  const mic = micLine(micReport(localMicStream?.getAudioTracks()[0]));
   const run = async (job: () => Promise<void>) => {
     setBusy(true);
     try { await job(); } catch (e) { logger.error('Settings change failed', e); } finally { setBusy(false); }
@@ -102,6 +110,7 @@ export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: 
           <DeviceSelect label="Microphone" kind="audioinput" devices={devices} value={settings.selectedMicrophone} disabled={lock} onPick={(id) => void run(() => switchDevice('microphone', id))} />
         </div>
         <Choice name="Video" options={VIDEO} value={qualitySettings.videoQuality} disabled={lock}
+          off={(v) => (qualityFits(v as VideoQuality, limits) ? null : `This camera tops out at ${qualityLabel(limits!.top)}`)}
           onChange={(v) => { updateQualitySettings({ videoQuality: v }); void run(() => setCaptureQuality(v)); }} />
         {actual?.width && actual.height ? (
           <p className="-mt-3 text-[13px] text-[#4A4E55]">
@@ -109,6 +118,7 @@ export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: 
           </p>
         ) : null}
         <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />
+        {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} Recorded as Opus, the browser's audio format.</p>}
       </div>
     </Modal>
   );

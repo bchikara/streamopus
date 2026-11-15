@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, ExternalLink } from 'lucide-react';
 import type { LiveScene } from '@/lib/studio/routing';
+import { sourceKey } from '@/lib/stage/scene';
 
 /**
  * The last look before going live, at the top of the Go live dialog. Built
@@ -64,7 +65,7 @@ function Row({ ok, title, children }: { ok: boolean; title: string; children?: R
       <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${ok ? 'bg-[#C7F000]' : 'bg-[#FFE7A3]'}`} aria-hidden>
         {ok ? <Check size={12} strokeWidth={3} /> : <AlertTriangle size={11} strokeWidth={2.5} />}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 break-words">
         <p className="text-[14px] font-semibold">{title}<span className="sr-only">{ok ? ' (ready)' : ' (check this)'}</span></p>
         {children && <div className="mt-0.5 text-[13px] text-[#4A4E55]">{children}</div>}
       </div>
@@ -75,6 +76,8 @@ function Row({ ok, title, children }: { ok: boolean; title: string; children?: R
 export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs, onScene }: PreflightInput) {
   const { level, heard } = useHearing(micStream, micOn);
   const active = scene?.active;
+  // Name the layer ("Video capture"), never the device id, as the stage does.
+  const missing = Array.from(new Set((active?.layers ?? []).filter((l) => l.visible && failed.includes(sourceKey(l) ?? '')).map((l) => l.name)));
   const sourcesOk = failed.length === 0 && needs.length === 0;
   const notes = [
     !micOn || !heard ? 1 : 0,
@@ -105,7 +108,7 @@ export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs,
                 ))}
               </span>
             )}
-            {failed.length > 0 && <span className="mt-1 block">Not connected to this computer: {failed.join(', ')}. That part of the scene will be empty.</span>}
+            {failed.length > 0 && <span className="mt-1 block break-words">{missing.length ? `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'}` : 'A device in this scene is'} not connected to this computer, so that part of the scene will be empty. Plug it in, or pick another device in the scene.</span>}
             {needs.length > 0 && <span className="mt-1 block">This scene shows a screen or window you have not picked yet. Pick it from the stage first.</span>}
             {isHoldingScene(active?.name) && <span className="mt-1 block">A holding scene: switch to your main scene when you start. Cue reminds you while it is up.</span>}
             <a href={`/dashboard/setups/${scene.setupId}/scenes`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-medium text-black underline underline-offset-2">

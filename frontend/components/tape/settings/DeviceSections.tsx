@@ -1,5 +1,6 @@
 'use client';
 
+import { cameraLimits, qualityFits, qualityLabel } from '@/lib/media/capabilities';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Sparkles, Video } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -157,6 +158,7 @@ export function VideoSection() {
   const [effects, setEffects] = useState(false);
   const [error, setError] = useState('');
   const shown = useEffectPreview(stream, settings.videoEffect);
+  const limits = cameraLimits(stream?.getVideoTracks()[0]);
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => { if (video.current) video.current.srcObject = shown; }, [shown]);
   useEffect(() => () => stream?.getTracks().forEach((t) => t.stop()), [stream]);
@@ -202,11 +204,12 @@ export function VideoSection() {
           <button type="button" onClick={() => { setEffects(true); if (!stream) void start(); }} className={BTN_SECONDARY}><Sparkles size={15} /> Choose</button>
         </Row>
         <Toggle label="Mirror my video" hint="See yourself like a mirror. Only your own view; guests, recordings and the stream always get the true picture." on={mirror} onChange={setMirror} />
-        <Row title="Camera quality" hint="What your camera sends and records. Higher needs a faster computer and connection; 4K only if your camera supports it.">
+        <Row title="Camera quality" hint={limits ? `What your camera sends and records. This camera goes up to ${qualityLabel(limits.top)}${limits.maxFps ? ` at ${limits.maxFps} fps` : ''}.` : 'What your camera sends and records. Higher needs a faster computer and connection; 4K only if your camera supports it.'}>
           <div role="radiogroup" aria-label="Camera quality" className={SEGMENTED}>
-            {(['720p', '1080p', '4k'] as const).map((q) => (
-              <button key={q} type="button" role="radio" aria-checked={qualitySettings.videoQuality === q} onClick={() => updateQualitySettings({ videoQuality: q })} className={SEGMENT}>{q === '4k' ? '4K' : q}</button>
-            ))}
+            {(['720p', '1080p', '4k'] as const).map((q) => {
+              const fits = qualityFits(q, limits);
+              return <button key={q} type="button" role="radio" aria-checked={qualitySettings.videoQuality === q} disabled={!fits} title={fits ? undefined : `This camera tops out at ${qualityLabel(limits!.top)}`} onClick={() => updateQualitySettings({ videoQuality: q })} className={`${SEGMENT} disabled:cursor-not-allowed disabled:opacity-40`}>{qualityLabel(q)}</button>;
+            })}
           </div>
         </Row>
       </Group>
