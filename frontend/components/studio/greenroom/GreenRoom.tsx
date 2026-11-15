@@ -276,6 +276,15 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
     setTimeout(onEnter, 150);
   };
 
+  // Cameras are optional (about 40% keep theirs off): nobody is stuck behind the permission step.
+  const handleJoinWithoutDevices = () => {
+    if (!userName.trim()) { setNameError(true); return; }
+    setIsJoining(true);
+    updateMediaSettings({ cameraEnabled: false, microphoneEnabled: false });
+    sessionStorage.setItem('studio_setup_config', JSON.stringify({ userName, userRole }));
+    setTimeout(onEnter, 150);
+  };
+
   const handleAllowAccess = async () => {
     const got = await requestMediaStream(true, true);
     setPerm(got ? 'granted' : 'denied');
@@ -413,6 +422,11 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
               </button>
             )}
             {ready && <p className="mt-2.5 text-center text-[13px] text-[#6B6F76]">Nothing here is required. You can change any of it inside the studio too.</p>}
+            {!ready && (
+              <button type="button" onClick={handleJoinWithoutDevices} disabled={isJoining} className="mt-5 w-full rounded-full py-2.5 text-[14px] font-medium text-[#4A4E55] underline underline-offset-4 hover:text-black disabled:opacity-50">
+                {isJoining ? 'Joining…' : 'Join without camera or mic'}
+              </button>
+            )}
           </motion.div>
         </div>
       </div>
