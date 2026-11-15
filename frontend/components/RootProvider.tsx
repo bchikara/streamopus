@@ -13,6 +13,7 @@ import { ChatProvider } from '@/contexts/ChatContext';
 import { RecordingProvider } from '@/contexts/RecordingContext';
 import { ApolloClientProvider } from '@/lib/apollo/apollo-provider';
 import ClientHydrator from './ClientHydrator';
+import { MotionPreference } from './MotionPreference';
 
 interface RootProviderProps {
   children: ReactNode;
@@ -48,7 +49,7 @@ export default function RootProvider({ children }: RootProviderProps) {
                       <MediaSettingsProvider>
                         <RecordingProvider>
                           <ChatProvider>
-                            {children}
+                            <MotionPreference>{children}</MotionPreference>
                           </ChatProvider>
                         </RecordingProvider>
                       </MediaSettingsProvider>
