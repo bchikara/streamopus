@@ -94,14 +94,21 @@ export const takeJournal = {
     await done(tx);
   }),
 
-  appendChunk: (key: string, seq: number, blob: Blob) => safely('appendChunk', undefined, async (db) => {
+  // Stored as raw bytes, not a Blob: Safari's IndexedDB rejects Blob values (found
+  // 2026-11-14 with WebKit: every append failed, so Safari had no crash journal).
+  // The bytes are read before the transaction opens: awaiting inside one ends it.
+  appendChunk: async (key: string, seq: number, blob: Blob) => {
+    const data = await blob.arrayBuffer().catch(() => null);
+    if (!data) return;
+    return safely('appendChunk', undefined, async (db) => {
     const tx = db.transaction([CHUNKS, SEGMENTS], 'readwrite');
-    tx.objectStore(CHUNKS).put({ key, seq, blob });
+    tx.objectStore(CHUNKS).put({ key, seq, data });
     const segs = tx.objectStore(SEGMENTS);
     const get = segs.get(key);
     get.onsuccess = () => { if (get.result) segs.put({ ...get.result, lastChunkAt: Date.now() }); };
     await done(tx);
-  }),
+    });
+  },
 
   /** The segment reached the server: free its media, keep its record (proof of the numbering). */
   markUploaded: (key: string) => safely('markUploaded', undefined, async (db) => {
@@ -127,10 +134,11 @@ export const takeJournal = {
 
   /** The segment's media, rebuilt from its chunks (a valid file: the first chunk carries the header). */
   readBlob: (seg: JournalSegment) => safely<Blob | null>('readBlob', null, async (db) => {
-    const chunks = await all<{ seq: number; blob: Blob }>(db.transaction(CHUNKS).objectStore(CHUNKS).index('segment').getAll(seg.key));
+    // `blob` is how chunks were stored before 2026-11-14; still read so an older journal recovers.
+    const chunks = await all<{ seq: number; data?: ArrayBuffer; blob?: Blob }>(db.transaction(CHUNKS).objectStore(CHUNKS).index('segment').getAll(seg.key));
     if (!chunks.length) return null;
     chunks.sort((a, b) => a.seq - b.seq);
-    return new Blob(chunks.map((c) => c.blob), { type: seg.mimeType });
+    return new Blob(chunks.map((c) => c.data ?? c.blob ?? new ArrayBuffer(0)), { type: seg.mimeType });
   }),
 
   /** The take settled: forget it entirely. */
