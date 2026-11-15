@@ -16,6 +16,17 @@ import { logger } from '@/lib/logger';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import type { JoinRequestPayload, ParticipantTimeoutPayload } from '@/types/studio-events';
 
+/**
+ * A join that fails goes back to the green room at the same address, where a
+ * camera or mic problem is explained with a one-click fix. It used to go to
+ * /studio/setup/<id>, a page that no longer exists (a 404), e.g. when Safari
+ * asked for the camera again after a refresh and the answer took over 30 s.
+ */
+function backToGreenRoom(sessionId: string): void {
+  try { sessionStorage.removeItem(`cue:entered:${sessionId}`); } catch { /* per tab only */ }
+  window.location.assign(`/studio/${sessionId}`);
+}
+
 export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer') {
   const router = useRouter();
   const { user, loading: userLoading } = useUserProfile();
@@ -122,9 +133,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       } catch (err) {
         logger.error('[Host] Failed to join studio:', err as Error);
         isJoiningRef.current = false;
-        showToast('error', 'Failed to join studio. Redirecting to setup...');
+        showToast('error', 'Could not join the studio. Check your camera and mic, then try again.');
         connectionStateManager.leave().catch(e => logger.error('Leave error', e));
-        setTimeout(() => router.push(`/studio/setup/${sessionId}`), 1500);
+        setTimeout(() => backToGreenRoom(sessionId), 1500);
       }
     };
 
@@ -141,7 +152,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
         (connectionStateManager.isJoining() || connectionStateManager.isInSession(sessionId))
       ) {
         connectionStateManager.leave().catch(e => logger.error('Leave error', e));
-        router.push(`/studio/setup/${sessionId}`);
+        backToGreenRoom(sessionId);
       }
     }, 10000);
 
