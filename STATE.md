@@ -10,7 +10,7 @@ _Last updated: 2026-11-12 end of day (paused until the weekend; studio redesign 
 
 **Weekend pick-up, in order:**
 1. Owner reviews the studio (green room → studio → Scenes, Go live, Settings, Sounds, chat). Fix what they flag first; they send screenshots. Build, do not ask design-option questions (memory: cue-build-dont-ask-design).
-2. `setup-sources-verify` (tracker): add each source to a copy of a setup, go live to the local RTMP sink, record, check picture and sound. Never test on the owner's setups; duplicate and delete after.
+2. ~~`setup-sources-verify`~~ DONE 2026-11-14: every source recorded through the local stream; picture and sound correct, hidden and muted sources silent (-91 dB); fixed scrollbars in custom widgets and browser sources (`4fd49d309`). Not covered: desktop audio (human pick; Mac Chrome has none) and Streamlabs/StreamElements links (owner's account). Test script pattern: duplicate a setup by API, write scenes with the host's real device ids, set `Session.live`, go live to `rtmp://cue-rtmp:1935/live`, record `rtmp://localhost:19350/live/<key>`, measure sound with ffmpeg `volumedetect` and a 1 kHz bandpass; delete the copy and the R2 assets after.
 3. `studio-performance`: route timings on a production build (`next build` in a separate checkout or distDir, never over the running dev `.next`), a one-hour session with real devices, 4K CPU.
 4. Remaining old-shape studio dialogs: Visual effects, notes/teleprompter editor, reconnecting overlay, recording analytics.
 5. `rec-cross-browser` (Safari), then phone width. S2 waits on the owner's Twitch and Google apps.
