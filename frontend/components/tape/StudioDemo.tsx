@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronsLeftRight, HardDrive, MonitorSmartphone, SignalLow, Square, WifiLow, WifiOff, Wifi } from 'lucide-react';
-import { INK, LIME, RED } from './art-kit';
+import { INK, RED } from './art-kit';
 import { timecode } from './episode';
 import { InViewVideo } from './InViewVideo';
 import { PoorConnectionCanvas } from './PoorConnectionCanvas';

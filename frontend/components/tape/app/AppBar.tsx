@@ -27,16 +27,16 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch?: () =>
   );
   return (
     <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-5 sm:px-8">
-        <div className="flex items-center gap-8">
+      <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-8">
           <Link href="/" aria-label="Cue home" className={`rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
-          <nav aria-label="Studio" className="flex items-center gap-6 text-[15px] text-[#4A4E55]">
+          <nav aria-label="Studio" className="flex items-center gap-3.5 text-[14px] text-[#4A4E55] sm:gap-6 sm:text-[15px]">
             {link('today', '/dashboard', 'Today')}
             {link('library', '/dashboard/library', 'Library')}
             {link('setups', '/dashboard/setups', 'Setups')}
           </nav>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
 {onSearch ? (
           <SearchButton onClick={onSearch} />
         ) : <GlobalSearchButton />}
@@ -85,8 +85,8 @@ function AccountMenu() {
 
 function SearchButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[14px] text-[#4A4E55] hover:bg-[#F6F7F8] ${FOCUS}`}>
-      <Search size={15} /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium">⌘K</kbd>
+    <button type="button" onClick={onClick} aria-label="Search" className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] text-[#4A4E55] hover:bg-[#F6F7F8] sm:px-3 ${FOCUS}`}>
+      <Search size={15} /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium sm:inline">⌘K</kbd>
     </button>
   );
 }

@@ -91,7 +91,7 @@ export function SettingsPage() {
       <AppBar current="today" />
       <main className="mx-auto max-w-[1240px] px-5 pb-24 pt-8 sm:px-8 sm:pt-12">
         <h1 className="font-tape-display text-[44px] font-medium leading-none sm:text-[56px]">Settings</h1>
-        <div className="mt-8 grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Settings sections">
             <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
               {SECTIONS.map((s) => (

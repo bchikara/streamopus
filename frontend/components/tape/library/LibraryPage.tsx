@@ -118,13 +118,13 @@ export function LibraryPage() {
             <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
             {data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
               <Search size={16} className="text-[#6B6F76]" aria-hidden />
-              <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-[220px] bg-transparent outline-none placeholder:text-[#9AA0A8]" />
-              <kbd aria-hidden className="rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76]">/</kbd>
+              <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-full min-w-0 bg-transparent outline-none sm:w-[220px] placeholder:text-[#9AA0A8]" />
+              <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76] sm:inline">/</kbd>
             </label>
-            <div role="radiogroup" aria-label="View" className="flex rounded-full border-[1.5px] border-black bg-white p-1">
+            <div role="radiogroup" aria-label="View" className="flex shrink-0 rounded-full border-[1.5px] border-black bg-white p-1">
               {(['list', 'grid'] as const).map((v) => (
                 <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => pickView(v)} className={`grid h-8 w-8 place-items-center rounded-full ${view === v ? 'bg-black text-white' : 'text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
                   {v === 'list' ? <List size={16} /> : <LayoutGrid size={16} />}
@@ -134,7 +134,7 @@ export function LibraryPage() {
           </div>
         </div>
 
-        <div className="mt-10 grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
             <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">
