@@ -25,15 +25,17 @@ export const trackUrl = (trackId: string) => `${API_BASE_URL}/api/stream/track/$
 export function useLibrary(enabled = true) {
   const [data, setData] = useState<{ items: LibraryItem[]; shows: LibraryShow[] } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
   useEffect(() => {
-    if (!enabled || data) return;
+    if (!enabled || (data && round === 0)) return;
     void api.get('/api/library').then((r) => {
       const body = r as { success?: boolean; items?: LibraryItem[]; shows?: LibraryShow[] };
       if (body.items && body.shows) setData({ items: body.items, shows: body.shows });
       else setFailed(true);
     });
-  }, [enabled, data]);
-  return { data, failed };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `data` only gates the first load; `round` asks again
+  }, [enabled, round]);
+  return { data, failed, reload: () => setRound((n) => n + 1) };
 }
 
 export function useSessionDetail(key: string) {

@@ -7,7 +7,7 @@ import {
   deleteRecording,
 } from '../controllers/recordingController';
 import { completeTake, getTakeStatus } from '../controllers/takeController';
-import { getRecordingTranscript, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
+import { getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 
 const router = Router();
 
@@ -28,6 +28,9 @@ router.post('/:id/transcript', protect, heavyWorkLimiter, generateTranscript);
 
 // POST /api/recordings/:id/translate — start audio track translation
 router.post('/:id/translate', protect, heavyWorkLimiter, translateAudioTrack);
+
+// PATCH /api/recordings/:id — rename a take
+router.patch('/:id', protect, renameRecording);
 
 // DELETE /api/recordings/:id
 router.delete('/:id', protect, deleteRecording);

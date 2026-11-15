@@ -1,15 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BTN_PRIMARY } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { LayoutGrid, List, Search } from 'lucide-react';
+import { LayoutGrid, List, Search, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
 import { frameUrl, length, useLibrary, when, type LibraryItem } from './data';
+import { AddRecordings } from './AddRecordings';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -93,7 +94,8 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
 
 export function LibraryPage() {
   const params = useSearchParams();
-  const { data, failed } = useLibrary();
+  const { data, failed, reload } = useLibrary();
+  const [adding, setAdding] = useState(false);
   const [show, setShow] = useState<string | null>(params.get('show'));
   const [q, setQ] = useState('');
   const [view, setView] = useState<'list' | 'grid'>('list');
@@ -124,6 +126,7 @@ export function LibraryPage() {
               <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-full min-w-0 bg-transparent outline-none sm:w-[220px] placeholder:text-[#9AA0A8]" />
               <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76] sm:inline">/</kbd>
             </label>
+            <button type="button" onClick={() => setAdding(true)} disabled={!data} aria-label="Add recordings" className={`shrink-0 ${BTN_SECONDARY}`}><Upload size={15} aria-hidden /> <span className="hidden sm:inline">Add recordings</span></button>
             <div role="radiogroup" aria-label="View" className="flex shrink-0 rounded-full border-[1.5px] border-black bg-white p-1">
               {(['list', 'grid'] as const).map((v) => (
                 <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => pickView(v)} className={`grid h-8 w-8 place-items-center rounded-full ${view === v ? 'bg-black text-white' : 'text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
@@ -163,6 +166,7 @@ export function LibraryPage() {
           </section>
         </div>
       </main>
+      {adding && data && <AddRecordings shows={data.shows} defaultShow={show} onClose={() => setAdding(false)} onDone={reload} />}
     </div>
   );
 }

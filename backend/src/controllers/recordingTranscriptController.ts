@@ -67,3 +67,19 @@ export const translateRecordingTranscript = async (req: Request, res: Response):
     res.status(500).json({ success: false, message: 'Could not translate the transcript' });
   }
 };
+
+/** PATCH /api/recordings/:id {name}: rename a take (Library items without a session). */
+export const renameRecording = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const raw = (req.body as { name?: unknown })?.name;
+    const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+    if (!name) { res.status(400).json({ success: false, message: 'Give it a name' }); return; }
+    const recording = await ownedRecording(req);
+    if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    await Recording.updateOne({ _id: recording._id }, { name });
+    res.json({ success: true, name });
+  } catch (error) {
+    logger.error('renameRecording failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not rename it' });
+  }
+};
