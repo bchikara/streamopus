@@ -27,7 +27,6 @@ import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { RecordingSettingsModal } from '@/components/studio/modals/RecordingSettingsModal';
-import { RecordingAnalyticsModal } from '@/components/studio/modals/RecordingAnalyticsModal';
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
@@ -63,7 +62,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const {
     user, isJoined, error, joinRequests,
     isRecording, recordingDuration, isRecordingTransitioning,
-    recordingSettings, updateRecordingSettings, completedRecordingData,
+    recordingSettings, updateRecordingSettings,
     handleStartRecording, handleStopRecording,
     handleApproveJoinRequest, handleRejectJoinRequest,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
@@ -73,7 +72,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     connectionState, connectionQuality, connectionMetrics,
     socket, showToast, leaveSession,
     showRecordingSettings, setShowRecordingSettings,
-    showRecordingAnalytics, setShowRecordingAnalytics,
     showErrorRecovery, setShowErrorRecovery,
     currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
   } = session;
@@ -556,19 +554,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onSave={updateRecordingSettings}
       />
 
-      {/* These two still need their DATA guard — the props would deref null —
-          but the `showX &&` flag is dropped so isOpen drives the exit. */}
-      {completedRecordingData && (
-        <RecordingAnalyticsModal
-          isOpen={showRecordingAnalytics}
-          onClose={() => setShowRecordingAnalytics(false)}
-          recordingId={completedRecordingData.recordingId}
-          participants={participants}
-          recordingStartTime={completedRecordingData.startTime}
-          recordingEndTime={completedRecordingData.endTime}
-        />
-      )}
-
+      {/* Needs its data guard (the props would deref null); isOpen drives the exit. */}
       {currentError && (
         <ErrorRecoveryModal
           isOpen={showErrorRecovery}

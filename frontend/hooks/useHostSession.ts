@@ -11,7 +11,6 @@ import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
 import { logger } from '@/lib/logger';
-import { uploadQueueManager } from '@/lib/upload/UploadQueueManager';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import type { JoinRequestPayload, ParticipantTimeoutPayload } from '@/types/studio-events';
@@ -48,16 +47,10 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const leaveStudioRef = useRef(leaveSession);
 
   const [isRecordingTransitioning, setIsRecordingTransitioning] = useState(false);
-  const [completedRecordingData, setCompletedRecordingData] = useState<{
-    recordingId: string;
-    startTime: number;
-    endTime: number;
-  } | null>(null);
 
   const [joinRequests, setJoinRequests] = useState<JoinRequestPayload[]>([]);
 
   const [showRecordingSettings, setShowRecordingSettings] = useState(false);
-  const [showRecordingAnalytics, setShowRecordingAnalytics] = useState(false);
   const [showErrorRecovery, setShowErrorRecovery] = useState(false);
   const [currentError, setCurrentError] = useState<RecordingError | null>(null);
   const [errorRetryAction, setErrorRetryAction] = useState<(() => void) | null>(null);
@@ -188,16 +181,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   }, [socket, user, router, showToast]);
 
   useEffect(() => {
-    const unsubscribe = uploadQueueManager.onRecordingComplete((completedRecordingId: string) => {
-      if (completedRecordingData?.recordingId === completedRecordingId) {
-        showToast('success', 'All uploads complete! View your recording analytics.');
-        setShowRecordingAnalytics(true);
-      }
-    });
-    return () => unsubscribe();
-  }, [completedRecordingData, showToast]);
-
-  useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (participants.size > 0) {
         e.preventDefault();
@@ -318,16 +301,11 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       // After a page refresh this tab never started the take itself: fall back to the take the room
       // reported (recording-state-sync), or the room would keep recording everyone else.
       const recordingId = currentRecording?.id ?? recordingOrchestrator.getCurrentRecordingId() ?? roomRecordingIdRef.current ?? undefined;
-      const recordingStartTime = currentRecording?.startTime || Date.now();
 
       // Tell the room first: everyone (and the server's finished-show recording) stops at the moment
       // the host clicked, not after the host's own recorder has wound down.
       if (recordingId) socket?.emit('stop-recording', { sessionId, recordingId });
-      const endTime = Date.now();
-
       await stopRecording();
-
-      if (recordingId) setCompletedRecordingData({ recordingId, startTime: recordingStartTime, endTime });
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error('[Host] Failed to stop recording:', error);
@@ -340,7 +318,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   return {
     user, userLoading, isJoined, error, joinRequests,
     isRecording, recordingDuration, isRecordingTransitioning, currentRecording,
-    qualitySettings, recordingState, recordingSettings, updateRecordingSettings, completedRecordingData,
+    qualitySettings, recordingState, recordingSettings, updateRecordingSettings,
     handleStartRecording, handleStopRecording, handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
     participants, localStream, localMicStream, localScreenStream,
     isCameraOn, isMicOn, hasRaisedHand,
@@ -350,7 +328,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     connectionState, connectionQuality, connectionMetrics,
     socket, showToast,
     showRecordingSettings, setShowRecordingSettings,
-    showRecordingAnalytics, setShowRecordingAnalytics,
     showErrorRecovery, setShowErrorRecovery,
     currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
     leaveSession,
