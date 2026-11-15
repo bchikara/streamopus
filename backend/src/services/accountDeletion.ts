@@ -16,6 +16,7 @@ import { Project } from '../models/Project';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { logger } from '../utils/logger';
+import { ownAvatarKey } from '../controllers/avatarController';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -59,6 +60,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Setup.find({ userId: uid }).lean(), Brand.find({ userId: uid }).lean(), Template.find({ userId: uid }).lean(),
   ]);
   const assets = assetKeys([...setups, ...brands, ...templates]);
+  const photo = ownAvatarKey(user.picture);
+  if (photo) assets.push(photo);
 
   const clips = await Clip.find({ userId: uid }).select('s3Key').lean<{ s3Key?: string }[]>();
   const uploads = await MultipartUpload.find({ userId: uid }).select('key uploadId status').lean<{ key: string; uploadId: string; status: string }[]>();

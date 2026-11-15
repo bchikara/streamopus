@@ -1,11 +1,19 @@
 import express from 'express';
 import { getProfile, updateProfile, deleteAccount, exportData } from '../controllers/userController';
 import { protect } from '../middleware/authMiddleware';
+import { avatarUpload, removeAvatar, serveAvatar, uploadAvatar } from '../controllers/avatarController';
 
 const router = express.Router();
 
-// All user routes require authentication
+/** GET /api/user/avatar/:file: a profile photo (public: guests and the stream show it). */
+router.get('/avatar/:file', serveAvatar);
+
+// All other user routes require authentication
 router.use(protect);
+
+/** POST /api/user/avatar (multipart 'file'): set your profile photo. DELETE removes it. */
+router.post('/avatar', avatarUpload, uploadAvatar);
+router.delete('/avatar', removeAvatar);
 
 /**
  * @route   GET /api/user/profile

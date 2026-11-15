@@ -1,18 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Download, Loader2, LogOut, Trash2 } from 'lucide-react';
+import { Camera, Check, Download, Loader2, LogOut, Trash2 } from 'lucide-react';
+import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useAuth } from '@/contexts/auth';
 import { authApi, userApi } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
-import { FOCUS } from '../ui';
+import { BTN_SECONDARY, FOCUS } from '../ui';
 import { Group, Row } from './parts';
 
 /** Profile, sign-in and your data: the account half of Settings. */
 
-const PILL = `inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium hover:bg-[#F6F7F8] disabled:opacity-60 ${FOCUS}`;
+const PILL = BTN_SECONDARY;
 
 export function NameField() {
   const { user, refetchUser } = useUserProfile();
@@ -134,11 +135,57 @@ export function DownloadData() {
   );
 }
 
+/** Crops to a centred square and shrinks to 512 px before upload (Slack and Discord crop to a circle the same way). */
+async function squareJpeg(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(512, side);
+  canvas.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('crop failed'))), 'image/jpeg', 0.9));
+}
+
+export function PhotoField() {
+  const { user, refetchUser } = useUserProfile();
+  const input = useRef<HTMLInputElement>(null);
+  const [state, setState] = useState<'idle' | 'working' | 'error'>('idle');
+  const send = async (method: 'POST' | 'DELETE', body?: FormData) => {
+    const token = localStorage.getItem('token');
+    const r = await fetch(`${API_BASE_URL}/api/user/avatar`, { method, body, credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!r.ok) throw new Error(String(r.status));
+    await refetchUser();
+  };
+  const pick = async (file?: File) => {
+    if (!file) return;
+    setState('working');
+    try {
+      const form = new FormData();
+      form.append('file', await squareJpeg(file), 'photo.jpg');
+      await send('POST', form); setState('idle');
+    } catch { setState('error'); }
+  };
+  const remove = async () => { setState('working'); try { await send('DELETE'); setState('idle'); } catch { setState('error'); } };
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar name={user?.name || 'You'} src={user?.picture} size="xl" className="ring-2 ring-black" />
+      <div className="flex flex-wrap gap-2">
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" aria-label="Choose a photo" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+        <button type="button" onClick={() => input.current?.click()} disabled={state === 'working'} className={PILL}>
+          {state === 'working' ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />} {user?.picture ? 'Change photo' : 'Add a photo'}
+        </button>
+        {user?.picture && <button type="button" onClick={() => void remove()} disabled={state === 'working'} className={PILL}>Remove</button>}
+      </div>
+      {state === 'error' && <p role="alert" className="w-full text-[14px] text-[#C42A14]">Could not save the photo. Use a PNG, JPG, WebP or GIF up to 5 MB.</p>}
+    </div>
+  );
+}
+
 export function AccountRows() {
   const { user } = useUserProfile();
   const method = user?.provider === 'google' ? 'Google' : user?.provider === 'github' ? 'GitHub' : 'Email and password';
   return (
     <Group>
+      <Row stack title="Photo" hint="Shown to guests and on your tile when your camera is off."><PhotoField /></Row>
       <Row stack title="Name" hint="Guests and the stream see this name."><NameField /></Row>
       <Row title="Email"><p className="text-[15px] text-[#4A4E55]">{user?.email}</p></Row>
       <Row title="Sign-in method"><p className="text-[15px] text-[#4A4E55]">{method}</p></Row>
