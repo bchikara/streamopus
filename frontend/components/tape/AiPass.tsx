@@ -69,7 +69,7 @@ export function AiPass() {
         </ol>
         <div className="mt-6">
           {step < 0 && (
-            <button type="button" onClick={run} className="flex w-full items-center justify-center gap-2 rounded-full bg-black px-6 py-3 text-[15px] font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black">
+            <button type="button" onClick={run} className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-black bg-[#C7F000] shadow-[0_4px_0_0_#000] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] px-6 py-3 text-[15px] font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black">
               <Play size={14} className="fill-current" /> Run Cue on this transcript
             </button>
           )}

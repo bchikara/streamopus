@@ -17,12 +17,16 @@ import { CLIPS, EPISODE_DURATION, timecode, type Clip } from './episode';
  * Reduced motion: no pinning, the finished state is shown as a still.
  */
 
-// Scroll budget: the playhead sweeps the tape, then the cuts rise, then they get scheduled.
-const SWEEP_END = 0.5;
-const RISE_START = 0.52;
-const SCHEDULE_START = 0.78;
+// Scroll budget: the playhead sweeps the tape; each cut fills its phone the moment the
+// playhead passes it (owner: the green moment and its phone should go together), then
+// lands on its day.
+const SWEEP_END = 0.78;
+const RISE = 0.05;
+const SCHEDULE_AFTER = 0.04;
 
 const clipEndProgress = (clip: Clip) => (clip.end / EPISODE_DURATION) * SWEEP_END;
+const riseAt = (i: number) => clipEndProgress(CLIPS[i]) + 0.005;
+const scheduleAt = (i: number) => riseAt(i) + RISE + SCHEDULE_AFTER;
 
 export function ClipSequence() {
   const reduce = useReducedMotion();
@@ -32,7 +36,7 @@ export function ClipSequence() {
   const progress = reduce ? finished : scrollYProgress;
 
   return (
-    <section ref={ref} id="clips" className={reduce ? 'py-24' : 'relative h-[340vh]'} aria-labelledby="clips-title">
+    <section ref={ref} id="clips" className={reduce ? 'py-24' : 'relative h-[300vh]'} aria-labelledby="clips-title">
       <div className={reduce ? '' : 'sticky top-0 flex h-[100svh] flex-col justify-center overflow-hidden py-8'}>
         <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
@@ -78,8 +82,8 @@ function WeekPlan({ progress }: { progress: MotionValue<number> }) {
 }
 
 function DayRow({ day, clip, index, progress }: { day: string; clip: Clip | null; index: number; progress: MotionValue<number> }) {
-  const at = SCHEDULE_START + Math.max(0, index) * 0.05;
-  const shown = useTransform(progress, [at, at + 0.06], [0, 1], { clamp: true });
+  const at = scheduleAt(Math.max(0, index));
+  const shown = useTransform(progress, [at, at + 0.04], [0, 1], { clamp: true });
   const open = useTransform(shown, [0, 1], [1, 0]);
   return (
     <li className="flex items-center gap-3 py-2.5 text-[14px]">
@@ -131,12 +135,14 @@ interface CutProps {
  * never opens blank. The cut slides into it once the playhead has found it.
  */
 function Cut({ clip, index, progress, still }: CutProps) {
-  const rise = RISE_START + index * 0.07;
-  const lift = useTransform(progress, [rise, rise + 0.12], [0, 1], { clamp: true });
-  const y = useTransform(lift, [0, 1], ['18%', '0%']);
-  const waiting = useTransform(lift, [0, 0.5], [1, 0]);
-  const at = SCHEDULE_START + index * 0.05;
-  const scheduled = useTransform(progress, [at, at + 0.06], [0, 1], { clamp: true });
+  const rise = riseAt(index);
+  const lift = useTransform(progress, [rise, rise + RISE], [0, 1], { clamp: true });
+  const y = useTransform(lift, [0, 1], ['12%', '0%']);
+  // A quick swap, never both at once: the placeholder is gone before the cut shows through.
+  const waiting = useTransform(lift, [0, 0.12], [1, 0], { clamp: true });
+  const shown = useTransform(lift, [0.1, 0.3], [0, 1], { clamp: true });
+  const at = scheduleAt(index);
+  const scheduled = useTransform(progress, [at, at + 0.04], [0, 1], { clamp: true });
 
   return (
     <div>
@@ -146,7 +152,7 @@ function Cut({ clip, index, progress, still }: CutProps) {
             <span className="grid h-9 w-9 place-items-center rounded-full border-2 border-dashed border-[#9AA0A8] text-[#9AA0A8]">{index + 1}</span>
             Waiting for a moment
           </motion.div>
-          <motion.div style={{ opacity: lift, y }} className="absolute inset-0">
+          <motion.div style={{ opacity: shown, y }} className="absolute inset-0 bg-[#EEF0F2]">
             <video className="h-full w-full object-cover" poster={clip.poster} src={clip.video} muted loop playsInline autoPlay={!still} preload="none" />
             <figcaption className="absolute inset-x-2 bottom-[16%] text-center text-[clamp(11px,1.5vw,17px)] font-extrabold leading-tight text-white [paint-order:stroke] [-webkit-text-stroke:3px_#000]">
               {clip.caption}

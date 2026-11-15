@@ -19,7 +19,7 @@ export const authInput =
 export const authInputError = '!border-[#FF3B1F]';
 export const authLabel = 'mb-2 block text-[15px] font-medium text-black';
 export const authPrimaryBtn =
-  'w-full rounded-full bg-black px-5 py-3.5 text-center text-[16px] font-medium text-white transition-colors hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+  'w-full rounded-full border-2 border-black bg-[#C7F000] px-5 py-3.5 text-center text-[16px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 export const authLink = 'font-medium text-black underline decoration-[#C7F000] decoration-2 underline-offset-4 hover:decoration-black';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black';

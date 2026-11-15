@@ -24,7 +24,7 @@ const POSTS: readonly (Post | { day: string; date: number })[] = [
 
 export function PostCalendar() {
   return (
-    <div className="rounded-[22px] border border-[#E3E5E8] bg-white p-4 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)] sm:p-5">
+    <div className="rounded-[22px] border-2 border-black bg-white p-4 shadow-[0_4px_0_0_#000] sm:p-5">
       <div className="flex items-center justify-between gap-4 px-1">
         <div>
           <p className="text-[16px] font-semibold">Next week</p>

@@ -82,7 +82,7 @@ function Lines() {
 /** The stream, still live, with the moment Cue marked on its timeline. */
 function LiveCard() {
   return (
-    <div className="overflow-hidden rounded-[1.1em] border border-[#E3E5E8] bg-white shadow-[0_30px_60px_-30px_rgba(0,0,0,0.4)]">
+    <div className="overflow-hidden rounded-[1.1em] border-2 border-black bg-white shadow-[0_4px_0_0_#000]">
       <div className="flex items-center justify-between px-[1em] py-[0.7em]">
         <span className="font-semibold">Your stream</span>
         <span className="rounded-full bg-[#FF3B1F] px-[0.8em] py-[0.15em] font-semibold text-white">LIVE 12:41</span>
@@ -106,7 +106,7 @@ function LiveCard() {
 /** The drafted vertical clip, mid-flight between the stream and the phone. */
 function ClipCard() {
   return (
-    <div className="relative aspect-[9/16] overflow-hidden rounded-[1em] border-[3px] border-[#C7F000] bg-black shadow-[0_24px_50px_-20px_rgba(0,0,0,0.5)]">
+    <div className="relative aspect-[9/16] overflow-hidden rounded-[1em] border-[3px] border-[#C7F000] bg-black shadow-[0_4px_0_0_#000]">
       <InViewVideo className="h-full w-full object-cover" src={GAME.clip} poster={GAME.vertical} />
       <span className="absolute inset-x-[8%] bottom-[8%] rounded-[0.4em] bg-black/70 px-[0.5em] py-[0.3em] text-center font-semibold leading-tight text-white">
         That jump, first try
@@ -118,7 +118,7 @@ function ClipCard() {
 /** The host's phone: the approval request, then the confirmation. */
 function Phone({ step }: { step: Step }) {
   return (
-    <div className="mx-auto w-full max-w-[22em] rounded-[2.6em] border-[0.45em] border-black bg-[#F5F6F7] p-[0.9em] shadow-[0_40px_80px_-40px_rgba(0,0,0,0.5)]">
+    <div className="mx-auto w-full max-w-[22em] rounded-[2.6em] border-[0.45em] border-black bg-[#F5F6F7] p-[0.9em] shadow-[0_4px_0_0_#000]">
       <div className="mx-auto mb-[1em] h-[1.4em] w-[6em] rounded-full bg-black" />
       <p className="text-center text-[2.4em] font-semibold leading-none tracking-[-0.02em]">12:43</p>
       <p className="mb-[1.2em] mt-[0.3em] text-center text-[#6B6F76]">Tuesday, still live</p>
@@ -139,7 +139,7 @@ function Phone({ step }: { step: Step }) {
 
 function Notification({ step }: { step: Step }) {
   return (
-    <div className="rounded-[1.2em] bg-white p-[0.8em] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]">
+    <div className="rounded-[1.2em] bg-white p-[0.8em] shadow-[0_4px_0_0_#000]">
       <p className="flex items-center gap-[0.5em] text-[0.9em] text-[#6B6F76]">
         <span className="grid h-[1.6em] w-[1.6em] place-items-center rounded-[0.4em] bg-black"><span className="h-[0.5em] w-[0.5em] rounded-full bg-[#FF3B1F]" /></span>
         Cue, now

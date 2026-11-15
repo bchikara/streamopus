@@ -83,7 +83,7 @@ function Lines() {
 
 function StudioCard() {
   return (
-    <div className={`absolute overflow-hidden rounded-[1.6cqw] border border-[#E3E5E8] bg-white shadow-[0_30px_60px_-30px_rgba(0,0,0,0.4)] ${TEXT}`} style={at(16, 112, 454)}>
+    <div className={`absolute overflow-hidden rounded-[1.6cqw] border-2 border-black bg-white shadow-[0_4px_0_0_#000] ${TEXT}`} style={at(16, 112, 454)}>
       <div className="flex items-center justify-between px-[1.2cqw] py-[0.9cqw]">
         <span className="flex items-center gap-[0.5em] font-semibold">
           <span className="h-[0.6em] w-[0.6em] rounded-full bg-[#FF3B1F]" /> Your studio
@@ -102,7 +102,7 @@ function StudioCard() {
 function DestinationCard({ brand, name, viewers, x, cy, vertical }: (typeof DESTS)[number]) {
   return (
     <div
-      className={`absolute flex items-center gap-[1cqw] rounded-[1.2cqw] border border-[#E3E5E8] bg-white p-[0.7cqw] shadow-[0_20px_40px_-24px_rgba(0,0,0,0.35)] ${TEXT}`}
+      className={`absolute flex items-center gap-[1cqw] rounded-[1.2cqw] border-2 border-black bg-white p-[0.7cqw] shadow-[0_4px_0_0_#000] ${TEXT}`}
       style={{ ...at(x, cy - CARD_H / 2, CARD_W), height: `${(CARD_H / H) * 100}%` }}
     >
       <span className={`relative h-full shrink-0 overflow-hidden rounded-[0.6cqw] bg-black ${vertical ? 'aspect-[9/16]' : 'aspect-video'}`}>
@@ -126,7 +126,7 @@ function DestinationCard({ brand, name, viewers, x, cy, vertical }: (typeof DEST
 function StackedScene() {
   return (
     <div className="md:hidden" role="img" aria-label="One Cue studio streaming live to YouTube, TikTok, Twitch, LinkedIn and Facebook at the same time">
-      <div className="overflow-hidden rounded-2xl border border-[#E3E5E8] bg-white text-[14px] shadow-[0_30px_60px_-30px_rgba(0,0,0,0.4)]">
+      <div className="overflow-hidden rounded-2xl border-2 border-black bg-white text-[14px] shadow-[0_4px_0_0_#000]">
         <div className="flex items-center justify-between px-3 py-2.5">
           <span className="flex items-center gap-2 font-semibold"><span className="h-2 w-2 rounded-full bg-[#FF3B1F]" /> Your studio</span>
           <span className="rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[13px] font-semibold text-white">LIVE 12:41</span>
@@ -140,7 +140,7 @@ function StackedScene() {
       </div>
       <ul className="grid gap-2">
         {DESTS.map((d) => (
-          <li key={d.brand} className="flex items-center gap-3 rounded-xl border border-[#E3E5E8] bg-white p-2 text-[14px]">
+          <li key={d.brand} className="flex items-center gap-3 rounded-xl border-2 border-black bg-white p-2 text-[14px]">
             <BrandTile name={d.brand} className="h-8 w-8" />
             <span className="flex-1 font-semibold">{d.name}</span>
             <span className="flex items-center gap-1.5 tabular-nums text-[#4A4E55]"><span className="h-2 w-2 rounded-full bg-[#FF3B1F]" />{d.viewers} watching</span>

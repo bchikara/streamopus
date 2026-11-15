@@ -30,7 +30,7 @@ function Hero() {
           then get the best moments back as clips for every platform, captioned and scheduled.
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-[16px]">
-          <Link href="/signup" className={`rounded-full bg-black px-6 py-3 font-medium text-white transition-colors hover:bg-[#2a2a2a] ${FOCUS}`}>
+          <Link href="/signup" className={`rounded-full border-2 border-black bg-[#C7F000] px-6 py-3 font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>
             Start recording free
           </Link>
           <a href="#clips" className={`rounded font-medium text-black underline decoration-[#C7F000] decoration-[3px] underline-offset-[6px] hover:decoration-black ${FOCUS}`}>
@@ -60,7 +60,7 @@ function Closing() {
             Free to start, no card needed.
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-[16px]">
-            <Link href="/signup" className={`rounded-full bg-black px-6 py-3 font-medium text-white transition-colors hover:bg-[#2a2a2a] ${FOCUS}`}>
+            <Link href="/signup" className={`rounded-full border-2 border-black bg-[#C7F000] px-6 py-3 font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>
               Start recording free
             </Link>
             <Link href="/pricing" className={`rounded font-medium text-black underline decoration-[#C7F000] decoration-[3px] underline-offset-[6px] hover:decoration-black ${FOCUS}`}>

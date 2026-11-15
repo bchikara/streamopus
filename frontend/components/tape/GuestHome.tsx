@@ -49,7 +49,7 @@ export function GuestHome({ name }: { name: string }) {
         </p>
         <div className="mt-10 flex flex-wrap gap-3">
           {last && (
-            <Link href={`/studio/${last.id}`} className={`rounded-full bg-black px-6 py-3 text-[16px] font-medium text-white hover:bg-[#2a2a2a] ${FOCUS}`}>
+            <Link href={`/studio/${last.id}`} className={`rounded-full border-2 border-black bg-[#C7F000] px-6 py-3 text-[16px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>
               Back to the studio
             </Link>
           )}

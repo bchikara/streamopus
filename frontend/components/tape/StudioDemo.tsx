@@ -75,13 +75,13 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
     : done ? 'Both tracks are in your project, complete.' : 'Stopped. Finishing the uploads.';
   return (
     <div className="mt-8 flex flex-col items-center gap-3">
-      <div className="flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[28px] border border-[#E3E5E8] bg-white p-1.5 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.28)]">
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-[28px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
         {recording ? (
-          <button type="button" onClick={stop} className={`flex items-center gap-2 rounded-full bg-black px-4 py-2.5 sm:px-5 text-[15px] font-medium text-white ${FOCUS}`}>
+          <button type="button" onClick={stop} className={`flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2.5 text-[15px] font-medium text-black hover:bg-[#F6F7F8] sm:px-5 ${FOCUS}`}>
             <Square size={12} className="fill-current" /> Stop
           </button>
         ) : (
-          <button type="button" onClick={record} className={`flex items-center gap-2 rounded-full bg-[#FF3B1F] px-4 py-2.5 sm:px-5 text-[15px] font-medium text-white transition-colors hover:bg-[#E5321A] ${FOCUS}`}>
+          <button type="button" onClick={record} className={`flex items-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[15px] font-semibold text-white shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] sm:px-5 ${FOCUS}`}>
             <span className="h-2.5 w-2.5 rounded-full bg-white" /> {phase === 'saved' ? 'Record again' : 'Record'}
           </button>
         )}
@@ -91,7 +91,7 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
         </span>
         <span className="hidden h-7 w-px bg-[#E3E5E8] sm:block" />
         <span className={`hidden pl-2 pr-1 text-[14px] font-medium sm:inline ${recording ? '' : 'text-[#9AA0A8]'}`}>Maya&apos;s internet</span>
-        <div role="radiogroup" aria-label="Maya's internet" className="flex rounded-full bg-[#F1F2F4] p-1">
+        <div role="radiogroup" aria-label="Maya's internet" className="flex rounded-full border-[1.5px] border-black bg-white p-1">
           {NETWORKS.map((n) => {
             const on = network === n.id;
             const tone = n.id === 'offline' ? RED : n.id === 'slow' ? '#F5A623' : INK;
@@ -103,7 +103,7 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
                 aria-checked={on}
                 disabled={!recording}
                 onClick={() => setNetwork(n.id)}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-medium transition-colors disabled:cursor-not-allowed disabled:text-[#9AA0A8] ${FOCUS} ${on && recording ? 'bg-white shadow-sm' : ''}`}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-medium transition-colors disabled:cursor-not-allowed disabled:text-[#9AA0A8] ${FOCUS} ${on && recording ? 'bg-black text-white' : 'hover:bg-[#F6F7F8]'}`}
               >
                 {n.id === 'good' && <Wifi size={14} />}
                 {n.id === 'slow' && <WifiLow size={14} />}
@@ -155,7 +155,7 @@ function UploadLine({ d, broken, moving, slow = false }: { d: string; broken: bo
 function ProjectBox({ phase, tracks, online, slow }: { phase: Phase; tracks: Tracks; online: boolean; slow: boolean }) {
   const done = phase === 'saved' && PEOPLE.every((p) => tracks.uploaded[p.id] >= tracks.elapsed - 0.01);
   return (
-    <div className={`absolute rounded-[1.4cqw] border border-[#E3E5E8] bg-white p-[1.4cqw] shadow-[0_24px_50px_-28px_rgba(0,0,0,0.4)] ${SCENE_TEXT}`} style={at(450, 18, 300)} aria-live="polite">
+    <div className={`absolute rounded-[1.4cqw] border-2 border-black bg-white p-[1.4cqw] shadow-[0_4px_0_0_#000] ${SCENE_TEXT}`} style={at(450, 18, 300)} aria-live="polite">
       <p className="flex items-center justify-between font-semibold">
         Your project
         {done && <span className="grid h-[1.9cqw] w-[1.9cqw] place-items-center rounded-full bg-[#C7F000]"><Check className="h-[70%] w-[70%]" strokeWidth={3} /></span>}
@@ -192,7 +192,7 @@ function DeviceTile({ person, frozen, slow, phase, elapsed }: { person: Person; 
   const x = TILE_X[person.id];
 
   return (
-    <div className={`absolute overflow-hidden rounded-[1.4cqw] border border-[#E3E5E8] bg-white shadow-[0_24px_50px_-28px_rgba(0,0,0,0.4)] ${SCENE_TEXT}`} style={at(x, 226, 480)}>
+    <div className={`absolute overflow-hidden rounded-[1.4cqw] border-2 border-black bg-white shadow-[0_4px_0_0_#000] ${SCENE_TEXT}`} style={at(x, 226, 480)}>
       <div className="flex items-center justify-between gap-2 px-[1.2cqw] py-[0.8cqw]">
         <span className="flex min-w-0 items-center gap-[0.6cqw] font-medium">
           <MonitorSmartphone className="h-[1.3em] w-[1.3em] shrink-0" strokeWidth={1.8} />
@@ -285,7 +285,7 @@ function CompareSlider() {
           if (e.key === 'ArrowLeft') { e.preventDefault(); setPos((p) => Math.max(4, p - 5)); }
           if (e.key === 'ArrowRight') { e.preventDefault(); setPos((p) => Math.min(96, p + 5)); }
         }}
-        className="absolute top-1/2 grid h-[3.2em] w-[3.2em] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-black bg-white text-black shadow-[0_6px_20px_rgba(0,0,0,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="absolute top-1/2 grid h-[3.2em] w-[3.2em] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-black bg-white text-black shadow-[0_4px_0_0_#000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         style={{ left: `${pos}%` }}
       >
         <ChevronsLeftRight className="h-[1.4em] w-[1.4em]" strokeWidth={2.4} />

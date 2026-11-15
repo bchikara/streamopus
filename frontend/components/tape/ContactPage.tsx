@@ -147,7 +147,7 @@ function ContactForm() {
         <p className="text-[14px] text-[#6B6F76]">
           Or email <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-black underline decoration-[#C7F000] decoration-2 underline-offset-4">{CONTACT_EMAIL}</a>
         </p>
-        <button type="submit" disabled={sending} className={`flex items-center justify-center gap-2 rounded-full bg-black px-7 py-3.5 text-[16px] font-medium text-white transition-colors hover:bg-[#2a2a2a] disabled:opacity-70 ${FOCUS}`}>
+        <button type="submit" disabled={sending} className={`flex items-center justify-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-7 py-3.5 text-[16px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-70 ${FOCUS}`}>
           {sending && <Loader2 size={16} className="animate-spin" />}
           {sending ? 'Sending' : 'Send message'}
         </button>
@@ -159,7 +159,7 @@ function ContactForm() {
 /** What a reply looks like when it lands: a real inbox row, not a promise in copy. */
 function InboxPreview() {
   return (
-    <div className="mt-12 max-w-[460px] overflow-hidden rounded-[18px] border border-[#E3E5E8] bg-white shadow-[0_30px_60px_-34px_rgba(0,0,0,0.35)]" aria-hidden>
+    <div className="mt-12 max-w-[460px] overflow-hidden rounded-[18px] border-2 border-black bg-white shadow-[0_4px_0_0_#000]" aria-hidden>
       <div className="flex items-center justify-between border-b border-[#E3E5E8] px-4 py-3 text-[14px]">
         <span className="font-semibold">Inbox</span>
         <span className="text-[#6B6F76]">1 new</span>

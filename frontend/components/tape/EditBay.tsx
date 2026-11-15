@@ -74,7 +74,7 @@ export function EditBay({ intro }: { intro: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-[1280px] px-5 sm:px-8">
       {intro}
-      <div className="mt-12 rounded-[26px] border border-[#E3E5E8] bg-white p-3 shadow-[0_60px_120px_-60px_rgba(0,0,0,0.4)] sm:mt-16 sm:p-4">
+      <div className="mt-12 rounded-[26px] border-2 border-black bg-white p-3 shadow-[0_4px_0_0_#000] sm:mt-16 sm:p-4">
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
           <div className="relative aspect-video overflow-hidden rounded-[18px] bg-black">
             <video

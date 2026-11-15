@@ -76,7 +76,7 @@ export function AboutPage() {
             <h2 id="join-title" className={`max-w-[16ch] ${H2}`}>Record your next episode in Cue.</h2>
             <p className="mt-4 max-w-[44ch] text-[17px] leading-relaxed">Free to start, no card needed. Bring a guest and see what a dropped connection does to your track: nothing.</p>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-[16px]">
-              <Link href="/signup" className={`rounded-full bg-black px-6 py-3 font-medium text-white transition-colors hover:bg-[#2a2a2a] ${FOCUS}`}>Start recording free</Link>
+              <Link href="/signup" className={`rounded-full border-2 border-black bg-[#C7F000] px-6 py-3 font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>Start recording free</Link>
               <Link href="/contact" className={`rounded font-medium underline decoration-black decoration-2 underline-offset-[6px] ${FOCUS}`}>Talk to us</Link>
             </div>
           </div>
