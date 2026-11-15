@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
@@ -27,7 +27,6 @@ import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
-import { RecordingSettingsModal } from '@/components/studio/modals/RecordingSettingsModal';
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
@@ -38,6 +37,7 @@ import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSceneSources } from '@/components/studio/backstage/useSceneSources';
 import { isHoldingScene } from '@/components/studio/modals/GoLiveChecks';
+import { listSpeakers, setSpeakerOutput } from '@/lib/media/speaker';
 import '../../../app/studio/script-editor.css';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
@@ -64,7 +64,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const {
     user, isJoined, error, joinRequests,
     isRecording, recordingDuration, isRecordingTransitioning,
-    recordingSettings, updateRecordingSettings,
     handleStartRecording, handleStopRecording,
     handleApproveJoinRequest, handleRejectJoinRequest,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
@@ -73,7 +72,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     isReconnecting, reconnectAttempt, maxRetries,
     connectionState, connectionQuality, connectionMetrics,
     socket, showToast, leaveSession,
-    showRecordingSettings, setShowRecordingSettings,
     showErrorRecovery, setShowErrorRecovery,
     currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
   } = session;
@@ -88,7 +86,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [studioOn, setStudioOn] = useState(false);
   const [nextScene, setNextScene] = useState<string | null>(null);
   const studio = { on: studioOn, toggle: () => { setStudioOn((v) => !v); setNextScene(null); }, next: nextScene, setNext: setNextScene };
-  const sceneSources = useSceneSources({ getRoom, scene: backstage.liveScene?.active ?? null, enabled: role === 'host' && isJoined && backstage.place === 'stage' });
+  // The call camera's device, remembered while it is off so the scene can turn the same camera off.
+  const callCamDevice = useRef<string | null>(null);
+  const camDev = localStream?.getVideoTracks()[0]?.getSettings().deviceId;
+  if (camDev) callCamDevice.current = camDev;
+  const sceneSources = useSceneSources({ getRoom, scene: backstage.liveScene?.active ?? null, enabled: role === 'host' && isJoined && backstage.place === 'stage', cameraOffDevice: isCameraOn ? null : callCamDevice.current });
   // A guest backstage is in the room but not being recorded.
   const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
 
@@ -123,8 +125,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const togglePanel = (next: StudioPanel) => { setShowScriptEditor(false); setPanel((cur) => (cur === next ? null : next)); };
   useEffect(() => { if (showScriptEditor) setPanel(null); }, [showScriptEditor]);
   const closePanel = () => setPanel(null);
-  const [showEndDropdown, setShowEndDropdown] = useState(false);
-  const endDropdownRef = useRef<HTMLDivElement>(null);
 
 
   // Element sidebar states
@@ -158,44 +158,13 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     }
   }, [participants.size]);
 
-  // Close speaker menu when clicking outside
+  // Speakers this browser can switch to; listed again once media is running, when labels and ids exist.
   useEffect(() => {
-    if (!showSpeakerMenu) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
-      if (!target.closest('.speaker-menu-container')) {
-        setShowSpeakerMenu(false);
-      }
-    };
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, [showSpeakerMenu]);
-
-  // Close end session dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (endDropdownRef.current && !endDropdownRef.current.contains(event.target as Node)) {
-        setShowEndDropdown(false);
-      }
-    };
-    if (showEndDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [showEndDropdown]);
-
-  // Enumerate audio output devices
-  useEffect(() => {
-    const getAudioOutputDevices = async () => {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        setAudioOutputDevices(devices.filter(d => d.kind === 'audiooutput'));
-      } catch { /* device enumeration not supported */ }
-    };
-    getAudioOutputDevices();
-    navigator.mediaDevices.addEventListener('devicechange', getAudioOutputDevices);
-    return () => navigator.mediaDevices.removeEventListener('devicechange', getAudioOutputDevices);
-  }, []);
+    const load = () => void listSpeakers().then(setAudioOutputDevices);
+    load();
+    navigator.mediaDevices.addEventListener('devicechange', load);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', load);
+  }, [localStream]);
 
   // Listen for reactions from all participants
   useEffect(() => {
@@ -229,16 +198,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   const handleSelectSpeaker = async (deviceId: string) => {
     setSelectedSpeaker(deviceId);
-    // HTMLMediaElement.setSinkId is not in the lib.dom standard signature yet
-    // but is supported in Chromium-based browsers since 2017.
-    type WithSinkId = HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
-    const videoElements = document.querySelectorAll<HTMLVideoElement>('video');
-    for (const video of Array.from(videoElements)) {
-      const sinkable = video as WithSinkId;
-      if (typeof sinkable.setSinkId === 'function') {
-        await sinkable.setSinkId(deviceId);
-      }
-    }
+    // Voices play from <audio> elements; this covers those and any that mount later.
+    await setSpeakerOutput(deviceId);
     setShowSpeakerMenu(false);
   };
 
@@ -246,16 +207,16 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-cue-bg px-6">
-        <div className="w-full max-w-md bg-cue-surface border border-cue-danger/30 rounded-cue-lg p-8 text-center shadow-cue-card">
-          <div className="w-12 h-12 rounded-cue-xl bg-cue-danger/15 flex items-center justify-center mx-auto mb-4">
-            <AlertTriangle className="w-6 h-6 text-cue-danger" />
+      <div className="flex min-h-screen items-center justify-center bg-white px-6 text-black">
+        <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-8 text-center shadow-[0_6px_0_0_#000]">
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[#FFF1EE]">
+            <AlertTriangle className="h-6 w-6 text-[#C42A14]" />
           </div>
-          <p className="text-cue-text text-base font-medium mb-1">Couldn&apos;t join the studio</p>
-          <p className="text-cue-muted text-sm mb-6">{error}</p>
+          <p className="mb-1 text-[17px] font-semibold">Couldn&apos;t join the studio</p>
+          <p className="mb-6 text-[15px] text-[#4A4E55] break-words">{error}</p>
           <button
             onClick={() => window.location.reload()}
-            className="px-6 py-2.5 bg-cue-lime text-black text-sm font-semibold rounded-cue hover:bg-cue-lime/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 transition-colors"
+            className="rounded-full border-2 border-black bg-[#C7F000] px-6 py-2.5 text-[15px] font-semibold shadow-[0_4px_0_0_#000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
           >
             Try again
           </button>
@@ -331,9 +292,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 />
                 <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
                 {backstage.talk?.mine && (
-                  <div role="status" className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full bg-cue-lime py-1.5 pl-4 pr-1.5 text-sm font-semibold text-black shadow-cue-panel">
+                  <div role="status" className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border-2 border-black bg-[#C7F000] py-1.5 pl-4 pr-1.5 text-sm font-semibold text-black shadow-[0_3px_0_0_#000]">
                     Talking privately with {backstage.talk.name}
-                    <button type="button" onClick={backstage.endTalk} className="rounded-full bg-cue-bg px-3 py-1 text-xs text-white">End talk</button>
+                    <button type="button" onClick={backstage.endTalk} className="rounded-full bg-black px-3 py-1 text-xs font-semibold text-white">End talk</button>
                   </div>
                 )}
                 {canRun && backstage.liveScene?.active && (
@@ -351,6 +312,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     brand={backstage.liveScene.brand}
                     sources={sceneSources.streams}
                     failed={sceneSources.failed}
+                    cameraOffDevice={isCameraOn ? null : callCamDevice.current}
                     onStage={backstage.onStage}
                     stageOrder={backstage.stageOrder}
                     looks={backstage.looks}
@@ -556,13 +518,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         attempt={reconnectAttempt}
         maxAttempts={maxRetries}
         onCancel={() => router.push('/dashboard')}
-      />
-
-      <RecordingSettingsModal
-        isOpen={showRecordingSettings}
-        onClose={() => setShowRecordingSettings(false)}
-        currentSettings={recordingSettings}
-        onSave={updateRecordingSettings}
       />
 
       {/* Needs its data guard (the props would deref null); isOpen drives the exit. */}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Track, type LocalTrackPublication, type Room } from 'livekit-client';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
 import { logger } from '@/lib/logger';
-import { deviceConstraints, pickCapture } from '@/lib/stage/capture';
+import { canShareScreen, canShareSound, deviceConstraints, pickCapture } from '@/lib/stage/capture';
 
 /**
  * Captures the host's own scene sources (any webcam, an extra mic, a screen
@@ -53,14 +53,21 @@ async function release(room: Room | null, c: Captured) {
   c.stream.getTracks().forEach((t) => t.stop());
 }
 
-export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Room | null; scene: Scene | null; enabled: boolean }) {
+/**
+ * `cameraOffDevice`: the call camera's device while you have it turned off.
+ * A scene layer on that same camera is released too, so Camera off means off
+ * in Program, in the stream and at the camera light (owner, 2026-11-15: it
+ * stayed on in Program). Capture cards and other cameras keep running.
+ */
+export function useSceneSources({ getRoom, scene, enabled, cameraOffDevice }: { getRoom: () => Room | null; scene: Scene | null; enabled: boolean; cameraOffDevice?: string | null }) {
   const live = useRef(new Map<string, Captured>());
   const [streams, setStreams] = useState<Map<string, MediaStream>>(new Map());
   // Devices the scene asks for that this computer could not open (unplugged, or another computer's device).
   const [failed, setFailed] = useState<string[]>([]);
   const changed = () => setStreams(new Map(Array.from(live.current, ([k, c]) => [k, c.stream])));
   const keys = enabled && scene ? Array.from(new Set(scene.layers.filter((l) => l.visible).map(sourceKey).filter((k): k is string => k !== null))).sort() : [];
-  const devices = keys.filter((k) => !(PICKED as readonly string[]).includes(k)).join(',');
+  const off = (k: string) => Boolean(cameraOffDevice) && (k === `camera:${cameraOffDevice}` || k.startsWith(`camera:${cameraOffDevice}+`));
+  const devices = keys.filter((k) => !(PICKED as readonly string[]).includes(k) && !off(k)).join(',');
   const needs = PICKED.filter((k) => keys.includes(k) && !live.current.has(k));
 
   useEffect(() => {
@@ -100,6 +107,8 @@ export function useSceneSources({ getRoom, scene, enabled }: { getRoom: () => Ro
   const pick = useCallback(async (key: Picked): Promise<string | null> => {
     const room = getRoom();
     if (!room) return 'Not connected yet.';
+    if (!canShareScreen()) return 'This browser cannot share a screen. Use Chrome, Edge or Safari on a computer.';
+    if (key === 'desktop' && !canShareSound()) return 'Game and desktop sound can only be shared from Chrome or Edge. Open the studio there to add it.';
     const stream = await pickCapture(key === 'desktop');
     if (!stream) return null;
     if (key === 'desktop' && !stream.getAudioTracks().length) return 'No sound was shared. Choose again and turn on “Share audio”.';
