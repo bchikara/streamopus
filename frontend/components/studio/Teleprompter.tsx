@@ -109,7 +109,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center"
         >
       {/* Dark Overlay Background */}
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm pointer-events-none" />
+      <div className="absolute inset-0 rounded-[28px] bg-black/90 pointer-events-none" />
 
       {/* Teleprompter Container - Centered Overlay */}
       <div className="relative z-10 w-full h-full max-w-5xl max-h-[80vh] flex flex-col pointer-events-auto">
@@ -117,7 +117,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
         <div className="absolute -top-2 -right-2 z-20">
           <button
             onClick={onClose}
-            className="w-10 h-10 rounded-full bg-cue-surface/95 backdrop-blur-xl border border-cue-hair hover:bg-cue-bg flex items-center justify-center text-cue-text transition-all shadow-xl"
+            className="grid h-10 w-10 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8]"
             title="Close teleprompter"
           >
             <X className="w-5 h-5" />
@@ -138,14 +138,14 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           {/* Script Content */}
           <div
             ref={contentRef}
-            className="max-w-3xl mx-auto text-cue-text leading-relaxed text-center"
+            className="max-w-3xl mx-auto text-white leading-relaxed text-center"
             style={{
               fontSize: `${fontSize}px`,
               lineHeight: '1.7',
               textShadow: '0 2px 4px rgba(0,0,0,0.8)',
             }}
             dangerouslySetInnerHTML={{
-              __html: scriptContent || '<p class="text-cue-muted text-center">No script content available. Please add content in the script editor.</p>'
+              __html: scriptContent || '<p style="color:rgba(255,255,255,0.55);text-align:center">Your notes are empty. Write them in Notes (More &rsaquo; Notes), then open the teleprompter again.</p>'
             }}
           />
 
@@ -154,15 +154,11 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
         </div>
 
         {/* Bottom Control Bar - Compact with Rounded Top */}
-        <div className="relative z-10 h-14 bg-cue-bg/90 backdrop-blur-xl border-t border-cue-hair rounded-t-3xl flex items-center justify-center gap-2 px-4">
+        <div className="relative z-10 mx-auto mb-4 flex w-max items-center justify-center gap-2 rounded-full border-2 border-black bg-white px-3 py-2 shadow-[0_4px_0_0_#000]">
           {/* Play/Pause Button */}
           <button
             onClick={() => setIsPlaying(!isPlaying)}
-            className={`w-9 h-9 rounded-full flex items-center justify-center text-cue-text transition-all shadow-lg ${
-              isPlaying
-                ? 'bg-cue-press hover:bg-white/30'
-                : 'bg-cue-press hover:bg-white/30'
-            }`}
+            className="grid h-10 w-10 place-items-center rounded-full bg-black text-white"
             title={isPlaying ? 'Pause' : 'Play'}
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
@@ -171,8 +167,8 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           {/* Reset Button */}
           <button
             onClick={handleReset}
-            className="w-8 h-8 rounded-full bg-cue-hover hover:bg-cue-press flex items-center justify-center text-cue-text transition-all"
-            title="Reset to top"
+            className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black/15 text-black hover:border-black"
+            title="Back to the top"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -181,9 +177,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           <button
             data-settings-button
             onClick={() => setShowSettings(!showSettings)}
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
-              showSettings ? 'bg-cue-lime text-black hover:bg-cue-lime/90' : 'bg-cue-hover hover:bg-cue-press text-cue-text'
-            }`}
+            className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] text-black ${showSettings ? 'border-black bg-[#C7F000]' : 'border-black/15 hover:border-black'}`}
             title="Settings"
           >
             <Settings2 className="w-3.5 h-3.5" />
@@ -193,25 +187,25 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
           {showSettings && (
             <div
               ref={settingsPanelRef}
-              className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-cue-overlay/95 backdrop-blur-xl border border-cue-hair rounded-cue shadow-cue-panel p-4 min-w-[300px]"
+              className="absolute bottom-full left-1/2 mb-3 min-w-[300px] -translate-x-1/2 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000]"
             >
-              <h3 className="text-cue-text font-semibold text-sm mb-3">Teleprompter Settings</h3>
+              <h3 className="mb-3 text-[14px] font-semibold">Teleprompter</h3>
 
               {/* Font Size Controls */}
               <div className="mb-4">
-                <label className="text-cue-muted text-xs mb-2 block">Font Size</label>
+                <label className="mb-2 block text-[12px] text-[#4A4E55]">Font Size</label>
                 <div className="flex items-center gap-3">
                   <button
                     onClick={decreaseFontSize}
-                    className="w-9 h-9 rounded bg-cue-hover hover:bg-cue-press flex items-center justify-center text-cue-text transition-all"
+                    className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black/15 text-black hover:border-black"
                     title="Decrease font size"
                   >
                     <span className="text-sm font-bold">A-</span>
                   </button>
-                  <span className="text-cue-text text-sm flex-1 text-center">{fontSize}px</span>
+                  <span className="flex-1 text-center text-[14px] tabular-nums">{fontSize}px</span>
                   <button
                     onClick={increaseFontSize}
-                    className="w-9 h-9 rounded bg-cue-hover hover:bg-cue-press flex items-center justify-center text-cue-text transition-all"
+                    className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black/15 text-black hover:border-black"
                     title="Increase font size"
                   >
                     <span className="text-sm font-bold">A+</span>
@@ -221,19 +215,19 @@ export default function Teleprompter({ isOpen, onClose, scriptContent }: Telepro
 
               {/* Speed Controls */}
               <div>
-                <label className="text-cue-muted text-xs mb-2 block">Scroll Speed</label>
+                <label className="mb-2 block text-[12px] text-[#4A4E55]">Scroll Speed</label>
                 <div className="flex items-center gap-3">
                   <button
                     onClick={decreaseSpeed}
-                    className="px-3 py-2 rounded bg-cue-hover hover:bg-cue-press text-cue-text text-xs transition-all"
+                    className="rounded-full border-[1.5px] border-black/15 px-3 py-1.5 text-[12px] text-black hover:border-black"
                     title="Decrease speed"
                   >
                     Slower
                   </button>
-                  <span className="text-cue-text text-sm flex-1 text-center">{speed.toFixed(1)}x</span>
+                  <span className="flex-1 text-center text-[14px] tabular-nums">{speed.toFixed(1)}x</span>
                   <button
                     onClick={increaseSpeed}
-                    className="px-3 py-2 rounded bg-cue-hover hover:bg-cue-press text-cue-text text-xs transition-all"
+                    className="rounded-full border-[1.5px] border-black/15 px-3 py-1.5 text-[12px] text-black hover:border-black"
                     title="Increase speed"
                   >
                     Faster
