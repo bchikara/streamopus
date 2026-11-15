@@ -6,6 +6,8 @@
  * even when the user backgrounds the tab (workers are never throttled).
  */
 
+import { apiOrigin } from '@/lib/api-config';
+
 export interface UploadMetadata {
   participantId: string;
   streamType: 'camera' | 'screen' | 'audio';
@@ -23,9 +25,7 @@ export interface UploadMetadata {
  * take-complete call so both always reach the same backend.
  */
 export function recordingApiOrigin(): string {
-  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-  const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
-  return `${protocol}//${hostname}:8000`;
+  return apiOrigin();
 }
 
 export interface UploadProgressEvent {

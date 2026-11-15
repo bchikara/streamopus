@@ -15,6 +15,7 @@
  * data channels, and network stats — all built-in, zero custom code needed.
  */
 
+import { apiOrigin } from '@/lib/api-config';
 import { readStudioSound } from '@/lib/prefs/studioSound';
 import {
   Room,
@@ -631,8 +632,6 @@ export class LiveKitManager {
   }
 
   private resolveApiBase(): string {
-    if (typeof window === 'undefined') return 'http://localhost:8000';
-    const { hostname, protocol } = window.location;
-    return `${protocol}//${hostname}:8000`;
+    return apiOrigin();
   }
 }

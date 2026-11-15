@@ -1,5 +1,6 @@
 'use client';
 
+import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
@@ -120,9 +121,7 @@ interface SessionContextType {
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
 function apiBase(): string {
-  if (typeof window === 'undefined') return 'http://localhost:8000';
-  const { hostname, protocol } = window.location;
-  return `${protocol}//${hostname}:8000`;
+  return apiOrigin();
 }
 
 function authHeaders(): HeadersInit {

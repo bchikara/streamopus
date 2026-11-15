@@ -8,7 +8,7 @@ import { logger } from '@/lib/logger';
 import { STREAM_STARTED_EVENT, STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
 import { SetupPicker, type SetupDestinationFull } from './SetupPicker';
 import { GoLiveChecks, type PreflightInput } from './GoLiveChecks';
-import { API_BASE_URL } from '@/lib/api-config';
+import { apiOrigin } from '@/lib/api-config';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -47,7 +47,7 @@ interface LiveStreamPanelProps {
 
 /** The configured API address (the page's host on port 8000 only worked in development). */
 function apiBase(): string {
-  return API_BASE_URL;
+  return apiOrigin();
 }
 
 function authHeaders(): HeadersInit {
