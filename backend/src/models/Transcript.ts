@@ -5,6 +5,7 @@ export interface ITranscriptWord {
   end: number;        // End time in seconds
   text: string;       // Word/phrase text
   confidence?: number; // Confidence score (0-1)
+  speaker?: string;    // Who said it (person-by-person transcripts)
 }
 
 export interface ITranslation {
@@ -32,6 +33,7 @@ const TranscriptWordSchema = new Schema<ITranscriptWord>({
   end: { type: Number, required: true },
   text: { type: String, required: true },
   confidence: { type: Number, min: 0, max: 1 },
+  speaker: { type: String },
 }, { _id: false });
 
 // Translation Schema
@@ -62,9 +64,10 @@ const TranscriptSchema = new Schema<ITranscript>(
       required: true,
       default: [],
     },
+    // Empty when nobody spoke (a silent take is a real result, not a failure).
     fullText: {
       type: String,
-      required: true,
+      default: '',
     },
     duration: {
       type: Number,

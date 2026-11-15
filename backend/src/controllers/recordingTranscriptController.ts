@@ -32,7 +32,7 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
       status: t ? 'ready' : recording.transcriptStatus ?? 'none',
       transcript: t && {
         language: t.language,
-        words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text })),
+        words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) })),
         translations: t.translations.map((x) => ({ language: x.language, text: x.fullText, at: x.translatedAt })),
       },
     });

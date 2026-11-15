@@ -135,9 +135,11 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
               <button type="button" onClick={() => download(`${base}${translation ? `-${lang}` : ''}.txt`, translation ? translation.text : toText(lines))} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Text</button>
               {!translation && <button type="button" onClick={() => download(`${base}.srt`, toSrt(t.words), 'application/x-subrip')} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Subtitles (SRT)</button>}
             </div>
-            {people > 1 && <p className="mt-3 text-[13px] text-[#6B6F76]">Made from one recorded track, so other voices may be quieter or missing.</p>}
+            {people > 1 && !lines.some((l) => l.speaker) && <p className="mt-3 text-[13px] text-[#6B6F76]">Made before Cue transcribed each person separately, so other voices may be missing. Make it again to get everyone with names.</p>}
 
-            {translation ? (
+            {t.words.length === 0 ? (
+              <p className="mt-5 rounded-[20px] bg-[#F6F7F8] p-5 text-[15px] text-[#4A4E55]">No speech was found in this take.</p>
+            ) : translation ? (
               <div className="mt-5 whitespace-pre-wrap rounded-[20px] bg-[#F6F7F8] p-5 text-[16px] leading-relaxed">{translation.text}</div>
             ) : (
               <>
@@ -148,10 +150,12 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
                 </label>
                 {q && <p className="mt-2 text-[13px] text-[#6B6F76]" role="status">{shown.length} {shown.length === 1 ? 'line' : 'lines'} with “{q}”</p>}
                 <ol className="mt-3 max-h-[62vh] space-y-1 overflow-y-auto pr-1">
-                  {shown.map((l) => {
+                  {shown.map((l, i) => {
                     const on = !q && lines[current] === l;
+                    const newSpeaker = Boolean(l.speaker) && l.speaker !== shown[i - 1]?.speaker;
                     return (
-                      <li key={l.start}>
+                      <li key={`${l.start}-${l.speaker ?? ''}`}>
+                        {newSpeaker && <p className="mt-3 px-3 text-[13px] font-semibold text-black">{l.speaker}</p>}
                         <button type="button" onClick={() => seek(l.start)} aria-current={on ? 'true' : undefined} className={`grid w-full grid-cols-[52px_minmax(0,1fr)] gap-3 rounded-[12px] px-3 py-2 text-left text-[15px] leading-relaxed ${on ? 'bg-[#F6F7F8]' : 'hover:bg-[#F6F7F8]'} ${FOCUS}`}>
                           <span className={`pt-0.5 text-[13px] tabular-nums ${on ? 'font-semibold text-black' : 'text-[#6B6F76]'}`}>{clock(l.start)}</span>
                           <span>{mark(l.text, q)}</span>

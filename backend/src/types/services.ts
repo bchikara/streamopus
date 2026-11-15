@@ -7,6 +7,8 @@ export interface TranscriptWord {
   end: number;
   text: string;
   confidence?: number;
+  /** Who said it, when a take is transcribed person by person. */
+  speaker?: string;
 }
 
 export interface Transcript {

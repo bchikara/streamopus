@@ -4,8 +4,8 @@
  * players (Riverside offers the same pair, TXT and SRT).
  */
 
-export interface Word { start: number; end: number; text: string }
-export interface Line { start: number; end: number; text: string }
+export interface Word { start: number; end: number; text: string; speaker?: string }
+export interface Line { start: number; end: number; text: string; speaker?: string }
 
 const PAUSE_SEC = 1.2;
 const MAX_WORDS = 40;
@@ -16,12 +16,13 @@ export function toLines(words: Word[]): Line[] {
   let cur: Word[] = [];
   const flush = () => {
     if (!cur.length) return;
-    lines.push({ start: cur[0].start, end: cur[cur.length - 1].end, text: cur.map((w) => w.text.trim()).join(' ').replace(/\s+([,.!?;:])/g, '$1') });
+    lines.push({ start: cur[0].start, end: cur[cur.length - 1].end, speaker: cur[0].speaker, text: cur.map((w) => w.text.trim()).join(' ').replace(/\s+([,.!?;:])/g, '$1') });
     cur = [];
   };
   for (const w of words) {
     const prev = cur[cur.length - 1];
-    if (prev && (w.start - prev.end > PAUSE_SEC || (cur.length >= 12 && /[.!?]$/.test(prev.text.trim())) || cur.length >= MAX_WORDS)) flush();
+    // A new line whenever someone else starts talking.
+    if (prev && (w.speaker !== prev.speaker || w.start - prev.end > PAUSE_SEC || (cur.length >= 12 && /[.!?]$/.test(prev.text.trim())) || cur.length >= MAX_WORDS)) flush();
     cur.push(w);
   }
   flush();
@@ -37,7 +38,7 @@ export function clock(sec: number): string {
 }
 
 export function toText(lines: Line[]): string {
-  return lines.map((l) => `[${clock(l.start)}] ${l.text}`).join('\n\n');
+  return lines.map((l) => `[${clock(l.start)}] ${l.speaker ? `${l.speaker}: ` : ''}${l.text}`).join('\n\n');
 }
 
 function srtTime(sec: number): string {
@@ -53,11 +54,11 @@ function srtTime(sec: number): string {
 export function toSrt(words: Word[]): string {
   const cues: Line[] = [];
   let cur: Word[] = [];
-  const flush = () => { if (cur.length) cues.push({ start: cur[0].start, end: cur[cur.length - 1].end, text: cur.map((w) => w.text.trim()).join(' ') }); cur = []; };
+  const flush = () => { if (cur.length) cues.push({ start: cur[0].start, end: cur[cur.length - 1].end, text: `${cur[0].speaker ? `${cur[0].speaker}: ` : ''}${cur.map((w) => w.text.trim()).join(' ')}` }); cur = []; };
   for (const w of words) {
     const prev = cur[cur.length - 1];
     const chars = cur.reduce((n, x) => n + x.text.length + 1, 0);
-    if (prev && (w.start - prev.end > PAUSE_SEC || chars + w.text.length > 84 || w.end - cur[0].start > 6)) flush();
+    if (prev && (w.speaker !== prev.speaker || w.start - prev.end > PAUSE_SEC || chars + w.text.length > 84 || w.end - cur[0].start > 6)) flush();
     cur.push(w);
   }
   flush();

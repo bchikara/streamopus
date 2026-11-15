@@ -46,11 +46,19 @@ export interface WaveformJob {
   audioFilePath: string;
 }
 
+/** One person's own audio in a take, transcribed on its own and merged by time. */
+export interface TranscriptionPart {
+  audioPath: string;
+  speaker: string;
+}
+
 export interface TranscriptionJob {
   recordingId: string;
   audioPath: string;
   language?: string;
   userId?: string;
+  /** Each person's audio; when set, audioPath is the first of them. */
+  parts?: TranscriptionPart[];
 }
 
 export interface ClipDetectionJob {

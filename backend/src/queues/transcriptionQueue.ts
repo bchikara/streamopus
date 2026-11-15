@@ -8,6 +8,7 @@ import { getIO } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { TranscriptionJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
+import { transcribeParts } from '../services/transcriptMerge';
 
 export type { TranscriptionJob } from '../types/jobs';
 
@@ -48,7 +49,7 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
 }
 
 transcriptionQueue.process(async (job) => {
-  const { recordingId, audioPath, language, userId }: TranscriptionJob = job.data;
+  const { recordingId, audioPath, language, userId, parts }: TranscriptionJob = job.data;
 
   logger.info('Transcription job started', { jobId: job.id, recordingId });
 
@@ -60,14 +61,16 @@ transcriptionQueue.process(async (job) => {
     setTimeout(() => {
       timedOut = true;
       reject(new Error('Transcription timed out after 15 minutes'));
-    }, TRANSCRIPTION_TIMEOUT_MS);
+    }, TRANSCRIPTION_TIMEOUT_MS * Math.max(1, parts?.length ?? 1));
   });
 
   try {
     await Recording.findByIdAndUpdate(recordingId, { transcriptStatus: 'processing' });
 
     const transcript = await Promise.race<TranscriptResult>([
-      TranscriptionService.transcribeAudio(audioPath, language, recordingId),
+      parts && parts.length > 0
+        ? transcribeParts(parts, language, recordingId, (done, of) => void job.progress(Math.round((done / of) * 100)))
+        : TranscriptionService.transcribeAudio(audioPath, language, recordingId),
       timeoutPromise,
     ]);
 
@@ -206,10 +209,12 @@ export async function addTranscriptionJob(
   audioPath: string,
   language?: string,
   userId?: string,
+  parts?: TranscriptionJob['parts'],
 ): Promise<Queue.Job<TranscriptionJob>> {
   const job = await transcriptionQueue.add(
-    { recordingId, audioPath, language, userId },
-    { attempts: 3, backoff: { type: 'exponential', delay: 10000 }, timeout: 600000 }
+    { recordingId, audioPath, language, userId, parts },
+    // Each person is transcribed in turn, so the ceiling grows with the number of people.
+    { attempts: 3, backoff: { type: 'exponential', delay: 10000 }, timeout: 600000 * Math.max(1, parts?.length ?? 1) }
   );
 
   logger.info('Transcription job queued', { jobId: job.id, recordingId });
