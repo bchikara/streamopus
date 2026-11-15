@@ -42,7 +42,8 @@ function CopyButton({ text, label }: { text: string | null; label: string }) {
   );
 }
 
-export function InviteSheet({ session, onClose }: { session: Session; onClose: () => void }) {
+/** The invite controls themselves: used in the dialog, and on the studio stage while nobody has joined. */
+export function InviteBody({ session }: { session: Session }) {
   const { refetchSessions } = useSession();
   const links = useLinks(session.id);
   const [role, setRole] = useState<Role>('guest');
@@ -50,11 +51,6 @@ export function InviteSheet({ session, onClose }: { session: Session; onClose: (
   const [draft, setDraft] = useState('');
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error'; text?: string }>({ kind: 'idle' });
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
 
   const slot = slotOf(session);
   const ahead = slot.end > Date.now();
@@ -92,6 +88,69 @@ export function InviteSheet({ session, onClose }: { session: Session; onClose: (
 
   const invited = (session.invitees ?? []).filter((i) => i.role === 'guest' || i.role === 'producer');
 
+  return (
+    <div className="space-y-6">
+        <div role="radiogroup" aria-label="Invite as" className={`${SEGMENTED} w-fit`}>
+          <button type="button" role="radio" aria-checked={role === 'guest'} onClick={() => setRole('guest')} className={SEGMENT}>Guest</button>
+          <button type="button" role="radio" aria-checked={role === 'producer'} onClick={() => setRole('producer')} className={SEGMENT}>Producer</button>
+        </div>
+        <p className="-mt-3 text-[14px] text-[#4A4E55]">{role === 'guest' ? 'Guests are on camera and recorded.' : 'Producers help run the show and are not recorded.'}</p>
+
+        <section className="space-y-2">
+          <label htmlFor="inv-emails" className="text-[15px] font-semibold">Email them</label>
+          {emails.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="To">
+              {emails.map((e) => <li key={e} className="flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-1 pl-3 pr-1 text-[14px]">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setEmails((c) => c.filter((x) => x !== e))} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} /></button></li>)}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <input id="inv-emails" type="email" value={draft} placeholder="sam@example.com, alex@example.com" onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); add(draft); } }} className={`${INPUT} min-w-[220px] flex-1`} />
+            <button type="button" onClick={() => void send()} disabled={state.kind === 'sending'} className={BTN_PRIMARY}>
+              {state.kind === 'sending' ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} Send invite
+            </button>
+          </div>
+          <p className="text-[13px] text-[#4A4E55]">They get the link{ahead ? ', a calendar invite' : ''} and what to have ready. {ahead ? 'Reminders go out a day and an hour before.' : ''}</p>
+          {state.text && <p role={state.kind === 'error' ? 'alert' : 'status'} className={`text-[14px] font-medium ${state.kind === 'error' ? 'text-[#C42A14]' : ''}`}>{state.kind === 'done' && <Check size={14} className="mr-1 inline" />}{state.text}</p>}
+        </section>
+
+        <section className="space-y-2">
+          <p className="text-[15px] font-semibold">Or send it yourself</p>
+          <p className="text-[13px] text-[#4A4E55]">For a text, WhatsApp or a DM: a ready message with the {role} link, or just the link.</p>
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={message} label="Copy invite message" />
+            <CopyButton text={link} label={`Copy ${role} link`} />
+          </div>
+        </section>
+
+        {invited.length > 0 && (
+          <section className="space-y-2">
+            <p className="text-[15px] font-semibold">Invited</p>
+            <ul className={LIST_CARD}>
+              {invited.map((i) => (
+                <li key={i.email} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[14px]">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{i.email}</span>
+                    <span className="text-[13px] text-[#4A4E55]">{i.role === 'producer' ? 'Producer' : 'Guest'} · {i.invitedAt ? `emailed ${new Date(i.invitedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'not emailed yet'}</span>
+                  </span>
+                  <button type="button" onClick={() => void send([i.email], i.role as Role)} disabled={state.kind === 'sending'} className={BTN_SECONDARY}>{i.invitedAt ? 'Resend' : 'Send'}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+    </div>
+  );
+}
+
+export function InviteSheet({ session, onClose }: { session: Session; onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  const slot = slotOf(session);
+  const when = slot.end > Date.now() ? `${dayLabel(slot.start)}, ${clock(slot.start)}` : null;
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -105,55 +164,7 @@ export function InviteSheet({ session, onClose }: { session: Session; onClose: (
         </div>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-6 pt-3">
-          <div role="radiogroup" aria-label="Invite as" className={`${SEGMENTED} w-fit`}>
-            <button type="button" role="radio" aria-checked={role === 'guest'} onClick={() => setRole('guest')} className={SEGMENT}>Guest</button>
-            <button type="button" role="radio" aria-checked={role === 'producer'} onClick={() => setRole('producer')} className={SEGMENT}>Producer</button>
-          </div>
-          <p className="-mt-3 text-[14px] text-[#4A4E55]">{role === 'guest' ? 'Guests are on camera and recorded.' : 'Producers help run the show and are not recorded.'}</p>
-
-          <section className="space-y-2">
-            <label htmlFor="inv-emails" className="text-[15px] font-semibold">Email them</label>
-            {emails.length > 0 && (
-              <ul className="flex flex-wrap gap-2" aria-label="To">
-                {emails.map((e) => <li key={e} className="flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-1 pl-3 pr-1 text-[14px]">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setEmails((c) => c.filter((x) => x !== e))} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} /></button></li>)}
-              </ul>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <input id="inv-emails" type="email" value={draft} placeholder="sam@example.com, alex@example.com" onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); add(draft); } }} className={`${INPUT} min-w-[220px] flex-1`} />
-              <button type="button" onClick={() => void send()} disabled={state.kind === 'sending'} className={BTN_PRIMARY}>
-                {state.kind === 'sending' ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} Send invite
-              </button>
-            </div>
-            <p className="text-[13px] text-[#4A4E55]">They get the link{ahead ? ', a calendar invite' : ''} and what to have ready. {ahead ? 'Reminders go out a day and an hour before.' : ''}</p>
-            {state.text && <p role={state.kind === 'error' ? 'alert' : 'status'} className={`text-[14px] font-medium ${state.kind === 'error' ? 'text-[#C42A14]' : ''}`}>{state.kind === 'done' && <Check size={14} className="mr-1 inline" />}{state.text}</p>}
-          </section>
-
-          <section className="space-y-2">
-            <p className="text-[15px] font-semibold">Or send it yourself</p>
-            <p className="text-[13px] text-[#4A4E55]">For a text, WhatsApp or a DM: a ready message with the {role} link, or just the link.</p>
-            <div className="flex flex-wrap gap-2">
-              <CopyButton text={message} label="Copy invite message" />
-              <CopyButton text={link} label={`Copy ${role} link`} />
-            </div>
-          </section>
-
-          {invited.length > 0 && (
-            <section className="space-y-2">
-              <p className="text-[15px] font-semibold">Invited</p>
-              <ul className={LIST_CARD}>
-                {invited.map((i) => (
-                  <li key={i.email} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[14px]">
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{i.email}</span>
-                      <span className="text-[13px] text-[#4A4E55]">{i.role === 'producer' ? 'Producer' : 'Guest'} · {i.invitedAt ? `emailed ${new Date(i.invitedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'not emailed yet'}</span>
-                    </span>
-                    <button type="button" onClick={() => void send([i.email], i.role as Role)} disabled={state.kind === 'sending'} className={BTN_SECONDARY}>{i.invitedAt ? 'Resend' : 'Send'}</button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <InviteBody session={session} />
         </div>
       </div>
     </div>,
