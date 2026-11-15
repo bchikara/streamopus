@@ -113,7 +113,7 @@ export function SetupsPage() {
   const router = useRouter();
   const { setups, failed, load, replace } = useSetups();
   const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const selectedId = params.get('setup');
   const asked = params.get('mode');
@@ -131,16 +131,18 @@ export function SetupsPage() {
     makeDefault: (s) => void makeDefault(s.id).then(() => load()),
     remove: (s) => void deleteSetup(s.id).then(() => load()),
   };
-  const create = async (name: string, t: SceneTemplate | null) => {
-    setBusy(true); setCreateError(null);
+  // One click: named after the template ("Gaming 2" if taken), straight into the scene editor; renamed there.
+  const create = async (t: SceneTemplate | null) => {
+    const base = t ? t.name : 'New setup';
+    const taken = new Set((setups ?? []).map((x) => x.name.toLowerCase()));
+    let name = base;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+    setBusy(t ? t.id : 'blank'); setCreateError(null);
     const r = await createFromScenes(name, t ? t.scenes() : undefined);
     // A saved setup template brings its brand along, if that brand still exists.
     if (r.setup && t?.mine?.brandId && brands.some((b) => b.id === t.mine!.brandId)) await setSetupBrand(r.setup.id, t.mine.brandId);
-    setBusy(false);
-    if (!r.setup) { setCreateError(r.error ?? 'Could not create the setup.'); return; }
-    setCreating(false);
-    await load();
-    go(r.setup.id);
+    if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not create the setup.'); return; }
+    router.push(`/dashboard/setups/${r.setup.id}/scenes`);
   };
 
   return (
@@ -161,7 +163,7 @@ export function SetupsPage() {
         {setups && !current && <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />}
         {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} onTemplate={(x) => setTemplates((l) => [x, ...l])} />}
       </main>
-      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(n, t) => void create(n, t)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
+      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
     </div>
   );
 }

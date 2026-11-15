@@ -18,6 +18,7 @@ import { OVERRIDES, syncFromLandscape } from '@/lib/stage/vertical';
 import { PeopleStepper } from './PeopleStepper';
 import { asSceneTemplate, deleteTemplate, listTemplates, saveTemplate, type UserTemplate } from '../api';
 import { MultiPanel } from './MultiPanel';
+import { EditorGoLive, SetupTitle } from './EditorBar';
 import { SceneSettings } from './SceneSettings';
 import { Splitter, useStoredSize } from './Splitter';
 import { useWorkspace, type Keys } from './useWorkspace';
@@ -145,7 +146,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
     <div className="fixed inset-0 flex flex-col bg-[#ECEDEF] text-black">
       <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2">
         <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} /></Link>
-        <p className="min-w-0 truncate px-1 text-[14px]"><span className="text-[#6B6F76]">{setupName} /</span> <span className="font-semibold">{scene.name}</span></p>
+        <div className="flex min-w-[200px] max-w-[360px] shrink-0 items-center gap-1 px-1 text-[14px]"><SetupTitle setupId={setupId} name={setupName} /><span className="text-[#6B6F76]">/</span> <span className="truncate font-semibold">{scene.name}</span></div>
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
         <button type="button" onClick={doc.undo} disabled={!doc.canUndo} aria-label={doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo'} title={doc.undoLabel ? `Undo ${doc.undoLabel} (⌘Z)` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} /></button>
         <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} /></button>
@@ -153,9 +154,9 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
         <button type="button" onClick={() => setAdding(true)} className={`flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#C7F000] px-3.5 py-1.5 text-[13px] font-semibold hover:brightness-95 ${FOCUS}`}><Plus size={15} /> Add source</button>
         {QUICK.map(({ type, label, Icon }) => (
-          <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden xl:inline">{label}</span></button>
+          <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden 2xl:inline">{label}</span></button>
         ))}
-        <button type="button" aria-pressed={cropMode} disabled={!layer || AUDIO_ONLY.includes(layer.type)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden xl:inline">Crop</span></button>
+        <button type="button" aria-pressed={cropMode} disabled={!layer || AUDIO_ONLY.includes(layer.type)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden 2xl:inline">Crop</span></button>
         <div role="radiogroup" aria-label="Canvas" className="ml-auto flex rounded-full bg-[#F1F2F4] p-0.5">
           {CANVAS_MODES.map((m, i) => (
             <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}
@@ -168,6 +169,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
         )}
         <PeopleStepper value={people} onChange={setPeople} disabled={!scene.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)} />
         <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
+        <EditorGoLive setupId={setupId} name={setupName} saved={doc.save === 'saved'} />
         <Link href={`/dashboard/setups?setup=${setupId}`} className={`ml-2 rounded-full bg-black px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}>Done</Link>
       </header>
       {doc.save === 'conflict' && (
