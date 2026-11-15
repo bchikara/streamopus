@@ -73,7 +73,12 @@ export function CallSheetHome() {
         <h1 className="mt-1 font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Today in your studio</h1>
         {!home.loading && home.shows.length > 0 && <Summary safe={home.safeToday} waiting={home.waiting} next={next?.at} />}
         <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
-          {home.loading ? <div className="h-[420px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your studio" /> : home.shows.length === 0 ? <FirstRun onRecord={actions.record} /> : (
+          {home.loading ? <div className="h-[420px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your studio" /> : home.takes.length === 0 ? (
+            <div className="space-y-10">
+              <FirstRun name={user?.name} onRecord={actions.record} hasTakes={false} hasBooking={home.upcoming.length > 0} />
+              {upcoming.length > 0 && <Sheet upcoming={upcoming} groups={[]} inFlight={home.inFlight} momentsByTake={home.momentsByTake} onReview={onReview} renames={{ show: m.renameShow, take: m.renameTake }} />}
+            </div>
+          ) : (
             <div>
               {filterShows.length > 1 && (
                 <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by show">
@@ -87,9 +92,10 @@ export function CallSheetHome() {
           )}
           <aside className="order-first space-y-8 lg:order-none lg:sticky lg:top-24 lg:self-start">
             <Console onRecord={actions.record} onInvite={actions.invite} onGoLive={() => setGoLive(true)} busy={actions.busy} />
-            <NeedsYou needs={home.needs} onReview={onReview} />
+            {/* Before the first take there is nothing to need you and no shows to list. */}
+            {(home.takes.length > 0 || home.needs.length > 0) && <NeedsYou needs={home.needs} onReview={onReview} />}
             <div className="hidden lg:block"><Crew name={user?.name} picture={user?.picture} present={home.present} /></div>
-            <div className="hidden lg:block"><Shows shows={home.shows} onCleanup={m.deleteShows} /></div>
+            {home.takes.length > 0 && <div className="hidden lg:block"><Shows shows={home.shows} onCleanup={m.deleteShows} /></div>}
           </aside>
         </div>
       </main>
