@@ -1,0 +1,92 @@
+# Runs on every push and pull request: types, lint, the project's checks
+# (scripts/run-checks.mjs) and a production build of the frontend. A red run
+# means something that used to work no longer does.
+#
+# The R2 check (take-assembly) runs only when the repository has the secrets
+# R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME; every
+# object it writes is deleted at the end.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (types, lint, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Types
+        working-directory: frontend
+        run: npx tsc --noEmit -p .
+      - name: Lint
+        working-directory: frontend
+        run: npx eslint .
+      - name: Production build
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npx next build
+
+  backend:
+    name: Backend (types, lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Types
+        working-directory: backend
+        run: npx tsc --noEmit -p .
+      - name: Lint
+        working-directory: backend
+        run: npx eslint .
+
+  checks:
+    name: Checks (recording, stage, studio, clips)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mongo:
+        image: mongo:6
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      NODE_ENV: test
+      MONGODB_URI: mongodb://localhost:27017/opus-e2e
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: '6379'
+      JWT_SECRET: ci-only-not-a-secret
+      JWT_REFRESH_SECRET: ci-only-not-a-secret-either
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - name: Checks (with Mongo and Redis)
+        run: node scripts/run-checks.mjs --services
+      - name: R2 check (only when R2 secrets are set)
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+        run: |
+          if [ -z "$R2_ACCESS_KEY_ID" ]; then echo "No R2 secrets: skipping take-assembly"; exit 0; fi
+          node scripts/run-checks.mjs --r2
