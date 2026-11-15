@@ -185,7 +185,7 @@ export function AccountRows() {
   const method = user?.provider === 'google' ? 'Google' : user?.provider === 'github' ? 'GitHub' : 'Email and password';
   return (
     <Group>
-      <Row stack title="Photo" hint="Shown to guests and on your tile when your camera is off."><PhotoField /></Row>
+      <Row stack title="Photo" hint="Shows next to your name in Cue."><PhotoField /></Row>
       <Row stack title="Name" hint="Guests and the stream see this name."><NameField /></Row>
       <Row title="Email"><p className="text-[15px] text-[#4A4E55]">{user?.email}</p></Row>
       <Row title="Sign-in method"><p className="text-[15px] text-[#4A4E55]">{method}</p></Row>
