@@ -66,7 +66,7 @@ export const startTestStream = async (req: Request, res: Response): Promise<void
   } catch (error) {
     logger.error('Test stream start failed', error as Error);
     // The host sees why (as Go live does): usually no egress worker, or the room is empty.
-    res.status(500).json({ error: `The test stream did not start: ${(error as Error).message}` });
+    res.status(500).json({ error: 'The test stream did not start. Try again in a minute.' });
   }
 };
 

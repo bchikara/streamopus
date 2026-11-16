@@ -85,8 +85,7 @@ export const generateTranscript = async (req: Request, res: Response): Promise<v
     });
   } catch (error: unknown) {
     logger.error('generateTranscript error', error as Error);
-    const message = error instanceof Error ? error.message : undefined;
-    res.status(500).json({ success: false, message: message || 'Failed to generate transcript' });
+    res.status(500).json({ success: false, message: 'Failed to generate transcript' });
   }
 };
 
@@ -156,8 +155,7 @@ export const translateAudioTrack = async (req: Request, res: Response): Promise<
     });
   } catch (error: unknown) {
     logger.error('translateAudioTrack error', error as Error);
-    const message = error instanceof Error ? error.message : undefined;
-    res.status(500).json({ success: false, message: message || 'Failed to start audio translation' });
+    res.status(500).json({ success: false, message: 'Failed to start audio translation' });
   }
 };
 
@@ -231,7 +229,6 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
     res.status(200).json({ success: true, message: 'Recording deleted successfully', filesRemoved: purged.files, filesNotRemoved: purged.failed });
   } catch (error: unknown) {
     logger.error('deleteRecording error', error as Error);
-    const message = error instanceof Error ? error.message : undefined;
-    res.status(500).json({ success: false, message: message || 'Failed to delete recording' });
+    res.status(500).json({ success: false, message: 'Failed to delete recording' });
   }
 };

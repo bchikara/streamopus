@@ -1,6 +1,7 @@
 import ffmpeg from 'fluent-ffmpeg';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 import { logger } from '../utils/logger';
 
 export class AudioExtractionService {
@@ -26,8 +27,9 @@ export class AudioExtractionService {
 
         // Generate output filename based on recording name
         // Remove extension from recording name if it has one
-        const baseFileName = recordingName.replace(/\.[^/.]+$/, '');
-        const audioFileName = `${baseFileName}.mp3`;
+        // Never from the recording's name (user text): "../" would write
+        // elsewhere, and two uploads named alike would share one file.
+        const audioFileName = `audio_${randomUUID()}.mp3`;
         const outputPath = path.join(audioDir, audioFileName);
 
         logger.debug('Extracting audio from video...');

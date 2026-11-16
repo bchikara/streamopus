@@ -43,14 +43,14 @@ export const forgotPassword = async (req: Request, res: Response) => {
     res.status(200).json({ success: true, message: 'If an account exists with this email, a password reset link has been sent.' });
   } catch (error: unknown) {
     logger.error('Forgot password error', error as Error);
-    res.status(500).json({ success: false, message: 'Failed to process password reset request', error: error instanceof Error ? error.message : String(error) });
+    res.status(500).json({ success: false, message: 'Failed to process password reset request' });
   }
 };
 
 export const resetPassword = async (req: Request, res: Response) => {
   try {
-    const { token, password } = req.body;
-    if (!token || !password) {
+    const { token, password } = req.body as { token?: unknown; password?: unknown };
+    if (typeof token !== 'string' || typeof password !== 'string' || !token || !password) {
       return res.status(400).json({ success: false, message: 'Token and new password are required' });
     }
     if (password.length < 8) {

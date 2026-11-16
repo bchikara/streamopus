@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/test';
 import { E2E, SIGNED_OUT, mongo, signIn } from './support/helpers';
 
 test('old pages redirect to the three places and Settings', async ({ page }) => {

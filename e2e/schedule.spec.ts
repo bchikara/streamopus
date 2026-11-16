@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/test';
 import { mongo, signIn } from './support/helpers';
 
 const NAME = 'E2E booking check';

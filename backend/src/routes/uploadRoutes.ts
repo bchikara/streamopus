@@ -3,6 +3,8 @@ import { uploadController } from '../controllers/uploadController';
 import { upload } from '../services/uploadService';
 import { protect } from '../middleware/authMiddleware';
 import { listInFlight } from '../controllers/inFlightController';
+import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { discardRejectedFiles } from '../middleware/discardRejectedFiles';
 
 const router = Router();
 
@@ -21,6 +23,8 @@ router.get('/in-flight', protect, listInFlight);
 router.post(
   '/',
   protect,
+  heavyWorkLimiter,
+  discardRejectedFiles,
   upload.single('file'),
   uploadController.uploadFile.bind(uploadController)
 );
@@ -29,6 +33,8 @@ router.post(
 router.post(
   '/multiple',
   protect,
+  heavyWorkLimiter,
+  discardRejectedFiles,
   upload.array('files', 10), // Max 10 files at once
   uploadController.uploadMultipleFiles.bind(uploadController)
 );

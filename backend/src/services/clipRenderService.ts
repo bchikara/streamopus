@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 
-const execAsync = promisify(exec);
+// No shell: paths and file names are arguments, never parsed as commands.
+const execFileAsync = promisify(execFile);
 
 /**
  * Cuts a short-form clip out of a source recording.
@@ -105,9 +106,7 @@ export function buildCropFilter(cropBias = 0.5): string {
  */
 async function probeDuration(filePath: string): Promise<number | null> {
   try {
-    const { stdout } = await execAsync(
-      `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`,
-    );
+    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath]);
     const parsed = parseFloat(stdout.trim());
     return Number.isFinite(parsed) ? parsed : 0;
   } catch (error) {
@@ -168,23 +167,23 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
   const outputPath = path.join(outDir, `clip_${uuidv4()}.mp4`);
 
   const filter = buildCropFilter(cropBias);
-  const cmd = [
-    'ffmpeg -hide_banner -loglevel error -y',
-    `-ss ${startSec.toFixed(3)}`,
-    `-i "${sourcePath}"`,
-    `-t ${durationSec.toFixed(3)}`,
-    `-vf "${filter}"`,
-    `-c:v libx264 -crf ${VIDEO_CRF} -preset ${VIDEO_PRESET} -pix_fmt yuv420p`,
-    `-c:a aac -b:a ${AUDIO_BITRATE}`,
+  const args = [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-ss', startSec.toFixed(3),
+    '-i', sourcePath,
+    '-t', durationSec.toFixed(3),
+    '-vf', filter,
+    '-c:v', 'libx264', '-crf', String(VIDEO_CRF), '-preset', String(VIDEO_PRESET), '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', String(AUDIO_BITRATE),
     // faststart puts the moov atom first so the clip streams without a full
     // download — it plays in a browser preview immediately.
-    '-movflags +faststart',
-    `"${outputPath}"`,
-  ].join(' ');
+    '-movflags', '+faststart',
+    outputPath,
+  ];
 
   const startedAt = Date.now();
   try {
-    await execAsync(cmd, { maxBuffer: 10 * 1024 * 1024, timeout: 300000 });
+    await execFileAsync('ffmpeg', args, { maxBuffer: 10 * 1024 * 1024, timeout: 300000 });
   } catch (error) {
     // Don't leave a half-written file behind to be mistaken for a good render.
     if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);

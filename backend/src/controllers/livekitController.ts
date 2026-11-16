@@ -7,6 +7,7 @@ import { openStreamRun, refuseStream, settleStreams } from '../services/usage';
 import { isTestStreamUrl } from './testStreamController';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
+import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -25,7 +26,10 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       return;
     }
     const resolvedIdentity = String(req.user?.userId);
-    const resolvedName = name || participantName || resolvedIdentity;
+    const given = typeof name === 'string' && name.trim() ? name : typeof participantName === 'string' ? participantName : '';
+    const resolvedName = given.trim().slice(0, 80) || resolvedIdentity;
+    // The room is always the session's own id, never the caller's spelling of it.
+    const room = String(access.session._id);
 
     const { apiKey, apiSecret, wsUrl } = livekitConfig();
     const at = new AccessToken(apiKey, apiSecret, {
@@ -34,7 +38,7 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       metadata: JSON.stringify({ role: access.role }),
       ttl: '6h',
     });
-    at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
+    at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true });
     const token = await at.toJwt();
 
     res.json({ token, wsUrl });
@@ -59,7 +63,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       res.status(400).json({ error: 'roomName and destinations are required' });
       return;
     }
-    const access = await findSessionRole(roomName, req.user?.userId);
+    const access = await findSessionRole(String(roomName), req.user?.userId);
     if (access?.role !== 'host' && access?.role !== 'producer') {
       res.status(403).json({ error: 'Only the host or a producer can start a stream' });
       return;
@@ -73,30 +77,33 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    await syncStageToRoom(roomName);
+    const streamUrls = streamTargets(destinations);
+    if (!streamUrls) {
+      res.status(400).json({ error: 'Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).' });
+      return;
+    }
+    const room = String(access.session._id);
+
+    await syncStageToRoom(room);
     const { apiKey, apiSecret, host } = livekitConfig();
     const egressClient = new EgressClient(host, apiKey, apiSecret);
 
-    const streamUrls = destinations.map(d =>
-      d.streamKey ? `${d.url.replace(/\/$/, '')}/${d.streamKey}` : d.url
-    );
-
     // Cue's own renderer (stage only, branded) when configured; LiveKit's default grid otherwise.
     // The template reads `layout` to choose the canvas; each canvas is its own egress at its own size.
-    const info = await egressClient.startRoomCompositeEgress(roomName, new StreamOutput({ urls: streamUrls }), {
+    const info = await egressClient.startRoomCompositeEgress(room, new StreamOutput({ urls: streamUrls }), {
       layout: canvas?.layout ?? 'stage',
       ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
       ...(canvas ? { encodingOptions: new EncodingOptions({ width: canvas.width, height: canvas.height, framerate: 30, videoBitrate: 4500, audioBitrate: 128 }) } : {}),
     });
-    logger.info('LiveKit egress started', { roomName, egressId: info.egressId, format: canvas?.layout ?? 'landscape' });
-    await openStreamRun(info.egressId, roomName, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
+    logger.info('LiveKit egress started', { roomName: room, egressId: info.egressId, format: canvas?.layout ?? 'landscape' });
+    await openStreamRun(info.egressId, room, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
-    if (io) await broadcastStage(io, roomName).catch(() => undefined);
+    if (io) await broadcastStage(io, room).catch(() => undefined);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);
-    res.status(500).json({ error: (error as Error).message || 'Failed to start egress' });
+    res.status(500).json({ error: 'The stream could not start. Try again in a minute.' });
   }
 };
 
@@ -114,8 +121,6 @@ async function egressYouRun(egressId: unknown, userId: string | undefined): Prom
   const access = await findSessionRole(info.roomName, userId);
   return access?.role === 'host' || access?.role === 'producer';
 }
-
-const STREAM_URL = /^(rtmps?|srt):\/\/[^\s]{3,500}$/;
 
 export const stopEgress = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -136,7 +141,7 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress stop failed', error as Error);
-    res.status(500).json({ error: (error as Error).message || 'Failed to stop egress' });
+    res.status(500).json({ error: 'The stream could not be stopped. Try again.' });
   }
 };
 
@@ -154,7 +159,7 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    if (!Array.isArray(addUrls) || !Array.isArray(removeUrls) || addUrls.length + removeUrls.length > 10 || ![...addUrls, ...removeUrls].every((u) => typeof u === 'string' && STREAM_URL.test(u))) {
+    if (!Array.isArray(addUrls) || !Array.isArray(removeUrls) || addUrls.length + removeUrls.length > 10 || !addUrls.every((u) => acceptableStreamUrl(u)) || !removeUrls.every((u) => typeof u === 'string')) {
       res.status(400).json({ error: 'Stream addresses must be rtmp, rtmps or srt links' });
       return;
     }
@@ -167,7 +172,7 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress update failed', error as Error);
-    res.status(500).json({ error: (error as Error).message || 'Failed to update egress' });
+    res.status(500).json({ error: 'The stream could not be changed. Try again.' });
   }
 };
 
@@ -219,6 +224,6 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
     res.json({ streams });
   } catch (error) {
     logger.error('LiveKit egress list failed', error as Error);
-    res.status(500).json({ error: (error as Error).message || 'Failed to list egress' });
+    res.status(500).json({ error: 'Could not check the stream.' });
   }
 };

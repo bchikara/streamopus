@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
@@ -8,7 +8,8 @@ import type { MediaMetadata } from '../types/services';
 
 export type { MediaMetadata } from '../types/services';
 
-const execAsync = promisify(exec);
+// No shell: paths are arguments, never parsed as commands.
+const execFileAsync = promisify(execFile);
 
 interface FfprobeStream {
   codec_type?: string;
@@ -46,10 +47,10 @@ export class FfmpegService {
 
     const outputPath = path.join(uploadsDir, `${outputFileName}.mp4`);
     const concatInput = chunkPaths.join('|');
-    const ffmpegCommand = `ffmpeg -i "concat:${concatInput}" -c:v libx264 -crf 23 -preset fast -c:a aac -b:a 128k "${outputPath}"`;
+    const ffmpegArgs = ['-i', `concat:${concatInput}`, '-c:v', 'libx264', '-crf', '23', '-preset', 'fast', '-c:a', 'aac', '-b:a', '128k', outputPath];
 
     try {
-      await execAsync(ffmpegCommand, { maxBuffer: 50 * 1024 * 1024 });
+      await execFileAsync('ffmpeg', ffmpegArgs, { maxBuffer: 50 * 1024 * 1024 });
       fs.unlinkSync(concatFilePath);
       if (onProgress) onProgress(100);
       return outputPath;
@@ -65,10 +66,10 @@ export class FfmpegService {
     if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
     const audioPath = path.join(uploadsDir, `${outputFileName}.mp3`);
-    const ffmpegCommand = `ffmpeg -i "${videoPath}" -vn -acodec libmp3lame -q:a 2 "${audioPath}"`;
+    const ffmpegArgs = ['-i', videoPath, '-vn', '-acodec', 'libmp3lame', '-q:a', '2', audioPath];
 
     try {
-      await execAsync(ffmpegCommand);
+      await execFileAsync('ffmpeg', ffmpegArgs);
       return audioPath;
     } catch (error) {
       logger.error('Audio extraction failed', error as Error);
@@ -78,8 +79,7 @@ export class FfmpegService {
 
   static async getVideoDuration(videoPath: string): Promise<number> {
     try {
-      const command = `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${videoPath}"`;
-      const { stdout } = await execAsync(command);
+      const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', videoPath]);
       return Math.floor(parseFloat(stdout.trim()));
     } catch (error) {
       logger.error('Failed to get video duration', error as Error);
@@ -89,8 +89,7 @@ export class FfmpegService {
 
   static async extractMediaMetadata(filePath: string): Promise<MediaMetadata> {
     try {
-      const command = `ffprobe -v error -show_format -show_streams -of json "${filePath}"`;
-      const { stdout } = await execAsync(command);
+      const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', filePath], { maxBuffer: 10 * 1024 * 1024 });
       const probe = JSON.parse(stdout) as FfprobeResult;
 
       const format = probe.format;
@@ -135,10 +134,10 @@ export class FfmpegService {
     if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 
     const outputPath = path.join(tempDir, `${outputFileName}.jpg`);
-    const ffmpegCommand = `ffmpeg -ss ${timestamp} -i "${videoPath}" -frames:v 1 -q:v 2 -vf scale=1280:-1 "${outputPath}"`;
+    const ffmpegArgs = ['-ss', String(timestamp), '-i', videoPath, '-frames:v', '1', '-q:v', '2', '-vf', 'scale=1280:-1', outputPath];
 
     try {
-      await execAsync(ffmpegCommand);
+      await execFileAsync('ffmpeg', ffmpegArgs);
       if (!fs.existsSync(outputPath)) throw new Error('Thumbnail file was not created');
       return outputPath;
     } catch (error) {

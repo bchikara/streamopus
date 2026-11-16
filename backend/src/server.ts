@@ -11,6 +11,7 @@ import multipartRoutes from './routes/multipartRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import { noOperators } from './middleware/noOperators';
 import http from 'http';
 import https from 'https';
 import fs from 'fs';
@@ -109,6 +110,8 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+// No Mongo operators from the outside ({"$ne": null} in place of a token).
+app.use(noOperators);
 // After cookies are read: a cookie-signed change from another site is refused.
 app.use(rejectCrossSite);
 // Stored files are only ever media: never let a browser run one as a page.
@@ -127,8 +130,11 @@ if (env.NODE_ENV !== 'production') {
 
 // Liveness: the process answers. Readiness: core dependencies work (load balancers use this).
 app.get('/health/live', (_req: Request, res: Response) => { res.json({ ok: true }); });
+// Cached briefly: each report touches Redis, LiveKit, storage and three services, and the route is public.
+let lastHealth: { at: number; report: Awaited<ReturnType<typeof healthReport>> } | null = null;
 app.get('/health', async (_req: Request, res: Response) => {
-  const report = await healthReport();
+  if (!lastHealth || Date.now() - lastHealth.at > 10_000) lastHealth = { at: Date.now(), report: await healthReport() };
+  const { report } = lastHealth;
   res.status(report.ok ? 200 : 503).json({ success: report.ok, ...report, timestamp: new Date().toISOString() });
 });
 
@@ -162,7 +168,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/exports', exportRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
-    if (env.NODE_ENV === 'production' && ADMIN_USER_ID && req.user?.userId !== ADMIN_USER_ID) {
+    // Production: only the configured admin; with none configured, nobody.
+    if (env.NODE_ENV === 'production' && (!ADMIN_USER_ID || req.user?.userId !== ADMIN_USER_ID)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     next();

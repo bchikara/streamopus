@@ -4,6 +4,7 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { createRecordingFromUpload } from '../services/uploadRecordingService';
 import { canUploadTo, findSessionRole } from '../services/sessionAccess';
 import { refuseStorage } from '../services/usage';
+import Project from '../models/Project';
 import { logger } from '../utils/logger';
 
 /**
@@ -43,11 +44,25 @@ const FIELDS = ['projectId', 'sessionId', 'recordingClientId', 'streamType', 'se
 export const initiate = handle(async (req) => {
   const body = req.body as Record<string, unknown>;
   const input = Object.fromEntries(FIELDS.filter((k) => body[k] !== undefined && body[k] !== null).map((k) => [k, body[k]])) as Omit<InitiateUploadParams, 'userId'>;
+  const str = (v: unknown, max: number) => v === undefined || (typeof v === 'string' && v.length > 0 && v.length <= max);
+  const parts = Number(input.totalParts);
+  if (!str(input.projectId, 64) || !str(input.sessionId, 64) || !str(input.recordingClientId, 100) || typeof input.fileName !== 'string' || !str(input.fileName, 255)
+    || !['video', 'audio', 'image'].includes(String(input.fileType)) || !Number.isInteger(parts) || parts < 1 || parts > 10000
+    || !(Number(input.fileSize) >= 0)) {
+    throw new HttpError(400, 'Invalid upload');
+  }
+  // Every upload belongs to a show or a session, so it is counted and can be deleted.
+  if (!input.projectId && !input.sessionId) throw new HttpError(400, 'Choose a show for this upload');
   if (input.projectId) {
     if (!(await canUploadTo(me(req), input.projectId, input.sessionId))) throw new HttpError(403, 'You cannot upload into this project');
   } else if (input.sessionId && !(await findSessionRole(input.sessionId, me(req)))) {
     throw new HttpError(403, 'You are not on this session');
   }
+  // Someone else's show (a guest's own camera and mic in the host's session):
+  // only take segments, never whole recordings added to the host's Library.
+  const ownsShow = Boolean(input.projectId) && Boolean(await Project.exists({ _id: input.projectId, userId: me(req) }));
+  const isTakeSegment = Boolean(input.sessionId && input.recordingClientId && input.streamType) && Number.isInteger(Number(input.segmentIndex));
+  if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
   // Storage limits apply to added files, never to studio takes (those carry a session).
   if (!input.sessionId) {
     const refused = await refuseStorage(me(req), Number((input as { fileSize?: number }).fileSize) || 0);

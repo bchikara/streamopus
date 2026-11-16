@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/test';
 import { E2E, hostEntersStudio, mongo, resetSession, signIn } from './support/helpers';
 
 test.beforeEach(() => resetSession());

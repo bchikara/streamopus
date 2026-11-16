@@ -326,7 +326,7 @@ export class StreamService {
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Length', chunkSize);
     res.setHeader('Content-Type', mimeType);
-    res.setHeader('Cache-Control', 'public, max-age=3600'); // Cache for 1 hour
+    res.setHeader('Cache-Control', 'private, max-age=3600'); // Cache for 1 hour
     // Note: CORS headers set by global middleware - don't override here
 
     try {
@@ -374,7 +374,7 @@ export class StreamService {
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Length', chunkSize);
     res.setHeader('Content-Type', fileInfo.mimeType);
-    res.setHeader('Cache-Control', 'public, max-age=3600'); // Cache for 1 hour
+    res.setHeader('Cache-Control', 'private, max-age=3600'); // Cache for 1 hour
 
     // Stream the chunk
     const stream = storageService.createReadStream(filePath, start, end);
@@ -402,7 +402,7 @@ export class StreamService {
     res.setHeader('Content-Length', fileInfo.size);
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Accept-Ranges', 'bytes'); // Tell browser range requests are supported
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
     // Note: CORS headers set by global middleware - don't override here
 
     try {
@@ -436,7 +436,7 @@ export class StreamService {
     res.setHeader('Content-Length', fileInfo.size);
     res.setHeader('Content-Type', fileInfo.mimeType);
     res.setHeader('Accept-Ranges', 'bytes'); // Tell browser range requests are supported
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
 
     const stream = storageService.createReadStream(filePath);
 

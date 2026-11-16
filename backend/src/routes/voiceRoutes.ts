@@ -17,6 +17,6 @@ router.get('/', protect, (req, res) => {
 router.post('/generate', protect, heavyWorkLimiter, generateVoice);
 
 // POST /api/voices/:id/preview — generate a preview clip for a voice
-router.post('/:id/preview', protect, previewVoice);
+router.post('/:id/preview', protect, heavyWorkLimiter, previewVoice);
 
 export default router;

@@ -7,6 +7,7 @@ import {
   signinValidation,
   emailValidation,
   resetPasswordValidation,
+  rejectInvalid,
 } from '../middleware/validationMiddleware';
 import { protect } from '../middleware/authMiddleware';
 import {
@@ -15,17 +16,19 @@ import {
   passwordResetLimiter,
   emailVerificationLimiter,
   refreshLimiter,
+  signinIpLimiter,
+  emailIpLimiter,
 } from '../middleware/rateLimit';
 
 const router = express.Router();
 
 // Public routes
-router.post('/signup', signupLimiter, signupValidation, signup);
-router.post('/signin', signinLimiter, signinValidation, signin);
+router.post('/signup', signupLimiter, signupValidation, rejectInvalid, signup);
+router.post('/signin', signinIpLimiter, signinLimiter, signinValidation, rejectInvalid, signin);
 router.get('/verify-email/:token', verifyEmail);
-router.post('/resend-verification', emailVerificationLimiter, emailValidation, resendVerification);
-router.post('/forgot-password', passwordResetLimiter, emailValidation, forgotPassword);
-router.post('/reset-password', passwordResetLimiter, resetPasswordValidation, resetPassword);
+router.post('/resend-verification', emailIpLimiter, emailVerificationLimiter, emailValidation, rejectInvalid, resendVerification);
+router.post('/forgot-password', emailIpLimiter, passwordResetLimiter, emailValidation, rejectInvalid, forgotPassword);
+router.post('/reset-password', passwordResetLimiter, resetPasswordValidation, rejectInvalid, resetPassword);
 
 // Protected routes (require authentication)
 router.post('/refresh', refreshLimiter, refresh);

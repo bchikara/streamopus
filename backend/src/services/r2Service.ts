@@ -8,6 +8,7 @@ import {
   CompleteMultipartUploadCommand,
   AbortMultipartUploadCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -79,8 +80,7 @@ export async function uploadDirect(params: DirectUploadParams): Promise<{ succes
   if (customKey) {
     key = customKey;
   } else {
-    const ext = fileName.split('.').pop() || '';
-    key = `uploads/${fileType}/${fileType}_${uuidv4()}.${ext}`;
+    key = `uploads/${fileType}/${fileType}_${uuidv4()}.${safeExt(fileName)}`;
   }
 
   const chunks: Buffer[] = [];
@@ -130,13 +130,24 @@ function takeSegmentFields(params: InitiateUploadParams): Partial<Pick<InitiateU
   return { streamType, segmentIndex, segmentStartMs };
 }
 
+/**
+ * File names come from users; only a short alphanumeric extension may reach
+ * an object key or a temp file name (a name like `a.x";cmd;"` once reached a
+ * shell through the clip renderer). Media types are limited the same way.
+ */
+export function safeExt(name: string, fallback = 'bin'): string {
+  const ext = (name.split('.').pop() ?? '').toLowerCase();
+  return name.includes('.') && /^[a-z0-9]{1,6}$/.test(ext) ? ext : fallback;
+}
+const MEDIA_TYPE = /^(video|audio)\/[a-z0-9.+-]{1,60}(;\s*codecs=[a-z0-9.,"' +-]{1,100})?$|^image\/(jpeg|png|webp|gif)$/i;
+export const safeMediaType = (t: unknown): string => (typeof t === 'string' && MEDIA_TYPE.test(t) ? t : 'application/octet-stream');
+
 export async function initiateMultipartUpload(params: InitiateUploadParams) {
   const { userId, projectId, sessionId, recordingClientId, fileName, fileSize, fileType, mimeType, totalParts } = params;
   const segment = takeSegmentFields(params);
-  const ext = fileName.split('.').pop();
-  const key = `uploads/${fileType}/${fileType}_${uuidv4()}.${ext}`;
+  const key = `uploads/${fileType}/${fileType}_${uuidv4()}.${safeExt(fileName)}`;
 
-  const response = await s3.send(new CreateMultipartUploadCommand({ Bucket: BUCKET, Key: key, ContentType: mimeType }));
+  const response = await s3.send(new CreateMultipartUploadCommand({ Bucket: BUCKET, Key: key, ContentType: safeMediaType(mimeType) }));
   if (!response.UploadId) throw new Error('Failed to get upload ID from R2');
 
   const upload = new MultipartUpload({
@@ -197,6 +208,11 @@ export async function finalizeMultipartUpload(uploadId: string) {
   await s3.send(new CompleteMultipartUploadCommand({
     Bucket: BUCKET, Key: upload.key, UploadId: uploadId, MultipartUpload: { Parts: parts },
   }));
+
+  // Storage use is counted from this size, so take the stored object's real
+  // size, not the one the browser claimed when the upload began.
+  const head = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: upload.key })).catch(() => null);
+  if (head?.ContentLength !== undefined) upload.fileSize = head.ContentLength;
 
   upload.status = 'completed';
   upload.completedAt = new Date();
@@ -282,8 +298,7 @@ async function ensureTempDir() {
 
 export async function downloadFromR2(r2Key: string): Promise<string> {
   await ensureTempDir();
-  const ext = path.extname(r2Key);
-  const localPath = path.join(TEMP_DIR, `${uuidv4()}${ext}`);
+  const localPath = path.join(TEMP_DIR, `${uuidv4()}.${safeExt(r2Key)}`);
 
   const response = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: r2Key }));
   if (!response.Body) throw new Error('Empty response from R2');

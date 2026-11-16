@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
-import { mkdir } from 'fs/promises';
+import { mkdir, unlink } from 'fs/promises';
+import { randomUUID } from 'crypto';
 import { createWriteStream } from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
@@ -47,7 +48,8 @@ export const uploadBackground = async (req: Request, res: Response): Promise<voi
     const uploadsDir = path.join(process.cwd(), 'uploads', 'backgrounds');
     await mkdir(uploadsDir, { recursive: true });
 
-    const filename = `${userId}-${Date.now()}${ext}`;
+    // Random: files under /uploads are served to anyone holding the address.
+    const filename = `${randomUUID()}${ext}`;
     const filePath = path.join(uploadsDir, filename);
 
     await new Promise<void>((resolve, reject) => {
@@ -85,6 +87,11 @@ export const deleteBackground = async (req: Request, res: Response): Promise<voi
     }
 
     await Background.findByIdAndDelete(req.params.id);
+    // The file goes too, or a "deleted" image would stay reachable by its address.
+    const name = path.basename(String(background.url));
+    if (String(background.url).startsWith('/uploads/backgrounds/') && /^[\w.-]+$/.test(name)) {
+      await unlink(path.join(process.cwd(), 'uploads', 'backgrounds', name)).catch(() => undefined);
+    }
     logger.debug('Background deleted via REST', { id: req.params.id, userId });
     res.json({ success: true });
   } catch (error) {

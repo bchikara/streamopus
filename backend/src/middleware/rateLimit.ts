@@ -11,10 +11,37 @@ function rateLimit(options: Partial<Options>) {
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
-function emailOrIpKey(req: Request): string {
-  const email = typeof req.body?.email === 'string' ? req.body.email.toLowerCase() : null;
-  return email ?? ipKeyGenerator(req.ip ?? 'unknown');
+/**
+ * One bucket per mailbox, however the address is written: limiters run
+ * before validation, so " Victim+1@Gmail.com" must count as victim@gmail.com.
+ */
+export function mailboxKey(raw: string): string {
+  const [local = '', domain = ''] = raw.trim().toLowerCase().split('@');
+  const base = local.split('+')[0];
+  const gmail = domain === 'gmail.com' || domain === 'googlemail.com';
+  return `${gmail ? base.replace(/\./g, '') : base}@${gmail ? 'gmail.com' : domain}`;
 }
+
+function emailOrIpKey(req: Request): string {
+  return typeof req.body?.email === 'string' ? mailboxKey(req.body.email) : ipKeyGenerator(req.ip ?? 'unknown');
+}
+
+/** A ceiling per address on top of the per-mailbox limits, so one machine cannot walk through many accounts. */
+export const signinIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 50,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many sign-in attempts. Try again later.' },
+});
+
+export const emailIpLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests. Try again later.' },
+});
 
 export const signinLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,

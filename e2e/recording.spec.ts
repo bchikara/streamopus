@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './support/test';
 import { bringOn, guestJoins, hostEntersStudio, newPerson, resetSession, savedTracks, type SavedTrack } from './support/helpers';
 
 test.beforeEach(() => resetSession());

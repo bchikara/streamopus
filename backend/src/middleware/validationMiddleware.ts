@@ -1,4 +1,16 @@
-import { body } from 'express-validator';
+import type { Request, Response, NextFunction } from 'express';
+import { body, validationResult } from 'express-validator';
+
+/** Ends the chain with the first validation message; the validator arrays only collect errors. */
+export function rejectInvalid(req: Request, res: Response, next: NextFunction): void {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    const first = errors.array()[0];
+    res.status(400).json({ success: false, message: String(first?.msg ?? 'Check the form and try again'), errors: errors.array() });
+    return;
+  }
+  next();
+}
 
 // Signup validation
 /**
@@ -10,6 +22,8 @@ import { body } from 'express-validator';
 const COMMON = new Set(['password', 'password1', 'password123', 'passw0rd', 'qwerty123', 'qwertyuiop', 'iloveyou1', 'welcome1', 'welcome123', 'letmein1', 'abc12345', 'admin123', 'changeme1', 'football1', 'baseball1', 'sunshine1', 'princess1', 'dragon123', 'monkey123', 'trustno1', 'superman1', 'starwars1', 'p@ssw0rd', 'p@ssword1', 'zaq12wsx', '1qaz2wsx', 'qazwsx123', 'asdfghjkl1', 'test1234', 'temp1234']);
 
 const strongPassword = (field: string) => body(field)
+  .isString()
+  .withMessage('Password is required')
   .notEmpty()
   .withMessage('Password is required')
   .isLength({ min: 8 })
@@ -35,6 +49,8 @@ export const signupValidation = [
     .withMessage('Name must be between 2 and 50 characters'),
 
   body('email')
+    .isString()
+    .withMessage('Email is required')
     .trim()
     .notEmpty()
     .withMessage('Email is required')
@@ -58,6 +74,8 @@ export const signupValidation = [
 // Signin validation
 export const signinValidation = [
   body('email')
+    .isString()
+    .withMessage('Email is required')
     .trim()
     .notEmpty()
     .withMessage('Email is required')
@@ -66,6 +84,8 @@ export const signinValidation = [
     .normalizeEmail(),
 
   body('password')
+    .isString()
+    .withMessage('Password is required')
     .notEmpty()
     .withMessage('Password is required'),
 ];
@@ -73,6 +93,8 @@ export const signinValidation = [
 // Email validation
 export const emailValidation = [
   body('email')
+    .isString()
+    .withMessage('Email is required')
     .trim()
     .notEmpty()
     .withMessage('Email is required')
@@ -84,7 +106,9 @@ export const emailValidation = [
 // Reset password validation
 export const resetPasswordValidation = [
   body('token')
-    .notEmpty()
+    .isString()
+    .withMessage('Reset token is required')
+    .isLength({ min: 10, max: 2000 })
     .withMessage('Reset token is required'),
 
   strongPassword('password'),

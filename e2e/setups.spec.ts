@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/test';
 import { E2E, mongo, signIn } from './support/helpers';
 
 /** Setups made by these tests: deleted after each one. */

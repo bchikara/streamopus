@@ -38,8 +38,10 @@ export async function canUploadTo(userId: string, projectId: string | undefined,
   if (!projectId || !mongoose.Types.ObjectId.isValid(projectId)) return false;
   const project = await Project.findById(projectId).select('userId');
   if (!project) return false;
-  if (String(project.userId) === String(userId)) return true;
-  if (!sessionId) return false;
+  // A session named on the upload must really be this project's and the
+  // caller's, owner included: it skips the storage limit and labels the
+  // recording, so it cannot be borrowed from someone else's session.
+  if (!sessionId) return String(project.userId) === String(userId);
   const found = await findSessionRole(sessionId, userId);
   return Boolean(found && found.session.projectId && String(found.session.projectId) === String(projectId));
 }

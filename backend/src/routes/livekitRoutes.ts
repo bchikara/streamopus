@@ -7,7 +7,7 @@ import { heavyWorkLimiter } from '../middleware/rateLimit';
 const router = Router();
 
 router.post('/token', protect, generateToken);
-router.post('/egress/start', protect, startEgress);
+router.post('/egress/start', protect, heavyWorkLimiter, startEgress);
 router.post('/egress/stop', protect, stopEgress);
 router.post('/egress/update', protect, updateEgress);
 router.get('/egress/list', protect, listEgress);

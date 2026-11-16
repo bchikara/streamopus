@@ -69,6 +69,9 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     message = 'Token expired';
   }
 
+  // Unexpected failures carry internal detail (driver errors, host names): logged above, never sent in production.
+  if (statusCode >= 500 && process.env.NODE_ENV === 'production') message = 'Something went wrong on our side. Try again.';
+
   const response: ApiResponse & { stack?: string } = { success: false, message, errors };
 
   if (process.env.NODE_ENV !== 'production') {

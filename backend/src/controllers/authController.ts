@@ -44,7 +44,7 @@ export const signup = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error('Signup error', error as Error);
-    res.status(500).json({ success: false, message: 'Registration failed. Please try again.', error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Registration failed. Please try again.' });
   }
 };
 
@@ -95,7 +95,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error('Email verification error', error as Error);
-    res.status(500).json({ success: false, message: 'Email verification failed', error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Email verification failed' });
   }
 };
 
@@ -147,6 +147,6 @@ export const signin = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error('Signin error', error as Error);
-    res.status(500).json({ success: false, message: 'Sign in failed. Please try again.', error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Sign in failed. Please try again.' });
   }
 };

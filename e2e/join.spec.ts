@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/test';
 // The runner gives every browser the config's Chrome channel and flags; Safari is launched without them.
 import { webkit } from 'playwright-core';
 import { startLiveKitTunnel, useLiveKitTunnel } from './support/livekit-tls';

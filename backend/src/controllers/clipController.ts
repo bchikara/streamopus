@@ -48,9 +48,9 @@ export const listClips = async (req: Request, res: Response): Promise<void> => {
 export const detectClipsForRecording = async (req: Request, res: Response): Promise<void> => {
   try {
     const user = req.user!;
-    const { recordingId } = req.body as { recordingId?: string };
+    const { recordingId } = req.body as { recordingId?: unknown };
 
-    if (!recordingId) {
+    if (typeof recordingId !== 'string' || !/^[a-f0-9]{24}$/.test(recordingId)) {
       res.status(400).json({ success: false, message: 'recordingId is required' });
       return;
     }

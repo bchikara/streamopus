@@ -174,9 +174,11 @@ export const getSession = async (req: Request, res: Response): Promise<void> => 
     }
     // Crew see the room, not the host's invite list or stream settings.
     const visible = session.toObject() as unknown as Record<string, unknown>;
-    delete visible.invitees;
-    delete visible.streamDestinations;
-    delete visible.activeStreams;
+    // Join links are credentials (the producer link promotes whoever opens
+    // it); producers get them from /invite-links, guests never.
+    for (const field of ['invitees', 'streamDestinations', 'activeStreams', 'shareToken', 'producerToken', 'removed', 'participants', 'programRecording']) {
+      delete visible[field];
+    }
     if (Array.isArray(visible.crew)) {
       visible.crew = (visible.crew as Array<Record<string, unknown>>).map(({ email: _email, ...rest }) => rest);
     }

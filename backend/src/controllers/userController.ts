@@ -66,7 +66,7 @@ export const getProfile = async (
       errors: [
         {
           field: 'general',
-          message: error instanceof Error ? error.message : 'Unknown error',
+          message: 'Something went wrong on our side',
         },
       ],
     } as ApiResponse);
@@ -172,7 +172,7 @@ export const updateProfile = async (
       errors: [
         {
           field: 'general',
-          message: error instanceof Error ? error.message : 'Unknown error',
+          message: 'Something went wrong on our side',
         },
       ],
     } as ApiResponse);
@@ -219,7 +219,7 @@ export const deleteAccount = async (
       errors: [
         {
           field: 'general',
-          message: error instanceof Error ? error.message : 'Unknown error',
+          message: 'Something went wrong on our side',
         },
       ],
     } as ApiResponse);

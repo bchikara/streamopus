@@ -43,7 +43,8 @@ export class UploadController {
         res.status(400).json({ error: 'Project ID is required' });
         return;
       }
-      if (!(await canUploadTo(userId, projectId, req.body.sessionId))) {
+      // Direct uploads are the owner adding to their Library; guests' takes go through multipart.
+      if (!(await canUploadTo(userId, projectId, undefined))) {
         res.status(403).json({ error: 'You cannot upload into this project' });
         return;
       }
@@ -51,11 +52,8 @@ export class UploadController {
         res.status(400).json({ error: 'No file uploaded' });
         return;
       }
-      // Storage limits apply to added files, never to a studio take in progress.
-      if (!req.body.sessionId) {
-        const refused = await refuseStorage(userId, req.file.size);
-        if (refused) { res.status(402).json({ error: refused, message: refused, limit: 'storage' }); return; }
-      }
+      const refusedStorage = await refuseStorage(userId, req.file.size);
+      if (refusedStorage) { res.status(402).json({ error: refusedStorage, message: refusedStorage, limit: 'storage' }); return; }
 
       const result = processUploadedFile(req.file);
       if (!result.success || !result.file) {
@@ -172,8 +170,7 @@ export class UploadController {
       });
     } catch (error) {
       logger.error('Upload error', error as Error);
-      const details = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ error: 'Failed to upload file', details });
+      res.status(500).json({ error: 'Failed to upload file' });
     }
   }
 
@@ -184,12 +181,14 @@ export class UploadController {
 
       if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
       if (!projectId) { res.status(400).json({ error: 'Project ID is required' }); return; }
-      if (!(await canUploadTo(userId, projectId, req.body.sessionId))) {
+      if (!(await canUploadTo(userId, projectId, undefined))) {
         res.status(403).json({ error: 'You cannot upload into this project' }); return;
       }
       if (!req.files || !Array.isArray(req.files) || req.files.length === 0) {
         res.status(400).json({ error: 'No files uploaded' }); return;
       }
+      const refusedStorage = await refuseStorage(userId, req.files.reduce((n, f) => n + f.size, 0));
+      if (refusedStorage) { res.status(402).json({ error: refusedStorage, message: refusedStorage, limit: 'storage' }); return; }
 
       const project = await Project.findById(projectId);
       if (!project) { res.status(404).json({ error: 'Project not found' }); return; }
