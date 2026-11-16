@@ -1,4 +1,4 @@
-# Backend — StreamOpus (Node + Express + Apollo + Mongo)
+# Backend — StreamOpus (Node + Express + Mongo)
 
 Loads when working under `backend/`. See root `../CLAUDE.md` for product context and `../STATE.md` for current status.
 
@@ -10,13 +10,12 @@ Loads when working under `backend/`. See root `../CLAUDE.md` for product context
 - Keep lint-clean + tsc-clean: `npx eslint .` and `npx tsc --noEmit` before committing.
 
 ## API rule (`../API_DESIGN.md`)
-- **GraphQL** only for nested/relational reads or field-precise fetches (projects, transcripts, recording-with-tracks, multipart-upload orchestration).
-- **REST** for everything else: auth, OAuth, uploads, binary, simple CRUD, async job triggers.
+- **REST only.** GraphQL was removed on 2026-11-15 (owner decision); do not add it back.
+- Every endpoint is REST under `/api`: auth, OAuth, uploads (`/api/uploads/multipart` for resumable ones), binary, CRUD, job triggers.
 
 ## Structure
 - `controllers/` — thin HTTP handlers (one per domain). `routes/` — wire them up.
 - `socket/handlers/` — per-domain (session, participant, recording, chat, audio, mediaState, playback) + `sharedState`.
-- `graphql/resolvers/` + `graphql/typeDefs/`.
 - `models/` — Project, Session, Recording, Track, Transcript, User, Participant, MultipartUpload, etc.
 - `services/` — business logic (r2Service, ffmpegService, transcription/translation, aiVoiceService, SessionStateService, emailService…).
 - `queues/` — BullMQ workers. Cascade: `finalizeRecording → audioExtraction → waveform → transcription → audioTranslation`.

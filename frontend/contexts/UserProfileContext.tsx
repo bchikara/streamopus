@@ -3,9 +3,7 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { useQuery, useMutation } from '@apollo/client/react';
-import { GET_ME, UPDATE_PROFILE } from '@/lib/graphql/auth';
+import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 
 
 interface SocialLinks {
@@ -46,6 +44,17 @@ interface UpdateProfileInput {
   youtube?: string;
   tiktok?: string;
   facebook?: string;
+}
+
+/** The API returns social links flat; the app reads them grouped. */
+function toUser(raw?: Record<string, unknown>): User | null {
+  if (!raw) return null;
+  const link = (k: string) => (typeof raw[k] === 'string' && raw[k] ? String(raw[k]) : undefined);
+  return {
+    ...(raw as unknown as User),
+    id: String(raw.id ?? raw._id ?? ''),
+    socialLinks: { website: link('website'), twitter: link('twitter'), instagram: link('instagram'), linkedin: link('linkedin'), youtube: link('youtube'), tiktok: link('tiktok'), facebook: link('facebook') },
+  };
 }
 
 interface UserProfileContextType {
@@ -109,25 +118,34 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Query to get current user (skip if no token available)
-  const { data, loading, error, refetch } = useQuery(GET_ME, {
-    fetchPolicy: 'cache-and-network',
-    skip: !hasToken, // Don't run query if no token exists
-  });
+  // The signed-in person's profile over REST (GET/PUT /api/user/profile).
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<unknown>(null);
 
-  // Mutations
-  const [updateProfileMutation] = useMutation(UPDATE_PROFILE);
+  const request = useCallback(async (method: 'GET' | 'PUT', body?: unknown) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const res = await fetch(`${API_BASE_URL}/api/user/profile`, {
+      method,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const json = (await res.json().catch(() => ({}))) as { message?: string; data?: { user?: Record<string, unknown> } };
+    if (!res.ok) throw new Error(json.message || 'Profile request failed');
+    return toUser(json.data?.user);
+  }, []);
 
-  const user = (data as { me?: User } | undefined)?.me || null;
+  const load = useCallback(async () => {
+    setLoading(true);
+    try { setUser(await request('GET')); setError(null); } catch (err) { setError(err); setUser(null); } finally { setLoading(false); }
+  }, [request]);
 
-  // Note: Authentication errors are handled automatically by errorLink in apollo-client.ts
+  useEffect(() => { if (hasToken) void load(); else if (hasToken === false) setUser(null); }, [hasToken, load]);
 
   const updateProfile = async (input: UpdateProfileInput) => {
     try {
-      await updateProfileMutation({
-        variables: { input },
-        refetchQueries: [{ query: GET_ME }],
-      });
+      setUser(await request('PUT', input));
     } catch (err) {
       logger.error('Failed to update profile:', err);
       throw err;
@@ -156,7 +174,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
   const refetchUser = async () => {
     try {
-      await refetch();
+      await load();
     } catch (err) {
       logger.error('Failed to refetch user:', err);
     }

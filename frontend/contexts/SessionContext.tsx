@@ -4,8 +4,6 @@ import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { useMutation } from '@apollo/client/react';
-import { CREATE_PROJECT, GET_PROJECTS } from '@/lib/graphql/projects';
 
 interface Invitee {
   email: string;
@@ -194,11 +192,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'status'>('date');
   const [projectIdForSession, setProjectIdForSession] = useState<string | null>(null);
 
-  // Project creation still uses GraphQL (correct — project data is nested)
-  const [createProjectMutation] = useMutation(CREATE_PROJECT, {
-    refetchQueries: [{ query: GET_PROJECTS }],
-    awaitRefetchQueries: true,
-  });
+  // A new show over REST (POST /api/projects); returns its id.
+  const createProjectRest = async (input: { name: string; description?: string; sessionId?: string }): Promise<string | undefined> => {
+    const body = await apiFetch<{ show?: { id?: string } }>('/api/projects', { method: 'POST', body: JSON.stringify(input) });
+    return body.show?.id;
+  };
 
   const refetchSessions = useCallback(async () => {
     try {
@@ -244,10 +242,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         let linkProjectId = existingProjectId;
         if (!linkProjectId) {
-          const { data: projectData } = await createProjectMutation({
-            variables: { input: { name: input.name, description: input.description || undefined, sessionId } },
-          });
-          linkProjectId = (projectData as { createProject?: { project?: { id?: string } } })?.createProject?.project?.id;
+          linkProjectId = await createProjectRest({ name: input.name, description: input.description || undefined, sessionId });
         }
         if (linkProjectId) {
           await apiFetch(`/api/sessions/${sessionId}`, {
@@ -270,10 +265,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
 
   const createProject = async (name?: string, description?: string): Promise<string> => {
-    const { data } = await createProjectMutation({
-      variables: { input: { name: name?.trim() || 'Untitled', description: description?.trim() || undefined } },
-    });
-    const projectId = (data as { createProject?: { project?: { id?: string } } })?.createProject?.project?.id;
+    const projectId = await createProjectRest({ name: name?.trim() || 'Untitled', description: description?.trim() || undefined });
     if (!projectId) throw new Error('Project creation returned no id');
     return projectId;
   };

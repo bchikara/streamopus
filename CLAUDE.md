@@ -43,11 +43,11 @@ BROWSER (Next.js 15 / React 19)                    3 PYTHON FLASK SERVICES
   records each source LOCALLY → R2 multipart         :5001 TTS (Coqui)
   LiveKit client (live multi-party video)            :5002 Transcription (Whisper)
   Socket.io (signaling / chat / presence / sync)     :5003 Translation
-        │ REST + GraphQL   │ WebSocket   │ WebRTC
+        │ REST             │ WebSocket   │ WebRTC
         ▼                  ▼             ▼
-  BACKEND (Express + Apollo)   LiveKit server (SFU, --dev)
+  BACKEND (Express)            LiveKit server (SFU, --dev)
     thin controllers/ + routes/ + socket/handlers/ (per-domain)
-    GraphQL only for nested reads; REST for everything else
+    REST only (GraphQL removed 2026-11-15)
     BullMQ workers (queues/)
         │
   Mongo (data) · Redis (queues + cache) · Cloudflare R2 (media blobs)
@@ -77,7 +77,7 @@ From `ENGINEERING_STANDARDS.md`:
 - **Both sides are lint-clean (0/0) and tsc-clean.** Keep it. Run `cd backend && npx eslint .` and `cd frontend && npx eslint .` before committing.
 
 From `API_DESIGN.md`:
-- **GraphQL** only for nested/relational reads (projects, transcripts, recording-with-tracks). **REST** for everything else: auth, uploads, binary, simple CRUD, async job triggers.
+- **REST only.** GraphQL was removed on 2026-11-15 (owner decision): every endpoint is REST under `/api`. Do not add GraphQL back.
 
 **Brand / design:**
 - Accent is **LIME `#C7F000`**, NOT the orange in the global `~/.claude/CLAUDE.md` (intentional and final; do not raise the conflict).

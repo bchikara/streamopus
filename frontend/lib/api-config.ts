@@ -19,11 +19,6 @@ export const API_BASE_URL = CONFIGURED || 'http://localhost:8000';
 
 export const getApiUrl = apiOrigin;
 
-export function getGraphQLUrl(): string {
-  return `${apiOrigin()}/graphql`;
-}
-
 export const apiConfig = {
   getApiUrl,
-  getGraphQLUrl,
 };

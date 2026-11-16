@@ -24,8 +24,7 @@ export const requestId = (req: Request, res: Response, next: NextFunction): void
 /**
  * API responses: never framed, never sniffed, no referrer leaked, HTTPS
  * pinned in production. JSON answers get a no-content policy; the admin queue
- * board and the GraphQL explorer serve pages with their own scripts and keep
- * theirs. X-XSS-Protection is switched off (the old browser filter itself
+ * board serves a page with its own scripts and keeps its own. X-XSS-Protection is switched off (the old browser filter itself
  * caused leaks; CSP replaces it).
  */
 export const securityHeaders = (req: Request, res: Response, next: NextFunction): void => {
@@ -35,7 +34,7 @@ export const securityHeaders = (req: Request, res: Response, next: NextFunction)
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  if (!req.path.startsWith('/admin') && !req.path.startsWith('/graphql')) res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  if (!req.path.startsWith('/admin')) res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
   res.removeHeader('X-Powered-By');
   next();
 };

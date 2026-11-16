@@ -22,7 +22,6 @@ import { protect } from './middleware/authMiddleware';
 import { errorHandler, notFound } from './middleware/errorHandler';
 import { requestLogger, requestId, securityHeaders } from './middleware/logger';
 import { isAllowedOrigin, rejectCrossSite } from './middleware/origin';
-import { setupGraphQLServer } from './graphql/server';
 import { initializeSocket } from './services/socketService';
 import { serverAdapter as bullBoardAdapter } from './config/bullBoard';
 
@@ -137,7 +136,6 @@ app.get('/health', async (_req: Request, res: Response) => {
 
 async function startServer(): Promise<http.Server | https.Server> {
   initializeSocket(httpServer);
-  await setupGraphQLServer(app, httpServer);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/oauth', oauthRoutes);

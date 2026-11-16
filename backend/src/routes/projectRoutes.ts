@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { createProject, deleteProject, renameProject } from '../controllers/projectController';
+import { createProject, deleteProject, listProjects, renameProject } from '../controllers/projectController';
 
 const router = Router();
+
+// GET /api/projects — your shows with their takes
+router.get('/', protect, listProjects);
 
 // POST /api/projects — a new show
 router.post('/', protect, createProject);

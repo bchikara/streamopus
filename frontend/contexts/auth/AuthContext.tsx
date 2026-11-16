@@ -3,7 +3,6 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
 import { api, authApi } from '@/lib/api';
 import type { AuthTokenPayload } from '@/lib/api';
-import { client } from '@/lib/apollo/apollo-client';
 import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
@@ -157,7 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Logout
   const logout = useCallback(async () => {
     const deleteCookie = (name: string) => {
-      const paths = ['/', '/api', '/graphql', '/dashboard'];
+      const paths = ['/', '/api', '/dashboard'];
       const hostname = window.location.hostname;
       const domains = [hostname, `.${hostname}`, 'localhost', '.localhost', '127.0.0.1', ''];
 
@@ -194,12 +193,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await authApi.logout();
     } catch {
       // server logout failure is non-fatal — local state is already cleared
-    }
-
-    try {
-      await client.clearStore();
-    } catch {
-      // non-fatal
     }
 
     dispatch(logoutAction());

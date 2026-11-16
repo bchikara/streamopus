@@ -17,8 +17,8 @@ Loads when working under `frontend/`. See root `../CLAUDE.md` for product contex
 - **Recording:** `lib/recording/` — `RecordingOrchestrator` + `LocalRecorder` + `RecordingUploadWorker` (single-blob → R2 multipart).
 - **Video FX:** `lib/video/ChromaKeyProcessor.ts` (WebGL green-screen as LiveKit TrackProcessor) + `@livekit/track-processors` + MediaPipe/TF segmentation (`public/mediapipe/`).
 - **Dashboard:** `app/dashboard/` — projects (Studios list + `[id]` detail + `new`), schedule, **grow** (AI workers — mock), analytics, hosting.
-- **Data:** REST via `lib/api.ts`/`apiFetch`; GraphQL (`lib/graphql/`, Apollo) only for nested reads.
+- **Data:** REST via `lib/api.ts`/`apiFetch`. No GraphQL (removed 2026-11-15).
 - **AI engine surfaces (mock today):** `app/dashboard/grow/page.tsx`, `components/redesign/ClipRail.tsx`.
 
 ## Data fetching
-REST by default. GraphQL only for nested/relational reads (project-with-sessions-and-recordings, transcripts). See `../API_DESIGN.md`.
+REST only. GraphQL and Apollo were removed on 2026-11-15; do not add them back.

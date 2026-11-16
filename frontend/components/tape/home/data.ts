@@ -1,15 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { gql } from '@apollo/client';
-import { useQuery } from '@apollo/client/react';
 import { api } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import { useSession } from '@/contexts/SessionContext';
 
 /**
  * Everything the call sheet needs, from APIs that exist today: shows with
- * their takes and per-track status (GraphQL), sessions (SessionContext) and
+ * their takes and per-track status (REST /api/projects), sessions (SessionContext) and
  * AI moments waiting for review (REST /api/clips). Derives "today", "recent",
  * "needs you" so the page only renders.
  */
@@ -28,14 +26,25 @@ export interface Readiness { userId: string; name: string; role: 'producer' | 'g
 export interface TakeGroup { key: string; showId: string; showName: string; takes: Take[]; at: number }
 export interface Need { key: string; tone: 'red' | 'lime' | 'grey'; text: string; action: string; href: string; review?: { takeId: string; title: string } }
 
-const HOME_SHOWS = gql`
-  query HomeShows {
-    projects(sortBy: lastViewed) {
-      id name thumbnail recordingCount lastViewedAt
-      recordings { id name duration status thumbnail createdAt tracks { id type status } }
-    }
-  }
-`;
+/** Fired after a rename or delete so every list of shows reloads. */
+export const SHOWS_CHANGED = 'cue:shows-changed';
+export const refreshShows = () => window.dispatchEvent(new Event(SHOWS_CHANGED));
+
+/** Your shows with their takes (REST), reloaded when SHOWS_CHANGED fires. */
+function useShows() {
+  const [shows, setShows] = useState<Show[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => void api.get('/api/projects').then((r) => {
+      const list = (r as { shows?: Show[] }).shows;
+      if (alive && Array.isArray(list)) setShows(list);
+    });
+    load();
+    window.addEventListener(SHOWS_CHANGED, load);
+    return () => { alive = false; window.removeEventListener(SHOWS_CHANGED, load); };
+  }, []);
+  return { shows, loading: shows === null };
+}
 
 export const takeFrame = (id: string, thumb?: string | null) => (thumb ? `${API_BASE_URL}/api/stream/thumbnail/${id}` : null);
 
@@ -108,7 +117,7 @@ function useReadinessRefresh(upcoming: Booking[], refetch: () => Promise<void>) 
 }
 
 export function useHome() {
-  const { data, loading } = useQuery<{ projects: Show[] }>(HOME_SHOWS, { fetchPolicy: 'cache-and-network' });
+  const { shows: loadedShows, loading } = useShows();
   const { sessions, refetchSessions } = useSession();
   const inFlight = useInFlight();
   const present = usePresence();
@@ -120,7 +129,7 @@ export function useHome() {
     });
   }, []);
 
-  const shows = data?.projects ?? [];
+  const shows = loadedShows ?? [];
   const takes: Take[] = shows
     .flatMap((s) => (s.recordings ?? []).map((r) => ({ ...r, showId: s.id, showName: s.name })))
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));

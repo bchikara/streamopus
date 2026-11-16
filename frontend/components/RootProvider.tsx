@@ -11,7 +11,6 @@ import { SocketProvider } from '@/contexts/SocketContext';
 import { MediaSettingsProvider } from '@/contexts/MediaSettingsContext';
 import { ChatProvider } from '@/contexts/ChatContext';
 import { RecordingProvider } from '@/contexts/RecordingContext';
-import { ApolloClientProvider } from '@/lib/apollo/apollo-provider';
 import ClientHydrator from './ClientHydrator';
 import { MotionPreference } from './MotionPreference';
 
@@ -23,7 +22,6 @@ interface RootProviderProps {
  * Root Provider component that wraps all app providers
  *
  * Combines:
- * - Apollo Client Provider (for GraphQL)
  * - LanguageProvider (for internationalization)
  * - ToastProvider (for notifications)
  * - AuthProvider (for authentication state)
@@ -38,7 +36,6 @@ interface RootProviderProps {
 export default function RootProvider({ children }: RootProviderProps) {
   return (
     <ClientHydrator showLoader={false}>
-      <ApolloClientProvider>
         <LanguageProvider>
           <ToastProvider>
             <AuthProvider>
@@ -60,7 +57,6 @@ export default function RootProvider({ children }: RootProviderProps) {
             </AuthProvider>
           </ToastProvider>
         </LanguageProvider>
-      </ApolloClientProvider>
     </ClientHydrator>
   );
 }
