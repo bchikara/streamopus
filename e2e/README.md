@@ -11,4 +11,6 @@ They use the throwaway test account and session (`E2E_EMAIL`, `E2E_PASSWORD`, `E
 
 The Safari test starts a TLS tunnel on port 7443 to the local LiveKit, because Safari blocks `ws://` from an https page (production uses `wss://`).
 
-Not in CI yet: they need LiveKit and R2. `.github/workflows/ci.yml` runs types, lint, `scripts/run-checks.mjs` and the build on every push.
+In CI (`.github/workflows/ci.yml`, job "Browser tests (Chrome)"): Mongo and Redis services, MinIO standing in for R2 (`support/minio-bucket.cjs` makes the bucket), LiveKit in dev mode, both servers over HTTPS with the repo's dev certificate, and `support/seed-ci.cjs` to create the test account, session (guest link `/join/lB1uvW_OJJRr`) and the "podcast" setup on the empty database. The Chrome files run there; Safari and phone tests stay local. On failure the job keeps `e2e/.results` and both server logs.
+
+`library.spec.ts` covers the Library flows (add a recording into a new show, rename, move, delete; the Transcript tab with named speakers; Plan & usage; the old show address); `latejoin.spec.ts` checks that a late guest's video really moves both ways.

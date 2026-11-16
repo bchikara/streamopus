@@ -90,3 +90,90 @@ jobs:
         run: |
           if [ -z "$R2_ACCESS_KEY_ID" ]; then echo "No R2 secrets: skipping take-assembly"; exit 0; fi
           node scripts/run-checks.mjs --r2
+
+  # The browser tests (Chrome with fake camera and mic) against the whole
+  # stack started here: Mongo, Redis, MinIO standing in for R2 (same S3 API),
+  # LiveKit in dev mode, the API and the web app over HTTPS with the repo's
+  # dev certificate. e2e/support/seed-ci.cjs creates the test account,
+  # session and setup the tests expect. Safari and phone tests stay local
+  # (they need WebKit and a TLS tunnel to LiveKit).
+  e2e:
+    name: Browser tests (Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      MONGODB_URI: mongodb://localhost:27017/opus
+      E2E_MONGO_DB: opus
+      R2_ENDPOINT: http://localhost:9000
+      R2_ACCESS_KEY_ID: minioadmin
+      R2_SECRET_ACCESS_KEY: minioadmin
+      R2_BUCKET_NAME: cue-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: mongosh (the tests reset their session with it)
+        run: |
+          curl -fsSL https://downloads.mongodb.com/compass/mongosh-2.3.8-linux-x64.tgz | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/mongosh-2.3.8-linux-x64/bin" >> "$GITHUB_PATH"
+      - run: npm ci --no-audit --no-fund
+      - name: Chrome for Playwright
+        run: npx playwright install --with-deps chrome
+      - name: MinIO and LiveKit
+        run: |
+          docker run -d --name minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          docker run -d --name livekit --network host livekit/livekit-server:v1.12.0 --dev --bind 0.0.0.0
+          for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/live && break; sleep 2; done
+          node e2e/support/minio-bucket.cjs
+      - name: Settings for the API and the web app
+        run: |
+          cat > backend/.env <<'ENV'
+          NODE_ENV=development
+          PORT=8000
+          USE_HTTPS=true
+          MONGODB_URI=mongodb://localhost:27017/opus
+          REDIS_HOST=127.0.0.1
+          REDIS_PORT=6379
+          JWT_SECRET=ci-only-not-a-secret
+          JWT_REFRESH_SECRET=ci-only-not-a-secret-either
+          FRONTEND_URL=https://localhost:3000
+          LIVEKIT_API_KEY=devkey
+          LIVEKIT_API_SECRET=secret
+          LIVEKIT_WS_URL=ws://localhost:7880
+          R2_ENDPOINT=http://localhost:9000
+          R2_ACCESS_KEY_ID=minioadmin
+          R2_SECRET_ACCESS_KEY=minioadmin
+          R2_BUCKET_NAME=cue-e2e
+          ENV
+          echo "NEXT_PUBLIC_API_URL=https://localhost:8000" > frontend/.env.local
+      - name: Seed the test account
+        run: node e2e/support/seed-ci.cjs
+      - name: Start the API and the web app
+        run: |
+          (cd backend && nohup npx ts-node src/server.ts > "$RUNNER_TEMP/backend.log" 2>&1 &)
+          (cd frontend && NODE_OPTIONS=--max-old-space-size=6144 nohup npm run dev:https > "$RUNNER_TEMP/frontend.log" 2>&1 &)
+          for i in $(seq 1 90); do curl -skf https://localhost:8000/health/live >/dev/null && break; sleep 2; done
+          for i in $(seq 1 120); do curl -skf -o /dev/null https://localhost:3000/signin && break; sleep 2; done
+          # First compiles are slow on the dev server: warm the pages the tests open.
+          for p in / /signin /dashboard /dashboard/library /dashboard/settings /dashboard/schedule /dashboard/setups /join/lB1uvW_OJJRr; do curl -sk -o /dev/null -m 180 "https://localhost:3000$p" || true; done
+      - name: Browser tests
+        run: npx playwright test -c e2e/playwright.config.ts e2e/account.spec.ts e2e/join.spec.ts e2e/schedule.spec.ts e2e/setups.spec.ts e2e/library.spec.ts e2e/studio.spec.ts e2e/latejoin.spec.ts e2e/recording.spec.ts
+      - name: Keep results and server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            e2e/.results
+            ${{ runner.temp }}/backend.log
+            ${{ runner.temp }}/frontend.log
+          retention-days: 7

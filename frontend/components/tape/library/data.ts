@@ -48,6 +48,14 @@ export function useSessionDetail(key: string) {
     });
   }, [key]);
   useEffect(load, [load]);
+  // Right after a take or upload the server is still processing it (length, tracks):
+  // look again every few seconds until everything is ready, so "Still saving" clears itself.
+  const busy = Boolean(item?.takes.some((t) => !t.duration || t.tracks.some((tr) => tr.status === 'processing')));
+  useEffect(() => {
+    if (!busy) return;
+    const id = window.setInterval(load, 4000);
+    return () => window.clearInterval(id);
+  }, [busy, load]);
   return { item, status, setItem };
 }
 
