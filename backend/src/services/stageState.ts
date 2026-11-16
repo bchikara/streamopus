@@ -7,6 +7,7 @@ import Session from '../models/Session';
 import Setup from '../models/Setup';
 import { withNested, type Scene } from '../utils/sceneSchema';
 import Brand from '../models/Brand';
+import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 
 /**
@@ -34,6 +35,8 @@ export interface LiveScene {
   active: Scene;
   /** The setup's brand kit (colours, fonts, name tags, frames) that the scene's tokens resolve to. */
   brand: BrandKit;
+  /** The on-air scene was edited while on air; viewers still see the pinned version until it is sent to air. */
+  pending?: boolean;
 }
 
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
@@ -77,13 +80,14 @@ export function startTalk(sessionId: string, by: string, withId: string): boolea
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew live seats');
+  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
   const picked = live ? (live.scenes.find((x) => x.id === s.live?.sceneId) ?? live.scenes[0]) : null;
   // Scene sources inside it travel with it, so the preview and the stream can draw them.
-  const active = picked && live ? withNested(picked, live.scenes) : null;
+  const current = picked && live ? withNested(picked, live.scenes) : null;
+  const { active, pending } = await onAirVersion(sessionId, s, current);
   activeScenes.set(sessionId, active ?? null);
   const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
   const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
@@ -99,8 +103,33 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     looks,
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
     talks: talksOf(sessionId),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending } : null,
   };
+}
+
+/**
+ * Off-air editing (OBS Studio Mode, Restream's preview/edit mode): while a
+ * session is on air (recording, or a stream going out) the scene viewers see
+ * is pinned at the version they first saw. Editing it in the scene editor
+ * changes the setup but not what goes out; `pending` tells the studio, and
+ * "Send to air" (socket scene:publish) clears the pin so the edited version
+ * is pinned instead. Off air, edits show at once and the pin is dropped.
+ */
+async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; live?: { pinned?: { sceneId: string; scene: unknown } } }, current: Scene | null): Promise<{ active: Scene | null; pending: boolean }> {
+  if (!current) return { active: null, pending: false };
+  const onAir = Boolean(s.recordingActive) || Boolean(await StreamRun.exists({ sessionId, endedAt: { $exists: false } }));
+  const pin = s.live?.pinned;
+  if (!onAir) {
+    if (pin) await Session.updateOne({ _id: sessionId }, { $unset: { 'live.pinned': 1 } });
+    return { active: current, pending: false };
+  }
+  if (pin && pin.sceneId === current.id && pin.scene) {
+    const pinned = pin.scene as Scene;
+    return { active: pinned, pending: JSON.stringify(pinned) !== JSON.stringify(current) };
+  }
+  // Just went on air, or switched scenes on air: what is on screen now is what goes out.
+  await Session.updateOne({ _id: sessionId }, { $set: { 'live.pinned': { sceneId: current.id, scene: JSON.parse(JSON.stringify(current)), at: new Date() } } });
+  return { active: current, pending: false };
 }
 
 /** People on stage in their saved seats; anyone without a seat yet (just brought on) sits after them. */

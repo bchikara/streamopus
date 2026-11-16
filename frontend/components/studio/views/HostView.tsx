@@ -297,6 +297,13 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     <button type="button" onClick={backstage.endTalk} className="rounded-full bg-black px-3 py-1 text-xs font-semibold text-white">End talk</button>
                   </div>
                 )}
+                {/* Off-air editing (OBS Studio Mode): edits to the scene on air wait here until sent. */}
+                {canRun && backstage.liveScene?.pending && (
+                  <div role="status" className="absolute left-1/2 top-3 z-30 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center gap-3 rounded-full border-2 border-black bg-white py-1.5 pl-4 pr-1.5 text-[13px] text-black shadow-[0_3px_0_0_#000]">
+                    <span className="min-w-0">You changed <b>{backstage.liveScene.active.name}</b> while on air. Viewers still see the earlier version.</span>
+                    <button type="button" onClick={() => socket?.emit('scene:publish', { sessionId })} className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold">Send to air</button>
+                  </div>
+                )}
                 {canRun && backstage.liveScene?.active && (
                   <div role="radiogroup" aria-label="Stage shows" className="absolute left-3 top-3 z-20 flex rounded-full border-[1.5px] border-black bg-white p-0.5">
                     {([['program', 'Program'], ['people', 'People']] as const).map(([v, label]) => (

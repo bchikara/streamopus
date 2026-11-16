@@ -100,7 +100,12 @@ export interface ISession extends Document {
    */
   seats?: { order: mongoose.Types.ObjectId[]; look: Array<{ userId: mongoose.Types.ObjectId; fit: 'fill' | 'fit'; fx: number; fy: number; flip?: boolean }> };
   /** What the stream shows right now: a setup and one of its scenes. */
-  live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string };
+  /**
+   * The setup and scene on screen. `pinned` freezes the on-air scene while
+   * streaming or recording, so edits in the scene editor reach viewers only
+   * when the host sends them to air (services/stageState.ts).
+   */
+  live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string; pinned?: { sceneId: string; scene: unknown; at: Date } };
 
   // Active participants (denormalized for quick access)
   participants: Array<{
@@ -306,6 +311,7 @@ const SessionSchema = new Schema<ISession>(
     live: {
       setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
       sceneId: { type: String },
+      pinned: { type: Schema.Types.Mixed },
     },
     slug: { type: String, trim: true, lowercase: true },
     removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],

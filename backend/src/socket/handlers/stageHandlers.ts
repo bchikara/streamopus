@@ -124,6 +124,17 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
   });
 
   // Switch what the stream shows. The setup must belong to the session's host.
+  // Send the edited version of the on-air scene to viewers (off-air editing, services/stageState.ts).
+  socket.on('scene:publish', async ({ sessionId }: { sessionId: string }) => {
+    try {
+      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can change what is on air.');
+      await Session.updateOne({ _id: sessionId }, { $unset: { 'live.pinned': 1 } });
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('scene:publish failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
   socket.on('scene:set', async ({ sessionId, setupId, sceneId }: { sessionId: string; setupId?: string; sceneId: string }) => {
     try {
       const access = await runner(socket, sessionId);

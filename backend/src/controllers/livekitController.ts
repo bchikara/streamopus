@@ -5,6 +5,8 @@ import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
 import { openStreamRun, refuseStream, settleStreams } from '../services/usage';
 import { isTestStreamUrl } from './testStreamController';
+import { getIOSafe } from '../services/socketService';
+import { broadcastStage } from '../services/stageState';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -88,6 +90,9 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     });
     logger.info('LiveKit egress started', { roomName, egressId: info.egressId, format: canvas?.layout ?? 'landscape' });
     await openStreamRun(info.egressId, roomName, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
+    // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
+    const io = getIOSafe();
+    if (io) await broadcastStage(io, roomName).catch(() => undefined);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);

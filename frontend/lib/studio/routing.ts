@@ -19,7 +19,7 @@ import type { Scene } from '@/lib/stage/scene';
 import type { Brand } from '@/lib/stage/brand';
 
 export interface Talk { by: string; with: string }
-export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand }
+export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand; /** The on-air scene was edited while on air; viewers see the earlier version until it is sent to air. */ pending?: boolean }
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
 export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number; /** Mirrored for everyone (program, stream, tiles). */ flip?: boolean }
 export interface StageState {
