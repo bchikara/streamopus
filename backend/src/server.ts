@@ -7,6 +7,7 @@ import { startStreamUsage } from './services/usage';
 import { healthReport } from './services/healthChecks';
 import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
+import multipartRoutes from './routes/multipartRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -155,6 +156,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/clips', clipRoutes);
   app.use('/api/library', libraryRoutes);
   app.use('/api/usage', usageRoutes);
+  app.use('/api/uploads/multipart', multipartRoutes);
   app.use('/api/setups', setupRoutes);
   app.use('/api/brands', brandRoutes);
   app.use('/api/templates', templateRoutes);

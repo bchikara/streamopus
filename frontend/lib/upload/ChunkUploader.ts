@@ -10,7 +10,7 @@ import { logger } from '@/lib/logger';
  * - Persist state to localStorage for resume after page refresh
  */
 
-import { getGraphQLUrl } from '../api-config';
+import { apiOrigin } from '../api-config';
 
 export interface ChunkUploadProgress {
   chunkIndex: number;
@@ -179,57 +179,20 @@ export class ChunkUploader {
    * Initiate multipart upload with backend
    */
   private async initiateUpload(): Promise<void> {
-    const fileType = this.getFileType();
-    const totalParts = this.chunks.length;
-
-
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation InitiateMultipartUpload($input: InitiateMultipartUploadInput!) {
-            initiateMultipartUpload(input: $input) {
-              success
-              message
-              uploadId
-              key
-              mongoId
-              totalParts
-            }
-          }
-        `,
-        variables: {
-          input: {
-            projectId: this.projectId,
-            fileName: this.file.name,
-            fileSize: this.file.size,
-            fileType,
-            mimeType: this.file.type || 'application/octet-stream',
-            totalParts,
-          },
-        },
-      }),
+    const data = await this.rest<{ success: boolean; message?: string; uploadId: string; mongoId: string }>('', 'POST', {
+      projectId: this.projectId,
+      fileName: this.file.name,
+      fileSize: this.file.size,
+      fileType: this.getFileType(),
+      mimeType: this.file.type || 'application/octet-stream',
+      totalParts: this.chunks.length,
     });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      throw new Error(result.errors[0].message);
-    }
-
-    const data = result.data.initiateMultipartUpload;
-    if (!data.success) {
-      throw new Error(data.message);
-    }
-
+    if (!data.success) throw new Error(data.message || 'Could not start the upload');
     this.uploadId = data.uploadId;
     this.mongoId = data.mongoId;
-
-
     this.saveState();
   }
+
 
   /**
    * Upload next chunks in parallel
@@ -372,94 +335,25 @@ export class ChunkUploader {
    * Get presigned URL for chunk upload
    */
   private async getPresignedUrl(partNumber: number): Promise<string> {
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation GetPresignedUploadUrl($uploadId: String!, $partNumber: Int!) {
-            getPresignedUploadUrl(uploadId: $uploadId, partNumber: $partNumber) {
-              success
-              message
-              url
-              partNumber
-              expiresIn
-            }
-          }
-        `,
-        variables: {
-          uploadId: this.uploadId,
-          partNumber,
-        },
-      }),
-    });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      const errorMsg = result.errors[0].message;
-
-      // Check if upload doesn't exist (stale localStorage)
-      if (errorMsg.includes('not found') || errorMsg.includes('NOT_FOUND')) {
-        this.clearState();
-        throw new Error('UPLOAD_NOT_FOUND');
-      }
-
-      throw new Error(errorMsg);
+    try {
+      const data = await this.rest<{ success: boolean; message?: string; url: string }>(`/${encodeURIComponent(this.uploadId as string)}/part-url`, 'POST', { partNumber });
+      if (!data.success) throw new Error(data.message || 'No upload address');
+      return data.url;
+    } catch (e) {
+      // The upload is gone on the server (a stale saved state): start fresh.
+      if ((e as { status?: number }).status === 404) { this.clearState(); throw new Error('UPLOAD_NOT_FOUND'); }
+      throw e;
     }
-
-    const data = result.data.getPresignedUploadUrl;
-    if (!data.success) {
-      throw new Error(data.message);
-    }
-
-    return data.url;
   }
+
 
   /**
    * Mark chunk as completed in backend
    */
   private async completePart(partNumber: number, ETag: string, size: number): Promise<void> {
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation CompletePart($input: CompletePartInput!) {
-            completePart(input: $input) {
-              success
-              message
-              partNumber
-              completedParts
-              totalParts
-              progress
-            }
-          }
-        `,
-        variables: {
-          input: {
-            uploadId: this.uploadId,
-            partNumber,
-            ETag,
-            size,
-          },
-        },
-      }),
-    });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      throw new Error(result.errors[0].message);
-    }
-
-    const data = result.data.completePart;
-    if (!data.success) {
-      throw new Error(data.message);
-    }
+    await this.rest(`/${encodeURIComponent(this.uploadId as string)}/parts`, 'POST', { partNumber, ETag, size });
   }
+
 
   /**
    * Finalize multipart upload
@@ -467,39 +361,7 @@ export class ChunkUploader {
   private async finalizeUpload(): Promise<void> {
 
     try {
-      const response = await fetch(getGraphQLUrl(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          query: `
-            mutation FinalizeMultipartUpload($uploadId: String!) {
-              finalizeMultipartUpload(uploadId: $uploadId) {
-                success
-                message
-                key
-                bucket
-                url
-                fileName
-                fileSize
-                fileType
-                recordingId
-              }
-            }
-          `,
-          variables: {
-            uploadId: this.uploadId,
-          },
-        }),
-      });
-
-      const result = await response.json();
-
-      if (result.errors) {
-        throw new Error(result.errors[0].message);
-      }
-
-      const data = result.data.finalizeMultipartUpload;
+      const data = await this.rest<{ success: boolean; message?: string; key: string; recordingId: string }>(`/${encodeURIComponent(this.uploadId as string)}/finalize`, 'POST', {});
       if (!data.success) {
         throw new Error(data.message);
       }
@@ -526,33 +388,23 @@ export class ChunkUploader {
    */
   private async abortUpload(): Promise<void> {
     if (!this.uploadId) return;
-
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation AbortMultipartUpload($uploadId: String!) {
-            abortMultipartUpload(uploadId: $uploadId) {
-              success
-              message
-            }
-          }
-        `,
-        variables: {
-          uploadId: this.uploadId,
-        },
-      }),
-    });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      throw new Error(result.errors[0].message);
-    }
-
+    await this.rest(`/${encodeURIComponent(this.uploadId)}`, 'DELETE');
   }
+
+  /** The REST upload endpoints (/api/uploads/multipart), signed in by cookie. */
+  private async rest<T = unknown>(path: string, method: string, body?: unknown): Promise<T> {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const res = await fetch(`${apiOrigin()}/api/uploads/multipart${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      credentials: 'include',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error((json as { message?: string }).message || `Upload request failed (${res.status})`), { status: res.status });
+    return json as T;
+  }
+
 
   /**
    * Get file type based on MIME type

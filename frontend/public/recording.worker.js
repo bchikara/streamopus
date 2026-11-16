@@ -41,7 +41,7 @@ self.onmessage = async (event) => {
 };
 
 async function runUpload(blob, metadata, apiOrigin) {
-  const graphqlUrl = `${apiOrigin}/graphql`;
+  const base = `${apiOrigin}/api/uploads/multipart`;
   const totalParts = Math.ceil(blob.size / PART_SIZE);
   const mimeType = blob.type || 'video/webm';
   const fileType = mimeType.startsWith('audio/') ? 'audio' : 'video';
@@ -54,14 +54,7 @@ async function runUpload(blob, metadata, apiOrigin) {
     throw new Error('upload metadata.projectId is required');
   }
 
-  const initData = await gql(graphqlUrl, `
-    mutation InitiateMultipartUpload($input: InitiateMultipartUploadInput!) {
-      initiateMultipartUpload(input: $input) {
-        success message uploadId key mongoId totalParts
-      }
-    }
-  `, {
-    input: {
+  const init = await api(base, 'POST', {
       projectId: metadata.projectId,
       sessionId: metadata.sessionId || null,
       recordingClientId: metadata.recordingId || null,
@@ -75,14 +68,13 @@ async function runUpload(blob, metadata, apiOrigin) {
       fileType,
       mimeType,
       totalParts,
-    }
   });
 
-  if (!initData.initiateMultipartUpload.success) {
-    throw new Error(initData.initiateMultipartUpload.message);
+  if (!init.success) {
+    throw new Error(init.message);
   }
 
-  const { uploadId } = initData.initiateMultipartUpload;
+  const { uploadId } = init;
 
   // Step 2: Upload parts in parallel batches
   const parts = [];
@@ -104,15 +96,7 @@ async function runUpload(blob, metadata, apiOrigin) {
       const partBlob = blob.slice(start, end);
 
       // Get presigned URL
-      const urlData = await gql(graphqlUrl, `
-        mutation GetPresignedUploadUrl($uploadId: String!, $partNumber: Int!) {
-          getPresignedUploadUrl(uploadId: $uploadId, partNumber: $partNumber) {
-            success url partNumber
-          }
-        }
-      `, { uploadId, partNumber });
-
-      const { url } = urlData.getPresignedUploadUrl;
+      const { url } = await api(`${base}/${encodeURIComponent(uploadId)}/part-url`, 'POST', { partNumber });
 
       // Upload part directly to R2 with retry
       const ETag = await uploadPartWithRetry(url, partBlob, MAX_RETRIES, (loaded) => {
@@ -132,11 +116,7 @@ async function runUpload(blob, metadata, apiOrigin) {
       });
 
       // Mark part complete in backend
-      await gql(graphqlUrl, `
-        mutation CompletePart($input: CompletePartInput!) {
-          completePart(input: $input) { success partNumber }
-        }
-      `, { input: { uploadId, partNumber, ETag, size: partBlob.size } });
+      await api(`${base}/${encodeURIComponent(uploadId)}/parts`, 'POST', { partNumber, ETag, size: partBlob.size });
 
       parts.push({ partNumber, ETag });
     }));
@@ -145,22 +125,16 @@ async function runUpload(blob, metadata, apiOrigin) {
   if (aborted) throw new Error('Upload aborted');
 
   // Step 3: Finalize
-  const finalData = await gql(graphqlUrl, `
-    mutation FinalizeMultipartUpload($uploadId: String!) {
-      finalizeMultipartUpload(uploadId: $uploadId) {
-        success key url recordingId
-      }
-    }
-  `, { uploadId });
+  const finalData = await api(`${base}/${encodeURIComponent(uploadId)}/finalize`, 'POST', {});
 
-  if (!finalData.finalizeMultipartUpload.success) {
+  if (!finalData.success) {
     throw new Error('Finalize failed');
   }
 
   self.postMessage({
     type: 'COMPLETE',
     payload: {
-      key: finalData.finalizeMultipartUpload.key,
+      key: finalData.key,
       uploadId,
       recordingId: metadata.recordingId,
       participantId: metadata.participantId,
@@ -209,17 +183,17 @@ function uploadPart(url, blob, onProgress) {
   });
 }
 
-async function gql(url, query, variables) {
+async function api(url, method, body) {
   const res = await fetch(url, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include', // HTTP-only cookie carries auth — no token in JS memory
-    body: JSON.stringify({ query, variables }),
+    body: JSON.stringify(body),
   });
 
-  const json = await res.json();
-  if (json.errors) throw new Error(json.errors[0].message);
-  return json.data;
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || `Upload request failed (${res.status})`);
+  return json;
 }
 
 function sleep(ms) {
