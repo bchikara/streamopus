@@ -108,6 +108,22 @@ export function SignOut() {
   return <button type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={PILL}><LogOut size={15} /> Sign out</button>;
 }
 
+/** Ends every sign-in at once, this one included (a shared computer, a password someone may know). */
+export function SignOutEverywhere() {
+  const router = useRouter();
+  const { logout } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (!window.confirm('Sign out on every device, including this one?')) return;
+    setBusy(true);
+    const token = localStorage.getItem('token');
+    await fetch(`${API_BASE_URL}/api/auth/logout-everywhere`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => undefined);
+    await logout().catch(() => undefined);
+    router.replace('/signin');
+  };
+  return <button type="button" onClick={() => void go()} disabled={busy} className={PILL}><LogOut size={15} /> {busy ? 'Signing out…' : 'Sign out everywhere'}</button>;
+}
+
 /** GDPR access and portability: one JSON file with everything, files as 7-day links. */
 export function DownloadData() {
   const [state, setState] = useState<'idle' | 'working' | 'done' | 'error'>('idle');

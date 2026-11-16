@@ -1,6 +1,31 @@
 import { body } from 'express-validator';
 
 // Signup validation
+/**
+ * Passwords: 8+ characters with upper, lower and a number (as before), at
+ * most 72 bytes (bcrypt ignores anything after that, so a longer one would
+ * only seem stronger), not one of the passwords attackers try first, and not
+ * the email's own name.
+ */
+const COMMON = new Set(['password', 'password1', 'password123', 'passw0rd', 'qwerty123', 'qwertyuiop', 'iloveyou1', 'welcome1', 'welcome123', 'letmein1', 'abc12345', 'admin123', 'changeme1', 'football1', 'baseball1', 'sunshine1', 'princess1', 'dragon123', 'monkey123', 'trustno1', 'superman1', 'starwars1', 'p@ssw0rd', 'p@ssword1', 'zaq12wsx', '1qaz2wsx', 'qazwsx123', 'asdfghjkl1', 'test1234', 'temp1234']);
+
+const strongPassword = (field: string) => body(field)
+  .notEmpty()
+  .withMessage('Password is required')
+  .isLength({ min: 8 })
+  .withMessage('Password must be at least 8 characters')
+  .custom((v: string) => Buffer.byteLength(v, 'utf8') <= 72)
+  .withMessage('Password must be at most 72 characters')
+  .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
+  .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number')
+  .custom((v: string) => !COMMON.has(v.toLowerCase()))
+  .withMessage('That password is one of the first ones attackers try. Pick another.')
+  .custom((v: string, { req }) => {
+    const name = String((req.body as { email?: unknown })?.email ?? '').split('@')[0].toLowerCase();
+    return !(name.length >= 4 && v.toLowerCase().includes(name));
+  })
+  .withMessage('Your password should not contain your email name.');
+
 export const signupValidation = [
   body('name')
     .trim()
@@ -17,13 +42,7 @@ export const signupValidation = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
 
-  body('password')
-    .notEmpty()
-    .withMessage('Password is required')
-    .isLength({ min: 8 })
-    .withMessage('Password must be at least 8 characters')
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+  strongPassword('password'),
 
   body('useCase')
     .optional()
@@ -68,11 +87,5 @@ export const resetPasswordValidation = [
     .notEmpty()
     .withMessage('Reset token is required'),
 
-  body('password')
-    .notEmpty()
-    .withMessage('Password is required')
-    .isLength({ min: 8 })
-    .withMessage('Password must be at least 8 characters')
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+  strongPassword('password'),
 ];

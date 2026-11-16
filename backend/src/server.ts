@@ -20,6 +20,7 @@ import { logger } from './utils/logger';
 import { protect } from './middleware/authMiddleware';
 import { errorHandler, notFound } from './middleware/errorHandler';
 import { requestLogger, requestId, securityHeaders } from './middleware/logger';
+import { isAllowedOrigin, rejectCrossSite } from './middleware/origin';
 import { setupGraphQLServer } from './graphql/server';
 import { initializeSocket } from './services/socketService';
 import { serverAdapter as bullBoardAdapter } from './config/bullBoard';
@@ -94,30 +95,13 @@ connectDatabase();
 app.use(securityHeaders);
 app.use(requestId);
 
-const ALLOWED_ORIGINS = [
-  env.FRONTEND_URL,
-  'http://localhost:3001',
-  'http://localhost:3002',
-];
-
 app.use(cors({
   origin: (origin, callback) => {
-    const isLocalhost = origin != null && (
-      origin.startsWith('http://localhost:') ||
-      origin.startsWith('https://localhost:')
-    );
-    const isLocalNetwork = env.NODE_ENV !== 'production' && origin != null && (
-      /^https?:\/\/192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$/.test(origin) ||
-      /^https?:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?$/.test(origin) ||
-      /^https?:\/\/172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}(:\d+)?$/.test(origin)
-    );
-
-    if (!origin || ALLOWED_ORIGINS.includes(origin) || isLocalhost || isLocalNetwork) {
-      callback(null, true);
-    } else {
-      logger.warn('CORS blocked', { origin });
-      callback(new Error('Not allowed by CORS'));
-    }
+    if (!origin || isAllowedOrigin(origin)) return callback(null, true);
+    // Not an error: the browser simply gets no access. A cookie-signed change from
+    // that site is then refused by rejectCrossSite with a clear 403.
+    logger.warn('CORS blocked', { origin });
+    callback(null, false);
   },
   credentials: true,
 }));
@@ -125,6 +109,8 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+// After cookies are read: a cookie-signed change from another site is refused.
+app.use(rejectCrossSite);
 // Stored files are only ever media: never let a browser run one as a page.
 app.use('/uploads', express.static('uploads', {
   setHeaders: (res) => {

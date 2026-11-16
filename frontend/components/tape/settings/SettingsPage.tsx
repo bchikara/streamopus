@@ -8,7 +8,7 @@ import { FOCUS } from '../ui';
 import { SHORTCUTS } from '../home/CommandK';
 import { EDITOR_SHORTCUTS } from '../setups/scenes/SceneEditor';
 import { useReduceMotion } from '@/lib/prefs/motion';
-import { AccountRows, DeleteAccount, DownloadData, Password, SignOut } from './AccountSections';
+import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEverywhere } from './AccountSections';
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
@@ -60,6 +60,7 @@ function Section({ id }: { id: SectionId }) {
       <Group>
         <Row title="Password" hint="We email you a link to set a new one."><Password /></Row>
         <Row title="Sign out" hint="Signs you out on this browser."><SignOut /></Row>
+        <Row title="Sign out on every device" hint="Ends every sign-in, this one too. Use it after signing in on a shared computer, or if someone may know your password."><SignOutEverywhere /></Row>
       </Group>
     );
     case 'audio': return <AudioSection />;
