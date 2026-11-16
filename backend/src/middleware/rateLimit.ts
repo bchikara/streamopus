@@ -25,6 +25,15 @@ export const signinLimiter = rateLimit({
   message: { success: false, error: 'Too many sign-in attempts. Try again later.' },
 });
 
+/** Renewing a sign-in: a tab does it every ~13 minutes, so this only stops floods. */
+export const refreshLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests. Try again later.' },
+});
+
 export const signupLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,

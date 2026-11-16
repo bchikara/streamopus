@@ -1,7 +1,7 @@
 import express from 'express';
 import { signup, signin, verifyEmail } from '../controllers/authController';
 import { forgotPassword, resetPassword, deleteAccount } from '../controllers/passwordController';
-import { resendVerification, logout, logoutEverywhere, getCurrentUser } from '../controllers/userSessionController';
+import { resendVerification, logout, logoutEverywhere, getCurrentUser, refresh } from '../controllers/userSessionController';
 import {
   signupValidation,
   signinValidation,
@@ -14,6 +14,7 @@ import {
   signupLimiter,
   passwordResetLimiter,
   emailVerificationLimiter,
+  refreshLimiter,
 } from '../middleware/rateLimit';
 
 const router = express.Router();
@@ -27,7 +28,8 @@ router.post('/forgot-password', passwordResetLimiter, emailValidation, forgotPas
 router.post('/reset-password', passwordResetLimiter, resetPasswordValidation, resetPassword);
 
 // Protected routes (require authentication)
-router.post('/logout', protect, logout);
+router.post('/refresh', refreshLimiter, refresh);
+router.post('/logout', logout);
 router.post('/logout-everywhere', protect, logoutEverywhere);
 router.get('/me', protect, getCurrentUser);
 router.delete('/account', protect, deleteAccount);

@@ -151,8 +151,8 @@ export const COOKIES: readonly LegalSection[] = [
     id: 'ours', title: 'The cookies Cue sets', body: (
       <>
         <ul>
-          <li><strong>accessToken:</strong> proves you are signed in. HTTP-only, so scripts on the page cannot read it. Lasts 7 days.</li>
-          <li><strong>refreshToken:</strong> keeps you signed in for longer without asking for your password. HTTP-only. Lasts 30 days.</li>
+          <li><strong>accessToken:</strong> proves you are signed in. HTTP-only, so scripts on the page cannot read it. The sign-in inside it lasts 15 minutes and is renewed while you use Cue.</li>
+          <li><strong>refreshToken:</strong> keeps you signed in without asking for your password. HTTP-only, sent only to the sign-in service, and replaced with a new one each time it is used. Ends after 30 days without use.</li>
         </ul>
         <p>Signing out removes both. Changing your password signs you out on every device.</p>
       </>

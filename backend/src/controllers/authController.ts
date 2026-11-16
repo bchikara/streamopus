@@ -2,22 +2,11 @@ import { Request, Response } from 'express';
 import { validationResult } from 'express-validator';
 import User from '../models/User';
 import { logger } from '../utils/logger';
-import { generateAccessToken, generateRefreshToken, generateEmailVerificationToken } from '../utils/jwt';
+import { generateEmailVerificationToken } from '../utils/jwt';
+import { startSignIn } from '../services/signInSession';
 import { sendVerificationEmail } from '../services/emailService';
 
-const ACCESS_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-const REFRESH_TOKEN_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const EMAIL_VERIFICATION_TTL = 24 * 60 * 60 * 1000;
-
-export function setCookies(res: Response, accessToken: string, refreshToken: string) {
-  const sameSite = process.env.NODE_ENV === 'production' ? 'strict' : 'none';
-  res.cookie('accessToken', accessToken, {
-    httpOnly: true, secure: true, sameSite, maxAge: ACCESS_TOKEN_MAX_AGE, path: '/',
-  });
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true, secure: true, sameSite, maxAge: REFRESH_TOKEN_MAX_AGE, path: '/',
-  });
-}
 
 export const signup = async (req: Request, res: Response) => {
   try {
@@ -92,13 +81,12 @@ export const verifyEmail = async (req: Request, res: Response) => {
     user.emailVerificationExpires = undefined;
     await user.save();
 
-    const accessToken = generateAccessToken(user);
-    const refreshToken = generateRefreshToken(user);
-    setCookies(res, accessToken, refreshToken);
+    const accessToken = await startSignIn(res, user);
 
     res.status(200).json({
       success: true, message: 'Email verified successfully!',
       data: {
+        accessToken,
         user: {
           id: user._id, name: user.name, email: user.email, picture: user.picture,
           emailVerified: user.emailVerified, useCase: user.useCase, teamSize: user.teamSize,
@@ -145,9 +133,7 @@ export const signin = async (req: Request, res: Response) => {
       });
     }
 
-    const accessToken = generateAccessToken(user);
-    const refreshToken = generateRefreshToken(user);
-    setCookies(res, accessToken, refreshToken);
+    const accessToken = await startSignIn(res, user);
 
     res.status(200).json({
       success: true, message: 'Sign in successful!',

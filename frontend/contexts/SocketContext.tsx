@@ -165,8 +165,14 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     // Connect now if a token already exists (page refresh while signed in);
     // otherwise wait for sign-in to dispatch auth-token-changed.
     connectWithToken();
+    // A renewed token for the same person only matters for the next
+    // reconnect; dropping a live socket every 15 minutes would cut the studio.
+    let connectedAs = currentUserId();
     const onAuthChange = () => {
+      const uid = currentUserId();
       socketInstance.auth = { token: currentToken() ?? undefined };
+      if (socketInstance.connected && uid && uid === connectedAs) return;
+      connectedAs = uid;
       if (socketInstance.connected) {
         socketInstance.disconnect();
       }

@@ -5,7 +5,7 @@
  * event so the user profile and socket pick it up in this tab. Secure only
  * over HTTPS so plain `npm run dev` on http://localhost still works.
  */
-export function rememberToken(token: string, maxAgeSeconds = 60 * 60 * 24 * 7): void {
+export function rememberToken(token: string, maxAgeSeconds = 60 * 60 * 24 * 30): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem('token', token);
   const secure = window.location.protocol === 'https:' ? '; Secure' : '';

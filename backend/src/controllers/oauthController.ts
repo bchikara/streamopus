@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import axios from 'axios';
 import User, { IUser } from '../models/User';
-import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
+import { startSignIn } from '../services/signInSession';
 import { logger } from '../utils/logger';
 
 interface GithubEmail {
@@ -12,19 +12,6 @@ interface GithubEmail {
 }
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-
-const ACCESS_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-const REFRESH_TOKEN_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
-
-function setCookies(res: Response, accessToken: string, refreshToken: string) {
-  const sameSite = process.env.NODE_ENV === 'production' ? 'strict' : 'none';
-  res.cookie('accessToken', accessToken, {
-    httpOnly: true, secure: true, sameSite, maxAge: ACCESS_TOKEN_MAX_AGE, path: '/',
-  });
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true, secure: true, sameSite, maxAge: REFRESH_TOKEN_MAX_AGE, path: '/',
-  });
-}
 
 /**
  * Signing in with Google or GitHub to an email that already has an account.
@@ -76,9 +63,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       });
     }
 
-    const accessToken = generateAccessToken(user);
-    const refreshToken = generateRefreshToken(user);
-    setCookies(res, accessToken, refreshToken);
+    const accessToken = await startSignIn(res, user);
 
     res.status(200).json({
       success: true, message: 'Google authentication successful!',
@@ -142,13 +127,12 @@ export const githubAuth = async (req: Request, res: Response) => {
       });
     }
 
-    const jwtAccessToken = generateAccessToken(user);
-    const jwtRefreshToken = generateRefreshToken(user);
-    setCookies(res, jwtAccessToken, jwtRefreshToken);
+    const jwtAccessToken = await startSignIn(res, user);
 
     res.status(200).json({
       success: true, message: 'GitHub authentication successful!',
       data: {
+        accessToken: jwtAccessToken,
         user: {
           id: user._id, name: user.name, email: user.email, picture: user.picture,
           emailVerified: user.emailVerified, provider: user.provider,

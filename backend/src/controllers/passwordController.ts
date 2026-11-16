@@ -5,6 +5,7 @@ import { generatePasswordResetToken } from '../utils/jwt';
 import { sendPasswordResetEmail } from '../services/emailService';
 import { deleteAccountWithContents } from '../services/accountDeletion';
 import { forgetTokenVersion } from '../services/tokenVersion';
+import { clearSignInCookies, endAllSignIns } from '../services/signInSession';
 
 export const forgotPassword = async (req: Request, res: Response) => {
   try {
@@ -72,6 +73,7 @@ export const resetPassword = async (req: Request, res: Response) => {
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
     forgetTokenVersion(String(user._id));
+    await endAllSignIns(String(user._id));
 
     res.status(200).json({ success: true, message: 'Password reset successful! You can now sign in with your new password.' });
   } catch (error: unknown) {
@@ -88,8 +90,8 @@ export const deleteAccount = async (req: Request, res: Response) => {
     if (!result) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
-    res.clearCookie('accessToken');
-    res.clearCookie('refreshToken');
+    await endAllSignIns(String(userId));
+    clearSignInCookies(res);
     return res.status(200).json({ success: true, message: 'Account deleted successfully' });
   } catch (error: unknown) {
     logger.error('Delete account error', error as Error);

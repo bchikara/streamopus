@@ -4,8 +4,7 @@ import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
 import User from '../models/User';
 import { logger } from '../utils/logger';
-import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
-import { setCookies } from './authController';
+import { startSignIn } from '../services/signInSession';
 import { roleInSession, SessionRole } from '../services/sessionAccess';
 
 /**
@@ -125,8 +124,7 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
         return;
       }
       const guest = await createGuest(typedName);
-      accessToken = generateAccessToken(guest);
-      setCookies(res, accessToken, generateRefreshToken(guest));
+      accessToken = await startSignIn(res, guest);
       userId = String(guest._id);
       email = undefined;
     }

@@ -4,9 +4,7 @@ import { logger } from '../utils/logger';
 import { generateEmailVerificationToken } from '../utils/jwt';
 import { sendVerificationEmail } from '../services/emailService';
 import { bumpTokenVersion } from '../services/tokenVersion';
-
-const IS_PROD = process.env.NODE_ENV === 'production';
-const COOKIE_BASE = { httpOnly: true, secure: true, path: '/' } as const;
+import { refreshSignIn, endSignIn, endAllSignIns, clearSignInCookies } from '../services/signInSession';
 
 export const resendVerification = async (req: Request, res: Response) => {
   try {
@@ -37,9 +35,7 @@ export const resendVerification = async (req: Request, res: Response) => {
 
 export const logout = async (req: Request, res: Response) => {
   try {
-    const sameSite = IS_PROD ? 'strict' : 'none' as const;
-    res.clearCookie('accessToken', { ...COOKIE_BASE, sameSite });
-    res.clearCookie('refreshToken', { ...COOKIE_BASE, sameSite });
+    await endSignIn(req, res);
     res.status(200).json({ success: true, message: 'Logged out successfully' });
   } catch (error: unknown) {
     logger.error('Logout error', error as Error);
@@ -55,13 +51,31 @@ export const logout = async (req: Request, res: Response) => {
 export const logoutEverywhere = async (req: Request, res: Response) => {
   try {
     await bumpTokenVersion(String(req.user!.userId));
-    const sameSite = IS_PROD ? 'strict' : 'none' as const;
-    res.clearCookie('accessToken', { ...COOKIE_BASE, sameSite });
-    res.clearCookie('refreshToken', { ...COOKIE_BASE, sameSite });
+    await endAllSignIns(String(req.user!.userId));
+    clearSignInCookies(res);
     res.status(200).json({ success: true, message: 'Signed out on every device' });
   } catch (error: unknown) {
     logger.error('Logout everywhere error', error as Error);
     res.status(500).json({ success: false, message: 'Could not sign you out everywhere' });
+  }
+};
+
+/**
+ * Renews a sign-in: trades the refresh cookie for a new 15-minute access
+ * token and a new refresh token (services/signInSession). No access token is
+ * needed, since the point is that it has expired.
+ */
+export const refresh = async (req: Request, res: Response) => {
+  try {
+    const result = await refreshSignIn(req, res);
+    if (!result.ok) {
+      clearSignInCookies(res);
+      return res.status(401).json({ success: false, message: 'Please sign in again.' });
+    }
+    res.status(200).json({ success: true, data: { accessToken: result.accessToken } });
+  } catch (error: unknown) {
+    logger.error('Refresh sign-in error', error as Error);
+    res.status(500).json({ success: false, message: 'Could not renew your sign-in' });
   }
 };
 

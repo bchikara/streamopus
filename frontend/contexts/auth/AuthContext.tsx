@@ -7,6 +7,7 @@ import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
 import { rememberToken } from '@/lib/auth/rememberToken';
+import { startSessionKeeper } from '@/lib/auth/session';
 
 // Set the `accessToken` cookie the middleware reads to gate /dashboard. Client
 // Create Context
@@ -16,11 +17,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialAuthState);
 
-  // Initialize auth on mount - now handled by UserProfileContext
-  useEffect(() => {
-    // User authentication is now handled by UserProfileContext using GraphQL
-    // This is kept for backward compatibility but does nothing
-  }, []);
+  // Keep the sign-in alive: renew the 15-minute token and retry after a 401 (lib/auth/session).
+  useEffect(() => startSessionKeeper(), []);
 
   // Refresh user data - now handled by UserProfileContext with GraphQL
   const refreshUser = useCallback(async () => {
