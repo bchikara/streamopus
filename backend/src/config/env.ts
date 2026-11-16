@@ -21,6 +21,9 @@ interface Env {
   /** Back the database up to the bucket once a day (services/backup.ts). */
   BACKUP_ENABLED: boolean;
   BACKUP_KEEP_DAYS: number;
+  /** Private test streams: where the encoder sends (rtmp://host/app; a random key is added) and that server's player for the same app. Empty keeps them off. */
+  TEST_STREAM_RTMP_URL: string;
+  TEST_STREAM_PLAYER_URL: string;
 
   JWT_SECRET: string;
   JWT_REFRESH_SECRET: string;
@@ -114,6 +117,8 @@ export const env: Env = {
   SENTRY_DSN: optional('SENTRY_DSN', ''),
   BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
   BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),
+  TEST_STREAM_RTMP_URL: optional('TEST_STREAM_RTMP_URL', ''),
+  TEST_STREAM_PLAYER_URL: optional('TEST_STREAM_PLAYER_URL', ''),
 
   JWT_SECRET: required('JWT_SECRET'),
   JWT_REFRESH_SECRET: required('JWT_REFRESH_SECRET'),

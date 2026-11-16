@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
 import { openStreamRun, refuseStream, settleStreams } from '../services/usage';
+import { isTestStreamUrl } from './testStreamController';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -196,7 +197,9 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
     }
     const { apiKey, apiSecret, host } = livekitConfig();
     const client = new EgressClient(host, apiKey, apiSecret);
-    const list = (await client.listEgress({ roomName, active: true })).filter((e) => e.streamResults.length > 0);
+    // A private test (testStreamController) is not going out to anyone: never count it as live.
+    const list = (await client.listEgress({ roomName, active: true }))
+      .filter((e) => e.streamResults.length > 0 && !e.streamResults.every((r) => isTestStreamUrl(r.url)));
     // LiveKit can keep an egress "active" after its worker died (seen: 8 h after a restart), which would make the
     // studio say Live with nothing going out. Only a stream whose worker answers counts (a no-op update).
     const reachable = await Promise.all(list.map((e) => workerAnswers(client, e.egressId)));

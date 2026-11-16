@@ -293,7 +293,8 @@ Going live goes through LiveKit Egress, which renders Cue's stream page (`fronte
 3. **Local RTMP receiver** (stands in for YouTube or Twitch) and **Egress**, on one Docker network. Config: `dev/egress.yaml` (dev-only CPU estimate and self-signed-certificate flag; never use in production).
    ```
    docker network create cue-dev
-   docker run -d --name cue-rtmp --network cue-dev -p 19350:1935 bluenviron/mediamtx:latest
+   docker run -d --name cue-rtmp --network cue-dev -p 19350:1935 -p 18888:8888 bluenviron/mediamtx:latest
+   # 18888 is its HLS player, used by the private test stream (TEST_STREAM_RTMP_URL=rtmp://cue-rtmp:1935/test, TEST_STREAM_PLAYER_URL=http://localhost:18888/test)
    docker run -d --name cue-egress --network cue-dev --add-host host.docker.internal:host-gateway --cap-add SYS_ADMIN \
      -e EGRESS_CONFIG_FILE=/etc/egress.yaml -e EGRESS_WS_URL=ws://$(ipconfig getifaddr en0):7880 \
      -v $PWD/dev/egress.yaml:/etc/egress.yaml livekit/egress:latest
