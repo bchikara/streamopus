@@ -7,6 +7,8 @@ import {
   UploadPartCommand,
   CompleteMultipartUploadCommand,
   AbortMultipartUploadCommand,
+  HeadBucketCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { v4 as uuidv4 } from 'uuid';
@@ -35,6 +37,37 @@ const BUCKET = process.env.R2_BUCKET_NAME || 'opus';
 
 function publicUrl(key: string): string {
   return `https://${BUCKET}.r2.cloudflarestorage.com/${key}`;
+}
+
+// ─── Health and backups ──────────────────────────────────────────────────────
+
+/** Can the API reach its storage bucket? (health check) */
+export async function storageReachable(): Promise<boolean> {
+  try { await s3.send(new HeadBucketCommand({ Bucket: BUCKET })); return true; } catch { return false; }
+}
+
+/** Store a local file at a key (database backups). */
+export async function putFile(key: string, filePath: string, contentType = 'application/gzip'): Promise<void> {
+  const body = await fs.readFile(filePath);
+  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
+}
+
+/** Download a key to a local file. */
+export async function getFile(key: string, filePath: string): Promise<void> {
+  const r = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  await pipeline(r.Body as Readable, createWriteStream(filePath));
+}
+
+/** Keys under a prefix with their dates, oldest first. */
+export async function listKeys(prefix: string): Promise<Array<{ key: string; at: Date; size: number }>> {
+  const out: Array<{ key: string; at: Date; size: number }> = [];
+  let token: string | undefined;
+  do {
+    const r = await s3.send(new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefix, ContinuationToken: token }));
+    for (const o of r.Contents ?? []) if (o.Key) out.push({ key: o.Key, at: o.LastModified ?? new Date(0), size: o.Size ?? 0 });
+    token = r.IsTruncated ? r.NextContinuationToken : undefined;
+  } while (token);
+  return out.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 // ─── Direct (small-file) upload ──────────────────────────────────────────────

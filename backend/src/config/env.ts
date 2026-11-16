@@ -16,6 +16,11 @@ interface Env {
   TRUST_PROXY: number;
   /** Refuse work past a plan's monthly limits (usage is always counted). On in production. */
   USAGE_ENFORCE: boolean;
+  /** Sentry project key; empty keeps error reporting off. */
+  SENTRY_DSN: string;
+  /** Back the database up to the bucket once a day (services/backup.ts). */
+  BACKUP_ENABLED: boolean;
+  BACKUP_KEEP_DAYS: number;
 
   JWT_SECRET: string;
   JWT_REFRESH_SECRET: string;
@@ -106,6 +111,9 @@ export const env: Env = {
   REDIS_PORT: num('REDIS_PORT', 6379),
   TRUST_PROXY: num('TRUST_PROXY', 0),
   USAGE_ENFORCE: bool('USAGE_ENFORCE', IS_PROD),
+  SENTRY_DSN: optional('SENTRY_DSN', ''),
+  BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
+  BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),
 
   JWT_SECRET: required('JWT_SECRET'),
   JWT_REFRESH_SECRET: required('JWT_REFRESH_SECRET'),

@@ -1,7 +1,11 @@
+// Monitoring first, so it sees everything that loads after it.
+import { monitoringOn, Sentry } from './services/monitoring';
 import { env } from './config/env';
 
 import { startInviteReminders } from './services/inviteReminders';
 import { startStreamUsage } from './services/usage';
+import { healthReport } from './services/healthChecks';
+import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
@@ -10,8 +14,6 @@ import http from 'http';
 import https from 'https';
 import fs from 'fs';
 import path from 'path';
-import mongoose from 'mongoose';
-import { Redis } from 'ioredis';
 
 import { connectDatabase } from './config/database';
 import { logger } from './utils/logger';
@@ -137,28 +139,11 @@ if (env.NODE_ENV !== 'production') {
 
 // ── Health check ──────────────────────────────────────────────────────────────
 
+// Liveness: the process answers. Readiness: core dependencies work (load balancers use this).
+app.get('/health/live', (_req: Request, res: Response) => { res.json({ ok: true }); });
 app.get('/health', async (_req: Request, res: Response) => {
-  const checks: Record<string, 'ok' | 'error'> = {};
-
-  checks.mongodb = mongoose.connection.readyState === 1 ? 'ok' : 'error';
-
-  try {
-    const redis = new Redis({
-      host: env.REDIS_HOST,
-      port: env.REDIS_PORT,
-      connectTimeout: 1000,
-      lazyConnect: true,
-    });
-    await redis.connect();
-    await redis.ping();
-    await redis.quit();
-    checks.redis = 'ok';
-  } catch {
-    checks.redis = 'error';
-  }
-
-  const allOk = Object.values(checks).every(v => v === 'ok');
-  res.status(allOk ? 200 : 503).json({ success: allOk, checks, timestamp: new Date().toISOString() });
+  const report = await healthReport();
+  res.status(report.ok ? 200 : 503).json({ success: report.ok, ...report, timestamp: new Date().toISOString() });
 });
 
 // ── Route mounting ────────────────────────────────────────────────────────────
@@ -198,6 +183,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   }, bullBoardAdapter.getRouter());
 
   app.use(notFound);
+  if (monitoringOn) Sentry.setupExpressErrorHandler(app);
   app.use(errorHandler);
 
   return httpServer;
@@ -207,6 +193,7 @@ startServer()
   .then((server) => {
     startInviteReminders();
     startStreamUsage();
+    void startDailyBackup().catch((e: Error) => logger.error('Backup schedule failed', e));
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {

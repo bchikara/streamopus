@@ -7,6 +7,14 @@ import requests
 import socketio
 from datetime import datetime
 
+# Error reporting to Sentry, only when SENTRY_DSN is set (and the package is installed).
+try:
+    import sentry_sdk
+    if os.environ.get('SENTRY_DSN'):
+        sentry_sdk.init(dsn=os.environ['SENTRY_DSN'], environment=os.environ.get('NODE_ENV', 'development'), traces_sample_rate=0.0, send_default_pii=False)
+except ImportError:
+    pass
+
 app = Flask(__name__)
 CORS(app)
 

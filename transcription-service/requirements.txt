@@ -3,3 +3,4 @@ flask-cors==4.0.0
 faster-whisper
 ffmpeg-python==0.2.0
 requests==2.31.0
+sentry-sdk==2.19.2

@@ -15,6 +15,11 @@ function format(level: LogLevel, message: string, meta?: LogMeta | Error): strin
   return `${base} ${serialized}`;
 }
 
+/** Where errors also go when monitoring is on (services/monitoring.ts); nothing otherwise. */
+type Reporter = (message: string, error?: Error | LogMeta) => void;
+let reporter: Reporter | null = null;
+export function setErrorReporter(fn: Reporter): void { reporter = fn; }
+
 export const logger = {
   debug(message: string, meta?: LogMeta): void {
     if (IS_DEBUG) process.stdout.write(format('debug', message, meta) + '\n');
@@ -30,5 +35,6 @@ export const logger = {
 
   error(message: string, error?: Error | LogMeta): void {
     process.stderr.write(format('error', message, error) + '\n');
+    try { reporter?.(message, error); } catch { /* reporting must never break the caller */ }
   },
 };
