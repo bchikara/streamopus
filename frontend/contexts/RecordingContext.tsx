@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
 import { RecordingState } from '@/lib/recording/RecordingStateMachine';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
-import { writeActiveRecordingMarker, clearActiveRecordingMarker } from '@/lib/recording/activeRecordingMarker';
+import { writeActiveRecordingMarker, clearActiveRecordingMarker, holdRecordingLock } from '@/lib/recording/activeRecordingMarker';
 import { RecordingSafetyOverlays } from '@/components/studio/RecordingSafetyOverlays';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
@@ -119,6 +119,7 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
   const [recordingTitle, setRecordingTitle] = useState('');
 
   const startTimeRef = useRef<number>(0);
+  const releaseLockRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const unsubStats = recordingOrchestrator.onStatsChange(setUploadStats);
@@ -202,6 +203,9 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
       startTime: startTimeRef.current,
       title: recordingTitle || undefined,
     });
+    // Tells other tabs this take is live, not interrupted (released after the uploads settle).
+    releaseLockRef.current?.();
+    releaseLockRef.current = holdRecordingLock();
 
     setIsRecording(true);
     setRecordingState(RecordingState.RECORDING);
@@ -222,6 +226,8 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     // A truncated take is also not a clean save — footage never made it into any
     // blob — so the marker stays for that too.
     const truncatedTracks = recordingOrchestrator.getStats().truncated ?? 0;
+    releaseLockRef.current?.();
+    releaseLockRef.current = null;
     if (failedUploads === 0 && truncatedTracks === 0) {
       clearActiveRecordingMarker();
     } else {

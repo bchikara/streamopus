@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { AlertTriangle, CloudUpload, CheckCircle2, X } from 'lucide-react';
 import { useRecording } from '@/contexts/RecordingContext';
 import { RecordingState } from '@/lib/recording/RecordingStateMachine';
-import { ACTIVE_RECORDING_KEY, type ActiveRecordingMarker } from '@/lib/recording/activeRecordingMarker';
+import { ACTIVE_RECORDING_KEY, recordingLiveInAnotherTab, type ActiveRecordingMarker } from '@/lib/recording/activeRecordingMarker';
 import { logger } from '@/lib/logger';
 
 const MARKER_MAX_AGE_MS = 6 * 60 * 60 * 1000; // markers older than 6h are stale, not a crash
@@ -15,8 +15,9 @@ const MARKER_MAX_AGE_MS = 6 * 60 * 60 * 1000; // markers older than 6h are stale
  *
  * 1. Interrupted-recording banner — if a previous page load died mid-recording
  *    (crash/refresh), the persisted marker survives; on return we say so
- *    honestly instead of pretending nothing happened. (Single-blob model:
- *    the interrupted footage itself is not recoverable — see LAUNCH_READINESS.)
+ *    honestly instead of pretending nothing happened. The footage up to the
+ *    last 2 s chunk is in the crash journal (lib/recording/takeJournal) and is
+ *    uploaded on the next visit to that session's studio.
  * 2. Upload assurance pill — after Stop, blobs are still flying to R2. The
  *    pill shows saving progress and warns not to close the tab, then confirms.
  *    It follows the user across routes because the orchestrator is a singleton.
@@ -29,20 +30,27 @@ export function RecordingSafetyOverlays() {
 
   useEffect(() => {
     // Evaluate once on mount. A marker with no live recording means the last
-    // session died mid-recording; a stale marker is silently cleaned up.
+    // session died mid-recording; a stale marker is silently cleaned up. A take
+    // still running in another tab of the app is not interrupted (Web Lock,
+    // lib/recording/activeRecordingMarker).
     if (isRecording) return;
-    try {
-      const raw = localStorage.getItem(ACTIVE_RECORDING_KEY);
-      if (!raw) return;
-      const marker = JSON.parse(raw) as ActiveRecordingMarker;
-      if (!marker?.startTime || Date.now() - marker.startTime > MARKER_MAX_AGE_MS) {
-        localStorage.removeItem(ACTIVE_RECORDING_KEY);
-        return;
+    let alive = true;
+    void (async () => {
+      try {
+        const raw = localStorage.getItem(ACTIVE_RECORDING_KEY);
+        if (!raw) return;
+        const marker = JSON.parse(raw) as ActiveRecordingMarker;
+        if (!marker?.startTime || Date.now() - marker.startTime > MARKER_MAX_AGE_MS) {
+          localStorage.removeItem(ACTIVE_RECORDING_KEY);
+          return;
+        }
+        if (await recordingLiveInAnotherTab()) return;
+        if (alive) setInterrupted(marker);
+      } catch (err) {
+        logger.warn('Could not read interrupted-recording marker', err);
       }
-      setInterrupted(marker);
-    } catch (err) {
-      logger.warn('Could not read interrupted-recording marker', err);
-    }
+    })();
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only check; isRecording is handled by the effect below
   }, []);
 
@@ -120,8 +128,8 @@ export function RecordingSafetyOverlays() {
                 <p className="mt-1 text-xs leading-relaxed text-[#4A4E55]">
                   {interrupted.title ? `“${interrupted.title}” from` : 'A recording from'}{' '}
                   {new Date(interrupted.startTime).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' })}{' '}
-                  didn’t finish — the page closed mid-recording, and that footage couldn’t be saved.
-                  Your earlier completed recordings are unaffected. You can start a new take anytime.
+                  didn’t finish: the page closed while recording. What was recorded up to then is kept
+                  in this browser and is added to the recording when you go back into that session.
                 </p>
               </div>
               <button
