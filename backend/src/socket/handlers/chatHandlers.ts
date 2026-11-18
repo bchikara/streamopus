@@ -5,6 +5,7 @@ import SessionStateService from '../../services/SessionStateService';
 import ChatMessage from '../../models/ChatMessage';
 import { fetchLinkPreview, extractUrls } from '../../services/linkPreviewService';
 import { roleIn, socketUserId } from './access';
+import { guestCanIn } from '../../services/guestPermissions';
 
 const MAX_MESSAGE = 4000;
 
@@ -24,7 +25,10 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
   socket.on('chat-message', async (data: ChatMessageData) => {
     try {
       // Who is talking comes from the signed-in socket, never from the payload.
-      if (!(await roleIn(socket, data.sessionId))) return;
+      const role = await roleIn(socket, data.sessionId);
+      if (!role) return;
+      // The host can turn chat off for guests; they still read it.
+      if (role === 'guest' && !(await guestCanIn(data.sessionId)).chat) { socket.emit('chat-refused', { sessionId: data.sessionId }); return; }
       if (typeof data.message !== 'string' || !data.message.trim() || data.message.length > MAX_MESSAGE) return;
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       const userId = socketUserId(socket) as string;

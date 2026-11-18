@@ -18,6 +18,7 @@ import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
+import { useRecordingModeSync } from '@/hooks/useRecordingModeSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect, type CaptureQuality } from '@/lib/streaming/LiveKitManager';
 import { useRecording } from '@/contexts/RecordingContext';
@@ -336,6 +337,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     socket, managerRef: studioManagerRef, myIdRef: userInfoRef, sessionIdRef, onError: stageError,
   });
 
+  useRecordingModeSync(socket, sessionId, showToast);
   useGuestRecordingTrigger({
     socket,
     role,

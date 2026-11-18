@@ -8,6 +8,7 @@ import { Wordmark } from '@/components/tape/SiteChrome';
 import { useRecording } from '@/contexts/RecordingContext';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
+import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 
 /**
  * The studio's top line (docs/redesign/STUDIO_RESEARCH.md). Users' top
@@ -33,6 +34,7 @@ function clock(ms: number): string {
 function StatusLine({ roomRecording, durationMs }: { roomRecording: boolean; durationMs: number }) {
   const health = useCaptureHealth();
   const { uploadStats } = useRecording();
+  const audioOnly = useAudioOnly();
   const [savedAt, setSavedAt] = useState(0);
   const wasSaving = useRef(false);
   const saving = !roomRecording && uploadStats.uploading > 0;
@@ -45,13 +47,13 @@ function StatusLine({ roomRecording, durationMs }: { roomRecording: boolean; dur
   useEffect(() => { if (!savedAt) return; const t = setTimeout(() => tick((n) => n + 1), 6000); return () => clearTimeout(t); }, [savedAt]);
 
   if (roomRecording && health.state === 'stalled') {
-    return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · check your camera and mic</span>;
+    return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
   if (roomRecording) {
     return (
       <span role="status" className="inline-flex items-center gap-2 text-[14px] font-medium tabular-nums">
         <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />
-        {health.state === 'starting' ? 'Starting to record…' : `Recording ${clock(durationMs)}`}
+        {health.state === 'starting' ? 'Starting to record…' : `Recording ${audioOnly ? 'audio ' : ''}${clock(durationMs)}`}
       </span>
     );
   }
@@ -99,6 +101,7 @@ interface StudioTopBarProps {
 
 export function StudioTopBar(p: StudioTopBarProps) {
   const live = useLiveStatus(p.sessionId, p.canRun);
+  const audioOnly = useAudioOnly();
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -118,6 +121,12 @@ export function StudioTopBar(p: StudioTopBarProps) {
           <Link href="/dashboard" aria-label="Back to Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[20px]" /></Link>
           <span className="text-black/25" aria-hidden="true">/</span>
           <span className="truncate text-[15px] text-[#4A4E55]">{p.title}</span>
+          {/* Everyone sees the mode, guests included: "is my camera being recorded?" is answered before they ask. */}
+          {audioOnly && (
+            <span role="status" title="Only sound is recorded. Cameras are for seeing each other." className="shrink-0 rounded-full border-[1.5px] border-black bg-white px-2.5 py-0.5 text-[12px] font-semibold">
+              Audio only<span className="hidden font-normal text-[#4A4E55] md:inline"> · cameras not recorded</span>
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 justify-center"><StatusLine roomRecording={p.roomRecording} durationMs={p.recordingDurationMs} /></div>

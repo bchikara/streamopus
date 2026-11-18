@@ -26,7 +26,11 @@ export interface StageState {
   sessionId: string; hostId: string; stage: string[]; producers: string[]; talks: Talk[]; scene?: LiveScene | null;
   /** People on stage in the order they sit in the stream; per-person framing. */
   order?: string[]; looks?: Record<string, SeatLook>;
+  /** What guests may do, and the guests the host asked to unmute while `unmute` is off. */
+  guestCan?: GuestCan; mayUnmute?: string[];
 }
+
+export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
 
 export type Place = 'stage' | 'backstage' | 'control';
 

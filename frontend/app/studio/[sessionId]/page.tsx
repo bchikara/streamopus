@@ -71,7 +71,7 @@ export default function StudioPage({ params }: StudioPageProps) {
         if (searchParams.get('fromSetup') === 'true') { try { sessionStorage.setItem(enteredKey(id), '1'); } catch { /* per tab only */ } }
         setEntered(readEntered(id));
         // Show the readable address without reloading the page.
-        if (data.session.slug && ref !== data.session.slug) window.history.replaceState(null, '', `/studio/${data.session.slug}${window.location.search}`);
+        if (data.session.slug && ref !== data.session.slug) window.history.replaceState(window.history.state, '', `/studio/${data.session.slug}${window.location.search}`);
         // Recording needs the projectId, and SessionContext state does not
         // survive navigation into this route, so rehydrate it here (MC-1).
         if (data.session.projectId) setProjectIdForSession(data.session.projectId);

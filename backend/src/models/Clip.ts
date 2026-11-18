@@ -31,6 +31,8 @@ export interface IClipSignals {
   meanConfidence: number;
   /** Window length in seconds. */
   durationSec: number;
+  /** Points added because the host marked a moment in or beside this window. Absent when none. */
+  markBoost?: number;
 }
 
 export interface IClip extends Document {
@@ -42,6 +44,19 @@ export interface IClip extends Document {
   /** Cut boundaries, seconds from the start of the source track. */
   startSec: number;
   endSec: number;
+
+  /**
+   * The person's own start and end, set in the review sheet before rendering.
+   * `startSec`/`endSec` stay as the detector's suggestion (they are the key
+   * that makes re-detection idempotent, and what Reset goes back to); a render
+   * uses these when present. See services/clipAdjustService.effectiveClip.
+   */
+  adjustedStartSec?: number;
+  adjustedEndSec?: number;
+  /** Where the crop sits across the source: 0 left, 0.5 centre, 1 right. */
+  cropBias?: number;
+  /** What the file at `s3Key` was actually cut with, to tell when it is out of date. */
+  rendered?: { startSec: number; endSec: number; cropBias: number };
 
   /** Verbatim transcript text inside the window. */
   transcript: string;
@@ -56,6 +71,10 @@ export interface IClip extends Document {
   score: number;
   /** The inputs behind `score`, kept so the UI can justify the ranking. */
   signals: IClipSignals;
+  /** The window holds a moment the host marked while recording (K in the studio). */
+  hostMarked: boolean;
+  /** That mark, seconds from the start of the take. */
+  markSec?: number;
 
   status: ClipStatus;
 
@@ -84,6 +103,7 @@ const ClipSignalsSchema = new Schema<IClipSignals>({
   questionCount: { type: Number, required: true, default: 0 },
   meanConfidence: { type: Number, required: true, min: 0, max: 1 },
   durationSec: { type: Number, required: true },
+  markBoost: { type: Number },
 }, { _id: false });
 
 const ClipSchema = new Schema<IClip>(
@@ -95,11 +115,24 @@ const ClipSchema = new Schema<IClip>(
     startSec: { type: Number, required: true, min: 0 },
     endSec: { type: Number, required: true, min: 0 },
 
+    adjustedStartSec: { type: Number, min: 0 },
+    adjustedEndSec: { type: Number, min: 0 },
+    cropBias: { type: Number, min: 0, max: 1 },
+    rendered: {
+      type: new Schema({
+        startSec: { type: Number, required: true },
+        endSec: { type: Number, required: true },
+        cropBias: { type: Number, required: true },
+      }, { _id: false }),
+    },
+
     transcript: { type: String, required: true },
     title: { type: String, required: true, trim: true },
 
     score: { type: Number, required: true, min: 0, max: 100, index: true },
     signals: { type: ClipSignalsSchema, required: true },
+    hostMarked: { type: Boolean, default: false },
+    markSec: { type: Number },
 
     status: {
       type: String,

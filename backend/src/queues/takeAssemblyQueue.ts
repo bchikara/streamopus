@@ -6,7 +6,7 @@ import { Recording, Project, IRecording } from '../models/Project';
 import { ensureRecording, markStreamDone, readTakePart, setTakePart } from '../services/takeParts';
 import { Track } from '../models/Track';
 import { R2FileManager } from '../services/r2Service';
-import { stitchTakeSegments, removeStitchOutput } from '../services/takeStitchService';
+import { stitchTakeSegments, removeStitchOutput, NoSoundToKeepError } from '../services/takeStitchService';
 import { createAudioTracks, createVideoTracks } from '../services/uploadRecordingService';
 import { getIOSafe } from '../services/socketService';
 import { env } from '../config/env';
@@ -66,6 +66,13 @@ export function missingSegmentIndexes(present: Iterable<number>, declared: numbe
   return missing;
 }
 
+/** What a track's sound is. A camera or screen stream kept without its picture (audio-only take) is the mic or the screen's sound. */
+function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'screen' | 'mic' | 'system-audio' {
+  if (streamType === 'audio' || streamType === 'wav') return 'mic';
+  if (isVideo) return streamType;
+  return streamType === 'screen' ? 'system-audio' : 'mic';
+}
+
 /** Download → stitch → upload → tracks for one stream. Returns the stitched duration. */
 async function assembleStream(
   data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number,
@@ -93,7 +100,7 @@ async function assembleStream(
   let outputPath: string | null = null;
   try {
     for (const seg of ordered) localPaths.push(await R2FileManager.downloadFromR2(seg.key));
-    const stitched = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)));
+    const stitched = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly });
     outputPath = stitched.outputPath;
     const isVideo = stitched.mimeType.startsWith('video/');
     const { key } = await R2FileManager.uploadToR2(stitched.outputPath, isVideo ? 'video' : 'audio');
@@ -104,7 +111,7 @@ async function assembleStream(
       size: stitched.size,
       mimeType: stitched.mimeType,
       sourceId,
-      sourceType: streamType === 'audio' || streamType === 'wav' ? 'mic' as const : streamType,
+      sourceType: soundSource(streamType, isVideo),
       durationSec: stitched.durationSec,
       hasAudio: stitched.hasAudio,
     };
@@ -118,6 +125,12 @@ async function assembleStream(
       recordingId: String(recording._id), streamType, segments: declared, mode: stitched.mode, durationSec: stitched.durationSec,
     });
     return stitched.durationSec;
+  } catch (error) {
+    if (!(error instanceof NoSoundToKeepError)) throw error;
+    // Audio-only take, silent picture: there is nothing to keep, and that is not a failure.
+    await markStreamDone(String(recording._id), data.userId, streamType, 0);
+    logger.info('Take stream skipped: audio-only take, stream has no sound', { recordingId: String(recording._id), streamType });
+    return 0;
   } finally {
     await Promise.all(localPaths.map((p) => R2FileManager.deleteTempFile(p)));
     if (outputPath) removeStitchOutput(outputPath);

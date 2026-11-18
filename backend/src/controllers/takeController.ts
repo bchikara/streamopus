@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { addTakeAssemblyJob, missingSegmentIndexes } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takeStatusFor } from '../services/takeParts';
+import { isAudioOnlyTake } from '../services/recordingMode';
 import { logger } from '../utils/logger';
 
 /**
@@ -87,6 +88,7 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       name,
       streams,
       startedAt,
+      audioOnly: await isAudioOnlyTake(anchor.sessionId ? String(anchor.sessionId) : undefined, clientId),
     };
     // Registered before the job runs, so the Recording stays "processing" until
     // every participant who declared a take has been assembled.

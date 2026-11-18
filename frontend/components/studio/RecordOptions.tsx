@@ -6,6 +6,7 @@ import { ChevronDown } from 'lucide-react';
 
 import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
+import { recordingModeStore, useAudioOnly } from '@/lib/studio/recordingModeStore';
 
 /**
  * Recording options beside the Record button: "Also save the finished show"
@@ -14,6 +15,12 @@ import { logger } from '@/lib/logger';
  * opens what will be captured, the main button stays one click. Saved on the
  * session, so it holds for every take of the show; a change made mid-take
  * applies from the next take, which the menu says.
+ *
+ * "Audio only" lives here too (Riverside keeps "Recording type" in the studio's
+ * recording settings; Zencastr and Descript Rooms offer "record audio, show
+ * video", which is what podcasters asked Descript for: cameras on to see each
+ * other, only sound saved). One switch for the whole session, locked during a
+ * take so a take is never half one mode and half the other.
  */
 
 type SettingResponse = { success: boolean; recordProgram?: boolean; message?: string };
@@ -54,9 +61,49 @@ function useRecordProgram(sessionId: string, onShowToast: Toast) {
   return { on, saving, change };
 }
 
+function useAudioOnlySwitch(sessionId: string, onShowToast: Toast) {
+  const on = useAudioOnly();
+  const [saving, setSaving] = useState(false);
+  const change = async (next: boolean) => {
+    recordingModeStore.set(next);
+    setSaving(true);
+    const res = (await api.put<never>(`/api/sessions/${sessionId}/recording-mode`, { audioOnly: next })) as { success: boolean; message?: string };
+    setSaving(false);
+    if (!res.success) {
+      recordingModeStore.set(!next);
+      logger.warn('[RecordOptions] could not change the recording mode', { message: res.message });
+      onShowToast('error', res.message || 'Could not change the recording mode');
+    }
+  };
+  return { on, saving, change };
+}
+
+function SwitchRow(p: { title: string; note: string; on: boolean; disabled: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <label className={`flex items-start gap-3 ${p.disabled ? 'cursor-default' : 'cursor-pointer'}`}>
+      <span className="flex-1">
+        <span className="block text-[14px] font-semibold">{p.title}</span>
+        <span className="mt-0.5 block text-[13px] text-[#4A4E55]">{p.note}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={p.on}
+        aria-label={p.title}
+        disabled={p.disabled}
+        onClick={() => p.onChange(!p.on)}
+        className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-60 ${p.on ? 'bg-[#C7F000]' : 'bg-white'}`}
+      >
+        <span className={`absolute top-[3px] h-[15px] w-[15px] rounded-full bg-black transition-[left] ${p.on ? 'left-[19px]' : 'left-[3px]'}`} />
+      </button>
+    </label>
+  );
+}
+
 export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: RecordOptionsProps) {
   const [open, setOpen] = useState(false);
   const { on, saving, change } = useRecordProgram(sessionId, onShowToast);
+  const audio = useAudioOnlySwitch(sessionId, onShowToast);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -96,24 +143,27 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
       {open && (
         <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 w-80 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000]">
           <p className="mb-1 text-[14px] font-semibold">Every take saves</p>
-          <p className="mb-4 text-[13px] text-[#4A4E55]">Each person&apos;s camera and mic as their own track.</p>
-          <label className="flex items-start gap-3 cursor-pointer">
-            <span className="flex-1">
-              <span className="block text-[14px] font-semibold">Also save the finished show</span>
-              <span className="mt-0.5 block text-[13px] text-[#4A4E55]">One video exactly as viewers see it, with scenes, layouts, name tags and your brand.</span>
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={on}
-              disabled={saving}
-              onClick={() => void change(!on)}
-              className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-60 ${on ? 'bg-[#C7F000]' : 'bg-white'}`}
-            >
-              <span className={`absolute top-[3px] h-[15px] w-[15px] rounded-full bg-black transition-[left] ${on ? 'left-[19px]' : 'left-[3px]'}`} />
-            </button>
-          </label>
-          {isRecording && <p className="mt-3 text-[13px] text-[#4A4E55]">Changes apply from your next take.</p>}
+          <p className="mb-4 text-[13px] text-[#4A4E55]">
+            {audio.on ? 'Each person\u2019s mic as their own audio file. No cameras or screens.' : 'Each person\u2019s camera and mic as their own track.'}
+          </p>
+          <div className="space-y-4">
+            <SwitchRow
+              title="Audio only"
+              note="For podcasts. Cameras can stay on so you see each other, but only sound is recorded. Smaller files, faster to save."
+              on={audio.on}
+              disabled={audio.saving || isRecording}
+              onChange={(next) => void audio.change(next)}
+            />
+            <SwitchRow
+              title="Also save the finished show"
+              note={audio.on ? 'Not made in audio only: the finished show is a video.' : 'One video exactly as viewers see it, with scenes, layouts, name tags and your brand.'}
+              on={on && !audio.on}
+              disabled={saving || audio.on}
+              onChange={(next) => void change(next)}
+            />
+          </div>
+          {audio.on && <p className="mt-3 text-[13px] text-[#4A4E55]">Want uncompressed WAV files too? Pick Lossless under Settings, Audio.</p>}
+          {isRecording && <p className="mt-3 text-[13px] text-[#4A4E55]">Audio only is locked during a take. Other changes apply from your next take.</p>}
         </div>
       )}
     </div>

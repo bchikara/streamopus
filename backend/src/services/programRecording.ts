@@ -75,8 +75,9 @@ async function markAssembling(t: { sessionId: string; recordingId: string; start
 /** Called when a take starts. Never throws: the per-person recording goes ahead whatever happens here. */
 export async function startProgramRecording(sessionId: string, recordingId: string): Promise<ProgramStartResult> {
   try {
-    const session = await Session.findById(sessionId).select('recordProgram programRecording projectId userId name');
-    if (!session?.recordProgram) return { state: 'off' };
+    const session = await Session.findById(sessionId).select('recordProgram audioOnly programRecording projectId userId name');
+    // The finished show is a video of the stage; an audio-only take keeps no picture, so it is not made.
+    if (!session?.recordProgram || session.audioOnly) return { state: 'off' };
     if (!env.R2_ENDPOINT || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) {
       return { state: 'failed', reason: 'File storage is not set up on this server' };
     }

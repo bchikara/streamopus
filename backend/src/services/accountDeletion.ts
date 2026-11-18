@@ -18,6 +18,7 @@ import { deleteProjectWithContents } from './recordingPurge';
 import { logger } from '../utils/logger';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
+import { ChapterSet } from '../models/Chapter';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -89,6 +90,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Template.deleteMany({ userId: uid }),
     Background.deleteMany({ userId: uid }),
     Clip.deleteMany({ userId: uid }),
+    ChapterSet.deleteMany({ userId: uid }),
     MultipartUpload.deleteMany({ userId: uid }),
   ]);
   // Their place in other people's sessions (crew lists) goes too.

@@ -6,6 +6,7 @@ import Brand from '../models/Brand';
 import Template from '../models/Template';
 import ChatMessage from '../models/ChatMessage';
 import { Clip } from '../models/Clip';
+import { ChapterSet } from '../models/Chapter';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import { Project, Recording } from '../models/Project';
@@ -63,6 +64,7 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     brands: await Brand.find({ userId: uid }).lean(),
     templates: await Template.find({ userId: uid }).lean(),
     clips: clipFiles,
+    chapters: await ChapterSet.find({ userId: uid }).lean(),
     chatMessages: await ChatMessage.find({ userId: uid }).lean(),
   };
 }

@@ -175,6 +175,15 @@ transcriptionQueue.process(async (job) => {
       });
     }
 
+    // Chapters come from the same words. Cheap (milliseconds), so no queue of
+    // its own; a list the owner already edited is left alone.
+    try {
+      const { generateChaptersForRecording } = await import('../services/chapterService');
+      await generateChaptersForRecording(String(recording._id));
+    } catch (chapterErr) {
+      logger.warn('Chapters could not be generated', { recordingId, error: (chapterErr as Error).message });
+    }
+
     return { success: true, recordingId, wordCount: transcript.words.length };
   } catch (error) {
     logger.error('Transcription failed', { jobId: job.id, recordingId, error: (error as Error).message });

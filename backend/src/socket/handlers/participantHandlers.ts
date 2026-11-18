@@ -107,7 +107,6 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
           status: 'connected', approvedAt: new Date(), joinedAt: new Date(),
           isCameraOn: true, isMicOn: true, isScreenSharing: false, isHandRaised: false,
           connectionQuality: 'good',
-          permissions: { canShareScreen: true, canChat: true, canUnmuteSelf: true, canEnableVideo: true },
         });
       }
 

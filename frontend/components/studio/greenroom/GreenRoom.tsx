@@ -34,6 +34,8 @@ interface LobbySession {
   userId: string;
   name?: string;
   invitees?: { email: string; role: string }[];
+  /** The host set this session to record sound only. */
+  audioOnly?: boolean;
 }
 
 /* Live mic level (0..1) from a stream — proves the mic works, the #1 job of a
@@ -334,6 +336,12 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             <p className="mt-2 text-[15px] text-[#4A4E55]">
               Joining {studioName} as <span className="font-medium capitalize text-black">{userRole}</span>.
             </p>
+            {/* Guests are told up front what is recorded (podcast guests are advised to ask the host; here they need not). */}
+            {sessionData?.session.audioOnly && (
+              <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
+                <span className="font-semibold">Audio only.</span> Only your mic is recorded. Your camera is optional and is never recorded.
+              </p>
+            )}
 
             <label className={`mt-6 flex h-12 items-center gap-3 rounded-[14px] border-[1.5px] bg-white px-4 transition-shadow ${nameError ? 'border-[#FF3B1F]' : 'border-black focus-within:shadow-[0_0_0_3px_#C7F000]'}`}>
               <span className="sr-only">Your name</span>

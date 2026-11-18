@@ -80,11 +80,16 @@ export interface TakeAssemblyJob {
   streams: Partial<Record<'camera' | 'screen' | 'audio' | 'wav', number>>;
   /** Client clock, ms since epoch. Informational: used for recordingStartedAt only. */
   startedAt?: number;
+  /** The take was started in audio-only mode: no picture is kept, whatever the client uploaded. */
+  audioOnly?: boolean;
 }
 
 export interface ClipRenderJob {
   clipId: string;
   userId?: string;
-  /** Horizontal crop position, 0=left .. 0.5=center .. 1=right. */
+  /**
+   * No longer read. The crop position is saved on the clip (`Clip.cropBias`)
+   * and read when the job runs; kept so jobs queued before that still parse.
+   */
   cropBias?: number;
 }

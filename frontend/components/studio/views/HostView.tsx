@@ -25,6 +25,7 @@ import ChatSidebar from '@/components/studio/ChatSidebar';
 import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
+import { useGuestRules } from '@/components/studio/GuestRules';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
@@ -68,7 +69,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     handleStartRecording, handleStopRecording,
     handleApproveJoinRequest, handleRejectJoinRequest,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
-    contextIsScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
+    contextIsScreenSharing, toggleCamera, toggleMic: rawToggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare, contextStopScreenShare,
     isReconnecting, reconnectAttempt, maxRetries,
     connectionState, connectionQuality, connectionMetrics,
@@ -107,7 +108,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     applyFormat, increaseFontSize, decreaseFontSize,
   } = script;
 
-  const { showShareMenu, setShowShareMenu, startScreenShare, stopScreenShare } = useScreenShare({
+  const { showShareMenu, setShowShareMenu, startScreenShare: rawStartScreenShare, stopScreenShare } = useScreenShare({
     socket,
     contextStartScreenShare,
     contextStopScreenShare,
@@ -115,6 +116,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   });
 
   const isScreenSharing = contextIsScreenSharing;
+  const guestRules = useGuestRules({ role, socket, sessionId, me: backstage.me, isMicOn, isScreenSharing, toggleMic: rawToggleMic, startScreenShare: rawStartScreenShare, stopScreenShare, notify: (m) => showToast('info', m, 5000) });
+  const { toggleMic, startScreenShare } = guestRules;
 
   // Modal states
   const [showInvitePeople, setShowInvitePeople] = useState(false);
@@ -456,6 +459,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onMuteAll={canRun ? () => {
           Array.from(participants.values()).forEach((p) => { if (p.isMicOn) socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
         } : undefined}
+        guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
       />
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
       {canRun && (
@@ -486,6 +490,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         currentUserId={resolveUserId(user) || ''}
         currentUserName={resolveUserName(user, 'User')}
         socket={socket}
+        canSend={guestRules.can.chat}
       />
 
       <SidebarIconRail

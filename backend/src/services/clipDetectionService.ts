@@ -1,5 +1,6 @@
 import type { ITranscriptWord } from '../models/Transcript';
 import type { IClipSignals } from '../models/Clip';
+import { coversMark, markHit, windowAroundMark } from './clipMarkHints';
 
 /**
  * Transcript-based clip candidate detection.
@@ -9,6 +10,13 @@ import type { IClipSignals } from '../models/Clip';
  * costs nothing per recording, and every score can be justified to the user
  * from its signals. An LLM re-ranker can sit on top later; this is the floor,
  * not the ceiling.
+ *
+ * The host's marks (K while recording) are hints: a window holding a marked
+ * moment is lifted and flagged `hostMarked`, and every mark ends up with a
+ * candidate (clipMarkHints.ts). With no marks the output is exactly what it
+ * was before marks existed, which is why DETECTOR_VERSION is unchanged: rows
+ * are keyed by (recording, window, version), and a bump would list every old
+ * suggestion twice after a re-run.
  *
  * Pure functions over word timestamps — no I/O, no DB, no ffmpeg — so the
  * scoring can be exercised directly.
@@ -26,6 +34,9 @@ const TARGET_LENGTHS_SEC = [20, 30, 45, 60];
 const STRIDE_SEC = 5;
 /** Overlapping candidates above this fraction are treated as duplicates. */
 const MAX_OVERLAP = 0.5;
+/** A window cut around a mark may hold fewer words than a scanned one (the host vouched for it). */
+const MIN_WORDS = 10;
+const MIN_WORDS_MARKED = 5;
 
 /**
  * Phrases that tend to precede a self-contained point. Matched as substrings on
@@ -53,6 +64,10 @@ export interface ClipCandidate {
   title: string;
   score: number;
   signals: IClipSignals;
+  /** The window holds a moment the host marked while recording. */
+  hostMarked: boolean;
+  /** That mark, seconds from the start of the take. */
+  markSec?: number;
 }
 
 /** Words fully inside [start, end). */
@@ -88,9 +103,10 @@ function snapToWords(
   words: ITranscriptWord[],
   start: number,
   end: number,
+  minWords = MIN_WORDS,
 ): { words: ITranscriptWord[]; startSec: number; endSec: number } | null {
   const inside = wordsInWindow(words, start, end);
-  if (inside.length < 10) return null;
+  if (inside.length < minWords) return null;
   return { words: inside, startSec: inside[0].start, endSec: inside[inside.length - 1].end };
 }
 
@@ -149,70 +165,112 @@ function overlapFraction(a: ClipCandidate, b: ClipCandidate): number {
   return overlap / Math.min(a.endSec - a.startSec, b.endSec - b.startSec);
 }
 
+/** Score one window. Null when it holds too few words or is outside the 12-60 s a clip may be. */
+function candidateFor(
+  words: ITranscriptWord[],
+  start: number,
+  end: number,
+  baselineWpm: number,
+  marks: number[],
+  minWords = MIN_WORDS,
+): ClipCandidate | null {
+  const snapped = snapToWords(words, start, end, minWords);
+  if (!snapped) return null;
+  const durationSec = snapped.endSec - snapped.startSec;
+  if (durationSec < MIN_CLIP_SEC || durationSec > MAX_CLIP_SEC) return null;
+
+  const text = joinText(snapped.words);
+  const windowWpm = (snapped.words.length / durationSec) * 60;
+  const hit = markHit(snapped.startSec, snapped.endSec, marks);
+  const signals: IClipSignals = {
+    paceRatio: baselineWpm > 0 ? windowWpm / baselineWpm : 1,
+    hookCount: countHooks(text.toLowerCase()),
+    questionCount: (text.match(/\?/g) ?? []).length,
+    meanConfidence: meanConfidence(snapped.words),
+    durationSec: Number(durationSec.toFixed(3)),
+    ...(hit.boost ? { markBoost: hit.boost } : {}),
+  };
+  return {
+    // NOT rounded: these must stay exactly on the word boundaries snapped
+    // above. Word timestamps carry millisecond precision, so rounding to 2dp
+    // shifts the cut off the word edge — which is the whole point of
+    // snapping. Round only at the display layer.
+    startSec: snapped.startSec,
+    endSec: snapped.endSec,
+    transcript: text,
+    title: deriveTitle(text),
+    score: Math.min(100, scoreWindow(signals, baselineWpm, windowWpm) + hit.boost),
+    signals,
+    hostMarked: hit.marked,
+    ...(hit.markSec !== undefined ? { markSec: hit.markSec } : {}),
+  };
+}
+
+/**
+ * Greedy non-maximum suppression: keep the best, drop anything that mostly
+ * covers the same moment. Without this the output is N near-identical windows
+ * of one good 30 seconds.
+ */
+function suppress(candidates: ClipCandidate[], limit: number): ClipCandidate[] {
+  const sorted = [...candidates].sort((a, b) => b.score - a.score || a.startSec - b.startSec);
+  const kept: ClipCandidate[] = [];
+  for (const c of sorted) {
+    if (kept.some((k) => overlapFraction(c, k) > MAX_OVERLAP)) continue;
+    kept.push(c);
+    if (kept.length >= limit) break;
+  }
+  return kept;
+}
+
+/**
+ * Every mark gets a candidate. A mark none of the kept windows covers has one
+ * cut around it; unmarked windows over the same moment make way for it, and
+ * when the list is full the weakest unmarked window is the one dropped.
+ */
+function addMarked(kept: ClipCandidate[], words: ITranscriptWord[], baselineWpm: number, marks: number[], limit: number): ClipCandidate[] {
+  let out = [...kept];
+  for (const m of marks) {
+    if (out.some((c) => c.hostMarked && coversMark(c.startSec, c.endSec, m))) continue;
+    const around = windowAroundMark(words, m, MIN_CLIP_SEC, MAX_CLIP_SEC);
+    // The small margin keeps the first and last word inside (windows are start-inclusive, end-inclusive by word).
+    const made = around && candidateFor(words, around.startSec - 0.001, around.endSec + 0.001, baselineWpm, [m], MIN_WORDS_MARKED);
+    if (!made || !made.hostMarked) continue;
+    if (out.some((c) => c.hostMarked && overlapFraction(c, made) > MAX_OVERLAP)) continue;
+    out = out.filter((c) => c.hostMarked || overlapFraction(c, made) <= MAX_OVERLAP);
+    out.push(made);
+  }
+  out.sort((a, b) => Number(b.hostMarked) - Number(a.hostMarked) || b.score - a.score || a.startSec - b.startSec);
+  return out.slice(0, limit).sort((a, b) => b.score - a.score || a.startSec - b.startSec);
+}
+
 /**
  * Detect clip candidates in a transcript.
  *
  * @param words     word-level timestamps (must be ascending by start)
  * @param duration  full recording length in seconds
  * @param limit     max candidates to return, best first
+ * @param marks     moments the host marked while recording, seconds from the start
  */
 export function detectClips(
   words: ITranscriptWord[],
   duration: number,
   limit = 10,
+  marks: number[] = [],
 ): ClipCandidate[] {
   if (words.length === 0 || duration < MIN_CLIP_SEC) return [];
 
+  const hints = [...new Set(marks.filter((m) => Number.isFinite(m) && m >= 0 && m <= duration))].sort((a, b) => a - b);
   const baselineWpm = medianWpm(words, duration);
   const candidates: ClipCandidate[] = [];
 
   for (const target of TARGET_LENGTHS_SEC) {
     if (target > duration) continue;
     for (let start = 0; start + target <= duration; start += STRIDE_SEC) {
-      const snapped = snapToWords(words, start, start + target);
-      if (!snapped) continue;
-
-      const durationSec = snapped.endSec - snapped.startSec;
-      if (durationSec < MIN_CLIP_SEC || durationSec > MAX_CLIP_SEC) continue;
-
-      const text = joinText(snapped.words);
-      const lower = text.toLowerCase();
-
-      const signals: IClipSignals = {
-        paceRatio: baselineWpm > 0
-          ? ((snapped.words.length / durationSec) * 60) / baselineWpm
-          : 1,
-        hookCount: countHooks(lower),
-        questionCount: (text.match(/\?/g) ?? []).length,
-        meanConfidence: meanConfidence(snapped.words),
-        durationSec: Number(durationSec.toFixed(3)),
-      };
-
-      candidates.push({
-        // NOT rounded: these must stay exactly on the word boundaries snapped
-        // above. Word timestamps carry millisecond precision, so rounding to 2dp
-        // shifts the cut off the word edge — which is the whole point of
-        // snapping. Round only at the display layer.
-        startSec: snapped.startSec,
-        endSec: snapped.endSec,
-        transcript: text,
-        title: deriveTitle(text),
-        score: scoreWindow(signals, baselineWpm, (snapped.words.length / durationSec) * 60),
-        signals,
-      });
+      const c = candidateFor(words, start, start + target, baselineWpm, hints);
+      if (c) candidates.push(c);
     }
   }
 
-  // Greedy non-maximum suppression: keep the best, drop anything that mostly
-  // covers the same moment. Without this the output is N near-identical windows
-  // of one good 30 seconds.
-  candidates.sort((a, b) => b.score - a.score || a.startSec - b.startSec);
-  const kept: ClipCandidate[] = [];
-  for (const c of candidates) {
-    if (kept.some((k) => overlapFraction(c, k) > MAX_OVERLAP)) continue;
-    kept.push(c);
-    if (kept.length >= limit) break;
-  }
-
-  return kept;
+  const kept = suppress(candidates, limit);
+  return hints.length ? addMarked(kept, words, baselineWpm, hints, limit) : kept;
 }

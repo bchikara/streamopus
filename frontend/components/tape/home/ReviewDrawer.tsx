@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
+import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
 
 /**
  * (Closes instantly on purpose: an exit animation here left an invisible
@@ -13,9 +15,26 @@ import { api } from '@/lib/api';
  * a side drawer with the best moment first and why it was picked. K keeps it
  * (renders the clip), S skips it, arrows move, Esc closes. Skip shows Undo for
  * a few seconds because a wrong skip should never cost a moment.
+ *
+ * The open moment plays in place and can be fixed before it is made (start,
+ * end, crop): see clips/ClipReview. Keep saves any change first, then renders.
  */
 
-interface Moment { _id: string; title: string; startSec: number; endSec: number; score: number; status: string; signals?: { questionCount?: number; hookCount?: number; paceRatio?: number } }
+interface Moment {
+  _id: string; title: string; startSec: number; endSec: number; score: number; status: string;
+  adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number;
+  rendered?: { startSec: number; endSec: number; cropBias: number };
+  signals?: { questionCount?: number; hookCount?: number; paceRatio?: number };
+}
+
+/** The start and end the clip will be made with: the person's own when set. */
+const span = (m: Moment) => ({ startSec: m.adjustedStartSec ?? m.startSec, endSec: m.adjustedEndSec ?? m.endSec });
+/** A made clip whose file was cut before the last change. */
+const outOfDate = (m: Moment) => {
+  const now = span(m);
+  return m.status === 'ready' && Boolean(m.rendered) && (m.rendered!.startSec !== now.startSec || m.rendered!.endSec !== now.endSec || m.rendered!.cropBias !== (m.cropBias ?? 0.5));
+};
+const canMake = (m: Moment) => m.status === 'suggested' || m.status === 'error' || outOfDate(m);
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -34,6 +53,8 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
   const [undo, setUndo] = useState<Moment | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<number>(0);
+  const review = useRef<ClipReviewHandle>(null);
+  const openId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!takeId) return;
@@ -42,14 +63,23 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
     setTimeout(() => panel.current?.focus(), 30);
   }, [takeId]);
 
+  openId.current = list?.[i]?._id ?? null;
   const pending = (list ?? []).filter((m) => m.status === 'suggested');
   useEffect(() => { if (list) onDone(pending.length); }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const keep = useCallback((m?: Moment) => {
-    if (!m || m.status !== 'suggested') return;
-    setList((l) => l?.map((x) => (x._id === m._id ? { ...x, status: 'rendering' } : x)) ?? l);
-    void api.post(`/api/clips/${m._id}/render`, {}).then((r) => { if (!r.success) setList((l) => l?.map((x) => (x._id === m._id ? { ...x, status: 'error' } : x)) ?? l); });
-  }, []);
+  const patch = useCallback((id: string, change: Partial<Moment>) => setList((l) => l?.map((x) => (x._id === id ? { ...x, ...change } : x)) ?? l), []);
+  const keep = useCallback(async (m?: Moment) => {
+    if (!m || !canMake(m)) return;
+    // A change made a moment ago must be saved before the clip is cut from it.
+    if (openId.current === m._id && review.current && !(await review.current.flush())) return;
+    patch(m._id, { status: 'rendering' });
+    const r = await api.post(`/api/clips/${m._id}/render`, {});
+    if (!r.success) patch(m._id, { status: 'error' });
+  }, [patch]);
+  // A clip that just finished was cut with the values it has now (changes are refused while it is being made).
+  useRenderWatch((list ?? []).filter((m) => m.status === 'rendering').map((m) => m._id), (c) => {
+    setList((l) => l?.map((x) => (x._id === c.id ? { ...x, status: c.status, rendered: c.status === 'ready' ? { ...span(x), cropBias: x.cropBias ?? 0.5 } : x.rendered } : x)) ?? l);
+  });
   const skip = useCallback((m?: Moment) => {
     if (!m || m.status !== 'suggested') return;
     setList((l) => l?.filter((x) => x._id !== m._id) ?? l);
@@ -68,10 +98,12 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
 
   const onKey = (e: KeyboardEvent | React.KeyboardEvent) => {
     const cur = (list ?? [])[i];
+    const onButton = (e.target as HTMLElement | null)?.tagName === 'BUTTON';
     if (e.key === 'Escape') onClose();
+    else if (!(e.key === ' ' && onButton) && review.current?.key(e)) e.preventDefault();
     else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); setI((x) => Math.min((list?.length ?? 1) - 1, x + 1)); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
-    else if (e.key.toLowerCase() === 'k') keep(cur);
+    else if (e.key.toLowerCase() === 'k') void keep(cur);
     else if (e.key.toLowerCase() === 's') skip(cur);
     else if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey)) restore();
   };
@@ -96,14 +128,14 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
         <motion.div className="fixed inset-0 z-[70] bg-black/20" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={onClose}>
           <motion.div
             ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Moments in ${title}`} onKeyDown={(e) => onKeyRef.current(e)} onClick={(e) => e.stopPropagation()}
-            className="absolute inset-y-0 right-0 flex w-full max-w-[460px] flex-col bg-white shadow-[-30px_0_60px_-30px_rgba(0,0,0,0.35)] outline-none"
+            className="absolute inset-y-0 right-0 flex w-full max-w-[580px] flex-col bg-white shadow-[-30px_0_60px_-30px_rgba(0,0,0,0.35)] outline-none"
             initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1, transition: { type: 'spring', stiffness: 380, damping: 34 } }}
           >
             <header className="flex items-start justify-between gap-4 border-b border-[#E3E5E8] p-5">
               <div>
                 <p className="text-[14px] text-[#6B6F76]">Moments in</p>
                 <h2 className="font-tape-display text-[24px] font-medium leading-tight">{title}</h2>
-                <p className="mt-1 text-[13px] text-[#6B6F76]"><kbd className="rounded border px-1">K</kbd> keep · <kbd className="rounded border px-1">S</kbd> skip · or swipe right to keep, left to skip</p>
+                <p className="mt-1 text-[13px] text-[#6B6F76]"><kbd className="rounded border px-1">Space</kbd> play · <kbd className="rounded border px-1">K</kbd> keep · <kbd className="rounded border px-1">S</kbd> skip</p>
               </div>
               <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} /></button>
             </header>
@@ -112,30 +144,44 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
               {list && !list.length && <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">All done. Every moment in this take has been reviewed.</p>}
               {list?.map((m, k) => {
                 const kept = m.status === 'rendering' || m.status === 'ready';
+                const open = k === i;
+                const at = span(m);
                 return (
                   <motion.article
                     key={m._id}
                     onClick={() => setI(k)}
-                    drag={m.status === 'suggested' ? 'x' : false}
+                    drag={m.status === 'suggested' && !open ? 'x' : false}
                     dragConstraints={{ left: 0, right: 0 }}
                     dragElastic={0.5}
-                    onDragEnd={(_, info) => { if (info.offset.x > 110) keep(m); else if (info.offset.x < -110) skip(m); }}
+                    onDragEnd={(_, info) => { if (info.offset.x > 110) void keep(m); else if (info.offset.x < -110) skip(m); }}
                     className={`touch-pan-y rounded-[16px] border-2 p-4 transition-colors ${k === i ? 'border-black' : 'border-transparent bg-[#F6F7F8]'} ${kept ? '!border-black !bg-[#C7F000]' : ''}`}
                   >
                     <div className="flex items-center justify-between text-[13px] tabular-nums text-[#4A4E55]">
-                      <span>{clock(m.startSec)} to {clock(m.endSec)} · {Math.round(m.endSec - m.startSec)}s</span>
+                      <span>{clock(at.startSec)} to {clock(at.endSec)} · {Math.round(at.endSec - at.startSec)}s{at.startSec !== m.startSec || at.endSec !== m.endSec ? ' · changed by you' : ''}</span>
                       <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-black">{m.score}</span>
                     </div>
                     <p className="mt-2 text-[16px] font-medium leading-snug">&ldquo;{m.title}&rdquo;</p>
                     <p className="mt-1 text-[14px] text-[#4A4E55]">{why(m)}</p>
+                    {open && (
+                      <div className="mt-3 rounded-[14px] bg-white p-3">
+                        <ClipReview
+                          ref={review} clipId={m._id} others={list.length - 1} folded
+                          onClip={(c) => patch(c.id, { adjustedStartSec: c.adjusted ? c.startSec : undefined, adjustedEndSec: c.adjusted ? c.endSec : undefined, cropBias: c.cropBias })}
+                        />
+                      </div>
+                    )}
                     {kept ? (
-                      <p className="mt-3 flex items-center gap-2 text-[14px] font-semibold">{m.status === 'ready' ? <Check size={16} /> : <Loader2 size={16} className="animate-spin" />} {m.status === 'ready' ? 'Clip ready' : 'Making the clip'}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2 text-[14px] font-semibold">
+                        <span className="flex items-center gap-2">{m.status === 'ready' ? <Check size={16} /> : <Loader2 size={16} className="animate-spin" />} {m.status === 'ready' ? (outOfDate(m) ? 'Clip ready, made before your last change' : 'Clip ready') : 'Making the clip'}</span>
+                        {m.status === 'ready' && <ClipDownload clipId={m._id} />}
+                        {outOfDate(m) && <button type="button" onClick={() => { void keep(m); }} className={`rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Make it again</button>}
+                      </div>
                     ) : m.status === 'error' ? (
                       <p className="mt-3 text-[14px] text-[#C42A14]">This clip could not be made. Press K to try again.</p>
                     ) : (
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         <button type="button" onClick={() => skip(m)} className={`flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] bg-white py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><X size={15} /> Skip</button>
-                        <button type="button" onClick={() => keep(m)} className={`flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] py-2 text-[14px] font-semibold ${FOCUS}`}><Check size={15} /> Keep</button>
+                        <button type="button" onClick={() => { void keep(m); }} className={`flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] py-2 text-[14px] font-semibold ${FOCUS}`}><Check size={15} /> Keep</button>
                       </div>
                     )}
                   </motion.article>

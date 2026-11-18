@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger';
 import Session, { ISession } from '../../models/Session';
 import { broadcastStage, endTalksOf } from '../../services/stageState';
 import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
+import { rememberAudioOnlyTake } from '../../services/recordingMode';
 import { roleIn, runsSession } from './access';
 
 /**
@@ -19,6 +20,8 @@ export function recordingSyncPayload(session: ISession, sessionId: string) {
     recordingId: session.recordingActive ? session.activeRecordingId : null,
     participantJoinTime: Date.now(),
     recommendedQuality: session.recordingQuality || { videoQuality: '1080p', audioQuality: 'high' },
+    // The session's mode cannot change during a take, so this is the running take's mode too.
+    audioOnly: Boolean(session.audioOnly),
   };
 }
 
@@ -45,6 +48,9 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       session.activeRecordingId = recordingId;
       session.recordingQuality = recommendedQuality;
       await session.save();
+      // The mode comes from the session, never from the caller: every client records what the server says.
+      const audioOnly = Boolean(session.audioOnly);
+      if (audioOnly) await rememberAudioOnlyTake(sessionId, recordingId);
 
       // The host's mic is now on tape: a private talk they were in has to end. Broadcasting also
       // pins the on-air scene now (off-air editing), before any edit can slip into the take.
@@ -57,6 +63,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         sessionStartTime: session.startedAt?.getTime() || session.recordingStartTime.getTime(),
         recommendedQuality,
         recordingId,
+        audioOnly,
       });
 
       // The finished show, when the host asked for it. Its outcome goes to the whole room so every

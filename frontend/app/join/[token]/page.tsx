@@ -18,6 +18,7 @@ interface JoinSession {
   endTime: string;
   timezone: string;
   status: string;
+  audioOnly?: boolean;
 }
 
 /**
@@ -111,6 +112,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               {(when || session.startTime) && (
                 <p className="mt-1 text-[14px] text-[#4A4E55]">{[when, session.startTime ? `${session.startTime}${session.endTime ? `–${session.endTime}` : ''}` : ''].filter(Boolean).join(' · ')}</p>
               )}
+              {session.audioOnly && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Audio only.</span> Only your voice is recorded, never your camera.</p>}
 
               {user ? (
                 <div className="mt-6 space-y-2">

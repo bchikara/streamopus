@@ -4,6 +4,7 @@ import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { addClipDetectionJob } from '../queues/clipDetectionQueue';
 import { addClipRenderJob } from '../queues/clipRenderQueue';
+import { validateCropBias } from '../services/clipAdjustService';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { logger } from '../utils/logger';
 
@@ -136,13 +137,13 @@ export const updateClip = async (req: Request, res: Response): Promise<void> => 
 export const renderClipById = async (req: Request, res: Response): Promise<void> => {
   try {
     const user = req.user!;
-    const { cropBias } = req.body as { cropBias?: number };
+    const { cropBias } = req.body as { cropBias?: unknown };
 
     // Reject out-of-range rather than letting the renderer clamp it: silently
     // "correcting" a value the caller chose hides their bug behind our default.
-    if (cropBias !== undefined
-      && (typeof cropBias !== 'number' || Number.isNaN(cropBias) || cropBias < 0 || cropBias > 1)) {
-      res.status(400).json({ success: false, message: 'cropBias must be a number between 0 and 1' });
+    const bias = cropBias === undefined ? null : validateCropBias(cropBias);
+    if (bias && !bias.ok) {
+      res.status(400).json({ success: false, message: bias.message });
       return;
     }
 
@@ -163,11 +164,14 @@ export const renderClipById = async (req: Request, res: Response): Promise<void>
     const previousStatus = clip.status;
     clip.status = 'rendering';
     clip.error = undefined;
+    // The crop position lives on the clip; the worker reads it from there
+    // together with the adjusted start and end.
+    if (bias?.ok) clip.cropBias = bias.cropBias;
     await clip.save();
 
     let job: Awaited<ReturnType<typeof addClipRenderJob>>;
     try {
-      job = await addClipRenderJob(String(clip._id), String(user.userId), cropBias);
+      job = await addClipRenderJob(String(clip._id), String(user.userId));
     } catch (queueError) {
       // If queueing fails (Redis down, connection reset) the row is already
       // 'rendering' with no job to ever move it, and the duplicate-press guard
@@ -208,7 +212,9 @@ export const getClipDownloadUrl = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const url = await getPresignedDownloadUrl(clip.s3Key, 3600);
+    // Named after the clip so it saves as a file rather than opening in a tab.
+    const name = `${clip.title.replace(/[^\w -]/g, '').trim().slice(0, 60) || 'clip'}.mp4`;
+    const url = await getPresignedDownloadUrl(clip.s3Key, 3600, name);
     res.json({ success: true, url, expiresIn: 3600, title: clip.title });
   } catch (error) {
     logger.error('GET /api/clips/:id/download failed', { error: (error as Error).message });

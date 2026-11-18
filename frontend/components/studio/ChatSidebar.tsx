@@ -27,6 +27,8 @@ interface ChatSidebarProps {
   currentUserId: string;
   currentUserName: string;
   socket: Socket | null;
+  /** False for a guest while the host has chat off for guests: they read but cannot write. */
+  canSend?: boolean;
 }
 
 const MESSAGES_PER_PAGE = 20;
@@ -41,6 +43,7 @@ export default function ChatSidebar({
   currentUserId,
   currentUserName,
   socket,
+  canSend = true,
 }: ChatSidebarProps) {
   const { sessionMessages, setSessionMessages, appendMessage, prependMessages, updateMessage } = useChatContext();
   const { showToast } = useToast();
@@ -698,7 +701,8 @@ export default function ChatSidebar({
           className="flex-shrink-0 border-t-[1.5px] border-black bg-white p-3"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
-          {!inputValue && (
+          {!canSend && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-center text-[14px] text-black">The host has turned off chat for guests. You can still read it.</p>}
+          {canSend && !inputValue && (
             <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Quick messages">
               {QUICK.map((q) => (
                 <button key={q} type="button" onClick={() => handleSendMessage(q)}
@@ -708,7 +712,7 @@ export default function ChatSidebar({
               ))}
             </div>
           )}
-          <div className="overflow-hidden rounded-full border-[1.5px] border-black bg-white">
+          <div hidden={!canSend} className="overflow-hidden rounded-full border-[1.5px] border-black bg-white">
             <div className="flex items-center gap-2 py-1 pl-4 pr-1">
               {/* Input field */}
               <input

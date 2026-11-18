@@ -2,6 +2,7 @@ import Queue from 'bull';
 import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { Clip } from '../models/Clip';
+import Marker from '../models/Marker';
 import { detectClips, DETECTOR_VERSION } from '../services/clipDetectionService';
 import { getIO } from '../services/socketService';
 import { env } from '../config/env';
@@ -53,16 +54,21 @@ clipDetectionQueue.process(async (job) => {
     return { success: false, reason: 'no-word-timings', clipsCreated: 0 };
   }
 
-  const recording = await Recording.findById(recordingId).select('projectId');
+  const recording = await Recording.findById(recordingId).select('projectId tempRecordingId');
   if (!recording) {
     logger.warn('Clip detection skipped: recording missing', { jobId: job.id, recordingId });
     return { success: false, reason: 'no-recording', clipsCreated: 0 };
   }
 
+  // Moments the host marked during the take lift the windows around them.
+  const marks = recording.tempRecordingId
+    ? (await Marker.find({ takeId: recording.tempRecordingId }).select('atMs').lean<Array<{ atMs: number }>>()).map((m) => m.atMs / 1000)
+    : [];
   const candidates = detectClips(
     transcript.words,
     transcript.duration,
     MAX_CLIPS_PER_RECORDING,
+    marks,
   );
 
   if (candidates.length === 0) {
@@ -98,6 +104,8 @@ clipDetectionQueue.process(async (job) => {
           title: c.title,
           score: c.score,
           signals: c.signals,
+          hostMarked: c.hostMarked,
+          ...(c.markSec !== undefined ? { markSec: c.markSec } : {}),
         },
         $setOnInsert: {
           recordingId: recording._id,
@@ -133,6 +141,7 @@ clipDetectionQueue.process(async (job) => {
       endSec: c.endSec,
       title: c.title,
       score: c.score,
+      hostMarked: c.hostMarked,
     })),
   });
 

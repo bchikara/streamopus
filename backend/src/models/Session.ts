@@ -46,6 +46,10 @@ export interface ISession extends Document {
   };
   /** Also save the finished show (the composited program) with each take. Off unless the host turns it on. */
   recordProgram?: boolean;
+  /** Audio only: takes save each person's mic and never their camera or screen (services/recordingMode.ts). */
+  audioOnly?: boolean;
+  /** Takes started while audio only was on; their uploads are held to it even if the switch changes later. */
+  audioOnlyTakeIds?: string[];
   /** The server recording of the program for the take being recorded (services/programRecording.ts). */
   programRecording?: { egressId: string; recordingId: string; key: string; startedAt: Date };
 
@@ -76,6 +80,10 @@ export interface ISession extends Document {
   slug?: string;
   /** People the host or a producer removed; the join link does not let them back in. */
   removed?: mongoose.Types.ObjectId[];
+  /** What guests may do (services/guestPermissions.ts). Missing means allowed. */
+  guestCan?: { screen?: boolean; chat?: boolean; unmute?: boolean };
+  /** Guests the host asked to unmute while guests cannot unmute themselves. */
+  mayUnmute?: mongoose.Types.ObjectId[];
   crew: Array<{
     userId: mongoose.Types.ObjectId;
     name: string;
@@ -246,6 +254,8 @@ const SessionSchema = new Schema<ISession>(
       audioQuality: String,
     },
     recordProgram: { type: Boolean, default: false },
+    audioOnly: { type: Boolean, default: false },
+    audioOnlyTakeIds: { type: [String], default: undefined },
     programRecording: {
       egressId: String,
       recordingId: String,
@@ -315,6 +325,8 @@ const SessionSchema = new Schema<ISession>(
     },
     slug: { type: String, trim: true, lowercase: true },
     removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    guestCan: { screen: { type: Boolean, default: true }, chat: { type: Boolean, default: true }, unmute: { type: Boolean, default: true } },
+    mayUnmute: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {
         _id: false,

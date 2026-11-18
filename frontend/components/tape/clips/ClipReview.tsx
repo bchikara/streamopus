@@ -1,0 +1,125 @@
+'use client';
+
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { FOCUS, SEGMENT, SEGMENTED } from '../ui';
+import { ClipPlayer, type ClipPlayerHandle } from './ClipPlayer';
+import { ClipTrim, ClipWords } from './ClipTrim';
+import { useClipReview, type ReviewClip } from './useClipReview';
+import { setEdgeAt, type Edge } from '@/lib/clips/adjust';
+
+/**
+ * Watch a suggested clip and fix it before it is made: play it in place, move
+ * the start and end, place the crop. Nothing is rendered until Keep.
+ *
+ * Reference: Opus Clip's review (preview, transcript trim, crop window),
+ * Riverside Magic Clips (crop tab, timeline edges) and Submagic (preview with
+ * the transcript beside it). What users ask for, and where it is answered:
+ * judge before rendering (the player), whole sentences (ClipTrim), a preview
+ * that matches the file (ClipPlayer), one crop for the whole take ("Use for
+ * every moment"), and no lost edits (useClipReview saves each change).
+ */
+
+export interface ClipReviewHandle {
+  /** Saves anything still waiting. False when the last change was refused. */
+  flush: () => Promise<boolean>;
+  /** Space, I and O. True when the key was used. */
+  key: (e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }) => boolean;
+}
+
+interface Props {
+  clipId: string; onClip?: (clip: ReviewClip) => void;
+  /** Other clips of the same take, for "Use for every moment". */
+  others?: number;
+  /** In a narrow sheet: show the player and the words, and fold the controls behind one button. */
+  folded?: boolean;
+}
+
+const PLACES: Array<{ label: string; at: number }> = [{ label: 'Left', at: 0 }, { label: 'Centre', at: 0.5 }, { label: 'Right', at: 1 }];
+
+/** Where the crop sits: three quick places, and one press to use it for the whole take. */
+function CropRow({ label, bias, locked, note, canSpread, onBias, onSpread }: { label: string; bias: number; locked: boolean; note: string; canSpread: boolean; onBias: (at: number) => void; onSpread: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-[13px] text-[#4A4E55]">Crop for {label}</span>
+      <div role="group" aria-label={`Crop for ${label}`} className={SEGMENTED}>
+        {PLACES.map((p) => (
+          <button key={p.label} type="button" disabled={locked} aria-pressed={bias === p.at} onClick={() => onBias(p.at)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{p.label}</button>
+        ))}
+      </div>
+      {canSpread && <button type="button" disabled={locked} onClick={onSpread} className={`rounded px-1 text-[13px] font-medium underline underline-offset-4 ${FOCUS}`}>Use for every moment in this take</button>}
+      <span className="w-full text-[12px] text-[#6B6F76]" role="status">{note || 'Or drag the frame on the picture.'}</span>
+    </div>
+  );
+}
+
+export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipReview({ clipId, onClip, others = 0, folded = false }, ref) {
+  const r = useClipReview(clipId, onClip);
+  const player = useRef<ClipPlayerHandle>(null);
+  const [now, setNow] = useState(0);
+  const [canCrop, setCanCrop] = useState<boolean | null>(null);
+  const [spread, setSpread] = useState('');
+  const [unfolded, setUnfolded] = useState(false);
+  const locked = r.data?.clip.status === 'rendering';
+  const words = r.data?.words ?? [];
+
+  const edgeHere = (edge: Edge) => {
+    const next = setEdgeAt(words, r.range, edge, player.current?.time() ?? r.range.startSec, r.limits);
+    if (next && !locked) r.setRange(next);
+  };
+  const key: ClipReviewHandle['key'] = (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !r.data) return false;
+    if (e.key === ' ') { player.current?.toggle(); return true; }
+    if (e.key.toLowerCase() === 'i') { edgeHere('start'); return true; }
+    if (e.key.toLowerCase() === 'o') { edgeHere('end'); return true; }
+    return false;
+  };
+  useImperativeHandle(ref, () => ({ flush: r.flush, key }));
+
+  const cropForAll = async () => {
+    if (!r.data) return;
+    await r.flush();
+    const reply = (await api.post('/api/clips/crop', { recordingId: r.data.clip.recordingId, cropBias: r.bias })) as { success?: boolean };
+    setSpread(reply.success ? 'Used for every moment in this take.' : 'Could not copy the crop. Try again.');
+  };
+  const onCanCrop = useCallback((can: boolean | null) => setCanCrop(can), []);
+
+  if (r.failed) return <p className="rounded-[12px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">This moment could not be loaded. Close it and open it again.</p>;
+  if (!r.data) return <div className="h-[220px] animate-pulse rounded-[14px] bg-[#F6F7F8]" aria-label="Loading the preview" />;
+  const { clip, source, output } = r.data;
+  const aspect = { w: output.aspectW, h: output.aspectH, label: output.aspect };
+
+  return (
+    <div
+      className="space-y-3" data-testid="clip-review"
+      onKeyDown={(e) => {
+        const el = e.target as HTMLElement;
+        // Space on a button presses that button; everywhere else it plays.
+        if (e.key === ' ' && (el.tagName === 'BUTTON' || el.tagName === 'INPUT')) return;
+        if (key(e)) { e.preventDefault(); e.stopPropagation(); }
+      }}
+    >
+      {source
+        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} />
+        : <p className="rounded-[14px] bg-[#1B1D21] p-6 text-center text-[14px] text-white/80">This take has no video to play yet.</p>}
+      <ClipWords words={words} range={r.range} limits={r.limits} now={now} locked={Boolean(locked)} onRange={r.setRange} onSeek={(sec) => player.current?.playFrom(sec)} />
+      {folded && (
+        <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded((u) => !u)} className={`rounded px-1 text-[14px] font-medium underline underline-offset-4 ${FOCUS}`}>
+          {unfolded ? 'Hide the controls' : 'Change the start, end or crop'}
+        </button>
+      )}
+      {(!folded || unfolded) && (
+        <>
+        <ClipTrim words={words} range={r.range} limits={r.limits} locked={Boolean(locked)} onRange={r.setRange} suggested={clip.suggested} onReset={() => { void r.reset(); }} canReset={clip.adjusted || r.bias !== 0.5 || r.range.startSec !== clip.suggested.startSec || r.range.endSec !== clip.suggested.endSec} />
+        {canCrop === true && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
+        {canCrop === false && <p className="text-[13px] text-[#4A4E55]">This video is already upright, so nothing is cut from the sides.</p>}
+        </>
+      )}
+      <p className="text-[13px]" role="status" data-testid="clip-save">
+        {r.save === 'error' ? <span className="text-[#C42A14]">{r.problem}</span>
+          : locked ? <span className="text-[#4A4E55]">Being made now. You can change it once that finishes.</span>
+          : <span className="text-[#6B6F76]">{r.save === 'saving' ? 'Saving…' : r.save === 'saved' ? 'Saved' : `Clips are made upright (${aspect.label}).`}</span>}
+      </p>
+    </div>
+  );
+});

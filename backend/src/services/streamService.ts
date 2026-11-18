@@ -84,7 +84,13 @@ const BUCKET_NAME = process.env.R2_BUCKET_NAME || 'opus';
  * Streaming Service - Handles chunked file streaming with range requests
  * Isolated for easy extraction to microservice if needed
  */
-export class StreamService {
+export const EXTENSIONS: Record<string, string> = {
+  'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/flac': 'flac',
+  'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov',
+};
+const extensionFor = (mimeType: string): string => EXTENSIONS[mimeType.split(';')[0]] ?? 'bin';
+
+class StreamService {
   private readonly DEFAULT_CHUNK_SIZE = 1024 * 1024; // 1MB chunks
 
   /**
@@ -247,6 +253,9 @@ export class StreamService {
     }
 
     const mimeType = this.getMimeTypeFromTrack(track);
+    // ?download=<name>: saved under a readable name with the right extension (the page is on another origin, so <a download> alone is ignored).
+    const downloadAs = typeof req.query.download === 'string' ? req.query.download.replace(/[^\w .()-]/g, '').trim().slice(0, 120) : '';
+    if (downloadAs) res.setHeader('Content-Disposition', `attachment; filename="${downloadAs}.${extensionFor(mimeType)}"`);
 
     // 2. Get file info from R2
     const fileInfo: FileInfo = await this.getR2FileInfo(s3Key);
@@ -318,6 +327,8 @@ export class StreamService {
   private getMimeTypeFromTrack(track: { format?: string; type?: string }): string {
     const format = track.format?.toLowerCase();
     const type = track.type;
+    // Studio takes store the real type (audio/webm, audio/mp4, audio/wav): serve it as it is.
+    if (format && /^(audio|video|image)\/[\w.+-]+$/.test(format)) return format;
 
     const mimeTypes: Record<string, string> = {
       // Audio

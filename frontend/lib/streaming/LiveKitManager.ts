@@ -626,8 +626,10 @@ export class LiveKitManager {
       audioStream: toMediaStream(micPub),
       connectionQuality: participant.connectionQuality,
       isSpeaking: participant.isSpeaking,
-      isCameraEnabled: cameraPub?.isEnabled ?? false,
-      isMicEnabled: micPub?.isEnabled ?? false,
+      // On means published and not muted. (`isEnabled` is this viewer's own subscription switch: it stayed true
+      // for a muted person, so any later update showed a muted guest as unmuted again.)
+      isCameraEnabled: cameraPub ? !cameraPub.isMuted : false,
+      isMicEnabled: micPub ? !micPub.isMuted : false,
     };
   }
 

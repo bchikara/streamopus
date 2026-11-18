@@ -201,7 +201,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refetchSessions = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await apiFetch<{ sessions?: Session[] } | Session[]>('/api/sessions');
+      const data = await apiFetch<{ sessions?: Session[] } | Session[]>('/api/sessions?limit=200');
       setSessions(Array.isArray(data) ? data : data.sessions ?? []);
       setError(null);
     } catch (err) {

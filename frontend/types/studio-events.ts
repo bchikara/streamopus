@@ -102,6 +102,8 @@ export interface RecordingStartedPayload {
   recordingStartTime?: number;
   sessionStartTime?: number;
   recommendedQuality?: RecordingQualityHint;
+  /** The take records mics only (audio-only mode). Set by the server from the session. */
+  audioOnly?: boolean;
 }
 
 export interface RecordingStoppedPayload {
@@ -149,7 +151,9 @@ export interface ServerToClientEvents {
     recordingId: string | null;
     participantJoinTime: number;
     recommendedQuality: RecordingQualityHint;
+    audioOnly?: boolean;
   }) => void;
+  'recording-mode': (payload: { sessionId: string; audioOnly: boolean }) => void;
 }
 
 /** Events the client emits to the server. */

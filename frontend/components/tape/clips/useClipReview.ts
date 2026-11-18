@@ -1,0 +1,111 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import type { Limits, Range, Word } from '@/lib/clips/adjust';
+
+/**
+ * One clip in the review sheet: what to play, the words around it, and the
+ * person's start, end and crop. Every change is saved by itself a moment
+ * later (people lose work to a missed Save button; research need "do not lose
+ * edits"), and `flush` makes sure it is saved before the clip is made.
+ */
+
+export interface ReviewClip {
+  id: string; recordingId: string; title: string; status: string;
+  suggested: Range; startSec: number; endSec: number; cropBias: number;
+  adjusted: boolean; renderUpToDate: boolean;
+}
+export interface ReviewSource { trackId: string; width: number | null; height: number | null; durationSec: number }
+interface ReviewData {
+  clip: ReviewClip; source: ReviewSource | null; words: Word[];
+  limits: { minSec: number; maxSec: number };
+  output: { aspect: string; aspectW: number; aspectH: number };
+}
+type Reply = { success?: boolean; message?: string; clip?: ReviewClip };
+type Patch = { startSec?: number; endSec?: number; cropBias?: number };
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+const SAVE_DELAY_MS = 450;
+
+export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => void) {
+  const [data, setData] = useState<ReviewData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [range, setRangeState] = useState<Range>({ startSec: 0, endSec: 0 });
+  const [bias, setBiasState] = useState(0.5);
+  const [save, setSave] = useState<SaveState>('idle');
+  const [problem, setProblem] = useState('');
+  const pending = useRef<Patch | null>(null);
+  const inflight = useRef<Promise<boolean>>(Promise.resolve(true));
+  const timer = useRef(0);
+  const onClipRef = useRef(onClip);
+  onClipRef.current = onClip;
+
+  const accept = useCallback((clip: ReviewClip) => {
+    setData((d) => (d ? { ...d, clip } : d));
+    onClipRef.current?.(clip);
+  }, []);
+
+  const send = useCallback((): Promise<boolean> => {
+    window.clearTimeout(timer.current);
+    const patch = pending.current;
+    if (!patch) return inflight.current;
+    pending.current = null;
+    inflight.current = inflight.current.then(async () => {
+      const r = (await api.patch(`/api/clips/${clipId}/adjust`, patch)) as Reply;
+      if (r.success && r.clip) {
+        accept(r.clip);
+        setProblem('');
+        setSave(pending.current ? 'saving' : 'saved');
+        return true;
+      }
+      setProblem(r.message ?? 'Could not save this change.');
+      setSave('error');
+      return false;
+    });
+    return inflight.current;
+  }, [clipId, accept]);
+
+  const queue = useCallback((patch: Patch) => {
+    pending.current = { ...pending.current, ...patch };
+    setSave('saving');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { void send(); }, SAVE_DELAY_MS);
+  }, [send]);
+
+  useEffect(() => {
+    let live = true;
+    setData(null); setFailed(false); setSave('idle'); setProblem('');
+    void api.get(`/api/clips/${clipId}/review`).then((r) => {
+      if (!live) return;
+      const body = r as Partial<ReviewData> & { success?: boolean };
+      if (!body.success || !body.clip || !body.limits || !body.output) { setFailed(true); return; }
+      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output });
+      setRangeState({ startSec: body.clip.startSec, endSec: body.clip.endSec });
+      setBiasState(body.clip.cropBias);
+    });
+    // Leaving the clip (next card, closing the sheet) must not drop a change still waiting to be saved.
+    return () => { live = false; void send(); };
+  }, [clipId, send]);
+
+  const setRange = useCallback((next: Range) => { setRangeState(next); queue({ startSec: next.startSec, endSec: next.endSec }); }, [queue]);
+  const setBias = useCallback((next: number) => { setBiasState(next); queue({ cropBias: next }); }, [queue]);
+
+  /** Back to the suggested start and end, crop to the centre. */
+  const reset = useCallback(async () => {
+    window.clearTimeout(timer.current);
+    pending.current = null;
+    setSave('saving');
+    await inflight.current;
+    const r = (await api.delete(`/api/clips/${clipId}/adjust`)) as Reply;
+    if (r.success && r.clip) {
+      accept(r.clip);
+      setRangeState({ startSec: r.clip.startSec, endSec: r.clip.endSec });
+      setBiasState(r.clip.cropBias);
+      setProblem(''); setSave('saved');
+    } else { setProblem(r.message ?? 'Could not reset this clip.'); setSave('error'); }
+  }, [clipId, accept]);
+
+  const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data?.limits.maxSec ?? 180, takeSec: data?.source?.durationSec ?? 0 };
+  return { data, failed, range, bias, save, problem, limits, setRange, setBias, reset, flush: send };
+}

@@ -10,6 +10,7 @@ import { Project, Recording, Edit, Export } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import Session from '../models/Session';
 import Marker from '../models/Marker';
+import { ChapterSet } from '../models/Chapter';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -79,6 +80,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
   await Promise.all([
     Track.deleteMany({ recordingId }),
     Clip.deleteMany({ recordingId }),
+    ChapterSet.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),

@@ -5,6 +5,7 @@ import { Check, Copy, Download, Loader2, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { trackUrl, type SessionTake } from './data';
+import { TakeChapters } from './TakeChapters';
 import { TakeMarks } from './TakeMarks';
 import { clock, download, languageName, LANGUAGES, toLines, toSrt, toText, type Line, type Word } from './transcriptText';
 
@@ -108,7 +109,11 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
-      <div className="lg:sticky lg:top-24 lg:self-start">{player}<TakeMarks takeId={take.id} onSeek={seek} /></div>
+      <div className="lg:sticky lg:top-24 lg:self-start">
+        {player}
+        <TakeMarks takeId={take.id} onSeek={seek} />
+        <TakeChapters takeId={take.id} now={now} transcriptStatus={data?.status ?? 'none'} onSeek={seek} />
+      </div>
       <section aria-label="Transcript" className="min-w-0">
         {!data && <div className="h-[320px] animate-pulse rounded-[20px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading the transcript" />}
         {data?.status === 'failed' && <p role="alert" className="rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">The transcript didn’t load. Reload the page to try again.</p>}

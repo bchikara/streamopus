@@ -11,7 +11,7 @@ export function SafetyNote({ tracks, ready, failed, showCount = false }: { track
   if (ready < tracks) return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Loader2 size={15} className="animate-spin" aria-hidden /> Still saving</span>;
   if (tracks === 0) return <span className="text-[#6B6F76]">Nothing recorded</span>;
   return (
-    <span className="flex items-center gap-1.5 font-medium" title={tracks > 1 ? `${tracks} files: each person's camera and mic are saved as separate files for every take` : undefined}>
+    <span className="flex items-center gap-1.5 font-medium" title={tracks > 1 ? `${tracks} files: each person's recording is saved as its own files for every take` : undefined}>
       <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} aria-hidden /></span>
       {tracks === 1 ? 'Saved' : 'Everything saved'}
       {showCount && tracks > 1 && <span className="font-normal text-[#6B6F76]">· {tracks} files</span>}

@@ -8,6 +8,8 @@ import { isTestStreamUrl } from './testStreamController';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
+import { guestSources } from '../services/guestPermissions';
+import { guestCanOf } from '../services/stageState';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -38,7 +40,9 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       metadata: JSON.stringify({ role: access.role }),
       ttl: '6h',
     });
-    at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true });
+    // A guest's grant leaves out the screen while the host has screen sharing off for guests.
+    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session)) : [];
+    at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(canPublishSources.length ? { canPublishSources } : {}) });
     const token = await at.toJwt();
 
     res.json({ token, wsUrl });

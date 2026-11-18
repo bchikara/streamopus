@@ -52,6 +52,8 @@ export interface IRecording extends Document {
   projectId: mongoose.Types.ObjectId;
   sessionId?: mongoose.Types.ObjectId; // Link to Session
   tempRecordingId?: string; // Frontend's temporary recording ID (for correlation with chunks)
+  /** The take was recorded in audio-only mode: it has no picture by design. */
+  audioOnly?: boolean;
   name: string;
   duration: number;
   thumbnail?: string;
@@ -193,6 +195,7 @@ const RecordingSchema = new Schema<IRecording>(
       required: false,
       index: true, // Index for correlation with chunks
     },
+    audioOnly: { type: Boolean },
     name: {
       type: String,
       required: true,

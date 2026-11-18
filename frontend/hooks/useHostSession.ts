@@ -11,6 +11,8 @@ import { useDistributedRecording } from '@/hooks/useDistributedRecording';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
+import { recordingModeStore } from '@/lib/studio/recordingModeStore';
+import { pickTakeStreams } from '@/lib/recording/takeStreams';
 import { logger } from '@/lib/logger';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
@@ -278,17 +280,12 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     if (role === 'producer') { producerRecording(true); return; }
     setIsRecordingTransitioning(true);
     try {
-      const streams: Record<string, MediaStream> = {};
-
-      if (isCameraOn && localStream && localStream.getVideoTracks().some((t) => t.enabled)) {
-        // localStream from LiveKit already includes mic, so this is camera+audio.
-        streams.camera = localStream;
-      } else if (isMicOn && localMicStream && localMicStream.getAudioTracks().some((t) => t.enabled)) {
-        streams.audio = localMicStream;
-      }
+      // Audio only: the mic alone, whatever the camera is doing (lib/recording/takeStreams.ts).
+      const audioOnly = recordingModeStore.get().audioOnly;
+      const streams = pickTakeStreams({ isCameraOn, isMicOn, localStream, localMicStream }, { audioOnly, withScreen: false });
 
       if (Object.keys(streams).length === 0) {
-        throw new Error('Cannot start recording: Please enable camera or microphone first');
+        throw new Error(audioOnly ? 'Cannot start recording: Please connect a microphone first' : 'Cannot start recording: Please enable camera or microphone first');
       }
 
       // startRecording returns the recordingId so we emit the same one to other participants.

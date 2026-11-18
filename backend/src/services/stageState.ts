@@ -54,7 +54,15 @@ export interface StageState {
   producers: string[];
   talks: Talk[];
   scene: LiveScene | null;
+  /** What guests may do: share a screen, chat, unmute themselves (services/guestPermissions.ts). */
+  guestCan: GuestCan;
+  /** Guests the host asked to unmute, who may while `guestCan.unmute` is off. */
+  mayUnmute: string[];
 }
+
+export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
+
+export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan => ({ screen: s.guestCan?.screen !== false, chat: s.guestCan?.chat !== false, unmute: s.guestCan?.unmute !== false });
 
 const talksBySession = new Map<string, Talk[]>();
 
@@ -80,7 +88,7 @@ export function startTalk(sessionId: string, by: string, withId: string): boolea
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive');
+  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive guestCan mayUnmute');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -103,6 +111,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     looks,
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
     talks: talksOf(sessionId),
+    guestCan: guestCanOf(s),
+    mayUnmute: (s.mayUnmute ?? []).map(String),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending } : null,
   };
 }

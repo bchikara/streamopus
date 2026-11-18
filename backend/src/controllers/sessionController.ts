@@ -88,7 +88,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       return;
     }
     const session = await Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] }).select(
-      'name date startTime endTime timezone status projectId'
+      'name date startTime endTime timezone status projectId audioOnly'
     );
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
@@ -104,6 +104,8 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
         endTime: session.endTime,
         timezone: session.timezone,
         status: session.status,
+        // So an invited guest knows before joining that their camera is not recorded.
+        audioOnly: Boolean(session.audioOnly),
       },
     });
   } catch (error) {
@@ -136,7 +138,8 @@ export const getSessions = async (req: Request, res: Response): Promise<void> =>
     const pageNum = Math.max(parseInt(page as string) || 1, 1);
     const skip = (pageNum - 1) * limitNum;
 
-    const sessions = await Session.find(query).sort({ date: 1, createdAt: -1 }).limit(limitNum).skip(skip);
+    // Newest first: the first page must hold upcoming and recent sessions (oldest-first hid new bookings past 50 sessions).
+    const sessions = await Session.find(query).sort({ date: -1, createdAt: -1 }).limit(limitNum).skip(skip);
     const total = await Session.countDocuments(query);
 
     res.status(200).json({
@@ -176,7 +179,7 @@ export const getSession = async (req: Request, res: Response): Promise<void> => 
     const visible = session.toObject() as unknown as Record<string, unknown>;
     // Join links are credentials (the producer link promotes whoever opens
     // it); producers get them from /invite-links, guests never.
-    for (const field of ['invitees', 'streamDestinations', 'activeStreams', 'shareToken', 'producerToken', 'removed', 'participants', 'programRecording']) {
+    for (const field of ['invitees', 'streamDestinations', 'activeStreams', 'shareToken', 'producerToken', 'removed', 'participants', 'programRecording', 'audioOnlyTakeIds']) {
       delete visible[field];
     }
     if (Array.isArray(visible.crew)) {

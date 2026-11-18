@@ -64,7 +64,6 @@ export class SessionStateService {
         isScreenSharing: data.isScreenSharing ?? false,
         isHandRaised: false,
         connectionQuality: 'good',
-        permissions: { canShareScreen: true, canChat: true, canUnmuteSelf: true, canEnableVideo: true },
       });
       logger.debug(`[SessionState] New participant ${data.name}`);
     }

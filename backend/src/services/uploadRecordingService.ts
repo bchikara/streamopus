@@ -20,7 +20,7 @@ export interface TrackSource {
   mimeType: string;
   /** Stable per recording, so a retried assembly can tell the track already exists. */
   sourceId: string;
-  sourceType: 'camera' | 'screen' | 'mic' | 'program';
+  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'program';
   durationSec?: number;
   /**
    * Known to have no soundtrack (a screen share without system audio). Skips
@@ -89,6 +89,12 @@ export async function createVideoTracks(source: TrackSource, recording: IRecordi
   return [videoTrack._id as mongoose.Types.ObjectId, audioTrack._id as mongoose.Types.ObjectId];
 }
 
+function audioCodecOf(mimeType: string): string {
+  if (mimeType.includes('wav')) return 'pcm';
+  if (mimeType.includes('webm') || mimeType.includes('ogg')) return 'opus';
+  return mimeType.includes('mp4') || mimeType.includes('m4a') || mimeType.includes('aac') ? 'aac' : 'mp3';
+}
+
 export async function createAudioTracks(source: TrackSource, recording: IRecording, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
   const audioTrack = new Track({
     recordingId: recording._id,
@@ -98,7 +104,7 @@ export async function createAudioTracks(source: TrackSource, recording: IRecordi
     sourceName: source.name,
     type: 'audio',
     s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
-    size: source.size, codec: source.mimeType.includes('wav') ? 'pcm' : source.mimeType.includes('webm') ? 'opus' : 'mp3', bitrate: source.mimeType.includes('wav') ? 768000 : 128000,
+    size: source.size, codec: audioCodecOf(source.mimeType), bitrate: source.mimeType.includes('wav') ? 768000 : 128000,
     duration: source.durationSec ?? 0,
     status: 'ready', format: source.mimeType || 'audio/mpeg',
     chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,

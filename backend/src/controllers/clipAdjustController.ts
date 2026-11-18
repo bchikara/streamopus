@@ -1,0 +1,186 @@
+import { Request, Response } from 'express';
+import { Clip, type IClip } from '../models/Clip';
+import { Transcript } from '../models/Transcript';
+import { findClipSourceTrack } from '../services/clipSource';
+import {
+  CLIP_MAX_SEC, CLIP_MIN_SEC, CONTEXT_SEC, OUTPUT_ASPECT,
+  effectiveClip, validateCropBias, validateRange, wordsBetween,
+} from '../services/clipAdjustService';
+import { logger } from '../utils/logger';
+
+/**
+ * Review and adjust a clip before it is rendered (REST, owner only).
+ *
+ * The suggestion (`startSec`/`endSec`) is never overwritten: the person's own
+ * range is stored beside it, so Reset is exact and re-detection still matches
+ * its row. Every handler scopes by `userId` in the query itself.
+ */
+
+const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{24}$/.test(v);
+
+/** The clip as the review sheet needs it: suggestion, current values, state of the file. */
+function present(clip: IClip) {
+  const now = effectiveClip(clip);
+  const r = clip.rendered;
+  const upToDate = clip.status !== 'ready' || !r
+    || (r.startSec === now.startSec && r.endSec === now.endSec && r.cropBias === now.cropBias);
+  return {
+    id: String(clip._id),
+    recordingId: String(clip.recordingId),
+    title: clip.title,
+    status: clip.status,
+    score: clip.score,
+    suggested: { startSec: clip.startSec, endSec: clip.endSec },
+    startSec: now.startSec,
+    endSec: now.endSec,
+    cropBias: now.cropBias,
+    adjusted: now.adjusted,
+    /** False when a ready file was cut with older values than the ones shown. */
+    renderUpToDate: upToDate,
+    aspectRatio: clip.aspectRatio ?? null,
+  };
+}
+
+/** Length of the take a clip is cut from; 0 when nothing has measured it. */
+async function takeLength(recordingId: string, trackDuration?: number): Promise<number> {
+  if (trackDuration && trackDuration > 0) return trackDuration;
+  const transcript = await Transcript.findOne({ recordingId }).select('duration').lean<{ duration?: number }>();
+  return transcript?.duration ?? 0;
+}
+
+/** GET /api/clips/:id — one clip, light enough to poll while it renders. */
+export const getClip = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
+    const clip = await Clip.findOne({ _id: req.params.id, userId: req.user!.userId });
+    if (!clip) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
+    res.json({ success: true, clip: present(clip), error: clip.status === 'error' ? clip.error ?? null : null });
+  } catch (error) {
+    logger.error('GET /api/clips/:id failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not load this clip' });
+  }
+};
+
+/**
+ * GET /api/clips/:id/review — everything the review sheet needs to play and
+ * adjust one clip: the track to play (through /api/stream/track, which serves
+ * ranges), the words around the clip, and the limits.
+ */
+export const getClipReview = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
+    const clip = await Clip.findOne({ _id: req.params.id, userId: req.user!.userId });
+    if (!clip) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
+
+    const recordingId = String(clip.recordingId);
+    const [track, transcript] = await Promise.all([
+      findClipSourceTrack(recordingId),
+      Transcript.findOne({ recordingId }).select('words duration').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }>; duration?: number }>(),
+    ]);
+    const now = effectiveClip(clip);
+    // Enough either side to extend to the limit of what a person would reach for.
+    const from = Math.min(clip.startSec, now.startSec) - CONTEXT_SEC;
+    const to = Math.max(clip.endSec, now.endSec) + CONTEXT_SEC;
+    const words = wordsBetween(transcript?.words ?? [], from, to)
+      .map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) }));
+
+    res.json({
+      success: true,
+      clip: present(clip),
+      source: track
+        ? { trackId: String(track._id), width: track.width ?? null, height: track.height ?? null, durationSec: track.duration || transcript?.duration || 0 }
+        : null,
+      words,
+      limits: { minSec: CLIP_MIN_SEC, maxSec: CLIP_MAX_SEC },
+      output: { aspect: OUTPUT_ASPECT.label, aspectW: OUTPUT_ASPECT.w, aspectH: OUTPUT_ASPECT.h },
+    });
+  } catch (error) {
+    logger.error('GET /api/clips/:id/review failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not load this clip' });
+  }
+};
+
+/**
+ * PATCH /api/clips/:id/adjust — save the person's start, end and crop position.
+ * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }`.
+ * A range outside the take or the length limits is refused, not clamped.
+ */
+export const adjustClip = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
+    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown };
+    const hasRange = body.startSec !== undefined || body.endSec !== undefined;
+    if (!hasRange && body.cropBias === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
+
+    const clip = await Clip.findOne({ _id: req.params.id, userId: req.user!.userId });
+    if (!clip) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
+    if (clip.status === 'rendering') {
+      res.status(409).json({ success: false, message: 'This clip is being made. Change it once that finishes.' });
+      return;
+    }
+
+    if (body.cropBias !== undefined) {
+      const bias = validateCropBias(body.cropBias);
+      if (!bias.ok) { res.status(400).json({ success: false, message: bias.message }); return; }
+      clip.cropBias = bias.cropBias;
+    }
+    if (hasRange) {
+      const track = await findClipSourceTrack(String(clip.recordingId));
+      const range = validateRange(body.startSec, body.endSec, await takeLength(String(clip.recordingId), track?.duration));
+      if (!range.ok) { res.status(400).json({ success: false, message: range.message }); return; }
+      // Back on the suggestion means "not adjusted": store nothing rather than a copy.
+      const same = range.startSec === clip.startSec && range.endSec === clip.endSec;
+      clip.adjustedStartSec = same ? undefined : range.startSec;
+      clip.adjustedEndSec = same ? undefined : range.endSec;
+    }
+    await clip.save();
+    res.json({ success: true, clip: present(clip) });
+  } catch (error) {
+    logger.error('PATCH /api/clips/:id/adjust failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not save this change' });
+  }
+};
+
+/** DELETE /api/clips/:id/adjust — back to the suggested start and end, crop to the centre. */
+export const resetClipAdjust = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
+    const clip = await Clip.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user!.userId, status: { $ne: 'rendering' } },
+      { $unset: { adjustedStartSec: '', adjustedEndSec: '', cropBias: '' } },
+      { new: true },
+    );
+    if (!clip) {
+      const exists = await Clip.exists({ _id: req.params.id, userId: req.user!.userId });
+      res.status(exists ? 409 : 404).json({ success: false, message: exists ? 'This clip is being made. Change it once that finishes.' : 'Clip not found' });
+      return;
+    }
+    res.json({ success: true, clip: present(clip) });
+  } catch (error) {
+    logger.error('DELETE /api/clips/:id/adjust failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not reset this clip' });
+  }
+};
+
+/**
+ * POST /api/clips/crop — one crop position for every clip of a recording.
+ * Body: `{ recordingId, cropBias }`. People sit in the same place for a whole
+ * take, so setting the crop once should not mean setting it ten times.
+ * Clips being made right now are left alone.
+ */
+export const setCropForRecording = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body as { recordingId?: unknown; cropBias?: unknown };
+    if (!isId(body.recordingId)) { res.status(400).json({ success: false, message: 'recordingId is required' }); return; }
+    const bias = validateCropBias(body.cropBias);
+    if (!bias.ok) { res.status(400).json({ success: false, message: bias.message }); return; }
+    const result = await Clip.updateMany(
+      { recordingId: body.recordingId, userId: req.user!.userId, status: { $ne: 'rendering' } },
+      { $set: { cropBias: bias.cropBias } },
+    );
+    res.json({ success: true, cropBias: bias.cropBias, count: result.matchedCount });
+  } catch (error) {
+    logger.error('POST /api/clips/crop failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not save the crop' });
+  }
+};

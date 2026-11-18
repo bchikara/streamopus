@@ -72,6 +72,7 @@ export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording
           participants: [],
           recordingStartedAt: data.startedAt ? new Date(data.startedAt) : new Date(),
         },
+        ...(data.audioOnly ? { $set: { audioOnly: true } } : {}),
       },
       { upsert: true, new: true },
     );

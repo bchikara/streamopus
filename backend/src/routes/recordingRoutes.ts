@@ -7,6 +7,7 @@ import {
   deleteRecording,
 } from '../controllers/recordingController';
 import { completeTake, getTakeStatus } from '../controllers/takeController';
+import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 
 const router = Router();
@@ -22,6 +23,15 @@ router.get('/:id/transcript', protect, getRecordingTranscript);
 
 // GET /api/recordings/:id/markers — moments marked during the take
 router.get('/:id/markers', protect, getRecordingMarkers);
+
+// GET /api/recordings/:id/chapters — where each topic starts, with titles
+router.get('/:id/chapters', protect, getRecordingChapters);
+
+// PUT /api/recordings/:id/chapters — save the list as the owner edited it
+router.put('/:id/chapters', protect, saveRecordingChapters);
+
+// POST /api/recordings/:id/chapters/generate — make Cue's draft again
+router.post('/:id/chapters/generate', protect, generateRecordingChapters);
 
 // POST /api/recordings/:id/transcript/translations — translate the transcript on the server and keep it
 router.post('/:id/transcript/translations', protect, heavyWorkLimiter, translateRecordingTranscript);

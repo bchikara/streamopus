@@ -16,6 +16,7 @@ import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
+import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 
 /**
@@ -71,10 +72,11 @@ function Popover({ open, onClose, children, align = 'center' }: { open: boolean;
 const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8]';
 
 function GuestRecIndicator({ isRecording }: { isRecording: boolean }) {
+  const audioOnly = useAudioOnly();
   return (
     <span role="status" aria-live="polite" className={`items-center gap-2 rounded-full border-[1.5px] px-3 py-2 text-[13px] font-semibold ${isRecording ? 'inline-flex border-black bg-[#FF3B1F] text-white' : 'hidden border-black/15 text-[#4A4E55] sm:inline-flex'}`}>
       <span className={`h-2 w-2 rounded-full ${isRecording ? 'animate-pulse bg-white' : 'bg-black/30'}`} aria-hidden="true" />
-      {isRecording ? <><span className="sm:hidden">Rec</span><span className="hidden sm:inline">You are being recorded</span></> : 'Not recording'}
+      {isRecording ? <><span className="sm:hidden">Rec</span><span className="hidden sm:inline">{audioOnly ? 'Your mic is being recorded' : 'You are being recorded'}</span></> : 'Not recording'}
     </span>
   );
 }

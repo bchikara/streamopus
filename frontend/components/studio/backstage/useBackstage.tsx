@@ -75,9 +75,10 @@ export function useBackstage(o: {
         camOn={p.isCameraOn}
         onMute={(kind) => emit('participant:mute', { userId, kind })}
         onRemove={() => emit('participant:remove', { userId })}
+        askUnmute={state?.guestCan?.unmute === false ? { asked: (state.mayUnmute ?? []).includes(userId), onAsk: () => emit('participant:ask-unmute', { userId }) } : undefined}
       />
     );
-  }, [participants, canRun, partnerId, myTalk, me, talkBlocked, emit]);
+  }, [participants, canRun, partnerId, myTalk, me, talkBlocked, emit, state]);
 
   return {
     me,

@@ -1,6 +1,9 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
+import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
 import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import type { Moment, SessionTake } from './data';
 
@@ -9,19 +12,31 @@ import type { Moment, SessionTake } from './data';
  * not a gallery). Keep sends a moment to be cut; Skip hides it and can be
  * undone. Ranked by Cue's pick, but no score is shown: users don't trust
  * virality numbers (research need 4).
+ *
+ * Preview opens a moment in place: watch it, move its start and end, place
+ * the crop, then Keep (clips/ClipReview). Nothing is cut before Keep.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; takes: SessionTake[]; onChange: (id: string, status: string) => void }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  /** Start and end changed here, and whether a made clip is older than the last change. */
+  const [edits, setEdits] = useState<Record<string, { startSec: number; endSec: number; stale: boolean }>>({});
+  const review = useRef<ClipReviewHandle>(null);
   const takeNo = (id: string) => takes.findIndex((t) => t.id === id) + 1;
-  const keep = (m: Moment) => {
+  const keep = async (m: Moment) => {
+    // A change made a moment ago must be saved before the clip is cut from it.
+    if (openId === m.id && review.current && !(await review.current.flush())) return;
     onChange(m.id, 'rendering');
-    void api.post(`/api/clips/${m.id}/render`, {}).then((r) => { if (!r.success) onChange(m.id, 'error'); });
+    setEdits((e) => (e[m.id] ? { ...e, [m.id]: { ...e[m.id], stale: false } } : e));
+    const r = await api.post(`/api/clips/${m.id}/render`, {});
+    if (!r.success) onChange(m.id, 'error');
   };
-  const skip = (m: Moment) => { onChange(m.id, 'discarded'); void api.patch(`/api/clips/${m.id}`, { status: 'discarded' }); };
+  const skip = (m: Moment) => { if (openId === m.id) setOpenId(null); onChange(m.id, 'discarded'); void api.patch(`/api/clips/${m.id}`, { status: 'discarded' }); };
   const undo = (m: Moment) => { onChange(m.id, 'suggested'); void api.patch(`/api/clips/${m.id}`, { status: 'suggested' }); };
+  useRenderWatch(clips.filter((c) => c.status === 'rendering').map((c) => c.id), (c) => onChange(c.id, c.status));
 
   if (clips.length === 0) {
     return <p className="rounded-[16px] bg-[#F6F7F8] p-5 text-[15px] text-[#4A4E55]">No moments yet. Cue looks for them once the transcript is ready.</p>;
@@ -29,26 +44,46 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
   const waiting = clips.filter((c) => c.status === 'suggested').length;
   return (
     <div>
-      <p className="mb-3 text-[15px] text-[#4A4E55]">{waiting ? `${waiting} waiting for you.` : 'All reviewed.'}</p>
+      <p className="mb-3 text-[15px] text-[#4A4E55]">{waiting ? `${waiting} waiting for you. Preview one to watch it and fix where it starts, ends and how it is cropped.` : 'All reviewed.'}</p>
       <ul className="space-y-2">
-        {clips.map((m) => (
-          <li key={m.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-[16px] border p-4 ${m.status === 'discarded' ? 'border-[#E3E5E8] opacity-60' : 'border-[#E3E5E8]'}`}>
-            <span className="min-w-0">
-              <span className="block font-medium">{m.title}</span>
-              <span className="text-[14px] text-[#6B6F76]">Take {takeNo(m.takeId)} · {clock(m.startSec)} to {clock(m.endSec)} · {Math.round(m.endSec - m.startSec)} sec</span>
-            </span>
-            <span className="flex items-center gap-2">
-              {m.status === 'suggested' && <>
-                <button type="button" onClick={() => skip(m)} className={BTN_SECONDARY}>Skip</button>
-                <button type="button" onClick={() => keep(m)} className={BTN_PRIMARY_SM}>Keep</button>
-              </>}
-              {m.status === 'discarded' && <><span className="text-[14px] text-[#6B6F76]">Skipped</span><button type="button" onClick={() => undo(m)} className={`rounded-full px-3 py-1.5 text-[14px] font-medium underline ${FOCUS}`}>Undo</button></>}
-              {(m.status === 'rendering' || m.status === 'queued') && <span className="text-[14px] text-[#4A4E55]">Kept, cutting it now</span>}
-              {m.status === 'ready' && <span className="rounded-full bg-[#C7F000] px-3 py-1 text-[13px] font-medium">Kept and cut</span>}
-              {m.status === 'error' && <span className="text-[14px] font-medium text-[#C42A14]">Couldn’t cut this one</span>}
-            </span>
-          </li>
-        ))}
+        {clips.map((m) => {
+          const at = edits[m.id] ?? m;
+          const open = openId === m.id;
+          const stale = m.status === 'ready' && (edits[m.id]?.stale ?? m.outOfDate ?? false);
+          return (
+            <li key={m.id} className={`rounded-[16px] border p-4 ${m.status === 'discarded' ? 'border-[#E3E5E8] opacity-60' : 'border-[#E3E5E8]'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block font-medium">{m.title}</span>
+                  <span className="text-[14px] text-[#6B6F76]">Take {takeNo(m.takeId)} · {clock(at.startSec)} to {clock(at.endSec)} · {Math.round(at.endSec - at.startSec)} sec</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {m.status !== 'discarded' && <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : m.id)} className={BTN_SECONDARY}>{open ? 'Close preview' : 'Preview'}</button>}
+                  {m.status === 'suggested' && <>
+                    <button type="button" onClick={() => skip(m)} className={BTN_SECONDARY}>Skip</button>
+                    <button type="button" onClick={() => { void keep(m); }} className={BTN_PRIMARY_SM}>Keep</button>
+                  </>}
+                  {m.status === 'discarded' && <><span className="text-[14px] text-[#6B6F76]">Skipped</span><button type="button" onClick={() => undo(m)} className={`rounded-full px-3 py-1.5 text-[14px] font-medium underline ${FOCUS}`}>Undo</button></>}
+                  {(m.status === 'rendering' || m.status === 'queued') && <span className="text-[14px] text-[#4A4E55]">Kept, cutting it now</span>}
+                  {m.status === 'ready' && <>
+                    <span className="rounded-full bg-[#C7F000] px-3 py-1 text-[13px] font-medium">{stale ? 'Cut before your last change' : 'Kept and cut'}</span>
+                    {stale && <button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>Cut it again</button>}
+                    <ClipDownload clipId={m.id} />
+                  </>}
+                  {m.status === 'error' && <><span className="text-[14px] font-medium text-[#C42A14]">Couldn’t cut this one</span><button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>Try again</button></>}
+                </span>
+              </div>
+              {open && (
+                <div className="mt-4 max-w-[640px]">
+                  <ClipReview
+                    ref={review} clipId={m.id} others={clips.filter((c) => c.takeId === m.takeId).length - 1}
+                    onClip={(c) => setEdits((e) => ({ ...e, [c.id]: { startSec: c.startSec, endSec: c.endSec, stale: !c.renderUpToDate } }))}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

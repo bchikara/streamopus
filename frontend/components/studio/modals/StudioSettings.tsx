@@ -5,6 +5,7 @@ import { Modal } from '@/components/cue/Modal';
 import { useRecording } from '@/contexts/RecordingContext';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
+import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings } from '@/types/recording';
 import { cameraLimits, micLine, micReport, qualityFits, qualityLabel, type VideoQuality } from '@/lib/media/capabilities';
@@ -99,6 +100,7 @@ export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: 
   const { localStream, localMicStream, setCaptureQuality, switchDevice } = useResilientStudio();
   const { settings } = useMediaSettings();
   const devices = useDevices(isOpen);
+  const audioOnly = useAudioOnly();
   const [busy, setBusy] = useState(false);
   const track = localStream?.getVideoTracks()[0];
   const actual = track?.getSettings();
@@ -117,12 +119,13 @@ export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: 
           <DeviceSelect label="Camera" kind="videoinput" devices={devices} value={settings.selectedCamera} disabled={lock} onPick={(id) => void run(() => switchDevice('camera', id))} />
           <DeviceSelect label="Microphone" kind="audioinput" devices={devices} value={settings.selectedMicrophone} disabled={lock} onPick={(id) => void run(() => switchDevice('microphone', id))} />
         </div>
+        {audioOnly && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">This session records audio only. The video choice sets what others see, not what is saved.</p>}
         <Choice name="Video" options={VIDEO} value={qualitySettings.videoQuality} disabled={lock}
           off={(v) => (qualityFits(v as VideoQuality, limits) ? null : `This camera tops out at ${qualityLabel(limits!.top)}`)}
           onChange={(v) => { updateQualitySettings({ videoQuality: v }); void run(() => setCaptureQuality(v)); }} />
         {actual?.width && actual.height ? (
           <p className="-mt-3 text-[13px] text-[#4A4E55]">
-            {busy ? 'Reopening your camera…' : `Your camera is giving ${actual.width}×${actual.height}${actual.frameRate ? ` at ${Math.round(actual.frameRate)} fps` : ''}. Recordings are saved at this size.`}
+            {busy ? 'Reopening your camera…' : `Your camera is giving ${actual.width}×${actual.height}${actual.frameRate ? ` at ${Math.round(actual.frameRate)} fps` : ''}.${audioOnly ? '' : ' Recordings are saved at this size.'}`}
           </p>
         ) : null}
         <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />

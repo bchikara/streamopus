@@ -7,8 +7,10 @@ import { logger } from '@/lib/logger';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { resolveUserId } from '@/lib/auth/user';
 import { stageStore } from '@/lib/studio/stageStore';
+import { recordingModeStore } from '@/lib/studio/recordingModeStore';
+import { pickTakeStreams } from '@/lib/recording/takeStreams';
 
-import type { RecordingQualitySettings, StreamType } from '@/types/recording';
+import type { RecordingQualitySettings } from '@/types/recording';
 import { takeOriginFrom } from '@/lib/recording/takeOrigin';
 import type { RecordingStartedPayload } from '@/types/studio-events';
 
@@ -93,14 +95,11 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       return false;
     }
 
-    const streams: Partial<Record<StreamType, MediaStream>> = {};
-    if (isCameraOn && localStream && localStream.getVideoTracks().some(t => t.enabled)) {
-      // localStream already includes the mic track from LiveKitManager.
-      streams.camera = localStream;
-    } else if (isMicOn && localMicStream && localMicStream.getAudioTracks().some(t => t.enabled)) {
-      streams.audio = localMicStream;
-    }
-    if (localScreenStream) streams.screen = localScreenStream;
+    // The take's mode was put in the store from the same server message that started this (see below).
+    const streams = pickTakeStreams(
+      { isCameraOn, isMicOn, localStream, localMicStream, localScreenStream },
+      { audioOnly: recordingModeStore.get().audioOnly, withScreen: true },
+    );
 
     if (Object.keys(streams).length === 0) {
       logger.warn('[Recording] no enabled streams to record');
@@ -147,12 +146,14 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
   useEffect(() => {
     const p = pendingRef.current;
     if (!p) return;
-    const cameraLive = !!localStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled);
-    if (!cameraLive && Date.now() - p.since < MEDIA_WAIT_MS) return;
+    // An audio-only take waits for the mic instead: the camera is not part of it.
+    const wanted = recordingModeStore.get().audioOnly ? localMicStream?.getAudioTracks() : localStream?.getVideoTracks();
+    const mediaLive = !!wanted?.some((t) => t.readyState === 'live' && (t.enabled || t.kind === 'audio'));
+    if (!mediaLive && Date.now() - p.since < MEDIA_WAIT_MS) return;
     void startLocalRecording(p.recordingId, p.sessionId, p.quality, p.origin).then((started) => {
       if (started && pendingRef.current === p) pendingRef.current = null;
     });
-  }, [pendingTick, localStream, isCameraOn, isMicOn, startLocalRecording]);
+  }, [pendingTick, localStream, localMicStream, isCameraOn, isMicOn, startLocalRecording]);
 
   useEffect(() => {
     if (!socket) return;
@@ -162,6 +163,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       onRecordingStateChange(true);
       // The host already started locally in useHostSession; for the host this
       // echo is a no-op via the orchestrator guard. Guests on stage start here.
+      if (typeof data.audioOnly === 'boolean') recordingModeStore.set(data.audioOnly);
       if (role === 'host' || !onStageNow()) return;
       await startLocalRecording(data.recordingId, data.sessionId, data.recommendedQuality);
     };
@@ -175,7 +177,9 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       recommendedQuality: { videoQuality?: string; audioQuality?: string };
       recordingStartTime?: number | null;
       participantJoinTime?: number;
+      audioOnly?: boolean;
     }) => {
+      if (typeof data.audioOnly === 'boolean') recordingModeStore.set(data.audioOnly);
       // Now that the room said which take is running, anything else left in the crash journal can be recovered.
       const me = resolveUserId(user);
       if (me) {

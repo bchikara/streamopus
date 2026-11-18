@@ -15,6 +15,7 @@ import {
   joinByToken,
 } from '../controllers/sessionController';
 import { getRecordProgram, putRecordProgram } from '../controllers/programRecordingController';
+import { getRecordingMode, putRecordingMode } from '../controllers/recordingModeController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 
 const router = express.Router();
@@ -41,5 +42,8 @@ router.put('/:id/script', protect, updateSessionScript);
 // GET/PUT /api/sessions/:id/record-program — the "Also save the finished show" switch
 router.get('/:id/record-program', protect, getRecordProgram);
 router.put('/:id/record-program', protect, putRecordProgram);
+// GET/PUT /api/sessions/:id/recording-mode — the "Audio only" switch
+router.get('/:id/recording-mode', protect, getRecordingMode);
+router.put('/:id/recording-mode', protect, putRecordingMode);
 
 export default router;

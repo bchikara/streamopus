@@ -7,6 +7,8 @@ import Participant from '../../models/Participant';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf } from '../../services/stageState';
 import { livekitConfig } from '../../services/livekitServer';
+import { setGuestCan, setMayUnmute, type GuestKey } from '../../services/guestPermissions';
+import { runsSession } from './access';
 import { logger } from '../../utils/logger';
 
 /**
@@ -18,6 +20,11 @@ import { logger } from '../../utils/logger';
  *
  * A producer can moderate guests; only the host can moderate a producer;
  * nobody can moderate the host or themselves.
+ *
+ * Also what guests may do at all (services/guestPermissions.ts): share a
+ * screen, chat, unmute themselves. While guests cannot unmute themselves, the
+ * host asks one person to unmute (Zoom's "Ask to unmute"); muting them again
+ * takes that back.
  */
 
 type Target = { sessionId: string; userId: string };
@@ -49,8 +56,35 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
       if (data?.kind !== 'mic' && data?.kind !== 'camera') return;
       if (!(await authorise(socket, data))) return;
       io.to(`user:${data.userId}`).emit('host-mute-request', { sessionId: data.sessionId, kind: data.kind });
+      if (data.kind === 'mic') {
+        await setMayUnmute(data.sessionId, data.userId, false);
+        await broadcastStage(io, data.sessionId);
+      }
     } catch (error) {
       logger.error('Mute failed', { sessionId: data?.sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('participant:ask-unmute', async (data: Target) => {
+    try {
+      if ((await authorise(socket, data))?.targetRole !== 'guest') return;
+      await setMayUnmute(data.sessionId, data.userId, true);
+      await broadcastStage(io, data.sessionId);
+      io.to(`user:${data.userId}`).emit('host-unmute-invite', { sessionId: data.sessionId });
+    } catch (error) {
+      logger.error('Ask to unmute failed', { sessionId: data?.sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('guests:set', async (data: { sessionId: string } & Partial<Record<GuestKey, boolean>>) => {
+    try {
+      if (!(await runsSession(socket, data?.sessionId))) return;
+      const can = await setGuestCan(data.sessionId, data);
+      if (!can) return;
+      await broadcastStage(io, data.sessionId);
+      logger.info('Guest permissions changed', { sessionId: data.sessionId, ...can, by: (socket.data as { userId?: string }).userId });
+    } catch (error) {
+      logger.error('Guest permissions change failed', { sessionId: data?.sessionId, error: (error as Error).message });
     }
   });
 
@@ -60,7 +94,7 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
       const { sessionId, userId } = data;
       await Session.updateOne(
         { _id: sessionId },
-        { $pull: { crew: { userId: new mongoose.Types.ObjectId(userId) }, stage: userId }, $addToSet: { removed: new mongoose.Types.ObjectId(userId) } },
+        { $pull: { crew: { userId: new mongoose.Types.ObjectId(userId) }, stage: userId, mayUnmute: new mongoose.Types.ObjectId(userId) }, $addToSet: { removed: new mongoose.Types.ObjectId(userId) } },
       );
       endTalksOf(sessionId, userId);
       // Their own browser stops and uploads its recording, then leaves; the room drop is the backstop.

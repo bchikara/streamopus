@@ -92,9 +92,13 @@ export async function uploadDirect(params: DirectUploadParams): Promise<{ succes
   return { success: true, key, url: publicUrl(key), size: fileSize };
 }
 
-export async function getPresignedDownloadUrl(key: string, expiresIn = 3600): Promise<string> {
+/** `downloadName` makes the browser save the file under that name instead of opening it. */
+export async function getPresignedDownloadUrl(key: string, expiresIn = 3600, downloadName?: string): Promise<string> {
+  const disposition = downloadName
+    ? { ResponseContentDisposition: `attachment; filename="${downloadName.replace(/[^\w .-]/g, '_')}"` }
+    : {};
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @smithy/types version conflict between root and backend node_modules forces a cast
-  return (getSignedUrl as any)(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn });
+  return (getSignedUrl as any)(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key, ...disposition }), { expiresIn });
 }
 
 export async function deleteObject(key: string): Promise<boolean> {

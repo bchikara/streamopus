@@ -7,6 +7,7 @@ import { TileConnectionState, type TileConnection } from '@/components/studio/Ti
 import { Mic, MicOff, Hand, Pin } from 'lucide-react';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
+import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 
 interface VideoTileParticipant {
   id: string;
@@ -63,6 +64,7 @@ export function VideoTile({
   actions,
 }: VideoTileProps) {
   const [selfMirror] = useSelfMirror();
+  const audioOnly = useAudioOnly();
   if (participant.id === 'invite-card' && inviteCardProps) {
     return (
       <InviteCard
@@ -92,15 +94,14 @@ export function VideoTile({
       ) : (
         <div className="w-full h-full flex items-center justify-center bg-[#2B2E33]">
           <div className="min-w-0 max-w-[90%] text-center">
-            <div className="w-24 h-24 mx-auto mb-3 bg-[#C7F000] rounded-full flex items-center justify-center border-2 border-black">
-              <span className="text-black text-3xl font-bold">
-                {participant.name.charAt(0).toUpperCase()}
-              </span>
-            </div>
+            <VoiceAvatar name={participant.name} stream={participant.isMicOn ? displayStream : null} />
             <p className="truncate font-medium text-white">{participant.name}</p>
-            <p className="mt-1 text-sm text-white/70">
-              {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : 'Camera off'}
-            </p>
+            {/* In an audio-only session a camera that is off is the normal case, not something to flag. */}
+            {(!audioOnly || (isLocal && participant.isCameraOn && !hasStream)) && (
+              <p className="mt-1 text-sm text-white/70">
+                {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : 'Camera off'}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -118,6 +119,11 @@ export function VideoTile({
       )}
 
       {actions}
+
+      {/* Audio only: a picture on screen is for the room, not the take. Says so on the picture itself. */}
+      {audioOnly && hasStream && (isScreenShareTile || participant.isCameraOn) && (
+        <span className="absolute bottom-2 right-2 rounded-full bg-black/75 px-2.5 py-1 text-[12px] font-medium text-white backdrop-blur-sm sm:bottom-3 sm:right-3">Not recorded</span>
+      )}
 
       <button
         onClick={() => onTogglePin(participant.id)}
@@ -150,6 +156,26 @@ export function VideoTile({
           onEmojiComplete={(id) => onReactionComplete(participant.id, id)}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * The person as a voice: their initial, with a ring that swells as they speak
+ * (Discord's voice channels and Zoom's audio participants put "who is talking"
+ * on the avatar itself). Used whenever there is no picture, which is every
+ * tile of an audio-only session where cameras are off.
+ */
+function VoiceAvatar({ name, stream }: { name: string; stream: MediaStream | null }) {
+  const level = useAudioLevel(stream);
+  const ring = level > 0.02 ? Math.min(14, 3 + level * 40) : 0;
+  return (
+    <div
+      data-speaking={ring > 0 || undefined}
+      className="mx-auto mb-3 flex h-24 w-24 items-center justify-center rounded-full border-2 border-black bg-[#C7F000] transition-shadow duration-100"
+      style={{ boxShadow: ring ? `0 0 0 ${ring}px rgba(199,240,0,0.35)` : 'none' }}
+    >
+      <span className="text-3xl font-bold text-black">{name.charAt(0).toUpperCase()}</span>
     </div>
   );
 }

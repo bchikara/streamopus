@@ -1,9 +1,10 @@
 import Queue from 'bull';
 
 import { Clip } from '../models/Clip';
-import { Track } from '../models/Track';
+import { effectiveClip, type EffectiveClip } from '../services/clipAdjustService';
 import { renderClip, RENDERER_VERSION } from '../services/clipRenderService';
-import { R2FileManager } from '../services/r2Service';
+import { findClipSourceTrack } from '../services/clipSource';
+import { R2FileManager, deleteObject } from '../services/r2Service';
 import { getIOSafe } from '../services/socketService';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
@@ -40,22 +41,6 @@ function emitToUser(userId: string | undefined, event: string, data: unknown): v
   }
 }
 
-/**
- * Picks the track to cut from.
- *
- * Camera first: a vertical crop of a screen share is usually unreadable, while
- * a camera framing survives it. Falls back to any ready video track so a
- * screen-only recording still yields something rather than failing.
- */
-async function findSourceTrack(recordingId: string) {
-  const camera = await Track.findOne({
-    recordingId, type: 'video', sourceType: 'camera', status: 'ready',
-  }).sort({ createdAt: 1 });
-  if (camera) return camera;
-
-  return Track.findOne({ recordingId, type: 'video', status: 'ready' }).sort({ createdAt: 1 });
-}
-
 /** Attach the rendered media to the clip and tell the UI it can offer it. */
 async function finalizeRenderSuccess(
   clipId: string,
@@ -64,6 +49,7 @@ async function finalizeRenderSuccess(
   rendered: { outputPath: string; size: number; durationSec: number },
   key: string,
   url: string,
+  cut: EffectiveClip,
 ): Promise<void> {
   const updated = await Clip.findByIdAndUpdate(
     clipId,
@@ -76,6 +62,8 @@ async function finalizeRenderSuccess(
         size: rendered.size,
         aspectRatio: ASPECT_RATIO,
         rendererVersion: RENDERER_VERSION,
+        // What this file was cut with, so the sheet can tell when it is out of date.
+        rendered: { startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias },
       },
       // A successful re-render must clear the previous failure.
       $unset: { error: '' },
@@ -106,7 +94,7 @@ async function handleRenderFailure(
 }
 
 clipRenderQueue.process(async (job) => {
-  const { clipId, userId, cropBias } = job.data;
+  const { clipId, userId } = job.data;
 
   const clip = await Clip.findById(clipId);
   if (!clip) {
@@ -114,7 +102,7 @@ clipRenderQueue.process(async (job) => {
     return { success: false, reason: 'no-clip' };
   }
 
-  const track = await findSourceTrack(String(clip.recordingId));
+  const track = await findClipSourceTrack(String(clip.recordingId));
   if (!track?.s3Key) {
     // A clip we can't cut must not sit in 'rendering' forever.
     await Clip.findByIdAndUpdate(clipId, {
@@ -124,6 +112,11 @@ clipRenderQueue.process(async (job) => {
     logger.warn('Clip render failed: no source track', { jobId: job.id, clipId, recordingId: String(clip.recordingId) });
     return { success: false, reason: 'no-source-track' };
   }
+
+  // The person's adjusted start, end and crop when they set them, else the
+  // suggestion. Read from the clip at run time, so a retry cuts the saved values.
+  const cut = effectiveClip(clip);
+  const previousKey: string | undefined = clip.s3Key;
 
   let localSource: string | null = null;
   let renderedPath: string | null = null;
@@ -135,18 +128,23 @@ clipRenderQueue.process(async (job) => {
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
     const rendered = await renderClip({
       sourcePath: localSource,
-      startSec: clip.startSec,
-      endSec: clip.endSec,
-      cropBias,
+      startSec: cut.startSec,
+      endSec: cut.endSec,
+      cropBias: cut.cropBias,
     });
     renderedPath = rendered.outputPath;
 
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'uploading' });
     const { key, url } = await R2FileManager.uploadToR2(rendered.outputPath, 'video');
-    await finalizeRenderSuccess(clipId, userId, track.s3Bucket, rendered, key, url);
+    await finalizeRenderSuccess(clipId, userId, track.s3Bucket, rendered, key, url, cut);
+    // Made again after an adjustment: the earlier file is no longer reachable.
+    if (previousKey && previousKey !== key) {
+      await deleteObject(previousKey);
+    }
 
     logger.info('Clip render complete', {
       jobId: job.id, clipId, key, size: rendered.size,
+      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias,
       durationSec: Number(rendered.durationSec.toFixed(2)),
     });
     return { success: true, clipId, key, size: rendered.size };
@@ -175,10 +173,9 @@ clipRenderQueue.on('stalled', (job) => {
 export async function addClipRenderJob(
   clipId: string,
   userId?: string,
-  cropBias?: number,
 ): Promise<Queue.Job<ClipRenderJob>> {
   const job = await clipRenderQueue.add(
-    { clipId, userId, cropBias },
+    { clipId, userId },
     { attempts: 2, backoff: { type: 'exponential', delay: 10000 }, timeout: 600000 },
   );
   logger.info('Clip render job queued', { jobId: job.id, clipId });
