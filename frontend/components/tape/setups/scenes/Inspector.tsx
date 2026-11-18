@@ -52,7 +52,7 @@ function ShapePicker({ layer, commit }: { layer: Layer; commit: Edit }) {
   );
 }
 
-const QUICK = `flex flex-1 items-center justify-center gap-1 rounded-[8px] border border-[#D5D8DC] py-1.5 text-[12px] hover:border-black ${FOCUS}`;
+const QUICK = `flex flex-1 items-center justify-center gap-1 rounded-[10px] border-[1.5px] border-black bg-white py-1.5 text-[12px] hover:bg-[#F6F7F8] ${FOCUS}`;
 
 function Num({ label, value, onPreview, onCommit, step = 0.5, min, max }: { label: string; value: number; onPreview: (v: number) => void; onCommit: () => void; step?: number; min?: number; max?: number }) {
   return (
@@ -107,7 +107,7 @@ export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene
             <button type="button" onClick={() => commit({ x: 0, y: 0, w: 100, h: 100, rotation: 0 })} className={QUICK}><Maximize size={13} /> Fill</button>
             <button type="button" onClick={() => commit({ rotation: ((layer.rotation + 90 + 180) % 360) - 180 })} className={QUICK}><RotateCw size={13} /> 90°</button>
           </div>
-          <div className="grid grid-cols-6 gap-1">{ALIGN_ROW.map(({ a, label, Icon }) => <button key={a} type="button" onClick={() => onAlign(a)} aria-label={label} title={label} className={`grid h-8 place-items-center rounded-[8px] border border-[#D5D8DC] hover:border-black ${FOCUS}`}><Icon size={15} /></button>)}</div>
+          <div className="grid grid-cols-6 gap-1">{ALIGN_ROW.map(({ a, label, Icon }) => <button key={a} type="button" onClick={() => onAlign(a)} aria-label={label} title={label} className={`grid h-8 place-items-center rounded-[10px] border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Icon size={15} /></button>)}</div>
           <div className="grid grid-cols-2 gap-2">{t('x', 'X %')}{t('y', 'Y %')}{t('w', 'Width %', { min: 1 })}{t('h', 'Height %', { min: 1 })}{t('rotation', 'Rotation °', { step: 1 })}</div>
         </Section>
       )}

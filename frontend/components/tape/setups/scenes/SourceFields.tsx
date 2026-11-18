@@ -11,7 +11,7 @@ import { FONTS } from '@/lib/stage/brand';
 
 /** The settings that belong to one kind of source (OBS's Properties dialog). */
 
-export const FIELD = 'w-full rounded-[8px] border border-[#D5D8DC] bg-white px-2 py-1.5 text-[13px] tabular-nums outline-none focus:border-black';
+export const FIELD = 'w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] tabular-nums outline-none focus-visible:shadow-[0_0_0_3px_#C7F000]';
 export const LABEL = 'block text-[12px] text-[#6B6F76]';
 const CHECK = 'flex items-center gap-2 text-[13px]';
 const BTN = 'w-full rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium hover:bg-black hover:text-white disabled:opacity-40';

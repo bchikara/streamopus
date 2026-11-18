@@ -10,8 +10,8 @@ import type { Align } from './useWorkspace';
 /** Properties for several sources at once (Figma's multi-selection panel): align, distribute, and shared actions. */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-const BTN = `grid h-9 place-items-center rounded-[8px] border border-[#D5D8DC] hover:border-black disabled:opacity-30 ${FOCUS}`;
-const BTN_TEXT = `flex h-9 items-center justify-center gap-1.5 rounded-[8px] border border-[#D5D8DC] text-[12px] font-medium hover:border-black disabled:opacity-30 ${FOCUS}`;
+const BTN = `grid h-9 place-items-center rounded-[10px] border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] disabled:opacity-30 ${FOCUS}`;
+const BTN_TEXT = `flex h-9 items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-black bg-white text-[12px] font-medium hover:bg-[#F6F7F8] disabled:opacity-30 ${FOCUS}`;
 const ALIGN: Array<{ a: Align; label: string; Icon: typeof Copy }> = [
   { a: 'left', label: 'Align left edges', Icon: AlignStartVertical }, { a: 'hcenter', label: 'Align centres horizontally', Icon: AlignCenterVertical },
   { a: 'right', label: 'Align right edges', Icon: AlignEndVertical }, { a: 'top', label: 'Align top edges', Icon: AlignStartHorizontal },

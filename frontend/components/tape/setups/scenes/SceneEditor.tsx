@@ -34,7 +34,7 @@ import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
  */
 
 const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere' } as const;
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 const TOOL = `grid h-9 w-9 place-items-center rounded-[10px] text-[#2B2E33] hover:bg-[#F1F2F4] disabled:opacity-30 ${FOCUS}`;
 const QUICK: Array<{ type: LayerType; label: string; Icon: typeof Camera }> = [
   { type: 'camera', label: 'Webcam', Icon: Camera }, { type: 'display', label: 'Screen', Icon: Monitor },
@@ -152,12 +152,12 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
         <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} /></button>
         <Shortcuts />
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
-        <button type="button" onClick={() => setAdding(true)} className={`flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#C7F000] px-3.5 py-1.5 text-[13px] font-semibold hover:brightness-95 ${FOCUS}`}><Plus size={15} /> Add source</button>
+        <button type="button" onClick={() => setAdding(true)} className={`${BTN_PRIMARY_SM} whitespace-nowrap !text-[13px]`}><Plus size={15} /> Add source</button>
         {QUICK.map(({ type, label, Icon }) => (
           <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden 2xl:inline">{label}</span></button>
         ))}
         <button type="button" aria-pressed={cropMode} disabled={!layer || AUDIO_ONLY.includes(layer.type)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden 2xl:inline">Crop</span></button>
-        <div role="radiogroup" aria-label="Canvas" className="ml-auto flex rounded-full bg-[#F1F2F4] p-0.5">
+        <div role="radiogroup" aria-label="Canvas" className="ml-auto flex rounded-full border-[1.5px] border-black bg-white p-0.5">
           {CANVAS_MODES.map((m, i) => (
             <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}
               className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${canvasMode === i ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{m.label}</button>
@@ -170,7 +170,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
         <PeopleStepper value={people} onChange={setPeople} disabled={!scene.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)} />
         <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
         <EditorGoLive setupId={setupId} name={setupName} saved={doc.save === 'saved'} />
-        <Link href={`/dashboard/setups?setup=${setupId}`} className={`ml-2 rounded-full bg-black px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#2B2E33] ${FOCUS}`}>Done</Link>
+        <Link href={`/dashboard/setups?setup=${setupId}`} className={`${BTN_SECONDARY} ml-2 !py-1.5 !text-[13px] font-semibold`}>Done</Link>
       </header>
       {doc.save === 'conflict' && (
         <div role="alert" className="flex items-center gap-3 border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">

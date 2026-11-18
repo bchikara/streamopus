@@ -12,7 +12,7 @@ import { CATALOG_TABS, SOURCE_BY_ID, SOURCE_GROUPS, kindOf, type CatalogTab, typ
  * another scene. Double-click a tile to add it at once.
  */
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+import { BTN_PRIMARY, FOCUS } from '@/components/tape/ui';
 
 export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, onReuse }: {
   open: boolean; scenes: Scene[]; currentSceneId: string; onClose: () => void;
@@ -50,7 +50,7 @@ export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, 
           <div role="tablist" aria-label="Source types" className="flex gap-1">
             {CATALOG_TABS.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${tab === t.id ? 'bg-black text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>{t.label}</button>)}
           </div>
-          <label className="ml-auto flex w-[220px] items-center gap-2 rounded-full border border-[#C9CDD2] px-3 py-1.5 focus-within:border-black">
+          <label className="ml-auto flex w-[220px] items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 focus-within:shadow-[0_0_0_3px_#C7F000]">
             <Search size={15} className="text-[#6B6F76]" /><span className="sr-only">Search sources</span>
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="w-full bg-transparent text-[13px] outline-none" />
           </label>
@@ -61,9 +61,9 @@ export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, 
           <div><p className="text-[17px] font-semibold">{kind.label}</p><p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{kind.description}</p></div>
           <div><p className="text-[12px] font-medium text-[#6B6F76]">Supports</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px] text-[#2B2E33]">{kind.supports.map((s) => <li key={s}>{s}</li>)}</ul></div>
           <label className="block text-[12px] text-[#6B6F76]">Name
-            <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={kind.label} className="mt-0.5 w-full rounded-[10px] border border-[#C9CDD2] bg-white px-3 py-2 text-[14px] text-black outline-none focus:border-black" />
+            <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={kind.label} className="mt-0.5 w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2 text-[14px] text-black outline-none placeholder:text-[#9AA0A8] focus-visible:shadow-[0_0_0_3px_#C7F000]" />
           </label>
-          <button type="button" onClick={() => add()} className={`rounded-full bg-[#C7F000] px-4 py-2.5 text-[14px] font-semibold hover:brightness-95 ${FOCUS}`}>Add source</button>
+          <button type="button" onClick={() => add()} className={`${BTN_PRIMARY} w-full`}>Add source</button>
           {existing.length > 0 && (
             <div>
               <p className="mb-1 text-[12px] text-[#6B6F76]">Or add an existing one</p>
