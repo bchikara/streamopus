@@ -64,3 +64,29 @@ test('Safari guest records, survives a refresh, and lines up with the host', asy
   expect(guest.journalFailures()).toBe(0);
   await guest.ctx.close();
 });
+
+test('Safari guest: Lossless adds a WAV as long as their video', async ({ page: host }) => {
+  await hostEntersStudio(host);
+  await host.getByRole('button', { name: 'More', exact: true }).first().click();
+  await host.getByRole('menuitem', { name: /Settings/ }).click();
+  await host.getByText('Adds a WAV copy, ~350 MB an hour').click();
+  await expect(host.getByText(/plus an uncompressed 48 kHz WAV/)).toBeVisible();
+  await host.keyboard.press('Escape');
+  const guest = await safariGuest('Safari WAV');
+  await bringOn(host, 'Safari WAV');
+  await guest.page.bringToFront();
+  const started = Date.now();
+  await host.getByRole('button', { name: /^Record$/ }).click();
+  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await host.waitForTimeout(12_000);
+  await host.getByRole('button', { name: /^Stop/ }).first().click();
+
+  const { status, tracks } = await savedTracks(started);
+  expect(status).toBe('ready');
+  const v = tracks.find((t) => t.name === 'Safari WAV' && t.type === 'video');
+  const wav = tracks.find((t) => t.name === 'Safari WAV' && t.format === 'audio/wav');
+  if (!(v && wav)) console.log(`SAFARI GUEST RECORDING LOG:\n${(guest.page as unknown as { __recLog: string[] }).__recLog.join('\n')}`);
+  expect(v && wav, JSON.stringify(tracks)).toBeTruthy();
+  expect(Math.abs(wav!.duration - v!.duration), `WAV ${wav!.duration}s vs video ${v!.duration}s`).toBeLessThan(1);
+  await guest.ctx.close();
+});

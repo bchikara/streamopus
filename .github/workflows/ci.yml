@@ -168,7 +168,7 @@ jobs:
       - name: Smoke test (API end to end, then cleans up)
         run: npm run smoke -- --no-ai --no-stream
       - name: Browser tests
-        run: npx playwright test -c e2e/playwright.config.ts e2e/account.spec.ts e2e/join.spec.ts e2e/schedule.spec.ts e2e/setups.spec.ts e2e/library.spec.ts e2e/studio.spec.ts e2e/latejoin.spec.ts e2e/recording.spec.ts
+        run: npx playwright test -c e2e/playwright.config.ts e2e/account.spec.ts e2e/join.spec.ts e2e/schedule.spec.ts e2e/setups.spec.ts e2e/library.spec.ts e2e/studio.spec.ts e2e/latejoin.spec.ts e2e/recording.spec.ts e2e/offair.spec.ts
       - name: Keep results and server logs
         if: failure()
         uses: actions/upload-artifact@v4
