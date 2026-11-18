@@ -1,5 +1,6 @@
 'use client';
 
+import { BTN_PRIMARY } from '@/components/tape/ui';
 import { API_BASE_URL } from '@/lib/api-config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -251,16 +252,16 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   if (access !== 'ok') {
     const signin = access === 'signin';
     return (
-      <div className="flex min-h-screen items-center justify-center bg-cue-bg px-4 text-center">
+      <div className="flex min-h-screen items-center justify-center bg-white px-4 text-center text-black">
         <div className="max-w-sm">
-          <h1 className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">
+          <h1 className="mb-2 font-tape-display text-[28px] font-semibold tracking-tight text-black">
             {signin ? 'Sign in to enter' : 'You are not on this session yet'}
           </h1>
-          <p className="mb-6 text-sm text-cue-muted">
+          <p className="mb-6 text-[15px] text-[#4A4E55]">
             {signin ? 'Sign in, or open the join link the host sent you.' : 'Open the join link the host sent you to get a seat.'}
           </p>
           {signin && (
-            <button onClick={() => router.push(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}`)}`)} className="rounded-full bg-cue-lime px-6 py-3 text-sm font-medium text-cue-bg transition-all hover:brightness-105">
+            <button onClick={() => router.push(`/signin?redirect=${encodeURIComponent(`/studio/${sessionId}`)}`)} className={BTN_PRIMARY}>
               Sign in
             </button>
           )}

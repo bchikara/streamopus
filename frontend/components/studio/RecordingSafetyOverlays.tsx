@@ -109,10 +109,10 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
+            className="pointer-events-auto w-full rounded-[16px] border-[1.5px] border-black bg-white p-4 shadow-[0_4px_0_0_#000]"
           >
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-[#FFB020]/15 text-black">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#FFF4D6] text-black">
                 <AlertTriangle size={17} />
               </span>
               <div className="min-w-0 flex-1">
@@ -127,7 +127,7 @@ export function RecordingSafetyOverlays() {
               <button
                 onClick={dismissInterrupted}
                 aria-label="Dismiss interrupted recording notice"
-                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="flex-shrink-0 rounded-full p-1 text-[#6B6F76] transition-colors hover:bg-[#F6F7F8] hover:text-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
               >
                 <X size={15} />
               </button>
@@ -143,12 +143,12 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000] [.tape-studio_&]:hidden"
+            className="pointer-events-auto w-full rounded-[16px] border-[1.5px] border-black bg-white p-4 shadow-[0_4px_0_0_#000] [.tape-studio_&]:hidden"
           >
             <div className="flex items-center gap-3">
-              <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-lime/10 text-black">
+              <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#F4FBD0] text-black">
                 <CloudUpload size={17} />
-                <span className="absolute inset-0 animate-ping rounded-cue bg-cue-lime/10" />
+                <span className="absolute inset-0 animate-ping rounded-full bg-[#C7F000]/20" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-black">
@@ -158,8 +158,8 @@ export function RecordingSafetyOverlays() {
               </div>
             </div>
             {percent !== null && (
-              <div className="mt-3 h-1 overflow-hidden rounded-full bg-cue-hover">
-                <div className="h-full rounded-full bg-cue-lime transition-[width] duration-300" style={{ width: `${percent}%` }} />
+              <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#E3E5E8]">
+                <div className="h-full rounded-full bg-[#C7F000] transition-[width] duration-300" style={{ width: `${percent}%` }} />
               </div>
             )}
           </motion.div>
@@ -175,10 +175,10 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
+            className="pointer-events-auto w-full rounded-[16px] border-[1.5px] border-black bg-white p-4 shadow-[0_4px_0_0_#000]"
           >
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-[#FFB020]/15 text-black">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#FFF4D6] text-black">
                 <AlertTriangle size={17} />
               </span>
               <div className="min-w-0 flex-1">
@@ -200,9 +200,9 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto flex w-full items-center gap-3 rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
+            className="pointer-events-auto flex w-full items-center gap-3 rounded-[16px] border-[1.5px] border-black bg-white p-4 shadow-[0_4px_0_0_#000]"
           >
-            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-success/15 text-black">
+            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#C7F000] text-black">
               <CheckCircle2 size={17} />
             </span>
             <div className="min-w-0 flex-1">
@@ -219,10 +219,10 @@ export function RecordingSafetyOverlays() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="pointer-events-auto w-full rounded-cue-lg border-[1.5px] border-black bg-cue-surface p-4 shadow-[0_4px_0_0_#000]"
+            className="pointer-events-auto w-full rounded-[16px] border-[1.5px] border-black bg-white p-4 shadow-[0_4px_0_0_#000]"
           >
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-danger/15 text-[#C42A14]">
+              <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#FFF1EE] text-[#C42A14]">
                 <AlertTriangle size={17} />
               </span>
               <div className="min-w-0 flex-1">
@@ -240,7 +240,7 @@ export function RecordingSafetyOverlays() {
               <button
                 onClick={() => setFailed(0)}
                 aria-label="Dismiss upload failure notice"
-                className="flex-shrink-0 rounded-cue p-1 text-cue-faint transition-colors hover:bg-cue-soft hover:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="flex-shrink-0 rounded-full p-1 text-[#6B6F76] transition-colors hover:bg-[#F6F7F8] hover:text-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
               >
                 <X size={15} />
               </button>

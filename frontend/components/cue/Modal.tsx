@@ -71,11 +71,11 @@ export function Modal({
                 {title && (
                   <div className="mb-4 flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <h2 id={titleId} className="font-display text-xl font-medium tracking-tight text-cue-text [.tape-studio_&]:font-tape-display [.tape-studio_&]:text-[22px]">
+                      <h2 id={titleId} className="font-tape-display text-[22px] font-semibold tracking-tight text-black">
                         {title}
                       </h2>
                       {description && (
-                        <p id={descId} className="mt-1 text-sm leading-relaxed text-cue-muted">
+                        <p id={descId} className="mt-1 text-[14px] leading-relaxed text-[#4A4E55]">
                           {description}
                         </p>
                       )}
@@ -83,7 +83,7 @@ export function Modal({
                     <button
                       onClick={onClose}
                       aria-label="Close"
-                      className="-mr-1 -mt-1 flex-shrink-0 rounded-cue p-1.5 text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                      className="-mr-1 -mt-1 flex-shrink-0 rounded-full p-1.5 text-[#4A4E55] transition-colors hover:bg-[#F6F7F8] hover:text-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
                     >
                       <X size={18} />
                     </button>

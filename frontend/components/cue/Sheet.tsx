@@ -131,19 +131,19 @@ export function Sheet({
             tabIndex={-1}
             className={`pointer-events-auto absolute inset-y-0 ${
               edge ?? (side === 'right' ? 'right-0' : 'left-0')
-            } ${side === 'right' ? 'border-l-2' : 'border-r-2'} ${width} flex max-w-[92vw] flex-col border-black bg-cue-surface shadow-cue-panel focus:outline-none`}
+            } ${side === 'right' ? 'border-l-2' : 'border-r-2'} ${width} flex max-w-[92vw] flex-col border-black bg-white text-black focus:outline-none`}
             {...panelMotion}
           >
             {header ?? (
               title && (
-                <div className="flex flex-shrink-0 items-center justify-between border-b border-cue-hair px-5 py-4">
-                  <h2 id={titleId} className="font-display text-base font-medium tracking-tight text-cue-text">
+                <div className="flex flex-shrink-0 items-center justify-between border-b border-[#E3E5E8] px-5 py-4">
+                  <h2 id={titleId} className="font-tape-display text-[18px] font-semibold tracking-tight text-black">
                     {title}
                   </h2>
                   <button
                     onClick={onClose}
                     aria-label="Close"
-                    className="rounded-full p-1.5 text-cue-muted transition-colors hover:bg-cue-hover hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40"
+                    className="rounded-full p-1.5 text-[#4A4E55] transition-colors hover:bg-[#F6F7F8] hover:text-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
                   >
                     <X size={17} />
                   </button>
@@ -154,7 +154,7 @@ export function Sheet({
             <div className={bodyClassName}>{children}</div>
 
             {footer && (
-              <div className="flex-shrink-0 border-t border-cue-hair p-4">{footer}</div>
+              <div className="flex-shrink-0 border-t border-[#E3E5E8] p-4">{footer}</div>
             )}
           </motion.aside>
         </div>

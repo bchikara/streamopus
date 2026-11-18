@@ -1,8 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, AlertCircle, AlertTriangle, XCircle, ChevronDown, ChevronUp, RefreshCw, Lightbulb, ClipboardCopy, Check } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, ChevronDown, RefreshCw, ClipboardCopy, Check } from 'lucide-react';
+import { Modal } from '@/components/cue/Modal';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 import { RecordingError, RecordingErrorHandler } from '@/lib/errors/RecordingErrorHandler';
 import { logger } from '@/lib/logger';
+
+/**
+ * What went wrong with a recording and how to fix it, in the shared dialog
+ * (focus trap, Esc, light tape look). Calm by design (owner rule: one clear
+ * line, red only for a real failure): the title says what happened, then the
+ * steps to fix it; technical detail stays folded away for support.
+ */
 
 interface ErrorRecoveryModalProps {
   isOpen: boolean;
@@ -11,191 +19,74 @@ interface ErrorRecoveryModalProps {
   onRetry?: () => void;
 }
 
-export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({
-  isOpen,
-  onClose,
-  error,
-  onRetry,
-}) => {
-  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({ isOpen, onClose, error, onRetry }) => {
+  const [details, setDetails] = useState(false);
   const [copied, setCopied] = useState(false);
+  const canRetry = RecordingErrorHandler.canRetry(error) && Boolean(onRetry);
+  const critical = error.severity === 'critical';
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
-
-  const copyTechnicalDetails = async () => {
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(error.technicalDetails || '');
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch (err) {
       logger.warn('Could not copy technical details to clipboard', err);
     }
   };
 
-  const style = RecordingErrorHandler.getSeverityStyle(error.severity);
-  const canRetry = RecordingErrorHandler.canRetry(error);
-
-  // Icon component based on severity
-  const SeverityIcon = () => {
-    switch (error.severity) {
-      case 'warning':
-        return <AlertTriangle className={`w-12 h-12 ${style.color}`} />;
-      case 'critical':
-        return <XCircle className={`w-12 h-12 ${style.color}`} />;
-      default:
-        return <AlertCircle className={`w-12 h-12 ${style.color}`} />;
-    }
-  };
-
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-        >
-          <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-          <motion.div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="error-recovery-title"
-            initial={{ opacity: 0, y: 16, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.99 }}
-            transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-            className="relative bg-cue-surface rounded-cue-xl shadow-cue-panel border border-cue-hair max-w-2xl w-full max-h-[90vh] overflow-y-auto"
-          >
-            {/* Header */}
-            <div className={`sticky top-0 backdrop-blur-sm border-b border-cue-hair p-6 z-10 ${style.bgColor}`}>
-              <div className="flex items-start gap-4">
-                <div className="flex-shrink-0">
-                  <SeverityIcon />
-                </div>
-                <div className="flex-1">
-                  <h2
-                    id="error-recovery-title"
-                    className="font-display text-2xl font-medium tracking-tight text-cue-text mb-1"
-                  >
-                    {error.title}
-                  </h2>
-                  <p className="text-cue-muted">{error.message}</p>
-                </div>
-                <button
-                  onClick={onClose}
-                  aria-label="Close"
-                  className="p-2 rounded-cue bg-cue-raised hover:bg-cue-raised/70 transition-colors flex-shrink-0"
-                >
-                  <X className="w-5 h-5 text-cue-muted" />
-                </button>
-              </div>
-            </div>
-
-            {/* Content */}
-            <div className="p-6 space-y-6">
-              {/* Recovery Suggestions */}
-              <div>
-                <h3 className="text-lg font-semibold text-cue-text mb-3 flex items-center gap-2">
-                  <Lightbulb className="w-5 h-5 text-cue-lime" />
-                  How to fix this
-                </h3>
-                <div className="space-y-2">
-                  {error.recoverySuggestions.map((suggestion, index) => (
-                    <div
-                      key={index}
-                      className="flex items-start gap-3 bg-cue-raised/50 rounded-cue p-4 border border-cue-hair hover:border-cue-hair transition-colors"
-                    >
-                      <div className="flex-shrink-0 w-6 h-6 rounded-full bg-cue-lime text-black flex items-center justify-center text-sm font-bold mt-0.5">
-                        {index + 1}
-                      </div>
-                      <p className="text-cue-muted flex-1">{suggestion}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Technical Details (Expandable) */}
-              {error.technicalDetails && (
-                <div className="border border-cue-hair rounded-cue overflow-hidden">
-                  <button
-                    onClick={() => setShowTechnicalDetails(!showTechnicalDetails)}
-                    className="w-full flex items-center justify-between p-4 bg-cue-raised/50 hover:bg-cue-raised/70 transition-colors"
-                  >
-                    <span className="text-sm font-medium text-cue-muted">
-                      Technical Details (for support)
-                    </span>
-                    {showTechnicalDetails ? (
-                      <ChevronUp className="w-4 h-4 text-cue-muted" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-cue-muted" />
-                    )}
-                  </button>
-                  {showTechnicalDetails && (
-                    <div className="p-4 bg-cue-bg/50 border-t border-cue-hair">
-                      <pre className="text-xs text-cue-muted font-mono whitespace-pre-wrap break-words">
-                        {error.technicalDetails}
-                      </pre>
-                      <button
-                        onClick={copyTechnicalDetails}
-                        className="mt-3 flex items-center gap-1.5 text-xs text-cue-lime transition-colors hover:text-cue-lime/80"
-                      >
-                        {copied ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
-                        {copied ? 'Copied' : 'Copy to clipboard'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Severity Badge */}
-              <div className="flex items-center gap-2">
-                <div className={`px-3 py-1 rounded-full text-xs font-medium ${style.bgColor} ${style.color} border`}>
-                  {error.severity.toUpperCase()}
-                </div>
-                {canRetry && (
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-cue-success/15 text-cue-success border border-cue-success/30">
-                    <Check className="h-3 w-3" />
-                    CAN RETRY
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="sticky bottom-0 bg-cue-surface backdrop-blur-sm border-t border-cue-hair p-6">
-              <div className="flex items-center gap-3">
-                {canRetry && onRetry && (
-                  <button
-                    onClick={() => {
-                      onRetry();
-                      onClose();
-                    }}
-                    className="flex-1 px-6 py-3 bg-cue-lime hover:bg-cue-lime/90 text-black font-semibold rounded-cue transition-colors flex items-center justify-center gap-2"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                    Try Again
-                  </button>
-                )}
-                <button
-                  onClick={onClose}
-                  className={`${
-                    canRetry && onRetry ? 'flex-1' : 'w-full'
-                  } px-6 py-3 bg-cue-raised hover:bg-cue-raised/70 text-cue-text font-semibold rounded-cue transition-colors`}
-                >
-                  {canRetry && onRetry ? 'Cancel' : 'Close'}
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      role="alertdialog"
+      title={error.title}
+      description={error.message}
+      maxWidth="max-w-xl"
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={BTN_SECONDARY}>{canRetry ? 'Not now' : 'Close'}</button>
+          {canRetry && (
+            <button type="button" onClick={() => { onRetry?.(); onClose(); }} className={BTN_PRIMARY}>
+              <RefreshCw size={15} aria-hidden /> Try again
+            </button>
+          )}
+        </>
+      }
+    >
+      {critical && (
+        <p className="mb-4 flex items-center gap-2 rounded-[12px] bg-[#FFF1EE] px-3 py-2 text-[14px] font-medium text-[#C42A14]">
+          <AlertTriangle size={16} aria-hidden /> This stopped the recording on this computer.
+        </p>
       )}
-    </AnimatePresence>
+      {error.recoverySuggestions.length > 0 && (
+        <section aria-label="How to fix this">
+          <h3 className="mb-2 text-[15px] font-semibold text-black">How to fix this</h3>
+          <ol className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
+            {error.recoverySuggestions.map((s, i) => (
+              <li key={i} className="flex items-start gap-3 px-4 py-3 text-[14px] leading-relaxed text-[#4A4E55]">
+                <span className="mt-0.5 grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000] text-[12px] font-bold text-black">{i + 1}</span>
+                <span className="min-w-0">{s}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {error.technicalDetails && (
+        <div className="mt-4">
+          <button type="button" onClick={() => setDetails((d) => !d)} aria-expanded={details} className={`flex items-center gap-1.5 rounded-full text-[13px] font-medium text-[#4A4E55] hover:text-black ${FOCUS}`}>
+            <ChevronDown size={15} aria-hidden className={`transition-transform ${details ? 'rotate-180' : ''}`} /> Details for support
+          </button>
+          {details && (
+            <div className="mt-2 rounded-[12px] bg-[#F6F7F8] p-3">
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] text-[#4A4E55]">{error.technicalDetails}</pre>
+              <button type="button" onClick={() => void copy()} className={`${BTN_SECONDARY} mt-2 !px-3 !py-1 !text-[13px]`}>
+                {copied ? <Check size={14} aria-hidden /> : <ClipboardCopy size={14} aria-hidden />} {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 };

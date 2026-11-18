@@ -3,6 +3,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Modal } from './Modal';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
+
+/** Destructive confirm: red is kept for real danger (owner rule). */
+const BTN_DANGER = `inline-flex items-center justify-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-5 py-2.5 text-[15px] font-semibold text-white shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`;
 
 /**
  * Designed replacement for `window.confirm`.
@@ -61,17 +65,13 @@ export function useConfirm() {
         <>
           <button
             onClick={() => settle(false)}
-            className="rounded-cue border border-white/[0.08] px-4 py-2.5 text-sm font-medium text-cue-muted transition-colors hover:bg-white/[0.06] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+            className={BTN_SECONDARY}
           >
             {options?.cancelLabel ?? 'Cancel'}
           </button>
           <button
             onClick={() => settle(true)}
-            className={
-              danger
-                ? 'rounded-cue bg-cue-danger px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-danger/50'
-                : 'rounded-cue bg-cue-lime px-4 py-2.5 text-sm font-semibold text-cue-bg transition-[filter] hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50'
-            }
+            className={danger ? BTN_DANGER : BTN_PRIMARY}
           >
             {options?.confirmLabel ?? 'Confirm'}
           </button>
@@ -81,11 +81,11 @@ export function useConfirm() {
       {options?.body && (
         <div className="flex items-start gap-3">
           {danger && (
-            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-cue bg-cue-danger/15 text-cue-danger">
+            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#FFF1EE] text-[#C42A14]">
               <AlertTriangle size={17} />
             </span>
           )}
-          <p className="min-w-0 text-sm leading-relaxed text-cue-muted">{options.body}</p>
+          <p className="min-w-0 text-[14px] leading-relaxed text-[#4A4E55]">{options.body}</p>
         </div>
       )}
     </Modal>

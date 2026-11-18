@@ -46,7 +46,7 @@ export function AvatarGroup({ names, size = 'sm' }: { names: string[]; size?: ke
   return (
     <div className="flex -space-x-2">
       {names.map((n, i) => (
-        <span key={i} className="rounded-full ring-2 ring-cue-bg">
+        <span key={i} className="rounded-full ring-2 ring-white">
           <Avatar name={n} size={size} />
         </span>
       ))}

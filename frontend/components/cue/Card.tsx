@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Cue surface primitives — Card / Panel for grouping content on the dark theme.
+ * Cue surface primitives, Card / Panel, in the light tape look (components/tape/ui.ts).
  * `interactive` adds hover lift for clickable cards.
  */
 export function Card({
@@ -9,8 +9,8 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement> & { interactive?: boolean }) {
   return (
     <div
-      className={`rounded-cue-lg border border-white/[0.08] bg-cue-surface ${
-        interactive ? 'transition-colors hover:border-white/[0.16] hover:bg-white/[0.06]' : ''
+      className={`rounded-[20px] border-[1.5px] border-black bg-white text-black ${
+        interactive ? 'transition-colors hover:bg-[#F6F7F8]' : ''
       } ${className}`}
       {...props}
     >
@@ -23,7 +23,7 @@ export function Card({
 export function Panel({ className = '', children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`rounded-cue-xl border border-cue-hair bg-cue-surface shadow-cue-panel [.tape-studio_&]:border-2 [.tape-studio_&]:border-black [.tape-studio_&]:shadow-[0_6px_0_0_#000] ${className}`}
+      className={`rounded-[24px] border-2 border-black bg-white text-black shadow-[0_6px_0_0_#000] ${className}`}
       {...props}
     >
       {children}
@@ -36,8 +36,8 @@ export function CardHeader({
   title, action, className = '',
 }: { title: React.ReactNode; action?: React.ReactNode; className?: string }) {
   return (
-    <div className={`flex items-center justify-between border-b border-white/[0.06] px-5 py-4 ${className}`}>
-      <h3 className="font-display text-lg font-medium tracking-tight text-cue-text">{title}</h3>
+    <div className={`flex items-center justify-between border-b border-[#E3E5E8] px-5 py-4 ${className}`}>
+      <h3 className="font-tape-display text-lg font-semibold tracking-tight text-black">{title}</h3>
       {action}
     </div>
   );
