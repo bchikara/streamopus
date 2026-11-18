@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { validationResult } from 'express-validator';
 import User from '../models/User';
 import { logger } from '../utils/logger';
-import { generateEmailVerificationToken } from '../utils/jwt';
+import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
 import { startSignIn } from '../services/signInSession';
 import { sendVerificationEmail } from '../services/emailService';
 
@@ -22,12 +22,12 @@ export const signup = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'User with this email already exists' });
     }
 
-    const verificationToken = generateEmailVerificationToken();
+    const { token: verificationToken, hash: verificationHash } = newOneTimeToken();
     const verificationExpires = new Date(Date.now() + EMAIL_VERIFICATION_TTL);
 
     const user = await User.create({
       name, email: email.toLowerCase(), password, provider: 'local',
-      emailVerified: false, emailVerificationToken: verificationToken,
+      emailVerified: false, emailVerificationToken: verificationHash,
       emailVerificationExpires: verificationExpires, useCase, teamSize,
     });
 
@@ -56,7 +56,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'Verification token is required' });
     }
 
-    const user = await User.findOne({ emailVerificationToken: token })
+    const user = await User.findOne({ emailVerificationToken: hashOneTimeToken(token) })
       .select('+emailVerificationToken +emailVerificationExpires');
 
     if (!user) {

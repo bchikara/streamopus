@@ -6,8 +6,9 @@ import { useConfirm } from '@/components/cue/ConfirmDialog';
 /**
  * Remove someone from the session, after a confirm (Meet and Zoom confirm
  * removals too: it cannot be undone from the studio). Backend
- * socket/handlers/moderationHandlers.ts takes them out and keeps the join
- * link from letting them back in.
+ * socket/handlers/moderationHandlers.ts takes them out and bars their
+ * account. A guest without an account could return under a new name with the
+ * same link, so the confirm points to Invite > New link (InviteLinks.tsx).
  */
 export function RemoveButton({ name, onRemove, className }: { name: string; onRemove: () => void; className: string }) {
   const { confirm, dialog } = useConfirm();
@@ -22,7 +23,7 @@ export function RemoveButton({ name, onRemove, className }: { name: string; onRe
         onClick={async () => {
           const ok = await confirm({
             title: `Remove ${name}?`,
-            body: 'They leave the session now and cannot come back with the join link. Anything they already recorded is kept.',
+            body: 'They leave the session now and cannot come back in. Anything they already recorded is kept. To stop anyone else using the link they had, make a new guest link in Invite.',
             confirmLabel: 'Remove',
           });
           if (ok) onRemove();

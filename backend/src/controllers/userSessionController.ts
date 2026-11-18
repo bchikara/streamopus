@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 import { logger } from '../utils/logger';
-import { generateEmailVerificationToken } from '../utils/jwt';
+import { newOneTimeToken } from '../utils/oneTimeToken';
 import { sendVerificationEmail } from '../services/emailService';
 import { bumpTokenVersion } from '../services/tokenVersion';
 import { refreshSignIn, endSignIn, endAllSignIns, clearSignInCookies } from '../services/signInSession';
@@ -19,8 +19,8 @@ export const resendVerification = async (req: Request, res: Response) => {
     const sent = { success: true, message: 'If that address has an account waiting to be verified, a new link is on its way.' };
     if (!user || user.emailVerified) return res.status(200).json(sent);
 
-    const verificationToken = generateEmailVerificationToken();
-    user.emailVerificationToken = verificationToken;
+    const { token: verificationToken, hash } = newOneTimeToken();
+    user.emailVerificationToken = hash;
     user.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await user.save();
 

@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 import { logger } from '../utils/logger';
-import { generatePasswordResetToken } from '../utils/jwt';
+import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
 import { sendPasswordResetEmail } from '../services/emailService';
 import { deleteAccountWithContents } from '../services/accountDeletion';
 import { forgetTokenVersion } from '../services/tokenVersion';
@@ -28,8 +28,8 @@ export const forgotPassword = async (req: Request, res: Response) => {
       return res.status(200).json({ success: true, message: 'If an account exists with this email, a password reset link has been sent.' });
     }
 
-    const resetToken = generatePasswordResetToken();
-    user.passwordResetToken = resetToken;
+    const { token: resetToken, hash } = newOneTimeToken();
+    user.passwordResetToken = hash;
     user.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000);
     await user.save();
 
@@ -58,7 +58,7 @@ export const resetPassword = async (req: Request, res: Response) => {
     }
 
     const user = await User.findOne({
-      passwordResetToken: token,
+      passwordResetToken: hashOneTimeToken(token),
       passwordResetExpires: { $gt: Date.now() },
     }).select('+passwordResetToken +passwordResetExpires');
 

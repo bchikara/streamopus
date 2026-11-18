@@ -84,6 +84,41 @@ export const getInviteLinks = async (req: Request, res: Response): Promise<void>
   }
 };
 
+/**
+ * Host and producers: replace one link with a new one (Riverside's "reset
+ * link"). The old link stops working at once; people already in the session
+ * keep their seat. This is how a removed guest is kept out for good: being
+ * removed bars their account, but with the old link they could come back as a
+ * new guest under another name.
+ */
+export const resetInviteLink = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const which = req.body?.which;
+    if (which !== 'guest' && which !== 'producer') {
+      res.status(400).json({ success: false, message: "Say which link: 'guest' or 'producer'" });
+      return;
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken');
+    const role = session ? roleInSession(session, req.user?.userId) : null;
+    if (!session || (role !== 'host' && role !== 'producer')) {
+      res.status(404).json({ success: false, message: 'Session not found' });
+      return;
+    }
+    const fresh = randomBytes(9).toString('base64url');
+    if (which === 'guest') session.shareToken = fresh; else session.producerToken = fresh;
+    await session.save();
+    logger.info('Invite link reset', { sessionId: String(session._id), which, by: req.user?.userId });
+    res.status(200).json({ success: true, guest: session.shareToken, producer: session.producerToken });
+  } catch (error) {
+    logger.error('Invite link reset error', error as Error);
+    res.status(500).json({ success: false, message: 'Could not make a new link' });
+  }
+};
+
 async function createGuest(name: string) {
   const id = randomBytes(9).toString('hex');
   return User.create({

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { createProject, deleteProject, listProjects, renameProject } from '../controllers/projectController';
+import { fullAccountOnly } from '../middleware/fullAccountOnly';
 
 const router = Router();
 
@@ -8,7 +9,7 @@ const router = Router();
 router.get('/', protect, listProjects);
 
 // POST /api/projects — a new show
-router.post('/', protect, createProject);
+router.post('/', protect, fullAccountOnly, createProject);
 
 // PATCH /api/projects/:id — rename a show
 router.patch('/:id', protect, renameProject);

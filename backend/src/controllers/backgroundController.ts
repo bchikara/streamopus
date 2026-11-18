@@ -7,6 +7,8 @@ import mongoose from 'mongoose';
 import Background from '../models/Background';
 import { logger } from '../utils/logger';
 
+const MAX_BACKGROUNDS = 30;
+
 /** .png, .jpg or .webp from the first bytes of the file, or null for anything else. */
 function imageExt(buf: Buffer): string | null {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '.png';
@@ -42,6 +44,12 @@ export const uploadBackground = async (req: Request, res: Response): Promise<voi
     const ext = imageExt(req.file.buffer);
     if (!ext) {
       res.status(400).json({ success: false, message: 'Use a PNG, JPEG or WebP image' });
+      return;
+    }
+
+    // A cap keeps one account (or a stream of throwaway guest ones) from filling the disk.
+    if ((await Background.countDocuments({ userId: new mongoose.Types.ObjectId(userId) })) >= MAX_BACKGROUNDS) {
+      res.status(409).json({ success: false, message: `You can keep up to ${MAX_BACKGROUNDS} backgrounds. Delete one to add another.` });
       return;
     }
 
