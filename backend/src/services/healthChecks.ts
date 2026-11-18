@@ -4,6 +4,7 @@ import { Redis } from 'ioredis';
 import { env } from '../config/env';
 import { storageReachable } from './r2Service';
 import { livekitConfig } from './livekitServer';
+import { lastBackupCheckOk } from './backup';
 
 /**
  * What the app depends on, checked in parallel with short time limits.
@@ -19,6 +20,12 @@ const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<ne
 async function redisOk(): Promise<boolean> {
   const r = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, connectTimeout: 1500, lazyConnect: true, maxRetriesPerRequest: 0 });
   try { await r.connect(); await r.ping(); return true; } catch { return false; } finally { r.disconnect(); }
+}
+
+/** The weekly restore check passed within the last 8 days (reported only when backups are on). */
+async function backupsOk(): Promise<boolean> {
+  const r = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, connectTimeout: 1500, lazyConnect: true, maxRetriesPerRequest: 0 });
+  try { await r.connect(); return await lastBackupCheckOk(r); } catch { return false; } finally { r.disconnect(); }
 }
 
 async function livekitOk(): Promise<boolean> {
@@ -44,5 +51,6 @@ export async function healthReport(): Promise<{ ok: boolean; core: Record<string
     run(() => httpOk(`${env.TTS_SERVICE_URL.replace(/\/$/, '')}/health`)),
   ]);
   const core = { mongodb, redis, storage };
-  return { ok: Object.values(core).every((v) => v === 'ok'), core, services: { livekit, transcription, translation, tts } };
+  const backups: Record<string, State> = env.BACKUP_ENABLED ? { backups: await run(backupsOk) } : {};
+  return { ok: Object.values(core).every((v) => v === 'ok'), core, services: { livekit, transcription, translation, tts, ...backups } };
 }

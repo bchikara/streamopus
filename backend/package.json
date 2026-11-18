@@ -13,7 +13,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "lint": "eslint .",
     "backup": "ts-node scripts/backup.ts",
-    "restore": "ts-node scripts/backup.ts restore"
+    "restore": "ts-node scripts/backup.ts restore",
+    "backup:verify": "ts-node scripts/backup.ts verify"
   },
   "keywords": [],
   "author": "",

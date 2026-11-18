@@ -2,18 +2,32 @@
  * Back the database up now:   npx ts-node scripts/backup.ts
  * Restore a backup:           npx ts-node scripts/backup.ts restore <key|latest> <mongodb-uri>
  * Restoring over the live database also needs --overwrite-live.
+ * Restore drill (what the weekly job does):   npx ts-node scripts/backup.ts verify
  */
 import 'dotenv/config';
 import mongoose from 'mongoose';
-import { backupDatabase, restoreDatabase } from '../src/services/backup';
+import { Redis } from 'ioredis';
+import { backupDatabase, restoreDatabase, verifyLatestBackup } from '../src/services/backup';
+import { env } from '../src/config/env';
 
 (async () => {
   const [cmd, key, uri] = process.argv.slice(2);
-  if (cmd === 'restore') {
+  if (cmd === 'verify') {
+    await mongoose.connect(env.MONGODB_URI);
+    // Kept in Redis like the weekly job's result, so a manual drill also shows in /health.
+    const redis = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, lazyConnect: true, maxRetriesPerRequest: 1 });
+    await redis.connect().catch(() => undefined);
+    const r = await verifyLatestBackup(redis);
+    redis.disconnect();
+    process.stdout.write(`${r.ok ? 'PASS' : 'FAIL'} ${r.key ?? ''}: ${r.collections ?? 0} collections, ${r.records ?? 0} records restored, backup ${r.ageHours ?? '?'} h old${r.problems.length ? `\n  ${r.problems.join('\n  ')}` : ''}\n`);
+    await mongoose.disconnect();
+    process.exit(r.ok ? 0 : 1);
+  } else if (cmd === 'restore') {
     if (!uri) throw new Error('Usage: restore <key|latest> <mongodb-uri> [--overwrite-live]');
     const r = await restoreDatabase({ key, toUri: uri, overwriteLive: process.argv.includes('--overwrite-live') });
     process.stdout.write(`Restored ${r.key} into ${r.database}\n`);
   } else {
+    await mongoose.connect(env.MONGODB_URI); // for the per-collection counts saved with the backup
     const r = await backupDatabase();
     process.stdout.write(`Backed up to ${r.key} (${Math.round(r.bytes / 1024)} KB), pruned ${r.pruned}\n`);
   }
