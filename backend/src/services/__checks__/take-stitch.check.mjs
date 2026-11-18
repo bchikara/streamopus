@@ -164,6 +164,32 @@ console.log('\n9. a failed stitch leaves no temp files behind');
   ok('temp dir removed', after === before, `${before} -> ${after}`);
 }
 
+console.log('\n10. lossless WAV segments (as PcmRecorder writes them: 48 kHz 16-bit mono, length marked unknown)');
+{
+  const pcmWav = (name, secs, freq) => {
+    const sr = 48000, n = Math.round(sr * secs);
+    const h = Buffer.alloc(44);
+    h.write('RIFF', 0); h.writeUInt32LE(0xffffffff, 4); h.write('WAVE', 8); h.write('fmt ', 12);
+    h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(sr, 24);
+    h.writeUInt32LE(sr * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(0xffffffff, 40);
+    const d = Buffer.alloc(n * 2);
+    for (let i = 0; i < n; i++) d.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * freq * i / sr)), i * 2);
+    const out = path.join(work, name);
+    fs.writeFileSync(out, Buffer.concat([h, d]));
+    return out;
+  };
+  const w1 = pcmWav('w1.wav', 2, 440), w2 = pcmWav('w2.wav', 3, 660);
+  const codecOf = (p) => streamsOf(p).find((x) => x.codec_type === 'audio')?.codec_name;
+  const joined = await svc.stitchTakeSegments([w1, w2], [0, 2000]);
+  ok('back-to-back WAV segments join without re-encoding', joined.mode === 'copy', joined.mode);
+  ok('result is WAV, still PCM', joined.mimeType === 'audio/wav' && joined.outputPath.endsWith('.wav') && codecOf(joined.outputPath) === 'pcm_s16le', `${joined.mimeType} ${codecOf(joined.outputPath)}`);
+  ok('lengths add up exactly (5 s)', near(joined.durationSec, 5, 0.05), `got ${joined.durationSec}`);
+  svc.removeStitchOutput(joined.outputPath);
+  const gapped = await svc.stitchTakeSegments([w1, w2], [0, 4000]);
+  ok('a lost stretch is filled and the file stays lossless', gapped.mimeType === 'audio/wav' && codecOf(gapped.outputPath) === 'pcm_s16le' && near(gapped.durationSec, 7, 0.1), `${gapped.mimeType} ${codecOf(gapped.outputPath)} ${gapped.durationSec}`);
+  svc.removeStitchOutput(gapped.outputPath);
+}
+
 console.log('\n7. empty input is refused');
 ok('no segments throws', await svc.stitchTakeSegments([]).then(() => false, () => true));
 

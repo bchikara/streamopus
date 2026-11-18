@@ -13,7 +13,7 @@ export interface IMultipartUpload extends Document {
   sessionId?: mongoose.Types.ObjectId; // Studio session this upload belongs to (optional — file uploads have none)
   recordingClientId?: string; // Client-generated recordingId, links uploads from same recording session
   /** Studio take segments only; see InitiateUploadParams in types/services.ts. */
-  streamType?: 'camera' | 'screen' | 'audio';
+  streamType?: 'camera' | 'screen' | 'audio' | 'wav';
   segmentIndex?: number;
   segmentStartMs?: number;
   uploadId: string; // R2 multipart upload ID
@@ -50,7 +50,7 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
     sessionId: { type: Schema.Types.ObjectId, ref: 'Session', index: true },
     recordingClientId: { type: String, index: true },
-    streamType: { type: String, enum: ['camera', 'screen', 'audio'] },
+    streamType: { type: String, enum: ['camera', 'screen', 'audio', 'wav'] },
     segmentIndex: { type: Number, min: 0 },
     segmentStartMs: { type: Number, min: 0 },
     uploadId: { type: String, required: true, unique: true, index: true },

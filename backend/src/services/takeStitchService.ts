@@ -108,6 +108,8 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
   };
 }
 
+const isPcm = (p: SegmentProbe): boolean => (p.audio?.codec ?? '').startsWith('pcm_');
+
 /** Stream-copy is only safe when every segment has the same streams with the same parameters. */
 export function canStreamCopy(probes: SegmentProbe[]): boolean {
   const [first, ...rest] = probes;
@@ -119,6 +121,8 @@ export function canStreamCopy(probes: SegmentProbe[]): boolean {
 
 /** Container chosen from the codecs, so a copy never has to change codec to fit. */
 function copyContainer(probe: SegmentProbe): { ext: string; mimeType: string } {
+  // Lossless WAV takes stay WAV (PCM in any other container would be odd for editors).
+  if (!probe.video && isPcm(probe)) return { ext: 'wav', mimeType: 'audio/wav' };
   const isMp4Family = ['h264', 'hevc', 'aac'].includes(probe.video?.codec ?? probe.audio?.codec ?? '');
   if (probe.video) return isMp4Family ? { ext: 'mp4', mimeType: 'video/mp4' } : { ext: 'webm', mimeType: 'video/webm' };
   return isMp4Family ? { ext: 'm4a', mimeType: 'audio/mp4' } : { ext: 'webm', mimeType: 'audio/webm' };
@@ -200,6 +204,15 @@ export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = [])
 
 async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir: string): Promise<{ outputPath: string; mimeType: string }> {
   const { filter, hasVideo, hasAudio } = buildReencodeFilter(probes, gaps);
+  // Lossless audio with a gap filled stays lossless: PCM in WAV, never AAC.
+  if (!hasVideo && hasAudio && probes.every(isPcm)) {
+    const outputPath = path.join(workDir, 'take.wav');
+    const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+    probes.forEach((p) => args.push('-i', p.path));
+    args.push('-filter_complex', filter, '-map', '[a]', '-c:a', 'pcm_s16le', outputPath);
+    await execFileAsync('ffmpeg', args, { maxBuffer: FFMPEG_MAX_BUFFER });
+    return { outputPath, mimeType: 'audio/wav' };
+  }
   const ext = hasVideo ? 'mp4' : 'm4a';
   const outputPath = path.join(workDir, `take.${ext}`);
   const args = ['-hide_banner', '-loglevel', 'error', '-y'];

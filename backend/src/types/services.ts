@@ -104,7 +104,8 @@ export interface InitiateUploadParams {
   totalParts: number;
 }
 
-export type TakeStreamType = 'camera' | 'screen' | 'audio';
+/** 'wav' = a person's mic again as lossless WAV (frontend lib/recording/PcmRecorder). */
+export type TakeStreamType = 'camera' | 'screen' | 'audio' | 'wav';
 
 export interface UploadResult {
   success: boolean;

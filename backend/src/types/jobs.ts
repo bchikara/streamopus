@@ -77,7 +77,7 @@ export interface TakeAssemblyJob {
   projectId: string;
   sessionId?: string;
   name: string;
-  streams: Partial<Record<'camera' | 'screen' | 'audio', number>>;
+  streams: Partial<Record<'camera' | 'screen' | 'audio' | 'wav', number>>;
   /** Client clock, ms since epoch. Informational: used for recordingStartedAt only. */
   startedAt?: number;
 }

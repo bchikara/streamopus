@@ -28,7 +28,7 @@ export type { TakeAssemblyJob } from '../types/jobs';
  * a half-saved stream behind (services/takeParts.ts).
  */
 
-type TakeStream = 'camera' | 'screen' | 'audio';
+type TakeStream = 'camera' | 'screen' | 'audio' | 'wav';
 
 export const takeAssemblyQueue = new Queue<TakeAssemblyJob>('take-assembly', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
@@ -100,11 +100,11 @@ async function assembleStream(
 
     const source = {
       participantId: data.userId,
-      name: `${data.name} (${streamType})`,
+      name: `${data.name} (${streamType === 'wav' ? 'lossless audio' : streamType})`,
       size: stitched.size,
       mimeType: stitched.mimeType,
       sourceId,
-      sourceType: streamType === 'audio' ? 'mic' as const : streamType,
+      sourceType: streamType === 'audio' || streamType === 'wav' ? 'mic' as const : streamType,
       durationSec: stitched.durationSec,
       hasAudio: stitched.hasAudio,
     };

@@ -18,8 +18,9 @@ import { cameraLimits, micLine, micReport, qualityFits, qualityLabel, type Video
  * shows, a recording-mode switch and a transcript language that nothing read,
  * and four "coming soon" tabs. Each person's own recording uses these.
  * Sizes the open camera cannot deliver are disabled (lib/media/capabilities).
- * Browsers record audio as Opus, which tops out at 510 kbps, so the top
- * choice says so instead of promising lossless.
+ * Browsers record audio as Opus, which tops out at 510 kbps. "Lossless"
+ * also records each mic as 48 kHz WAV next to it (lib/recording/PcmRecorder),
+ * the way Riverside and Zencastr offer WAV for heavy editing.
  */
 
 type Video = RecordingQualitySettings['videoQuality'];
@@ -32,6 +33,7 @@ const VIDEO: ReadonlyArray<{ value: Video; label: string; note: string }> = [
   { value: '480p', label: '480p', note: 'Weak computers only' },
 ];
 const AUDIO: ReadonlyArray<{ value: Audio; label: string; note: string }> = [
+  { value: 'wav', label: 'Lossless', note: 'Adds a WAV copy, ~350 MB an hour' },
   { value: 'lossless', label: 'Highest', note: '510 kbps, near lossless' },
   { value: 'maximum', label: '320 kbps', note: 'Music and sound design' },
   { value: 'high', label: '192 kbps', note: 'Best for most shows' },
@@ -124,7 +126,7 @@ export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: 
           </p>
         ) : null}
         <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />
-        {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} This browser records it as {audioCodec()}.</p>}
+        {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} This browser records it as {audioCodec()}{qualitySettings.audioQuality === 'wav' ? ', plus an uncompressed 48 kHz WAV of every mic for editing' : ''}.</p>}
       </div>
     </Modal>
   );

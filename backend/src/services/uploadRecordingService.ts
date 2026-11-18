@@ -98,7 +98,7 @@ export async function createAudioTracks(source: TrackSource, recording: IRecordi
     sourceName: source.name,
     type: 'audio',
     s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
-    size: source.size, codec: source.mimeType.includes('webm') ? 'opus' : 'mp3', bitrate: 128000,
+    size: source.size, codec: source.mimeType.includes('wav') ? 'pcm' : source.mimeType.includes('webm') ? 'opus' : 'mp3', bitrate: source.mimeType.includes('wav') ? 768000 : 128000,
     duration: source.durationSec ?? 0,
     status: 'ready', format: source.mimeType || 'audio/mpeg',
     chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,

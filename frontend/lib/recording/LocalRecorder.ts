@@ -2,6 +2,7 @@ import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings } from '@/types/recording';
 import { StreamWaveformGenerator } from './StreamWaveformGenerator';
 import { segmentKey, takeJournal } from './takeJournal';
+import { PcmRecorder } from './PcmRecorder';
 
 const VIDEO_QUALITY_BITRATES = {
   '480p': 500_000,
@@ -16,6 +17,8 @@ const AUDIO_QUALITY_BITRATES = {
   maximum: 320_000,
   // Opus tops out at 510 kbps; asking for more was silently capped.
   lossless: 510_000,
+  // Lossless WAV is a separate 'wav' stream (PcmRecorder); the camera's own sound stays at the Opus maximum.
+  wav: 510_000,
 };
 
 /**
@@ -62,7 +65,8 @@ export interface TakeSummary {
 export interface RecorderOptions {
   stream: MediaStream;
   participantId: string;
-  streamType: 'camera' | 'screen' | 'audio';
+  /** 'wav' = the mic again, as lossless 48 kHz WAV (PcmRecorder), next to the camera recording. */
+  streamType: 'camera' | 'screen' | 'audio' | 'wav';
   qualitySettings: RecordingQualitySettings;
   /** Fired once per finished segment, in index order. Upload is the caller's job. */
   onSegment: (segment: RecordedSegment) => void;
@@ -91,7 +95,7 @@ type Closing = 'rotate' | 'final' | null;
 
 export class LocalRecorder {
   private readonly opts: RecorderOptions;
-  private mediaRecorder: MediaRecorder | null = null;
+  private mediaRecorder: MediaRecorder | PcmRecorder | null = null;
   private stream: MediaStream;
   private waveformGenerator: StreamWaveformGenerator | null = null;
   private chunks: Blob[] = [];
@@ -120,7 +124,8 @@ export class LocalRecorder {
     this.opts = options;
     this.stream = options.stream;
     this.nextIndex = options.indexBase ?? 0;
-    if (options.recordingId) this.startWaveform(options.stream);
+    // The lossless copy of the mic needs no second waveform.
+    if (options.recordingId && options.streamType !== 'wav') this.startWaveform(options.stream);
   }
 
   private startWaveform(stream: MediaStream): void {
@@ -180,12 +185,12 @@ export class LocalRecorder {
     // The first segment starts with the take (one clock reading, so a fresh take is at offset 0 exactly).
     this.segmentStartedAt = this.firstSegmentStarted ? Date.now() : this.takeStartedAt;
     this.firstSegmentStarted = true;
-    const recorder = new MediaRecorder(stream, this.getRecorderOptions(stream));
+    const recorder = this.opts.streamType === 'wav' ? new PcmRecorder(stream) : new MediaRecorder(stream, this.getRecorderOptions(stream));
     this.mediaRecorder = recorder;
 
     const journalKey = this.openJournalSegment(recorder);
     let seq = 0;
-    recorder.ondataavailable = (event) => {
+    recorder.ondataavailable = (event: { data: Blob }) => {
       if (!event.data || event.data.size === 0) return;
       this.chunks.push(event.data);
       this.opts.onChunk?.(event.data.size);
@@ -204,7 +209,7 @@ export class LocalRecorder {
   }
 
   /** The segment's journal record (index is provisional: an empty segment is reused under the same key). */
-  private openJournalSegment(recorder: MediaRecorder): string | undefined {
+  private openJournalSegment(recorder: MediaRecorder | PcmRecorder): string | undefined {
     const j = this.opts.journal;
     if (!j) return undefined;
     const key = segmentKey(j.takeId, j.participantId, this.opts.streamType, this.nextIndex);
@@ -219,7 +224,7 @@ export class LocalRecorder {
   }
 
   /** Any recorded track ending closes the segment; listeners are per-segment so a stale one can't fire twice. */
-  private watchTracks(stream: MediaStream, recorder: MediaRecorder): void {
+  private watchTracks(stream: MediaStream, recorder: MediaRecorder | PcmRecorder): void {
     this.trackCleanup?.();
     const onEnded = () => this.handleTrackEnded(recorder);
     const tracks = stream.getTracks();
@@ -227,7 +232,7 @@ export class LocalRecorder {
     this.trackCleanup = () => tracks.forEach((t) => t.removeEventListener('ended', onEnded));
   }
 
-  private handleTrackEnded(recorder: MediaRecorder): void {
+  private handleTrackEnded(recorder: MediaRecorder | PcmRecorder): void {
     if (recorder !== this.mediaRecorder || recorder.state === 'inactive' || this.closing) return;
     this.interruptions++;
     logger.warn('[LocalRecorder] recorded track ended mid-take — closing segment, waiting for a replacement', {
@@ -238,7 +243,7 @@ export class LocalRecorder {
     this.opts.onStreamLost?.();
   }
 
-  private handleSegmentStopped(recorder: MediaRecorder): void {
+  private handleSegmentStopped(recorder: MediaRecorder | PcmRecorder): void {
     this.trackCleanup?.();
     this.trackCleanup = null;
     const durationMs = Date.now() - this.segmentStartedAt;

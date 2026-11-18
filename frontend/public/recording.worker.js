@@ -47,7 +47,7 @@ async function runUpload(blob, metadata, apiOrigin) {
   const fileType = mimeType.startsWith('audio/') ? 'audio' : 'video';
   // Safari records MP4, everything else WebM. The extension becomes the R2 key's,
   // so keep it truthful rather than hardcoding .webm.
-  const ext = mimeType.includes('mp4') ? (fileType === 'audio' ? 'm4a' : 'mp4') : 'webm';
+  const ext = mimeType.includes('wav') ? 'wav' : mimeType.includes('mp4') ? (fileType === 'audio' ? 'm4a' : 'mp4') : 'webm';
   const fileName = `${metadata.participantId}_${metadata.streamType}_${metadata.recordingId}_s${metadata.segmentIndex}.${ext}`;
 
   if (!metadata.projectId) {

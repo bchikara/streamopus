@@ -72,7 +72,7 @@ export class TakeRun {
   constructor(options: OrchestratorStartOptions, hooks: TakeHooks) {
     this.options = options;
     this.hooks = hooks;
-    this.latestStreams = { ...options.streams };
+    this.latestStreams = withLossless({ ...options.streams }, options.qualitySettings.audioQuality);
   }
 
   get id(): string { return this.options.recordingId; }
@@ -81,7 +81,7 @@ export class TakeRun {
     this.takeStartedAt = Math.min(this.options.takeOrigin ?? Date.now(), Date.now());
     // After a crash or refresh: what this take left in the journal, and where each stream's numbering continues.
     const plan = planResume(await takeJournal.segmentsOf(this.id, this.options.participantId));
-    const entries = Object.entries(this.options.streams) as [StreamType, MediaStream | undefined][];
+    const entries = Object.entries(withLossless({ ...this.options.streams }, this.options.qualitySettings.audioQuality)) as [StreamType, MediaStream | undefined][];
     for (const [streamType, stream] of entries) {
       if (stream) await this.startStream(streamType, stream, plan[streamType]?.next ?? 0);
     }
@@ -207,8 +207,9 @@ export class TakeRun {
   }
 
   /** The current local streams; a recorder whose stream died resumes on the replacement. */
-  updateStreams(streams: Partial<Record<StreamType, MediaStream>>): void {
-    this.latestStreams = { ...streams };
+  updateStreams(input: Partial<Record<StreamType, MediaStream>>): void {
+    const streams = withLossless({ ...input }, this.options.qualitySettings.audioQuality);
+    this.latestStreams = streams;
     this.active.forEach((entry, streamType) => {
       if (entry.summary) return;
       const candidate = candidateFor(streamType, streams);
@@ -345,6 +346,18 @@ export class TakeRun {
  * live: after the camera turns off it still holds the live mic track, and
  * picking it would restart "video" recording on a dead video track.
  */
+/**
+ * With lossless audio chosen, the person's mic is recorded a second time as
+ * WAV ('wav' stream), from the same live mic track the camera or audio
+ * recording uses, so callers never have to know about it.
+ */
+function withLossless(streams: Partial<Record<StreamType, MediaStream>>, audioQuality: string): Partial<Record<StreamType, MediaStream>> {
+  if (audioQuality !== 'wav') return streams;
+  const mic = [streams.camera, streams.audio].flatMap((s) => s?.getAudioTracks() ?? []).find((t) => t.readyState === 'live');
+  if (mic) streams.wav = new MediaStream([mic]);
+  return streams;
+}
+
 function candidateFor(streamType: StreamType, streams: Partial<Record<StreamType, MediaStream>>): MediaStream | null {
   const isLive = (t: MediaStreamTrack) => t.readyState === 'live';
   const hasLive = (s?: MediaStream) => !!s && s.getTracks().some(isLive);

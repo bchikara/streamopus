@@ -56,3 +56,26 @@ test('a guest who refreshes mid-take keeps the footage from before the refresh',
   expect(Math.abs(h!.duration - g!.duration)).toBeLessThan(2);
   await ctx.close();
 });
+
+test('lossless: with Lossless chosen, everyone in the take also gets a WAV track as long as their video', async ({ page: host, browser }) => {
+  await hostEntersStudio(host);
+  await host.getByRole('button', { name: 'More', exact: true }).first().click();
+  await host.getByRole('menuitem', { name: /Settings/ }).click();
+  await host.getByText('Adds a WAV copy, ~350 MB an hour').click();
+  await expect(host.getByText(/plus an uncompressed 48 kHz WAV/)).toBeVisible();
+  await host.keyboard.press('Escape');
+  const { ctx, page: guest } = await newPerson(browser);
+  await guestJoins(guest, 'E2E Guest');
+  await bringOn(host, 'E2E Guest');
+
+  const started = await record(host, 10);
+  const { status, tracks } = await savedTracks(started);
+  expect(status).toBe('ready');
+  for (const who of ['E2E Test Host', 'E2E Guest']) {
+    const v = video(tracks, who);
+    const wav = tracks.find((t) => t.name === who && t.format === 'audio/wav');
+    expect(v && wav, `${who}: ${JSON.stringify(tracks)}`).toBeTruthy();
+    expect(Math.abs(wav!.duration - v!.duration), `${who} WAV ${wav!.duration}s vs video ${v!.duration}s`).toBeLessThan(1);
+  }
+  await ctx.close();
+});

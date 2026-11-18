@@ -10,7 +10,7 @@ import { apiOrigin } from '@/lib/api-config';
 
 export interface UploadMetadata {
   participantId: string;
-  streamType: 'camera' | 'screen' | 'audio';
+  streamType: 'camera' | 'screen' | 'audio' | 'wav';
   recordingId: string;
   projectId: string;
   sessionId: string;
