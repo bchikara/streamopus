@@ -165,6 +165,8 @@ jobs:
           for i in $(seq 1 120); do curl -skf -o /dev/null https://localhost:3000/signin && break; sleep 2; done
           # First compiles are slow on the dev server: warm the pages the tests open.
           for p in / /signin /dashboard /dashboard/library /dashboard/settings /dashboard/schedule /dashboard/setups /join/lB1uvW_OJJRr; do curl -sk -o /dev/null -m 180 "https://localhost:3000$p" || true; done
+      - name: Smoke test (API end to end, then cleans up)
+        run: npm run smoke -- --no-ai --no-stream
       - name: Browser tests
         run: npx playwright test -c e2e/playwright.config.ts e2e/account.spec.ts e2e/join.spec.ts e2e/schedule.spec.ts e2e/setups.spec.ts e2e/library.spec.ts e2e/studio.spec.ts e2e/latejoin.spec.ts e2e/recording.spec.ts
       - name: Keep results and server logs

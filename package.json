@@ -32,7 +32,8 @@
     "lint:backend": "cd backend && npm run lint",
     "lint:frontend": "cd frontend && npm run lint",
     "e2e": "playwright test -c e2e/playwright.config.ts",
-    "checks": "node scripts/run-checks.mjs"
+    "checks": "node scripts/run-checks.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",

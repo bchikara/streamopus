@@ -64,6 +64,11 @@ export const startTestStream = async (req: Request, res: Response): Promise<void
     logger.info('Test stream started', { roomName, egressId: info.egressId });
     res.json({ egressId: info.egressId, playerUrl: `${env.TEST_STREAM_PLAYER_URL.replace(/\/$/, '')}/${key}/`, stopsAt: Date.now() + TEST_MS });
   } catch (error) {
+    // LiveKit streams only a room someone is in.
+    if ((error as { status?: number }).status === 404) {
+      res.status(409).json({ error: 'Join the studio first: the test shows what is in the room.' });
+      return;
+    }
     logger.error('Test stream start failed', error as Error);
     // The host sees why (as Go live does): usually no egress worker, or the room is empty.
     res.status(500).json({ error: 'The test stream did not start. Try again in a minute.' });
