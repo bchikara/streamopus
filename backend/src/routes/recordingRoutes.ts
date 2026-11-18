@@ -7,7 +7,7 @@ import {
   deleteRecording,
 } from '../controllers/recordingController';
 import { completeTake, getTakeStatus } from '../controllers/takeController';
-import { getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
+import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 
 const router = Router();
 
@@ -19,6 +19,9 @@ router.get('/takes/:clientId/status', protect, getTakeStatus);
 
 // GET /api/recordings/:id/transcript — status and words (Library session page)
 router.get('/:id/transcript', protect, getRecordingTranscript);
+
+// GET /api/recordings/:id/markers — moments marked during the take
+router.get('/:id/markers', protect, getRecordingMarkers);
 
 // POST /api/recordings/:id/transcript/translations — translate the transcript on the server and keep it
 router.post('/:id/transcript/translations', protect, heavyWorkLimiter, translateRecordingTranscript);

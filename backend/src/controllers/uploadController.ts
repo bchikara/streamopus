@@ -349,6 +349,7 @@ export class UploadController {
       res.setHeader('Content-Type', 'application/octet-stream');
 
       const fileStream = fs.createReadStream(filePath);
+      res.on('close', () => { if (!fileStream.destroyed) fileStream.destroy(); });
       fileStream.pipe(res);
     } catch (error) {
       logger.error('Download track error', error as Error);

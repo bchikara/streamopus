@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Socket } from 'socket.io-client';
 import {
-  ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Hand, Mic, MicOff, Monitor, MonitorOff,
+  ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
   FlipHorizontal,
 } from 'lucide-react';
@@ -12,6 +12,7 @@ import {
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { RecordOptions } from '@/components/studio/RecordOptions';
+import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
@@ -93,6 +94,9 @@ interface StudioControlBarProps {
   recordingDuration: number;
   onStartRecording: () => void;
   onStopRecording: () => void;
+  /** Flag this moment of the take (host and producers, while recording). */
+  onMark?: () => void;
+  markCount?: number;
   isMicOn: boolean;
   isCameraOn: boolean;
   hasRaisedHand: boolean;
@@ -227,6 +231,9 @@ function MoreControl(p: StudioControlBarProps) {
             {p.selfViewHidden ? <Eye size={16} /> : <EyeOff size={16} />} {p.selfViewHidden ? 'Show my video to me' : 'Hide my video from me'}
           </button>
         )}
+        <button type="button" role="menuitem" className={`${ITEM} hidden sm:flex`} onClick={() => { window.dispatchEvent(new Event(SHORTCUTS_EVENT)); setOpen(false); }}>
+          <Keyboard size={16} /> Keyboard shortcuts
+        </button>
       </Popover>
     </DockButton>
   );
@@ -280,6 +287,12 @@ export function StudioControlBar(p: StudioControlBarProps) {
               {p.isRecording ? <span className="h-3 w-3 rounded-[3px] bg-[#FF3B1F]" aria-hidden="true" /> : <span className="h-3 w-3 rounded-full bg-white" aria-hidden="true" />}
               {p.isRecordingTransitioning ? 'One moment…' : p.isRecording ? `Stop · ${clock(p.recordingDuration)}` : 'Record'}
             </button>
+            {p.isRecording && p.onMark && (
+              <button type="button" onClick={p.onMark} title="Mark this moment (K)" aria-label={`Mark this moment. ${p.markCount ?? 0} marked so far`}
+                className={`inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 text-[14px] font-semibold tabular-nums text-black hover:bg-[#F6F7F8] ${FOCUS}`}>
+                <Flag size={16} aria-hidden="true" /><span className="hidden sm:inline">Mark</span>{(p.markCount ?? 0) > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#C7F000] px-1 text-[12px]">{p.markCount}</span>}
+              </button>
+            )}
             <RecordOptions sessionId={p.sessionId} isRecording={p.isRecording} socket={p.socket} onShowToast={p.onShowToast} />
           </div>
         ) : <div className="self-center sm:pb-3"><GuestRecIndicator isRecording={p.isRecording} /></div>}

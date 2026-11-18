@@ -3,6 +3,7 @@ import SessionStateService from '../services/SessionStateService';
 import { logger } from '../utils/logger';
 import { registerSessionHandlers } from './handlers/sessionHandlers';
 import { registerRecordingHandlers } from './handlers/recordingHandlers';
+import { registerMarkerHandlers } from './handlers/markerHandlers';
 import { registerParticipantHandlers } from './handlers/participantHandlers';
 import { registerMediaStateHandlers } from './handlers/mediaStateHandlers';
 import { registerPlaybackHandlers } from './handlers/playbackHandlers';
@@ -17,6 +18,7 @@ export function initializeStudioSignaling(io: Server): void {
 
     registerSessionHandlers(io, socket);
     registerRecordingHandlers(io, socket);
+    registerMarkerHandlers(io, socket);
     registerParticipantHandlers(io, socket);
     registerMediaStateHandlers(io, socket);
     registerPlaybackHandlers(io, socket);

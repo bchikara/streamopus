@@ -4,6 +4,7 @@ import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { TranslationService } from '../services/translationService';
 import { logger } from '../utils/logger';
+import Marker from '../models/Marker';
 
 /**
  * A take's transcript over REST, for the Library session page (it replaces
@@ -16,7 +17,7 @@ const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 async function ownedRecording(req: Request) {
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const recording = await Recording.findById(id).select('projectId transcriptStatus');
+  const recording = await Recording.findById(id).select('projectId transcriptStatus tempRecordingId');
   if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) return null;
   return recording;
 }
@@ -39,6 +40,19 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
   } catch (error) {
     logger.error('getRecordingTranscript failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load the transcript' });
+  }
+};
+
+/** GET /api/recordings/:id/markers: the moments marked during this take, in order (models/Marker.ts). */
+export const getRecordingMarkers = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const recording = await ownedRecording(req);
+    if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    const markers = recording.tempRecordingId ? await Marker.find({ takeId: recording.tempRecordingId }).sort({ atMs: 1 }).lean() : [];
+    res.json({ success: true, markers: markers.map((m) => ({ id: String(m._id), at: Math.round(m.atMs) / 1000, ...(m.label ? { label: m.label } : {}) })) });
+  } catch (error) {
+    logger.error('getRecordingMarkers failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the marked moments' });
   }
 };
 

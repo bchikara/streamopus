@@ -43,7 +43,40 @@ const s3Client = new S3Client({
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
   },
   forcePathStyle: true,
+  // Fail instead of waiting forever: an unreachable or stalled storage call must not hold a request open.
+  requestHandler: { connectionTimeout: 5000, requestTimeout: 30_000 },
 });
+
+/** How to cancel a storage download: set by createR2ReadStream, used by sendStream. */
+const cancels = new WeakMap<Readable, AbortController>();
+
+/**
+ * Pipe a file or storage stream to the response, and cancel the source when
+ * the viewer goes away first. Browsers abort media requests all the time (a
+ * seek, a pause, leaving the page). Without this the storage download stayed
+ * open with nobody reading it, holding one of the storage client's 50
+ * connections for good; after 50 of them every video and thumbnail hung, and
+ * pages waiting on thumbnails hung with them.
+ *
+ * A storage download has to be cancelled through its abort signal: destroying
+ * the body alone does not give the connection back to the client's pool
+ * (measured with @aws-sdk/client-s3 3.929: 50 destroyed downloads and the
+ * 51st request never starts; aborted ones free their slot).
+ */
+function sendStream(source: Readable, res: Response): void {
+  res.on('close', () => {
+    if (source.readableEnded) return;
+    cancels.get(source)?.abort();
+    if (!source.destroyed) source.destroy();
+  });
+  source.on('error', (error) => {
+    if (res.destroyed || (error as Error).name === 'AbortError') return; // the viewer left; nothing to report
+    logger.error('Media stream failed', error as Error);
+    if (!res.headersSent) res.status(500).json({ error: 'Could not read the file' });
+    else res.destroy();
+  });
+  source.pipe(res);
+}
 
 const BUCKET_NAME = process.env.R2_BUCKET_NAME || 'opus';
 
@@ -186,13 +219,16 @@ export class StreamService {
       Range: start !== undefined && end !== undefined ? `bytes=${start}-${end}` : undefined,
     });
 
-    const response = await s3Client.send(command);
+    const cancel = new AbortController();
+    const response = await s3Client.send(command, { abortSignal: cancel.signal });
 
     if (!response.Body) {
       throw new Error('No response body from R2');
     }
 
-    return response.Body as Readable;
+    const body = response.Body as Readable;
+    cancels.set(body, cancel);
+    return body;
   }
 
   /**
@@ -266,13 +302,13 @@ export class StreamService {
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Content-Length', range.end - range.start + 1);
       res.setHeader('Content-Type', mimeType);
-      fs.createReadStream(filePath, { start: range.start, end: range.end }).pipe(res);
+      sendStream(fs.createReadStream(filePath, { start: range.start, end: range.end }), res);
     } else {
       res.status(200);
       res.setHeader('Content-Length', size);
       res.setHeader('Content-Type', mimeType);
       res.setHeader('Accept-Ranges', 'bytes');
-      fs.createReadStream(filePath).pipe(res);
+      sendStream(fs.createReadStream(filePath), res);
     }
   }
 
@@ -333,14 +369,7 @@ export class StreamService {
       // Stream the chunk from R2
       const stream = await this.createR2ReadStream(s3Key, start, end);
 
-      stream.on('error', (error) => {
-        logger.error('R2 stream error:', error as Error);
-        if (!res.headersSent) {
-          res.status(500).json({ error: 'Error streaming from R2' });
-        }
-      });
-
-      stream.pipe(res);
+      sendStream(stream, res);
     } catch (error) {
       logger.error('Error creating R2 stream:', error as Error);
       if (!res.headersSent) {
@@ -379,14 +408,7 @@ export class StreamService {
     // Stream the chunk
     const stream = storageService.createReadStream(filePath, start, end);
 
-    stream.on('error', (error) => {
-      logger.error('Stream error:', error as Error);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'Error streaming file' });
-      }
-    });
-
-    stream.pipe(res);
+    sendStream(stream, res);
   }
 
   /**
@@ -408,14 +430,7 @@ export class StreamService {
     try {
       const stream = await this.createR2ReadStream(s3Key);
 
-      stream.on('error', (error) => {
-        logger.error('R2 stream error:', error as Error);
-        if (!res.headersSent) {
-          res.status(500).json({ error: 'Error streaming from R2' });
-        }
-      });
-
-      stream.pipe(res);
+      sendStream(stream, res);
     } catch (error) {
       logger.error('Error creating R2 stream:', error as Error);
       if (!res.headersSent) {
@@ -440,14 +455,7 @@ export class StreamService {
 
     const stream = storageService.createReadStream(filePath);
 
-    stream.on('error', (error) => {
-      logger.error('Stream error:', error as Error);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'Error streaming file' });
-      }
-    });
-
-    stream.pipe(res);
+    sendStream(stream, res);
   }
 
   /**
@@ -552,7 +560,7 @@ export class StreamService {
       res.status(200);
       res.setHeader('Content-Type', 'image/jpeg');
       res.setHeader('Cache-Control', 'public, max-age=86400');
-      stream.pipe(res);
+      sendStream(stream, res);
       return true;
     }
     return false;

@@ -39,6 +39,7 @@ import { useSceneSources } from '@/components/studio/backstage/useSceneSources';
 import { isHoldingScene } from '@/components/studio/modals/GoLiveChecks';
 import { listSpeakers, setSpeakerOutput } from '@/lib/media/speaker';
 import '../../../app/studio/script-editor.css';
+import { StudioShortcuts, useMarks } from '@/components/studio/StudioShortcuts';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -94,6 +95,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // A guest backstage is in the room but not being recorded.
   const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
 
+  const marks = useMarks({ socket, sessionId, isRecording, canRun, userId: user?.id, notify: (t, m) => showToast(t, m, 3000) });
   const script = useScriptTeleprompter(sessionId);
   const {
     showScriptMenu, setShowScriptMenu,
@@ -389,6 +391,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               onToggleSelfView={() => setSelfViewHidden((v) => !v)}
               onStartRecording={handleStartRecording}
               onStopRecording={handleStopRecording}
+              onMark={canRun ? marks.mark : undefined}
+              markCount={marks.count}
               isMicOn={isMicOn}
               isCameraOn={isCameraOn}
               hasRaisedHand={hasRaisedHand}
@@ -511,6 +515,12 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
 
       <DeviceNotice />
+      <StudioShortcuts
+        isMicOn={isMicOn} toggleMic={toggleMic} toggleCamera={toggleCamera}
+        toggleRaiseHand={isHost ? undefined : toggleRaiseHand}
+        mark={canRun && isRecording ? marks.mark : undefined} undoMark={marks.undo}
+        sceneKeys={canRun ? (backstage.liveScene?.scenes ?? []).flatMap((x) => (x.hotkey ? [x.hotkey.toLowerCase()] : [])) : []}
+      />
 
       {role !== 'host' && (
         <HostPresence

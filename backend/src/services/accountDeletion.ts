@@ -17,6 +17,7 @@ import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { logger } from '../utils/logger';
 import { ownAvatarKey } from '../controllers/avatarController';
+import Marker from '../models/Marker';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -81,6 +82,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     ChatMessage.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     Participant.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     UserSessionScript.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
+    Marker.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     Session.deleteMany({ userId: uid }),
     Setup.deleteMany({ userId: uid }),
     Brand.deleteMany({ userId: uid }),

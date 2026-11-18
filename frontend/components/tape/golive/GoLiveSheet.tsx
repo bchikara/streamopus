@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, Pencil, Radio, Users, X } from 'lucide-react';
@@ -34,6 +34,11 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
   const [pick, setPick] = useState<string>('');
   const { start, busy } = useStartLive();
 
+  // Kept in a ref: the home page re-renders often (every moment while takes are saving) and hands a
+  // new onClose each time. As an effect dependency that restarted the load on every render and threw
+  // each answer away, so the list never appeared while uploads were running.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -43,10 +48,10 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
       setSetups(sorted);
       setPick((p) => p || sorted[0]?.id || '');
     });
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     window.addEventListener('keydown', esc);
     return () => { alive = false; window.removeEventListener('keydown', esc); };
-  }, [open, onClose]);
+  }, [open]);
 
   const chosen = setups?.find((s) => s.id === pick);
   const lastUsed = setups?.find((s) => s.lastUsedAt)?.id;

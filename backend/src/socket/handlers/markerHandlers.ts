@@ -1,0 +1,55 @@
+import mongoose from 'mongoose';
+import { Server, Socket } from 'socket.io';
+import Marker from '../../models/Marker';
+import Session from '../../models/Session';
+import { logger } from '../../utils/logger';
+import { runsSession } from './access';
+
+/**
+ * Marking moments during a take (models/Marker.ts). Host and producers. The
+ * time is taken here, on the server, from the take's start, so it does not
+ * depend on anyone's clock. Everyone running the session sees the mark, and
+ * the person who made it can take it back.
+ */
+
+const MAX_PER_TAKE = 500;
+
+export function registerMarkerHandlers(io: Server, socket: Socket): void {
+  socket.on('marker:add', async (data: { sessionId: string; label?: unknown }) => {
+    const sessionId = data?.sessionId;
+    try {
+      if (!(await runsSession(socket, sessionId))) return;
+      const session = await Session.findById(sessionId).select('recordingActive recordingStartTime activeRecordingId');
+      if (!session?.recordingActive || !session.recordingStartTime || !session.activeRecordingId) {
+        socket.emit('marker-refused', { sessionId, message: 'Start recording to mark a moment.' });
+        return;
+      }
+      const takeId = String(session.activeRecordingId);
+      if ((await Marker.countDocuments({ takeId })) >= MAX_PER_TAKE) {
+        socket.emit('marker-refused', { sessionId, message: 'This take has the most marks it can hold.' });
+        return;
+      }
+      const userId = (socket.data as { userId?: string }).userId;
+      const atMs = Math.max(0, Date.now() - session.recordingStartTime.getTime());
+      const label = typeof data.label === 'string' ? data.label.trim().slice(0, 120) : '';
+      const marker = await Marker.create({ sessionId, takeId, atMs, userId, ...(label ? { label } : {}) });
+      const count = await Marker.countDocuments({ takeId });
+      io.to(`studio:${sessionId}`).emit('marker-added', { sessionId, id: String(marker._id), atMs, by: userId, count });
+    } catch (error) {
+      logger.error('marker:add failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  socket.on('marker:remove', async (data: { sessionId: string; id: string }) => {
+    const sessionId = data?.sessionId;
+    try {
+      if (!mongoose.Types.ObjectId.isValid(data?.id) || !(await runsSession(socket, sessionId))) return;
+      const removed = await Marker.findOneAndDelete({ _id: data.id, sessionId });
+      if (!removed) return;
+      const count = await Marker.countDocuments({ takeId: removed.takeId });
+      io.to(`studio:${sessionId}`).emit('marker-removed', { sessionId, id: data.id, count });
+    } catch (error) {
+      logger.error('marker:remove failed', { sessionId, error: (error as Error).message });
+    }
+  });
+}
