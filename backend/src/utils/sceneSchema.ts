@@ -140,6 +140,9 @@ function layer(raw: unknown): Layer | null {
   };
 }
 
+/** One layer cleaned with the scene rules, or null when it is not a layer (the video editor's overlays, utils/editSchema). */
+export const sanitizeLayer = (raw: unknown): Layer | null => layer(raw);
+
 /** Per-layer 9:16 or 1:1 placement, only for layers that exist, each field clamped like a layer's. */
 function verticalPlacement(raw: unknown, layers: Layer[]): Record<string, Placement> | undefined {
   if (!raw || typeof raw !== 'object') return undefined;

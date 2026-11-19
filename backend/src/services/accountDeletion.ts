@@ -12,7 +12,7 @@ import Participant from '../models/Participant';
 import UserSessionScript from '../models/UserSessionScript';
 import { Clip } from '../models/Clip';
 import { MultipartUpload } from '../models/MultipartUpload';
-import { Project } from '../models/Project';
+import { Edit, Project } from '../models/Project';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { logger } from '../utils/logger';
@@ -91,6 +91,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Background.deleteMany({ userId: uid }),
     Clip.deleteMany({ userId: uid }),
     ChapterSet.deleteMany({ userId: uid }),
+    Edit.deleteMany({ userId: uid }),
     MultipartUpload.deleteMany({ userId: uid }),
   ]);
   // Their place in other people's sessions (crew lists) goes too.

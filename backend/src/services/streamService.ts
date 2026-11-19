@@ -78,6 +78,12 @@ function sendStream(source: Readable, res: Response): void {
   source.pipe(res);
 }
 
+/** Stop a storage download made by createR2ReadStream that is not being sent to a response (same rule as sendStream: by abort signal). */
+export function cancelStream(source: Readable): void {
+  cancels.get(source)?.abort();
+  if (!source.destroyed) source.destroy();
+}
+
 const BUCKET_NAME = process.env.R2_BUCKET_NAME || 'opus';
 
 /**
@@ -283,7 +289,7 @@ class StreamService {
   }
 
   /** Resolve an s3Key to an existing local file under uploads/, or null. */
-  private resolveLocalPath(s3Key: string): string | null {
+  resolveLocalPath(s3Key: string): string | null {
     const uploadsRoot = path.join(process.cwd(), 'uploads');
     const candidates = [
       path.join(process.cwd(), s3Key),                                  // s3Key already includes uploads/

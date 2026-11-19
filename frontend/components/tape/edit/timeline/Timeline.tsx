@@ -1,0 +1,133 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Loader2, VolumeX } from 'lucide-react';
+import { mixOf, sourceToEdited, totalLength, type Removed } from '@/lib/edit/doc';
+import { peakRate } from '@/lib/edit/timeline';
+import type { Editor } from '../editor';
+import { Clips } from './Clips';
+import { blocksOf, GRIP_H, GUTTER_W, laneHeight, PAD_X, RULER_H, TRACK_TOP } from './geometry';
+import { CutCard, CutPoints, cutsOf, Pins, Playhead } from './Marks';
+import { Toolbar } from './Toolbar';
+import { usePeaks } from './usePeaks';
+import { useTimelineDrag } from './useTimelineDrag';
+import { useTimelineView, type TimelineView } from './useTimelineView';
+import { WaveCanvas, type WaveCanvasHandle } from './WaveCanvas';
+
+/**
+ * The timeline: the edit laid out in EDITED time, one block per kept clip
+ * with each person's waveform inside it, the way Riverside's and Descript's
+ * multitrack timelines show a conversation (one lane per speaker, cuts
+ * applied to everyone together so people stay in sync). It is "magnetic":
+ * clips always sit end to end, so a delete closes up and nothing can be
+ * left as a gap of black (Final Cut's and CapCut's main track).
+ *
+ * Long takes: clips outside the view are not rendered and waveforms are
+ * painted only for the visible pixels (drawTimeline.ts).
+ */
+
+/** The file a person's waveform is drawn from: their voice, else the camera file that carries it. */
+const voiceTrack = (p: Editor['source']['people'][number]) => p.audio?.trackId ?? (p.video?.hasAudio ? p.video.trackId : undefined);
+
+type Peaks = ReturnType<typeof usePeaks>;
+
+/** Each person's waveform at the detail the zoom needs, as lanes for the canvas. */
+function useLanes(editor: Editor, pps: number) {
+  const people = editor.source.people;
+  const tracks = useMemo(() => people.map(voiceTrack).filter((id): id is string => Boolean(id)), [people]);
+  const peaks = usePeaks(tracks, peakRate(pps));
+  const lanes = people.map((p) => { const id = voiceTrack(p); return { wave: id ? peaks.waveOf(id) : null, muted: mixOf(editor.store.doc, p.id).muted }; });
+  return { peaks, lanes };
+}
+
+/** The names down the left, one per lane. */
+function Gutter({ editor, peaks, laneH, height }: { editor: Editor; peaks: Peaks; laneH: number; height: number }) {
+  return (
+    <ul aria-label="People in the take" className="shrink-0 border-r border-[#E3E5E8] bg-white" style={{ width: GUTTER_W, paddingTop: TRACK_TOP + GRIP_H, minHeight: height }}>
+      {editor.source.people.map((p) => {
+        const id = voiceTrack(p);
+        const muted = mixOf(editor.store.doc, p.id).muted;
+        return (
+          <li key={p.id} className="flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#2B2E33]" style={{ height: laneH }}>
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-black bg-[#C7F000] text-[10px] font-bold" aria-hidden>{p.name.charAt(0).toUpperCase()}</span>
+            <span className={`truncate ${muted ? 'text-[#9AA0A8]' : ''}`}>{p.name}</span>
+            {muted && <VolumeX size={12} className="shrink-0 text-[#9AA0A8]" aria-label="Muted" />}
+            {id && peaks.stateOf(id) === 'loading' && !peaks.waveOf(id) && <Loader2 size={11} className="shrink-0 animate-spin text-[#9AA0A8]" aria-label="Drawing the sound" />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Drawn over the clips while something is selected or dragged: the selected range, the snap line, where a moved clip will land. */
+function Guides({ range, snapX, dropX, pps, trackH, height }: { range: { from: number; to: number } | null; snapX: number | null; dropX: number | null; pps: number; trackH: number; height: number }) {
+  return (
+    <>
+      {range && <div data-testid="edit-range" aria-hidden className="pointer-events-none absolute z-[4] border-x-2 border-black bg-[#C7F000]/40" style={{ left: PAD_X + range.from * pps, width: Math.max(1, (range.to - range.from) * pps), top: TRACK_TOP, height: trackH }} />}
+      {snapX !== null && <div aria-hidden className="pointer-events-none absolute z-[5] w-px bg-[#FF3B1F]" style={{ left: snapX, top: RULER_H, height: height - RULER_H }} />}
+      {dropX !== null && <div aria-hidden className="pointer-events-none absolute z-[5] w-[3px] -translate-x-1/2 rounded-full bg-black" style={{ left: dropX, top: TRACK_TOP - 3, height: trackH + 6 }} />}
+    </>
+  );
+}
+
+export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with the view's zoom controls, for the keyboard. */ viewRef: RefObject<TimelineView | null> }) {
+  const { store, source, player, select, selection } = editor;
+  const doc = store.doc;
+  const total = totalLength(doc);
+  // The view's state lives here, not in the workspace: zooming and scrolling re-render the timeline alone.
+  const view = useTimelineView(total);
+  useEffect(() => { viewRef.current = view; return () => { viewRef.current = null; }; });
+  const drag = useTimelineDrag(editor, view);
+  const canvas = useRef<WaveCanvasHandle>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [openCut, setOpenCut] = useState<Removed | null>(null);
+  const people = source.people;
+  const laneH = laneHeight(people.length);
+  const trackH = GRIP_H + people.length * laneH;
+  const height = TRACK_TOP + trackH + 6;
+  const { peaks, lanes } = useLanes(editor, view.pps);
+  const blocks = useMemo(() => blocksOf(doc, view.pps, drag.ghost), [doc, view.pps, drag.ghost]);
+  const cuts = useMemo(() => cutsOf(doc, source.duration, blocks), [doc, source.duration, blocks]);
+  const shift = drag.ghost ? drag.ghost.sec * view.pps : 0;
+  const width = PAD_X * 2 + total * view.pps + Math.abs(shift);
+  const { scroller, node, setScrollLeft } = view;
+  useEffect(() => {
+    if (!node) return;
+    const onScroll = () => { canvas.current?.redraw(node.scrollLeft); setScrollLeft(node.scrollLeft); setOpenCut(null); };
+    node.addEventListener('scroll', onScroll, { passive: true });
+    return () => node.removeEventListener('scroll', onScroll);
+  }, [node, setScrollLeft]);
+  // A cut that is gone (restored, undone) closes its card.
+  useEffect(() => { if (openCut && !cuts.some((c) => c.gap.start === openCut.start && c.gap.end === openCut.end)) setOpenCut(null); }, [cuts, openCut]);
+
+  const snapAt = drag.snapAt === null ? null : sourceToEdited(doc, drag.snapAt);
+  const drop = drag.moving ? blocks.filter((b) => b.span.clip.id !== drag.moving?.id)[drag.moving.index] : undefined;
+  const dropX = drag.moving ? (drop ? drop.x : PAD_X + total * view.pps) : null;
+  const card = openCut ? cuts.find((c) => c.gap.start === openCut.start && c.gap.end === openCut.end) : undefined;
+  const shownFrom = view.scrollLeft - view.viewW;
+  const shownTo = view.scrollLeft + view.viewW * 2;
+  return (
+    <section ref={root} aria-label="Timeline" className="relative flex min-h-0 flex-1 flex-col bg-[#F7F8F9]">
+      <Toolbar editor={editor} view={view} />
+      <div className="flex min-h-0 flex-1 overflow-y-auto">
+        <Gutter editor={editor} peaks={peaks} laneH={laneH} height={height} />
+        <div ref={view.attach} data-testid="edit-scroller" className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden" style={{ minHeight: height }}>
+          <div onPointerDown={drag.onPointerDown} className="relative touch-pan-x select-none" style={{ width: Math.max(width, view.viewW), height }}>
+            <div data-role="ruler" className="absolute inset-x-0 top-0 z-[2] cursor-pointer border-b border-[#E3E5E8]" style={{ height: RULER_H }} />
+            <div className="absolute inset-0"><Clips editor={editor} blocks={blocks} moving={drag.moving} height={trackH} from={shownFrom} to={shownTo} /></div>
+            <div className="pointer-events-none absolute inset-0"><WaveCanvas ref={canvas} scene={{ width: view.viewW, height, pps: view.pps, total, blocks, lanes, laneH, lifted: drag.moving ?? undefined }} /></div>
+            <Guides range={selection?.kind === 'range' ? selection : null} snapX={snapAt === null ? null : PAD_X + snapAt * view.pps + shift} dropX={dropX} pps={view.pps} trackH={trackH} height={height} />
+            <Pins editor={editor} pps={view.pps} onSeek={(t) => player.seek(t)} />
+            <CutPoints cuts={cuts} open={openCut} from={shownFrom} to={shownTo} onOpen={(gap) => { setOpenCut(gap); if (gap) select(null); }} />
+            <Playhead player={player} pps={view.pps} height={height} total={total} scroller={scroller} />
+          </div>
+        </div>
+      </div>
+      {card && openCut && (
+        <CutCard gap={openCut} left={Math.max(8, Math.min((root.current?.clientWidth ?? 0) - 244, GUTTER_W + card.x - (scroller.current?.scrollLeft ?? 0) - 118))} top={44 + TRACK_TOP + GRIP_H + 8}
+          onRestore={() => { editor.ops.restore(openCut); setOpenCut(null); }} onClose={() => setOpenCut(null)} />
+      )}
+    </section>
+  );
+}

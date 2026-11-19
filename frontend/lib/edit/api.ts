@@ -1,0 +1,104 @@
+import { api } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/api-config';
+import type { EditDoc } from './doc';
+import type { PeakRate } from './timeline';
+
+/** The editor's REST calls (/api/edits, /api/tracks/:id/peaks). Shapes mirror backend controllers/editController. */
+
+export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean }
+/** One person in the take. With no separate `audio`, their sound is inside `video` (hasAudio). */
+export interface SourcePerson { id: string; name: string; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
+export interface EditSource {
+  recordingId: string; sessionKey: string; title: string; /** Length of the take, seconds. */ duration: number;
+  audioOnly: boolean; hasTranscript: boolean; people: SourcePerson[]; program?: MediaRef;
+}
+export interface Edit { id: string; name: string; recordingId: string; rev: number; doc: EditDoc; updatedAt: string }
+export interface EditSummary { id: string; name: string; recordingId: string; duration: number; updatedAt: string }
+export interface Pin { id: string; at: number; label: string; kind: 'marker' | 'chapter' }
+
+type Reply<T> = { success?: boolean; status?: number; message?: string } & Partial<T>;
+
+export const mediaUrl = (ref: MediaRef) => `${API_BASE_URL}${ref.url}`;
+
+export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSource } | 'missing' | 'failed'> {
+  const r = (await api.get(`/api/edits/${id}`)) as Reply<{ edit: Edit; source: EditSource }>;
+  if (r.success && r.edit && r.source) return { edit: r.edit, source: r.source };
+  return r.status === 404 || r.status === 400 ? 'missing' : 'failed';
+}
+
+export async function listEdits(recordingId: string): Promise<EditSummary[] | null> {
+  const r = (await api.get(`/api/edits?recordingId=${encodeURIComponent(recordingId)}`)) as Reply<{ edits: EditSummary[] }>;
+  return r.success && Array.isArray(r.edits) ? r.edits : null;
+}
+
+export async function createEdit(recordingId: string, name?: string): Promise<{ edit?: Edit; message?: string }> {
+  const r = (await api.post('/api/edits', { recordingId, ...(name ? { name } : {}) })) as Reply<{ edit: Edit }>;
+  return r.success && r.edit ? { edit: r.edit } : { message: r.message };
+}
+
+export async function duplicateEdit(id: string): Promise<Edit | null> {
+  const r = (await api.post(`/api/edits/${id}/duplicate`)) as Reply<{ edit: Edit }>;
+  return r.success && r.edit ? r.edit : null;
+}
+
+export async function deleteEdit(id: string): Promise<boolean> {
+  return Boolean(((await api.delete(`/api/edits/${id}`)) as Reply<object>).success);
+}
+
+/** `doc`: the document as the server stored it (it drops what it cannot keep). `refused`: the server will not take this document as it is (too many clips, too large); sending it again will not help. */
+export type SaveReply = { ok: true; rev: number; name: string; doc?: EditDoc } | { ok: false; conflict: boolean; refused: boolean; message?: string };
+export interface SaveBody { name?: string; doc?: EditDoc; rev: number; force?: boolean }
+
+/** Browsers let a request outlive its page only while its body is small. */
+const KEEPALIVE_MAX_BYTES = 60_000;
+
+/**
+ * Saves the name, the document or both. `conflict`: the stored edit is newer
+ * than `rev` and `force` was not set. Sent so the browser finishes it even
+ * if the tab closes mid-save (when the body is small enough to allow that).
+ */
+export async function saveEdit(id: string, body: SaveBody): Promise<SaveReply> {
+  const text = JSON.stringify(body);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/edits/${id}`, { method: 'PUT', keepalive: text.length < KEEPALIVE_MAX_BYTES, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: text });
+    const r = (await res.json().catch(() => ({}))) as Reply<{ rev: number; name: string; doc: EditDoc }>;
+    if (res.ok && r.success && typeof r.rev === 'number') return { ok: true, rev: r.rev, name: r.name ?? '', doc: r.doc };
+    return { ok: false, conflict: res.status === 409, refused: res.status === 400 || res.status === 413, message: r.message };
+  } catch {
+    return { ok: false, conflict: false, refused: false };
+  }
+}
+
+/** The same save as the page is closing; nobody is left to read the answer. */
+export function saveEditOnLeave(id: string, body: SaveBody): void {
+  const text = JSON.stringify(body);
+  void fetch(`${API_BASE_URL}/api/edits/${id}`, { method: 'PUT', keepalive: text.length < KEEPALIVE_MAX_BYTES, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: text }).catch(() => undefined);
+}
+
+/** `retryMs`: ask again after this long (still being drawn, or the drawing failed and may work later). An empty `peaks` is a file with no sound. */
+export type PeaksReply = { state: 'ready'; per: number; peaks: number[] } | { state: 'later'; retryMs: number } | { state: 'failed' };
+
+/** A track's whole waveform at `per` points a second (the browser keeps it for a day). */
+export async function loadPeaks(trackId: string, per: PeakRate): Promise<PeaksReply> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/tracks/${trackId}/peaks?per=${per}`, { credentials: 'include' });
+    if (res.status === 202) return { state: 'later', retryMs: 0 };
+    if (res.status === 500 || res.status === 429) return { state: 'later', retryMs: 60_000 };
+    if (!res.ok) return { state: 'failed' };
+    const body = (await res.json()) as { per?: number; peaks?: number[] };
+    return Array.isArray(body.peaks) ? { state: 'ready', per: body.per ?? per, peaks: body.peaks } : { state: 'failed' };
+  } catch {
+    return { state: 'failed' };
+  }
+}
+
+/** The take's marked moments and chapter starts, as pins for the timeline (SOURCE seconds). */
+export async function loadPins(recordingId: string): Promise<Pin[]> {
+  const [m, c] = await Promise.all([
+    api.get(`/api/recordings/${recordingId}/markers`) as Promise<Reply<{ markers: Array<{ id: string; at: number; label?: string }> }>>,
+    api.get(`/api/recordings/${recordingId}/chapters`) as Promise<Reply<{ chapters: Array<{ id: string; start: number; title: string }> }>>,
+  ]);
+  const markers: Pin[] = (m.markers ?? []).map((x) => ({ id: `m-${x.id}`, at: x.at, label: x.label || 'Marked moment', kind: 'marker' }));
+  const chapters: Pin[] = (c.chapters ?? []).map((x) => ({ id: `c-${x.id}`, at: x.start, label: x.title, kind: 'chapter' }));
+  return [...markers, ...chapters].sort((a, b) => a.at - b.at);
+}

@@ -12,6 +12,7 @@ import { TakeAudio, voicesOf } from './TakeAudio';
 import { SessionMoments } from './SessionMoments';
 import { SessionTranscript } from './SessionTranscript';
 import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
+import { TakeEdits } from './TakeEdits';
 import { length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
 
 /**
@@ -62,6 +63,7 @@ function Overview({ item, takeId, onTake, onMode }: { item: SessionDetail; takeI
         </dl>
         <div className="space-y-2">
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
+          {take.duration > 0 && <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} />}
           <button type="button" onClick={() => onMode('files')} className={`w-full ${BTN_SECONDARY}`}>Get the files</button>
         </div>
       </aside>

@@ -1,0 +1,235 @@
+/**
+ * The editor's document (EditDoc v1) and the pure rules for changing it.
+ * Mirrors backend/src/utils/editSchema.ts (the server cleans whatever is
+ * saved; these rules keep the editor from making something it would change).
+ *
+ * Two clocks: SOURCE time is seconds into the take as it was recorded; EDITED
+ * time is seconds into the result, with the kept clips laid end to end in
+ * their order. A cut is a part of the take no clip covers. The take itself is
+ * never changed, so anything removed can be brought back.
+ * Checked by lib/edit/__checks__/doc.check.mjs.
+ */
+
+import type { Layer } from '@/lib/stage/scene';
+
+export type EditFormat = 'landscape' | 'portrait' | 'square';
+export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
+export interface EditClip { id: string; start: number; end: number }
+export interface EditPerson { hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number }
+export interface EditLayout { id: string; at: number; kind: LayoutKind; focus?: string }
+export interface EditOverlay { id: string; start: number; end: number; layer: Layer }
+export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean }
+export interface EditDoc {
+  v: 1;
+  format: EditFormat;
+  /** What is kept, in playback order, in SOURCE seconds. May be reordered. */
+  clips: EditClip[];
+  /** Per person, keyed by participantId. */
+  people: Record<string, EditPerson>;
+  /** Layout over SOURCE time: applies from `at` until the next entry. */
+  layouts: EditLayout[];
+  overlays: EditOverlay[];
+  sounds: EditSound[];
+  captions: { on: boolean; style: string };
+  audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean };
+}
+
+/** The shortest clip the server keeps. */
+export const MIN_CLIP_SEC = 0.05;
+/** One frame of the preview, for stepping. */
+export const FRAME_SEC = 1 / 30;
+const EPS = 0.0005;
+
+export const round3 = (n: number) => Math.round(n * 1000) / 1000;
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+export const clipLength = (c: EditClip) => c.end - c.start;
+
+let counter = 0;
+/** Short ids the server accepts (letters, digits, up to 40). */
+export const newClipId = () => `c${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+/** Length of the result in seconds. */
+export function totalLength(doc: EditDoc): number {
+  return round3(doc.clips.reduce((sum, c) => sum + clipLength(c), 0));
+}
+
+export interface Span { clip: EditClip; index: number; /** EDITED time the clip starts and ends at. */ from: number; to: number }
+
+/** Every clip with where it sits in edited time. */
+export function spans(doc: EditDoc): Span[] {
+  let at = 0;
+  return doc.clips.map((clip, index) => {
+    const from = at;
+    at += clipLength(clip);
+    return { clip, index, from, to: at };
+  });
+}
+
+/** The clip playing at an edited time, and the source time shown. A boundary belongs to the clip that starts there; the very end to the last clip. */
+export function locate(doc: EditDoc, edited: number): (Span & { source: number }) | null {
+  const all = spans(doc);
+  if (all.length === 0) return null;
+  const t = clamp(edited, 0, all[all.length - 1].to);
+  const hit = all.find((s) => t < s.to - EPS) ?? all[all.length - 1];
+  return { ...hit, source: clamp(hit.clip.start + (t - hit.from), hit.clip.start, hit.clip.end) };
+}
+
+export function editedToSource(doc: EditDoc, edited: number): number {
+  return locate(doc, edited)?.source ?? 0;
+}
+
+/** Where a source moment plays in the result; null when it was cut. A clip's start is inside it, its end is not (unless nothing follows there). */
+export function sourceToEdited(doc: EditDoc, source: number): number | null {
+  const all = spans(doc);
+  const inside = all.find((s) => source >= s.clip.start - EPS && source < s.clip.end - EPS);
+  if (inside) return round3(inside.from + Math.max(0, source - inside.clip.start));
+  const atEnd = all.find((s) => Math.abs(source - s.clip.end) <= EPS);
+  return atEnd ? round3(atEnd.to) : null;
+}
+
+const withClips = (doc: EditDoc, clips: EditClip[]): EditDoc => ({ ...doc, clips });
+const keepable = (c: EditClip) => round3(c.end - c.start) >= MIN_CLIP_SEC;
+const tidy = (c: EditClip): EditClip => ({ id: c.id, start: round3(c.start), end: round3(c.end) });
+
+/** Cuts the clip under an edited time in two. Null when that would leave a piece too short to keep (at or beside an edge). */
+export function splitAt(doc: EditDoc, edited: number): EditDoc | null {
+  const hit = locate(doc, edited);
+  if (!hit) return null;
+  const at = round3(hit.source);
+  if (at - hit.clip.start < MIN_CLIP_SEC || hit.clip.end - at < MIN_CLIP_SEC) return null;
+  const clips = [...doc.clips];
+  clips.splice(hit.index, 1, { id: hit.clip.id, start: hit.clip.start, end: at }, { id: newClipId(), start: at, end: hit.clip.end });
+  return withClips(doc, clips);
+}
+
+/**
+ * Removes an edited-time range; what follows closes up (ripple). Pieces too
+ * short to keep go with it. Null when nothing would change or nothing would
+ * be left (an edit keeps at least one part of the take).
+ */
+export function deleteRange(doc: EditDoc, from: number, to: number): EditDoc | null {
+  const a = Math.max(0, Math.min(from, to));
+  const b = Math.max(from, to);
+  if (b - a < EPS) return null;
+  const out: EditClip[] = [];
+  for (const s of spans(doc)) {
+    if (s.to <= a + EPS || s.from >= b - EPS) { out.push(s.clip); continue; }
+    const head = { id: s.clip.id, start: s.clip.start, end: s.clip.start + (a - s.from) };
+    const tail = { id: a > s.from + EPS ? newClipId() : s.clip.id, start: s.clip.start + (b - s.from), end: s.clip.end };
+    if (a > s.from + EPS && keepable(head)) out.push(tidy(head));
+    if (b < s.to - EPS && keepable(tail)) out.push(tidy(tail));
+  }
+  if (out.length === 0) return null;
+  if (out.length === doc.clips.length && out.every((c, i) => c === doc.clips[i])) return null;
+  return withClips(doc, out);
+}
+
+/** Removes one whole clip. Null when it is the only one. */
+export function removeClip(doc: EditDoc, id: string): EditDoc | null {
+  if (doc.clips.length < 2 || !doc.clips.some((c) => c.id === id)) return null;
+  return withClips(doc, doc.clips.filter((c) => c.id !== id));
+}
+
+export type ClipEdge = 'start' | 'end';
+
+/**
+ * How far a clip's edge may go, in source seconds: not past the take, not
+ * shorter than the shortest clip, and not into a part another clip already
+ * shows (each moment of the take plays once, so "what was removed" stays a
+ * plain answer).
+ */
+export function trimBounds(doc: EditDoc, id: string, edge: ClipEdge, duration: number): { min: number; max: number } | null {
+  const clip = doc.clips.find((c) => c.id === id);
+  if (!clip) return null;
+  const others = doc.clips.filter((c) => c.id !== id);
+  if (edge === 'start') {
+    const wall = others.filter((c) => c.end <= clip.start + EPS).reduce((m, c) => Math.max(m, c.end), 0);
+    return { min: wall, max: round3(clip.end - MIN_CLIP_SEC) };
+  }
+  const wall = others.filter((c) => c.start >= clip.end - EPS).reduce((m, c) => Math.min(m, c.start), duration);
+  return { min: round3(clip.start + MIN_CLIP_SEC), max: wall };
+}
+
+/** Moves one edge of a clip to a source time, held inside `trimBounds`. Null when nothing changes. */
+export function trimClip(doc: EditDoc, id: string, edge: ClipEdge, toSource: number, duration: number): EditDoc | null {
+  const bounds = trimBounds(doc, id, edge, duration);
+  if (!bounds || bounds.max < bounds.min) return null;
+  const to = round3(clamp(toSource, bounds.min, bounds.max));
+  const clip = doc.clips.find((c) => c.id === id);
+  if (!clip || Math.abs(clip[edge] - to) < EPS) return null;
+  return withClips(doc, doc.clips.map((c) => (c.id === id ? { ...c, [edge]: to } : c)));
+}
+
+/** Puts a clip at another place in the order (`toIndex` counts the list without it). Null when it would not move. */
+export function moveClip(doc: EditDoc, id: string, toIndex: number): EditDoc | null {
+  const from = doc.clips.findIndex((c) => c.id === id);
+  if (from < 0) return null;
+  const rest = doc.clips.filter((c) => c.id !== id);
+  const to = clamp(Math.round(toIndex), 0, rest.length);
+  if (to === from) return null;
+  rest.splice(to, 0, doc.clips[from]);
+  return withClips(doc, rest);
+}
+
+/** A part of the take no clip shows. `after` / `before`: the clips it sits between in the take, when they touch it. */
+export interface Removed { start: number; end: number; after?: string; before?: string }
+
+/** Everything cut from the take, in source order. */
+export function removedSections(doc: EditDoc, duration: number): Removed[] {
+  const sorted = [...doc.clips].sort((a, b) => a.start - b.start);
+  const out: Removed[] = [];
+  let at = 0;
+  let prev: EditClip | undefined;
+  for (const c of sorted) {
+    if (c.start - at >= MIN_CLIP_SEC) out.push({ start: round3(at), end: round3(c.start), after: prev && Math.abs(prev.end - at) <= EPS ? prev.id : undefined, before: c.id });
+    if (c.end > at) { at = c.end; prev = c; }
+  }
+  if (duration - at >= MIN_CLIP_SEC) out.push({ start: round3(at), end: round3(duration), after: prev?.id });
+  return out;
+}
+
+/**
+ * Brings a removed part back. It rejoins the clip it was cut from: when the
+ * clips on both sides sit next to each other they become one again; otherwise
+ * the clip before it (or else the one after) grows over it. With no clip
+ * touching it, it returns as its own clip in take order.
+ */
+export function restoreSection(doc: EditDoc, start: number, end: number): EditDoc | null {
+  if (end - start < EPS) return null;
+  const i = doc.clips.findIndex((c) => Math.abs(c.end - start) <= EPS);
+  const j = doc.clips.findIndex((c) => Math.abs(c.start - end) <= EPS);
+  const clips = [...doc.clips];
+  if (i >= 0 && j === i + 1) clips.splice(i, 2, { id: clips[i].id, start: clips[i].start, end: clips[j].end });
+  else if (i >= 0) clips[i] = { ...clips[i], end: round3(end) };
+  else if (j >= 0) clips[j] = { ...clips[j], start: round3(start) };
+  else {
+    const at = clips.findIndex((c) => c.start >= end - EPS);
+    clips.splice(at < 0 ? clips.length : at, 0, { id: newClipId(), start: round3(start), end: round3(end) });
+  }
+  return withClips(doc, clips);
+}
+
+/** The layout showing at a source time: the last entry at or before it (a grid when there is none). */
+export function layoutAt(doc: EditDoc, source: number): EditLayout {
+  let current: EditLayout | undefined;
+  for (const l of doc.layouts) if (l.at <= source + EPS && (!current || l.at >= current.at)) current = l;
+  return current ?? doc.layouts[0] ?? { id: 'default', at: 0, kind: 'grid' };
+}
+
+/** How a person is shown and heard, with the defaults filled in. */
+export function mixOf(doc: EditDoc, personId: string): Required<EditPerson> {
+  const p = doc.people[personId] ?? {};
+  return { hidden: p.hidden === true, muted: p.muted === true, volume: typeof p.volume === 'number' ? clamp(p.volume, 0, 2) : 1 };
+}
+
+export function setPerson(doc: EditDoc, personId: string, patch: EditPerson): EditDoc {
+  return { ...doc, people: { ...doc.people, [personId]: { ...doc.people[personId], ...patch } } };
+}
+
+/** "3.2 s", "1 min 4 s": a length in the words used for undo steps and cut points. */
+export function spoken(sec: number): string {
+  const s = Math.max(0, sec);
+  if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+  const m = Math.floor(s / 60);
+  return `${m} min ${Math.round(s - m * 60)} s`;
+}

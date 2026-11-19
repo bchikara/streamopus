@@ -20,9 +20,11 @@ const STRIP = ['--experimental-strip-types', '--no-warnings'];
 
 /** cwd, command, args, and what it needs running: 'db' (Mongo + Redis) or 'r2' (also R2 keys). */
 const CHECKS = [
+  ['frontend', 'node', ['components/tape/library/__checks__/chapterText.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/local-devices.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/voice-follow.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/clips/__checks__/adjust.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/doc.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/segmented-take.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/take-journal.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/take-origin.check.mjs']],
@@ -38,7 +40,12 @@ const CHECKS = [
   ['backend', 'node', ['src/services/__checks__/clip-render.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-adjust.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-detection.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/chapters.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-marks.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-schema.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/peaks.check.ts']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
 ];
 

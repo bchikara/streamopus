@@ -1,0 +1,142 @@
+import { mediaUrl, type EditSource, type MediaRef } from '../api';
+
+/**
+ * One media file of the take in the preview (a person's camera, screen or
+ * voice), held as two elements, "decks". The active deck plays; the other
+ * waits, already seeked to where playback will land after the next cut, so
+ * crossing a cut is a swap and not a seek (a seek stalls picture and sound
+ * while the browser finds a keyframe). The second deck is only made when the
+ * edit has a cut to cross.
+ */
+
+export type ChannelKind = 'camera' | 'screen' | 'voice';
+export interface ChannelSpec { id: string; personId: string; kind: ChannelKind; ref: MediaRef; visual: boolean; /** This file carries sound that should be heard. */ audible: boolean }
+/** `absent`: the file ended before this moment (the person had left). */
+export type ChannelStatus = 'loading' | 'buffering' | 'ready' | 'absent' | 'failed' | 'idle';
+
+export const channelId = (personId: string, kind: ChannelKind) => `${personId}:${kind}`;
+
+/** Every file the preview plays. A camera file is heard only when the person has no separate voice file. */
+export function channelsOf(source: EditSource): ChannelSpec[] {
+  const out: ChannelSpec[] = [];
+  for (const p of source.people) {
+    if (p.video) out.push({ id: channelId(p.id, 'camera'), personId: p.id, kind: 'camera', ref: p.video, visual: true, audible: !p.audio && p.video.hasAudio === true });
+    if (p.screen) out.push({ id: channelId(p.id, 'screen'), personId: p.id, kind: 'screen', ref: p.screen, visual: true, audible: p.screen.hasAudio === true });
+    if (p.audio) out.push({ id: channelId(p.id, 'voice'), personId: p.id, kind: 'voice', ref: p.audio, visual: false, audible: true });
+  }
+  return out;
+}
+
+export interface Deck { el: HTMLMediaElement; gain: GainNode | null; /** Where it was last sent, SOURCE seconds. */ target: number | null }
+
+/** The Web Audio side: one context, a gain per deck (for the short fades at a cut) into a gain per channel (the person's volume, up to 2x). */
+export class AudioGraph {
+  readonly ctx: AudioContext | null;
+  constructor() {
+    const Ctor = typeof window !== 'undefined' ? window.AudioContext : undefined;
+    this.ctx = Ctor ? new Ctor() : null;
+  }
+  resume(): void { if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => undefined); }
+  close(): void { if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => undefined); }
+}
+
+const FADE_SEC = 0.008;
+
+export class Channel {
+  readonly decks: Deck[] = [];
+  active = 0;
+  status: ChannelStatus = 'loading';
+  failed = false;
+  steering = false;
+  /** Smoothed slip from the clock, seconds (pictures only; see the engine's `correct`). */
+  slip = 0;
+  /** Shown or heard right now; a channel that is neither is left paused. */
+  needed = true;
+  private host: HTMLElement | null = null;
+  private out: GainNode | null = null;
+  private volume = 1;
+
+  constructor(readonly spec: ChannelSpec, private graph: AudioGraph, private onError: () => void) {
+    if (graph.ctx && spec.audible) { this.out = graph.ctx.createGain(); this.out.connect(graph.ctx.destination); }
+    this.decks.push(this.makeDeck(true));
+  }
+
+  get deck(): Deck { return this.decks[this.active]; }
+  /** Where this file really ends: the shorter of what the server says and what the browser found. */
+  get end(): number {
+    const found = this.deck.el.duration;
+    return Number.isFinite(found) && found > 0 ? Math.min(found, this.spec.ref.duration) : this.spec.ref.duration;
+  }
+  get standby(): Deck | undefined { return this.decks[1 - this.active]; }
+
+  private makeDeck(live: boolean): Deck {
+    const el = document.createElement(this.spec.visual ? 'video' : 'audio');
+    el.crossOrigin = 'use-credentials';
+    el.preload = 'auto';
+    if (el instanceof HTMLVideoElement) el.playsInline = true;
+    el.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:${this.spec.kind === 'screen' ? 'contain' : 'cover'};opacity:${live ? 1 : 0}`;
+    el.addEventListener('error', () => { this.failed = true; this.onError(); });
+    let gain: GainNode | null = null;
+    if (!this.spec.audible) el.muted = true;
+    else if (this.graph.ctx && this.out) {
+      gain = this.graph.ctx.createGain();
+      gain.gain.value = live ? 1 : 0;
+      this.graph.ctx.createMediaElementSource(el).connect(gain).connect(this.out);
+    }
+    el.src = mediaUrl(this.spec.ref);
+    if (this.host && this.spec.visual) this.host.appendChild(el);
+    return { el, gain, target: null };
+  }
+
+  /** Puts the picture inside a tile (or takes it out, with null). */
+  attach(host: HTMLElement | null): void {
+    this.host = host;
+    if (!this.spec.visual) return;
+    for (const d of this.decks) { if (host) host.appendChild(d.el); else d.el.remove(); }
+  }
+
+  /** 0 when muted; above 1 needs the Web Audio path (an element alone stops at 1). */
+  setVolume(volume: number): void {
+    this.volume = volume;
+    if (this.out && this.graph.ctx) this.out.gain.setTargetAtTime(volume, this.graph.ctx.currentTime, 0.01);
+    else for (const d of this.decks) { d.el.volume = Math.min(1, volume); }
+  }
+
+  seek(deck: Deck, source: number): void {
+    deck.target = source;
+    deck.el.currentTime = source;
+  }
+
+  /** Gets the waiting deck ready at a source time (makes it on first use). */
+  prepare(source: number): void {
+    if (this.failed) return;
+    if (this.decks.length < 2) { this.decks.push(this.makeDeck(false)); if (!this.out) this.decks[1].el.volume = Math.min(1, this.volume); }
+    const d = this.standby;
+    if (d && (d.target === null || Math.abs(d.target - source) > 0.001)) this.seek(d, source);
+  }
+
+  /** True when the waiting deck sits at `source`, loaded and still. */
+  standbyReadyAt(source: number): boolean {
+    const d = this.standby;
+    return Boolean(d && d.target !== null && Math.abs(d.target - source) <= 0.001 && d.el.readyState >= 2 && !d.el.seeking);
+  }
+
+  /** The waiting deck takes over (picture swaps, sound cross-fades over a few milliseconds so the cut does not click). */
+  swap(): void {
+    const from = this.deck;
+    this.active = 1 - this.active;
+    const to = this.deck;
+    from.el.pause();
+    from.el.style.opacity = '0';
+    to.el.style.opacity = '1';
+    const now = this.graph.ctx?.currentTime ?? 0;
+    from.gain?.gain.setTargetAtTime(0, now, FADE_SEC / 3);
+    to.gain?.gain.setTargetAtTime(1, now, FADE_SEC / 3);
+    this.steering = false;
+  }
+
+  destroy(): void {
+    for (const d of this.decks) { d.el.pause(); d.el.removeAttribute('src'); d.el.load(); d.el.remove(); d.gain?.disconnect(); }
+    this.out?.disconnect();
+  }
+}

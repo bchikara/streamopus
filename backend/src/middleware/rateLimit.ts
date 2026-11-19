@@ -140,3 +140,16 @@ export const inviteLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: 'Too many invites sent in the last hour. Try again later.' },
 });
+
+/**
+ * The video editor: saves (it saves by itself while you work) and waveform
+ * reads, per signed-in person. Far above what one editor does; a ceiling for a script.
+ */
+export const editorLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 1500,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many requests from the editor. Try again in a few minutes.' },
+});

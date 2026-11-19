@@ -1,0 +1,64 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { editedToSource, layoutAt, type EditFormat } from '@/lib/edit/doc';
+import { canvasOf, seatRects } from '@/lib/edit/layout';
+import type { Editor } from '../editor';
+import { useEditedTime } from '../usePlayer';
+import { seatsOf } from './seats';
+import { Tile } from './Tile';
+import { Transport } from './Transport';
+
+/**
+ * The preview: the take as edited, on the chosen canvas, with the transport
+ * under it (Descript and Riverside keep the canvas above the timeline with
+ * play, time and the canvas shape right below). The canvas is three stacked
+ * layers so later work has a place to go without touching the people:
+ *   1. people  - tiles laid out by lib/edit/layout.ts from doc.layouts
+ *   2. overlay - `overlay` prop: a SceneRenderer / LayerStage drawing
+ *                doc.overlays goes here (same percent-of-canvas coordinates)
+ *   3. captions - `captions` prop
+ */
+
+/** Largest canvas of the given shape that fits the area. */
+function useFit(aspect: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { ref, w: box.w ? Math.max(120, Math.min(box.w, box.h * aspect)) : 0 };
+}
+
+export function Preview({ editor, overlay, captions }: { editor: Editor; overlay?: ReactNode; captions?: ReactNode }) {
+  const { source, store, player, playing } = editor;
+  const format: EditFormat = store.doc.format;
+  const canvas = canvasOf(format);
+  const fit = useFit(canvas.w / canvas.h);
+  const shell = useRef<HTMLDivElement>(null);
+  // The layout only changes at a layout entry, so a few looks a second is plenty.
+  const t = useEditedTime(player, 5);
+  const seats = useMemo(() => seatsOf(source, store.doc), [source, store.doc]);
+  const layout = layoutAt(store.doc, editedToSource(store.doc, t));
+  const rects = useMemo(() => seatRects(seats, { kind: layout.kind, focus: layout.focus }, format), [seats, layout.kind, layout.focus, format]);
+
+  return (
+    <section ref={shell} aria-label="Preview" className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#ECEDEF] [&:fullscreen]:bg-black">
+      <div ref={fit.ref} className="grid min-h-0 flex-1 place-items-center overflow-hidden p-3">
+        <div data-canvas={format} className="relative overflow-hidden rounded-[10px] bg-[#121316]" style={{ width: fit.w || undefined, aspectRatio: `${canvas.w} / ${canvas.h}`, containerType: 'inline-size' }}>
+          <div data-layer="people" className="absolute inset-0">
+            {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} />)}
+            {seats.length === 0 && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">Everyone is hidden. Show someone in People.</p>}
+          </div>
+          {overlay && <div data-layer="overlay" className="pointer-events-none absolute inset-0">{overlay}</div>}
+          {captions && <div data-layer="captions" className="pointer-events-none absolute inset-0">{captions}</div>}
+        </div>
+      </div>
+      <Transport editor={editor} shell={shell} />
+    </section>
+  );
+}

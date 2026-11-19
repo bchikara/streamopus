@@ -46,6 +46,7 @@ import templateRoutes from './routes/templateRoutes';
 import voiceRoutes from './routes/voiceRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
+import trackRoutes from './routes/trackRoutes';
 import exportRoutes from './routes/exportRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
@@ -165,6 +166,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/brands', brandRoutes);
   app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
+  app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {

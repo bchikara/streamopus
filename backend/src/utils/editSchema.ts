@@ -1,0 +1,207 @@
+import { randomUUID } from 'crypto';
+import { sanitizeLayer, type Layer } from './sceneSchema';
+
+/**
+ * The video editor's document (EditDoc v1), stored in Edit.timeline.
+ * An edit never changes the take: it says which parts of it are kept and in
+ * what order, how people are shown and heard, and what is added on top.
+ * Everything the editor sends goes through `sanitizeEditDoc` before it is
+ * saved: times are kept inside the take, numbers are finite and rounded to a
+ * millisecond, unknown keys are dropped, and added media must be Cue's own
+ * asset address or https (the same rule as scene media).
+ */
+
+export const EDIT_FORMATS = ['landscape', 'portrait', 'square'] as const;
+export const LAYOUT_KINDS = ['grid', 'speaker', 'solo', 'split', 'pip', 'screen'] as const;
+export const LOUDNESS = ['off', '-14', '-16'] as const;
+
+export interface EditClip { id: string; start: number; end: number }
+export interface EditPerson { hidden?: boolean; muted?: boolean; volume?: number }
+export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
+export interface EditOverlay { id: string; start: number; end: number; layer: Layer }
+export interface EditSound {
+  id: string; src: string; name: string; at: number; start: number; end: number; volume: number;
+  fadeIn?: number; fadeOut?: number; duck?: boolean;
+}
+export interface EditDoc {
+  v: 1;
+  format: (typeof EDIT_FORMATS)[number];
+  /** What is kept, in playback order, in SOURCE seconds of the take. A cut is a gap between clips. */
+  clips: EditClip[];
+  /** Per person, keyed by participantId. */
+  people: Record<string, EditPerson>;
+  /** Layout over time, anchored to SOURCE time: applies from `at` until the next entry. */
+  layouts: EditLayout[];
+  /** A scene layer shown between two SOURCE times. */
+  overlays: EditOverlay[];
+  /** Added sound, placed on EDITED time. */
+  sounds: EditSound[];
+  captions: { on: boolean; style: string };
+  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean };
+}
+
+export type SanitizedEdit = { ok: true; doc: EditDoc } | { ok: false; message: string };
+
+export const MAX_CLIPS = 2000;
+export const MAX_OVERLAYS = 200;
+export const MAX_SOUNDS = 50;
+export const MAX_LAYOUTS = 500;
+export const MAX_PEOPLE = 100;
+export const MIN_CLIP_SEC = 0.05;
+/** The longest an edit may run (added sounds are placed on edited time, which clips can repeat). */
+const MAX_EDITED_SEC = 24 * 3600;
+const MAX_FADE_SEC = 30;
+
+type Raw = Record<string, unknown>;
+const isObject = (v: unknown): v is Raw => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const clamp = (n: number, min: number, max: number) => round3(Math.min(max, Math.max(min, n)));
+const oneOf = <T extends string>(v: unknown, options: readonly T[], dflt: T): T => (options.includes(v as T) ? (v as T) : dflt);
+const PERSON_ID = /^[0-9a-f]{24}$/i;
+
+/** Keeps a short id, makes one when it is missing, malformed or already used in the same list. */
+function idMaker(): (v: unknown) => string {
+  const used = new Set<string>();
+  return (v) => {
+    let id = typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : '';
+    while (!id || used.has(id)) id = randomUUID().slice(0, 8);
+    used.add(id);
+    return id;
+  };
+}
+
+function soundSrc(v: unknown): string {
+  const s = typeof v === 'string' ? v.slice(0, 500) : '';
+  return /^\/api\/setups\/assets\/[\w.-]+$/.test(s) || /^https:\/\/\S+$/.test(s) ? s : '';
+}
+
+/** A [start, end] pair kept inside [0, max] and at least the shortest clip long, or null. */
+function span(startRaw: unknown, endRaw: unknown, max: number): { start: number; end: number } | null {
+  if (!finite(startRaw) || !finite(endRaw)) return null;
+  const start = clamp(startRaw, 0, max);
+  const end = clamp(endRaw, 0, max);
+  return round3(end - start) >= MIN_CLIP_SEC ? { start, end } : null;
+}
+
+function clips(raw: unknown[], duration: number): EditClip[] {
+  const id = idMaker();
+  const out: EditClip[] = [];
+  for (const item of raw) {
+    if (!isObject(item)) continue;
+    const s = span(item.start, item.end, duration);
+    if (s) out.push({ id: id(item.id), ...s });
+  }
+  return out;
+}
+
+function people(raw: unknown): Record<string, EditPerson> {
+  const out: Record<string, EditPerson> = {};
+  if (!isObject(raw)) return out;
+  for (const [key, value] of Object.entries(raw).slice(0, MAX_PEOPLE)) {
+    if (!PERSON_ID.test(key) || !isObject(value)) continue;
+    const p: EditPerson = {};
+    if (typeof value.hidden === 'boolean') p.hidden = value.hidden;
+    if (typeof value.muted === 'boolean') p.muted = value.muted;
+    if (finite(value.volume)) p.volume = clamp(value.volume, 0, 2);
+    out[key.toLowerCase()] = p;
+  }
+  return out;
+}
+
+function layouts(raw: unknown[], duration: number): EditLayout[] {
+  const id = idMaker();
+  const out: EditLayout[] = [];
+  for (const item of raw) {
+    if (!isObject(item) || !LAYOUT_KINDS.includes(item.kind as EditLayout['kind'])) continue;
+    const focus = typeof item.focus === 'string' && PERSON_ID.test(item.focus) ? item.focus.toLowerCase() : undefined;
+    out.push({ id: id(item.id), at: clamp(finite(item.at) ? item.at : 0, 0, duration), kind: item.kind as EditLayout['kind'], ...(focus ? { focus } : {}) });
+  }
+  // Array.sort is stable: entries at the same time keep the order they were sent in.
+  out.sort((a, b) => a.at - b.at);
+  return out.length ? out : [{ id: id(undefined), at: 0, kind: 'grid' }];
+}
+
+function overlays(raw: unknown[], duration: number): EditOverlay[] {
+  const id = idMaker();
+  const out: EditOverlay[] = [];
+  for (const item of raw) {
+    if (!isObject(item)) continue;
+    const s = span(item.start, item.end, duration);
+    const layer = sanitizeLayer(item.layer);
+    if (s && layer) out.push({ id: id(item.id), ...s, layer });
+  }
+  return out;
+}
+
+function sounds(raw: unknown[]): EditSound[] {
+  const id = idMaker();
+  const out: EditSound[] = [];
+  for (const item of raw) {
+    if (!isObject(item)) continue;
+    const src = soundSrc(item.src);
+    const s = span(item.start, item.end, MAX_EDITED_SEC);
+    if (!src || !s) continue;
+    const sound: EditSound = {
+      id: id(item.id), src, name: typeof item.name === 'string' ? item.name.trim().slice(0, 120) : '',
+      at: clamp(finite(item.at) ? item.at : 0, 0, MAX_EDITED_SEC), ...s,
+      volume: clamp(finite(item.volume) ? item.volume : 1, 0, 2),
+    };
+    if (finite(item.fadeIn)) sound.fadeIn = clamp(item.fadeIn, 0, MAX_FADE_SEC);
+    if (finite(item.fadeOut)) sound.fadeOut = clamp(item.fadeOut, 0, MAX_FADE_SEC);
+    if (typeof item.duck === 'boolean') sound.duck = item.duck;
+    out.push(sound);
+  }
+  return out;
+}
+
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/**
+ * A clean EditDoc from whatever the editor sent, or a plain reason when it
+ * cannot be used (not an object, no usable clip, more items than an edit may
+ * hold). Never throws. `sourceDuration` is the take's length in seconds.
+ */
+export function sanitizeEditDoc(input: unknown, sourceDuration: number): SanitizedEdit {
+  try {
+    if (!isObject(input)) return { ok: false, message: 'The edit is not readable.' };
+    if (!finite(sourceDuration) || sourceDuration < MIN_CLIP_SEC) return { ok: false, message: 'This take has nothing to edit yet.' };
+    const duration = round3(sourceDuration);
+    if (list(input.clips).length > MAX_CLIPS) return { ok: false, message: `An edit can hold up to ${MAX_CLIPS} clips.` };
+    if (list(input.overlays).length > MAX_OVERLAYS) return { ok: false, message: `An edit can hold up to ${MAX_OVERLAYS} added layers.` };
+    if (list(input.sounds).length > MAX_SOUNDS) return { ok: false, message: `An edit can hold up to ${MAX_SOUNDS} added sounds.` };
+    if (list(input.layouts).length > MAX_LAYOUTS) return { ok: false, message: `An edit can hold up to ${MAX_LAYOUTS} layout changes.` };
+
+    const kept = clips(list(input.clips), duration);
+    if (kept.length === 0) return { ok: false, message: 'Keep at least one part of the take.' };
+    const captions = isObject(input.captions) ? input.captions : {};
+    const audio = isObject(input.audio) ? input.audio : {};
+    const doc: EditDoc = {
+      v: 1,
+      format: oneOf(input.format, EDIT_FORMATS, 'landscape'),
+      clips: kept,
+      people: people(input.people),
+      layouts: layouts(list(input.layouts), duration),
+      overlays: overlays(list(input.overlays), duration),
+      sounds: sounds(list(input.sounds)),
+      captions: {
+        on: captions.on === true,
+        style: typeof captions.style === 'string' && /^[\w-]{1,40}$/.test(captions.style) ? captions.style : 'default',
+      },
+      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}) },
+    };
+    return { ok: true, doc };
+  } catch {
+    return { ok: false, message: 'The edit is not readable.' };
+  }
+}
+
+/** A new edit: the whole take in one clip, everyone in a grid, captions off. */
+export function defaultEditDoc(sourceDuration: number): SanitizedEdit {
+  return sanitizeEditDoc({ clips: [{ start: 0, end: sourceDuration }], layouts: [{ at: 0, kind: 'grid' }] }, sourceDuration);
+}
+
+/** How long the edit plays: the kept parts added up. */
+export function editedDuration(doc: Pick<EditDoc, 'clips'>): number {
+  return round3(doc.clips.reduce((sum, c) => sum + (c.end - c.start), 0));
+}

@@ -1,0 +1,376 @@
+CREATOR EDITOR RESEARCH: RIVERSIDE INVENTORY, GAPS, USER EVIDENCE, MASTER FEATURE LIST
+Researched 2026-11-18. Web only, no code or files changed. Scope follows the coordinator's mid-task change: the target is "what an editor for podcasters and video creators should have", with Riverside as one input.
+
+=====================================================================
+0. HOW FAR TO TRUST THIS
+=====================================================================
+- Riverside's help centre (support.riverside.com) refuses automated fetches (403). Every Riverside help fact below comes from search-engine extracts of the official article, not the page itself. I tag these CONFIRMED-S (official article, read via search extract). Step-level detail and exact UI labels need an in-product check before they go into a spec verbatim. I tried one direct request with a browser user agent early on; it was blocked by the permission system and I did not pursue workarounds or archive mirrors.
+- CONFIRMED = official page fetched directly. REPORTED = third party. NOT FOUND = looked, nothing found (this does not prove absence).
+- All pages were read through a summarising fetch tool, so "quotes" are extractor output. Spot-check any quote before publishing it.
+- Reddit could not be read at all (blocked for fetch and absent from search). G2 and Capterra returned 403; they are covered only through mirrors and search summaries. User evidence therefore leans on Trustpilot (skews to angry and billing complaints), Descript's public feature board (vote counts), Product Hunt, and practitioner blogs.
+- Riverside rebuilt its editor on 2026-07-16 ("The New Riverside Editor", part of Riverside 2.0). User complaints dated before that describe the old editor; I mark them [OLD] / [NEW].
+- Podcastle rebranded to Async in January 2026 (async.com).
+- URL shorthand: S/<id> = https://support.riverside.com/hc/en-us/articles/<id>. UPD = https://riverside.com/university/product-updates (fetched). VE = https://riverside.com/video-editor (fetched). COT-N = https://cotovan.com/post/riversides-new-editor-a-complete-walkthrough-of-the-redesigned-workspace/ (third-party walkthrough, Aug 2026, fetched). COT-P = https://cotovan.com/post/master-precision-editing-in-riverside-the-complete-guide/. D/ = https://help.descript.com/.
+
+=====================================================================
+1. RIVERSIDE EDITOR FEATURE INVENTORY (as of Nov 2026)
+=====================================================================
+
+1.1 Project / edits model
+- Recordings vs Edits: Recordings tab holds raw session tracks; Edits tab holds drafts made in the editor. CONFIRMED-S S/5260088456221
+- Left sidebar in the new editor: Source files, Edits, Magic Clips, Exports, Assets, Show notes, Snapshots; switch edits without leaving the editor; right-click an edit to rename, duplicate, export, copy preview link, remove. REPORTED COT-N
+- Duplicate an edit: Edits tab > three-dot menu > Duplicate; copy is named "Copy of {name}"; comments do not carry over. CONFIRMED-S S/11041522613789
+- Duplicate a section inside an edit (transcript menu; duplicates in transcript and timeline). CONFIRMED-S S/15959513434909
+- "Create new edit from selected text" and "Keep only" selected text. CONFIRMED-S S/9981986403997
+- Version history: saved versions, preview and restore (shipped 2026-06-18). CONFIRMED-S S/16673658517277, CONFIRMED UPD. Snapshots about every 15 minutes, show which collaborator made changes; restoring discards later edits. REPORTED COT-N
+- Autosave: no official article found. Users report lost edits (section 3). NOT FOUND
+- Upload external files for editing: audio WAV/MP3/OGG, video WEBM/MP4/MPEG (no AV1); up to 240 min and 500 MB per file; monthly upload hours 15 on Pro/Grow/Webinar, unlimited Business. CONFIRMED-S S/12728645414941, S/27728436340125
+- Track separation for uploads (speaker diarization into per-speaker tracks). CONFIRMED VE, S/30151105223197
+- New edits get sequential default names ("Edit 19"), a noted annoyance. REPORTED COT-N
+- Editor runs in browser (Chrome, Safari since 2026-09-27), in the Mac app (2026-09-07), and a rebuilt mobile app with prompt editing (2026-07-29). CONFIRMED UPD
+
+1.2 Timeline
+- Collapsed view keeps all tracks in sync as one; expanded view (Shift+E) shows per-participant tracks. CONFIRMED-S S/35404794986781, S/6279202420253
+- Lock / unlock tracks: locked keeps sync; unlocked lets one track move independently (can break sync). CONFIRMED-S S/16673658517277
+- Move any track or section freely (new editor). CONFIRMED-S S/35404794986781
+- Split: S or Split button above timeline; with a track selected splits that track, with none selected splits all tracks; works on overlays and music too. CONFIRMED-S S/6609268330397, S/35404794986781
+- Trim: drag handles on a section; restore by dragging back or undo. CONFIRMED-S S/6609268330397
+- Delete: Backspace on a timeline selection; cut sections are removed from the timeline entirely (ripple by default) and the transcript shows them struck through. CONFIRMED-S S/35404794986781
+- "Show deleted parts" view with handles on deleted regions to widen or narrow a cut; R restores. REPORTED COT-P; article exists S/15009098062493 ("Adjust and refine cuts")
+- Add empty section or media at a split, start or end via plus icon. CONFIRMED-S S/9186409055773
+- Zoom: + / - keys, buttons, Cmd/Ctrl+wheel (zoom at cursor), Shift+wheel horizontal scroll; time ruler; frame ruler when expanded, arrows step one frame. CONFIRMED-S S/12948781294109; REPORTED cotovan.com/post/riverside-timeline-shortcuts-jump-to-start-end-zoom-and-scroll/
+- Snapping: overlays snap to cuts, scenes and sections. CONFIRMED-S S/35404794986781
+- Multi-select overlays and drag together; resizable transcript/timeline panes. CONFIRMED-S S/35404794986781
+- Undo / redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). CONFIRMED-S S/13812527908893
+- Scenes: own timeline layer; Shift+S creates one; scene boundaries draggable; scenes auto-created for screen shares, Media Board videos and presentations. CONFIRMED-S S/14854940312733, S/35404794986781
+- Chapters: AI-generated plus manual, added from timeline or transcript; deleting a chapter merges into the previous; copy chapter list with timestamps. CONFIRMED-S S/14954390603549, S/14964242947357, S/14980939825181
+- Markers set during recording appear as comments in the editor. CONFIRMED-S S/5286816799645
+- Words displayed on the timeline above the waveform. REPORTED COT-N
+- Playback speed: article "Adjust playback speed in the editor" exists; options not readable. CONFIRMED-S (title only), section https://support.riverside.com/hc/en-us/sections/14555002773917
+- Sync audio and video: article exists (S/24552483204637); content not readable.
+- Right-click menus on transcript, timeline, canvas (2026-11-16). CONFIRMED UPD
+- Limit: at most two music tracks overlapping at any time. CONFIRMED-S S/21202592786461
+- NOT FOUND: named ripple/roll/slip/slide tools, J/K/L shuttle (J and L jump 5 s), general keyframes, clip speed ramp, nested sequences, markers independent of comments, proxy controls.
+
+1.3 Text-based editing
+- Delete words = cut: click or drag-select in transcript, delete icon or Backspace; mobile supported. CONFIRMED-S S/14488573075741, S/14490205519389
+- Deleted text shown grey with strikethrough; "Show deleted text"; restore. CONFIRMED-S S/12245776523677
+- Correct text without cutting (C); "Correct all" replaces every instance (case and punctuation sensitive); corrections flow to captions and transcript downloads. CONFIRMED-S S/13327985961885, S/13700644898845
+- No bulk delete of all instances of a word (workaround: Correct all to a space). CONFIRMED-S S/28915302274717
+- Dictionary: saved names/terms corrected automatically in future transcripts (2026-09-21, Grow+ per third-party). CONFIRMED UPD
+- Search transcript (Cmd/Ctrl+F; Enter / Shift+Enter next/previous); global search Ctrl+K. CONFIRMED-S S/14087855101213, S/6279202420253
+- Rename speakers in transcript. CONFIRMED-S S/9981986403997
+- Hide a word from captions without deleting it (2026-06-17). CONFIRMED-S S/37374767900189
+- Copy / cut / paste text or timeline selection (rearranging). CONFIRMED-S S/6279202420253
+- Comments on transcript selections (Shift+C). CONFIRMED-S S/21620689926941
+- Regenerate transcript in a chosen language (2026-09-27); transcription in 100+ languages. CONFIRMED UPD, VE
+- VideoDub: fix text and regenerate matching audio with lip sync; up to two words at a time, no full sentences; more languages added 2026-07-14. CONFIRMED-S S/26099013514013
+
+1.4 AI tools (AI tools tab in right rail; Co-Creator chat)
+- Remove pauses and silences: apply, slider controls how many are included, "Revert to original"; individual pauses removable/restorable in transcript. All plans. CONFIRMED-S S/13993078729245, S/12245776523677
+- Remove filler words: modes Smart (mix of cut and mute), Cut, Mute; Oct 2026 update detects contextual fillers and allows per-instance review. CONFIRMED-S S/13364581561245, CONFIRMED UPD
+- Find Fluff: suggests redundant takes, chatter, technical talk for one-click removal. CONFIRMED-S S/24643949984157
+- Smooth cuts: AI smooths jump cuts into a continuous-looking take (2026-10-11; credits, Pro+ per third-party). CONFIRMED UPD
+- Magic Audio: all tracks or per track, with strength control in Tracks panel. CONFIRMED-S S/16883081624221, S/13395368921885; strength REPORTED COT-N
+- Smart Mute: mutes participants while not speaking. CONFIRMED-S S/19884999422749
+- Smart layouts: auto scene/layout switching by speaker; Style Smart / Full screen / Picture in picture / Split screen / Grid; switch frequency; cutaway shot; fill or fit. Overrides manual scenes. CONFIRMED-S S/5500983027101
+- Eye contact: per track or all; only for tracks recorded in browser on Riverside; not on screen shares, uploads, or tracks with Enhance video. CONFIRMED-S S/26539024815005
+- Enhance video: up to 1080p; excludes eye contact on the same track; some Business plans. CONFIRMED-S S/32896918693277
+- Auto-crop (one-click speaker framing, 2026-08-26); Background replacement (2026-07-12); background blur subtle/full/transparent per speaker, Riverside-recorded tracks only. CONFIRMED UPD, CONFIRMED-S S/29542463855261
+- Magic Clips: auto for content over 3 min with transcript; about 2 clips per 5 min; 30-90 s; score 70-99; 1 automatic set, +2 more sets on Pro/Grow/Webinar, +4 on Business; custom duration, speaker focus, keywords on paid; default aspect/caption preferences; generate from edits (2026-10-28); one-click B-roll and motion graphics on clips (2026-11-03). CONFIRMED-S S/12124048765981, S/23649885908381, CONFIRMED UPD
+- Magic Episodes: auto full episode with smart layouts, Smart Mute, pause removal, animated captions. CONFIRMED-S S/13989516349213
+- Magic Segments (3-10 min), Hooks (short intro/trailer highlights), Posts. CONFIRMED-S S/13315511579037
+- AI Show Notes: summary, keywords, takeaways, sound bites, chapters with timestamps; needs over 5 min with transcript. CONFIRMED-S S/17531834479901
+- Co-Creator / AI Editor agent: chat in editor; removes pauses/words, captions, overlays, Magic Audio, Smart Mute, aspect ratio, layouts, brand kit, generates images, finds B-roll, pulls clips by topic. CONFIRMED-S S/28827095144733, S/30667273227421
+- AI Translation / dubbing: 30 languages, speaker's own voice, optional lip sync; 100 credits per minute. CONFIRMED-S S/25890069661853, S/28812004829853
+- AI Voice (text to speech in your cloned voice), AI Twin (2026-09-07). CONFIRMED-S S/13315511579037, CONFIRMED UPD
+- AI B-roll and AI image/video generation (100 credits per 5 s of B-roll); motion graphics from prompt (CTAs, graphs, quotes; customised by describing changes, no sliders). CONFIRMED-S S/28258467457821, S/28812004829853, CONFIRMED UPD; REPORTED COT-N
+- Riverside MCP (connect Claude/ChatGPT to find, edit, clip, schedule; Grow+). CONFIRMED UPD, riverside.com/pricing
+- Workflows (Personalize hub): auto-run Magic episode, clips, hooks, show notes, newsletter, title, description after recording. REPORTED COT-N; CONFIRMED-S S/38589127048477
+
+1.5 Layout and canvas
+- Aspect ratio: 16:9, 1:1, 9:16, Audio only (top bar). CONFIRMED-S S/5502432146973; REPORTED COT-N
+- Per-scene layouts: Layout menu above canvas; categories Solo speaker, One-on-one, Multi-speaker; apply to this scene or similar scenes. CONFIRMED-S S/22758117638557
+- Free-form canvas: move, resize, crop, rotate tiles; snapping to each other and edges; stacking order control; save custom layouts. CONFIRMED-S S/35404794986781; rotate/snap REPORTED COT-N
+- Per-speaker center, crop, zoom; apply to scene, similar scenes or all. CONFIRMED-S S/22396050501149
+- Arrange / reorder, mirror, hide tracks; fit or fill. CONFIRMED-S S/5502618467613, S/5501069674909
+- Design: spacing between tiles, corner radius, background frame (image or solid colour) per scene; custom shadows on tiles and overlays (2026-07-15). CONFIRMED-S S/5502359690653, CONFIRMED UPD
+- Zoom and pan effects: select tile or overlay > Animation > Zoom & pan; start and end frames, easing; stackable (2026-09-23). CONFIRMED https://riverside.com/university-videos/zoom-pan-effects (via search extract), UPD
+- Save scene design and layout to the studio, name saved scenes, reapply. CONFIRMED-S S/30206405345565, CONFIRMED UPD
+- Colour adjustment per track: brightness, contrast, temperature, saturation (whole track). CONFIRMED-S S/32228427637789
+- Name labels / lower thirds in the editor: no dedicated feature; names set in the live studio do not reach the editor; use text overlays. CONFIRMED-S (absence stated in S/18793726229533 context)
+- Screen share: its own scene and track; PiP shows share full screen with up to two insets. CONFIRMED-S S/5500983027101
+
+1.6 Adding media and overlays (detail in section 5)
+- Text, image, video overlays; music; sound effects (2026-08-27); stock library; your media uploads (up to 20 files of 100 MB each in the editor's own folder per one article); AI-generated media; motion graphics; inserted sections (intro/outro). CONFIRMED-S S/16414586149533, S/17499780917661, S/23417197287965, S/21202592786461, S/9186409055773
+- Transitions: between scenes only; choose style and duration. CONFIRMED-S S/27868955290141
+
+1.7 Captions
+- One-click captions; click caption on canvas to style: typeface, size, animation style, main and highlight colour (hex), capitalisation, lines, characters per line, alignment; drag to position; apply to scene, similar scenes or all. CONFIRMED-S S/11668460624541
+- Word-level styling (2026-11-15); corner radius and opacity for captions and text (2026-08-04). CONFIRMED UPD
+- Caption presets saved per studio; can be default for Magic Clips. CONFIRMED-S S/21333240199709
+- Files: SRT with max characters per line, max lines, include/exclude filler words (no styling in file); transcript TXT; export controls updated 2026-11-02. VTT: NOT FOUND. CONFIRMED-S S/7748677293981, CONFIRMED UPD
+- Burn-in is via the captions layer on export.
+
+1.8 Branding
+- Brand kit in Personalize hub: logos (JPG/PNG), up to 5 colours, text styles, caption style, design (background frame, corners, spacing), media. Editor: Brand > Apply Brand (one click, elements removable individually). Theme presets as starting templates. CONFIRMED-S S/22578708831901, S/23566537960733, S/25732804130717
+- Scene templates / saved scenes (above). No general project template system found.
+
+1.9 Audio
+- Per-track volume (Tracks panel), per-section volume in expanded view, mute track or segment (M reported by third party), solo listen. CONFIRMED-S S/15499490000029, S/15416363070365, S/35404794986781
+- EQ presets and Parametric EQ per speaker (frequency, gain, width). CONFIRMED-S (titles) S/27371035902493; VE
+- Normalize audio levels: export toggle, EBU R128 -23 LUFS, unavailable when Magic Audio is on. CONFIRMED-S S/5589948969885
+- Remove background noise: export toggle for steady noise. CONFIRMED-S S/5589931687325
+- Music: volume, fade in, fade out per clip. CONFIRMED-S S/21202592786461
+- NOT FOUND: auto-ducking, selectable loudness targets (-14/-16), meters, compressor, de-esser, volume keyframes.
+
+1.10 Export
+- Video MP4 at 720p / 1080p / 2160p; default 24 fps; custom frame rates on Business. Free: 720p with watermark. CONFIRMED-S S/5261062677021; riverside.com/pricing
+- Audio only: WAV (default) or MP3. CONFIRMED-S S/16247216530845
+- Options: normalize audio, remove background noise, remove watermark (paid). CONFIRMED-S S/5262327653661, S/5589868837405
+- Separate raw tracks: downloadable per participant (raw video, aligned video, raw audio, compressed audio, enhanced audio); download hours 15 Pro / 20 Grow / 25 Webinar / unlimited Business. CONFIRMED riverside.com/pricing; REPORTED COT-N
+- Timeline export: Export > Timeline; Premiere Pro XML, Final Cut Pro XML, Pro Tools AAF; ZIP with media; option to include comments, markers, chapters; trims, cuts, chapters, comments carry over, transitions, animations, inserts and overlays do not. Business plan. CONFIRMED-S S/5701862492829, S/24748459549469; CONFIRMED https://docs.riverside.fm/endpoints-reference/v3/create-timeline-export.md. DaVinci Resolve: no Riverside doc found.
+- Export edited result as separate stems: NOT FOUND (users ask for it).
+- Publish: YouTube (now or scheduled), Spotify/Apple via Riverside hosting, Facebook, Instagram, LinkedIn, TikTok, X, Telegram, WhatsApp; social scheduling and cross-posting; export to Google Drive; embed; publish as episode. CONFIRMED-S S/18275724459037, S/5260565927965; CONFIRMED UPD
+- Reported limit: 4-hour export cap (search snippet of help page only).
+
+1.11 Keyboard shortcuts (official article S/6279202420253 read via third-party mirror https://stack127.com/keyboard-shortcuts/riverside-fm, checked Nov 2026)
+Ctrl+K global search; Space play/pause; Up/Down scroll transcript; Page Up/Down; Home/End; + / - timeline zoom; Left/Right one frame; J / L jump 5 s back / forward; Shift+Left/Right extend selection by word; Cmd/Ctrl+F search transcript; Enter / Shift+Enter next / previous result; Cmd/Ctrl+Z undo; Cmd/Ctrl+Shift+Z redo; Delete or Backspace delete selection; R restore selection; S split at playhead; C correct selected words; Enter split transcript and timeline; Cmd/Ctrl+X, C, V cut, copy, paste; Shift+E expand/collapse tracks; Shift+S new scene; Shift+C add comment; Cmd/Ctrl+Enter submit comment. Third-party only: M mute selection, Cmd/Ctrl+Left/Right jump to start/end, Cmd/Ctrl+wheel zoom, Shift+wheel scroll. Custom shortcuts: NOT FOUND.
+
+1.12 Collaboration
+- Comments in transcript and timeline, dedicated comments panel (2026-07-16), comment markers on timeline, copy comments. CONFIRMED-S S/21620689926941, S/35404794986781
+- Share for review: link, reviewers comment without an account; preview link updates as the edit changes; password, expiry, revoke (2026-08-06). CONFIRMED-S S/33810680973725, S/22006622257309; CONFIRMED UPD
+- Editor seats: purchasable on Pro/Grow/Webinar, free role on Business; Business roles owner, admin, director, editor. CONFIRMED-S S/21234528493469, S/5598614589341
+- "Collaborative editing" listed as Business. Real-time co-editing behaviour: not verified. riverside.com/pricing
+
+1.13 Plans (riverside.com/pricing, fetched; the page labelled itself a staging version, so verify)
+Free $0: 720p, watermark, full editing toolset, Magic Clips. Pro $29/mo ($24 annual): 4K, no watermark, AI tools, 2,000 starting AI credits, 15 h track downloads. Grow $39 ($34): scheduling, MCP, saved scenes, 20 h. Webinar $99 ($79). Business custom: timeline exports, Video Enhancement, collaborative editing, custom frame rates, 12,000 credits. AI credits fund translation, AI B-roll, voice clone; third-party review says they do not renew.
+
+=====================================================================
+2. EDITOR FLOW IN RIVERSIDE (recording to exported episode)
+=====================================================================
+1. Recording ends; tracks upload; transcript, chapters, and (if enabled in Workflows) a Magic Episode, Magic Clips, hooks and show notes are generated automatically.
+2. Open the project > Edits tab > open the Magic Episode or create an edit from the recording (or upload an external file).
+3. Pick aspect ratio in the top bar.
+4. Rough cut in the transcript: delete words/sections, correct text, rename speakers. Or run AI tools: remove pauses, remove filler words, Find Fluff.
+5. Fix sound: Magic Audio (all or per track), Smart Mute, per-track volume and EQ.
+6. Layout: turn on Smart layouts, then add or adjust scenes, per-scene layouts, crop, background, spacing.
+7. Refine on the timeline: split, trim, restore cuts, mute segments, move sections, add transitions between scenes.
+8. Add things: intro/outro via plus at start/end, B-roll, images, text, music, sound effects, motion graphics.
+9. Captions: add, style, position; apply brand kit.
+10. Chapters and show notes; optional review link for comments.
+11. Export (resolution, normalize, noise removal, audio-only) or Export > Timeline to an NLE; then publish/schedule to YouTube, podcast hosting and social.
+Sources: S/16673658517277, S/5678502519453 (overview titles), COT-N, COT-P.
+
+=====================================================================
+3. USER EVIDENCE
+=====================================================================
+
+3.1 Jobs people are trying to get done (strength = number of independent sources)
+- Finish an episode in one place. STRONG. Descript board users ask "to avoid switching between editors"; reviewers praise Riverside for "record, edit and export all with the same software" (Trustpilot, Dec 2025). https://feedback.descript.com/feature-requests/p/automatic-multitrack-audio-synchronization , https://www.trustpilot.com/review/riverside.fm
+- Cut mistakes, fillers, silences by text. STRONG and the most loved capability in both Riverside and Descript. "Transcript-based editing, filler-word removal, captions and quick social clips save me hours on every episode." (Trustpilot, Riverside, Nov 2026)
+- Fix audio. STRONG. One-click enhancement is loved and distrusted at once: "I couldn't do my podcast without it" (G2 via AWS mirror, Nov 2026) versus "At 100%, it was too strong on my voice" (red11media review). Users want a strength control and a loudness target; Descript's "Audio Level meters - Peak meters - Loudness meters" request has 98 votes and one commenter masters in Pro Tools "to meet professional standards". https://feedback.descript.com/feature-requests/p/audio-level-meters-peak-meters-loudness-meters
+- Switch speakers / multicam. STRONG. Auto switching shipped in Descript after merged requests; "zoom on active speaker from one video" has 103 votes; automatic multitrack sync 105 votes.
+- Captions. STRONG. Styled animated captions are a reason people leave for a second tool (Descript request "Create Captions like the App Captions"). Accuracy and line-break control are recurring friction in VEED, CapCut, Opus.
+- Clips for social. STRONG. Valued for speed; selection and boundaries need a human pass; framing and second-speaker detection fail.
+- Hand off to a pro editor. STRONG among pro users. "Export Multicam to Final Cut Pro and Adobe Premiere" has 181 votes on Descript's board; agencies want raw separate tracks without baked-in AI. https://feedback.descript.com/feature-requests/p/export-multicam-to-final-cut-pro-and-adobe-premiere , https://vidpros.com/riverside-vs-zencastr/
+- Export for platforms. MEDIUM-STRONG. Chapters/ID3 tags (61 votes, shipped), YouTube chapter timestamps, multi-platform posting.
+- Intro/outro/music. MEDIUM. Branding, lower thirds, templates. MEDIUM. Collaboration/review. MEDIUM ("Ability to export comments" 143 votes). Screen-recording polish. MEDIUM, few sources (Screen Studio reviews praise auto zoom and cursor smoothing and ask for more manual control).
+
+3.2 Riverside editor: what users rely on
+Text-based editing (about 8 sources), Magic Clips (about 12 positive), Magic Audio, filler/pause removal, editable one-click captions, separate tracks and Premiere handoff, smart layouts, brand kit, low learning curve. The new timeline is well received: "much more intuitive and user-friendly... particularly the timeline editing" (Trustpilot, Oct 2026).
+
+3.3 Riverside editor: top pain points (approximate independent sources)
+1. Timeline lacks precision and fine control, users finish elsewhere (about 12; persists after rebuild in milder form). "I would like a little more customization in the editing" (G2 via AWS, Sep 2026). New-editor friction documented by a practitioner: tracks locked by default, moving a segment leaves black video, expanding a clip restores cut audio, overlays do not stick to scenes when cuts are made. https://cotovan.com/post/how-to-fix-crosstalk-in-riverside-my-podcast-editing-workflow/ , COT-P
+2. Slow, laggy, freezing editor (about 10, mostly [OLD]; one "buggy days" report Sep 2026).
+3. Missing, blank or partial tracks arriving in the editor; stuck processing (about 9, includes 2026 reports).
+4. Audio/video sync drift (about 8, mostly [OLD]; one 2026 producer report; 4K lip-sync note).
+5. AI cleanup cuts word starts/ends, needs manual repair; agent slow and incomplete (about 8). "The AI cuts sometimes clip the start or end of a word." (red11media, 2026)
+6. Lost edits: "lost eight hours of editing because the editor didn't save my file when I renamed it" (Trustpilot, Mar 2026). About 5 sources, high severity. Version history since Jun 2026 mitigates.
+7. Crosstalk and transcript order when speakers overlap.
+8. Magic Clips boundaries and occasional wrong speaker on screen.
+9. Export: slow at times, no edited stems, low-resolution preview misleads users, normalize/noise removal can over-process.
+10. Tier and credit gating (XML export Business-only; non-renewing credits), plus AI-clutter backlash from long-time users.
+Sources: https://www.trustpilot.com/review/riverside.fm , https://aws.amazon.com/marketplace/reviews/reviews-list/prodview-oue7wnkgqg6vs , https://www.red11media.com/blog/riverside-review-2026 , https://www.red11media.com/blog/descript-vs-riverside , Capterra via search snippets only.
+
+3.4 Riverside: most requested
+Finer manual control; background music with ducking and volume automation; more overlay/graphic layers with timing; join/merge clips and move speaker segments independently; per-instance undo of AI cuts (shipped Oct 2026); export edited stems and XML on lower tiers; collaborative editing; full-resolution preview; non-Latin fonts; rotate vertical footage; meaningful edit names. No user source explicitly asked for keyframes, LUFS targets or templates.
+
+3.5 Where others are said to do it better
+Descript: more mature text editing and traditional timeline, faster export, XML on accessible plans (red11media). Premiere/Final Cut: Riverside "isn't a replacement"; some export timelines for complex edits. Canva: animating and timing graphics and text (Capterra snippet). Audacity: one reviewer still edits audio there. CapCut/DaVinci: no first-hand comparison found.
+
+3.6 Top complaints per other product
+- Descript: AI credit metering (Sep 2025 change), Underlord overreach ("undoing its work piece by piece is extremely time consuming"), crashes/lag on long files, failed exports, no offline (92 votes), UI churn. Board request "Less focus on AI tools, more focus on improving audio video editing" 37 votes. https://www.trustpilot.com/review/descript.com , https://feedback.descript.com/feature-requests
+- CapCut: paywall creep and pay-to-export, lost projects, crashes, caption formatting hard to change. https://www.trustpilot.com/review/www.capcut.com
+- StreamYard: clips moved to paid tiers, post-recording editing minimal (the latter from search summaries only). https://www.trustpilot.com/review/streamyard.com
+- Zencastr (thin evidence): "lack of editing functionality", video editing barrier. https://www.trustpilot.com/review/zencastr.com
+- Podcastle/Async: lost recordings, merge segments broken, refused XML export. https://www.trustpilot.com/review/async.com
+- Kapwing: broken exports, lag, tightened free limits, imprecise timing. https://www.trustpilot.com/review/kapwing.com
+- VEED: upload failures, lag, subtitle errors, credit confusion. https://www.trustpilot.com/review/veed.io
+- Opus Clip / Submagic: expiring/locked credits, lost progress, weak manual editor, caption line breaks, wrong framing. https://www.trustpilot.com/review/opus.pro , https://www.producthunt.com/products/opus-clip/reviews
+Cross-product pattern: (a) export or upload fails or produces a broken file, (b) metering punishes long recordings and retries, (c) AI output takes longer to fix than doing it by hand.
+
+3.7 Why people leave a tool mid-workflow (what an all-in-one must cover)
+Final audio mastering (no meters/loudness), guest audio rescue, multicam finishing and colour, syncing separate cameras/mics, styled captions for shorts, clip discovery, chapters/ID3 tags, unreliable built-in recording, lag on long projects, cost shock, AI in the way, review with outsiders. Typical stack described by a Toronto studio: record remotely, Adobe Enhance on guest audio, Descript rough cut, DAW master, Opus Clip pre-screen, human selection. https://workingproof.ca/blog/how-ai-is-transforming-podcast-production-and-what-it-still-cant-do-1
+
+=====================================================================
+4. GAP INVENTORY: what creator editors have that Riverside lacks or does worse
+=====================================================================
+Format: feature | who has it | Riverside | user demand
+
+Core editing
+- Named ripple toggle, ripple delete, gap delete, snap toggle | Kapwing (Ripple Mode, Cmd+Delete), Async, all NLEs | Ripple is implicit (cuts close up); no toggle. NOT FOUND | Medium (precision complaints)
+- Roll / slip / slide trims | Premiere, FCP, Resolve; Descript has Slip tool | NOT FOUND | Low among creators, high for pros
+- J/K/L shuttle | Premiere, FCP | Worse: J/L jump 5 s only | Low-medium ("click, listen, edit, fast")
+- Custom keyboard shortcuts | NLEs | NOT FOUND | 176 votes on Descript's board
+- General keyframes (position, scale, opacity, volume) | CapCut (with graphs), Kapwing, Async, Descript (start/end + volume keyframes), NLEs | Worse: only Zoom & pan start/end frames | No explicit user ask found; implied by "more control" and "fade volumes at chosen points"
+- Clip speed and speed curves | CapCut (curves 0.1x-10x), Kapwing 0.25-4x, Descript clip speed, Async | Playback speed article only; clip speed NOT VERIFIED | Low
+- Transitions between any two clips | CapCut, Kapwing (70+), VEED, Descript (16), Async, Opus | Worse: between scenes only | Low-medium
+- Freeze frame, reverse, masks, blend modes, compound clips | CapCut; Camtasia | NOT FOUND | Low for podcasters
+- Markers independent of comments, exported as chapters | Descript (# markers, chapters into MP4/MP3 metadata, YouTube copy) | Partial: chapters and copy list; ID3/MP4 chapter embedding NOT FOUND | Medium (61 votes shipped at Descript)
+- Proxies / full-res preview choice | NLEs | Preview is down-sampled, no control | Medium (requested 2024, still noted 2026)
+- Offline / local files | NLEs, CapCut desktop | No | 92 votes at Descript
+
+Text editing
+- "Ignore" (strike but keep), remove-from-transcript-only, find-and-act across project | Descript | Partial: hide from captions, show deleted, correct all; no bulk delete | Medium
+- Remove retakes | Descript, Submagic (Smart Trim), Async Rough Cut | Find Fluff covers "redundant takes" | Medium
+- Signal-based silence removal respecting laughter | Requested at Descript (192 votes); Kapwing Smart Cut with sensitivity and per-silence toggles | Slider only | Strong
+- Regenerate full sentences / change words in your voice | Descript Regenerate | Worse: VideoDub two words max | Low-medium
+
+Audio
+- Auto-ducking | Descript ("Lower audio of other layers", presence-based), Premiere, Resolve, Camtasia Emphasize | NOT FOUND | Medium (Riverside users ask for music and fades)
+- Volume keyframes / automation | Descript, CapCut, Async, NLEs | Per-section volume only | Medium
+- Loudness targets on export (-14/-16/-18/-23/-24 LUFS) | Descript; Zencastr LUFS target; Premiere, Resolve | Worse: fixed -23 LUFS toggle, disabled with Magic Audio | Strong among serious podcasters (-16 is the podcast norm requested)
+- Meters (peak/loudness) | NLEs, Descript VU meter | NOT FOUND | 98 votes at Descript
+- Compressor, limiter, de-esser, high/low-pass | Descript (no de-esser), NLEs | Parametric EQ and presets only | Medium
+- Enhancement with separate speech/music/ambience control and stems | Adobe Podcast | Magic Audio strength only | Medium
+- Automatic waveform sync of external camera/mic files | Adobe Podcast multitrack import, Premiere multicam; requested at Descript (105 votes) | A "Sync audio and video" article exists; auto-sync NOT VERIFIED | Medium-strong
+- Voiceover recording inside the editor | Descript (record into script/replace/new layer), CapCut, Kapwing, VEED, Camtasia | "New recordings" insert reported by third party; NOT VERIFIED | Medium
+
+Visual
+- Layers with scene attachment and "apply to all scenes" | Descript | Overlays on timeline; do not follow scene cuts (documented complaint) | Medium
+- Layout packs / templates with placeholders; project templates | Descript layout packs, CapCut and Kapwing templates, Camtasia, VEED | Saved scenes and brand kit only | Medium (lower thirds/templates "part of every other editor")
+- Dedicated lower third / speaker name element | Descript "Speaker" text type, Camtasia callouts, Opus name tags, VEED brand groups | NOT FOUND in editor | Medium
+- Shapes, arrows, drawing, callouts, keystroke display | Descript shapes, Kapwing draw, Camtasia annotations | NOT FOUND | Low for podcasts, high for screen content
+- Stickers, GIFs, emoji | CapCut, Descript (GIPHY), Kapwing, Async; emoji on captions in Opus/Submagic/VEED | Emojis not supported in text overlays (official) | Low-medium for shorts
+- Widgets: waveform, progress bar, timer | Descript (all three), Kapwing (bar, waveform), VEED (bar, sound wave), Adobe audiogram | Motion graphics has a "Stats and Waveforms" set (third-party); dedicated widgets NOT VERIFIED | Medium for audio-first shows
+- Green screen / chroma key, portrait lighting | Descript, CapCut | Background replacement and blur yes; chroma key NOT FOUND | Low
+- Effects and filters library, LUTs | CapCut, Camtasia, Async (LUTs), NLEs | Colour sliders only | Low
+- Multicam: cutaway frequency, camera-to-audio mapping, one speaker with two angles | Descript Automatic Multicam; Premiere/FCP angle editor | Smart layouts has frequency and cutaway; two-angle handling NOT VERIFIED (in-person multicam shipped Jul 2026) | Strong
+- Screen-recording polish: auto zoom on clicks, cursor smoothing/highlight, click effects, device frames, blur/redact | Camtasia, Screen Studio, ScreenFlow (partial) | Zoom & pan manual only; rest NOT FOUND | Medium (few sources)
+- Auto zoom on emphasis, auto emoji, hook titles, auto SFX | Submagic, Opus Clip, Async AI Zoom | Magic Clips add B-roll/motion graphics; auto zoom/emoji/hook title NOT FOUND | Medium for shorts creators
+- Beat sync | CapCut | NOT FOUND | Low for podcasts
+
+Captions
+- Subtitle file import (SRT/VTT), VTT export, bilingual captions | CapCut, Kapwing, VEED, Descript (SRT/VTT export) | SRT export only; import NOT FOUND | Medium
+- Per-speaker caption layers/colours, active-word styling | Descript | Highlight colour and word-level styling yes; per-speaker NOT VERIFIED | Medium
+
+Export / handoff
+- Timeline export on non-enterprise plans and to more targets (Resolve XML, .prproj, Logic, Audition, Reaper EDL) | Descript Creator+ | Worse: Business only; Premiere, FCP, Pro Tools | Strong among pros
+- Multicam switches preserved in timeline export | Requested at Descript (181 votes), nobody does it well | NOT VERIFIED | Strong among pros
+- Export scopes (selection, scene, markers, all compositions), GIF, codec/bitrate/fps control | Descript, CapCut | Resolution only | Low-medium
+- Edited per-speaker stems | Descript (sequence tracks as mono files), Zencastr enhanced separate tracks | NOT FOUND | Medium (explicit Riverside requests)
+- Comment export | Requested at Descript (143 votes) | Copy comments reported (third party) | Medium
+
+Where Riverside is ahead of most: integrated high-quality multitrack recording, auto Magic Episode, review links without accounts with password/expiry, publishing and scheduling breadth, MCP connector, AI translation with lip sync.
+
+=====================================================================
+5. ADDING THINGS TO AN EDIT (for Cue's "Add a source" dialog)
+=====================================================================
+Two placement models exist across products; Cue must pick or support both:
+(A) INSERT into the timeline (pushes content later): Riverside plus-button at a split/start/end; Descript paste into script; Opus "Add as Intro/Outro".
+(B) OVERLAY on its own track/layer above the recording: all products.
+Three timing models: free duration on a timeline track (everyone); attached to a scene and ending at its boundary unless extended (Descript); attached to transcript words or subtitle lines (Descript "select text > Add Layer", Submagic "+" on a line, Opus "Find spots").
+
+Per kind: who offers it | how it is added | how placed and timed
+- Images | Riverside, Descript, CapCut, Kapwing, VEED, Async, Camtasia, Opus, Submagic | Panel click or drag-drop; upload or stock; Kapwing also URL paste | Own layer; canvas drag/resize/crop; duration by dragging ends. Riverside: border radius, shadow, opacity, entry/exit and zoom animations. Opus default 2 s; Camtasia default 5 s.
+- Video / B-roll | All of the above | Upload, stock, or AI (Riverside AI B-roll, Descript Quick Design, VEED Magic B-roll, Kapwing Smart B-roll, Opus, Submagic) | Own track. Riverside: video overlays always sit behind images, text and captions; volume, crop, replace. Auto B-roll is placed against transcript moments with replace/regenerate.
+- Text / titles | All | Text panel > pick a style | Riverside: font, size, colour, case, alignment, shadow/outline, entry/exit animation up to 5 s, trimmed on timeline, snaps to cuts/scenes. Descript: dynamic text types (Speaker, Marker, Composition name, Timer). CapCut/Kapwing/Async: keyframeable.
+- Lower thirds / name labels | Camtasia (callouts), Opus (name tags), VEED (brand kit groups), Descript (Speaker text type, layout packs), StreamYard (live only) | Preset or saved group | Riverside editor: NOT FOUND as a dedicated item.
+- Logos / watermarks | Riverside (Brand > logo), Zencastr (position, opacity, scale), Kapwing/VEED brand kit, Opus/Submagic brand template, Descript (image layer "apply to all scenes") | Brand panel click | Persistent across the whole edit; corner placement.
+- Shapes / arrows / drawing / callouts | Descript (rect, ellipse, line, arrow), Kapwing (shapes, draw), Camtasia (arrows, sketch motion, keystrokes, blur/highlight), Async (stock shapes) | Elements panel | Own layer with duration. Riverside: NOT FOUND.
+- Stickers / GIFs / emoji | CapCut (stickers, AI stickers), Descript (GIPHY), Kapwing (GIFs, emoji), Async, VEED (GIFs); caption emoji in Opus/Submagic/VEED | Stock panel | Own layer. Riverside: emojis not supported in text overlays.
+- Music | Riverside (library with mood/style/genre filters, favourites, upload; plus inserts at playhead), Descript (stock + AI music), CapCut, Kapwing, VEED, Async (7,000+), Adobe Podcast (intro/outro/transition cuts), Opus (default 15% volume), Camtasia | Audio panel click or drag | Own audio track; volume and fade in/out. Ducking: Descript, Camtasia, NLEs only. Riverside max two overlapping music tracks.
+- Sound effects | Riverside (since Aug 2026), Descript, CapCut, Kapwing, VEED, Async, Camtasia, Opus (auto SFX), Submagic (per subtitle line) | Audio panel | Short clips on an audio track; Opus/Submagic place them at detected moments or on caption lines.
+- Voiceover recording | Descript, CapCut (mic icon at playhead, new track), Kapwing (15 min cap), VEED, Camtasia, Adobe Podcast; AI voice in Riverside, Async, Opus, Kapwing, VEED | Record button | New audio track at playhead, or replace selection (Descript). Riverside mic recording in editor: NOT VERIFIED.
+- Screen recordings | Descript (arrives as synced sequence with separate tracks), Kapwing (screen and camera as two layers), VEED (each scene a clip), CapCut web, Camtasia | Record tab | Becomes normal clips. Riverside: screen share is recorded in studio as its own track and scene, not added in the editor.
+- Web / browser content as a live layer | Nobody. Only via tab recording or URL import of media (Kapwing). | | An opening for Cue only if its live sources can be rendered in post.
+- Slides / PDF | Kapwing (each page a 3 s image scene), Descript (PDF deck, slides to video) | Upload | Scenes.
+- Widgets | Waveform: Descript, Kapwing, VEED, Adobe audiogram, Camtasia visualiser. Progress bar: Descript, Kapwing, VEED. Timer: Descript. | Elements panel | Layer spanning scene or project; VEED sound wave spans whole project.
+- Backgrounds | Riverside (image or colour behind tiles per scene, needs spacing; background replacement/blur per speaker), Descript (scene background), Zencastr (image/GIF/video), Async (whole project), Kapwing (canvas colour), Camtasia | Design/Background control | Per scene or whole project.
+- Transitions | Riverside (scenes only), Descript, CapCut, Kapwing, VEED (also AI-generated), Async (with optional sound), Opus, Camtasia | Click the join between clips/scenes or drag from panel | Duration setting; applies at a boundary.
+- Intro / outro | Riverside (insert at start/end), Zencastr (fixed head/tail slot), Opus ("Add as Intro/Outro"), Kapwing/VEED (brand kit asset), StreamYard (live), Descript (layout pack group) | Slot or insert | Insert model (A).
+- Stock libraries | Riverside (images, video, music, SFX; larger music library on paid), Descript (Storyblocks, GIPHY), CapCut, Kapwing (iStock/Pexels/Pixabay), VEED, Async, Camtasia, Opus, Submagic (Storyblocks) | Search inside the add panel |
+- AI-generated media | Riverside (images, video, motion graphics by prompt, AI voice, AI twin), Descript, CapCut, Kapwing, VEED, Async, Opus | Prompt in panel or chat | Result dropped at playhead or into a scene; costs credits everywhere.
+- Captions (as an addable layer) | All | One click | Whole edit or per scene; style preset.
+Common UI rule across products: one left/right panel with kind tabs, click adds at playhead, drag gives precise placement, canvas handles position, timeline handles time. Complaint to design against: overlays that do not follow the content when cuts are made upstream (Riverside, documented by COT-P).
+
+=====================================================================
+6. MASTER FEATURE LIST FOR THE IDEAL CREATOR EDITOR
+=====================================================================
+Format: feature | need it serves (evidence strength) | Riverside | others
+
+TIER 1: cannot finish an episode without it
+1. Reliable autosave with visible save state, version history with named restore points | Never lose work (STRONG: lost-edit reports in Riverside, Descript, CapCut, Opus) | Version history yes; autosave trust weak | Descript, Kapwing, Premiere
+2. Exports that always complete and match the preview; long files (1-3 h) | Ship the episode (STRONG, the top hard failure across products) | Yes, with slowness reports | all
+3. Transcript editing: delete = cut, strike-through of removed text, restore, correct, correct-all, search, speaker rename | Cut mistakes fast (STRONG, most loved feature) | Yes | Descript, VEED, Kapwing, Adobe, Zencastr
+4. Multitrack timeline in sync: split, trim, delete with ripple, restore, zoom to frame, snapping, undo/redo, move sections | Fine control (STRONG, top Riverside complaint) | Yes since Jul 2026, with rough edges | all
+5. Per-track audio: volume, mute segment, solo | Fix crosstalk, coughs (STRONG) | Yes | Descript, Async, NLEs
+6. One-click audio enhancement with strength control and easy revert | Guest audio rescue (STRONG) | Yes (Magic Audio) | Adobe, Descript, Async, VEED, Kapwing
+7. Loudness normalisation with selectable target (-16 / -14 LUFS) | Platform-ready sound (STRONG among podcasters) | Partial (-23 fixed) | Descript, Zencastr, Premiere
+8. Silence and filler removal with adjustable aggressiveness, per-instance review, word-boundary padding | Tighten the edit without damage (STRONG) | Yes; review added Oct 2026 | Descript, VEED, Kapwing, Submagic
+9. Layouts and automatic speaker switching with manual per-scene override | Watchable video podcast (STRONG) | Yes | Descript, Zencastr
+10. Aspect ratios 16:9 / 9:16 / 1:1 and audio-only | Every platform (STRONG) | Yes | all
+11. Add intro/outro, music with fades, images/B-roll, text | Episode packaging (MEDIUM-STRONG) | Yes | all
+12. Captions: generate, correct, style, burn in; SRT export | Accessibility and social (STRONG) | Yes | all
+13. Export: MP4 up to 4K, WAV/MP3, raw separate tracks | Deliver and hand off (STRONG) | Yes | Descript, StreamYard (raw tracks)
+14. Performance on long multi-track projects | Usability (STRONG) | Mixed | NLEs with proxies
+
+TIER 2: expected by most users
+15. AI clips with score, editable boundaries, correct speaker framing | Social repurposing (STRONG) | Yes | Opus, Submagic, Descript, Kapwing, Async, StreamYard
+16. Animated word-level caption styles with saved presets and line-break control | Shorts (STRONG) | Yes (word-level Nov 2026) | Submagic, CapCut, Descript, VEED, Kapwing
+17. Brand kit: logo, colours, fonts, caption style, one-click apply | Consistency (MEDIUM) | Yes | Kapwing, VEED, Descript Business, Opus
+18. Lower thirds / speaker name element | Branding (MEDIUM) | No dedicated | Camtasia, Opus, VEED
+19. Music auto-ducking and volume automation | Mix music under speech (MEDIUM) | No | Descript, Camtasia, NLEs
+20. EQ and basic dynamics (compressor, high-pass) | Audio polish (MEDIUM) | EQ only | Descript, NLEs
+21. Chapters and markers; show notes, title, description; chapters embedded on export | Publishing (MEDIUM-STRONG) | Mostly yes; embedding unverified | Descript
+22. Comments, review link without account, password/expiry | Client and co-host review (MEDIUM) | Yes | Descript, Kapwing
+23. Timeline export to Premiere / FCP / Resolve XML and AAF, with cuts and markers | Pro handoff (STRONG for pros) | Yes, Business only | Descript Creator+, Opus Pro
+24. Direct publish and scheduling to YouTube, podcast hosts, social | Finish without leaving (MEDIUM-STRONG) | Yes | Descript, Opus, Zencastr
+25. Transitions and entry/exit animations | Polish (MEDIUM) | Partial (scene transitions) | all visual editors
+26. Stock library: music, SFX, images, video | Speed (MEDIUM) | Yes | most
+27. Zoom/punch-in on a speaker, manual and automatic | Energy in talking-head video (MEDIUM) | Manual zoom & pan | Submagic, Async, Descript, CapCut
+28. Colour correction per track; background blur/replace | Look (MEDIUM) | Yes | Descript, CapCut
+29. Sync of external camera/mic files by waveform | Mixed-source shows (MEDIUM-STRONG) | Unverified | Adobe Podcast, Premiere
+30. Voiceover recording into the timeline | Fix a line, add narration (MEDIUM) | Unverified | Descript, CapCut, Kapwing, VEED
+31. Full keyboard shortcut set, right-click menus | Speed (MEDIUM) | Yes, not customisable | NLEs
+32. Predictable metering: no credits for basic cleanup, no paywalled export | Trust (STRONG complaint everywhere) | Mixed | n/a
+
+TIER 3: differentiators and nice-to-haves
+33. Chat/agent editing that is previewable and reversible, never the default surface | Speed for novices (mixed: valued and resented) | Yes | Descript, Zencastr, Kapwing, CapCut
+34. Eye contact, video enhance | Polish (MEDIUM-LOW) | Yes | Descript, VEED, Async
+35. AI B-roll and motion graphics by prompt | Engagement (MEDIUM-LOW) | Yes | Opus, Submagic, VEED, Kapwing
+36. Translation / dubbing with lip sync | Reach (high votes at Descript for languages) | Yes | Descript, VEED, Async
+37. Voice regenerate to fix words | Avoid re-recording (LOW-MEDIUM) | Two words | Descript
+38. Smooth jump cuts | Hide cuts (LOW-MEDIUM) | Yes | Descript
+39. Keyframes with easing, speed curves, masks, effects | Creative control (LOW for podcasts) | No | CapCut, NLEs
+40. Widgets: waveform, progress bar, timer; audiograms | Audio-first shows (MEDIUM-LOW) | Partial | Descript, Kapwing, VEED, Adobe
+41. Screen-recording polish: auto zoom on clicks, cursor smoothing, callouts, blur | Tutorials (MEDIUM, few sources) | No | Camtasia, Screen Studio
+42. Shapes, stickers, GIFs, emoji; auto emoji and hook titles on shorts | Shorts flair (LOW-MEDIUM) | No | CapCut, Opus, Submagic
+43. Templates / layout packs / saved scenes | Repeatable shows (MEDIUM) | Saved scenes | Descript, CapCut, Kapwing, Camtasia
+44. Real-time co-editing, comment export | Teams (MEDIUM) | Business | Kapwing, Descript presence
+45. Offline/local mode, proxies, custom shortcuts, roll/slip trims, J/K/L shuttle | Pros (LOW for target user) | No | NLEs
+46. Edited per-speaker stems; multicam preserved in XML | Pro handoff (MEDIUM) | No | partial elsewhere
+47. MCP/API access to the editor | Automation (LOW, novel) | Yes | Descript
+
+What matters most (ranked, with the evidence behind it):
+1 trustworthy saving and versions; 2 export that completes; 3 transcript cut/restore/correct; 4 a precise synced timeline; 5 per-track audio control; 6 enhancement with a strength dial; 7 loudness target; 8 reviewable silence/filler removal; 9 auto speaker switching with override; 10 captions that are easy to fix and style; 11 adding intro/outro, music with fades and ducking, B-roll, text and lower thirds; 12 aspect ratios and clips with editable boundaries; 13 raw tracks and NLE handoff; 14 chapters/show notes and direct publishing; 15 performance on long recordings. Items 1, 2, 4 and 15 are where every competitor is criticised, so they are the opening for Cue; items 3, 6, 8, 9, 10, 12 are the baseline Riverside already sets.
+
+=====================================================================
+7. NOT VERIFIED / OPEN QUESTIONS
+=====================================================================
+- Riverside: playback speed options; EQ band count and preset names; whether clip speed change exists; autosave behaviour; exact fonts; whether voiceover can be recorded in the editor; waveform/progress widgets; auto-sync of external files; ID3/MP4 chapter embedding; VTT export; per-plan gating of Smooth cuts, Dictionary, MCP (third-party says credits/Pro+/Grow+); whether AI credits renew; the 4-hour export cap; the complete official shortcut table (read via a third-party mirror); real-time co-editing behaviour. The pricing page fetched called itself a staging version.
+- Conflicts inside Riverside's docs: logo size specs (128x72 vs 72x72), "no limit on media uploads" vs "20 files of 100 MB", Magic Clips threshold 3 vs 5 minutes on mobile.
+- Competitors: StreamYard and Zencastr help centres were unreadable (search extracts only); VEED plan names and prices; CapCut detail comes mostly from its own marketing "resource" pages; Descript has two conflicting shortcut entries (slip and split keys).
+- User evidence: no Reddit, limited G2/Capterra; no ScreenFlow user evidence; no first-hand CapCut-for-podcast comparisons. Trustpilot is biased toward negative reviews.
+- Full competitor report with per-line URLs (Async/Podcastle, Adobe Podcast, Zencastr, StreamYard, Camtasia, ScreenFlow, Screen Studio, Loom, Opus Clip, Submagic, NLE baseline) is saved by the harness at /Users/vipul/.claude/projects/-Users-vipul-Desktop-Project/0b48a1ca-545d-4df4-a5e8-7f9cf689dcce/tool-results/toolu_014BdisfnG1M8KUtatNZ4tdD.txt. The Descript/CapCut/Kapwing/VEED per-line inventory and the two user-evidence reports exist only in this session's context; ask if you want any of them relayed in full.

@@ -1,0 +1,61 @@
+'use client';
+
+import { Eye, EyeOff, Volume2, VolumeX } from 'lucide-react';
+import { mixOf, setPerson } from '@/lib/edit/doc';
+import { FOCUS, LIST_CARD } from '@/components/tape/ui';
+import type { Editor } from './editor';
+
+/**
+ * Everyone in the take: show or hide their picture, mute them, set how loud
+ * they are (0 to 200%). Per-person sound is what podcasters reach for first
+ * to fix one loud or quiet guest (Riverside's and Descript's track controls).
+ * Dragging the volume is heard live and becomes one undo step on release.
+ */
+
+const TOGGLE = `grid h-8 w-8 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
+
+export function PeoplePanel({ editor }: { editor: Editor }) {
+  const { source, store } = editor;
+  if (source.people.length === 0) return <p className="p-4 text-[14px] text-[#4A4E55]">Nobody was recorded in this take.</p>;
+  return (
+    <ul aria-label="People" className={`${LIST_CARD} m-3`}>
+      {source.people.map((p) => {
+        const mix = mixOf(store.doc, p.id);
+        const hasPicture = Boolean(p.video || p.screen);
+        const hasSound = Boolean(p.audio || p.video?.hasAudio);
+        const percent = Math.round(mix.volume * 100);
+        return (
+          <li key={p.id} data-testid="edit-person" className="space-y-2.5 px-3.5 py-3">
+            <div className="flex items-center gap-2">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000] text-[13px] font-bold" aria-hidden>{p.name.charAt(0).toUpperCase()}</span>
+              <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{p.name}</span>
+              {hasPicture && (
+                <button type="button" aria-pressed={mix.hidden} aria-label={`${mix.hidden ? 'Show' : 'Hide'} ${p.name}`} title={mix.hidden ? 'Hidden. Show their picture' : 'Hide their picture'} className={TOGGLE}
+                  onClick={() => store.commit(setPerson(store.doc, p.id, { hidden: !mix.hidden }), `${mix.hidden ? 'Showed' : 'Hid'} ${p.name}`)}>
+                  {mix.hidden ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
+                </button>
+              )}
+              {hasSound && (
+                <button type="button" aria-pressed={mix.muted} aria-label={`${mix.muted ? 'Unmute' : 'Mute'} ${p.name}`} title={mix.muted ? 'Muted. Unmute' : 'Mute'} className={TOGGLE}
+                  onClick={() => store.commit(setPerson(store.doc, p.id, { muted: !mix.muted }), `${mix.muted ? 'Unmuted' : 'Muted'} ${p.name}`)}>
+                  {mix.muted ? <VolumeX size={15} aria-hidden /> : <Volume2 size={15} aria-hidden />}
+                </button>
+              )}
+            </div>
+            {hasSound ? (
+              <label className={`flex items-center gap-2.5 text-[12px] text-[#4A4E55] ${mix.muted ? 'opacity-50' : ''}`}>
+                <span className="w-12 shrink-0">Volume</span>
+                <input type="range" min={0} max={200} step={5} value={percent} disabled={mix.muted} aria-label={`${p.name}’s volume`} aria-valuetext={`${percent}%`}
+                  onChange={(e) => store.preview(setPerson(store.current(), p.id, { volume: Number(e.target.value) / 100 }))}
+                  onPointerUp={() => store.settle(`Changed ${p.name}’s volume`)} onKeyUp={() => store.settle(`Changed ${p.name}’s volume`)} onBlur={() => store.settle(`Changed ${p.name}’s volume`)}
+                  onDoubleClick={() => store.commit(setPerson(store.doc, p.id, { volume: 1 }), `Reset ${p.name}’s volume`)}
+                  className={`h-1 min-w-0 flex-1 accent-black ${FOCUS}`} />
+                <span className="w-10 shrink-0 text-right tabular-nums">{percent}%</span>
+              </label>
+            ) : <p className="text-[12px] text-[#6B6F76]">No sound was recorded for {p.name}.</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -90,8 +90,13 @@ export interface IRecording extends Document {
 export interface IEdit extends Document {
   projectId: mongoose.Types.ObjectId;
   recordingId: mongoose.Types.ObjectId;
+  /** Who made it: the owner of the take. Every read and write is filtered by it. */
+  userId?: mongoose.Types.ObjectId;
   name: string;
-  timeline: string; // Will store editor timeline state (serialized JSON)
+  /** The edit document (EditDoc v1, utils/editSchema.ts), sanitized before every save. */
+  timeline: unknown;
+  /** Goes up by one on every save, so two tabs cannot overwrite each other unnoticed. */
+  rev: number;
   thumbnail?: string;
   duration: number;
   createdAt: Date;
@@ -281,6 +286,11 @@ const EditSchema = new Schema<IEdit>(
       ref: 'Recording',
       required: true,
     },
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+    },
     name: {
       type: String,
       required: true,
@@ -289,6 +299,10 @@ const EditSchema = new Schema<IEdit>(
     timeline: {
       type: Schema.Types.Mixed,
       required: true,
+    },
+    rev: {
+      type: Number,
+      default: 1,
     },
     thumbnail: {
       type: String,
@@ -300,6 +314,8 @@ const EditSchema = new Schema<IEdit>(
   },
   {
     timestamps: true,
+    // The edit document keeps its empty objects (people: {}), which Mongoose would otherwise drop.
+    minimize: false,
   }
 );
 
@@ -414,6 +430,7 @@ RecordingSchema.index(RECORDING_TAKE_INDEX, {
   partialFilterExpression: { tempRecordingId: { $type: 'string' } },
 });
 EditSchema.index({ projectId: 1, createdAt: -1 });
+EditSchema.index({ recordingId: 1, updatedAt: -1 });
 ExportSchema.index({ projectId: 1, createdAt: -1 });
 
 // Models

@@ -1,0 +1,116 @@
+import mongoose from 'mongoose';
+import { Project, Recording } from '../models/Project';
+import { Track } from '../models/Track';
+import { Transcript } from '../models/Transcript';
+import User from '../models/User';
+
+/**
+ * What the video editor plays for a take: each person's picture, shared
+ * screen and best sound, and the mixed program file when there is one.
+ * Every per-person file starts at the take's origin, so there are no offsets.
+ */
+
+type Id = mongoose.Types.ObjectId;
+
+export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean }
+export interface SourcePerson { id: string; name: string; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
+export interface EditSource {
+  recordingId: string;
+  /** What /dashboard/library/<key> uses for this take's session (libraryController). */
+  sessionKey: string;
+  title: string;
+  /** Seconds, the longest track. Recording.duration is rounded to whole seconds, so it is only the fallback. */
+  duration: number;
+  audioOnly: boolean;
+  hasTranscript: boolean;
+  people: SourcePerson[];
+  program?: MediaRef;
+}
+
+export interface OwnedRecording {
+  _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; audioOnly?: boolean; transcriptId?: Id;
+  participants?: Array<{ participantId?: Id; participantName?: string }>;
+}
+interface TrackLean {
+  _id: Id; participantId?: Id; type: string; sourceType?: string; format?: string; duration?: number; width?: number; height?: number;
+}
+
+/** The take when it is the caller's (its show belongs to them), otherwise null. Ids must be plain strings. */
+export async function ownedRecording(recordingId: unknown, userId: string): Promise<OwnedRecording | null> {
+  if (typeof recordingId !== 'string' || !mongoose.Types.ObjectId.isValid(recordingId) || !mongoose.Types.ObjectId.isValid(userId)) return null;
+  const recording = await Recording.findById(recordingId)
+    .select('projectId sessionId name duration audioOnly transcriptId participants').lean<OwnedRecording>();
+  if (!recording || !(await Project.exists({ _id: recording.projectId, userId }))) return null;
+  return recording;
+}
+
+async function playableTracks(recordingId: Id): Promise<TrackLean[]> {
+  return Track.find({ recordingId, status: 'ready', isTranslatedTrack: { $ne: true } })
+    .select('participantId type sourceType format duration width height').sort({ createdAt: 1 }).lean<TrackLean[]>();
+}
+
+const longest = (tracks: TrackLean[]): number => tracks.reduce((max, t) => Math.max(max, Number.isFinite(t.duration) ? Number(t.duration) : 0), 0);
+
+/** The take's length in seconds: its longest track, or the rounded Recording.duration when no track is ready. */
+export async function sourceDuration(recording: OwnedRecording): Promise<number> {
+  return longest(await playableTracks(recording._id)) || recording.duration || 0;
+}
+
+function ref(t: TrackLean): MediaRef {
+  return {
+    trackId: String(t._id), url: `/api/stream/track/${t._id}`, format: t.format ?? '', duration: t.duration ?? 0,
+    ...(t.width ? { width: t.width } : {}), ...(t.height ? { height: t.height } : {}),
+  };
+}
+
+/**
+ * Lower is better: the compressed mic track, then the WAV (large to stream),
+ * then the MP3 that was extracted from the video.
+ */
+function soundRank(t: TrackLean): number {
+  const format = (t.format ?? '').toLowerCase();
+  const kind = /mpeg|mp3/.test(format) ? 2 : /wav/.test(format) ? 1 : 0;
+  return kind + (t.sourceType === 'mic' ? 0 : 10);
+}
+
+function personFrom(id: string, name: string, own: TrackLean[]): SourcePerson {
+  const videos = own.filter((t) => t.type === 'video');
+  const camera = videos.find((t) => t.sourceType === 'camera') ?? videos.find((t) => t.sourceType !== 'screen');
+  const screen = videos.find((t) => t.sourceType === 'screen');
+  const sound = own.filter((t) => t.type === 'audio').sort((a, b) => soundRank(a) - soundRank(b))[0];
+  const person: SourcePerson = { id, name };
+  // No separate sound file: the editor plays the sound inside the picture file.
+  if (camera) person.video = { ...ref(camera), ...(sound ? {} : { hasAudio: true }) };
+  if (screen) person.screen = ref(screen);
+  if (sound) person.audio = ref(sound);
+  return person;
+}
+
+async function namesFor(ids: string[], recording: OwnedRecording): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const p of recording.participants ?? []) if (p.participantId && p.participantName) names.set(String(p.participantId), p.participantName);
+  const users = await User.find({ _id: { $in: ids.filter((x) => mongoose.Types.ObjectId.isValid(x)) } }).select('name').lean<{ _id: Id; name?: string }[]>();
+  for (const u of users) if (u.name) names.set(String(u._id), u.name);
+  return names;
+}
+
+export async function buildEditSource(recording: OwnedRecording): Promise<EditSource> {
+  const tracks = await playableTracks(recording._id);
+  const program = tracks.find((t) => t.sourceType === 'program');
+  const personal = tracks.filter((t) => t.sourceType !== 'program' && t.participantId);
+  const ids = Array.from(new Set(personal.map((t) => String(t.participantId))));
+  const [names, transcript] = await Promise.all([
+    namesFor(ids, recording),
+    recording.transcriptId ? Promise.resolve(true) : Transcript.exists({ recordingId: recording._id }),
+  ]);
+  return {
+    recordingId: String(recording._id),
+    sessionKey: recording.sessionId ? String(recording.sessionId) : `rec-${recording._id}`,
+    title: recording.name,
+    duration: longest(tracks) || recording.duration || 0,
+    audioOnly: Boolean(recording.audioOnly) || (tracks.length > 0 && !tracks.some((t) => t.type === 'video')),
+    hasTranscript: Boolean(transcript),
+    people: ids.map((id) => personFrom(id, names.get(id) ?? 'Guest', personal.filter((t) => String(t.participantId) === id))),
+    ...(program ? { program: ref(program) } : {}),
+  };
+}

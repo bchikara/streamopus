@@ -9,7 +9,7 @@ import { Clip } from '../models/Clip';
 import { ChapterSet } from '../models/Chapter';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
-import { Project, Recording } from '../models/Project';
+import { Edit, Project, Recording } from '../models/Project';
 import { getPresignedDownloadUrl } from './r2Service';
 import { logger } from '../utils/logger';
 
@@ -65,6 +65,7 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     templates: await Template.find({ userId: uid }).lean(),
     clips: clipFiles,
     chapters: await ChapterSet.find({ userId: uid }).lean(),
+    edits: await Edit.find({ $or: [{ userId: uid }, { projectId: { $in: projects.map((p) => p._id) } }] }).lean(),
     chatMessages: await ChatMessage.find({ userId: uid }).lean(),
   };
 }

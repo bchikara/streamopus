@@ -11,6 +11,7 @@ import { Transcript } from '../models/Transcript';
 import Session from '../models/Session';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
+import { TrackPeaks } from '../models/TrackPeaks';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -81,6 +82,9 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Track.deleteMany({ recordingId }),
     Clip.deleteMany({ recordingId }),
     ChapterSet.deleteMany({ recordingId }),
+    // The video editor's edits of this take and its detailed waveforms.
+    Edit.deleteMany({ recordingId }),
+    TrackPeaks.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),

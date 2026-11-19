@@ -1,0 +1,140 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { loadPins, type Edit, type EditSource, type Pin } from '@/lib/edit/api';
+import { totalLength } from '@/lib/edit/doc';
+import { Splitter, useStoredSize } from '../setups/scenes/Splitter';
+import type { Editor, Selection } from './editor';
+import { SIDE_PANELS } from './panels';
+import { Preview } from './preview/Preview';
+import { Timeline } from './timeline/Timeline';
+import type { TimelineView } from './timeline/useTimelineView';
+import { ConflictBar, ShortcutsDialog, TopBar } from './TopBar';
+import { useEditDoc } from './useEditDoc';
+import { useEditorKeys } from './useEditorKeys';
+import { useEditorOps } from './useEditorOps';
+import { usePlayer } from './usePlayer';
+import { SELECTED, FOCUS } from '../ui';
+
+/**
+ * The video and podcast editor's workspace.
+ *
+ * Layout, from the editors people already know (Descript, Riverside's
+ * editor, CapCut, Premiere): the preview on top, the timeline across the
+ * bottom, and a panel at the right for whatever is being adjusted; every
+ * edge between them drags. Behaviour borrowed with it: nothing is ever
+ * destroyed (a cut can be brought back from the cut itself, as in Descript
+ * and Riverside), the timeline is magnetic (CapCut, Final Cut), J/K/L and
+ * I/O work as in Premiere, and there is no Save button: every change saves
+ * itself and the top bar always says where that stands.
+ * Research: docs/editor/EDITOR_RESEARCH.txt.
+ *
+ * SEAMS FOR WHAT COMES NEXT (nothing here is a placeholder; each is a place
+ * to plug into):
+ * - `Editor` (editor.ts): the one object every part receives: take, document
+ *   store, player, selection, commands. New features take it and nothing else.
+ * - Right-hand panels: add to SIDE_PANELS in panels.ts (Transcript, Captions,
+ *   Music, Layouts, Export). Tabs appear once there are two.
+ * - Commands: useEditorOps.ts. Editing by transcript and removing fillers or
+ *   silences are `deleteRange` calls on the same store (lib/edit/doc.ts);
+ *   each `store.commit(next, label)` is one undo step and one autosave.
+ * - Preview layers: Preview takes `overlay` and `captions` nodes drawn above
+ *   the people in canvas percent; a SceneRenderer/LayerStage showing
+ *   doc.overlays at the current SOURCE time goes in `overlay`.
+ * - Layouts per section: doc.layouts is already rendered (lib/edit/layout.ts);
+ *   a UI only has to write entries.
+ * - Sound: every voice already runs through Web Audio (lib/edit/player/
+ *   channel.ts AudioGraph), where music, ducking and loudness preview attach.
+ * - Timeline rows (music, overlays, captions): Timeline.tsx draws one track;
+ *   more rows go under it in the same scroller using geometry.ts.
+ */
+
+function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
+  const store = useEditDoc(edit);
+  const { player, state } = usePlayer(source, store.doc);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [help, setHelp] = useState(false);
+  const [panel, setPanel] = useState(SIDE_PANELS[0].id);
+  const [timelineH, setTimelineH, resetTimelineH] = useStoredSize('edit-timeline', 270, 170, 520);
+  const [sideW, setSideW, resetSideW] = useStoredSize('edit-side', 300, 250, 460);
+  const select = useCallback((s: Selection) => setSelection(s), []);
+  const ops = useEditorOps(store, player, selection, select);
+  const view = useRef<TimelineView | null>(null);
+  useEffect(() => { let alive = true; void loadPins(source.recordingId).then((p) => { if (alive) setPins(p); }); return () => { alive = false; }; }, [source.recordingId]);
+
+  // A selection that no longer fits the document (after an undo, a delete) is dropped.
+  const total = totalLength(store.doc);
+  useEffect(() => {
+    if (selection?.kind === 'clip' && !store.doc.clips.some((c) => c.id === selection.id)) setSelection(null);
+    if (selection?.kind === 'range' && selection.to > total + 0.001) setSelection(null);
+  }, [selection, store.doc, total]);
+  const { notice, clearNotice } = store;
+  useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2400); return () => window.clearTimeout(t); }, [notice, clearNotice]);
+
+  const editor: Editor | null = useMemo(
+    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins } : null),
+    [edit.id, source, store, player, state, selection, select, ops, pins],
+  );
+  const toggleHelp = useCallback(() => setHelp((v) => !v), []);
+  useEditorKeys(editor, view, toggleHelp, help);
+  const Panel = (SIDE_PANELS.find((p) => p.id === panel) ?? SIDE_PANELS[0]).Panel;
+
+  return (
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
+      <TopBar source={source} store={store} onHelp={toggleHelp} />
+      {store.save === 'conflict' && <ConflictBar onKeep={store.keepMine} />}
+      {editor && (
+        <>
+          <div className="flex min-h-0 flex-1">
+            <div className="relative flex min-w-0 flex-1 flex-col">
+              <Preview editor={editor} />
+              <p aria-live="polite" className={`pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
+            </div>
+            <Splitter axis="x" invert label="Resize the side panel" size={sideW} onSize={setSideW} onReset={resetSideW} />
+            <aside aria-label={SIDE_PANELS.length > 1 ? 'Panels' : SIDE_PANELS[0].label} className="flex shrink-0 flex-col border-l border-[#E3E5E8] bg-[#F7F8F9]" style={{ width: sideW }}>
+              {SIDE_PANELS.length > 1 ? (
+                <div role="tablist" aria-label="Panels" className="flex gap-1 border-b border-[#E3E5E8] bg-white p-1.5">
+                  {SIDE_PANELS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={panel === p.id} onClick={() => setPanel(p.id)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] ${panel === p.id ? SELECTED : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><p.Icon size={14} /> {p.label}</button>)}
+                </div>
+              ) : <h2 className="border-b border-[#E3E5E8] bg-white px-4 py-3 text-[14px] font-semibold">{SIDE_PANELS[0].label}</h2>}
+              <div className="min-h-0 flex-1 overflow-y-auto"><Panel editor={editor} /></div>
+            </aside>
+          </div>
+          <Splitter axis="y" invert label="Resize the timeline" size={timelineH} onSize={setTimelineH} onReset={resetTimelineH} />
+          <div className="flex shrink-0 flex-col border-t border-[#E3E5E8]" style={{ height: timelineH }}><Timeline editor={editor} viewRef={view} /></div>
+        </>
+      )}
+      {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
+    </div>
+  );
+}
+
+/** True when the window is wide enough for the workspace. */
+function useWideEnough(): boolean | null {
+  const [wide, setWide] = useState<boolean | null>(null);
+  useEffect(() => {
+    const q = window.matchMedia('(min-width: 900px)');
+    const sync = () => setWide(q.matches);
+    sync();
+    q.addEventListener('change', sync);
+    return () => q.removeEventListener('change', sync);
+  }, []);
+  return wide;
+}
+
+export function EditWorkspace({ edit, source }: { edit: Edit; source: EditSource }) {
+  const wide = useWideEnough();
+  if (wide === null) return null;
+  if (!wide) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-white p-8 text-center">
+        <div>
+          <p className="font-tape-display text-[24px] font-medium tracking-[-0.02em]">The editor needs a wider window</p>
+          <p className="mt-2 text-[15px] text-[#4A4E55]">Make this window wider, or open the edit on a computer. Your edit is saved.</p>
+        </div>
+      </div>
+    );
+  }
+  return <Ready edit={edit} source={source} />;
+}

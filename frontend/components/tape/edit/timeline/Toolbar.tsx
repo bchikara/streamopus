@@ -1,0 +1,44 @@
+'use client';
+
+import { Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { clipLength, spans, spoken } from '@/lib/edit/doc';
+import { MAX_PX_PER_SEC, timecode } from '@/lib/edit/timeline';
+import { FOCUS, KBD } from '@/components/tape/ui';
+import type { Editor } from '../editor';
+import type { TimelineView } from './useTimelineView';
+
+/** The timeline's tools: split, delete, what is selected, and zoom. */
+
+const TOOL = `inline-flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:border-[#C9CDD2] disabled:text-[#9AA0A8] disabled:hover:bg-white ${FOCUS}`;
+const ICON = `grid h-8 w-8 place-items-center rounded-[10px] text-[#2B2E33] hover:bg-[#F1F2F4] disabled:opacity-30 ${FOCUS}`;
+
+function describe(editor: Editor): string {
+  const { selection, store } = editor;
+  if (!selection) return '';
+  if (selection.kind === 'range') return `${timecode(selection.from, true)} to ${timecode(selection.to, true)} selected (${spoken(selection.to - selection.from)})`;
+  const all = spans(store.doc);
+  const hit = all.find((s) => s.clip.id === selection.id);
+  return hit ? `Clip ${hit.index + 1} of ${all.length} selected (${spoken(clipLength(hit.clip))})` : '';
+}
+
+export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }) {
+  const { ops, selection } = editor;
+  // The slider works on a log scale: each step feels the same from "whole take" to "single frames".
+  const lo = Math.log(view.minPps);
+  const hi = Math.log(MAX_PX_PER_SEC);
+  const pos = hi > lo ? Math.round(((Math.log(view.pps) - lo) / (hi - lo)) * 100) : 0;
+  return (
+    <div role="toolbar" aria-label="Timeline tools" className="flex h-11 shrink-0 items-center gap-2 border-b border-[#E3E5E8] bg-white px-3">
+      <button type="button" onClick={ops.split} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
+      <button type="button" onClick={ops.remove} disabled={!selection} title={selection ? 'Delete the selection; what follows closes up (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      <p role="status" data-testid="edit-selection" className="min-w-0 truncate text-[13px] tabular-nums text-[#4A4E55]">{describe(editor)}</p>
+      <div className="ml-auto flex items-center gap-1">
+        <button type="button" onClick={() => view.zoomBy(1 / 1.5)} aria-label="Zoom out" title="Zoom out (-)" className={ICON}><ZoomOut size={16} aria-hidden /></button>
+        <input type="range" min={0} max={100} step={1} value={pos} aria-label="Timeline zoom" aria-valuetext={`${Math.round(view.pps)} pixels a second`}
+          onChange={(e) => view.zoomTo(Math.exp(lo + (Number(e.target.value) / 100) * (hi - lo)))} className={`h-1 w-28 accent-black ${FOCUS}`} />
+        <button type="button" onClick={() => view.zoomBy(1.5)} aria-label="Zoom in" title="Zoom in (+)" className={ICON}><ZoomIn size={16} aria-hidden /></button>
+        <button type="button" onClick={view.fit} aria-pressed={view.fitted} title="Show the whole edit (Shift+Z)" className={`${TOOL} aria-pressed:bg-black aria-pressed:text-white`}>Fit</button>
+      </div>
+    </div>
+  );
+}
