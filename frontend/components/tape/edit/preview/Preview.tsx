@@ -40,8 +40,8 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
   const canvas = canvasOf(format);
   const fit = useFit(canvas.w / canvas.h);
   const shell = useRef<HTMLDivElement>(null);
-  // The layout only changes at a layout entry, so a few looks a second is plenty.
-  const t = useEditedTime(player, 5);
+  // Fast enough that a layout change (Follow the speaker cuts just before a word) shows within two frames.
+  const t = useEditedTime(player, 30);
   const seats = useMemo(() => seatsOf(source, store.doc), [source, store.doc]);
   const layout = layoutAt(store.doc, editedToSource(store.doc, t));
   const rects = useMemo(() => seatRects(seats, { kind: layout.kind, focus: layout.focus }, format), [seats, layout.kind, layout.focus, format]);

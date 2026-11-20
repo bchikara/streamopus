@@ -59,6 +59,7 @@ import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
 import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
+import { startExportRecovery } from './queues/editExportQueue';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;
@@ -188,6 +189,7 @@ startServer()
   .then((server) => {
     startInviteReminders();
     startStreamUsage();
+    startExportRecovery();
     void startDailyBackup().catch((e: Error) => logger.error('Backup schedule failed', e));
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';

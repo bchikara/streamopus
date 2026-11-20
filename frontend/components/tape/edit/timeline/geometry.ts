@@ -24,3 +24,16 @@ export function blocksOf(doc: EditDoc, pxPerSec: number, ghost: Ghost | null): B
   const from = ghost ? all.findIndex((s) => s.clip.id === ghost.id) : -1;
   return all.map((span, i) => ({ span, x: PAD_X + (span.from + (from >= 0 && i >= from && ghost ? ghost.sec : 0)) * pxPerSec, w: (span.to - span.from) * pxPerSec }));
 }
+
+/** The rows under the clips (layout sections, then one lane per stack of overlays). */
+export const ROW_H = 22;
+export const ROW_GAP = 4;
+/** Space between the clips and the first row. */
+export const ROWS_PAD = 8;
+export const rowTop = (rowsTop: number, row: number) => rowsTop + row * (ROW_H + ROW_GAP);
+export const rowsHeight = (rows: number) => ROWS_PAD + rows * (ROW_H + ROW_GAP);
+
+/** The toolbar above the timeline. */
+export const TOOLBAR_H = 44;
+/** How tall the timeline has to be to show the clips, the layout row and `lanes` rows of added sources without scrolling. */
+export const timelineNeeds = (people: number, lanes: number) => TOOLBAR_H + TRACK_TOP + GRIP_H + people * laneHeight(people) + rowsHeight(1 + lanes) + 8;

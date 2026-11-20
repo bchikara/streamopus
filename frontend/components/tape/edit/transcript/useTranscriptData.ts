@@ -1,0 +1,58 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import type { TextWord } from '@/lib/edit/text';
+import type { CleanupFetcher, CleanupFound } from './useCleanup';
+import { MIN_SILENCE_FLOOR_SEC } from './useCleanup';
+
+/**
+ * What the editor's transcript panel needs from the server: the take's words
+ * (GET /api/recordings/:id/transcript) and, on request, the clean-up
+ * suggestions for this edit (GET /api/edits/:id/cleanup).
+ */
+
+export type TranscriptLoad =
+  | { state: 'loading' }
+  | { state: 'ready'; words: TextWord[]; language: string }
+  /** No transcript: `making` when one is on its way. */
+  | { state: 'none'; making: boolean }
+  | { state: 'failed' };
+
+interface TranscriptReply { success?: boolean; status?: string; transcript?: { language?: string; words?: TextWord[] } | null }
+const RECHECK_MS = 20_000;
+
+export function useTranscript(recordingId: string): { load: TranscriptLoad; retry: () => void } {
+  const [load, setLoad] = useState<TranscriptLoad>({ state: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    let timer: number | undefined;
+    const ask = () => {
+      void (api.get(`/api/recordings/${recordingId}/transcript`) as Promise<TranscriptReply>).then((r) => {
+        if (!alive) return;
+        if (!r.success) { setLoad({ state: 'failed' }); return; }
+        if (r.transcript?.words) { setLoad({ state: 'ready', words: r.transcript.words, language: r.transcript.language ?? '' }); return; }
+        const making = r.status === 'processing' || r.status === 'queued';
+        setLoad({ state: 'none', making });
+        if (making) timer = window.setTimeout(ask, RECHECK_MS);
+      });
+    };
+    ask();
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [recordingId, attempt]);
+  const retry = useCallback(() => { setLoad({ state: 'loading' }); setAttempt((n) => n + 1); }, []);
+  return { load, retry };
+}
+
+interface CleanupReply extends Partial<CleanupFound> { success?: boolean; status?: string | number }
+
+/** Asks once for everything the panel's sliders can show: every silence down to the shortest it offers; the panel does the rest. */
+export function useCleanupFetcher(editId: string): CleanupFetcher {
+  return useCallback(async () => {
+    const r = (await api.get(`/api/edits/${editId}/cleanup?fillers=1&silences=1&minSilence=${MIN_SILENCE_FLOOR_SEC}&keep=0`)) as CleanupReply;
+    if (r.success && r.status === 'preparing') return 'preparing';
+    if (!r.success || !Array.isArray(r.fillers) || !Array.isArray(r.silences)) return null;
+    return { fillers: r.fillers, silences: r.silences, fillersSupported: r.fillersSupported, silencesSupported: r.silencesSupported };
+  }, [editId]);
+}

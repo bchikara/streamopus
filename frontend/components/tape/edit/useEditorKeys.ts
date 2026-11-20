@@ -3,6 +3,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { FRAME_SEC } from '@/lib/edit/doc';
 import type { Editor } from './editor';
+import { copyToClipboard, deleteOverlay, deleteSection, duplicateOverlay, orderOverlay, pasteOverlay } from './overlays/ops';
 import type { TimelineView } from './timeline/useTimelineView';
 
 /**
@@ -14,11 +15,27 @@ import type { TimelineView } from './timeline/useTimelineView';
 
 const TYPING = 'input:not([type="range"]), textarea, select, [contenteditable="true"]';
 
+/** Keys for the overlay or layout section that is selected. */
+function handleAdded(e: KeyboardEvent, editor: Editor, key: string, mod: boolean): boolean {
+  const sel = editor.selection;
+  if (mod && key === 'v' && !e.shiftKey) { pasteOverlay(editor); return true; }
+  if (sel?.kind === 'layout' && !mod && (key === 'Backspace' || key === 'Delete')) { deleteSection(editor, sel.id); return true; }
+  if (sel?.kind !== 'overlay') return false;
+  if (mod && key === 'd') { duplicateOverlay(editor, sel.id); return true; }
+  if (mod && key === 'c') { copyToClipboard(editor, sel.id); return true; }
+  if (mod) return false;
+  if (key === 'Backspace' || key === 'Delete') { deleteOverlay(editor, sel.id); return true; }
+  if (key === ']') { orderOverlay(editor, sel.id, e.shiftKey ? 'front' : 'forward'); return true; }
+  if (key === '[') { orderOverlay(editor, sel.id, e.shiftKey ? 'back' : 'backward'); return true; }
+  return false;
+}
+
 function handle(e: KeyboardEvent, editor: Editor, view: TimelineView | null, onHelp: () => void): boolean {
   const { player, ops, store, select } = editor;
   const mod = e.metaKey || e.ctrlKey;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (mod && key === 'z') { if (e.shiftKey) store.redo(); else store.undo(); return true; }
+  if (handleAdded(e, editor, key, mod)) return true;
   if (mod && key === 'b') { ops.split(); return true; }
   if (mod) return false;
   if (e.altKey && (key === 'ArrowLeft' || key === 'ArrowRight')) { ops.nudgeClip(key === 'ArrowLeft' ? -1 : 1); return true; }

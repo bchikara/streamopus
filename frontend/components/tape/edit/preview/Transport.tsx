@@ -3,6 +3,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Loader2, Maximize2, Minimize2, Pause, Play } from 'lucide-react';
 import { totalLength, type EditFormat } from '@/lib/edit/doc';
+import { withFormat } from '@/lib/edit/overlays';
 import { timecode } from '@/lib/edit/timeline';
 import { FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { Editor } from '../editor';
@@ -47,7 +48,7 @@ export function Transport({ editor, shell }: { editor: Editor; shell: RefObject<
       <div role="radiogroup" aria-label="Canvas shape" className={`${SEGMENTED} ml-auto !p-0.5`}>
         {FORMATS.map((f) => (
           <button key={f.id} type="button" role="radio" aria-checked={store.doc.format === f.id} title={f.title}
-            onClick={() => { if (store.doc.format !== f.id) store.commit({ ...store.doc, format: f.id }, `Changed the canvas to ${f.label}`); }} className={`${SEGMENT} !px-2.5 !py-1 !text-[13px]`}>{f.label}</button>
+            onClick={() => { if (store.doc.format !== f.id) store.commit(withFormat(store.doc, f.id), `Changed the canvas to ${f.label}`); }} className={`${SEGMENT} !px-2.5 !py-1 !text-[13px]`}>{f.label}</button>
         ))}
       </div>
       {full.can && <button type="button" onClick={full.toggle} aria-label={full.on ? 'Leave full screen' : 'Full screen'} title={full.on ? 'Leave full screen' : 'Full screen'} className={ICON}>{full.on ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}</button>}

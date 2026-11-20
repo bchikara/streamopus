@@ -12,8 +12,10 @@ export interface EditSource {
   recordingId: string; sessionKey: string; title: string; /** Length of the take, seconds. */ duration: number;
   audioOnly: boolean; hasTranscript: boolean; people: SourcePerson[]; program?: MediaRef;
 }
-export interface Edit { id: string; name: string; recordingId: string; rev: number; doc: EditDoc; updatedAt: string }
-export interface EditSummary { id: string; name: string; recordingId: string; duration: number; updatedAt: string }
+/** `docHash` changes only when the document does (a rename keeps it); `lastSave` is the id the editor gave the save that stored this. */
+export interface Edit { id: string; name: string; recordingId: string; rev: number; docHash: string; doc: EditDoc; updatedAt: string; lastSave?: string }
+/** `readyExports`: how many finished exports the edit has. */
+export interface EditSummary { id: string; name: string; recordingId: string; duration: number; rev: number; readyExports: number; updatedAt: string }
 export interface Pin { id: string; at: number; label: string; kind: 'marker' | 'chapter' }
 
 type Reply<T> = { success?: boolean; status?: number; message?: string } & Partial<T>;
@@ -45,34 +47,32 @@ export async function deleteEdit(id: string): Promise<boolean> {
   return Boolean(((await api.delete(`/api/edits/${id}`)) as Reply<object>).success);
 }
 
-/** `doc`: the document as the server stored it (it drops what it cannot keep). `refused`: the server will not take this document as it is (too many clips, too large); sending it again will not help. */
-export type SaveReply = { ok: true; rev: number; name: string; doc?: EditDoc } | { ok: false; conflict: boolean; refused: boolean; message?: string };
-export interface SaveBody { name?: string; doc?: EditDoc; rev: number; force?: boolean }
+/** `doc`: the document as the server stored it (it drops what it cannot keep). `refused`: the server will not take this document as it is (too many clips, too large); sending it again will not help. `unanswered`: no answer came, so the save may or may not have been stored. */
+export type SaveReply = { ok: true; rev: number; docHash: string; name: string; doc?: EditDoc } | { ok: false; conflict: boolean; refused: boolean; unanswered: boolean; message?: string };
+/** `saveId` names this save; `after` lists this editor's earlier saves whose answers were never seen (the server then accepts the save on top of any of them). */
+export interface SaveBody { name?: string; doc?: EditDoc; rev: number; force?: boolean; saveId?: string; after?: string[] }
 
-/** Browsers let a request outlive its page only while its body is small. */
+/** Browsers let a request outlive its page only while its body is small (64 KiB for all such requests together). */
 const KEEPALIVE_MAX_BYTES = 60_000;
+/** True when a save this large can still be finished by the browser after the page has gone. */
+export const outlivesPage = (bodyText: string): boolean => new Blob([bodyText]).size < KEEPALIVE_MAX_BYTES;
 
 /**
  * Saves the name, the document or both. `conflict`: the stored edit is newer
  * than `rev` and `force` was not set. Sent so the browser finishes it even
- * if the tab closes mid-save (when the body is small enough to allow that).
+ * if the tab closes mid-save, when the body is small enough to allow that
+ * (`outlivesPage`); a larger one is an ordinary request that dies with the page.
  */
-export async function saveEdit(id: string, body: SaveBody): Promise<SaveReply> {
+export async function saveEdit(id: string, body: SaveBody, signal?: AbortSignal): Promise<SaveReply> {
   const text = JSON.stringify(body);
   try {
-    const res = await fetch(`${API_BASE_URL}/api/edits/${id}`, { method: 'PUT', keepalive: text.length < KEEPALIVE_MAX_BYTES, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: text });
-    const r = (await res.json().catch(() => ({}))) as Reply<{ rev: number; name: string; doc: EditDoc }>;
-    if (res.ok && r.success && typeof r.rev === 'number') return { ok: true, rev: r.rev, name: r.name ?? '', doc: r.doc };
-    return { ok: false, conflict: res.status === 409, refused: res.status === 400 || res.status === 413, message: r.message };
+    const res = await fetch(`${API_BASE_URL}/api/edits/${id}`, { method: 'PUT', keepalive: outlivesPage(text), credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: text, signal });
+    const r = (await res.json().catch(() => ({}))) as Reply<{ rev: number; docHash: string; name: string; doc: EditDoc }>;
+    if (res.ok && r.success && typeof r.rev === 'number') return { ok: true, rev: r.rev, docHash: r.docHash ?? '', name: r.name ?? '', doc: r.doc };
+    return { ok: false, conflict: res.status === 409, refused: res.status === 400 || res.status === 413, unanswered: false, message: r.message };
   } catch {
-    return { ok: false, conflict: false, refused: false };
+    return { ok: false, conflict: false, refused: false, unanswered: true };
   }
-}
-
-/** The same save as the page is closing; nobody is left to read the answer. */
-export function saveEditOnLeave(id: string, body: SaveBody): void {
-  const text = JSON.stringify(body);
-  void fetch(`${API_BASE_URL}/api/edits/${id}`, { method: 'PUT', keepalive: text.length < KEEPALIVE_MAX_BYTES, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: text }).catch(() => undefined);
 }
 
 /** `retryMs`: ask again after this long (still being drawn, or the drawing failed and may work later). An empty `peaks` is a file with no sound. */

@@ -82,6 +82,15 @@ export const CATALOG_TABS: Array<{ id: CatalogTab; label: string }> = [{ id: 'al
 const ALL = [...capture, ...people, ...media, ...nesting, ...cueWidgets, ...linkedWidgets];
 export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.map((k) => [k.id, k]));
 
+/**
+ * Sources that can exist after the recording, for the video editor's Add
+ * dialog: everything except what needs a live device or the people in the
+ * call (cameras, screen capture, audio inputs) and the linked platform
+ * widgets, which only show events while a stream is live.
+ */
+const LIVE_ONLY: readonly LayerType[] = ['camera', 'display', 'desktop', 'audio', 'person', 'grid', 'screen'];
+export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-');
+
 /** Label and icon for a layer already in a scene (widgets by their kind). */
 export function kindOf(l: Pick<Layer, 'type' | 'props'>): SourceKind {
   if (l.type === 'widget') return SOURCE_BY_ID[`w-${String(l.props.kind)}`] ?? cueWidgets[0];

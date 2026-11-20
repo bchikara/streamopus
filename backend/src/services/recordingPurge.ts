@@ -6,12 +6,13 @@ import { WaveformChunk } from '../models/WaveformChunk';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { logger } from '../utils/logger';
-import { Project, Recording, Edit, Export } from '../models/Project';
+import { Project, Recording, Edit } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import Session from '../models/Session';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { TrackPeaks } from '../models/TrackPeaks';
+import { purgeExports } from './export/exportStore';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -78,6 +79,9 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     }
   }
 
+  // Exports of this take's edits: stopped when still rendering, and their stored files removed.
+  await purgeExports({ recordingId });
+
   await Promise.all([
     Track.deleteMany({ recordingId }),
     Clip.deleteMany({ recordingId }),
@@ -112,10 +116,10 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
   }
 
   await Session.updateMany({ projectId }, { $unset: { projectId: 1 } });
+  await purgeExports({ projectId });
   await Promise.all([
     Recording.deleteMany({ projectId }),
     Edit.deleteMany({ projectId }),
-    Export.deleteMany({ projectId }),
   ]);
   await Project.deleteOne({ _id: projectId });
   logger.info('Show deleted with its recordings', { projectId, recordings: recordings.length });

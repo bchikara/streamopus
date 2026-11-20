@@ -11,7 +11,8 @@
 //
 // A new check file must be listed here, or this script fails loudly so a check
 // can never silently stop running.
-import { execSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,7 +25,11 @@ const CHECKS = [
   ['frontend', 'node', ['hooks/__checks__/local-devices.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/voice-follow.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/clips/__checks__/adjust.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/compose.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/doc.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/exports.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/text.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/follow.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/segmented-take.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/take-journal.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/take-origin.check.mjs']],
@@ -42,10 +47,16 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-detection.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/chapters.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-marks.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-crossfade.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-layout.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-plan.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/cleanup-detect.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/doc-hash.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-schema.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/peaks.check.ts']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
+  ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
 ];
 
@@ -53,10 +64,24 @@ const withR2 = process.argv.includes('--r2');
 const withServices = withR2 || process.argv.includes('--services');
 const ok0 = (r) => r.status === 0;
 
-// Every check file on disk must be listed above.
-const onDisk = execSync("git ls-files '*__checks__/*.check.*'", { cwd: root }).toString().trim().split('\n').filter(Boolean);
+// Every check file on disk must be listed above: the folders are read directly, so a new check is
+// enforced from the moment it is written, not only once git knows the file.
+const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'out', 'coverage', '.results', 'test-results', '.turbo', '.venv', 'venv', '__pycache__']);
+function checkFiles(dir, found = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) checkFiles(path.join(dir, entry.name), found); continue; }
+    if (path.basename(dir) === '__checks__' && /\.check\.[cm]?[jt]s$/.test(entry.name)) found.push(path.relative(root, path.join(dir, entry.name)));
+  }
+  return found;
+}
+const onDisk = checkFiles(root).sort();
 const listed = new Set(CHECKS.map(([dir, , args]) => path.join(dir, args[args.length - 1])));
 const missing = onDisk.filter((f) => !listed.has(f));
+const gone = [...listed].filter((f) => !onDisk.includes(f));
+if (gone.length) {
+  console.error(`Listed in scripts/run-checks.mjs but not on disk, remove them:\n  ${gone.join('\n  ')}`);
+  process.exit(1);
+}
 if (missing.length) {
   console.error(`Not in scripts/run-checks.mjs, add them:\n  ${missing.join('\n  ')}`);
   process.exit(1);

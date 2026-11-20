@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
@@ -74,7 +75,9 @@ function Overview({ item, takeId, onTake, onMode }: { item: SessionDetail; takeI
 export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const { item, status, setItem } = useSessionDetail(sessionKey);
   const [mode, setMode] = useState<Mode>('overview');
-  const [takeId, setTakeId] = useState('');
+  // `?take=<id>` opens the session on that take (the editor's back link returns to the take being edited).
+  const asked = useSearchParams().get('take') ?? '';
+  const [takeId, setTakeId] = useState(asked);
   const take = item?.takes.find((t) => t.id === takeId) ?? item?.takes[0];
   const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
   const waiting = item?.clips.filter((c) => c.status === 'suggested').length ?? 0;

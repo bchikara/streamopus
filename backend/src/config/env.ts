@@ -45,6 +45,12 @@ interface Env {
   EGRESS_TEMPLATE_URL: string;
   /** How long a show waits for a host who dropped out before ending (services/hostPresence.ts). */
   HOST_GRACE_SECONDS: number;
+  /** Editor exports (services/export): exports rendering at once in this process. */
+  EXPORT_WORKER_CONCURRENCY: number;
+  /** ffmpeg commands one export runs at once. */
+  EXPORT_CHUNK_CONCURRENCY: number;
+  /** A source file up to this size is copied to local disk for an export; a larger one is read from storage in ranges. */
+  EXPORT_LOCAL_INPUT_MAX_MB: number;
 
   EMAIL_USER: string;
   EMAIL_APP_PASSWORD: string;
@@ -138,6 +144,9 @@ export const env: Env = {
   LIVEKIT_WS_URL: optional('LIVEKIT_WS_URL', 'ws://localhost:7880'),
   EGRESS_TEMPLATE_URL: optional('EGRESS_TEMPLATE_URL', ''),
   HOST_GRACE_SECONDS: Math.max(10, num('HOST_GRACE_SECONDS', 180)),
+  EXPORT_WORKER_CONCURRENCY: Math.max(1, num('EXPORT_WORKER_CONCURRENCY', 2)),
+  EXPORT_CHUNK_CONCURRENCY: Math.max(1, num('EXPORT_CHUNK_CONCURRENCY', 2)),
+  EXPORT_LOCAL_INPUT_MAX_MB: Math.max(0, num('EXPORT_LOCAL_INPUT_MAX_MB', 512)),
 
   EMAIL_USER: optional('EMAIL_USER', ''),
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),

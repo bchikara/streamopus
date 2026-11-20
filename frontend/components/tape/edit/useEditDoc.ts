@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Edit } from '@/lib/edit/api';
 import type { EditDoc } from '@/lib/edit/doc';
+import { clearDraft, unsavedDraft, type KeptDraft } from '@/lib/edit/draft';
 import { useAutosave } from './useAutosave';
 
 /**
@@ -10,10 +11,13 @@ import { useAutosave } from './useAutosave';
  * rules as the scene editor's document (setups/scenes/useSceneDoc.ts): every
  * finished change is one named undo step ("Deleted 3.2 s", "Split") and is
  * saved a moment later (useAutosave.ts); a drag shows live through `preview`
- * and becomes one step on `settle`.
+ * and becomes one step on `settle`. `flush()` saves what is waiting and
+ * answers with the saved revision; `saved` is the revision and document
+ * fingerprint the server holds now. Changes a previous visit could not save
+ * are offered back once (`draft`, `restoreDraft`, `dropDraft`).
  */
 
-export type { SaveState } from './useAutosave';
+export type { Flushed, SaveState } from './useAutosave';
 interface Step { doc: EditDoc; label: string }
 const HISTORY = 200;
 
@@ -43,6 +47,22 @@ function useHistory(committed: { current: EditDoc }, show: (next: EditDoc) => vo
   return { past, future, push, undo, redo };
 }
 
+/** What a previous visit could not save (lib/edit/draft.ts), offered back once. */
+function useKeptDraft(edit: Edit, commit: (next: EditDoc, label: string) => void, rename: (next: string) => Promise<boolean>, expect: (saveId: string) => void, unsaved: () => boolean) {
+  const [draft, setDraft] = useState<KeptDraft | null>(() => unsavedDraft(edit.id, edit));
+  /** Brings the kept changes back as one undo step. */
+  const restoreDraft = useCallback(() => {
+    if (!draft) return;
+    expect(draft.sentAs);
+    commit(draft.doc, 'Restored unsaved changes');
+    if (draft.name && draft.name !== edit.name) void rename(draft.name);
+    setDraft(null);
+  }, [draft, edit.name, commit, expect, rename]);
+  /** Keeps the server's version; the kept changes are thrown away unless newer ones have replaced them. */
+  const dropDraft = useCallback(() => { if (!unsaved()) clearDraft(edit.id); setDraft(null); }, [edit.id, unsaved]);
+  return { draft: draft ? { at: draft.at } : null, restoreDraft, dropDraft };
+}
+
 export function useEditDoc(edit: Edit) {
   const [doc, setDoc] = useState<EditDoc>(edit.doc);
   const [name, setName] = useState(edit.name);
@@ -58,7 +78,7 @@ export function useEditDoc(edit: Edit) {
     if (committed.current !== sent || latest.current !== sent || JSON.stringify(stored) === JSON.stringify(sent)) return;
     committed.current = stored; latest.current = stored; setDoc(stored);
   }, []);
-  const saving = useAutosave(edit.id, edit.rev, read, onStored);
+  const saving = useAutosave(edit.id, { rev: edit.rev, docHash: edit.docHash }, read, onStored);
   const { queue } = saving;
 
   const show = useCallback((next: EditDoc) => {
@@ -82,12 +102,21 @@ export function useEditDoc(edit: Edit) {
   const cancel = useCallback(() => { latest.current = committed.current; setDoc(committed.current); }, []);
   const rename = useCallback(async (next: string) => { nameRef.current = next; setName(next); queue('name'); return true; }, [queue]);
   const clearNotice = useCallback(() => setNotice(null), []);
+  const kept = useKeptDraft(edit, commit, rename, saving.expect, saving.unsaved);
 
   const { past, future } = history;
   return {
     doc, name, notice, preview, commit, settle, cancel, rename, say, clearNotice,
     undo: history.undo, redo: history.redo,
     save: saving.save, /** Why the server refused the last save, in its words; empty otherwise. */ problem: saving.problem, keepMine: saving.keepMine,
+    /** Saves what is waiting now. Answers with the saved revision, or why it is not saved. */
+    flush: saving.flush,
+    /** The revision and document fingerprint the server holds (the fingerprint changes only when the document does). */
+    saved: saving.saved,
+    /** True while something on screen is not on the server yet. */
+    unsaved: saving.unsaved,
+    /** Changes from a previous visit that never reached the server, when there are any. */
+    draft: kept.draft, restoreDraft: kept.restoreDraft, dropDraft: kept.dropDraft,
     /** The last finished document (what a drag started from). */
     base: () => committed.current,
     /** What is on screen right now, a drag in progress included. */

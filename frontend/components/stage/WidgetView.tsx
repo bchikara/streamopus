@@ -28,8 +28,9 @@ function remaining(ms: number) {
 
 const box = (bg: string): React.CSSProperties => ({ background: bg, borderRadius: '0.6cqw', padding: '0.6cqw 1.2cqw' });
 
-function Countdown({ p, edit }: { p: Layer['props']; edit: boolean }) {
-  const now = useNow(true);
+function Countdown({ p, edit, at }: { p: Layer['props']; edit: boolean; at?: number }) {
+  const wall = useNow(at === undefined);
+  const now = at ?? wall;
   const until = Number(p.until);
   const done = until > 0 && until <= now;
   return (
@@ -42,8 +43,9 @@ function Countdown({ p, edit }: { p: Layer['props']; edit: boolean }) {
   );
 }
 
-function ClockView({ p }: { p: Layer['props'] }) {
-  const now = useNow(true);
+function ClockView({ p, at }: { p: Layer['props']; at?: number }) {
+  const wall = useNow(at === undefined);
+  const now = at ?? wall;
   let text: string;
   try { text = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: Boolean(p.hour12), timeZone: String(p.tz) }).format(now); } catch { text = new Date(now).toLocaleTimeString(); }
   return <div className="grid h-full w-full place-items-center" style={{ color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: 700, fontVariantNumeric: 'tabular-nums', ...box(String(p.background)) }}>{text}</div>;
@@ -85,15 +87,16 @@ function GoalBar({ p }: { p: Layer['props'] }) {
   );
 }
 
-export function WidgetView({ layer, edit }: { layer: Layer; edit: boolean }) {
+/** `now`: the time the widgets read, in ms, instead of the wall clock (the video editor runs them on the edit's own time). */
+export function WidgetView({ layer, edit, now }: { layer: Layer; edit: boolean; now?: number }) {
   const p = layer.props;
   switch (String(p.kind)) {
-    case 'clock': return <ClockView p={p} />;
+    case 'clock': return <ClockView p={p} at={now} />;
     case 'lowerThird': return <LowerThird p={p} />;
     case 'ticker': return <Ticker p={p} id={layer.id} />;
     case 'goal': return <GoalBar p={p} />;
     // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
     case 'custom': return <iframe title={layer.name} srcDoc={`<style>html,body{margin:0;overflow:hidden;background:transparent}</style>${String(p.html)}`} scrolling="no" sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;
-    default: return <Countdown p={p} edit={edit} />;
+    default: return <Countdown p={p} edit={edit} at={now} />;
   }
 }

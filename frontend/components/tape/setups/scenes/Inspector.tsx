@@ -15,7 +15,7 @@ import { FiltersSection } from './FiltersSection';
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-const ALIGN_ROW: Array<{ a: Align; label: string; Icon: typeof Maximize }> = [
+export const ALIGN_ROW: Array<{ a: Align; label: string; Icon: typeof Maximize }> = [
   { a: 'left', label: 'Align to left edge', Icon: AlignStartVertical }, { a: 'hcenter', label: 'Centre horizontally', Icon: AlignCenterVertical },
   { a: 'right', label: 'Align to right edge', Icon: AlignEndVertical }, { a: 'top', label: 'Align to top', Icon: AlignStartHorizontal },
   { a: 'vcenter', label: 'Centre vertically', Icon: AlignCenterHorizontal }, { a: 'bottom', label: 'Align to bottom', Icon: AlignEndHorizontal },
@@ -32,7 +32,7 @@ const SHAPES: Array<{ id: ShapeId; label: string; clip: string }> = [
  * Streamlabs and OBS do it with a mask). Kept as the layer's mask filter, so
  * the stream draws it the same way.
  */
-function ShapePicker({ layer, commit }: { layer: Layer; commit: Edit }) {
+export function ShapePicker({ layer, commit }: { layer: Layer; commit: Edit }) {
   const filters = layer.filters ?? [];
   const mask = filters.find((f) => f.type === 'mask');
   const current: ShapeId = mask && mask.type === 'mask' && mask.on ? mask.shape : 'rect';
@@ -54,7 +54,7 @@ function ShapePicker({ layer, commit }: { layer: Layer; commit: Edit }) {
 
 const QUICK = `flex flex-1 items-center justify-center gap-1 rounded-[10px] border-[1.5px] border-black bg-white py-1.5 text-[12px] hover:bg-[#F6F7F8] ${FOCUS}`;
 
-function Num({ label, value, onPreview, onCommit, step = 0.5, min, max }: { label: string; value: number; onPreview: (v: number) => void; onCommit: () => void; step?: number; min?: number; max?: number }) {
+export function Num({ label, value, onPreview, onCommit, step = 0.5, min, max }: { label: string; value: number; onPreview: (v: number) => void; onCommit: () => void; step?: number; min?: number; max?: number }) {
   return (
     <label className={LABEL}>{label}
       <input type="number" step={step} min={min} max={max} value={Math.round(value * 100) / 100} onChange={(e) => e.target.value !== '' && onPreview(Number(e.target.value))} onBlur={onCommit} onKeyDown={(e) => e.key === 'Enter' && onCommit()} className={`${FIELD} mt-0.5`} />
@@ -62,7 +62,7 @@ function Num({ label, value, onPreview, onCommit, step = 0.5, min, max }: { labe
   );
 }
 
-const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+export const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="space-y-2 border-b border-[#E3E5E8] px-4 py-4 last:border-b-0"><h3 className="text-[12px] font-semibold">{title}</h3>{children}</section>
 );
 

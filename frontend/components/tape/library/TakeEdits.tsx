@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Copy, Loader2, Scissors, Trash2 } from 'lucide-react';
-import { createEdit, deleteEdit, duplicateEdit, listEdits, loadEdit, saveEdit, type EditSummary } from '@/lib/edit/api';
+import { Copy, Loader2, Scissors, Trash2, Upload } from 'lucide-react';
+import { createEdit, deleteEdit, duplicateEdit, listEdits, saveEdit, type EditSummary } from '@/lib/edit/api';
 import { Editable } from '../home/Editable';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, LIST_CARD } from '../ui';
 import { length } from './data';
@@ -42,6 +42,9 @@ function EditRow({ edit: e, busy, onRename, onCopy, onDelete }: RowProps) {
         <p className="text-[12px] text-[#6B6F76]">{length(e.duration)} · changed {day(e.updatedAt)}</p>
       </div>
       <Link href={`/dashboard/edit/${e.id}`} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`} aria-label={`Open ${e.name}`}>Open</Link>
+      <Link href={`/dashboard/edit/${e.id}?export=1`} data-testid="take-edit-exports" aria-label={e.readyExports > 0 ? `Export ${e.name}. ${e.readyExports} finished ${e.readyExports === 1 ? 'export' : 'exports'} to download` : `Export ${e.name}`} title={e.readyExports > 0 ? `Export and downloads (${e.readyExports} ready)` : 'Export'} className={e.readyExports > 0 ? `inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-semibold tabular-nums text-black hover:bg-[#F1F2F4] ${FOCUS}` : ICON}>
+        <Upload size={14} aria-hidden />{e.readyExports > 0 && <span aria-hidden>{e.readyExports}</span>}
+      </Link>
       <button type="button" onClick={onCopy} disabled={busy} aria-label={`Duplicate ${e.name}`} title="Duplicate" className={ICON}>{busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Copy size={14} aria-hidden />}</button>
       <button type="button" onClick={() => setAsking(true)} aria-label={`Delete ${e.name}`} title="Delete" className={ICON}><Trash2 size={14} aria-hidden /></button>
     </li>
@@ -72,11 +75,13 @@ export function TakeEdits({ takeId, main }: { takeId: string; /** Draw the butto
     setBusy(''); setError(made.message || 'The editor could not open this take. Try again.');
   };
   const rename = async (id: string, name: string) => {
-    // A rename carries the edit's revision, so it cannot silently overwrite an open editor.
-    const current = await loadEdit(id);
-    if (typeof current === 'string') return false;
-    const r = await saveEdit(id, { name, rev: current.edit.rev });
-    if (r.ok) setEdits((cur) => cur && cur.map((e) => (e.id === id ? { ...e, name } : e)));
+    // A rename carries the revision the list came with, so it cannot silently overwrite an open editor.
+    const rev = edits?.find((e) => e.id === id)?.rev;
+    if (rev === undefined) return false;
+    const r = await saveEdit(id, { name, rev });
+    if (r.ok) setEdits((cur) => cur && cur.map((e) => (e.id === id ? { ...e, name, rev: r.rev } : e)));
+    // Changed somewhere else since the list was read: show what is there now; the next rename goes through.
+    else if (r.conflict) void load();
     return r.ok;
   };
   const copy = async (id: string) => {

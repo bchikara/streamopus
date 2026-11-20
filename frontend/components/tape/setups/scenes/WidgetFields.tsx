@@ -9,7 +9,7 @@ import { ColorField } from './ColorField';
 const toLocal = (ms: number) => { if (!ms) return ''; const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const SMALL = 'rounded-full border-[1.5px] border-black bg-white px-2.5 py-1 text-[12px] font-medium hover:bg-[#F6F7F8]';
 
-function Txt({ label, k, p, preview, commit, area }: { label: string; k: string; p: Layer['props']; preview: Edit; commit: Edit; area?: boolean }) {
+export function Txt({ label, k, p, preview, commit, area }: { label: string; k: string; p: Layer['props']; preview: Edit; commit: Edit; area?: boolean }) {
   const common = { value: String(p[k] ?? ''), onBlur: () => commit({}), className: `${FIELD} mt-0.5` };
   return (
     <label className={LABEL}>{label}
@@ -19,7 +19,7 @@ function Txt({ label, k, p, preview, commit, area }: { label: string; k: string;
   );
 }
 
-function Look({ p, set, number }: { p: Layer['props']; set: (v: Layer['props']) => void; number?: string }) {
+export function Look({ p, set, number }: { p: Layer['props']; set: (v: Layer['props']) => void; number?: string }) {
   return (
     <div className="grid grid-cols-2 gap-2">
       <label className={LABEL}>Size<input type="number" step={0.2} min={0.5} max={20} value={Number(p.size)} onChange={(e) => e.target.value && set({ size: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>

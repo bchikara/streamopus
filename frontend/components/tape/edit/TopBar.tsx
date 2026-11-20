@@ -1,11 +1,13 @@
 'use client';
 
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Keyboard, Loader2, Redo2, Undo2, X } from 'lucide-react';
 import { Editable } from '../home/Editable';
 import { DIALOG, FOCUS, KBD } from '../ui';
 import type { EditSource } from '@/lib/edit/api';
+import { ExportButton } from './export/ExportButton';
 import { SHORTCUTS } from './shortcuts';
 import type { EditStore, SaveState } from './useEditDoc';
 
@@ -14,17 +16,51 @@ import type { EditStore, SaveState } from './useEditDoc';
  * the save state, undo and redo. The save state is always on screen and says
  * plainly when work is not saved ("never lose an edit" is the first need in
  * docs/editor/EDITOR_RESEARCH.txt): saving, saved, failing (and retrying), or
- * waiting on a choice because the edit changed somewhere else.
+ * waiting on a choice because the edit changed somewhere else. Going back
+ * waits for the save to land first, and changes a previous visit could not
+ * save are offered back under the bar.
  */
 
 const TOOL = `grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[#2B2E33] hover:bg-[#F1F2F4] disabled:opacity-30 ${FOCUS}`;
 const SAVE_TEXT: Record<SaveState, string> = { saved: 'Saved', saving: 'Saving…', error: 'Not saved. Trying again…', conflict: 'Not saved: changed elsewhere' };
 
+/**
+ * Back to the take this edit was made from. With something still unsaved the
+ * click waits for the save to land and then goes (Google Docs and Figma hold
+ * the same way). If it cannot be saved the person stays, is told, and a
+ * second click leaves anyway: the changes are kept in this browser and
+ * offered back the next time the edit is opened.
+ */
+function BackLink({ source, store }: { source: EditSource; store: EditStore }) {
+  const router = useRouter();
+  const [held, setHeld] = useState<'' | 'saving' | 'stuck'>('');
+  const href = `/dashboard/library/${source.sessionKey}?take=${source.recordingId}`;
+  const go = async (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    // An open name field saves when it loses focus: let that reach the queue before asking what is unsaved.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (held === 'stuck' || !store.unsaved()) return;
+    e.preventDefault();
+    if (held === 'saving') return;
+    setHeld('saving');
+    const done = await store.flush();
+    if (done.ok) { router.push(href); return; }
+    setHeld('stuck');
+    store.say('Not saved yet, so you are still here. Click back again to leave: your changes are kept on this computer.');
+  };
+  return (
+    <Link href={href} onClick={(e) => void go(e)} data-testid="edit-back" data-held={held} aria-label={`Back to ${source.title} in the Library`} title="Back to the take" className={TOOL}>
+      {held === 'saving' ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <ArrowLeft size={18} aria-hidden />}
+    </Link>
+  );
+}
+
 export function TopBar({ source, store, onHelp }: { source: EditSource; store: EditStore; onHelp: () => void }) {
   const bad = store.save === 'error' || store.save === 'conflict';
   return (
+    <>
     <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2">
-      <Link href={`/dashboard/library/${source.sessionKey}`} aria-label={`Back to ${source.title} in the Library`} title="Back to the take" className={TOOL}><ArrowLeft size={18} aria-hidden /></Link>
+      <BackLink source={source} store={store} />
       <div className="flex min-w-0 max-w-[46%] items-center gap-1.5 px-1 text-[14px]">
         <span className="hidden max-w-[220px] truncate text-[#6B6F76] xl:inline">{source.title}</span>
         <span className="hidden text-[#9AA0A8] xl:inline" aria-hidden>/</span>
@@ -39,7 +75,28 @@ export function TopBar({ source, store, onHelp }: { source: EditSource; store: E
         {store.save === 'saving' && <Loader2 size={13} className="animate-spin" aria-hidden />}
         {store.save === 'error' && store.problem ? `Not saved. ${store.problem}` : SAVE_TEXT[store.save]}
       </p>
+      <ExportButton source={source} store={store} />
     </header>
+    {store.draft && <RestoreBar at={store.draft.at} onRestore={store.restoreDraft} onDrop={store.dropDraft} />}
+    </>
+  );
+}
+
+const clockTime = (at: number) => new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/**
+ * Shown when this browser still holds changes the server never got (the page
+ * closed before the save landed). Word's document recovery and Figma's
+ * unsynced-changes notice: say what was found and when, offer it back, and
+ * change nothing until the person picks. Restoring is one undo step.
+ */
+export function RestoreBar({ at, onRestore, onDrop }: { at: number; onRestore: () => void; onDrop: () => void }) {
+  return (
+    <div role="status" data-testid="edit-restore" className="flex shrink-0 items-center gap-3 border-b border-[#E3E5E8] bg-[#F6F7F8] px-4 py-2 text-[13px] text-black">
+      <span className="flex-1">Changes from {clockTime(at)} were not saved before the editor closed. They are still on this computer.</span>
+      <button type="button" onClick={onRestore} className={`rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 font-semibold text-black ${FOCUS}`}>Restore unsaved changes</button>
+      <button type="button" onClick={onDrop} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 font-medium text-black ${FOCUS}`}>Discard them</button>
+    </div>
   );
 }
 

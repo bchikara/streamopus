@@ -13,6 +13,7 @@ import UserSessionScript from '../models/UserSessionScript';
 import { Clip } from '../models/Clip';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { Edit, Project } from '../models/Project';
+import { purgeExports } from './export/exportStore';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { logger } from '../utils/logger';
@@ -78,6 +79,9 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     if (!b.url.startsWith('/uploads/backgrounds/')) continue;
     await unlink(path.join(process.cwd(), b.url.replace(/^\//, ''))).catch(() => undefined);
   }
+
+  // Exports are removed with their recordings above; this catches any left without one.
+  await purgeExports({ userId: uid });
 
   await Promise.all([
     ChatMessage.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),

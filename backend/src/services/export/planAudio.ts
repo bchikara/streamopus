@@ -1,0 +1,146 @@
+import type { EditDoc } from '../../utils/editSchema';
+import { SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut } from './planTimeline';
+
+/**
+ * The sound half of the export planner: where each stretch of a person's
+ * sound lands in the edit (in samples), the ffmpeg graph that mixes people
+ * with the added sounds, and the loudness step. Pure, no I/O (checked by
+ * __checks__/export-plan.check.ts).
+ */
+
+export type AudioFormat = 'wav' | 'mp3' | 'm4a';
+/**
+ * The true-peak ceiling of a finished file: -1 dBTP, what EBU R128, Apple
+ * Podcasts (-16 LUFS) and Spotify and YouTube (-14 LUFS) all ask for. The
+ * limiter starts at this ceiling; when AAC or MP3 encoding puts a peak back
+ * over it, the finished file is measured and the limiter is held lower by
+ * that much (renderAudio.ts toTarget), so the headroom is only spent when the
+ * encoder really needs it.
+ */
+export const TRUE_PEAK_DB = -1;
+/**
+ * Half the length of the crossfade at a cut (4 ms each side of the join, 8 ms
+ * in all). Most cuts made by deleting words land in sound, so the sound before
+ * the cut is faded into the sound after it instead of stepping from one to the
+ * other. Clips that touch in the take are one run and play straight through.
+ */
+export const CUT_FADE_SAMPLES = 192;
+
+/** Equal-power crossfade gains at step `n` of `total`: what leaves is multiplied by `out`, what arrives by `in` (out^2 + in^2 = 1). */
+export function crossfadeGains(n: number, total: number): { out: number; in: number } {
+  const angle = ((n + 0.5) / total) * (Math.PI / 2);
+  return { out: Math.cos(angle), in: Math.sin(angle) };
+}
+
+export interface SliceCut { srcSample: number; samples: number; destSample: number }
+export interface PlannedSound { input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean }
+
+export function sliceCuts(cuts: AudioCut[]): SliceCut[] {
+  return cuts.map((c) => ({
+    srcSample: Math.round(c.srcStart * SAMPLE_RATE),
+    samples: c.frames * SAMPLES_PER_FRAME,
+    destSample: c.startFrame * SAMPLES_PER_FRAME,
+  }));
+}
+
+/** The added sounds that are heard at all: placed before the edit ends, with some volume. `input` counts in the order kept. */
+export function plannedSounds(doc: Pick<EditDoc, 'sounds'>, durationSec: number): Array<PlannedSound & { src: string }> {
+  const out: Array<PlannedSound & { src: string }> = [];
+  for (const s of doc.sounds) {
+    if (s.at >= durationSec || s.volume <= 0 || s.end <= s.start) continue;
+    const length = s.end - s.start;
+    out.push({
+      input: out.length, src: s.src, start: s.start, end: s.end, at: s.at, volume: s.volume,
+      fadeIn: Math.min(s.fadeIn ?? 0, length), fadeOut: Math.min(s.fadeOut ?? 0, length), duck: s.duck === true,
+    });
+  }
+  return out;
+}
+
+const n3 = (n: number) => n.toFixed(3);
+/**
+ * Ends a chain at exactly `totalSamples`. The last step cuts the sound into
+ * frames of its own: ffmpeg's trim leaves the length of the frame it cut on
+ * the last frame, and an encoder then writes a file that claims to be up to a
+ * frame of sound longer than it is.
+ */
+const exactly = (totalSamples: number) => `apad=whole_len=${totalSamples},atrim=end_sample=${totalSamples},asetnsamples=n=1024:p=0`;
+const STEREO = 'aformat=sample_fmts=fltp:channel_layouts=stereo';
+
+function soundChain(s: PlannedSound, inputIndex: number, label: string): string {
+  const length = s.end - s.start;
+  const parts = [`[${inputIndex}:a:0]atrim=start=${n3(s.start)}:end=${n3(s.end)}`, 'asetpts=PTS-STARTPTS', `aresample=${SAMPLE_RATE}`, STEREO];
+  if (s.fadeIn > 0) parts.push(`afade=t=in:st=0:d=${n3(s.fadeIn)}`);
+  if (s.fadeOut > 0) parts.push(`afade=t=out:st=${n3(Math.max(0, length - s.fadeOut))}:d=${n3(s.fadeOut)}`);
+  parts.push(`volume=${n3(s.volume)}`, `adelay=${Math.round(s.at * 1000)}:all=1`);
+  return `${parts.join(',')}[${label}]`;
+}
+
+const mixOf = (labels: string[], out: string) => (labels.length === 1
+  ? `[${labels[0]}]anull[${out}]`
+  : `${labels.map((l) => `[${l}]`).join('')}amix=inputs=${labels.length}:normalize=0:dropout_transition=0[${out}]`);
+
+/**
+ * The mix: inputs 0..voices-1 are each person's edited sound (already cut to
+ * the edit's length), then the added sounds. Sounds marked `duck` are turned
+ * down while anyone is speaking (the speech drives a compressor on them). The
+ * result, `[mix]`, is exactly `totalSamples` long.
+ */
+export function mixGraph(gains: number[], sounds: PlannedSound[], totalSamples: number): string {
+  const f: string[] = [];
+  const voiceLabels = gains.map((g, i) => { f.push(`[${i}:a:0]${STEREO},volume=${n3(g)}[p${i}]`); return `p${i}`; });
+  if (voiceLabels.length) f.push(mixOf(voiceLabels, 'speech'));
+  else f.push(`anullsrc=r=${SAMPLE_RATE}:cl=stereo,atrim=end_sample=${totalSamples},${STEREO}[speech]`);
+  sounds.forEach((s, k) => f.push(soundChain(s, gains.length + s.input, `s${k}`)));
+  const ducked = sounds.map((s, k) => (s.duck ? `s${k}` : '')).filter(Boolean);
+  const plain = sounds.map((s, k) => (s.duck ? '' : `s${k}`)).filter(Boolean);
+  const finals = ['speechOut', ...plain];
+  if (ducked.length) {
+    f.push('[speech]asplit=2[speechOut][key]');
+    f.push(mixOf(ducked, 'toDuck'));
+    f.push('[toDuck][key]sidechaincompress=threshold=0.02:ratio=8:attack=40:release=600[ducked]');
+    finals.push('ducked');
+  } else f.push('[speech]anull[speechOut]');
+  f.push(mixOf(finals, 'sum'));
+  f.push(`[sum]${exactly(totalSamples)}[mix]`);
+  return f.join(';');
+}
+
+/** Measures `[mix]` (first pass): integrated loudness and true peak are printed at the end. */
+export const measureFilter = (): string => '[mix]ebur128=peak=true:framelog=verbose[out]';
+
+/**
+ * Brings `[mix]` to a loudness target (second pass): one fixed gain for the
+ * whole edit, so the dynamics stay as recorded, then a limiter that holds the
+ * peaks under `ceilingDb`. The limiter works at four times the sample rate so
+ * it sees the peaks between samples (true peak), and gives back the 5 ms it
+ * looks ahead, so the sound stays in step with the picture.
+ */
+export function gainLimitFilter(gainDb: number, ceilingDb: number, totalSamples: number): string {
+  const limit = Math.min(1, Math.max(0.0625, 10 ** (ceilingDb / 20)));
+  return `[mix]volume=${gainDb.toFixed(2)}dB,aresample=${SAMPLE_RATE * 4},alimiter=limit=${limit.toFixed(4)}:level=false:attack=5:release=100:latency=true,aresample=${SAMPLE_RATE},${exactly(totalSamples)}[out]`;
+}
+
+/** No loudness target: the mix as it is, with a limiter so several people talking at once cannot clip. `latency` takes out the 5 ms the limiter looks ahead. */
+export const limiterFilter = (totalSamples: number): string => `[mix]alimiter=limit=0.891:level=false:attack=5:release=50:latency=true,${exactly(totalSamples)}[out]`;
+
+/** Integrated loudness and true peak from an `ebur128=peak=true` summary. */
+export function parseEbur128(stderr: string): { integrated: number; truePeak: number } | null {
+  const summary = stderr.slice(stderr.lastIndexOf('Summary:'));
+  const i = /I:\s+(-?[\d.]+) LUFS/.exec(summary);
+  const p = /Peak:\s+(-?[\d.]+|-inf) dBFS/.exec(summary);
+  if (!i) return null;
+  return { integrated: Number(i[1]), truePeak: p && p[1] !== '-inf' ? Number(p[1]) : -120 };
+}
+
+export const AUDIO_EXT: Record<AudioFormat, string> = { wav: 'wav', mp3: 'mp3', m4a: 'm4a' };
+export const AUDIO_MIME: Record<AudioFormat, string> = { wav: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4' };
+
+export function audioEncodeArgs(format: AudioFormat): string[] {
+  if (format === 'wav') return ['-c:a', 'pcm_s16le', '-ar', String(SAMPLE_RATE), '-rf64', 'auto', '-f', 'wav'];
+  if (format === 'mp3') return ['-c:a', 'libmp3lame', '-b:a', '192k', '-ar', String(SAMPLE_RATE), '-f', 'mp3'];
+  return ['-c:a', 'aac', '-b:a', '192k', '-ar', String(SAMPLE_RATE), '-movflags', '+faststart', '-f', 'ipod'];
+}
+
+/** Raw 16-bit sound, the form each person's edited sound is kept in while an export runs. */
+export const pcmInputArgs = (path: string, channels: number): string[] => ['-f', 's16le', '-ar', String(SAMPLE_RATE), '-ac', String(channels), '-i', path];

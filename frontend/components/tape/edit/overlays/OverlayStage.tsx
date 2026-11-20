@@ -1,0 +1,66 @@
+'use client';
+
+import { memo, useRef } from 'react';
+import { LayerStage } from '@/components/stage/LayerStage';
+import { assetUrl } from '@/lib/stage/assets';
+import { fontsHref, type Brand } from '@/lib/stage/brand';
+import type { Layer, Scene } from '@/lib/stage/scene';
+import type { EditFormat } from '@/lib/edit/doc';
+import { canvasOf } from '@/lib/edit/layout';
+import { overlayClock, overlaysAt } from '@/lib/edit/overlays';
+import type { Editor } from '../editor';
+import { useEditedTime } from '../usePlayer';
+import { useEditorKit } from './kit';
+import { OverlayHandles } from './OverlayHandles';
+import { useOverlayClock } from './useOverlayClock';
+
+/**
+ * What was added to the edit, drawn above the people by the stage's own
+ * renderer (the one the stream and the scene editor use), so a lower third or
+ * a logo looks in an edit exactly as it did live. An overlay is drawn only
+ * while the playhead is inside its span.
+ *
+ * Time: the renderer is wall-clock driven, an edit is not. Three things make
+ * it follow the edit without changing live behaviour: videos and tickers are
+ * steered from outside (useOverlayClock.ts); a slideshow is drawn as the one
+ * image that is due; countdowns and clocks get the edit's time through
+ * LayerStage's optional `clock`.
+ */
+
+const TIMED_WIDGETS = ['countdown', 'clock'];
+const usesClock = (l: Layer) => l.type === 'slideshow' || l.type === 'scene' || (l.type === 'widget' && TIMED_WIDGETS.includes(String(l.props.kind)));
+
+/** The layer as drawn after `shown` seconds on screen. */
+function drawn(layer: Layer, shown: number): Layer {
+  if (layer.type !== 'slideshow') return layer;
+  const srcs = String(layer.props.srcs).split('|').filter(Boolean);
+  const each = Math.max(1, Number(layer.props.seconds) || 8);
+  return { ...layer, type: 'image', props: { src: srcs.length ? srcs[Math.floor(shown / each) % srcs.length] : '', fit: layer.props.fit } };
+}
+
+/** What a widget reads as "now", ms: a clock starts from the moment kept in `until`, a countdown counts `until` ms down from zero. */
+const widgetNow = (layer: Layer, shown: number) => Math.round((layer.type === 'widget' && layer.props.kind === 'clock' ? Number(layer.props.until) || 0 : 0) + shown * 1000);
+
+const One = memo(function One({ layer, tenths, brand, scenes, format }: { layer: Layer; /** Tenths of a second on screen; 0 for layers that do not change with time. */ tenths: number; brand: Brand; scenes: Scene[]; format: EditFormat }) {
+  const shown = tenths / 10;
+  return <LayerStage scene={{ id: `edit-${layer.id}`, name: layer.name, layers: [drawn(layer, shown)] }} people={[]} screen={null} mode="edit" accent={brand.colors.accent} brand={brand} asset={assetUrl} scenes={scenes} canvas={canvasOf(format)} clock={widgetNow(layer, shown)} />;
+});
+
+export function OverlayStage({ editor }: { editor: Editor }) {
+  const { store, player } = editor;
+  const doc = store.doc;
+  const kit = useEditorKit();
+  const host = useRef<HTMLDivElement>(null);
+  const t = useEditedTime(player, 30);
+  useOverlayClock(host, editor);
+  if (doc.overlays.length === 0) return null;
+  const shown = overlaysAt(doc, t);
+  const fonts = doc.overlays.map((o) => String(o.layer.props.font ?? '')).filter((f) => f && !f.startsWith('@'));
+  return (
+    <div ref={host} data-testid="edit-overlays" className="absolute inset-0">
+      <link rel="stylesheet" href={fontsHref(kit.brand, fonts)} />
+      {shown.map((o) => <One key={o.id} layer={o.layer} tenths={usesClock(o.layer) ? Math.floor((overlayClock(doc, o, t) ?? 0) * 10) : 0} brand={kit.brand} scenes={kit.drawable} format={doc.format} />)}
+      <OverlayHandles editor={editor} shown={shown} box={host} />
+    </div>
+  );
+}

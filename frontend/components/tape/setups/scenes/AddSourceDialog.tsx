@@ -14,14 +14,16 @@ import { CATALOG_TABS, SOURCE_BY_ID, SOURCE_GROUPS, kindOf, type CatalogTab, typ
 
 import { BTN_PRIMARY, FOCUS } from '@/components/tape/ui';
 
-export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, onReuse }: {
+export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, onReuse, filter }: {
   open: boolean; scenes: Scene[]; currentSceneId: string; onClose: () => void;
   onAdd: (kind: SourceKind, name: string) => void; onReuse: (layer: Layer) => void;
+  /** Offer only these kinds (the video editor leaves out live-only sources). Without it, every kind is offered. */
+  filter?: (kind: SourceKind) => boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<CatalogTab>('all');
-  const [picked, setPicked] = useState('camera');
+  const [picked, setPicked] = useState(() => (filter ? SOURCE_GROUPS.flatMap((g) => g.items).find(filter)?.id ?? 'camera' : 'camera'));
   const [name, setName] = useState('');
 
   useEffect(() => {
@@ -35,9 +37,9 @@ export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, 
     const s = q.trim().toLowerCase();
     return SOURCE_GROUPS
       .filter((g) => !(tab === 'all' && !s ? false : g.title === 'Essentials'))
-      .map((g) => ({ ...g, items: g.items.filter((i) => (tab === 'all' || i.tab === tab) && (!s || `${i.label} ${i.hint} ${i.description}`.toLowerCase().includes(s))) }))
+      .map((g) => ({ ...g, items: g.items.filter((i) => (!filter || filter(i)) && (tab === 'all' || i.tab === tab) && (!s || `${i.label} ${i.hint} ${i.description}`.toLowerCase().includes(s))) }))
       .filter((g) => g.items.length);
-  }, [q, tab]);
+  }, [q, tab, filter]);
   const kind = SOURCE_BY_ID[picked];
   const existing = useMemo(() => scenes.filter((s) => s.id !== currentSceneId).flatMap((s) => s.layers.filter((l) => kindOf(l).id === picked).map((l) => ({ l, scene: s.name }))), [scenes, currentSceneId, picked]);
   const add = (k = kind, n = name) => { onAdd(k, n.trim() || k.label); onClose(); };

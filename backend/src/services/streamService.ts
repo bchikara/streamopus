@@ -64,11 +64,15 @@ const cancels = new WeakMap<Readable, AbortController>();
  * 51st request never starts; aborted ones free their slot).
  */
 function sendStream(source: Readable, res: Response): void {
-  res.on('close', () => {
+  const cancel = () => {
     if (source.readableEnded) return;
     cancels.get(source)?.abort();
     if (!source.destroyed) source.destroy();
-  });
+  };
+  // The viewer can be gone before the download even exists (an editor preview seeks many times a second):
+  // 'close' has already fired then and would never cancel it.
+  if (res.destroyed || res.writableEnded || res.req?.destroyed) { source.on('error', () => undefined); cancel(); return; }
+  res.on('close', cancel);
   source.on('error', (error) => {
     if (res.destroyed || (error as Error).name === 'AbortError') return; // the viewer left; nothing to report
     logger.error('Media stream failed', error as Error);

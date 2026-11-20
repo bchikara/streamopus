@@ -18,9 +18,9 @@ import { useBrand } from './ColorField';
  * other layers with guides; hold Cmd/Ctrl while dragging to place freely.
  */
 
-type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
-const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
-const POS: Record<Handle, { left: string; top: string; cursor: string }> = {
+export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+export const POS: Record<Handle, { left: string; top: string; cursor: string }> = {
   nw: { left: '0%', top: '0%', cursor: 'nwse-resize' }, n: { left: '50%', top: '0%', cursor: 'ns-resize' }, ne: { left: '100%', top: '0%', cursor: 'nesw-resize' },
   e: { left: '100%', top: '50%', cursor: 'ew-resize' }, se: { left: '100%', top: '100%', cursor: 'nwse-resize' }, s: { left: '50%', top: '100%', cursor: 'ns-resize' },
   sw: { left: '0%', top: '100%', cursor: 'nesw-resize' }, w: { left: '0%', top: '50%', cursor: 'ew-resize' },
@@ -32,7 +32,7 @@ interface Marquee { x0: number; y0: number; x1: number; y1: number; add: boolean
 /** Stand-in people so a layout can be judged for any headcount before going live. */
 export const sample = (n: number): StageTile[] => Array.from({ length: n }, (_, i) => (i === 0 ? { key: 'host', name: 'Host', stream: null, cameraOn: false, host: true } : { key: `g${i}`, name: `Guest ${i}`, stream: null, cameraOn: false }));
 
-function resized(o: Layer, h: Handle, dx: number, dy: number, aspect: boolean, lines: { xs: number[]; ys: number[] }) {
+export function resized(o: Layer, h: Handle, dx: number, dy: number, aspect: boolean, lines: { xs: number[]; ys: number[] }) {
   let left = o.x, right = o.x + o.w, top = o.y, bottom = o.y + o.h;
   const guides: { x: number | null; y: number | null } = { x: null, y: null };
   if (h.includes('w')) { const s = snapEdge(left + dx, lines.xs); left = s.value; guides.x = s.guide; }
@@ -44,7 +44,7 @@ function resized(o: Layer, h: Handle, dx: number, dy: number, aspect: boolean, l
   return { patch: { x: left, y: top, w, h: hgt }, guides };
 }
 
-function cropped(o: Layer, h: Handle, dx: number, dy: number): Partial<Layer> {
+export function cropped(o: Layer, h: Handle, dx: number, dy: number): Partial<Layer> {
   const visW = 100 - o.crop.l - o.crop.r, visH = 100 - o.crop.t - o.crop.b;
   const c = { ...o.crop };
   let { x, y, w, h: hh } = o;

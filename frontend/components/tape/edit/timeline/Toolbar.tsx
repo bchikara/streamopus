@@ -1,10 +1,11 @@
 'use client';
 
-import { Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Plus, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { clipLength, spans, spoken } from '@/lib/edit/doc';
 import { MAX_PX_PER_SEC, timecode } from '@/lib/edit/timeline';
 import { FOCUS, KBD } from '@/components/tape/ui';
 import type { Editor } from '../editor';
+import { deleteOverlay, deleteSection } from '../overlays/ops';
 import type { TimelineView } from './useTimelineView';
 
 /** The timeline's tools: split, delete, what is selected, and zoom. */
@@ -15,6 +16,8 @@ const ICON = `grid h-8 w-8 place-items-center rounded-[10px] text-[#2B2E33] hove
 function describe(editor: Editor): string {
   const { selection, store } = editor;
   if (!selection) return '';
+  if (selection.kind === 'overlay') { const o = store.doc.overlays.find((x) => x.id === selection.id); return o ? `${o.layer.name} selected` : ''; }
+  if (selection.kind === 'layout') return 'Layout section selected';
   if (selection.kind === 'range') return `${timecode(selection.from, true)} to ${timecode(selection.to, true)} selected (${spoken(selection.to - selection.from)})`;
   const all = spans(store.doc);
   const hit = all.find((s) => s.clip.id === selection.id);
@@ -30,7 +33,8 @@ export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }
   return (
     <div role="toolbar" aria-label="Timeline tools" className="flex h-11 shrink-0 items-center gap-2 border-b border-[#E3E5E8] bg-white px-3">
       <button type="button" onClick={ops.split} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
-      <button type="button" onClick={ops.remove} disabled={!selection} title={selection ? 'Delete the selection; what follows closes up (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      <button type="button" onClick={editor.addSource} title="Add a title, image, video or widget at the playhead" className={TOOL}><Plus size={14} aria-hidden /> Add</button>
       <p role="status" data-testid="edit-selection" className="min-w-0 truncate text-[13px] tabular-nums text-[#4A4E55]">{describe(editor)}</p>
       <div className="ml-auto flex items-center gap-1">
         <button type="button" onClick={() => view.zoomBy(1 / 1.5)} aria-label="Zoom out" title="Zoom out (-)" className={ICON}><ZoomOut size={16} aria-hidden /></button>

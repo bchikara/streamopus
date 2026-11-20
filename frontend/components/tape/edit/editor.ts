@@ -4,8 +4,8 @@ import type { PlayerEngine, PlayerState } from '@/lib/edit/player/engine';
 import type { EditStore } from './useEditDoc';
 import type { EditorOps } from './useEditorOps';
 
-/** What is picked on the timeline: one clip, or a stretch of EDITED time. */
-export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | null;
+/** What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), or a layout section (doc.layouts). */
+export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | { kind: 'overlay'; id: string } | { kind: 'layout'; id: string } | null;
 
 /**
  * Everything a part of the editor needs, in one object: the take, the
@@ -24,6 +24,10 @@ export interface Editor {
   ops: EditorOps;
   /** The take's markers and chapters (SOURCE seconds). */
   pins: Pin[];
+  /** Brings a right-hand panel to the front, by its id in panels.ts. */
+  show: (panel: string) => void;
+  /** Opens the Add a source dialog. */
+  addSource: () => void;
 }
 
 /** A panel in the right-hand area. Add one to SIDE_PANELS in panels.ts. */

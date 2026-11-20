@@ -9,7 +9,7 @@ import { Clip } from '../models/Clip';
 import { ChapterSet } from '../models/Chapter';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
-import { Edit, Project, Recording } from '../models/Project';
+import { Edit, Export, Project, Recording } from '../models/Project';
 import { getPresignedDownloadUrl } from './r2Service';
 import { logger } from '../utils/logger';
 
@@ -28,6 +28,13 @@ async function link(key?: string | null): Promise<string | null> {
     logger.warn('Export link failed', { key, error: e instanceof Error ? e.message : String(e) });
     return null;
   }
+}
+
+/** The editor's exports, each finished file with a download link. The saved copy of the edit is left out (the edit itself is listed). */
+async function exportedFiles(uid: mongoose.Types.ObjectId, projectIds: unknown[]) {
+  const rows = await Export.find({ $or: [{ userId: uid }, { projectId: { $in: projectIds } }] }).select('-doc -claim -jobId -activeKey')
+    .lean<Array<Record<string, unknown> & { files?: Array<{ key: string; name: string }> }>>();
+  return Promise.all(rows.map(async (r) => ({ ...r, files: await Promise.all((r.files ?? []).map(async (f) => ({ ...f, download: await link(f.key) }))) })));
 }
 
 export async function exportAccount(userId: string): Promise<Record<string, unknown> | null> {
@@ -66,6 +73,7 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     clips: clipFiles,
     chapters: await ChapterSet.find({ userId: uid }).lean(),
     edits: await Edit.find({ $or: [{ userId: uid }, { projectId: { $in: projects.map((p) => p._id) } }] }).lean(),
+    exports: await exportedFiles(uid, projects.map((p) => p._id)),
     chatMessages: await ChatMessage.find({ userId: uid }).lean(),
   };
 }

@@ -1,0 +1,56 @@
+'use client';
+
+import { useCallback, useMemo } from 'react';
+import { editedToSource, spans, sourceToEdited, type EditDoc } from '@/lib/edit/doc';
+import type { TextWord } from '@/lib/edit/text';
+import { BTN_SECONDARY } from '@/components/tape/ui';
+import type { Editor } from '../editor';
+import { useEditedTime } from '../usePlayer';
+import { TranscriptPanel } from './TranscriptPanel';
+import { useCleanupFetcher, useTranscript } from './useTranscriptData';
+
+/**
+ * The transcript panel inside the editor (listed in ../panels.ts): fetches
+ * the take's words, follows the player, and turns every change into one
+ * named undo step on the edit's document store.
+ */
+
+/** Where a source moment plays; when it was cut, where the edit picks up after it. */
+function editedFor(doc: EditDoc, source: number): number {
+  const at = sourceToEdited(doc, source);
+  if (at !== null) return at;
+  let best: { start: number; from: number } | null = null;
+  for (const s of spans(doc)) if (s.clip.start >= source && (!best || s.clip.start < best.start)) best = { start: s.clip.start, from: s.from };
+  return best ? best.from : 0;
+}
+
+const NO_WORDS: TextWord[] = [];
+const NOTE = 'p-4 text-[14px] leading-relaxed text-[#4A4E55]';
+
+export function EditorTranscript({ editor }: { editor: Editor }) {
+  const { source, store, player, editId } = editor;
+  const { load, retry } = useTranscript(source.recordingId);
+  const cleanup = useCleanupFetcher(editId);
+  const edited = useEditedTime(player, 10);
+  const doc = store.doc;
+  const sourceTime = useMemo(() => editedToSource(doc, edited), [doc, edited]);
+  // A word's speaker label is the person's name today; ids are mapped too, for when the transcript carries them.
+  const speakers = useMemo(() => Object.fromEntries(source.people.map((p) => [p.id, p.name])), [source.people]);
+  const { commit, current } = store;
+  const onChange = useCallback((next: EditDoc, label: string) => commit(next, label), [commit]);
+  const onSeek = useCallback((sec: number) => player.seek(editedFor(current(), sec)), [player, current]);
+  const onPlayFrom = useCallback((sec: number) => { player.seek(editedFor(current(), sec)); player.play(); }, [player, current]);
+
+  if (load.state === 'loading') return <p role="status" className={NOTE}>Loading the transcript…</p>;
+  if (load.state === 'failed') {
+    return (
+      <div className="space-y-3 p-4">
+        <p role="status" className="text-[14px] text-[#4A4E55]">Could not load the transcript.</p>
+        <button type="button" className={BTN_SECONDARY} onClick={retry}>Try again</button>
+      </div>
+    );
+  }
+  const none = load.state === 'none';
+  const note = none ? (load.making ? 'The transcript is being made. It will show up here when it is ready.' : 'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
+  return <TranscriptPanel words={none ? NO_WORDS : load.words} emptyNote={note} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} />;
+}

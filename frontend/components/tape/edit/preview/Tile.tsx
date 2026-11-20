@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { ChannelStatus } from '@/lib/edit/player/channel';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
-import type { Rect } from '@/lib/edit/layout';
+import type { SeatRect } from '@/lib/edit/layout';
 
 /**
  * One person (or their shared screen) on the preview canvas. Feedback lives
@@ -28,9 +28,9 @@ function useLasting(on: boolean, ms: number): boolean {
   return on && lasting;
 }
 
-const box = (r: Rect) => ({ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` });
+const box = (r: SeatRect) => ({ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` });
 
-export function Tile({ seat, rect, status, player }: { seat: TileSeat; rect: Rect; status: ChannelStatus | undefined; player: PlayerEngine }) {
+export function Tile({ seat, rect, status, player }: { seat: TileSeat; rect: SeatRect; status: ChannelStatus | undefined; player: PlayerEngine }) {
   const { visual } = seat;
   const host = useCallback((el: HTMLDivElement | null) => { if (visual) player.attach(visual, el); }, [player, visual]);
   const shown = rect.w > 0 && rect.h > 0;
@@ -38,7 +38,7 @@ export function Tile({ seat, rect, status, player }: { seat: TileSeat; rect: Rec
   const busy = useLasting(status === 'buffering' || status === 'loading', 350);
   return (
     <div data-seat={seat.id} data-status={status ?? 'idle'} className="absolute overflow-hidden bg-[#2B2E33] transition-[left,top,width,height,opacity] duration-200 ease-out motion-reduce:transition-none"
-      style={{ ...box(rect), borderRadius: '1.2cqw', opacity: shown ? 1 : 0, visibility: shown ? 'visible' : 'hidden' }}>
+      style={{ ...box(rect), borderRadius: '1.2cqw', opacity: shown ? 1 : 0, visibility: shown ? 'visible' : 'hidden', zIndex: rect.z, boxShadow: rect.z ? '0 0.3cqw 1.2cqw rgba(0,0,0,0.45)' : undefined }}>
       <div ref={host} className="absolute inset-0" style={{ visibility: noPicture ? 'hidden' : 'visible' }} />
       {noPicture && (
         <div className="absolute inset-0 grid place-items-center">

@@ -1,0 +1,118 @@
+'use client';
+
+import { useCallback, useImperativeHandle, useMemo, type KeyboardEvent, type Ref } from 'react';
+import type { TextWord, WordMap } from '@/lib/edit/text';
+import { turnOf, type Turn, type WordRange } from '@/lib/edit/textSearch';
+import { FOCUS } from '@/components/tape/ui';
+import { TurnRow } from './TurnRow';
+import { useVirtualRows } from './useVirtualRows';
+import { useWordPointer, type WordSelection } from './useWordPointer';
+import { useFollowPlayhead, useWordScroll, wordId } from './useWordScroll';
+import { handleWordKey } from './wordKeys';
+
+/**
+ * The transcript as an editing surface. Click a word to jump there; drag or
+ * Shift+arrows to select; Delete removes, R restores. The word being said is
+ * marked and kept in view while it plays, the way Descript and Riverside
+ * follow the playhead, but never against the reader (useWordScroll.ts).
+ * One focus stop for the whole text (aria-activedescendant names the word),
+ * so Tab does not walk through twenty thousand words. Only the turns near
+ * the viewport are in the page (useVirtualRows.ts).
+ */
+
+export type { WordSelection };
+export interface TranscriptViewHandle { scrollToWord: (i: number) => void; focus: () => void }
+
+interface Props {
+  words: ReadonlyArray<TextWord>;
+  turns: ReadonlyArray<Turn>;
+  map: WordMap;
+  uid: string;
+  nameOf: (speaker: string | undefined) => string | null;
+  active: number;
+  selection: WordSelection | null;
+  onSelect: (s: WordSelection | null) => void;
+  matches: ReadonlyArray<WordRange>;
+  current: WordRange | null;
+  onSeek: (sourceSec: number) => void;
+  onRemove: () => void;
+  onRestore: () => void;
+  onCopy: () => void;
+  onFind: () => void;
+  handle: Ref<TranscriptViewHandle>;
+}
+
+const NO_MATCHES: WordRange[] = [];
+
+/** Matches touching words a..b (matches are in order). */
+function matchesIn(matches: ReadonlyArray<WordRange>, a: number, b: number): ReadonlyArray<WordRange> {
+  if (matches.length === 0) return NO_MATCHES;
+  let lo = 0;
+  let hi = matches.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (matches[mid].to < a) lo = mid + 1; else hi = mid; }
+  let end = lo;
+  while (end < matches.length && matches[end].from <= b) end++;
+  return end > lo ? matches.slice(lo, end) : NO_MATCHES;
+}
+
+/** How tall a turn is likely to be before it has been drawn: its characters over what fits on a line. */
+function useEstimate(turns: ReadonlyArray<Turn>, words: ReadonlyArray<TextWord>) {
+  const chars = useMemo(() => turns.map((t) => { let n = 0; for (let i = t.from; i <= t.to; i++) n += words[i].text.length + 1; return n; }), [turns, words]);
+  return useCallback((i: number, width: number) => 36 + Math.ceil(chars[i] / Math.max(16, Math.floor((width - 32) / 7.3))) * 26.25, [chars]);
+}
+
+export function TranscriptView(p: Props) {
+  const { words, turns, map, uid, active, selection, onSelect, onSeek } = p;
+  const rows = useVirtualRows(turns.length, useEstimate(turns, words));
+  const scroller = rows.scroller;
+  const { visible, scrollToWord } = useWordScroll(uid, scroller, rows.top, turns);
+  const follow = useFollowPlayhead(active, () => pointer.dragging(), visible, scrollToWord);
+  const pointer = useWordPointer({ scroller, words, map, selection, onSelect, onSeek, onScrollbar: follow.userScrolled });
+  const cursor = selection ? selection.focus : -1;
+  const { userScrolled } = follow;
+  // Going somewhere on purpose (a search match, the keyboard) counts as the reader's own scrolling: the playhead does not pull the view back.
+  const goTo = useCallback((i: number) => { userScrolled(); if (visible(i) !== true) scrollToWord(i); }, [userScrolled, visible, scrollToWord]);
+  useImperativeHandle(p.handle, () => ({ scrollToWord: goTo, focus: () => scroller.current?.focus() }), [goTo, scroller]);
+
+  const moveTo = (i: number, extend: boolean) => {
+    const to = Math.max(0, Math.min(words.length - 1, i));
+    onSelect({ anchor: extend && selection ? selection.anchor : to, focus: to });
+    goTo(to);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'PageDown' || e.key === 'PageUp') follow.userScrolled();
+    const fallback = Math.max(0, active);
+    const used = handleWordKey(e, {
+      uid, count: words.length, cursor, fallback, turn: turns[Math.max(0, turnOf(turns, cursor >= 0 ? cursor : fallback))] ?? { from: 0, to: 0 }, hasSelection: selection !== null,
+      moveTo, selectAll: () => onSelect({ anchor: 0, focus: words.length - 1 }), clear: () => onSelect(null), seek: (i) => onSeek(words[i].start),
+      remove: p.onRemove, restore: p.onRestore, copy: p.onCopy, find: p.onFind,
+    });
+    if (used) { e.preventDefault(); e.stopPropagation(); }
+  };
+
+  const selFrom = selection ? Math.min(selection.anchor, selection.focus) : -1;
+  const selTo = selection ? Math.max(selection.anchor, selection.focus) : -1;
+  const out = [];
+  for (let r = rows.first; r <= rows.last && r < turns.length; r++) {
+    const t = turns[r];
+    const has = selFrom <= t.to && selTo >= t.from;
+    out.push(<TurnRow key={r} row={r} turn={t} top={rows.top(r)} words={words} state={map.state} uid={uid} name={p.nameOf(t.speaker)}
+      active={active >= t.from && active <= t.to ? active : -1} selFrom={has ? Math.max(selFrom, t.from) : -1} selTo={has ? Math.min(selTo, t.to) : -1}
+      cursor={cursor >= t.from && cursor <= t.to ? cursor : -1} matches={matchesIn(p.matches, t.from, t.to)}
+      current={p.current && p.current.from <= t.to && p.current.to >= t.from ? p.current : null} measure={rows.measure} />);
+  }
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div ref={scroller} role="group" tabIndex={0} aria-label="Transcript" aria-roledescription="transcript editor" aria-describedby={`${uid}-keys`}
+        aria-activedescendant={cursor >= 0 ? wordId(uid, cursor) : undefined} data-testid="transcript-words"
+        onScroll={() => { rows.onScroll(); follow.onScrolled(); }} onWheel={follow.userScrolled} onTouchMove={follow.userScrolled} onKeyDown={onKeyDown} {...pointer.handlers}
+        className={`group absolute inset-0 select-none overflow-y-auto overscroll-contain ${FOCUS} focus-visible:-outline-offset-2`}>
+        <div className="relative" style={{ height: rows.total + 12 }}>{out}</div>
+      </div>
+      <p id={`${uid}-keys`} className="sr-only">Arrow keys move by word. Hold Shift to select. Delete removes the selected words, R restores them, Enter jumps there.</p>
+      {follow.away && (
+        <button type="button" onClick={follow.back} className={`absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[12px] font-medium shadow-[0_2px_0_0_#000] hover:bg-[#F6F7F8] ${FOCUS}`}>Back to the playhead</button>
+      )}
+    </div>
+  );
+}

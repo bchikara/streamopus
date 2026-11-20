@@ -1,0 +1,57 @@
+import { API_BASE_URL } from '@/lib/api-config';
+import type { ExportChoice, ExportFile, ExportView } from './exports';
+import { bodyOf } from './exports';
+
+/**
+ * The export calls (backend controllers/editExportController.ts). Each
+ * answers with the HTTP status so the screen can say what happened; status 0
+ * means no answer at all (offline, server restarting).
+ */
+
+interface Answer<T> { status: number; body: (Partial<T> & { success?: boolean; message?: string }) | null }
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}${path}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { status: res.status, body: (await res.json().catch(() => null)) as Answer<T>['body'] };
+  } catch {
+    return { status: 0, body: null };
+  }
+}
+
+export type StartReply = { ok: true; export: ExportView; alreadyRunning: boolean } | { ok: false; status: number; message?: string };
+
+/** Starts an export of the edit as it is saved at `rev` (the revision the editor just saved); the server refuses when it holds a different one. */
+export async function startExport(editId: string, choice: ExportChoice, rev: number): Promise<StartReply> {
+  const r = await call<{ export: ExportView; alreadyRunning: boolean }>('POST', `/api/edits/${editId}/exports`, { ...bodyOf(choice), rev });
+  if ((r.status === 202 || r.status === 200) && r.body?.export) return { ok: true, export: r.body.export, alreadyRunning: r.body.alreadyRunning === true };
+  return { ok: false, status: r.status, message: r.body?.message };
+}
+
+/** The edit's exports, newest first. Null when they could not be loaded. */
+export async function listExports(editId: string): Promise<ExportView[] | null> {
+  const r = await call<{ exports: ExportView[] }>('GET', `/api/edits/${editId}/exports`);
+  return r.status === 200 && Array.isArray(r.body?.exports) ? r.body.exports : null;
+}
+
+export interface DownloadLink extends ExportFile { url: string }
+
+/** Fresh links to the finished files (good for an hour; asked for at the click, never kept). */
+export async function downloadLinks(exportId: string): Promise<{ files: DownloadLink[] } | { message: string }> {
+  const r = await call<{ files: DownloadLink[] }>('GET', `/api/exports/${exportId}/download`);
+  if (r.status === 200 && Array.isArray(r.body?.files) && r.body.files.length > 0) return { files: r.body.files };
+  if (r.status === 404) return { message: 'This export does not exist any more.' };
+  if (r.status === 409) return { message: r.body?.message ?? 'This export is not ready yet.' };
+  return { message: r.status === 0 ? 'No connection to Cue. Check your internet and try again.' : 'The download could not be started. Try again.' };
+}
+
+export async function cancelExport(exportId: string): Promise<ExportView | null> {
+  const r = await call<{ export: ExportView }>('POST', `/api/exports/${exportId}/cancel`);
+  return r.status === 200 && r.body?.export ? r.body.export : null;
+}
+
+/** True when the export is gone (deleted now, or already). */
+export async function deleteExport(exportId: string): Promise<boolean> {
+  const r = await call<object>('DELETE', `/api/exports/${exportId}`);
+  return r.status === 200 || r.status === 404;
+}

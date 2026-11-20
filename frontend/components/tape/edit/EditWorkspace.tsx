@@ -5,8 +5,12 @@ import { loadPins, type Edit, type EditSource, type Pin } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { Splitter, useStoredSize } from '../setups/scenes/Splitter';
 import type { Editor, Selection } from './editor';
+import { AddSource } from './overlays/AddSource';
+import { OverlayStage } from './overlays/OverlayStage';
 import { SIDE_PANELS } from './panels';
 import { Preview } from './preview/Preview';
+import { timelineNeeds } from './timeline/geometry';
+import { overlayLanes } from './timeline/Rows';
 import { Timeline } from './timeline/Timeline';
 import type { TimelineView } from './timeline/useTimelineView';
 import { ConflictBar, ShortcutsDialog, TopBar } from './TopBar';
@@ -45,8 +49,12 @@ import { SELECTED, FOCUS } from '../ui';
  *   a UI only has to write entries.
  * - Sound: every voice already runs through Web Audio (lib/edit/player/
  *   channel.ts AudioGraph), where music, ducking and loudness preview attach.
- * - Timeline rows (music, overlays, captions): Timeline.tsx draws one track;
- *   more rows go under it in the same scroller using geometry.ts.
+ * - Timeline rows: timeline/Rows.tsx draws the layout row and the overlay
+ *   lanes under the clips; captions and music rows go under those the same
+ *   way (geometry.ts rowTop / rowsHeight).
+ * - Added on top: doc.overlays (lib/edit/overlays.ts) are drawn by
+ *   overlays/OverlayStage.tsx. Entry and exit animations and transitions
+ *   belong there and in the layer's own data; nothing is shown for them yet.
  */
 
 function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
@@ -55,6 +63,8 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
   const [selection, setSelection] = useState<Selection>(null);
   const [pins, setPins] = useState<Pin[]>([]);
   const [help, setHelp] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const addSource = useCallback(() => setAdding(true), []);
   const [panel, setPanel] = useState(SIDE_PANELS[0].id);
   const [timelineH, setTimelineH, resetTimelineH] = useStoredSize('edit-timeline', 270, 170, 520);
   const [sideW, setSideW, resetSideW] = useStoredSize('edit-side', 300, 250, 460);
@@ -68,17 +78,21 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
   useEffect(() => {
     if (selection?.kind === 'clip' && !store.doc.clips.some((c) => c.id === selection.id)) setSelection(null);
     if (selection?.kind === 'range' && selection.to > total + 0.001) setSelection(null);
+    if (selection?.kind === 'overlay' && !store.doc.overlays.some((o) => o.id === selection.id)) setSelection(null);
+    if (selection?.kind === 'layout' && !store.doc.layouts.some((l) => l.id === selection.id)) setSelection(null);
   }, [selection, store.doc, total]);
   const { notice, clearNotice } = store;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2400); return () => window.clearTimeout(t); }, [notice, clearNotice]);
 
   const editor: Editor | null = useMemo(
-    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins } : null),
-    [edit.id, source, store, player, state, selection, select, ops, pins],
+    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, show: setPanel, addSource } : null),
+    [edit.id, source, store, player, state, selection, select, ops, pins, addSource],
   );
   const toggleHelp = useCallback(() => setHelp((v) => !v), []);
-  useEditorKeys(editor, view, toggleHelp, help);
+  useEditorKeys(editor, view, toggleHelp, help || adding);
   const Panel = (SIDE_PANELS.find((p) => p.id === panel) ?? SIDE_PANELS[0]).Panel;
+  // The timeline grows by itself for the first rows of added sources (up to four), so they are seen without scrolling; past that it scrolls.
+  const timelineShown = Math.max(timelineH, editor ? timelineNeeds(source.people.length, Math.min(4, overlayLanes(editor).count)) : 0);
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
@@ -88,13 +102,13 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
         <>
           <div className="flex min-h-0 flex-1">
             <div className="relative flex min-w-0 flex-1 flex-col">
-              <Preview editor={editor} />
+              <Preview editor={editor} overlay={<OverlayStage editor={editor} />} />
               <p aria-live="polite" className={`pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
             </div>
             <Splitter axis="x" invert label="Resize the side panel" size={sideW} onSize={setSideW} onReset={resetSideW} />
             <aside aria-label={SIDE_PANELS.length > 1 ? 'Panels' : SIDE_PANELS[0].label} className="flex shrink-0 flex-col border-l border-[#E3E5E8] bg-[#F7F8F9]" style={{ width: sideW }}>
               {SIDE_PANELS.length > 1 ? (
-                <div role="tablist" aria-label="Panels" className="flex gap-1 border-b border-[#E3E5E8] bg-white p-1.5">
+                <div role="tablist" aria-label="Panels" className="flex flex-wrap gap-1 border-b border-[#E3E5E8] bg-white p-1.5">
                   {SIDE_PANELS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={panel === p.id} onClick={() => setPanel(p.id)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] ${panel === p.id ? SELECTED : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><p.Icon size={14} /> {p.label}</button>)}
                 </div>
               ) : <h2 className="border-b border-[#E3E5E8] bg-white px-4 py-3 text-[14px] font-semibold">{SIDE_PANELS[0].label}</h2>}
@@ -102,9 +116,10 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
             </aside>
           </div>
           <Splitter axis="y" invert label="Resize the timeline" size={timelineH} onSize={setTimelineH} onReset={resetTimelineH} />
-          <div className="flex shrink-0 flex-col border-t border-[#E3E5E8]" style={{ height: timelineH }}><Timeline editor={editor} viewRef={view} /></div>
+          <div className="flex shrink-0 flex-col border-t border-[#E3E5E8]" style={{ height: timelineShown }}><Timeline editor={editor} viewRef={view} /></div>
         </>
       )}
+      {editor && <AddSource editor={editor} open={adding} onClose={() => setAdding(false)} />}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
     </div>
   );

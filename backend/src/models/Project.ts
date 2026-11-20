@@ -97,21 +97,58 @@ export interface IEdit extends Document {
   timeline: unknown;
   /** Goes up by one on every save, so two tabs cannot overwrite each other unnoticed. */
   rev: number;
+  /** The id the editor gave its last save, so a save sent as the page closed can be told from someone else's. */
+  lastSave?: string;
   thumbnail?: string;
   duration: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
+/** One stored file of an export: the finished video or audio, or one person's file of a "separate tracks" export. */
+export interface IExportFile { key: string; name: string; sizeBytes: number; contentType: string; personId?: string }
+
 export interface IExport extends Document {
   projectId: mongoose.Types.ObjectId;
   editId?: mongoose.Types.ObjectId;
   recordingId: mongoose.Types.ObjectId;
+  /** Who asked for it: the owner of the edit. Every read and write is filtered by it. */
+  userId?: mongoose.Types.ObjectId;
   name: string;
-  format: 'mp4' | 'mov' | 'mp3' | 'wav';
+  format: 'mp4' | 'mov' | 'mp3' | 'wav' | 'm4a';
   resolution?: string;
   url?: string;
-  status: 'pending' | 'processing' | 'completed' | 'error';
+  /** queued, rendering, ready, error and cancelled are the ones in use; the first four older names are kept so old rows still load. */
+  status: 'pending' | 'processing' | 'completed' | 'error' | 'queued' | 'rendering' | 'ready' | 'cancelled';
+  kind?: 'video' | 'audio' | 'tracks';
+  /** The edit's rev and document when the export was asked for: later saves do not change a running export. */
+  rev?: number;
+  doc?: unknown;
+  /** Fingerprint of `doc` (utils/docHash.ts): the export is out of date when the edit's document no longer has it. */
+  docHash?: string;
+  /** 0..1, from what ffmpeg has written against the edited length. */
+  progress?: number;
+  etaSec?: number;
+  sizeBytes?: number;
+  durationSec?: number;
+  /** What the edit asks for that the renderer left out (overlays, captions, enhance). */
+  skipped?: string[];
+  /** Plain words for the person, set when status is error. */
+  error?: string;
+  files?: IExportFile[];
+  /** `reached` is false when the target could not be met without distortion; `integrated` is then as loud as it could cleanly go. */
+  loudness?: { target: number; integrated: number; truePeak: number; reached?: boolean };
+  /** Set while the export is queued or rendering, unique, so the same export cannot be started twice. */
+  activeKey?: string;
+  jobId?: string;
+  /** The worker run that holds this export; a run that lost it stops and leaves the files of the one that has it alone. */
+  claim?: string;
+  /** Times a worker picked it up again after another one died. */
+  recoveries?: number;
+  startedAt?: Date;
+  /** Written every few seconds by the worker rendering it; an old one means that worker is gone. */
+  heartbeatAt?: Date;
+  readyAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -304,6 +341,7 @@ const EditSchema = new Schema<IEdit>(
       type: Number,
       default: 1,
     },
+    lastSave: { type: String },
     thumbnail: {
       type: String,
     },
@@ -344,7 +382,7 @@ const ExportSchema = new Schema<IExport>(
     },
     format: {
       type: String,
-      enum: ['mp4', 'mov', 'mp3', 'wav'],
+      enum: ['mp4', 'mov', 'mp3', 'wav', 'm4a'],
       required: true,
     },
     resolution: {
@@ -355,12 +393,37 @@ const ExportSchema = new Schema<IExport>(
     },
     status: {
       type: String,
-      enum: ['pending', 'processing', 'completed', 'error'],
+      enum: ['pending', 'processing', 'completed', 'error', 'queued', 'rendering', 'ready', 'cancelled'],
       default: 'pending',
     },
+    userId: { type: Schema.Types.ObjectId, ref: 'User' },
+    kind: { type: String, enum: ['video', 'audio', 'tracks'] },
+    rev: { type: Number },
+    doc: { type: Schema.Types.Mixed },
+    docHash: { type: String },
+    progress: { type: Number, default: 0 },
+    etaSec: { type: Number },
+    sizeBytes: { type: Number },
+    durationSec: { type: Number },
+    skipped: { type: [String], default: undefined },
+    error: { type: String },
+    files: {
+      type: [{ _id: false, key: String, name: String, sizeBytes: Number, contentType: String, personId: String }],
+      default: undefined,
+    },
+    loudness: { type: { _id: false, target: Number, integrated: Number, truePeak: Number, reached: Boolean }, default: undefined },
+    activeKey: { type: String },
+    jobId: { type: String },
+    claim: { type: String },
+    recoveries: { type: Number, default: 0 },
+    startedAt: { type: Date },
+    heartbeatAt: { type: Date },
+    readyAt: { type: Date },
   },
   {
     timestamps: true,
+    // The edit document snapshot keeps its empty objects (people: {}).
+    minimize: false,
   }
 );
 
@@ -432,6 +495,11 @@ RecordingSchema.index(RECORDING_TAKE_INDEX, {
 EditSchema.index({ projectId: 1, createdAt: -1 });
 EditSchema.index({ recordingId: 1, updatedAt: -1 });
 ExportSchema.index({ projectId: 1, createdAt: -1 });
+ExportSchema.index({ editId: 1, createdAt: -1 });
+ExportSchema.index({ userId: 1, status: 1 });
+ExportSchema.index({ recordingId: 1 });
+// One running export per edit and settings: a second identical request finds the first.
+ExportSchema.index({ activeKey: 1 }, { unique: true, partialFilterExpression: { activeKey: { $type: 'string' } } });
 
 // Models
 export const Project = mongoose.model<IProject>('Project', ProjectSchema);

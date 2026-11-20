@@ -14,6 +14,7 @@ import type { EditStore } from './useEditDoc';
 const KEEP_ONE = 'Keep at least one part of the take.';
 
 export function useEditorOps(store: EditStore, player: PlayerEngine | null, selection: Selection, select: (s: Selection) => void) {
+  // Things added on top (overlays, layout sections) have their own commands in overlays/ops.ts; Delete reaches them through `remove`.
   return useMemo(() => {
     const doc = store.doc;
     const at = () => player?.time ?? 0;
@@ -25,7 +26,7 @@ export function useEditorOps(store: EditStore, player: PlayerEngine | null, sele
       },
       /** Remove the selected clip or range; what follows closes up. */
       remove() {
-        if (!selection) return;
+        if (!selection || selection.kind === 'overlay' || selection.kind === 'layout') return;
         if (selection.kind === 'range') {
           const next = deleteRange(doc, selection.from, selection.to);
           if (!next) { store.say(KEEP_ONE); return; }

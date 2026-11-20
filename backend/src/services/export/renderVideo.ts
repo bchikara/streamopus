@@ -1,0 +1,112 @@
+import fs from 'fs';
+import path from 'path';
+import { logger } from '../../utils/logger';
+import { CancelledError, probeMedia, runFfmpeg } from './ffmpegRun';
+import { chunkArgs, concatList, type Chunk } from './planChunks';
+import { FPS, type Canvas } from './planTimeline';
+
+/**
+ * The picture of an export: each chunk is rendered to its own file and
+ * checked (it must hold exactly the planned number of frames), then the
+ * chunks are joined and the sound is added without encoding again.
+ *
+ * A chunk file only gets its final name after it passed the check, so a file
+ * with a final name is always whole: an export that was interrupted skips
+ * those and renders the rest.
+ */
+
+export interface RenderContext { signal: AbortSignal; workDir: string }
+export interface VideoJob {
+  /** File name prefix inside the work folder, one per picture being made. */
+  name: string;
+  chunks: Chunk[];
+  canvas: Canvas;
+  inputFor: (trackId: string) => string;
+  concurrency: number;
+}
+
+const chunkPath = (ctx: RenderContext, job: VideoJob, c: Chunk) => path.join(ctx.workDir, `${job.name}_${String(c.index).padStart(5, '0')}.mp4`);
+
+async function renderChunk(job: VideoJob, chunk: Chunk, ctx: RenderContext, onFrame: (frames: number) => void): Promise<void> {
+  const out = chunkPath(ctx, job, chunk);
+  if (fs.existsSync(out)) { onFrame(chunk.frames); return; }
+  const part = `${out}.part`;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await runFfmpeg(chunkArgs(chunk, job.canvas, job.inputFor, part), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, f)) });
+      const probe = await probeMedia(part);
+      if (probe.video?.frames !== chunk.frames) throw new Error(`Chunk ${chunk.index} holds ${probe.video?.frames} frames, planned ${chunk.frames}`);
+      fs.renameSync(part, out);
+      onFrame(chunk.frames);
+      return;
+    } catch (error) {
+      fs.rmSync(part, { force: true });
+      if (error instanceof CancelledError || attempt >= 2) throw error;
+      logger.warn('Export chunk failed, trying once more', { chunk: chunk.index, error: (error as Error).message });
+      onFrame(0);
+    }
+  }
+}
+
+/** Renders every chunk that is not on disk yet, a few at a time. Returns the chunk files in order. */
+export async function renderChunks(job: VideoJob, ctx: RenderContext, onProgress?: (fraction: number) => void): Promise<Array<{ path: string; frames: number }>> {
+  const total = job.chunks.reduce((sum, c) => sum + c.frames, 0);
+  const done = new Map<number, number>();
+  const report = () => onProgress?.([...done.values()].reduce((a, b) => a + b, 0) / Math.max(1, total));
+  let next = 0;
+  let failure: unknown;
+  const worker = async () => {
+    while (next < job.chunks.length && !failure) {
+      const chunk = job.chunks[next++];
+      try {
+        await renderChunk(job, chunk, ctx, (frames) => { done.set(chunk.index, frames); report(); });
+      } catch (error) {
+        failure = failure ?? error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(job.concurrency, job.chunks.length)) }, worker));
+  if (failure) throw failure;
+  return job.chunks.map((c) => ({ path: chunkPath(ctx, job, c), frames: c.frames }));
+}
+
+/** Joins the chunk files, with the sound when there is one, into `outPath`. Nothing is encoded again. */
+export async function joinVideo(files: Array<{ path: string; frames: number }>, audioPath: string | null, outPath: string, ctx: RenderContext, onProgress?: (fraction: number) => void): Promise<void> {
+  const listPath = `${outPath}.txt`;
+  fs.writeFileSync(listPath, concatList(files));
+  const seconds = files.reduce((sum, f) => sum + f.frames, 0) / FPS;
+  const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-f', 'concat', '-safe', '0', '-i', listPath];
+  if (audioPath) args.push('-i', audioPath, '-map', '0:v:0', '-map', '1:a:0');
+  else args.push('-map', '0:v:0');
+  args.push('-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', outPath);
+  try {
+    await runFfmpeg(args, { ...ctx, onTime: (sec) => onProgress?.(Math.min(1, sec / Math.max(0.001, seconds))) });
+  } finally {
+    fs.rmSync(listPath, { force: true });
+  }
+}
+
+const FRAME_SEC = 1 / FPS;
+
+export interface Checked { frames: number; durationSec: number; audioSec?: number; width: number; height: number }
+
+/**
+ * Proof that the finished file is what was planned: every frame is there,
+ * and the sound is as long as the picture. ffmpeg's exit code alone is not
+ * trusted (services/takeStitchService.ts explains why). Throws otherwise.
+ */
+export async function assertVideo(outPath: string, totalFrames: number, canvas: Canvas, withAudio: boolean): Promise<Checked> {
+  const probe = await probeMedia(outPath);
+  const v = probe.video;
+  if (!v) throw new Error('The export has no picture');
+  if (v.frames !== totalFrames) throw new Error(`The export holds ${v.frames} frames, planned ${totalFrames}`);
+  if (v.width !== canvas.w || v.height !== canvas.h) throw new Error(`The export is ${v.width}x${v.height}, planned ${canvas.w}x${canvas.h}`);
+  const planned = totalFrames / FPS;
+  if (withAudio) {
+    const a = probe.audio;
+    // AAC is stored in blocks of 1024 samples, so the sound may run up to one block (21 ms) past the last frame, never a whole frame.
+    if (!a || a.durationSec < planned - 0.002 || a.durationSec > planned + FRAME_SEC) throw new Error(`The export's sound is ${a?.durationSec}s, its picture ${planned}s`);
+  }
+  if (probe.durationSec < planned - 0.002 || probe.durationSec > planned + FRAME_SEC) throw new Error(`The export is ${probe.durationSec}s long, planned ${planned}s`);
+  return { frames: v.frames, durationSec: probe.durationSec, ...(probe.audio ? { audioSec: probe.audio.durationSec } : {}), width: v.width, height: v.height };
+}

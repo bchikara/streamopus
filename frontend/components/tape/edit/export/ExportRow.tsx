@@ -1,0 +1,126 @@
+'use client';
+
+import { useState } from 'react';
+import { AudioLines, Download, Film, Loader2, Trash2, Users } from 'lucide-react';
+import { choiceOf, clock, filesByPerson, isActive, isStale, loudnessNote, loudnessText, percent, settingsText, sizeText, skippedText, statusText, type ExportView, type SavedEdit } from '@/lib/edit/exports';
+import { downloadLinks } from '@/lib/edit/exportsApi';
+import { FOCUS } from '../../ui';
+import type { Exports } from './useExports';
+
+/**
+ * One export. GitHub Actions' and Vercel's job rows: the state lives on the
+ * row it belongs to, in words, with the one action that state allows
+ * (Cancel, Download, Try again). The bar shows the server's real progress
+ * and never moves by itself. A failure gives the server's plain reason; red
+ * is used for that and nothing else. A file that could not be made as loud
+ * as asked says so in a calm line (it is not a failure).
+ */
+
+const SMALL = `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
+const MAIN = `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold disabled:opacity-60 ${FOCUS}`;
+const ICON_BTN = `grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F1F2F4] hover:text-black disabled:opacity-40 ${FOCUS}`;
+const ICONS = { video: Film, audio: AudioLines, tracks: Users };
+const made = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** Asks for a fresh link and hands the file to the browser. Returns what went wrong, or ''. */
+async function save(exportId: string, index: number): Promise<string> {
+  const r = await downloadLinks(exportId);
+  if ('message' in r) return r.message;
+  const file = r.files[index] ?? r.files[0];
+  const a = document.createElement('a');
+  a.href = file.url;
+  a.download = file.name;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return '';
+}
+
+function Bar({ e }: { e: ExportView }) {
+  const pct = e.status === 'queued' ? 0 : percent(e.progress);
+  return (
+    <div role="progressbar" data-testid="export-bar" aria-label={`${settingsText(e)} export`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={statusText(e)} className="mt-2 h-2.5 overflow-hidden rounded-full border-[1.5px] border-black bg-white">
+      <div className="h-full bg-[#C7F000] transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function Files({ e, people, busy, onSave }: { e: ExportView; people: Array<{ id: string; name: string }>; busy: number; onSave: (index: number) => void }) {
+  return (
+    <ul aria-label="Files, one per person" className="mt-2 divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8]">
+      {filesByPerson(e.files ?? [], people).flatMap((g) => g.files.map((f) => (
+        <li key={f.index} data-testid="export-file" className="flex items-center gap-2 px-2.5 py-1.5 text-[13px]">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{g.person}{/ screen\.[a-z0-9]+$/i.test(f.name) ? ' (screen)' : ''}</span>
+            <span className="block truncate text-[12px] text-[#6B6F76]" title={f.name}>{f.name} · {sizeText(f.sizeBytes)}</span>
+          </span>
+          <button type="button" onClick={() => onSave(f.index)} disabled={busy >= 0} aria-label={`Download ${f.name}`} className={SMALL}>
+            {busy === f.index ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />} Download
+          </button>
+        </li>
+      )))}
+    </ul>
+  );
+}
+
+interface RowProps { e: ExportView; saved: SavedEdit | null; people: Array<{ id: string; name: string }>; exports: Exports }
+
+export function ExportRow({ e, saved, people, exports }: RowProps) {
+  const [busy, setBusy] = useState<'' | 'cancel' | 'delete' | 'again'>('');
+  const [saving, setSaving] = useState(-1);
+  const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState('');
+  const Icon = ICONS[e.kind];
+  const active = isActive(e.status);
+  const stale = isStale(e, saved);
+  const label = settingsText(e);
+
+  const download = async (index: number) => { setSaving(index); setProblem(await save(e.id, index)); setSaving(-1); };
+  const again = async () => { setBusy('again'); setProblem((await exports.start(choiceOf(e))) ?? ''); setBusy(''); };
+  const cancel = async () => { setBusy('cancel'); setProblem((await exports.cancel(e.id)) ? '' : 'It could not be cancelled. Try again.'); setBusy(''); };
+  const remove = async () => { setBusy('delete'); if (!(await exports.remove(e.id))) { setProblem('It could not be deleted. Try again.'); setBusy(''); setAsking(false); } };
+  const facts = [e.durationSec !== undefined ? clock(e.durationSec) : '', e.sizeBytes !== undefined ? sizeText(e.sizeBytes) : '', loudnessText(e.loudness), made(e.readyAt ?? e.createdAt)].filter(Boolean);
+
+  if (asking) {
+    return (
+      <li className="px-3.5 py-3">
+        <div role="alertdialog" aria-label={`Delete the ${label} export`} className="flex flex-wrap items-center gap-2 text-[13px]">
+          <span className="min-w-0 flex-1">Delete this export{e.status === 'ready' ? ' and its files' : ''}? The edit stays.</span>
+          <button type="button" autoFocus onClick={() => void remove()} disabled={busy === 'delete'} className={`rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 font-semibold text-white ${FOCUS}`}>Delete</button>
+          <button type="button" onClick={() => setAsking(false)} className={SMALL}>Keep</button>
+        </div>
+      </li>
+    );
+  }
+  return (
+    <li data-testid="export-row" data-status={e.status} data-kind={e.kind} data-export={e.id} className="px-3.5 py-3">
+      <div className="flex items-center gap-2">
+        <Icon size={16} className="shrink-0" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-semibold">{label}</p>
+          <p data-testid="export-status" className={`text-[13px] leading-snug ${e.status === 'error' ? 'font-medium text-[#C42A14]' : 'text-[#4A4E55]'}`}>{statusText(e)}{e.status === 'ready' && facts.length > 0 && <span className="tabular-nums"> · {facts.join(' · ')}</span>}</p>
+        </div>
+        {active && <button type="button" onClick={() => void cancel()} disabled={busy === 'cancel'} className={SMALL}>{busy === 'cancel' && <Loader2 size={13} className="animate-spin" aria-hidden />} Cancel</button>}
+        {e.status === 'ready' && e.kind !== 'tracks' && (
+          <button type="button" data-testid="export-download" onClick={() => void download(0)} disabled={saving >= 0} aria-label={`Download ${e.files?.[0]?.name ?? label}`} title={e.files?.[0]?.name} className={MAIN}>
+            {saving >= 0 ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />} Download
+          </button>
+        )}
+        {(e.status === 'error' || e.status === 'cancelled') && <button type="button" onClick={() => void again()} disabled={busy === 'again'} className={SMALL}>{busy === 'again' && <Loader2 size={13} className="animate-spin" aria-hidden />} {e.status === 'error' ? 'Try again' : 'Export again'}</button>}
+        {!active && <button type="button" onClick={() => setAsking(true)} aria-label={`Delete the ${label} export`} title="Delete" className={ICON_BTN}><Trash2 size={14} aria-hidden /></button>}
+      </div>
+      {active && <Bar e={e} />}
+      {e.status === 'ready' && e.kind === 'tracks' && <Files e={e} people={people} busy={saving} onSave={(i) => void download(i)} />}
+      {e.status === 'ready' && e.skipped?.length ? <p data-testid="export-made-without" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{skippedText(e.skipped, true, e.kind)}</p> : null}
+      {e.status === 'ready' && loudnessNote(e.loudness) && <p data-testid="export-loudness-note" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{loudnessNote(e.loudness)}</p>}
+      {stale && (
+        <p data-testid="export-stale" className="mt-2 flex items-center gap-2 rounded-[12px] bg-[#F6F7F8] px-2.5 py-1.5 text-[12px] leading-snug text-[#2B2E33]">
+          <span className="min-w-0 flex-1">Made from an earlier version of this edit.</span>
+          <button type="button" onClick={() => void again()} disabled={busy === 'again'} className={SMALL}>{busy === 'again' && <Loader2 size={13} className="animate-spin" aria-hidden />} Export again</button>
+        </p>
+      )}
+      {problem && <p role="alert" className="mt-1.5 text-[12px] font-medium leading-snug text-[#C42A14]">{problem}</p>}
+    </li>
+  );
+}

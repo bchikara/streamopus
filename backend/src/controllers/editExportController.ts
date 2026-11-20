@@ -1,29 +1,202 @@
 import { Request, Response } from 'express';
-import { Export, Project } from '../models/Project';
+import mongoose from 'mongoose';
+import { Edit, Export, Project } from '../models/Project';
+import { enqueueExport } from '../queues/editExportQueue';
+import { buildEditSource, ownedRecording, sourceDuration } from '../services/editSource';
+import { ACTIVE_STATUSES, cancelExport, MAX_ACTIVE_PER_USER, purgeExports, statusOf, viewOf, type ExportRow } from '../services/export/exportStore';
+import { allows4k, seatsOf } from '../services/export/planTimeline';
+import { getPresignedDownloadUrl } from '../services/r2Service';
+import { docHashOf } from '../utils/docHash';
+import { sanitizeEditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
 
-// Deleting an edit lives with the rest of the editor's endpoints: controllers/editController.ts.
+/**
+ * The editor's exports over REST (owner only): start one, follow it, download
+ * it, cancel it, delete it. Rendering is done by queues/editExportQueue.ts.
+ * Anything that is not the caller's answers 404, so ids cannot be probed.
+ */
 
+const KINDS = ['video', 'audio', 'tracks'] as const;
+const RESOLUTIONS = ['720p', '1080p', '4k'] as const;
+const AUDIO_FORMATS = ['wav', 'mp3', 'm4a'] as const;
+const LINK_SEC = 3600;
+const LIST_LIMIT = 50;
+
+type Kind = (typeof KINDS)[number];
+interface EditLean { _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; name: string; timeline: unknown; rev?: number }
+
+const notFound = (res: Response) => { res.status(404).json({ success: false, message: 'Not found' }); };
+const userIdOf = (req: Request) => String(req.user?.userId);
+const validId = (v: unknown): v is string => typeof v === 'string' && mongoose.Types.ObjectId.isValid(v);
+const oneOf = <T extends string>(v: unknown, options: readonly T[]): T | null => (options.includes(v as T) ? (v as T) : null);
+
+async function ownedEdit(id: unknown, userId: string): Promise<EditLean | null> {
+  if (!validId(id) || !validId(userId)) return null;
+  return Edit.findOne({ _id: id, userId }).lean<EditLean>();
+}
+
+/** The caller's export, or null. An export from before exports had an owner counts as theirs when its show is. */
+async function ownedExport(id: unknown, userId: string, withDoc = false): Promise<ExportRow | null> {
+  if (!validId(id) || !validId(userId)) return null;
+  const row = await Export.findById(id).select(withDoc ? {} : '-doc').lean<ExportRow>();
+  if (!row) return null;
+  if (row.userId) return String(row.userId) === userId ? row : null;
+  return (await Project.exists({ _id: row.projectId, userId })) ? row : null;
+}
+
+interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'wav' | 'mp3' | 'm4a' }
+
+/** What the body asks for, or the reason it cannot be used. */
+function asked(body: Record<string, unknown>): Asked | string {
+  const kind = oneOf(body.kind, KINDS);
+  if (!kind) return 'Choose what to export: video, audio or separate tracks.';
+  if (kind === 'video') {
+    const resolution = body.resolution === undefined ? '1080p' : oneOf(body.resolution, RESOLUTIONS);
+    return resolution ? { kind, resolution, format: 'mp4' } : 'Choose 720p, 1080p or 4K.';
+  }
+  if (kind === 'audio') {
+    const format = body.audioFormat === undefined ? 'mp3' : oneOf(body.audioFormat, AUDIO_FORMATS);
+    return format ? { kind, format } : 'Choose WAV, MP3 or M4A.';
+  }
+  return { kind, format: 'mp4' };
+}
+
+/**
+ * POST /api/edits/:id/exports {kind, resolution?, audioFormat?, rev?}: start an export of the edit as it is saved now.
+ * With `rev` (the revision the editor just saved) it is refused when the stored edit is a different one, so what is
+ * exported is what was on screen.
+ */
+export const createExport = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = userIdOf(req);
+    const edit = await ownedEdit(req.params.id, userId);
+    const recording = edit && await ownedRecording(String(edit.recordingId), userId);
+    if (!edit || !recording) { notFound(res); return; }
+    const want = asked((req.body ?? {}) as Record<string, unknown>);
+    if (typeof want === 'string') { res.status(400).json({ success: false, message: want }); return; }
+    const askedRev = (req.body as { rev?: unknown } | undefined)?.rev;
+    if (typeof askedRev === 'number' && askedRev !== (edit.rev ?? 1)) {
+      res.status(409).json({ success: false, code: 'rev', message: 'This edit was changed somewhere else while the export was starting. Reload the editor, then export.' });
+      return;
+    }
+    const clean = sanitizeEditDoc(edit.timeline, await sourceDuration(recording));
+    if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
+    if (want.kind === 'video') {
+      const source = await buildEditSource(recording);
+      if (!seatsOf(source, clean.doc).some((s) => s.trackId)) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
+      if (want.resolution === '4k' && !allows4k(source)) { res.status(409).json({ success: false, message: 'These recordings are not sharp enough for 4K. Choose 1080p.' }); return; }
+    }
+    const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format].join(':');
+    const running = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();
+    if (running) { res.status(200).json({ success: true, export: viewOf(running), alreadyRunning: true }); return; }
+    if ((await Export.countDocuments({ userId, status: { $in: ACTIVE_STATUSES } })) >= MAX_ACTIVE_PER_USER) {
+      res.status(429).json({ success: false, message: `You have ${MAX_ACTIVE_PER_USER} exports in progress. Wait for one to finish, or cancel one.` });
+      return;
+    }
+    const made = await insertExport(userId, edit, clean.doc, want, activeKey);
+    res.status(made.already ? 200 : 202).json({ success: true, export: viewOf(made.row), ...(made.already ? { alreadyRunning: true } : {}) });
+  } catch (error) {
+    logger.error('createExport failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not start the export' });
+  }
+};
+
+/** The fingerprint of the edit's stored document, the same one GET and PUT /api/edits/:id answer with. */
+const storedHash = (edit: EditLean): string => docHashOf({ ...(edit.timeline as Record<string, unknown>), people: (edit.timeline as { people?: unknown }).people ?? {} });
+
+/** Inserts and queues the export. Two requests at the same moment end with one export: the unique activeKey refuses the second insert. */
+async function insertExport(userId: string, edit: EditLean, doc: unknown, want: Asked, activeKey: string): Promise<{ row: ExportRow; already: boolean }> {
+  try {
+    const created = await Export.create({
+      projectId: edit.projectId, editId: edit._id, recordingId: edit.recordingId, userId, name: edit.name, format: want.format,
+      ...(want.resolution ? { resolution: want.resolution } : {}), status: 'queued', kind: want.kind, rev: edit.rev ?? 1, doc, docHash: storedHash(edit), progress: 0, activeKey,
+    });
+    try {
+      await enqueueExport(String(created._id), userId);
+    } catch (error) {
+      await Export.deleteOne({ _id: created._id });
+      throw error;
+    }
+    return { row: created.toObject() as unknown as ExportRow, already: false };
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+    const row = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();
+    if (!row) throw error;
+    return { row, already: true };
+  }
+}
+
+/** GET /api/edits/:id/exports: the edit's exports, newest first. */
+export const listExports = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const edit = await ownedEdit(req.params.id, userIdOf(req));
+    if (!edit) { notFound(res); return; }
+    const rows = await Export.find({ editId: edit._id, userId: userIdOf(req) }).select('-doc').sort({ createdAt: -1 }).limit(LIST_LIMIT).lean<ExportRow[]>();
+    res.json({ success: true, exports: rows.map(viewOf) });
+  } catch (error) {
+    logger.error('listExports failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the exports' });
+  }
+};
+
+/** GET /api/exports/:id: one export's state. */
+export const getExport = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const row = await ownedExport(req.params.id, userIdOf(req));
+    if (!row) { notFound(res); return; }
+    res.json({ success: true, export: viewOf(row) });
+  } catch (error) {
+    logger.error('getExport failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the export' });
+  }
+};
+
+/**
+ * GET /api/exports/:id/download: links that save the finished files under
+ * their names, good for an hour. A video or audio export has one file; a
+ * separate-tracks export has one per person. `?redirect=1` (with `&file=<n>`
+ * for tracks) answers with a redirect to the file instead of JSON.
+ */
+export const downloadExport = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const row = await ownedExport(req.params.id, userIdOf(req));
+    if (!row) { notFound(res); return; }
+    const files = row.files ?? [];
+    if (statusOf(row) !== 'ready' || files.length === 0) { res.status(409).json({ success: false, message: 'This export is not ready yet.' }); return; }
+    if (req.query.redirect === '1') {
+      const file = files[Number(req.query.file ?? 0)] ?? files[0];
+      res.redirect(302, await getPresignedDownloadUrl(file.key, LINK_SEC, file.name));
+      return;
+    }
+    const links = await Promise.all(files.map(async (f) => ({
+      name: f.name, url: await getPresignedDownloadUrl(f.key, LINK_SEC, f.name), sizeBytes: f.sizeBytes, ...(f.personId ? { personId: f.personId } : {}),
+    })));
+    res.json({ success: true, files: links, expiresInSec: LINK_SEC });
+  } catch (error) {
+    logger.error('downloadExport failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not get the download' });
+  }
+};
+
+/** POST /api/exports/:id/cancel: stop an export that is waiting or rendering. Cancelling one that already ended changes nothing. */
+export const cancelExportRequest = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const row = await ownedExport(req.params.id, userIdOf(req));
+    if (!row) { notFound(res); return; }
+    const cancelled = await cancelExport(String(row._id));
+    res.json({ success: true, export: viewOf(cancelled ?? ((await ownedExport(req.params.id, userIdOf(req))) ?? row)) });
+  } catch (error) {
+    logger.error('cancelExport failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not cancel the export' });
+  }
+};
+
+/** DELETE /api/exports/:id: remove an export and its stored files (stopping it first when it is still rendering). */
 export const deleteExport = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
-    const userId = req.user?.userId;
-
-    const exportDoc = await Export.findById(id);
-    if (!exportDoc) {
-      res.status(404).json({ success: false, message: 'Export not found' });
-      return;
-    }
-
-    const project = await Project.findOne({ _id: exportDoc.projectId, userId });
-    if (!project) {
-      res.status(403).json({ success: false, message: 'Not authorized to delete this export' });
-      return;
-    }
-
-    await Export.deleteOne({ _id: id });
-    await Project.updateOne({ _id: exportDoc.projectId }, { $pull: { exports: id } });
-
+    const row = await ownedExport(req.params.id, userIdOf(req));
+    if (!row) { res.status(404).json({ success: false, message: 'Export not found' }); return; }
+    await purgeExports({ _id: row._id });
     res.status(200).json({ success: true, message: 'Export deleted successfully' });
   } catch (error) {
     logger.error('deleteExport error', error as Error);

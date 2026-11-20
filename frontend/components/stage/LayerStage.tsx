@@ -112,6 +112,8 @@ interface Ctx {
   seats?: SeatControls;
   /** Canvas size in px (1920x1080 landscape, 1080x1920 portrait); layer positions are percent of it. */
   canvas: { w: number; h: number };
+  /** The time widgets read, ms; the wall clock when not given. */
+  clock?: number;
 }
 
 /**
@@ -231,11 +233,11 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
       if (!child) return ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: choose a scene to show`} /> : null;
       return (
         <div className="absolute inset-0 overflow-hidden" style={{ containerType: 'size' }}>
-          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} brand={ctx.brand} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} />
+          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} brand={ctx.brand} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} clock={ctx.clock} />
         </div>
       );
     }
-    case 'widget': return <div className="h-full w-full" style={{ fontFamily: brandFont('@body', ctx.brand) }}><WidgetView layer={layer} edit={ctx.mode === 'edit'} /></div>;
+    case 'widget': return <div className="h-full w-full" style={{ fontFamily: brandFont('@body', ctx.brand) }}><WidgetView layer={layer} edit={ctx.mode === 'edit'} now={ctx.clock} /></div>;
     case 'grid': return <PeopleGrid layer={layer} box={ctx.gridBox.get(layer.id) ?? layer} ctx={ctx} />;
   }
 }
@@ -245,7 +247,7 @@ function layerTransform(l: Layer): string | undefined {
   return t || undefined;
 }
 
-export function LayerStage({ scene, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape }: {
+export function LayerStage({ scene, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock }: {
   scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
   sources?: Map<string, MediaStream>;
   /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
@@ -256,11 +258,13 @@ export function LayerStage({ scene, people, screen, mode, accent, brand, asset, 
   canvas?: { w: number; h: number };
   /** Brand kit; without one the accent alone styles the default look. */
   brand?: Brand;
+  /** The video editor only: the time widgets read (ms) instead of the wall clock. */
+  clock?: number;
 }) {
   const kit = brand ?? { ...DEFAULT_BRAND, colors: { ...DEFAULT_BRAND.colors, accent } };
   const ctx: Ctx = {
     people: placePeople(scene, people), screen, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
-    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats,
+    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock,
   };
   return (
     <>
