@@ -97,3 +97,6 @@ demo/
 backend/dist.stale.bak/
 e2e/.results/
 e2e/.auth/
+
+# Local HTTPS certificate: made per machine by scripts/dev-cert.sh, never committed
+certs/

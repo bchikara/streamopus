@@ -15,7 +15,12 @@ export function apiOrigin(): string {
   return CONFIGURED || 'http://localhost:8000';
 }
 
-export const API_BASE_URL = CONFIGURED || 'http://localhost:8000';
+/**
+ * The same address as a value, worked out once when the module loads in the browser,
+ * so pages opened from a phone on the same Wi-Fi reach this machine instead of the
+ * phone's own localhost. Unchanged on localhost and in every real deployment.
+ */
+export const API_BASE_URL = apiOrigin();
 
 export const getApiUrl = apiOrigin;
 

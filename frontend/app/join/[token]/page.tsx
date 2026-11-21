@@ -32,11 +32,15 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const { user, refetchUser } = useUserProfile();
   const [session, setSession] = useState<JoinSession | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The link may be fine: the server could not be reached (offline, or a blocked certificate). */
+  const [offline, setOffline] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [guestName, setGuestName] = useState('');
 
   useEffect(() => {
     let alive = true;
+    setLoading(true); setError(null); setOffline(false);
     fetch(`${API_BASE_URL}/api/sessions/join/${token}`)
       .then(async (r) => {
         const body = await r.json().catch(() => ({}));
@@ -44,10 +48,10 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
         if (r.ok && body.session) setSession(body.session);
         else setError(body.message || 'This join link is invalid or has expired.');
       })
-      .catch((e) => { logger.error('Join resolve failed', e); if (alive) setError('Could not reach the server.'); })
+      .catch((e) => { logger.error('Join resolve failed', e); if (alive) setOffline(true); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [token]);
+  }, [token, attempt]);
 
   const [entering, setEntering] = useState(false);
   const [enterError, setEnterError] = useState<string | null>(null);
@@ -99,6 +103,12 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
           {loading ? (
             <div className="flex items-center justify-center py-12" role="status" aria-label="Loading">
               <span className="h-7 w-7 animate-spin rounded-full border-2 border-black/15 border-t-black" />
+            </div>
+          ) : offline ? (
+            <div className="py-4 text-center">
+              <h1 className="font-tape-display text-[24px] font-medium leading-tight">Can&apos;t reach Cue right now</h1>
+              <p className="mt-2 text-[14px] text-[#4A4E55]">Your link is probably fine. Check your connection, then try again.</p>
+              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-5 inline-flex items-center justify-center rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">Try again</button>
             </div>
           ) : error ? (
             <div className="py-4 text-center">

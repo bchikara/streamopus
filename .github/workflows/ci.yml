@@ -93,8 +93,8 @@ jobs:
 
   # The browser tests (Chrome with fake camera and mic) against the whole
   # stack started here: Mongo, Redis, MinIO standing in for R2 (same S3 API),
-  # LiveKit in dev mode, the API and the web app over HTTPS with the repo's
-  # dev certificate. e2e/support/seed-ci.cjs creates the test account,
+  # LiveKit in dev mode, the API and the web app over HTTPS with a certificate
+  # made by scripts/dev-cert.sh. e2e/support/seed-ci.cjs creates the test account,
   # session and setup the tests expect. Safari and phone tests stay local
   # (they need WebKit and a TLS tunnel to LiveKit).
   e2e:
@@ -155,6 +155,8 @@ jobs:
           R2_BUCKET_NAME=cue-e2e
           ENV
           echo "NEXT_PUBLIC_API_URL=https://localhost:8000" > frontend/.env.local
+      - name: Local HTTPS certificate (made here, never committed)
+        run: ./scripts/dev-cert.sh
       - name: Seed the test account
         run: node e2e/support/seed-ci.cjs
       - name: Start the API and the web app
