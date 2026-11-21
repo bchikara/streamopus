@@ -9,10 +9,37 @@ import { rememberToken } from './rememberToken';
  * again when the tab comes back after sleep, and once after any 401 from
  * the API, then retries that request. Renewals are shared, so many failing
  * calls cost one refresh.
+ *
+ * When the server refuses the refresh (the sign-in really ended: expired,
+ * signed out elsewhere, password changed), the person is signed out at once
+ * and sent to sign in, instead of every page failing with "didn't load".
+ * A network failure is not an ended sign-in: nothing happens then.
  */
 
 const EARLY_MS = 2 * 60 * 1000;
 let inflight: Promise<boolean> | null = null;
+let ending = false;
+
+/** Pages where being signed out must not send anyone away (guests joining, signing in). */
+const STAY_ON = /^\/(signin|signup|join|forgot-password|reset-password|verify)(\/|$)/;
+
+/** The server said the sign-in is over: clear it here and go to sign in, once. */
+function endSession(): void {
+  if (ending || typeof window === 'undefined' || !storedToken()) return;
+  ending = true;
+  // Read by the sign-in page, whichever redirect gets there first.
+  try { sessionStorage.setItem('cue:signed-out', 'expired'); } catch { /* private mode */ }
+  localStorage.removeItem('token');
+  window.dispatchEvent(new Event('auth-token-changed'));
+  // The server clears its sign-in cookies first: with a stale access cookie left
+  // behind, the sign-in page would bounce straight back here. Capped at 3 s.
+  const cleared = nativeFetch(`${apiOrigin()}/api/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => undefined);
+  const capped = new Promise((resolve) => { window.setTimeout(resolve, 3000); });
+  void Promise.race([cleared, capped]).then(() => {
+    if (STAY_ON.test(window.location.pathname)) { ending = false; return; }
+    window.location.replace('/signin?expired=true');
+  });
+}
 
 function expiresAt(token: string | null): number | null {
   if (!token) return null;
@@ -33,7 +60,10 @@ export function refreshSession(): Promise<boolean> {
     try {
       const res = await nativeFetch(`${apiOrigin()}/api/auth/refresh`, { method: 'POST', credentials: 'include' });
       const body = (await res.json().catch(() => ({}))) as { data?: { accessToken?: string } };
-      if (!res.ok || !body.data?.accessToken) return false;
+      if (!res.ok || !body.data?.accessToken) {
+        if (res.status === 401 || res.status === 403) endSession();
+        return false;
+      }
       rememberToken(body.data.accessToken);
       return true;
     } catch (e) {

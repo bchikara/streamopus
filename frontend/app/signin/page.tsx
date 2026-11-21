@@ -35,7 +35,9 @@ export default function SignInPage() {
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get('expired') === 'true') {
+      let ended = false;
+      try { ended = sessionStorage.getItem('cue:signed-out') === 'expired'; sessionStorage.removeItem('cue:signed-out'); } catch { /* private mode */ }
+      if (urlParams.get('expired') === 'true' || ended) {
         showToast('warning', 'Your session has expired. Please sign in again.');
         // Clean up the URL
         window.history.replaceState({}, '', '/signin');
