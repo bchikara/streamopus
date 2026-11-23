@@ -1,8 +1,9 @@
 import {
   AlarmClock, Bell, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
-  Layers, Mic, Monitor, MonitorUp, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
+  Layers, Mic, Monitor, MonitorUp, Music, Palette, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
-import type { Layer, LayerType } from '@/lib/stage/scene';
+import { MAX_SLIDES, type Layer, type LayerType } from '@/lib/stage/scene';
+import { DESIGNS } from './designs';
 
 /**
  * The Add source catalogue, modelled on Streamlabs Desktop's (docs/setups/07):
@@ -12,10 +13,12 @@ import type { Layer, LayerType } from '@/lib/stage/scene';
  * StreamElements link until Cue's own arrive with platform sign-in.
  */
 
-export type CatalogTab = 'all' | 'capture' | 'media' | 'widgets';
+export type CatalogTab = 'all' | 'capture' | 'media' | 'widgets' | 'designs';
 export interface SourceKind {
   id: string; type: LayerType; label: string; hint: string; description: string; supports: string[]; Icon: LucideIcon;
   tab: Exclude<CatalogTab, 'all'>; props?: Layer['props'];
+  /** A design: several layers placed together (designs.ts), added as they are. */
+  layers?: () => Layer[];
 }
 export interface SourceGroup { title: string; items: SourceKind[] }
 
@@ -32,9 +35,10 @@ const people: SourceKind[] = [
   { id: 'screen', type: 'screen', tab: 'capture', label: 'Shared screen', hint: 'From anyone on stage', Icon: MonitorUp, description: 'A screen shared by anyone on stage from the studio.', supports: ['Guests’ screens', 'Fit or fill'] },
 ];
 const media: SourceKind[] = [
-  { id: 'video', type: 'video', tab: 'media', label: 'Media file', hint: 'Videos or sound clips', Icon: Play, description: 'An intro, a loop, a BRB clip or a sound. MP4 or WebM.', supports: ['Loop', 'Volume in the mixer'] },
+  { id: 'video', type: 'video', tab: 'media', label: 'Media file', hint: 'Intro, loop or BRB clip', Icon: Play, description: 'An intro, a loop or a BRB clip. MP4 (H.264) or WebM, up to 100 MB. iPhone HEVC videos need exporting as MP4 first.', supports: ['Loop or play once', 'Its sound, in the mixer'] },
+  { id: 'sound', type: 'video', tab: 'media', label: 'Sound file', hint: 'Music, jingle or sound effect', Icon: Music, props: { sound: true, muted: false, loop: true }, description: 'Music, a jingle or a sound effect, heard in the stream. MP3, WAV or M4A, up to 100 MB. It starts when its scene goes on.', supports: ['Loop or play once', 'Volume and mute in the mixer', 'Heard, not shown'] },
   { id: 'image', type: 'image', tab: 'media', label: 'Image', hint: 'Logo, frame or overlay', Icon: ImageIcon, description: 'A logo, overlay or frame. PNG, JPG, GIF, WebP or SVG.', supports: ['Transparent PNG and GIF'] },
-  { id: 'slideshow', type: 'slideshow', tab: 'media', label: 'Image slideshow', hint: 'Rotating images', Icon: Images, description: 'Several images that change every few seconds.', supports: ['Up to 20 images', 'Seconds per image'] },
+  { id: 'slideshow', type: 'slideshow', tab: 'media', label: 'Image slideshow', hint: 'Rotating images', Icon: Images, description: 'Several images that change every few seconds, or a slide deck you click through live. Import a PDF to get one slide per page.', supports: [`Up to ${MAX_SLIDES} images`, 'Import slides from a PDF', 'On a timer or click through live'] },
   { id: 'text', type: 'text', tab: 'media', label: 'Text', hint: 'Titles and labels', Icon: Type, description: 'Titles, labels and messages in your own words.', supports: ['Font size, weight, colour', 'Background'] },
   { id: 'color', type: 'color', tab: 'media', label: 'Shape', hint: 'Box, circle, bar, frame', Icon: Shapes, description: 'A filled shape with an optional outline: a box, circle, pill, hexagon or diamond, a bar or a frame around a camera.', supports: ['Fill and outline colours', 'Six shapes', 'Lines and bars'] },
 ];
@@ -68,18 +72,21 @@ const linkedWidgets: SourceKind[] = [
   L('sponsor', 'Sponsor banner', 'Rotating sponsors', Heart, 'Sponsor logos that rotate. Or use Image slideshow in Cue.'),
 ];
 
+const designs: SourceKind[] = DESIGNS.map((d) => ({ id: `d-${d.id}`, type: 'text', tab: 'designs', label: d.label, hint: d.hint, description: d.description, supports: ['In your brand colours and fonts', 'Every piece stays editable'], Icon: Palette, layers: d.layers }));
+
 export const SOURCE_GROUPS: SourceGroup[] = [
   { title: 'Essentials', items: [capture[0], capture[1], capture[2], media[0], cueWidgets[0], linkedWidgets[0]] },
   { title: 'Capture', items: capture },
   { title: 'People in the call', items: people },
   { title: 'Media', items: media },
+  { title: 'Designs', items: designs },
   { title: 'Scenes', items: nesting },
   { title: 'Cue widgets', items: cueWidgets },
   { title: 'Widgets from Streamlabs or StreamElements', items: linkedWidgets },
 ];
-export const CATALOG_TABS: Array<{ id: CatalogTab; label: string }> = [{ id: 'all', label: 'All sources' }, { id: 'capture', label: 'Capture' }, { id: 'media', label: 'Media' }, { id: 'widgets', label: 'Widgets' }];
+export const CATALOG_TABS: Array<{ id: CatalogTab; label: string }> = [{ id: 'all', label: 'All sources' }, { id: 'capture', label: 'Capture' }, { id: 'media', label: 'Media' }, { id: 'widgets', label: 'Widgets' }, { id: 'designs', label: 'Designs' }];
 
-const ALL = [...capture, ...people, ...media, ...nesting, ...cueWidgets, ...linkedWidgets];
+const ALL = [...capture, ...people, ...media, ...designs, ...nesting, ...cueWidgets, ...linkedWidgets];
 export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.map((k) => [k.id, k]));
 
 /**
@@ -89,12 +96,14 @@ export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.m
  * widgets, which only show events while a stream is live.
  */
 const LIVE_ONLY: readonly LayerType[] = ['camera', 'display', 'desktop', 'audio', 'person', 'grid', 'screen'];
-export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-');
+// Sound files and designs are left out too: the editor has its own sounds, and adds one layer at a time.
+export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-') && !k.id.startsWith('d-') && k.id !== 'sound';
 
 /** Label and icon for a layer already in a scene (widgets by their kind). */
 export function kindOf(l: Pick<Layer, 'type' | 'props'>): SourceKind {
   if (l.type === 'widget') return SOURCE_BY_ID[`w-${String(l.props.kind)}`] ?? cueWidgets[0];
   if (l.type === 'web' && l.props.widget) return SOURCE_BY_ID[`l-${String(l.props.widget)}`] ?? capture[4];
+  if (l.type === 'video' && l.props.sound) return SOURCE_BY_ID.sound;
   return SOURCE_BY_ID[l.type] ?? capture[4];
 }
 

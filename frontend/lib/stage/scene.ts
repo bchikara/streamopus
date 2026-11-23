@@ -82,6 +82,10 @@ export function cropBox(c: Crop): { left: string; top: string; width: string; he
  */
 /** Layers that are heard but never drawn. */
 export const AUDIO_ONLY: readonly LayerType[] = ['audio', 'desktop'];
+/** Heard but never drawn: an audio device, desktop sound, or a Sound file (a media layer with `sound`). */
+export const heardOnly = (l: Pick<Layer, 'type' | 'props'>): boolean => AUDIO_ONLY.includes(l.type) || (l.type === 'video' && Boolean(l.props.sound));
+/** Most pictures a slideshow holds (a PDF deck imports one per page). Mirrors backend sceneSchema. */
+export const MAX_SLIDES = 60;
 
 export function sourceKey(l: Layer): string | null {
   if (l.type === 'camera' && l.props.deviceId) return `camera:${String(l.props.deviceId)}${l.props.audioDeviceId ? `+${String(l.props.audioDeviceId)}` : ''}`;
@@ -107,7 +111,7 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     grid: { name: 'Everyone on stage', x: 1.25, y: 2.22, w: 97.5, h: 95.56, props: { nameTags: true, layout: 'auto', fit: 'fill', edge: false, avoid: true } },
     screen: { name: 'Screen share', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain' } },
     image: { name: 'Image', w: 20, h: 20, props: { src: '', fit: 'contain' } },
-    video: { name: 'Video', w: 40, h: 40, props: { src: '', loop: true, muted: true, fit: 'cover' } },
+    video: { name: 'Video', w: 40, h: 40, props: { src: '', loop: true, muted: true, fit: 'cover', sound: false } },
     text: { name: 'Text', x: 5, y: 80, w: 50, h: 10, props: { text: 'Your text', size: 3, color: '#ffffff', weight: 600, align: 'left', background: '#00000000' } },
     // A new shape starts as a visible lime box with an outline in the middle; Fill (Layout) makes it a background.
     color: { name: 'Shape', x: 38, y: 30, w: 24, h: 40, props: { color: '#C7F000', stroke: '#000000', strokeWidth: 6 } },
@@ -115,7 +119,7 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     desktop: { name: 'Game or desktop audio', x: 2, y: 88, w: 14, h: 8, props: {} },
     display: { name: 'Screen capture', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain', audio: true } },
     audio: { name: 'Audio input', x: 2, y: 88, w: 14, h: 8, props: { device: '', deviceId: '' } },
-    slideshow: { name: 'Slideshow', w: 40, h: 40, props: { srcs: '', seconds: 8, fit: 'contain' } },
+    slideshow: { name: 'Slideshow', w: 40, h: 40, props: { srcs: '', seconds: 8, fit: 'contain', advance: 'auto', index: 0 } },
     web: { name: 'Web page', w: 40, h: 40, props: { url: '', widget: '' } },
     scene: { name: 'Scene', x: 0, y: 0, w: 100, h: 100, props: { sceneId: '' } },
     widget: { name: 'Widget', x: 30, y: 40, w: 40, h: 20, props: { ...WIDGET_DEFAULTS } },

@@ -114,6 +114,15 @@ export function LayoutPanel({ editor }: { editor: Editor }) {
     { id: 'all', label: 'Whole edit', title: 'One layout from start to end' },
   ];
   const usesFocus = now.kind !== 'grid' && people.length > 1;
+  // One person and no shared screen (most added files): every layout draws the same picture, so none is offered.
+  if (source.people.length <= 1 && !hasScreen) {
+    return (
+      <div className="bg-white px-4 py-4">
+        <h3 className={H3}>Layout</h3>
+        <p data-testid="edit-layout-single" className="mt-2 text-[12px] leading-snug text-[#4A4E55]">This take has one person and no shared screen, so they fill the frame and every layout would look the same. Layouts and Follow the speaker apply to takes with several people or a shared screen.</p>
+      </div>
+    );
+  }
   return (
     <div className="divide-y divide-[#E3E5E8] bg-white">
       <section className="space-y-2.5 px-4 py-4">

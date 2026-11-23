@@ -96,7 +96,7 @@ export function Mixer({ scene, streamOf, preview, commit }: { scene: Scene; stre
       <h3 className="mb-1.5 text-[13px] font-semibold">Mixer</h3>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <p className="mb-1.5 px-2 text-[12px] text-[#6B6F76]">Everyone’s mic on stage is always in the mix.</p>
-        {channels.length === 0 ? <p className="px-2 text-[12px] text-[#6B6F76]">No other sound in this scene yet. Add game or desktop audio, a mic, a capture card or a video.</p>
+        {channels.length === 0 ? <p className="px-2 text-[12px] text-[#6B6F76]">No other sound in this scene yet. Add game or desktop audio, a mic, a capture card, a video or a sound file.</p>
           : <ul className="space-y-0.5">{channels.map((l) => (l.visible
             ? <Channel key={l.id} l={l} stream={streamOf(l)} preview={(p) => preview(l.id, p)} commit={(p) => commit(l.id, p)} />
             : <HiddenChannel key={l.id} l={l} />))}</ul>}

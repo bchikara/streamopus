@@ -6,6 +6,7 @@ export interface ITranscriptWord {
   text: string;       // Word/phrase text
   confidence?: number; // Confidence score (0-1)
   speaker?: string;    // Who said it (person-by-person transcripts)
+  original?: string;   // What speech-to-text heard, when the owner corrected the text
 }
 
 export interface ITranslation {
@@ -34,6 +35,7 @@ const TranscriptWordSchema = new Schema<ITranscriptWord>({
   text: { type: String, required: true },
   confidence: { type: Number, min: 0, max: 1 },
   speaker: { type: String },
+  original: { type: String },
 }, { _id: false });
 
 // Translation Schema

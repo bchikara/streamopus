@@ -1,5 +1,16 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+export interface ITrackProxy {
+  status: 'none' | 'making' | 'ready' | 'error';
+  /** Why a copy is (or is not) made, in plain words for logs and support. */
+  reason?: string;
+  /** Storage key, under uploads/proxies/ so the recording's purge removes it. */
+  key?: string;
+  progress?: number;
+  sizeBytes?: number;
+  error?: string;
+}
+
 export interface ITrack extends Document {
   recordingId: mongoose.Types.ObjectId;
   participantId: mongoose.Types.ObjectId;
@@ -36,6 +47,19 @@ export interface ITrack extends Document {
   sampleRate?: number; // 44100, 48000, etc.
   channels?: number; // 1 (mono), 2 (stereo), etc.
   audioCodec?: string;
+
+  // Read from the file itself after upload (services/media/probe.ts). `width`/`height` above are as SHOWN:
+  // already turned by `rotation`, the degrees clockwise the stored picture must be turned to stand upright.
+  rotation?: number;
+  hasAudio?: boolean;
+  hasVideo?: boolean;
+  /** ffprobe's container name, e.g. 'mov,mp4,m4a,3gp,3g2,mj2', 'matroska,webm', 'avi'. */
+  container?: string;
+  /** The longest gap between keyframes in the first minute, seconds (seek cost in the browser). */
+  keyframeGapSec?: number;
+  probedAt?: Date;
+  /** A light H.264/AAC copy for playing in the browser (editor, Library). Export always reads the original. */
+  proxy?: ITrackProxy;
 
   // Processing
   status: 'processing' | 'ready' | 'error';
@@ -168,6 +192,19 @@ const TrackSchema = new Schema<ITrack>(
     },
     audioCodec: {
       type: String,
+    },
+    rotation: { type: Number },
+    hasAudio: { type: Boolean },
+    hasVideo: { type: Boolean },
+    container: { type: String },
+    keyframeGapSec: { type: Number },
+    probedAt: { type: Date },
+    proxy: {
+      type: new Schema({
+        status: { type: String, enum: ['none', 'making', 'ready', 'error'], required: true },
+        reason: String, key: String, progress: Number, sizeBytes: Number, error: String,
+      }, { _id: false }),
+      default: undefined,
     },
     status: {
       type: String,

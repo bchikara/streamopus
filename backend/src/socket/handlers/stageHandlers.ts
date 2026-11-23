@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Session from '../../models/Session';
 import Setup from '../../models/Setup';
 import { logger } from '../../utils/logger';
+import { MAX_SLIDES } from '../../utils/sceneSchema';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, presentUserIds, readStageState, startTalk } from '../../services/stageState';
 
@@ -148,6 +149,18 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('scene:set failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  // Next or previous slide of a click-to-advance slideshow on air (host or producer; a presenter's clicker sends Page Down/Up).
+  socket.on('slide:set', async ({ sessionId, layerId, index }: { sessionId: string; layerId: unknown; index: unknown }) => {
+    try {
+      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can change slides.');
+      if (typeof layerId !== 'string' || !/^[\w-]{1,40}$/.test(layerId) || typeof index !== 'number' || !Number.isFinite(index)) return;
+      await Session.updateOne({ _id: sessionId }, { $set: { [`slides.${layerId}`]: Math.max(0, Math.min(MAX_SLIDES - 1, Math.round(index))) } });
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('slide:set failed', { sessionId, error: (error as Error).message });
     }
   });
 

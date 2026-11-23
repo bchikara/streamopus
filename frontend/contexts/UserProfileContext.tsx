@@ -1,6 +1,8 @@
 'use client';
 
 import { API_BASE_URL } from '@/lib/api-config';
+import { asLoadError, kindOfStatus, LoadError } from '@/lib/net/loadError';
+import { onReachability } from '@/lib/net/reachability';
 import { logger } from '@/lib/logger';
 
 import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
@@ -132,14 +134,19 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const json = (await res.json().catch(() => ({}))) as { message?: string; data?: { user?: Record<string, unknown> } };
-    if (!res.ok) throw new Error(json.message || 'Profile request failed');
+    if (!res.ok) throw new LoadError(kindOfStatus(res.status), res.status, json.message || 'Profile request failed');
     return toUser(json.data?.user);
   }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { setUser(await request('GET')); setError(null); } catch (err) { setError(err); setUser(null); } finally { setLoading(false); }
+    // A server or network fault is not a sign-out: keep who we know, so no page treats it as signed out.
+    try { setUser(await request('GET')); setError(null); } catch (err) { setError(err); if (asLoadError(err).kind === 'signed-out') setUser(null); } finally { setLoading(false); }
   }, [request]);
+
+  // Cue reachable again: a profile that failed to load loads now.
+  const failed = Boolean(error);
+  useEffect(() => onReachability((up) => { if (up && failed && hasToken) void load(); }), [failed, hasToken, load]);
 
   useEffect(() => { if (hasToken) void load(); else if (hasToken === false) setUser(null); }, [hasToken, load]);
 

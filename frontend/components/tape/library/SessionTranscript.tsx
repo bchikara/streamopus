@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Loader2, Search } from 'lucide-react';
 import { api } from '@/lib/api';
+import { failureOf } from '@/lib/net/loadError';
+import { useApiData } from '@/lib/net/useApiData';
+import { LoadFailed } from '../states/LoadFailed';
+import { LinesSkeleton } from '../states/Skeleton';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { trackUrl, type SessionTake } from './data';
 import { TakeChapters } from './TakeChapters';
@@ -18,23 +22,28 @@ import { clock, download, languageName, LANGUAGES, toLines, toSrt, toText, type 
  */
 
 interface Translation { language: string; text: string }
-interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[] } | null }
+/** `automatic`/`note`: an added file's automatic transcript, and why it did not start (plan or AI minutes) when it did not. */
+interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[] } | null; automatic?: string; note?: string }
 
 function useTranscript(takeId: string) {
-  const [data, setData] = useState<Data | null>(null);
-  const load = useCallback(() => api.get(`/api/recordings/${takeId}/transcript`).then((r) => {
+  const q = useApiData<Data>(`transcript:${takeId}`, async () => {
+    const r = await api.get(`/api/recordings/${takeId}/transcript`);
+    if (!r.success) throw failureOf(r);
     const b = r as { success?: boolean } & Partial<Data>;
-    setData(b.success ? { status: b.status ?? 'none', transcript: b.transcript ?? null } : { status: 'failed', transcript: null });
-  }), [takeId]);
-  useEffect(() => { setData(null); void load(); }, [load]);
+    return { status: b.status ?? 'none', transcript: b.transcript ?? null, automatic: b.automatic, note: b.note };
+  });
+  const data = q.data ?? null;
+  const load = q.retry;
   // While it is being written, look again every few seconds.
   const busy = data?.status === 'queued' || data?.status === 'processing';
   useEffect(() => {
     if (!busy) return;
-    const t = window.setInterval(() => void load(), 5000);
+    const t = window.setInterval(load, 5000);
     return () => window.clearInterval(t);
   }, [busy, load]);
-  return { data, setData, load };
+  const set = q.setData;
+  const setData = useCallback((fn: (d: Data | null) => Data | null) => set((d) => fn(d ?? null) ?? (d as Data)), [set]);
+  return { data, setData, load, q };
 }
 
 function mark(text: string, q: string) {
@@ -43,7 +52,7 @@ function mark(text: string, q: string) {
   return parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded bg-[#C7F000] px-0.5 text-black">{p}</mark> : p));
 }
 
-function Start({ takeId, status, onStarted }: { takeId: string; status: string; onStarted: () => void }) {
+function Start({ takeId, status, note, onStarted }: { takeId: string; status: string; note?: string; onStarted: () => void }) {
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const start = async () => {
     setState({ busy: true });
@@ -54,6 +63,7 @@ function Start({ takeId, status, onStarted }: { takeId: string; status: string; 
     <div className="rounded-[20px] bg-[#F6F7F8] p-6">
       <p className="text-[17px] font-medium">{status === 'error' ? 'The transcript didn’t finish.' : 'No transcript for this take yet.'}</p>
       <p className="mt-1 text-[15px] text-[#4A4E55]">Cue writes down everything said, with times, so you can search it, quote it and make subtitles.</p>
+      {note && <p className="mt-2 text-[14px] text-[#4A4E55]">It did not start by itself: {note}</p>}
       <button type="button" onClick={() => void start()} disabled={state.busy} className={`mt-4 ${BTN_PRIMARY}`}>
         {state.busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {status === 'error' ? 'Try again' : 'Make the transcript'}
       </button>
@@ -82,7 +92,7 @@ function TranslateTo({ takeId, have, onDone }: { takeId: string; have: string[];
 }
 
 export function SessionTranscript({ take, people }: { take: SessionTake; people: number }) {
-  const { data, setData, load } = useTranscript(take.id);
+  const { data, setData, load, q: txQ } = useTranscript(take.id);
   const video = useRef<HTMLMediaElement | null>(null);
   const setMedia = (el: HTMLMediaElement | null) => { video.current = el; };
   const [now, setNow] = useState(0);
@@ -115,15 +125,15 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
         <TakeChapters takeId={take.id} now={now} transcriptStatus={data?.status ?? 'none'} onSeek={seek} />
       </div>
       <section aria-label="Transcript" className="min-w-0">
-        {!data && <div className="h-[320px] animate-pulse rounded-[20px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading the transcript" />}
-        {data?.status === 'failed' && <p role="alert" className="rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">The transcript didn’t load. Reload the page to try again.</p>}
+        {!data && !txQ.error && <LinesSkeleton label="Loading the transcript" lines={10} />}
+        {!data && txQ.error && <LoadFailed error={txQ.error} what="the transcript" onRetry={load} compact />}
         {data && !t && (data.status === 'queued' || data.status === 'processing') && (
           <div className="rounded-[20px] bg-[#F6F7F8] p-6" role="status">
             <p className="flex items-center gap-2 text-[17px] font-medium"><Loader2 size={17} className="animate-spin" aria-hidden /> Writing the transcript</p>
             <p className="mt-1 text-[15px] text-[#4A4E55]">It usually takes a few minutes. You can leave this page; it will be here when you come back.</p>
           </div>
         )}
-        {data && !t && ['none', 'pending', 'error'].includes(data.status) && <Start takeId={take.id} status={data.status} onStarted={() => void load()} />}
+        {data && !t && ['none', 'pending', 'error'].includes(data.status) && <Start takeId={take.id} status={data.status} note={data.automatic === 'refused' || data.automatic === 'failed' ? data.note : undefined} onStarted={() => void load()} />}
 
         {t && (
           <>

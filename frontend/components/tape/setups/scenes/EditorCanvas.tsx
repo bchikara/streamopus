@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer';
 import type { CanvasFormat } from '@/lib/stage/vertical';
 import { assetUrl } from '@/lib/stage/assets';
-import { AUDIO_ONLY, type Layer, type Scene } from '@/lib/stage/scene';
+import { heardOnly, type Layer, type Scene } from '@/lib/stage/scene';
 import { snapEdge, snapLines, snapMove } from './snap';
 import { CANVAS } from '@/lib/stage/vertical';
 import { useBrand } from './ColorField';
@@ -89,7 +89,7 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
   const last = useRef<Patches | null>(null);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [marquee, setMarquee] = useState<Marquee | null>(null);
-  const drawn = scene.layers.filter((l) => l.visible && !AUDIO_ONLY.includes(l.type));
+  const drawn = scene.layers.filter((l) => l.visible && !heardOnly(l));
 
   const start = (e: React.PointerEvent, layer: Layer, kind: Drag['kind']) => {
     e.stopPropagation();

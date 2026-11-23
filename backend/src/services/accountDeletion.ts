@@ -14,6 +14,8 @@ import { Clip } from '../models/Clip';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { Edit, Project } from '../models/Project';
 import { purgeExports } from './export/exportStore';
+import { deleteVersions } from './editVersions';
+import { deleteSoundFiles } from './soundLibrary';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { logger } from '../utils/logger';
@@ -96,6 +98,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Clip.deleteMany({ userId: uid }),
     ChapterSet.deleteMany({ userId: uid }),
     Edit.deleteMany({ userId: uid }),
+    deleteVersions({ userId: uid }),
+    deleteSoundFiles(uid),
     MultipartUpload.deleteMany({ userId: uid }),
   ]);
   // Their place in other people's sessions (crew lists) goes too.

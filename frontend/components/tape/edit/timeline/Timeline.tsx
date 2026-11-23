@@ -8,6 +8,7 @@ import type { Editor } from '../editor';
 import { Clips } from './Clips';
 import { blocksOf, GRIP_H, GUTTER_W, laneHeight, PAD_X, ROW_GAP, ROW_H, ROWS_PAD, rowsHeight, RULER_H, TRACK_TOP } from './geometry';
 import { overlayLanes, Rows } from './Rows';
+import { SOUND_H, soundLanes, SoundRows, soundsHeight } from './SoundRows';
 import { CutCard, CutPoints, cutsOf, Pins, Playhead } from './Marks';
 import { Toolbar } from './Toolbar';
 import { usePeaks } from './usePeaks';
@@ -42,7 +43,7 @@ function useLanes(editor: Editor, pps: number) {
 }
 
 /** The names down the left, one per lane. */
-function Gutter({ editor, peaks, laneH, height, rows }: { editor: Editor; peaks: Peaks; laneH: number; height: number; /** Names of the rows under the clips. */ rows: string[] }) {
+function Gutter({ editor, peaks, laneH, height, rows, sounds }: { editor: Editor; peaks: Peaks; laneH: number; height: number; /** Names of the rows under the clips. */ rows: string[]; /** How many sound lanes follow them. */ sounds: number }) {
   return (
     <ul aria-label="People in the take" className="shrink-0 border-r border-[#E3E5E8] bg-white" style={{ width: GUTTER_W, paddingTop: TRACK_TOP + GRIP_H, minHeight: height }}>
       {editor.source.people.map((p) => {
@@ -58,6 +59,7 @@ function Gutter({ editor, peaks, laneH, height, rows }: { editor: Editor; peaks:
         );
       })}
       {rows.map((label, i) => <li key={label} className="flex items-center px-3 text-[11px] font-medium text-[#6B6F76]" style={{ height: ROW_H, marginTop: i === 0 ? ROWS_PAD : ROW_GAP }}>{label}</li>)}
+      {sounds > 0 && <li className="flex items-start px-3 pt-2 text-[11px] font-medium text-[#6B6F76]" style={{ height: sounds * (SOUND_H + ROW_GAP) - ROW_GAP, marginTop: ROWS_PAD }}>Sound</li>}
     </ul>
   );
 }
@@ -90,7 +92,8 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
   const trackBottom = TRACK_TOP + trackH + 6;
   // Under the clips: the layout row, then one row per lane of overlays.
   const added = overlayLanes(editor).count;
-  const height = TRACK_TOP + trackH + rowsHeight(1 + added) + 6;
+  const sounds = soundLanes(doc).count;
+  const height = TRACK_TOP + trackH + rowsHeight(1 + added) + soundsHeight(sounds) + 6;
   const { peaks, lanes } = useLanes(editor, view.pps);
   const blocks = useMemo(() => blocksOf(doc, view.pps, drag.ghost), [doc, view.pps, drag.ghost]);
   const cuts = useMemo(() => cutsOf(doc, source.duration, blocks), [doc, source.duration, blocks]);
@@ -116,7 +119,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
     <section ref={root} aria-label="Timeline" className="relative flex min-h-0 flex-1 flex-col bg-[#F7F8F9]">
       <Toolbar editor={editor} view={view} />
       <div className="flex min-h-0 flex-1 overflow-y-auto">
-        <Gutter editor={editor} peaks={peaks} laneH={laneH} height={height} rows={added ? ['Layout', 'Added'] : ['Layout']} />
+        <Gutter editor={editor} peaks={peaks} laneH={laneH} height={height} rows={added ? ['Layout', 'Added'] : ['Layout']} sounds={sounds} />
         <div ref={view.attach} data-testid="edit-scroller" className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden" style={{ minHeight: height }}>
           <div onPointerDown={drag.onPointerDown} className="relative touch-pan-x select-none" style={{ width: Math.max(width, view.viewW), height }}>
             <div data-role="ruler" className="absolute inset-x-0 top-0 z-[2] cursor-pointer border-b border-[#E3E5E8]" style={{ height: RULER_H }} />
@@ -124,6 +127,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             <div className="pointer-events-none absolute inset-0"><WaveCanvas ref={canvas} scene={{ width: view.viewW, height: trackBottom, pps: view.pps, total, blocks, lanes, laneH, lifted: drag.moving ?? undefined }} /></div>
             <Guides range={selection?.kind === 'range' ? selection : null} snapX={snapAt === null ? null : PAD_X + snapAt * view.pps + shift} dropX={dropX} pps={view.pps} trackH={trackH} height={height} />
             <Rows editor={editor} view={view} top={TRACK_TOP + trackH + ROWS_PAD} height={height} from={shownFrom} to={shownTo} />
+            <SoundRows editor={editor} view={view} top={TRACK_TOP + trackH + rowsHeight(1 + added) + ROWS_PAD} height={height} from={shownFrom} to={shownTo} />
             <Pins editor={editor} pps={view.pps} onSeek={(t) => player.seek(t)} />
             <CutPoints cuts={cuts} open={openCut} from={shownFrom} to={shownTo} onOpen={(gap) => { setOpenCut(gap); if (gap) select(null); }} />
             <Playhead player={player} pps={view.pps} height={height} total={total} scroller={scroller} />

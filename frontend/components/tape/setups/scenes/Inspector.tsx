@@ -2,7 +2,7 @@
 
 import { Fragment } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Maximize, RotateCw } from 'lucide-react';
-import { AUDIO_ONLY, newId, type Filter, type Layer, type Scene } from '@/lib/stage/scene';
+import { heardOnly, newId, type Filter, type Layer, type Scene } from '@/lib/stage/scene';
 import { kindOf } from './sources';
 import { FIELD, LABEL, SourceFields, type Edit } from './SourceFields';
 import type { Align } from './useWorkspace';
@@ -89,7 +89,7 @@ export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene
 }) {
   if (!layer) return <SceneInfo scene={scene} onRename={onRenameScene} />;
   const kind = kindOf(layer);
-  const shows = !AUDIO_ONLY.includes(layer.type);
+  const shows = !heardOnly(layer);
   const t = (k: 'x' | 'y' | 'w' | 'h' | 'rotation' | 'opacity' | 'radius', label: string, extra: { step?: number; min?: number; max?: number } = {}) => (
     <Num label={label} value={k === 'opacity' ? layer[k] * 100 : layer[k]} {...extra} onPreview={(v) => preview({ [k]: k === 'opacity' ? v / 100 : v })} onCommit={() => commit({})} />
   );

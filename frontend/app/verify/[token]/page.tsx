@@ -13,9 +13,10 @@ export default function VerifyTokenPage() {
   const params = useParams();
   const router = useRouter();
   const { showToast } = useToast();
-  const [status, setStatus] = useState<'verifying' | 'success' | 'error' | 'already-verified'>('verifying');
+  const [status, setStatus] = useState<Status>('verifying');
+  const [attempt, setAttempt] = useState(0);
   const [, setMessage] = useState('');
-  const started = useRef(false);
+  const started = useRef(-1);
 
   useEffect(() => {
     const verifyEmail = async () => {
@@ -36,6 +37,9 @@ export default function VerifyTokenPage() {
             showToast('success', 'Email verified successfully! Redirecting to sign in...');
             setTimeout(() => router.push('/signin'), 3000);
           }
+        } else if (!response?.status || response.status >= 500 || response.status === 429) {
+          // Cue did not answer or had a fault: the link is not to blame.
+          setStatus('unreachable');
         } else {
           setStatus('error');
           setMessage(response?.message || 'Verification failed. The link may be invalid or expired.');
@@ -51,21 +55,23 @@ export default function VerifyTokenPage() {
       }
     };
 
-    if (params.token && !started.current) {
-      started.current = true;
+    if (params.token && started.current !== attempt) {
+      started.current = attempt;
+      setStatus('verifying');
       verifyEmail();
     }
-  }, [params.token, router, showToast]);
+  }, [params.token, router, showToast, attempt]);
 
   const copy = {
     verifying: { title: 'Verifying your email', detail: 'This takes a second.' },
     success: { title: 'Email verified', detail: 'You are all set. Taking you to sign in now.' },
     'already-verified': { title: 'Already verified', detail: 'Your email was verified earlier. You can sign in.' },
     error: { title: 'This link did not work', detail: 'Verification links expire. Sign up again, or contact us if it keeps happening.' },
+    unreachable: { title: 'Can’t verify right now', detail: 'Cue can’t be reached at the moment. Your link is probably fine, so try again in a moment.' },
   }[status];
 
   return (
-    <AuthShell visual={status === 'error' ? { art: 'letter', line: 'Links expire. A fresh one is a click away.' } : { art: 'verified', line: 'You are in. Time to record.' }}>
+    <AuthShell visual={status === 'unreachable' ? { art: 'letter', line: 'Your link will keep. Try again in a moment.' } : status === 'error' ? { art: 'letter', line: 'Links expire. A fresh one is a click away.' } : { art: 'verified', line: 'You are in. Time to record.' }}>
       <div className="text-center" aria-live="polite">
         <StatusIcon status={status} />
         <h1 className="mt-6 font-tape-display text-[34px] font-medium leading-tight tracking-[-0.02em]">{copy.title}</h1>
@@ -74,6 +80,7 @@ export default function VerifyTokenPage() {
           {(status === 'success' || status === 'already-verified') && (
             <Link href="/signin" className={authPrimaryBtn}>Go to sign in</Link>
           )}
+          {status === 'unreachable' && <button type="button" onClick={() => setAttempt((n) => n + 1)} className={authPrimaryBtn}>Try again</button>}
           {status === 'error' && (
             <>
               <Link href="/signup" className={authPrimaryBtn}>Sign up again</Link>
@@ -86,7 +93,9 @@ export default function VerifyTokenPage() {
   );
 }
 
-function StatusIcon({ status }: { status: 'verifying' | 'success' | 'error' | 'already-verified' }) {
+type Status = 'verifying' | 'success' | 'error' | 'already-verified' | 'unreachable';
+
+function StatusIcon({ status }: { status: Status }) {
   if (status === 'verifying') {
     return (
       <span className="mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-black bg-white">
@@ -94,7 +103,7 @@ function StatusIcon({ status }: { status: 'verifying' | 'success' | 'error' | 'a
       </span>
     );
   }
-  const ok = status !== 'error';
+  const ok = status !== 'error' && status !== 'unreachable';
   return (
     <motion.span
       initial={{ scale: 0.6, opacity: 0 }}

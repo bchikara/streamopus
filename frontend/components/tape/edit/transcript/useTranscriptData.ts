@@ -41,6 +41,12 @@ export function useTranscript(recordingId: string): { load: TranscriptLoad; retr
     ask();
     return () => { alive = false; window.clearTimeout(timer); };
   }, [recordingId, attempt]);
+  // Words corrected elsewhere (the Captions panel, captions/takeWords.ts) show here at once.
+  useEffect(() => {
+    const onWords = (e: Event) => { const d = (e as CustomEvent<{ recordingId: string; words: TextWord[] }>).detail; if (d.recordingId === recordingId) setLoad((l) => (l.state === 'ready' ? { ...l, words: d.words } : l)); };
+    window.addEventListener('cue:transcript-words', onWords);
+    return () => window.removeEventListener('cue:transcript-words', onWords);
+  }, [recordingId]);
   const retry = useCallback(() => { setLoad({ state: 'loading' }); setAttempt((n) => n + 1); }, []);
   return { load, retry };
 }

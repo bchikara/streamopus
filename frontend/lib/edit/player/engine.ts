@@ -3,6 +3,7 @@ import { locate, mixOf, totalLength, type EditDoc, type Span } from '../doc';
 import { flowsInto, nextJump, steer, type Jump } from '../playback';
 import type { EditSource } from '../api';
 import { AudioGraph, Channel, channelsOf, type ChannelStatus } from './channel';
+import { SoundBed } from './soundBed';
 
 /**
  * Plays the take as edited.
@@ -42,6 +43,8 @@ export class PlayerEngine {
   private total: number;
   private readonly graph = new AudioGraph();
   private readonly channels: Channel[];
+  /** Added music and effects (soundBed.ts), on the same clock and graph. */
+  readonly sounds: SoundBed;
   private t = 0;
   private base = { t: 0, wall: 0 };
   private playing = false;
@@ -62,6 +65,8 @@ export class PlayerEngine {
     this.total = totalLength(doc);
     this.channels = channelsOf(source).map((spec) => new Channel(spec, this.graph, () => logger.warn('editor: a file would not play', { channel: spec.id })));
     this.state = { playing: false, waiting: false, rate: 1, status: {} };
+    this.sounds = new SoundBed(this.graph, doc);
+    this.sounds.setDoc(doc, this.total);
     this.applyMix();
     this.plan();
     const loop = () => { this.tick(); this.raf = requestAnimationFrame(loop); };
@@ -75,6 +80,8 @@ export class PlayerEngine {
   getState = (): PlayerState => this.state;
   subscribe = (fn: () => void): (() => void) => { this.stateSubs.add(fn); return () => this.stateSubs.delete(fn); };
   onTime(fn: (t: number) => void): () => void { this.timeSubs.add(fn); fn(this.t); return () => this.timeSubs.delete(fn); }
+  /** For measuring (tests only): the audio context and the speech and added-sound buses, to listen to. */
+  taps(): { ctx: AudioContext | null; speech: GainNode | null; sounds: GainNode | null; ready: Promise<boolean> } { return { ctx: this.graph.ctx, speech: this.graph.speech, sounds: this.graph.sounds, ready: this.graph.ready }; }
   attach(channel: string, host: HTMLElement | null): void { this.channels.find((c) => c.spec.id === channel)?.attach(host); }
   /** For measuring sync: every active element's time against where the clock wants it. */
   probe(): Array<{ id: string; error: number; status: ChannelStatus }> {
@@ -85,8 +92,9 @@ export class PlayerEngine {
   setDoc(doc: EditDoc): void {
     this.doc = doc;
     this.total = totalLength(doc);
+    this.sounds.setDoc(doc, this.total);
     this.applyMix();
-    this.moveTo(Math.min(this.t, this.total));
+    this.moveTo(Math.min(this.t, this.total), true);
   }
 
   play(): void {
@@ -120,15 +128,18 @@ export class PlayerEngine {
     window.clearInterval(this.beat);
     this.disarm();
     for (const c of this.channels) c.destroy();
+    this.sounds.destroy();
     this.graph.close();
     this.stateSubs.clear();
     this.timeSubs.clear();
   }
 
-  private moveTo(edited: number): void {
+  /** `keepSounds`: the document changed, the clock did not jump, so sounds playing go on (their changes are applied in place). */
+  private moveTo(edited: number, keepSounds = false): void {
     this.t = edited;
     this.base = { t: edited, wall: performance.now() };
     this.index = locate(this.doc, edited)?.index ?? 0;
+    if (!keepSounds) this.sounds.reset();
     this.disarm();
     this.plan();
   }
@@ -185,6 +196,7 @@ export class PlayerEngine {
     }
     this.arm(now);
     this.follow(locate(this.doc, this.t) ?? pos);
+    this.sounds.update(this.t, this.playing && this.rate === 1 && !this.holding);
     this.publish();
   }
 

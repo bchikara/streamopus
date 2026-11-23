@@ -26,7 +26,8 @@ t('canvas in words', X.canvasText('landscape', '720p') === 'Landscape 16:9, 1280
 
 // What is left out (mirrors backend planTimeline.skippedOf and exportJobs)
 const over = doc({ overlays: [{ id: 'o', start: 0, end: 2, layer: {} }], captions: { on: true, style: 'default' } });
-t('video skips added sources and captions', X.willSkip(over, 'video').join() === 'overlays,captions');
+t('video draws added sources and captions', X.willSkip(over, 'video').length === 0);
+t('a layer that did not load is named, without "not yet"', X.skippedText(['web', 'missing-media'], true) === 'Made without a web page or widget that did not load and an image or video that could not be loaded.');
 t('audio and tracks do not mention them', X.willSkip(over, 'audio').length === 0 && X.willSkip(over, 'tracks').length === 0);
 t('enhance is skipped for video, audio and tracks; tracks skip nothing else', X.willSkip(doc({ audio: { loudness: 'off', enhance: true } }), 'audio').join() === 'enhance' && X.willSkip(doc({ audio: { loudness: 'off', enhance: true }, captions: { on: true, style: 'default' } }), 'tracks').join() === 'enhance' && X.willSkip(doc({ captions: { on: true, style: 'default' } }), 'tracks').length === 0);
 t('tracks say clean-up is left out on purpose', X.skippedText(['enhance'], false, 'tracks') === 'Sound clean-up is not applied to separate tracks: they are left as recorded.' && X.skippedText(['enhance'], true, 'tracks') === 'Made without sound clean-up: separate tracks are left as recorded.');

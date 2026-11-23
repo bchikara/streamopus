@@ -15,6 +15,7 @@ import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingSt
 import { StreamPreviewPanel } from '@/components/stage/StreamPreviewPanel';
 import { SceneHotkeys, SceneList } from '@/components/stage/SceneStrip';
 import { ProgramStage } from '@/components/stage/ProgramStage';
+import { SlideControls } from '@/components/stage/SlideControls';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
 import { useGoLiveRequest } from '@/components/studio/backstage/useGoLiveRequest';
@@ -235,7 +236,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       <StudioLoading
         label="Joining the studio"
         detail="Setting up your camera and mic"
-        slowHint="Still connecting. If this does not clear, reload the page. Anything you already recorded is kept."
+        slowHint="Still connecting. Anything you already recorded is kept."
       />
     );
   }
@@ -318,6 +319,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     ))}
                   </div>
                 )}
+                {canRun && stageView === 'program' && backstage.liveScene?.active && <SlideControls scene={backstage.liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
                 {canRun && stageView === 'program' && backstage.liveScene?.active ? (
                   <ProgramStage
                     scene={backstage.liveScene.active}

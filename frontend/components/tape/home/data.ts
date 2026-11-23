@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import { useSession } from '@/contexts/SessionContext';
+import { getData } from '@/lib/net/loadError';
+import { useApiData } from '@/lib/net/useApiData';
 
 /**
  * Everything the call sheet needs, from APIs that exist today: shows with
@@ -30,20 +32,9 @@ export interface Need { key: string; tone: 'red' | 'lime' | 'grey'; text: string
 export const SHOWS_CHANGED = 'cue:shows-changed';
 export const refreshShows = () => window.dispatchEvent(new Event(SHOWS_CHANGED));
 
-/** Your shows with their takes (REST), reloaded when SHOWS_CHANGED fires. */
+/** Your shows with their takes (REST), reloaded when SHOWS_CHANGED fires and when Cue is reachable again. */
 function useShows() {
-  const [shows, setShows] = useState<Show[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const load = () => void api.get('/api/projects').then((r) => {
-      const list = (r as { shows?: Show[] }).shows;
-      if (alive && Array.isArray(list)) setShows(list);
-    });
-    load();
-    window.addEventListener(SHOWS_CHANGED, load);
-    return () => { alive = false; window.removeEventListener(SHOWS_CHANGED, load); };
-  }, []);
-  return { shows, loading: shows === null };
+  return useApiData<Show[]>('shows', () => getData('/api/projects', (b) => (Array.isArray(b.shows) ? (b.shows as Show[]) : undefined)), { events: [SHOWS_CHANGED] });
 }
 
 export const takeFrame = (id: string, thumb?: string | null) => (thumb ? `${API_BASE_URL}/api/stream/thumbnail/${id}` : null);
@@ -117,7 +108,8 @@ function useReadinessRefresh(upcoming: Booking[], refetch: () => Promise<void>) 
 }
 
 export function useHome() {
-  const { shows: loadedShows, loading } = useShows();
+  const showsQ = useShows();
+  const loadedShows = showsQ.data;
   const { sessions, refetchSessions } = useSession();
   const inFlight = useInFlight();
   const present = usePresence();
@@ -190,5 +182,5 @@ export function useHome() {
   // "copy guest link" never creates a pile of empty sessions.
   const openLink = all.filter((b) => b.shareToken && (b.status === 'scheduled' || b.status === 'active' || b.status === 'live')).sort((a, b) => b.at - a.at)[0];
 
-  return { present, inFlight, openLink, loading: loading && !shows.length, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting };
+  return { present, inFlight, openLink, loading: showsQ.loading, showsQ, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting };
 }

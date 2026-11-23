@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { listBrands, listSetups } from '@/components/tape/setups/api';
+import { listBrands, listSetups, type Setup } from '@/components/tape/setups/api';
 import { worksAfterRecording } from '@/components/tape/setups/scenes/sources';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 import type { Scene } from '@/lib/stage/scene';
@@ -27,8 +27,8 @@ export interface EditorKit {
 const EMPTY: EditorKit = { brand: DEFAULT_BRAND, scenes: [], drawable: [] };
 let loading: Promise<EditorKit> | null = null;
 
-async function load(): Promise<EditorKit> {
-  const [setups, brands] = await Promise.all([listSetups(), listBrands()]);
+/** The kit from the person's setups and brands (also used by the export, app/export-layer, so both resolve alike). */
+export function kitFrom(setups: Setup[] | null, brands: Brand[]): EditorKit {
   const list = setups ?? [];
   const main = list.find((s) => s.isDefault) ?? list[0];
   const brand = brands.find((b) => b.id && b.id === main?.brandId) ?? brands[0] ?? DEFAULT_BRAND;
@@ -36,6 +36,11 @@ async function load(): Promise<EditorKit> {
   const scenes = mergeScenes(main ? [main, ...list.filter((s) => s !== main)] : list);
   const drawable = scenes.map((scene) => ({ ...scene, layers: scene.layers.filter((l) => worksAfterRecording({ id: l.type === 'web' && l.props.widget ? 'l-' : l.type, type: l.type })) }));
   return { brand, scenes, drawable };
+}
+
+async function load(): Promise<EditorKit> {
+  const [setups, brands] = await Promise.all([listSetups(), listBrands()]);
+  return kitFrom(setups, brands);
 }
 
 export function useEditorKit(): EditorKit {

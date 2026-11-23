@@ -29,9 +29,11 @@ import { plural, useSearch, useWordActions } from './usePanelActions';
  * every change goes out through `onChange(nextDoc, label)` as one undo step.
  *
  * Seams, deliberately not built here:
- * - Correcting a word's text: that changes the Transcript itself (its model
- *   and an endpoint), not the edit. A word is rendered in TurnRow.tsx; an
- *   inline editor would go there and report through a new `onCorrect` prop.
+ * - Correcting a word's text: built in the Captions panel (PATCH
+ *   /api/recordings/:id/transcript/words, captions/takeWords.ts); corrected
+ *   words reach this panel through useTranscriptData's `cue:transcript-words`
+ *   listener. Correcting here too would go in TurnRow.tsx, calling the same
+ *   `correctWords`.
  * - Renaming speakers: `speakers` maps a word's speaker label to the name to
  *   show; renaming is the caller's to store.
  * - Other languages: turns, search and silences work for any language; the

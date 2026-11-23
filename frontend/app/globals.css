@@ -475,3 +475,9 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+/* Loading placeholders and state changes fade in (components/tape/states). */
+@keyframes cue-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

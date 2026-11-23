@@ -1,0 +1,78 @@
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import { Project, Recording } from '../models/Project';
+import { Transcript } from '../models/Transcript';
+import { logger } from '../utils/logger';
+
+/**
+ * PATCH /api/recordings/:id/transcript/words: the owner corrects what
+ * speech-to-text heard. A correction belongs to the take, not to one edit:
+ * every edit's captions, the editor's transcript, the Library transcript and
+ * its TXT/SRT downloads show it (Riverside and Descript behave the same way;
+ * people expect to fix a misheard name once). "Correct all" is the same
+ * call with every matching word listed.
+ *
+ * Body: { changes: [{ i, from, to }] }. `i` is the word's index, `from` the
+ * text the editor showed (refused with 409 when the stored text differs, so
+ * two tabs cannot overwrite each other blindly), `to` the new text (1 to 60
+ * characters, one line; emoji allowed). Times never change. The first text
+ * speech-to-text gave is kept in `original`; correcting back to it clears it.
+ */
+
+export const MAX_CORRECTIONS = 2000;
+const MAX_WORD_CHARS = 60;
+
+interface Change { i: number; from: string; to: string }
+
+/** The transcript's full text from its words, the way speech-to-text writes it: no space before a word that starts with a hyphen, apostrophe, closing mark or %. */
+export function joinWords(words: ReadonlyArray<{ text: string }>): string {
+  return words.map((w) => w.text.trim()).filter(Boolean).reduce((s, w) => (!s ? w : /^[-\u2019',.!?;:%)\]]/.test(w) ? s + w : `${s} ${w}`), '');
+}
+
+/** The changes in the body, or a reason they cannot be used. */
+export function readChanges(body: unknown): Change[] | string {
+  const raw = (body as { changes?: unknown } | null)?.changes;
+  if (!Array.isArray(raw) || raw.length === 0) return 'Nothing to correct.';
+  if (raw.length > MAX_CORRECTIONS) return `Up to ${MAX_CORRECTIONS} words at a time.`;
+  const out: Change[] = [];
+  for (const c of raw) {
+    const v = c as { i?: unknown; from?: unknown; to?: unknown } | null;
+    if (!v || !Number.isInteger(v.i) || (v.i as number) < 0 || typeof v.from !== 'string' || typeof v.to !== 'string') return 'A correction is not readable.';
+    const to = v.to.replace(/\s+/g, ' ').trim();
+    if (!to) return 'A word cannot be empty. Hide it from captions or cut it instead.';
+    if (Array.from(to).length > MAX_WORD_CHARS) return `A word can be up to ${MAX_WORD_CHARS} characters.`;
+    out.push({ i: v.i as number, from: v.from, to });
+  }
+  return out;
+}
+
+export const correctTranscriptWords = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const changes = readChanges(req.body);
+    if (typeof changes === 'string') { res.status(400).json({ success: false, message: changes }); return; }
+    const id = req.params.id;
+    const recording = mongoose.Types.ObjectId.isValid(id) ? await Recording.findById(id).select('projectId') : null;
+    const owned = recording && (await Project.exists({ _id: recording.projectId, userId: req.user?.userId }));
+    const t = owned ? await Transcript.findOne({ recordingId: recording._id }) : null;
+    if (!t) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+
+    for (const c of changes) {
+      const w = t.words[c.i];
+      if (!w || w.text !== c.from) { res.status(409).json({ success: false, message: 'The transcript changed in another tab. Reload to see it.' }); return; }
+    }
+    for (const c of changes) {
+      const w = t.words[c.i];
+      if (w.text === c.to) continue;
+      const original = w.original ?? w.text;
+      w.text = c.to;
+      w.original = c.to === original ? undefined : original;
+    }
+    t.markModified('words');
+    t.fullText = joinWords(t.words);
+    await t.save();
+    res.json({ success: true, words: changes.map((c) => ({ i: c.i, text: t.words[c.i].text, ...(t.words[c.i].original ? { original: t.words[c.i].original } : {}) })) });
+  } catch (error) {
+    logger.error('correctTranscriptWords failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not save the correction' });
+  }
+};

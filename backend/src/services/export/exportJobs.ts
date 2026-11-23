@@ -9,6 +9,10 @@ import { planChunks } from './planChunks';
 import { allows4k, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, soundTrackOf, type AudioCut, type Resolution, type Voice } from './planTimeline';
 import { mixAudio, slicePerson, type Loudness } from './renderAudio';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
+import { loadOverlayKit } from './overlayKit';
+import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
+import { overlayTracks, type OverlayTrack } from './planOverlays';
+import { closeOverlayJob, dropChunkOverlay, overlayForChunk, prepareOverlayJob, readSkips } from './renderOverlays';
 
 /**
  * The three kinds of export, each from a document and its take to finished
@@ -20,6 +24,8 @@ export type Report = (fraction: number) => void;
 export interface JobEnv {
   doc: EditDoc; source: EditSource; name: string; workDir: string; signal: AbortSignal; report: Report;
   resolution: Resolution; audioFormat: AudioFormat;
+  /** The edit's owner: their setups and brand style the added layers. */
+  userId: string;
 }
 export interface LocalFile { path: string; name: string; contentType: string; personId?: string }
 export interface JobResult { files: LocalFile[]; durationSec: number; skipped: string[]; loudness?: Loudness }
@@ -58,13 +64,24 @@ async function makeMix(e: JobEnv, plan: ReturnType<typeof planTimeline>, inputs:
   }
   const totalSamples = plan.totalFrames * SAMPLES_PER_FRAME;
   const voices = await sliceVoices(plan.voices, plan.cuts, totalSamples, inputs, e, span(report, 0, 0.5));
-  const sounds = await prepareSounds(plannedSounds(e.doc, plan.durationSec), e.workDir, e.signal);
+  const added = await prepareSounds(plannedSounds(e.doc, plan.durationSec), e.workDir, e.signal);
+  // Video overlays are heard too: each one's sound, placed on the edit, joins the mix after the added sounds.
+  const media = await videoOverlays(e, plan.cuts);
+  const sounds = [...added, ...(media ? await overlaySounds(media.tracks, media.videos, totalSamples, added.length, e) : [])];
   const part = path.join(e.workDir, `mixing.${AUDIO_EXT[format]}`);
   const loudness = await mixAudio({ voices, sounds, totalSamples, loudness: e.doc.audio.loudness, format, outPath: part }, e, span(report, 0.5, 1));
   fs.renameSync(part, outPath);
   fs.writeFileSync(note, JSON.stringify({ loudness }));
   for (const v of voices) fs.rmSync(v.path, { force: true });
   return loudness;
+}
+
+/** The edit's video overlays that are on screen, with their files (no browser needed: sound only). */
+async function videoOverlays(e: JobEnv, cuts: AudioCut[]): Promise<{ tracks: OverlayTrack[]; videos: Map<string, VideoInput> } | null> {
+  if (!e.doc.overlays.some((o) => o.layer.type === 'video' && o.layer.visible)) return null;
+  const kit = await loadOverlayKit(e.userId);
+  const tracks = overlayTracks(e.doc, cuts, kit.scenes).filter((t) => t.overlay.layer.type === 'video');
+  return { tracks, videos: (await prepareVideos(tracks, kit.logo, e)).videos };
 }
 
 const soundInputs = (voices: Voice[]): Array<{ trackId: string; role: InputRole }> => voices.map((v) => ({ trackId: v.trackId, role: 'sound' as const }));
@@ -79,14 +96,22 @@ export async function videoJob(e: JobEnv): Promise<JobResult> {
   const inputs = await prepareInputs(wanted, e.workDir, e.signal, span(e.report, 0, 0.04));
   const audioPath = path.join(e.workDir, 'mix.m4a');
   const loudness = await makeMix(e, plan, inputs, 'm4a', audioPath, span(e.report, 0.04, 0.14));
-  const parts = await renderChunks({
-    name: 'v', chunks: planChunks(plan.segments), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
-    inputFor: (id) => (inputs.get(id) as PreparedInput).input,
-  }, e, span(e.report, 0.14, 0.92));
-  const out = path.join(e.workDir, 'export.mp4');
-  await joinVideo(parts, audioPath, out, e, span(e.report, 0.92, 0.95));
-  const checked = await assertVideo(out, plan.totalFrames, plan.canvas, true);
-  return { files: [{ path: out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }], durationSec: checked.durationSec, skipped: plan.skipped, ...(loudness ? { loudness } : {}) };
+  const layers = await prepareOverlayJob(e.doc, e.userId, e.source.recordingId, plan.cuts, plan.canvas, e.workDir, e.signal);
+  try {
+    const parts = await renderChunks({
+      name: 'v', chunks: planChunks(plan.segments), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
+      inputFor: (id) => (inputs.get(id) as PreparedInput).input,
+      ...(layers ? { overlay: { prepare: (chunk, onFrames) => overlayForChunk(layers, chunk, onFrames), drop: dropChunkOverlay } } : {}),
+    }, e, span(e.report, 0.14, 0.92));
+    await closeOverlayJob(layers);
+    const out = path.join(e.workDir, 'export.mp4');
+    await joinVideo(parts, audioPath, out, e, span(e.report, 0.92, 0.95));
+    const checked = await assertVideo(out, plan.totalFrames, plan.canvas, true);
+    const skipped = [...plan.skipped, ...readSkips(e.workDir)];
+    return { files: [{ path: out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }], durationSec: checked.durationSec, skipped, ...(loudness ? { loudness } : {}) };
+  } finally {
+    await closeOverlayJob(layers);
+  }
 }
 
 export async function audioJob(e: JobEnv): Promise<JobResult> {
@@ -95,8 +120,8 @@ export async function audioJob(e: JobEnv): Promise<JobResult> {
   const inputs = await prepareInputs(soundInputs(plan.voices), e.workDir, e.signal, span(e.report, 0, 0.1));
   const out = path.join(e.workDir, `export.${AUDIO_EXT[e.audioFormat]}`);
   const loudness = await makeMix(e, plan, inputs, e.audioFormat, out, span(e.report, 0.1, 0.95));
-  // Overlays and captions are only ever seen, so an audio export leaves nothing of them out.
-  const skipped = plan.skipped.filter((s) => s !== 'overlays' && s !== 'captions');
+  // Overlays and captions are only ever seen; video overlays' sound is in the mix.
+  const skipped = plan.skipped;
   return { files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }], durationSec: plan.durationSec, skipped, ...(loudness ? { loudness } : {}) };
 }
 

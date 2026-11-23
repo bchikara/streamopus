@@ -40,7 +40,7 @@ export function DeleteSession({ item }: { item: SessionDetail }) {
     setBusy(true); setError('');
     const results = await Promise.all(item.takes.map((t) => api.delete(`/api/recordings/${t.id}`) as Promise<{ success?: boolean }>));
     if (results.every((r) => r.success)) router.replace(`/dashboard/library?show=${item.showId}`);
-    else { setBusy(false); setError('Some takes could not be deleted. Reload and try again.'); }
+    else { setBusy(false); setError('Some takes could not be deleted. Try again.'); }
   };
 
   if (!asking) return <button type="button" onClick={() => setAsking(true)} className={`${BTN_SECONDARY} text-[#C42A14]`}><Trash2 size={15} aria-hidden /> Delete</button>;
@@ -62,7 +62,7 @@ export function DeleteSession({ item }: { item: SessionDetail }) {
 /** Move this session (every take) to another show; the shows load only when asked. */
 export function MoveSession({ item, onMoved }: { item: SessionDetail; onMoved: (show: { id: string; name: string }) => void }) {
   const [open, setOpen] = useState(false);
-  const { data } = useLibrary(open);
+  const { data, failed, reload } = useLibrary(open);
   const [state, setState] = useState<{ busy: boolean; error?: string; done?: string }>({ busy: false });
   const others = (data?.shows ?? []).filter((s) => s.id !== item.showId);
 
@@ -79,12 +79,13 @@ export function MoveSession({ item, onMoved }: { item: SessionDetail; onMoved: (
       {open ? (
         <select aria-label="Move to show" autoFocus disabled={state.busy || !data} value="" onChange={(e) => void move(e.target.value)}
           className={`rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[14px] ${FOCUS}`}>
-          <option value="">{!data ? 'Loading shows…' : state.busy ? 'Moving…' : others.length ? 'Move to…' : 'No other shows yet'}</option>
+          <option value="">{!data ? (failed ? 'Couldn’t load your shows' : 'Loading shows…') : state.busy ? 'Moving…' : others.length ? 'Move to…' : 'No other shows yet'}</option>
           {others.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       ) : (
         <button type="button" onClick={() => { setOpen(true); setState({ busy: false }); }} className={BTN_SECONDARY}><FolderInput size={15} aria-hidden /> Move</button>
       )}
+      {open && failed && <button type="button" onClick={reload} className={BTN_SECONDARY}>Try again</button>}
       {state.done && <span role="status" className="text-[13px] text-[#4A4E55]">{state.done}</span>}
       {state.error && <span role="alert" className="text-[13px] text-[#C42A14]">{state.error}</span>}
     </span>

@@ -15,13 +15,17 @@ import { api, dragBy, editorUp, findVideoTake, onCanvas, redo, removeEditsNamed,
 
 const NAME = 'E2E layouts';
 const area = (b: Box) => b.w * b.h;
-/** The tiles once they have stopped moving (a layout change eases over 200 ms). */
+/**
+ * The tiles once they have stopped moving (a layout change eases over 200 ms). On a busy machine two equal reads can
+ * fall inside a stalled animation, so it also waits until no animation or transition is running on the tiles.
+ */
 async function seats(page: Page): Promise<Box[]> {
   let last = '';
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60; i++) {
     await page.waitForTimeout(150);
+    const moving = await page.evaluate(() => [...document.querySelectorAll('[data-seat]')].some((el) => el.getAnimations({ subtree: true }).some((a) => a.playState === 'running')));
     const now = await onCanvas(page, '[data-seat]');
-    if (JSON.stringify(now) === last) return now;
+    if (!moving && JSON.stringify(now) === last) return now;
     last = JSON.stringify(now);
   }
   return onCanvas(page, '[data-seat]');

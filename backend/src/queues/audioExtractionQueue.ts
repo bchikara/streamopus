@@ -10,6 +10,7 @@ import { getIO, getIOSafe } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { AudioExtractionJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
+import { maybeAutoTranscribe } from '../services/autoTranscript';
 
 export type { AudioExtractionJob } from '../types/jobs';
 
@@ -105,6 +106,7 @@ audioExtractionQueue.process(async (job) => {
       emitToUser(io, userId, 'audio-extraction-complete', {
         recordingId, trackId: String(trackId), removed: true, reason: 'no-audio',
       });
+      await maybeAutoTranscribe(recordingId);
       return { success: true, noAudio: true };
     }
 
@@ -188,6 +190,8 @@ audioExtractionQueue.process(async (job) => {
     });
 
     logger.info('Audio extraction complete', { jobId: job.id, recordingId, trackId });
+    // An added file's transcript waits for this sound (services/autoTranscript.ts).
+    await maybeAutoTranscribe(recordingId);
     return { success: true, audioFilePath: audioR2Key };
   } catch (error) {
     logger.error('Audio extraction failed', { jobId: job.id, recordingId, trackId, error: (error as Error).message });
@@ -198,6 +202,7 @@ audioExtractionQueue.process(async (job) => {
       await track.save();
       emitToUser(io, userId, 'audio-extraction-error', { recordingId, trackId: String(track._id), error: (error as Error).message });
     }
+    await maybeAutoTranscribe(recordingId);
 
     throw error;
   } finally {

@@ -44,6 +44,9 @@ export interface StitchedTake {
   segmentCount: number;
   /** False for e.g. a screen share recorded without system audio. */
   hasAudio: boolean;
+  /** The picture's size (every segment is fitted to the first one's), when there is a picture. */
+  width?: number;
+  height?: number;
 }
 
 /**
@@ -282,7 +285,8 @@ export async function stitchTakeSegments(segmentPaths: string[], startsMs?: numb
 
     logger.info('Take stitched', { segments: probes.length, mode, inputSec, gapSec, durationSec, size });
     const hasAudio = probes.some((p) => !!p.audio);
-    return { outputPath, durationSec, size, mimeType, mode, segmentCount: probes.length, hasAudio };
+    const picture = soundOnly ? undefined : probes.find((p) => p.video)?.video;
+    return { outputPath, durationSec, size, mimeType, mode, segmentCount: probes.length, hasAudio, ...(picture ? { width: picture.width, height: picture.height } : {}) };
   } catch (error) {
     fs.rmSync(workDir, { recursive: true, force: true });
     throw error;

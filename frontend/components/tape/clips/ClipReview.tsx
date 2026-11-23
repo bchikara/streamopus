@@ -1,6 +1,10 @@
 'use client';
 
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { LoadError } from '@/lib/net/loadError';
+import { isReachable } from '@/lib/net/reachability';
+import { LoadFailed } from '../states/LoadFailed';
+import { Bone } from '../states/Skeleton';
 import { api } from '@/lib/api';
 import { FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { ClipPlayer, type ClipPlayerHandle } from './ClipPlayer';
@@ -84,8 +88,8 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
   };
   const onCanCrop = useCallback((can: boolean | null) => setCanCrop(can), []);
 
-  if (r.failed) return <p className="rounded-[12px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">This moment could not be loaded. Close it and open it again.</p>;
-  if (!r.data) return <div className="h-[220px] animate-pulse rounded-[14px] bg-[#F6F7F8]" aria-label="Loading the preview" />;
+  if (r.failed) return <LoadFailed error={new LoadError(isReachable() ? 'server' : 'offline')} what="this moment" onRetry={r.retry} compact />;
+  if (!r.data) return <div role="status" aria-busy="true" aria-label="Loading the preview" className="space-y-2"><Bone className="aspect-video w-full rounded-[14px]" /><Bone className="h-3 w-2/3" /></div>;
   const { clip, source, output } = r.data;
   const aspect = { w: output.aspectW, h: output.aspectH, label: output.aspect };
 

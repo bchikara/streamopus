@@ -4,8 +4,8 @@ import type { PlayerEngine, PlayerState } from '@/lib/edit/player/engine';
 import type { EditStore } from './useEditDoc';
 import type { EditorOps } from './useEditorOps';
 
-/** What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), or a layout section (doc.layouts). */
-export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | { kind: 'overlay'; id: string } | { kind: 'layout'; id: string } | null;
+/** What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), a layout section (doc.layouts), or an added sound (doc.sounds). */
+export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | { kind: 'overlay'; id: string } | { kind: 'layout'; id: string } | { kind: 'sound'; id: string } | null;
 
 /**
  * Everything a part of the editor needs, in one object: the take, the

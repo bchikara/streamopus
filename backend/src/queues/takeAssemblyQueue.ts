@@ -114,6 +114,8 @@ async function assembleStream(
       sourceType: soundSource(streamType, isVideo),
       durationSec: stitched.durationSec,
       hasAudio: stitched.hasAudio,
+      width: stitched.width,
+      height: stitched.height,
     };
     const trackIds = isVideo
       ? await createVideoTracks(source, recording, key)
@@ -153,7 +155,7 @@ takeAssemblyQueue.process(async (job) => {
     // $max: participants finish in any order; the take is as long as its longest track.
     await Recording.updateOne(
       { _id: recording._id },
-      { $set: { recordingEndedAt: new Date() }, $max: { duration: Math.round(longest) } },
+      { $set: { recordingEndedAt: new Date() }, $max: { duration: Math.round(longest * 1000) / 1000 } },
     );
     await setTakePart(String(recording._id), data.userId, 'ready');
     await Project.updateOne(

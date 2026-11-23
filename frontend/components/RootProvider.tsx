@@ -13,6 +13,7 @@ import { ChatProvider } from '@/contexts/ChatContext';
 import { RecordingProvider } from '@/contexts/RecordingContext';
 import ClientHydrator from './ClientHydrator';
 import { MotionPreference } from './MotionPreference';
+import { ConnectionBanner } from './tape/states/ConnectionBanner';
 
 interface RootProviderProps {
   children: ReactNode;
@@ -46,7 +47,7 @@ export default function RootProvider({ children }: RootProviderProps) {
                       <MediaSettingsProvider>
                         <RecordingProvider>
                           <ChatProvider>
-                            <MotionPreference>{children}</MotionPreference>
+                            <MotionPreference>{children}<ConnectionBanner /></MotionPreference>
                           </ChatProvider>
                         </RecordingProvider>
                       </MediaSettingsProvider>

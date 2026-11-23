@@ -1,4 +1,5 @@
 import { mediaUrl, type EditSource, type MediaRef } from '../api';
+import { WORKLET_SOURCE } from './duck';
 
 /**
  * One media file of the take in the preview (a person's camera, screen or
@@ -29,13 +30,78 @@ export function channelsOf(source: EditSource): ChannelSpec[] {
 
 export interface Deck { el: HTMLMediaElement; gain: GainNode | null; /** Where it was last sent, SOURCE seconds. */ target: number | null }
 
-/** The Web Audio side: one context, a gain per deck (for the short fades at a cut) into a gain per channel (the person's volume, up to 2x). */
+/**
+ * The Web Audio side: one context; a gain per deck (for the short fades at a
+ * cut) into a gain per channel (the person's volume, up to 2x) into the
+ * `speech` bus. Added sounds (sounds.ts) go to `ducked` (lowered under the
+ * speech by the `cue-duck` worklet, duck.ts) or `plain`, both into `sounds`.
+ * Every source is made stereo the way the export makes it (`route`).
+ */
 export class AudioGraph {
   readonly ctx: AudioContext | null;
+  readonly speech: GainNode | null = null;
+  readonly ducked: GainNode | null = null;
+  readonly plain: GainNode | null = null;
+  readonly sounds: GainNode | null = null;
+  /** Resolves true once the worklet is running (until then sounds are not lowered and mono is not -3 dB). */
+  readonly ready: Promise<boolean>;
+  private live = false;
+  private routes: Array<{ from: AudioNode; to: AudioNode; up: AudioNode | null }> = [];
   constructor() {
     const Ctor = typeof window !== 'undefined' ? window.AudioContext : undefined;
     this.ctx = Ctor ? new Ctor() : null;
+    const ctx = this.ctx;
+    if (!ctx) { this.ready = Promise.resolve(false); return; }
+    this.speech = ctx.createGain();
+    this.ducked = ctx.createGain();
+    this.plain = ctx.createGain();
+    this.sounds = ctx.createGain();
+    this.speech.connect(ctx.destination);
+    this.sounds.connect(ctx.destination);
+    this.plain.connect(this.sounds);
+    this.ducked.connect(this.sounds);
+    this.ready = this.loadWorklet(ctx);
   }
+
+  private async loadWorklet(ctx: AudioContext): Promise<boolean> {
+    if (!ctx.audioWorklet) return false;
+    const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
+    try {
+      await ctx.audioWorklet.addModule(url);
+      if (ctx.state === 'closed' || !this.speech || !this.ducked || !this.sounds) return false;
+      const ducker = new AudioWorkletNode(ctx, 'cue-duck', { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [2] });
+      this.ducked.disconnect();
+      this.ducked.connect(ducker, 0, 0);
+      this.speech.connect(ducker, 0, 1);
+      ducker.connect(this.sounds);
+      this.live = true;
+      for (const r of this.routes) { if (r.up) continue; r.from.disconnect(r.to); r.up = this.upmix(r.from, r.to); }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  private upmix(from: AudioNode, to: AudioNode): AudioNode | null {
+    if (!this.ctx || !this.live) { from.connect(to); return null; }
+    const up = new AudioWorkletNode(this.ctx, 'cue-upmix', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    from.connect(up).connect(to);
+    return up;
+  }
+
+  /** Connects a source to a bus the way the export mixes it (a mono file in both channels at -3 dB). */
+  route(from: AudioNode, to: AudioNode): void {
+    this.routes.push({ from, to, up: this.upmix(from, to) });
+  }
+
+  /** Takes a source out of the mix. */
+  unroute(from: AudioNode): void {
+    for (const r of this.routes.filter((x) => x.from === from)) { from.disconnect(); r.up?.disconnect(); }
+    this.routes = this.routes.filter((x) => x.from !== from);
+  }
+
   resume(): void { if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => undefined); }
   close(): void { if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => undefined); }
 }
@@ -57,7 +123,7 @@ export class Channel {
   private volume = 1;
 
   constructor(readonly spec: ChannelSpec, private graph: AudioGraph, private onError: () => void) {
-    if (graph.ctx && spec.audible) { this.out = graph.ctx.createGain(); this.out.connect(graph.ctx.destination); }
+    if (graph.ctx && graph.speech && spec.audible) { this.out = graph.ctx.createGain(); graph.route(this.out, graph.speech); }
     this.decks.push(this.makeDeck(true));
   }
 
@@ -137,6 +203,6 @@ export class Channel {
 
   destroy(): void {
     for (const d of this.decks) { d.el.pause(); d.el.removeAttribute('src'); d.el.load(); d.el.remove(); d.gain?.disconnect(); }
-    this.out?.disconnect();
+    if (this.out) this.graph.unroute(this.out);
   }
 }

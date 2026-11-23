@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { Edit, Export, Project } from '../models/Project';
 import { buildEditSource, ownedRecording, sourceDuration } from '../services/editSource';
 import { purgeExports } from '../services/export/exportStore';
+import { deleteVersions, versionAfterSave } from '../services/editVersions';
+import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
 import { defaultEditDoc, editedDuration, sanitizeEditDoc, type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
@@ -61,6 +63,8 @@ export const createEdit = async (req: Request, res: Response): Promise<void> => 
     const body = (req.body ?? {}) as { recordingId?: unknown; name?: unknown };
     const recording = await ownedRecording(body.recordingId, userIdOf(req));
     if (!recording) { notFound(res); return; }
+    // An added file is editable once the browser can play it (services/media/prepare.ts).
+    if (recording.prep && !recording.prep.editable) { res.status(409).json({ success: false, message: recording.prep.state === 'error' ? 'This file could not be prepared for editing.' : 'This file is still being prepared for editing.' }); return; }
     if ((await Edit.countDocuments({ recordingId: recording._id })) >= MAX_EDITS_PER_RECORDING) {
       res.status(409).json({ success: false, message: `A take can have up to ${MAX_EDITS_PER_RECORDING} edits. Delete one to make another.` });
       return;
@@ -129,7 +133,7 @@ async function changesFrom(body: { name?: unknown; doc?: unknown }, edit: EditLe
     if (!recording) return { status: 404, message: 'Not found' };
     const clean = sanitizeEditDoc(body.doc, await sourceDuration(recording));
     if (!clean.ok) return { status: 400, message: clean.message };
-    set.timeline = clean.doc;
+    set.timeline = await keepOwnSounds(clean.doc, userId);
     set.duration = editedDuration(clean.doc);
   }
   if (Object.keys(set).length === 0) return { status: 400, message: 'Nothing to save.' };
@@ -184,6 +188,7 @@ export const saveEdit = async (req: Request, res: Response): Promise<void> => {
       res.status(409).json({ success: false, code: 'conflict', rev: now.rev ?? 1 });
       return;
     }
+    if (changes.set.timeline) await versionAfterSave(edit, userId, docOf(edit), docOf(saved));
     res.json({ success: true, rev: saved.rev ?? 1, docHash: docHashOf(docOf(saved)), doc: docOf(saved), name: saved.name, updatedAt: saved.updatedAt.toISOString() });
   } catch (error) {
     logger.error('saveEdit failed', error as Error);
@@ -219,6 +224,7 @@ export const deleteEdit = async (req: Request, res: Response): Promise<void> => 
     if (!edit) { res.status(404).json({ success: false, message: 'Edit not found' }); return; }
     // Its exports go with it: the ones rendering are stopped and the stored files are removed.
     await purgeExports({ editId: edit._id });
+    await deleteVersions({ editId: edit._id });
     await Edit.deleteOne({ _id: edit._id, userId: userIdOf(req) });
     await Project.updateMany({ edits: edit._id }, { $pull: { edits: edit._id } });
     res.status(200).json({ success: true, message: 'Edit deleted successfully' });

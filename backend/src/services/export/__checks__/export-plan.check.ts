@@ -98,7 +98,7 @@ check(JSON.stringify([canvasFor('landscape', '720p'), canvasFor('portrait', '108
 check(!allows4k(source) && allows4k({ people: [{ id: A, name: 'A', video: media('v', { width: 3840, height: 2160 }) }] }), '4K only when someone was recorded at 1440p or more');
 const soloTrack = planSolo(simple, 'va', { width: 2560, height: 1440 }, A);
 check(soloTrack.canvas.w === 1920 && soloTrack.canvas.h === 1080 && soloTrack.segments.length === 3 && soloTrack.segments[0].tiles[0].w === 1920, 'a person\'s own track keeps its shape, at most 1920 long', soloTrack.canvas);
-check(JSON.stringify(planTimeline(doc({ clips: [{ start: 0, end: 5 }], captions: { on: true }, audio: { enhance: true } }), source).skipped) === JSON.stringify(['captions', 'enhance']), 'what is left out is listed');
+check(JSON.stringify(planTimeline(doc({ clips: [{ start: 0, end: 5 }], captions: { on: true }, audio: { enhance: true } }), source).skipped) === JSON.stringify(['enhance']), 'what is left out is listed (captions and overlays are drawn)');
 
 // Chunks.
 const chunks = planChunks(longPlan.segments);

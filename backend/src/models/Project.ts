@@ -48,6 +48,27 @@ export interface IRecordingParticipant {
   recordingEnd?: Date;
 }
 
+/**
+ * An uploaded file's way to the editor (services/media/prepare.ts): read, then a
+ * browser copy when the original would not play well, then the transcript.
+ * Absent on studio takes. `editable` turns true as soon as the editor can play it.
+ */
+export interface IRecordingPrep {
+  state: 'preparing' | 'ready' | 'error';
+  editable: boolean;
+  step?: 'reading' | 'preview' | 'done';
+  /** 0..100 while the browser copy is being made. */
+  progress?: number;
+  /** Plain words for the Library when the file cannot be used. */
+  error?: string;
+  startedAt?: Date;
+  editableAt?: Date;
+  doneAt?: Date;
+  /** The automatic transcript: waiting for the sound, started, or why not. */
+  transcript?: 'waiting' | 'started' | 'refused' | 'skipped' | 'failed';
+  transcriptNote?: string;
+}
+
 export interface IRecording extends Document {
   projectId: mongoose.Types.ObjectId;
   sessionId?: mongoose.Types.ObjectId; // Link to Session
@@ -70,6 +91,7 @@ export interface IRecording extends Document {
   transcript?: ITranscript; // Deprecated: kept for backward compatibility
   transcriptStatus?: 'pending' | 'queued' | 'processing' | 'completed' | 'error';
   status: 'processing' | 'ready' | 'error';
+  prep?: IRecordingPrep;
   /** Studio takes: each participant's assembly, keyed by user id (services/takeParts.ts). */
   takeParts?: Record<string, { status: 'assembling' | 'ready' | 'error'; error?: string; at: Date; streams?: Record<string, { durationSec: number }> }>;
 
@@ -286,6 +308,17 @@ const RecordingSchema = new Schema<IRecording>(
     },
     takeParts: {
       type: Schema.Types.Mixed,
+      default: undefined,
+    },
+    prep: {
+      type: new Schema({
+        state: { type: String, enum: ['preparing', 'ready', 'error'], required: true },
+        editable: { type: Boolean, default: false },
+        step: { type: String, enum: ['reading', 'preview', 'done'] },
+        progress: Number, error: String, startedAt: Date, editableAt: Date, doneAt: Date,
+        transcript: { type: String, enum: ['waiting', 'started', 'refused', 'skipped', 'failed'] },
+        transcriptNote: String,
+      }, { _id: false }),
       default: undefined,
     },
     // DEPRECATED: Old processing metadata

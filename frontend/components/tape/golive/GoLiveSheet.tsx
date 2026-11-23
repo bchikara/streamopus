@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, Pencil, Radio, Users, X } from 'lucide-react';
 import { listSetups, PLATFORM_NAME, type Platform, type Setup } from '../setups/api';
+import { LoadError } from '@/lib/net/loadError';
+import { isReachable } from '@/lib/net/reachability';
+import { LoadFailed } from '../states/LoadFailed';
+import { RowsSkeleton } from '../states/Skeleton';
 import { useStartLive } from './useStartLive';
 import { CARD_PICK } from '../ui';
 
@@ -37,21 +41,26 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
   // Kept in a ref: the home page re-renders often (every moment while takes are saving) and hands a
   // new onClose each time. As an effect dependency that restarted the load on every render and threw
   // each answer away, so the list never appeared while uploads were running.
+  const [failed, setFailed] = useState<LoadError | null>(null);
+  const [round, setRound] = useState(0);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     if (!open) return;
     let alive = true;
+    setFailed(null);
     void listSetups().then((list) => {
       if (!alive) return;
-      const sorted = (list ?? []).slice().sort((a, b) => +new Date(b.lastUsedAt ?? 0) - +new Date(a.lastUsedAt ?? 0) || Number(b.isDefault) - Number(a.isDefault));
+      // A failed load is not "no setups": say so, with Try again (going live with just a camera still works).
+      if (!list) { setFailed(new LoadError(isReachable() ? 'server' : 'offline')); return; }
+      const sorted = list.slice().sort((a, b) => +new Date(b.lastUsedAt ?? 0) - +new Date(a.lastUsedAt ?? 0) || Number(b.isDefault) - Number(a.isDefault));
       setSetups(sorted);
       setPick((p) => p || sorted[0]?.id || '');
     });
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     window.addEventListener('keydown', esc);
     return () => { alive = false; window.removeEventListener('keydown', esc); };
-  }, [open]);
+  }, [open, round]);
 
   const chosen = setups?.find((s) => s.id === pick);
   const lastUsed = setups?.find((s) => s.lastUsedAt)?.id;
@@ -71,8 +80,10 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-6">
-              {setups === null ? (
-                <p className="flex items-center gap-2 py-6 text-[15px] text-[#4A4E55]"><Loader2 size={16} className="animate-spin" /> Loading your setups</p>
+              {setups === null && failed ? (
+                <LoadFailed error={failed} what="your setups" onRetry={() => setRound((n) => n + 1)} compact className="my-2" />
+              ) : setups === null ? (
+                <RowsSkeleton label="Loading your setups" rows={3} frame={false} className="py-2" />
               ) : setups.length === 0 ? (
                 <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">No setups yet. You can go live with just your camera, or <Link href="/dashboard/setups" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>make a setup</Link> with scenes and destinations first.</p>
               ) : (

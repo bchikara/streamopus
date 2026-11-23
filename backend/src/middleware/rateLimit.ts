@@ -132,6 +132,19 @@ export const heavyWorkLimiter = rateLimit({
   message: { success: false, message: 'That is a lot in one hour. Try again a little later.' },
 });
 
+/**
+ * Scene media (logos, slideshow pictures, clips, PDF slides): one request per
+ * file, so a 20-picture slideshow is 20 requests. Per signed-in person.
+ */
+export const sceneAssetLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'That is a lot of uploads in one hour. Try again a little later.' },
+});
+
 /** Invite emails: generous for a host, a ceiling for anyone trying to use Cue to send mail. */
 export const inviteLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,

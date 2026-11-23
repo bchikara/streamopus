@@ -114,6 +114,8 @@ export interface ISession extends Document {
    * when the host sends them to air (services/stageState.ts).
    */
   live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string; pinned?: { sceneId: string; scene: unknown; at: Date } };
+  /** Which picture each click-to-advance slideshow shows right now, by layer id (socket slide:set); survives scene switches. */
+  slides?: Record<string, number>;
 
   // Active participants (denormalized for quick access)
   participants: Array<{
@@ -323,6 +325,7 @@ const SessionSchema = new Schema<ISession>(
       sceneId: { type: String },
       pinned: { type: Schema.Types.Mixed },
     },
+    slides: { type: Schema.Types.Mixed },
     slug: { type: String, trim: true, lowercase: true },
     removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     guestCan: { screen: { type: Boolean, default: true }, chat: { type: Boolean, default: true }, unmute: { type: Boolean, default: true } },

@@ -7,13 +7,13 @@ import { E2E, mongo } from './helpers';
 
 export const API = process.env.E2E_API_URL ?? 'https://localhost:8000';
 
-/** The newest ready take of the test account with two people, both on camera, 10 to 60 s long. */
+/** The newest ready take of the test account with two people, both on camera, 17 to 60 s long (the overlay spec places 13 sources a second apart; the lossless take is shorter). */
 export function findVideoTake(): string {
   return mongo(`
     const u=db.users.findOne({email:"${E2E.email}"})._id;
     const ps=db.projects.find({userId:u}).toArray().map(p=>p._id);
     let hit="";
-    db.recordings.find({projectId:{$in:ps},status:"ready",duration:{$gte:10,$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
+    db.recordings.find({projectId:{$in:ps},status:"ready",duration:{$gte:17,$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
       if (hit) return;
       const ts=db.tracks.find({recordingId:r._id}).toArray();
       if (ts.some(t=>t.status!=="ready")) return;
@@ -93,6 +93,7 @@ export async function dragBy(page: Page, from: { x: number; y: number }, dx: num
 export function removeAssets(urls: string[]): void {
   const keys = urls.map((u) => /^\/api\/setups\/assets\/([\w.-]+)$/.exec(u)?.[1]).filter((k): k is string => Boolean(k)).map((k) => `uploads/setup-assets/${k}`);
   if (keys.length === 0) return;
-  const code = `import('./src/services/r2Service').then(async (m) => { for (const k of ${JSON.stringify(keys)}) await m.deleteObject(k); process.exit(0); }).catch(() => process.exit(1));`;
+  // r2Service reads its keys when imported, so .env must load first; tsx hands the module back as `default`.
+  const code = `import('dotenv/config').then(() => import('./src/services/r2Service')).then(async (mod) => { const m = mod.deleteObject ? mod : mod.default; for (const k of ${JSON.stringify(keys)}) await m.deleteObject(k); process.exit(0); }).catch(() => process.exit(1));`;
   try { execFileSync('npx', ['tsx', '-e', code], { cwd: path.join(__dirname, '../../backend'), stdio: 'ignore', timeout: 60_000 }); } catch { /* storage not reachable: the files are unreferenced and harmless */ }
 }

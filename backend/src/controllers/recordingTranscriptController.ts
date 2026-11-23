@@ -17,7 +17,7 @@ const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 async function ownedRecording(req: Request) {
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const recording = await Recording.findById(id).select('projectId transcriptStatus tempRecordingId');
+  const recording = await Recording.findById(id).select('projectId transcriptStatus tempRecordingId duration prep.transcript prep.transcriptNote');
   if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) return null;
   return recording;
 }
@@ -30,10 +30,12 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
     const t = await Transcript.findOne({ recordingId: recording._id }).lean();
     res.json({
       success: true,
-      status: t ? 'ready' : recording.transcriptStatus ?? 'none',
+      // An added file whose automatic transcript waits for its sound reads as queued, so screens say it is coming.
+      status: t ? 'ready' : recording.prep?.transcript === 'waiting' && (recording.transcriptStatus ?? 'pending') === 'pending' ? 'queued' : recording.transcriptStatus ?? 'none',
+      ...(t ? {} : { automatic: recording.prep?.transcript, ...(recording.prep?.transcriptNote ? { note: recording.prep.transcriptNote } : {}) }),
       transcript: t && {
         language: t.language,
-        words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) })),
+        words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}), ...(w.original ? { original: w.original } : {}) })),
         translations: t.translations.map((x) => ({ language: x.language, text: x.fullText, at: x.translatedAt })),
       },
     });

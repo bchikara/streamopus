@@ -2,6 +2,7 @@
 
 import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { onReachability } from '@/lib/net/reachability';
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 
@@ -77,6 +78,8 @@ interface SessionContextType {
   sessions: Session[];
   loading: boolean;
   error: unknown;
+  /** The list has loaded at least once (an empty list then really means nothing booked). */
+  loaded: boolean;
 
   currentSession: Session | null;
   setCurrentSession: (session: Session | null) => void;
@@ -198,11 +201,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return body.show?.id;
   };
 
+  const [loaded, setLoaded] = useState(false);
   const refetchSessions = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await apiFetch<{ sessions?: Session[] } | Session[]>('/api/sessions?limit=200');
+      // Capped at 15 s so a hung request ends in Try again, not an endless "Loading".
+      const data = await apiFetch<{ sessions?: Session[] } | Session[]>('/api/sessions?limit=200', { signal: AbortSignal.timeout(15_000) });
       setSessions(Array.isArray(data) ? data : data.sessions ?? []);
+      setLoaded(true);
       setError(null);
     } catch (err) {
       logger.error('Failed to fetch sessions:', err);
@@ -219,6 +225,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       document.cookie.includes('accessToken=');
     if (hasToken) refetchSessions();
   }, [refetchSessions]);
+
+  // Cue reachable again after an outage: bring the list up to date.
+  React.useEffect(() => onReachability((up) => {
+    if (up && localStorage.getItem('token')) void refetchSessions();
+  }), [refetchSessions]);
 
   const createSession = async (input: CreateSessionInput, existingProjectId?: string): Promise<Session> => {
     try {
@@ -307,6 +318,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     sessions,
     loading,
     error,
+    loaded,
     currentSession,
     setCurrentSession,
     createSession,

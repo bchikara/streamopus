@@ -16,6 +16,10 @@ interface Env {
   TRUST_PROXY: number;
   /** Refuse work past a plan's monthly limits (usage is always counted). On in production. */
   USAGE_ENFORCE: boolean;
+  /** Largest file a person can add to their Library, by either upload route, in GB. */
+  UPLOAD_MAX_GB: number;
+  /** Start the transcript by itself once an added file is ready (the plan's AI minutes still apply). */
+  UPLOAD_AUTO_TRANSCRIBE: boolean;
   /** Sentry project key; empty keeps error reporting off. */
   SENTRY_DSN: string;
   /** Back the database up to the bucket once a day (services/backup.ts). */
@@ -51,6 +55,9 @@ interface Env {
   EXPORT_CHUNK_CONCURRENCY: number;
   /** A source file up to this size is copied to local disk for an export; a larger one is read from storage in ranges. */
   EXPORT_LOCAL_INPUT_MAX_MB: number;
+  EXPORT_BROWSER_PATH: string;
+  EXPORT_LAYER_URL: string;
+  EXPORT_OVERLAY_LOAD_MS: number;
 
   EMAIL_USER: string;
   EMAIL_APP_PASSWORD: string;
@@ -120,6 +127,8 @@ export const env: Env = {
   REDIS_PORT: num('REDIS_PORT', 6379),
   TRUST_PROXY: num('TRUST_PROXY', 0),
   USAGE_ENFORCE: bool('USAGE_ENFORCE', IS_PROD),
+  UPLOAD_MAX_GB: Math.max(1, num('UPLOAD_MAX_GB', 10)),
+  UPLOAD_AUTO_TRANSCRIBE: bool('UPLOAD_AUTO_TRANSCRIBE', true),
   SENTRY_DSN: optional('SENTRY_DSN', ''),
   BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
   BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),
@@ -147,6 +156,11 @@ export const env: Env = {
   EXPORT_WORKER_CONCURRENCY: Math.max(1, num('EXPORT_WORKER_CONCURRENCY', 2)),
   EXPORT_CHUNK_CONCURRENCY: Math.max(1, num('EXPORT_CHUNK_CONCURRENCY', 2)),
   EXPORT_LOCAL_INPUT_MAX_MB: Math.max(0, num('EXPORT_LOCAL_INPUT_MAX_MB', 512)),
+  // The headless browser that draws added layers (docs/editor/EXPORT_WORKER.md); empty: Playwright's own chromium-headless-shell.
+  EXPORT_BROWSER_PATH: optional('EXPORT_BROWSER_PATH', ''),
+  // Where the export's layer page is served (frontend app/export-layer); empty: FRONTEND_URL.
+  EXPORT_LAYER_URL: optional('EXPORT_LAYER_URL', ''),
+  EXPORT_OVERLAY_LOAD_MS: Math.max(2000, num('EXPORT_OVERLAY_LOAD_MS', 15000)),
 
   EMAIL_USER: optional('EMAIL_USER', ''),
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),

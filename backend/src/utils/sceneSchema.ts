@@ -44,6 +44,7 @@ export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal
 
 const MAX_SCENES = 30;
 const MAX_LAYERS = 40;
+export const MAX_SLIDES = 60;
 
 const num = (v: unknown, min: number, max: number, dflt: number) => {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : dflt;
@@ -72,7 +73,8 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
     };
     case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
     case 'image': return { src: media(p.src), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
-    case 'video': return { src: media(p.src), loop: bool(p.loop, true), muted: bool(p.muted, true), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
+    // `sound`: a Sound file source (MP3, WAV, M4A), heard and never drawn; same element and mixer path as a video's sound.
+    case 'video': return { src: media(p.src), loop: bool(p.loop, true), muted: bool(p.muted, true), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover'), sound: bool(p.sound, false) };
     case 'text': return {
       text: str(p.text, 500, 'Text'), size: num(p.size, 0.5, 20, 3), color: colour(p.color, '#ffffff'), font: fontProp(p.font),
       weight: num(p.weight, 300, 900, 600), align: oneOf(p.align, ['left', 'center', 'right'] as const, 'left'),
@@ -84,8 +86,12 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
     case 'display': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), audio: bool(p.audio, true) };
     case 'audio': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200) };
     case 'slideshow': {
-      const srcs = str(p.srcs, 5000).split('|').map(media).filter(Boolean).slice(0, 20).join('|');
-      return { srcs, seconds: num(p.seconds, 2, 120, 8), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
+      // Up to 60 pictures (a PDF deck imports one per page). `advance`: on a timer, or by the host's clicks (`index`, set live per session).
+      const srcs = str(p.srcs, 5000).split('|').map(media).filter(Boolean).slice(0, MAX_SLIDES).join('|');
+      return {
+        srcs, seconds: num(p.seconds, 2, 120, 8), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'),
+        advance: oneOf(p.advance, ['auto', 'click'] as const, 'auto'), index: Math.round(num(p.index, 0, MAX_SLIDES - 1, 0)),
+      };
     }
     case 'web': {
       const url = str(p.url, 500);

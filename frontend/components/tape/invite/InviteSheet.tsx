@@ -5,6 +5,9 @@ import { createPortal } from 'react-dom';
 import { Check, Copy, Loader2, Mail, X } from 'lucide-react';
 import { useSession, type Session } from '@/contexts/SessionContext';
 import { API_BASE_URL } from '@/lib/api-config';
+import { failureOfResponse } from '@/lib/net/loadError';
+import { useApiData } from '@/lib/net/useApiData';
+import { LoadFailed } from '../states/LoadFailed';
 import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { clock, dayLabel, slotOf } from '../schedule/time';
@@ -22,15 +25,17 @@ import { clock, dayLabel, slotOf } from '../schedule/time';
 type Role = 'guest' | 'producer';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+type Links = { guest: string; producer: string };
+
+/** The session's two join links; loading, failure, Try again from lib/net/useApiData. */
 function useLinks(sessionId: string) {
-  const [links, setLinks] = useState<{ guest: string; producer: string } | null>(null);
-  useEffect(() => {
+  return useApiData<Links>(`invite-links:${sessionId}`, async () => {
     const token = localStorage.getItem('token');
-    void fetch(`${API_BASE_URL}/api/sessions/${sessionId}/invite-links`, { credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { guest: string; producer: string } | null) => { if (d) setLinks({ guest: `${window.location.origin}/join/${d.guest}`, producer: `${window.location.origin}/join/${d.producer}` }); });
-  }, [sessionId]);
-  return links;
+    const r = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/invite-links`, { credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!r.ok) throw failureOfResponse(r);
+    const d = (await r.json()) as Links;
+    return { guest: `${window.location.origin}/join/${d.guest}`, producer: `${window.location.origin}/join/${d.producer}` };
+  });
 }
 
 function CopyButton({ text, label }: { text: string | null; label: string }) {
@@ -45,7 +50,8 @@ function CopyButton({ text, label }: { text: string | null; label: string }) {
 /** The invite controls themselves: used in the dialog, and on the studio stage while nobody has joined. */
 export function InviteBody({ session }: { session: Session }) {
   const { refetchSessions } = useSession();
-  const links = useLinks(session.id);
+  const linksQ = useLinks(session.id);
+  const links = linksQ.data ?? null;
   const [role, setRole] = useState<Role>('guest');
   const [emails, setEmails] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
@@ -83,7 +89,7 @@ export function InviteBody({ session }: { session: Session }) {
       setEmails([]);
       setState({ kind: d.failed?.length ? 'error' : 'done', text: d.failed?.length ? `Sent to ${d.sent?.length ?? 0}. Could not reach ${d.failed.join(', ')}.` : `Invite sent to ${d.sent?.join(', ')}.` });
       await refetchSessions();
-    } catch (e) { setState({ kind: 'error', text: e instanceof Error ? e.message : 'Could not send the invites.' }); }
+    } catch (e) { setState({ kind: 'error', text: e instanceof TypeError ? 'Can’t reach Cue right now. Try again in a moment.' : e instanceof Error ? e.message : 'Could not send the invites.' }); }
   };
 
   const invited = (session.invitees ?? []).filter((i) => i.role === 'guest' || i.role === 'producer');
@@ -121,6 +127,7 @@ export function InviteBody({ session }: { session: Session }) {
             <CopyButton text={message} label="Copy invite message" />
             <CopyButton text={link} label={`Copy ${role} link`} />
           </div>
+          {!links && linksQ.error && <LoadFailed error={linksQ.error} what="the invite links" onRetry={linksQ.retry} compact />}
         </section>
 
         {invited.length > 0 && (

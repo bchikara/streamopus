@@ -27,14 +27,23 @@ class ApiClient {
       ...options.headers,
     };
 
+    let response: Response;
     try {
-      const response = await fetch(url, {
+      response = await fetch(url, {
         ...options,
         headers,
         credentials: 'include', // Include HTTP-only cookies automatically
       });
+    } catch (error) {
+      // No answer at all (server down, offline): status 0 so screens can say "can't reach Cue", not "failed".
+      logger.warn(`API request got no answer: ${endpoint}`, error);
+      return { success: false, status: 0, message: 'Network error' };
+    }
 
-      const data = await response.json();
+    try {
+      // A crashed server or a proxy can answer with HTML; treat that as the status it came with.
+      const data = await response.json().catch(() => null);
+      if (data === null) return response.ok ? { success: true } : { success: false, status: response.status, message: 'Request failed' };
 
       if (!response.ok) {
         return {

@@ -11,6 +11,9 @@ import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { BookingForm } from './BookingForm';
 import { InviteSheet } from '../invite/InviteSheet';
+import { asLoadError } from '@/lib/net/loadError';
+import { LoadFailed } from '../states/LoadFailed';
+import { RowsSkeleton } from '../states/Skeleton';
 import { clock, dayLabel, downloadIcs, googleCalendarUrl, guestLink, isBooking, lengthLabel, slotOf, untilLabel, zoneName, type Slot } from './time';
 
 /**
@@ -144,7 +147,9 @@ function Booked({ s, onDone, onInvite }: { s: Session; onDone: () => void; onInv
 export function SchedulePage() {
   const router = useRouter();
   const params = useSearchParams();
-  const { sessions, loading, updateSession } = useSession();
+  const { sessions, loaded, error, refetchSessions, updateSession } = useSession();
+  const failure = error && !loaded ? asLoadError(error) : null;
+  const waiting = !loaded && !failure;
   const { showToast } = useToast();
   const { days, missed, now } = useBookings(sessions);
   const [form, setForm] = useState<{ editing?: Session } | null>(null);
@@ -179,7 +184,7 @@ export function SchedulePage() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-tape-display text-[44px] font-medium leading-none sm:text-[56px]">Bookings</h1>
-            <p className="mt-2 text-[16px] text-[#4A4E55]">{loading && !sessions.length ? 'Loading…' : count ? `${count} coming up` : 'Nothing booked yet'}</p>
+            <p className="mt-2 text-[16px] text-[#4A4E55]">{!loaded ? '\u00a0' : count ? `${count} coming up` : 'Nothing booked yet'}</p>
           </div>
           <button type="button" onClick={() => setForm({})} className={`flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold shadow-[0_4px_0_0_#000] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>
             <CalendarPlus size={17} /> Book a session
@@ -189,14 +194,16 @@ export function SchedulePage() {
         {booked && <Booked s={booked} onDone={() => setBookedId(null)} onInvite={() => setInviteId(booked.id)} />}
         {inviting && <InviteSheet session={inviting} onClose={() => setInviteId(null)} />}
 
-        {days.length > 0 ? days.map((d) => (
+        {failure && <LoadFailed error={failure} what="your bookings" onRetry={() => void refetchSessions()} />}
+        {waiting && <RowsSkeleton label="Loading your bookings" rows={3} frame={false} />}
+        {loaded && days.length > 0 ? days.map((d) => (
           <section key={d.label} aria-label={d.label} className="mb-8">
             <h2 className="mb-3 text-[15px] font-semibold">{d.label}</h2>
             <ul className="space-y-3">
               {d.rows.map((r) => <Booking key={r.s.id} r={r} now={now} onEdit={() => setForm({ editing: r.s })} onCancel={() => void cancel(r.s)} onInvite={() => setInviteId(r.s.id)} />)}
             </ul>
           </section>
-        )) : !loading && (
+        )) : loaded && (
           <div className="rounded-[20px] border-2 border-dashed border-[#C9CDD2] p-8 text-center">
             <p className="font-tape-display text-[24px] font-medium">Plan your next recording</p>
             <p className="mx-auto mt-2 max-w-md text-[16px] text-[#4A4E55]">Pick a time, then send your guest one link. They join from the browser, no account needed.</p>

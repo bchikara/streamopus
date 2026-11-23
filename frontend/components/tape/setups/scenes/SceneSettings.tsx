@@ -39,7 +39,7 @@ export function SceneSettings({ scene, all, onChange, onSavePreset }: { scene: S
         {t.type !== 'cut' && <label className={LABEL}>Duration (ms)<input type="number" min={0} max={5000} step={50} value={t.ms} onChange={(e) => e.target.value && setT({ ms: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>}
         {t.type === 'stinger' && (
           <>
-            <FilePick accept="video/mp4,video/webm" label={t.src ? 'Replace stinger video' : 'Choose a stinger video'} onFiles={([u]) => setT({ src: u })} />
+            <FilePick want="video" accept="video/mp4,video/webm,video/quicktime,.mov" label={t.src ? 'Replace stinger video' : 'Choose a stinger video'} onFiles={([u]) => setT({ src: u })} />
             <label className={LABEL}>Switch scenes at (ms)<input type="number" min={0} max={10000} step={50} value={t.cutAt} onChange={(e) => e.target.value && setT({ cutAt: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>
             <p className="text-[12px] text-[#6B6F76]">Set the duration to the clip’s length and the switch point to when it covers the screen. WebM with transparency works.</p>
           </>

@@ -169,8 +169,7 @@ function merged(segments: Segment[]): Segment[] {
 
 export function skippedOf(doc: EditDoc): string[] {
   const skipped: string[] = [];
-  if (doc.overlays.length > 0) skipped.push('overlays');
-  if (doc.captions.on) skipped.push('captions');
+  // Overlays and captions are drawn (renderOverlays.ts); what of them could not be is added by the video job.
   if (doc.audio.enhance) skipped.push('enhance');
   return skipped;
 }

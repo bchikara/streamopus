@@ -27,6 +27,8 @@ export function VoiceoverMaker({ onReady, disabled }: { onReady: (file: File) =>
   useEffect(() => {
     void api.get('/api/voices').then((r) => {
       const list = (r as { voices?: Voice[] }).voices ?? [];
+      // Say why the list is empty instead of leaving a blank, disabled picker.
+      if (r.success === false) setState({ busy: false, error: 'Couldn’t load the voices. Try again in a minute.' });
       setVoices(list);
       setVoice((v) => v || list[0]?.id || '');
     });

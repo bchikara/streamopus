@@ -14,6 +14,9 @@ import ProducerView from '@/components/studio/views/ProducerView';
 import GuestView from '@/components/studio/views/GuestView';
 import { GreenRoom } from '@/components/studio/greenroom/GreenRoom';
 import { tapeFontVars } from '@/components/tape/fonts';
+import { LoadFailed } from '@/components/tape/states/LoadFailed';
+import { asLoadError, failureOfResponse, type LoadError } from '@/lib/net/loadError';
+import { onReachability } from '@/lib/net/reachability';
 
 interface SessionData {
   _id: string;
@@ -30,7 +33,8 @@ interface StudioPageProps {
   params: Promise<{ sessionId: string }>;
 }
 
-type Access = 'loading' | 'ok' | 'signin' | 'denied';
+/** 'failed': Cue did not answer or answered with a fault; never shown as "not on this session". */
+type Access = 'loading' | 'ok' | 'signin' | 'denied' | 'failed';
 
 /**
  * The studio at its readable address, /studio/<slug> (the old id still works
@@ -44,7 +48,9 @@ export default function StudioPage({ params }: StudioPageProps) {
   // The session's real id, once the address is resolved; everything below talks to the server with it.
   const [sessionId, setSessionId] = useState<string>('');
   const [entered, setEntered] = useState(false);
-  const { user, loading: userLoading } = useUserProfile();
+  const { user, loading: userLoading, error: userError } = useUserProfile();
+  const [failure, setFailure] = useState<LoadError | null>(null);
+  const [round, setRound] = useState(0);
   const [userRole, setUserRole] = useState<StudioRole | null>(null);
   const [access, setAccess] = useState<Access>('loading');
   const { startSession } = useRecording();
@@ -54,15 +60,24 @@ export default function StudioPage({ params }: StudioPageProps) {
   // crew (people who entered through the join link) have their given role.
   useEffect(() => {
     if (!ref || userLoading) return;
-    if (!user) { setAccess('signin'); return; }
+    // The profile failing to load (server down) is not being signed out.
+    if (!user) {
+      const why = userError ? asLoadError(userError) : null;
+      if (why && why.kind !== 'signed-out') { setFailure(why); setAccess('failed'); } else setAccess('signin');
+      return;
+    }
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    // Only a retry after a failure shows "Opening" again; a live studio is never unmounted by a re-check.
+    setAccess((a) => (a === 'failed' ? 'loading' : a));
     fetch(`${API_BASE_URL}/api/sessions/${encodeURIComponent(ref)}`, {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: AbortSignal.timeout(15_000),
     })
       .then(async (r) => {
         if (r.status === 401) { setAccess('signin'); return; }
-        if (!r.ok) { setAccess('denied'); return; }
+        if (r.status === 403 || r.status === 404) { setAccess('denied'); return; }
+        if (!r.ok) { setFailure(failureOfResponse(r)); setAccess('failed'); return; }
         const data: { session?: SessionData; role?: StudioRole } = await r.json();
         if (!data.session || !data.role) { setAccess('denied'); return; }
         const id = String(data.session._id);
@@ -78,8 +93,11 @@ export default function StudioPage({ params }: StudioPageProps) {
         setUserRole(data.role);
         setAccess('ok');
       })
-      .catch(() => setAccess('denied'));
-  }, [ref, user, userLoading, setProjectIdForSession, searchParams]);
+      .catch((e: unknown) => { setFailure(asLoadError(e)); setAccess('failed'); });
+  }, [ref, user, userLoading, userError, round, setProjectIdForSession, searchParams]);
+
+  // Cue reachable again: try once more by itself.
+  useEffect(() => onReachability((up) => { if (up && access === 'failed') setRound((n) => n + 1); }), [access]);
 
   useEffect(() => {
     if (access === 'signin') router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${ref}`)}`);
@@ -114,6 +132,18 @@ export default function StudioPage({ params }: StudioPageProps) {
         <div className="max-w-sm">
           <h1 className="mb-2 font-tape-display text-[28px] font-semibold tracking-tight text-black">You are not on this session yet</h1>
           <p className="text-[15px] text-[#4A4E55]">Open the join link the host sent you to get a seat.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (access === 'failed' && failure) {
+    return (
+      <div className={`${tapeFontVars} flex min-h-screen items-center justify-center bg-white px-4 font-tape text-black`}>
+        <div className="w-full max-w-md">
+          <h1 className="mb-4 font-tape-display text-[28px] font-semibold tracking-tight">Can’t open the studio right now</h1>
+          <LoadFailed error={failure} what="this session" onRetry={() => setRound((n) => n + 1)} />
+          <p className="mt-3 text-[14px] text-[#6B6F76]">Your link is fine. Anything already recorded is kept.</p>
         </div>
       </div>
     );

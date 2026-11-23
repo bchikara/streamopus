@@ -1,14 +1,13 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Project, Recording, Edit, Export } from '../models/Project';
-import { Track, ITrack as IStudioTrack } from '../models/Track';
+import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
-import User from '../models/User';
 import { logger } from '../utils/logger';
-import { addTranscriptionJob } from '../queues/transcriptionQueue';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { purgeRecordingData } from '../services/recordingPurge';
-import { refuseAi } from '../services/usage';
+import { deleteVersions } from '../services/editVersions';
+import { startTranscription } from '../services/transcriptStart';
 
 export const generateTranscript = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -29,53 +28,11 @@ export const generateTranscript = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    // AI time is the recording's length, charged to the show's owner (the caller here).
-    const refused = await refuseAi(user.userId, Number(recording.duration) || 0);
-    if (refused) {
-      res.status(402).json({ success: false, message: refused, limit: 'ai' });
+    // AI time is the take's real length, charged to the show's owner (the caller here). Same path as the automatic start.
+    const started = await startTranscription(recording, user.userId);
+    if (!started.ok) {
+      res.status(started.status).json({ success: false, message: started.message, ...(started.limit ? { limit: started.limit } : {}) });
       return;
-    }
-
-    if (recording.transcriptStatus === 'processing') {
-      res.status(409).json({ success: false, message: 'Transcription already in progress' });
-      return;
-    }
-
-    const { R2FileManager } = await import('../services/r2Service');
-    // Each person's own voice: their mic track, else their camera's sound. Screens and
-    // desktop sound are left out. Takes with several people are transcribed person by person.
-    const studio = await Track.find({ recordingId: recording._id, status: 'ready', sourceType: { $nin: ['screen', 'system-audio'] } })
-      .select('participantId type sourceType s3Key').lean<Array<Pick<IStudioTrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string }>>();
-    const byPerson = new Map<string, (typeof studio)[number]>();
-    for (const t of studio) {
-      if (!t.s3Key) continue;
-      const who = String(t.participantId ?? 'unknown');
-      const have = byPerson.get(who);
-      const better = !have || (t.sourceType === 'mic' && have.sourceType !== 'mic') || (t.type === 'audio' && have.type !== 'audio' && have.sourceType !== 'mic');
-      if (better) byPerson.set(who, t);
-    }
-    if (byPerson.size > 0) {
-      const people = await User.find({ _id: { $in: Array.from(byPerson.keys()).filter((id) => mongoose.Types.ObjectId.isValid(id)) } }).select('name').lean<Array<{ _id: mongoose.Types.ObjectId; name?: string }>>();
-      const nameOf = (id: string) => people.find((u) => String(u._id) === id)?.name || 'Speaker';
-      const parts: Array<{ audioPath: string; speaker: string }> = [];
-      for (const [who, t] of byPerson) parts.push({ audioPath: await R2FileManager.downloadFromR2(t.s3Key as string), speaker: nameOf(who) });
-      // Same first names would read as one person: number them.
-      const seen = new Map<string, number>();
-      for (const part of parts) { const n = (seen.get(part.speaker) ?? 0) + 1; seen.set(part.speaker, n); if (n > 1) part.speaker = `${part.speaker} ${n}`; }
-      recording.transcriptStatus = 'queued';
-      await recording.save();
-      await addTranscriptionJob(recordingId, parts[0].audioPath, undefined, user.userId, parts.length > 1 ? parts : undefined);
-    } else {
-      // Older uploads keep their tracks on the recording itself.
-      const legacy = (recording.tracks ?? []).find((t) => (t.type === 'audio' || t.type === 'video') && t.status === 'ready') as { s3Key?: string } | undefined;
-      if (!legacy?.s3Key) {
-        res.status(400).json({ success: false, message: 'No audio track available for transcription' });
-        return;
-      }
-      const audioFilePath = await R2FileManager.downloadFromR2(legacy.s3Key);
-      recording.transcriptStatus = 'queued';
-      await recording.save();
-      await addTranscriptionJob(recordingId, audioFilePath, undefined, user.userId);
     }
 
     res.status(200).json({
@@ -195,6 +152,7 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
     }
 
     await Edit.deleteMany({ recordingId: id });
+    await deleteVersions({ recordingId: id });
     await Export.deleteMany({ recordingId: id });
 
     if (recording.transcriptId) {

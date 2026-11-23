@@ -1,47 +1,72 @@
-import { Request, Response } from 'express';
-import { randomUUID } from 'crypto';
-import { Readable } from 'stream';
+import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
-import { getPresignedDownloadUrl, uploadDirect } from '../services/r2Service';
+import { getPresignedDownloadUrl } from '../services/r2Service';
+import { KEY_PREFIX, MAX_PDF_BYTES, MAX_VIDEO_BYTES, storeAsset, storeSlides } from '../services/setupAssets';
 import { logger } from '../utils/logger';
 
 /**
- * Images and videos used as scene layers (logos, overlays, BRB loops). Stored
- * in R2 under an unguessable name and served through a redirect to a
- * short-lived signed URL, so the stream renderer (which has no Cue account)
- * can load them. Size caps keep the renderer fast.
+ * Images, videos, sounds and PDF slides used as scene layers (logos,
+ * overlays, BRB loops, jingles, a deck). Each file is checked by its content
+ * (services/setupAssets.ts), stored in R2 under an unguessable name and
+ * served through a redirect to a short-lived signed URL, so the stream
+ * renderer (which has no Cue account) can load it. Size caps keep the
+ * renderer fast; every refusal says why in plain words.
  */
 
-const IMAGE = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
-const VIDEO = /^video\/(mp4|webm)$/;
-const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'video/mp4': 'mp4', 'video/webm': 'webm' };
+function single(limit: number, tooBig: string) {
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: limit, files: 1 } }).single('file');
+  return (req: Request, res: Response, next: NextFunction): void => {
+    upload(req, res, (error: unknown) => {
+      if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') { res.status(413).json({ success: false, message: tooBig }); return; }
+      if (error) { res.status(400).json({ success: false, message: 'Choose one file.' }); return; }
+      next();
+    });
+  };
+}
 
-export const assetUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } }).single('file');
+export const assetUpload = single(MAX_VIDEO_BYTES, 'Files can be up to 100 MB. Shorten the video or export it at a lower quality.');
+export const slidesUpload = single(MAX_PDF_BYTES, 'PDFs can be up to 50 MB. Export the deck with smaller pictures.');
 
+const WANT = ['image', 'video', 'sound'] as const;
+
+/** POST /api/setups/assets (multipart `file`, optional `want`: image, video or sound). */
 export const uploadSetupAsset = async (req: Request, res: Response): Promise<void> => {
   try {
     const file = req.file;
-    if (!file) { res.status(400).json({ success: false, message: 'Choose an image or a video.' }); return; }
-    const isImage = IMAGE.test(file.mimetype);
-    if (!isImage && !VIDEO.test(file.mimetype)) { res.status(400).json({ success: false, message: 'Use a PNG, JPG, GIF, WebP or SVG image, or an MP4 or WebM video.' }); return; }
-    if (isImage && file.size > 8 * 1024 * 1024) { res.status(400).json({ success: false, message: 'Images can be up to 8 MB.' }); return; }
-    const name = `${randomUUID()}.${EXT[file.mimetype]}`;
-    await uploadDirect({
-      fileName: name, fileType: isImage ? 'image' : 'video', mimeType: file.mimetype,
-      stream: Readable.from(file.buffer), fileSize: file.size, customKey: `uploads/setup-assets/${name}`,
-    });
-    res.status(201).json({ success: true, url: `/api/setups/assets/${name}`, kind: isImage ? 'image' : 'video' });
+    if (!file) { res.status(400).json({ success: false, message: 'Choose a file.' }); return; }
+    const asked = (req.body as { want?: unknown } | undefined)?.want;
+    const want = WANT.find((w) => w === asked) ?? 'any';
+    const r = await storeAsset(file.buffer, want);
+    if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
+    res.status(201).json({ success: true, url: r.url, kind: r.kind });
   } catch (error) {
     logger.error('Setup asset upload failed', error as Error);
-    res.status(500).json({ success: false, message: 'Could not upload that file.' });
+    res.status(500).json({ success: false, message: 'Could not upload that file. Try again.' });
   }
 };
 
+/** POST /api/setups/assets/slides (multipart `file`, a PDF): one picture per page, in order. */
+export const uploadSlides = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const file = req.file;
+    if (!file) { res.status(400).json({ success: false, message: 'Choose a PDF.' }); return; }
+    const r = await storeSlides(file.buffer);
+    if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
+    res.status(201).json({ success: true, urls: r.urls, more: r.more });
+  } catch (error) {
+    logger.error('Slides import failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not import that PDF. Try again.' });
+  }
+};
+
+/** Scene media is public by unguessable name; `s-<uuid>` sounds are scene sounds (the editor's own sounds stay private). */
+const SERVED = /^([0-9a-f-]{36}\.(png|jpg|gif|webp|svg|mp4|webm)|s-[0-9a-f-]{36}\.(mp3|wav|m4a|ogg|aac))$/;
+
 export const serveSetupAsset = async (req: Request, res: Response): Promise<void> => {
   const file = req.params.file;
-  if (!/^[0-9a-f-]{36}\.(png|jpg|gif|webp|svg|mp4|webm)$/.test(file)) { res.status(404).end(); return; }
+  if (!SERVED.test(file)) { res.status(404).end(); return; }
   try {
-    res.redirect(302, await getPresignedDownloadUrl(`uploads/setup-assets/${file}`, 3600));
+    res.redirect(302, await getPresignedDownloadUrl(`${KEY_PREFIX}${file}`, 3600));
   } catch (error) {
     logger.error('Setup asset serve failed', error as Error);
     res.status(404).end();

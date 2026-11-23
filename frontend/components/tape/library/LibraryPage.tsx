@@ -9,8 +9,13 @@ import { AudioLines, LayoutGrid, List, Search, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
+import { PrepBadge } from './PrepNote';
 import { frameUrl, length, useLibrary, when, type LibraryItem } from './data';
 import { AddRecordings } from './AddRecordings';
+import { EmptyState } from '../states/EmptyState';
+import { LoadFailed } from '../states/LoadFailed';
+import { RowsSkeleton } from '../states/Skeleton';
+import { StaleNote } from '../states/DataView';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -56,6 +61,7 @@ function Row({ item, selected }: { item: LibraryItem; selected: boolean }) {
         <span className="col-span-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] sm:col-span-1 sm:justify-end">
           <span className="tabular-nums text-[#4A4E55]">{length(item.durationSec)}</span>
           <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />
+          <PrepBadge takes={item.takes} />
           {item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[13px] font-medium">{item.clipsWaiting} moment{item.clipsWaiting === 1 ? '' : 's'}</span>}
         </span>
       </Link>
@@ -70,7 +76,7 @@ function Card({ item, selected }: { item: LibraryItem; selected: boolean }) {
         <Frame item={item} className="aspect-video w-full" />
         <span className="mt-2 block truncate px-1 text-[16px] font-medium">{item.name}</span>
         <span className="block px-1"><Meta item={item} /></span>
-        <span className="mt-1 flex items-center gap-3 px-1 text-[13px]"><SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />{item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 font-medium">{item.clipsWaiting} moments</span>}</span>
+        <span className="mt-1 flex items-center gap-3 px-1 text-[13px]"><SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} /><PrepBadge takes={item.takes} />{item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 font-medium">{item.clipsWaiting} moments</span>}</span>
       </Link>
     </li>
   );
@@ -97,7 +103,7 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
 
 export function LibraryPage() {
   const params = useSearchParams();
-  const { data, failed, reload } = useLibrary();
+  const { data, failed, reload, q: libQ } = useLibrary();
   const [adding, setAdding] = useState(false);
   const [show, setShow] = useState<string | null>(params.get('show'));
   const [q, setQ] = useState('');
@@ -147,7 +153,7 @@ export function LibraryPage() {
               {[{ id: null, name: 'All sessions', sessions: data?.items.length ?? 0 }, ...shows].map((s) => (
                 <li key={s.id ?? 'all'}>
                   <button type="button" aria-pressed={show === s.id} onClick={() => setShow(s.id)} className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-[15px] ${show === s.id ? 'bg-black text-white' : 'hover:bg-[#F5F6F7]'} ${FOCUS}`}>
-                    <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${show === s.id ? 'text-white/70' : 'text-[#9AA0A8]'}`}>{s.sessions}</span>
+                    <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${show === s.id ? 'text-white/70' : 'text-[#9AA0A8]'}`}>{data ? s.sessions : ''}</span>
                   </button>
                 </li>
               ))}
@@ -155,14 +161,13 @@ export function LibraryPage() {
           </nav>
 
           <section aria-label="Sessions">
-            {failed ? <p role="alert" className="rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your library didn’t load. Reload the page to try again.</p>
-              : !data ? <div className="h-[420px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your library" />
+            {data && libQ.error && libQ.error.kind !== 'offline' && <StaleNote what="your library" onRetry={reload} busy={libQ.busy} />}
+            {failed && libQ.error ? <LoadFailed error={libQ.error} what="your library" onRetry={reload} />
+              : !data ? <RowsSkeleton label="Loading your library" rows={6} />
                 : items.length === 0 ? (
-                  <div className="rounded-[18px] border-2 border-dashed border-[#C9CDD2] p-8 text-center">
-                    <p className="text-[17px] font-medium">{data.items.length === 0 ? 'Nothing recorded yet.' : 'Nothing matches that.'}</p>
-                    <p className="mt-1 text-[15px] text-[#6B6F76]">{data.items.length === 0 ? 'Your sessions land here, every track kept safe.' : 'Try another word, or pick All sessions.'}</p>
-                    {data.items.length === 0 && <Link href="/dashboard" className={`mt-4 ${BTN_PRIMARY}`}>Start recording</Link>}
-                  </div>
+                  data.items.length === 0
+                    ? <EmptyState title="Nothing recorded yet." body="Your sessions land here, every track kept safe." action={<Link href="/dashboard" className={BTN_PRIMARY}>Start recording</Link>} />
+                    : <EmptyState title="Nothing matches that." body="Try another word, or pick All sessions." />
                 ) : view === 'list'
                   ? <ul className="-mx-2 space-y-1">{items.map((i, n) => <Row key={i.key} item={i} selected={n === selected} />)}</ul>
                   : <ul className="-mx-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{items.map((i, n) => <Card key={i.key} item={i} selected={n === selected} />)}</ul>}

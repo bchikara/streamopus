@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { editorLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
 import {
   generateTranscript,
   translateAudioTrack,
@@ -8,6 +8,7 @@ import {
 } from '../controllers/recordingController';
 import { completeTake, getTakeStatus } from '../controllers/takeController';
 import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
+import { correctTranscriptWords } from '../controllers/transcriptCorrectionController';
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 
 const router = Router();
@@ -20,6 +21,9 @@ router.get('/takes/:clientId/status', protect, getTakeStatus);
 
 // GET /api/recordings/:id/transcript — status and words (Library session page)
 router.get('/:id/transcript', protect, getRecordingTranscript);
+
+// PATCH /api/recordings/:id/transcript/words — the owner corrects words (applies to the whole take)
+router.patch('/:id/transcript/words', protect, editorLimiter, correctTranscriptWords);
 
 // GET /api/recordings/:id/markers — moments marked during the take
 router.get('/:id/markers', protect, getRecordingMarkers);

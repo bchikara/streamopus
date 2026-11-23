@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { failureOf, type LoadError } from '@/lib/net/loadError';
+import { LoadFailed } from '../states/LoadFailed';
+import { Bone } from '../states/Skeleton';
 import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
 import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
 
@@ -49,6 +52,8 @@ function why(m: Moment): string {
 
 export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: string | null; title: string; onClose: () => void; onDone: (remaining: number) => void }) {
   const [list, setList] = useState<Moment[] | null>(null);
+  const [failed, setFailed] = useState<LoadError | null>(null);
+  const [round, setRound] = useState(0);
   const [i, setI] = useState(0);
   const [undo, setUndo] = useState<Moment | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -58,10 +63,15 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
 
   useEffect(() => {
     if (!takeId) return;
-    setList(null); setI(0);
-    void api.get(`/api/clips?recordingId=${takeId}`).then((r) => setList(((r as { clips?: Moment[] }).clips ?? []).filter((m) => m.status !== 'discarded')));
-    setTimeout(() => panel.current?.focus(), 30);
-  }, [takeId]);
+    setList(null); setI(0); setFailed(null);
+    // A failed load says so with Try again, never "All done" (components/tape/states).
+    void api.get(`/api/clips?recordingId=${takeId}`).then((r) => {
+      const clips = (r as { clips?: Moment[] }).clips;
+      if (r.success === false || !Array.isArray(clips)) { setFailed(failureOf(r)); return; }
+      setList(clips.filter((m) => m.status !== 'discarded'));
+    });
+    if (round === 0) setTimeout(() => panel.current?.focus(), 30);
+  }, [takeId, round]);
 
   openId.current = list?.[i]?._id ?? null;
   const pending = (list ?? []).filter((m) => m.status === 'suggested');
@@ -140,7 +150,8 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
               <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} /></button>
             </header>
             <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
-              {!list && [0, 1, 2].map((k) => <div key={k} className="h-[136px] animate-pulse rounded-[16px] bg-[#F6F7F8]" />)}
+              {!list && failed && <LoadFailed error={failed} what="these moments" onRetry={() => setRound((n) => n + 1)} compact />}
+              {!list && !failed && <div role="status" aria-busy="true" aria-label="Loading moments" className="space-y-3">{[0, 1, 2].map((k) => <Bone key={k} className="h-[136px] rounded-[16px]" />)}</div>}
               {list && !list.length && <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">All done. Every moment in this take has been reviewed.</p>}
               {list?.map((m, k) => {
                 const kept = m.status === 'rendering' || m.status === 'ready';

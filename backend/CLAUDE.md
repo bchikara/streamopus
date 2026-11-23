@@ -21,7 +21,10 @@ Loads when working under `backend/`. See root `../CLAUDE.md` for product context
 - `queues/` — BullMQ workers. Cascade: `finalizeRecording → audioExtraction → waveform → transcription → audioTranslation`.
 - `config/env.ts`, `middleware/` (rate limiting on auth).
 
-## Known latent bugs (unfixed — see `../STATE.md`)
-- `chunkUploadController` enqueues `tempRecordingId`; consumer reads `recordingId` → undefined.
-- `createRecordingFromUpload` doesn't set `sessionId` on the Recording.
-- Stale chunk-based `POST /api/recordings` unused by the new multipart flow.
+## Added files (Library uploads)
+- Two routes, one pipeline: `POST /api/upload` (files up to 10 MB from the Library, one request) and `/api/uploads/multipart` (larger, resumable) both read the file by content (`services/media/admit.ts`, ffprobe; names and browser types are ignored), enforce `UPLOAD_MAX_GB` (default 10) and the plan's storage, then call `createRecordingFromFile` (`services/uploadRecordingService.ts`).
+- `queues/mediaPrepareQueue.ts` -> `services/media/prepare.ts`: stores duration (float), size as shown, rotation, codecs, fps, keyframe gap on the Track; decides a browser copy (`media/preview.ts`) stored at `uploads/proxies/<trackId>.mp4|m4a` (`Track.proxy`); `Recording.prep` says preparing / editable / error; then the transcript starts by itself (`services/autoTranscript.ts`, same rules as the button via `services/transcriptStart.ts`).
+- Playback asks `/api/stream/track/:id?v=preview` (the copy when there is one); downloads and export read the original.
+
+## Known latent bugs
+- None listed. (The old entries are fixed: `createRecordingFromUpload` set `sessionId`, the chunk upload controller and the chunk-based `POST /api/recordings` are gone.)

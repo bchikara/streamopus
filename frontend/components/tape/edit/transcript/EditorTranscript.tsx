@@ -25,6 +25,14 @@ function editedFor(doc: EditDoc, source: number): number {
 }
 
 const NO_WORDS: TextWord[] = [];
+/** Whisper (small, CPU) took about as long as the take itself on the dev machine, more when other jobs ran; plus a minute to start. */
+const TRANSCRIBE_RATIO = 1;
+
+/** While the transcript is being made (by itself after an upload, or from the Library's button); the panel checks again on its own. */
+function transcribingNote(durationSec: number): string {
+  const min = Math.max(1, Math.round((durationSec * TRANSCRIBE_RATIO) / 60 + 1));
+  return `Transcribing… (about ${min} min). The words show up here when it is done.`;
+}
 const NOTE = 'p-4 text-[14px] leading-relaxed text-[#4A4E55]';
 
 export function EditorTranscript({ editor }: { editor: Editor }) {
@@ -51,6 +59,6 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
     );
   }
   const none = load.state === 'none';
-  const note = none ? (load.making ? 'The transcript is being made. It will show up here when it is ready.' : 'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
+  const note = none ? (load.making ? transcribingNote(source.duration) :'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
   return <TranscriptPanel words={none ? NO_WORDS : load.words} emptyNote={note} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} />;
 }

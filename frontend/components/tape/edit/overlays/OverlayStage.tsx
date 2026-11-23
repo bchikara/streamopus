@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useRef } from 'react';
-import { LayerStage } from '@/components/stage/LayerStage';
+import { LayerStage, type StageMode } from '@/components/stage/LayerStage';
 import { assetUrl } from '@/lib/stage/assets';
 import { fontsHref, type Brand } from '@/lib/stage/brand';
 import type { Layer, Scene } from '@/lib/stage/scene';
@@ -28,10 +28,10 @@ import { useOverlayClock } from './useOverlayClock';
  */
 
 const TIMED_WIDGETS = ['countdown', 'clock'];
-const usesClock = (l: Layer) => l.type === 'slideshow' || l.type === 'scene' || (l.type === 'widget' && TIMED_WIDGETS.includes(String(l.props.kind)));
+export const usesClock = (l: Layer) => l.type === 'slideshow' || l.type === 'scene' || (l.type === 'widget' && TIMED_WIDGETS.includes(String(l.props.kind)));
 
 /** The layer as drawn after `shown` seconds on screen. */
-function drawn(layer: Layer, shown: number): Layer {
+export function drawn(layer: Layer, shown: number): Layer {
   if (layer.type !== 'slideshow') return layer;
   const srcs = String(layer.props.srcs).split('|').filter(Boolean);
   const each = Math.max(1, Number(layer.props.seconds) || 8);
@@ -39,11 +39,12 @@ function drawn(layer: Layer, shown: number): Layer {
 }
 
 /** What a widget reads as "now", ms: a clock starts from the moment kept in `until`, a countdown counts `until` ms down from zero. */
-const widgetNow = (layer: Layer, shown: number) => Math.round((layer.type === 'widget' && layer.props.kind === 'clock' ? Number(layer.props.until) || 0 : 0) + shown * 1000);
+export const widgetNow = (layer: Layer, shown: number) => Math.round((layer.type === 'widget' && layer.props.kind === 'clock' ? Number(layer.props.until) || 0 : 0) + shown * 1000);
 
-const One = memo(function One({ layer, tenths, brand, scenes, format }: { layer: Layer; /** Tenths of a second on screen; 0 for layers that do not change with time. */ tenths: number; brand: Brand; scenes: Scene[]; format: EditFormat }) {
+/** One overlay as the preview draws it. The export (app/export-layer) draws the same component with `mode="live"`, so empty slots show nothing. */
+export const OverlayLayer = memo(function OverlayLayer({ layer, tenths, brand, scenes, format, mode = 'edit' }: { layer: Layer; /** Tenths of a second on screen; 0 for layers that do not change with time. */ tenths: number; brand: Brand; scenes: Scene[]; format: EditFormat; mode?: StageMode }) {
   const shown = tenths / 10;
-  return <LayerStage scene={{ id: `edit-${layer.id}`, name: layer.name, layers: [drawn(layer, shown)] }} people={[]} screen={null} mode="edit" accent={brand.colors.accent} brand={brand} asset={assetUrl} scenes={scenes} canvas={canvasOf(format)} clock={widgetNow(layer, shown)} />;
+  return <LayerStage scene={{ id: `edit-${layer.id}`, name: layer.name, layers: [drawn(layer, shown)] }} people={[]} screen={null} mode={mode} accent={brand.colors.accent} brand={brand} asset={assetUrl} scenes={scenes} canvas={canvasOf(format)} clock={widgetNow(layer, shown)} />;
 });
 
 export function OverlayStage({ editor }: { editor: Editor }) {
@@ -59,7 +60,7 @@ export function OverlayStage({ editor }: { editor: Editor }) {
   return (
     <div ref={host} data-testid="edit-overlays" className="absolute inset-0">
       <link rel="stylesheet" href={fontsHref(kit.brand, fonts)} />
-      {shown.map((o) => <One key={o.id} layer={o.layer} tenths={usesClock(o.layer) ? Math.floor((overlayClock(doc, o, t) ?? 0) * 10) : 0} brand={kit.brand} scenes={kit.drawable} format={doc.format} />)}
+      {shown.map((o) => <OverlayLayer key={o.id} layer={o.layer} tenths={usesClock(o.layer) ? Math.floor((overlayClock(doc, o, t) ?? 0) * 10) : 0} brand={kit.brand} scenes={kit.drawable} format={doc.format} />)}
       <OverlayHandles editor={editor} shown={shown} box={host} />
     </div>
   );

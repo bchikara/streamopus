@@ -53,6 +53,17 @@ function Video({ stream, src, fit, position, loop = true, muted = true, volume =
   return <video ref={ref} src={src} autoPlay muted={muted} loop={loop} playsInline className="h-full w-full" style={{ objectFit: fit as 'cover', objectPosition: position }} />;
 }
 
+/**
+ * A Sound file source: an audio element, so the studio plays it for the host
+ * and the stream's page plays it into the stream, the same path as a video's
+ * own sound. It starts when its scene comes on, like an OBS media source.
+ */
+function Sound({ src, loop, muted, volume }: { src: string; loop: boolean; muted: boolean; volume: number }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => { if (ref.current) ref.current.volume = Math.min(1, Math.max(0, volume)); }, [volume]);
+  return <audio ref={ref} src={src} autoPlay loop={loop} muted={muted} />;
+}
+
 const Placeholder = ({ label }: { label: string }) => (
   <div className="grid h-full w-full place-items-center border-2 border-dashed border-white/40 bg-white/[0.06] text-white/80" style={{ fontSize: '1.2cqw' }}>{label}</div>
 );
@@ -182,13 +193,15 @@ export function roomForOverlays(scene: Scene, canvasH = CANVAS.landscape.h): Map
 }
 
 
-function Slideshow({ srcs, seconds, fit, asset }: { srcs: string[]; seconds: number; fit: string; asset: (s: string) => string }) {
-  const [i, setI] = useState(0);
+/** On a timer, or (`click`) the picture the host picked live: `index`, written into the scene by the server. */
+function Slideshow({ srcs, seconds, fit, asset, click = false, index = 0 }: { srcs: string[]; seconds: number; fit: string; asset: (s: string) => string; click?: boolean; index?: number }) {
+  const [timed, setI] = useState(0);
+  const i = click ? Math.max(0, Math.min(srcs.length - 1, index)) : timed;
   useEffect(() => {
-    if (srcs.length < 2) return;
+    if (click || srcs.length < 2) return;
     const id = window.setInterval(() => setI((n) => (n + 1) % srcs.length), seconds * 1000);
     return () => window.clearInterval(id);
-  }, [srcs.length, seconds]);
+  }, [srcs.length, seconds, click]);
   if (!srcs.length) return null;
   // eslint-disable-next-line @next/next/no-img-element -- exact file, also inside egress
   return <img key={i} src={asset(srcs[i % srcs.length])} alt="" className="h-full w-full" style={{ objectFit: fit as 'contain' }} />;
@@ -201,7 +214,8 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'color': return <ShapeFill layer={layer} />;
     // eslint-disable-next-line @next/next/no-img-element -- the renderer must draw the creator's exact file (also inside egress), not an optimised proxy
     case 'image': return p.src ? <img src={ctx.asset(String(p.src))} alt="" className="h-full w-full" style={{ objectFit: String(p.fit) as 'contain' }} /> : ctx.mode === 'edit' ? <Placeholder label={raw.props.src === '@logo' ? 'Brand logo: add one in the Brand tab' : 'Image: choose a file'} /> : null;
-    case 'video': return p.src ? <Video src={ctx.asset(String(p.src))} fit={String(p.fit)} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted) || ctx.mode === 'edit'} volume={layer.volume ?? 1} /> : ctx.mode === 'edit' ? <Placeholder label="Video: choose a file" /> : null;
+    case 'video': if (p.sound) return p.src && ctx.mode === 'live' ? <Sound src={ctx.asset(String(p.src))} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted)} volume={layer.volume ?? 1} /> : null;
+      return p.src ? <Video src={ctx.asset(String(p.src))} fit={String(p.fit)} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted) || ctx.mode === 'edit'} volume={layer.volume ?? 1} /> : ctx.mode === 'edit' ? <Placeholder label="Video: choose a file" /> : null;
     case 'text': return (
       <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), fontFamily: brandFont(p.font, ctx.brand), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{String(p.text)}</div>
     );
@@ -223,7 +237,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'audio': case 'desktop': return null; // heard, never drawn; they live in the mixer
     case 'slideshow': {
       const srcs = String(p.srcs).split('|').filter(Boolean);
-      return srcs.length ? <Slideshow srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} /> : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images" /> : null;
+      return srcs.length ? <Slideshow srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} click={p.advance === 'click'} index={Number(p.index) || 0} /> : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images" /> : null;
     }
     case 'web': return p.url
       ? <iframe src={String(p.url)} title={layer.name} scrolling="no" sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />

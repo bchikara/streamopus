@@ -4,10 +4,11 @@
 //
 //   node scripts/run-checks.mjs            checks that need nothing running
 //   node scripts/run-checks.mjs --services also the ones needing Mongo + Redis
-//   node scripts/run-checks.mjs --r2       also the one that uploads to R2
-//                                          (needs Mongo, Redis and R2 keys; locally
-//                                          stop the dev backend first: it shares
-//                                          the job queues)
+//   node scripts/run-checks.mjs --r2       also the ones that upload to R2
+//                                          (need Mongo, Redis and R2 keys).
+//                                          audio-only-take and edit-export call the
+//                                          dev API, so it must be running;
+//                                          take-assembly passes either way.
 //
 // A new check file must be listed here, or this script fails loudly so a check
 // can never silently stop running.
@@ -25,11 +26,15 @@ const CHECKS = [
   ['frontend', 'node', ['hooks/__checks__/local-devices.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/voice-follow.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/clips/__checks__/adjust.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/captions.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/compose.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/doc.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/exports.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/text.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/follow.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/sounds.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/duck.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/versions.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/segmented-take.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/take-journal.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/take-origin.check.mjs']],
@@ -44,16 +49,22 @@ const CHECKS = [
   ['backend', 'node', ['src/services/__checks__/take-stitch.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/clip-render.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-adjust.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/setup-assets.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-detection.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/chapters.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-marks.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-crossfade.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-layout.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-overlays.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-plan.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/media/__checks__/media-preview.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/caption-schema.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/cleanup-detect.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/doc-hash.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-schema.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/peaks.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-sounds.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/sound-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],

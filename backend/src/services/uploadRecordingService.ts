@@ -1,13 +1,15 @@
 import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
 import { Recording, Project, IRecording } from '../models/Project';
-import { IMultipartUpload } from '../models/MultipartUpload';
 import { Track } from '../models/Track';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
 import { logger } from '../utils/logger';
+import { env } from '../config/env';
+import type { MediaProbe } from './media/probe';
+import { enqueuePrepare } from '../queues/mediaPrepareQueue';
 
-const R2_BUCKET = process.env.R2_BUCKET_NAME || 'opus';
+const R2_BUCKET = env.R2_BUCKET_NAME;
 
 /**
  * What a track is made from, independent of how it arrived. A file upload and
@@ -28,17 +30,9 @@ export interface TrackSource {
    * then fail. Undefined = unknown, extract as before.
    */
   hasAudio?: boolean;
-}
-
-function fromUpload(upload: IMultipartUpload, kind: 'video' | 'audio' | 'image'): TrackSource {
-  return {
-    participantId: upload.userId,
-    name: upload.fileName,
-    size: upload.fileSize || 0,
-    mimeType: upload.mimeType,
-    sourceId: `upload-${kind}-1`,
-    sourceType: kind === 'audio' ? 'mic' : 'camera',
-  };
+  /** The picture's size as shown, when known (studio takes; uploads get theirs from the probe). */
+  width?: number;
+  height?: number;
 }
 
 /**
@@ -59,6 +53,7 @@ export async function createVideoTracks(source: TrackSource, recording: IRecordi
     type: 'video',
     s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
     size: source.size, codec: source.mimeType.includes('webm') ? 'vp8' : 'h264', bitrate: 0, duration,
+    ...(source.width && source.height ? { width: source.width, height: source.height } : {}),
     status: 'ready', format: source.mimeType || 'video/mp4',
     chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
   });
@@ -120,55 +115,61 @@ export async function createAudioTracks(source: TrackSource, recording: IRecordi
   return [audioTrack._id as mongoose.Types.ObjectId];
 }
 
-async function createImageTrack(upload: IMultipartUpload, recording: IRecording, r2Key: string): Promise<mongoose.Types.ObjectId[]> {
-  const imageTrack = new Track({
-    recordingId: recording._id,
-    participantId: upload.userId,
-    sourceId: 'upload-image-1',
-    sourceType: 'camera',
-    sourceName: upload.fileName,
-    type: 'video',
-    s3Key: r2Key, s3Bucket: R2_BUCKET, url: r2Key,
-    size: upload.fileSize || 0, codec: 'jpeg', bitrate: 0, duration: 5,
-    status: 'ready', format: upload.mimeType || 'image/jpeg',
-    chunkIds: [], chunkCount: 0, qualityProfile: 'source', isOriginalQuality: true, hidden: false,
-  });
-  await imageTrack.save();
-  return [imageTrack._id as mongoose.Types.ObjectId];
+/** A whole file someone added to their Library, already in storage, by either upload route. */
+export interface AddedFile {
+  userId: string;
+  projectId: string;
+  /** Set when the file was added from a session's page, so it shows there. */
+  sessionId?: string;
+  name: string;
+  size: number;
+  r2Key: string;
+  /** What the file was read to be at upload (services/media/probe.ts). */
+  probe: MediaProbe;
 }
 
-export async function createRecordingFromUpload(upload: IMultipartUpload, r2Key: string): Promise<IRecording> {
+/**
+ * The one way an added file becomes a recording, for small uploads
+ * (POST /api/upload) and resumable ones (/api/uploads/multipart) alike: the
+ * same rows, the same jobs. The recording starts "preparing" and the prepare
+ * job (queues/mediaPrepareQueue.ts) stores what the file holds, makes a
+ * browser copy when needed, marks it editable and starts the transcript.
+ */
+export async function createRecordingFromFile(file: AddedFile): Promise<IRecording> {
   const recording = new Recording({
-    projectId: upload.projectId,
-    sessionId: upload.sessionId,
-    name: upload.fileName,
-    duration: 0,
-    trackIds: [],
-    tracks: [],
+    projectId: file.projectId,
+    ...(file.sessionId ? { sessionId: file.sessionId } : {}),
+    name: file.name.slice(0, 200),
+    duration: 0, trackIds: [], tracks: [],
     status: 'processing',
+    prep: { state: 'preparing', editable: false, step: 'reading', startedAt: new Date(), transcript: 'waiting' },
   });
   await recording.save();
 
-  let trackIds: mongoose.Types.ObjectId[] = [];
-  if (upload.fileType === 'video') {
-    trackIds = await createVideoTracks(fromUpload(upload, 'video'), recording, r2Key);
-  } else if (upload.fileType === 'audio') {
-    trackIds = await createAudioTracks(fromUpload(upload, 'audio'), recording, r2Key);
-  } else if (upload.fileType === 'image') {
-    trackIds = await createImageTrack(upload, recording, r2Key);
-  }
+  const { probe } = file;
+  const source: TrackSource = {
+    participantId: file.userId, name: file.name, size: file.size, mimeType: probe.mimeType,
+    sourceId: `upload-${probe.kind}-1`, sourceType: probe.kind === 'audio' ? 'mic' : 'camera',
+    // Left unknown on purpose: the extraction job also makes the poster frame, and handles a silent video itself.
+    ...(probe.width && probe.height ? { width: probe.width, height: probe.height } : {}),
+  };
+  const trackIds = probe.kind === 'video'
+    ? await createVideoTracks(source, recording, file.r2Key)
+    : await createAudioTracks(source, recording, file.r2Key);
 
   recording.trackIds = trackIds;
   recording.status = 'ready';
   await recording.save();
 
-  const project = await Project.findById(upload.projectId);
+  const project = await Project.findById(file.projectId);
   if (project) {
     project.recordings.push(recording._id as mongoose.Types.ObjectId);
     await project.save();
   } else {
-    logger.warn('Project not found for upload', { projectId: upload.projectId });
+    logger.warn('Project not found for upload', { projectId: file.projectId });
   }
 
+  await enqueuePrepare({ recordingId: String(recording._id), userId: file.userId });
+  logger.info('Recording created from an added file', { recordingId: String(recording._id), kind: probe.kind, container: probe.container });
   return recording;
 }

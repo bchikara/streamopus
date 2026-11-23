@@ -423,13 +423,8 @@ export class ChunkUploader {
     // Fallback to extension
     const ext = this.file.name.split('.').pop()?.toLowerCase() || '';
 
-    if (['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)) {
-      return 'video';
-    } else if (['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) {
-      return 'audio';
-    } else {
-      return 'image';
-    }
+    // Only a hint: the server reads the file itself and decides.
+    return ['mp3', 'wav', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'flac', 'aif', 'aiff', 'caf', 'wma'].includes(ext) ? 'audio' : 'video';
   }
 
   /**
@@ -536,4 +531,4 @@ export class ChunkUploader {
       this.onError(error);
     }
   }
-}
+}

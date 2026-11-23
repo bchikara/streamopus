@@ -1,0 +1,74 @@
+import mongoose from 'mongoose';
+import { Recording, type IRecording } from '../models/Project';
+import { Track, type ITrack } from '../models/Track';
+import User from '../models/User';
+import { addTranscriptionJob } from '../queues/transcriptionQueue';
+import { downloadFromR2 } from './r2Service';
+import { sourceDuration } from './editSource';
+import { refuseAi } from './usage';
+
+/**
+ * Starts a take's transcript: the Library's button (POST /api/recordings/:id/transcript)
+ * and the automatic one after an upload (services/autoTranscript.ts) both come here,
+ * so the same AI-minute rule and the same choice of sound apply to both.
+ */
+
+export type StartResult = { ok: true } | { ok: false; status: number; message: string; limit?: 'ai' };
+
+type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string };
+
+/** Each person's own voice: their mic track, else their camera's sound. Screens and desktop sound are left out. */
+async function voices(recordingId: unknown): Promise<Map<string, SoundTrack>> {
+  const studio = await Track.find({ recordingId, status: 'ready', hasAudio: { $ne: false }, isTranslatedTrack: { $ne: true }, sourceType: { $nin: ['screen', 'system-audio'] } })
+    .select('participantId type sourceType s3Key').lean<SoundTrack[]>();
+  const byPerson = new Map<string, SoundTrack>();
+  for (const t of studio) {
+    if (!t.s3Key) continue;
+    const who = String(t.participantId ?? 'unknown');
+    const have = byPerson.get(who);
+    const better = !have || (t.sourceType === 'mic' && have.sourceType !== 'mic') || (t.type === 'audio' && have.type !== 'audio' && have.sourceType !== 'mic');
+    if (better) byPerson.set(who, t);
+  }
+  return byPerson;
+}
+
+async function partsFor(byPerson: Map<string, SoundTrack>): Promise<Array<{ audioPath: string; speaker: string }>> {
+  const people = await User.find({ _id: { $in: Array.from(byPerson.keys()).filter((id) => mongoose.Types.ObjectId.isValid(id)) } }).select('name').lean<Array<{ _id: mongoose.Types.ObjectId; name?: string }>>();
+  const nameOf = (id: string) => people.find((u) => String(u._id) === id)?.name || 'Speaker';
+  const parts: Array<{ audioPath: string; speaker: string }> = [];
+  for (const [who, t] of byPerson) parts.push({ audioPath: await downloadFromR2(t.s3Key as string), speaker: nameOf(who) });
+  // Same first names would read as one person: number them.
+  const seen = new Map<string, number>();
+  for (const part of parts) { const n = (seen.get(part.speaker) ?? 0) + 1; seen.set(part.speaker, n); if (n > 1) part.speaker = `${part.speaker} ${n}`; }
+  return parts;
+}
+
+/** `ownerId`: the show's owner, who is charged the AI time (the take's real length). */
+export async function startTranscription(recording: IRecording, ownerId: string): Promise<StartResult> {
+  const seconds = await sourceDuration({ _id: recording._id as mongoose.Types.ObjectId, projectId: recording.projectId, name: recording.name, duration: recording.duration });
+  const refused = await refuseAi(ownerId, seconds);
+  if (refused) return { ok: false, status: 402, message: refused, limit: 'ai' };
+
+  const byPerson = await voices(recording._id);
+  const legacy = byPerson.size === 0 ? (recording.tracks ?? []).find((t) => (t.type === 'audio' || t.type === 'video') && t.status === 'ready') as { s3Key?: string } | undefined : undefined;
+  if (byPerson.size === 0 && !legacy?.s3Key) return { ok: false, status: 400, message: 'No audio track available for transcription' };
+
+  // Claimed in one step, so two starts cannot both pass while one is running. A 'queued' one can be asked
+  // again (as before), in case its job was lost.
+  const claimed = await Recording.updateOne({ _id: recording._id, transcriptStatus: { $ne: 'processing' } }, { $set: { transcriptStatus: 'queued' } });
+  if (claimed.matchedCount === 0) return { ok: false, status: 409, message: 'Transcription already in progress' };
+  recording.transcriptStatus = 'queued';
+  try {
+    const id = String(recording._id);
+    if (legacy?.s3Key) {
+      await addTranscriptionJob(id, await downloadFromR2(legacy.s3Key), undefined, ownerId);
+    } else {
+      const parts = await partsFor(byPerson);
+      await addTranscriptionJob(id, parts[0].audioPath, undefined, ownerId, parts.length > 1 ? parts : undefined);
+    }
+    return { ok: true };
+  } catch (error) {
+    await Recording.updateOne({ _id: recording._id }, { $set: { transcriptStatus: 'error' } });
+    throw error;
+  }
+}

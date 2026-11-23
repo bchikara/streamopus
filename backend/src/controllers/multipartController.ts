@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import { r2MultipartService, type InitiateUploadParams } from '../services/r2Service';
-import { MultipartUpload } from '../models/MultipartUpload';
-import { createRecordingFromUpload } from '../services/uploadRecordingService';
+import { MultipartUpload, type IMultipartUpload } from '../models/MultipartUpload';
+import { createRecordingFromFile } from '../services/uploadRecordingService';
+import { deleteObject, getPresignedDownloadUrl } from '../services/r2Service';
+import { admitFile, tooLarge } from '../services/media/admit';
 import { canUploadTo, findSessionRole } from '../services/sessionAccess';
 import { refuseStorage } from '../services/usage';
 import Project from '../models/Project';
@@ -51,6 +53,8 @@ export const initiate = handle(async (req) => {
     || !(Number(input.fileSize) >= 0)) {
     throw new HttpError(400, 'Invalid upload');
   }
+  // A file the browser could not name a type for (no extension) is read by content at finalize.
+  if (typeof input.mimeType !== 'string' || !input.mimeType) input.mimeType = 'application/octet-stream';
   // Every upload belongs to a show or a session, so it is counted and can be deleted.
   if (!input.projectId && !input.sessionId) throw new HttpError(400, 'Choose a show for this upload');
   if (input.projectId) {
@@ -63,8 +67,10 @@ export const initiate = handle(async (req) => {
   const ownsShow = Boolean(input.projectId) && Boolean(await Project.exists({ _id: input.projectId, userId: me(req) }));
   const isTakeSegment = Boolean(input.sessionId && input.recordingClientId && input.streamType) && Number.isInteger(Number(input.segmentIndex));
   if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
-  // Storage limits apply to added files, never to studio takes (those carry a session).
+  // Size and storage limits apply to added files, never to studio takes (those carry a session).
   if (!input.sessionId) {
+    const large = tooLarge(Number(input.fileSize) || 0);
+    if (large) throw new HttpError(413, large);
     const refused = await refuseStorage(me(req), Number((input as { fileSize?: number }).fileSize) || 0);
     if (refused) throw new HttpError(402, refused);
   }
@@ -96,9 +102,31 @@ export const finalize = handle(async (req) => {
   // A studio take segment is one piece of a take, assembled later by
   // POST /api/recordings/takes/:clientId/complete; only whole files become recordings.
   if (upload.segmentIndex !== undefined && upload.segmentIndex !== null) return { ...result, recordingId: null };
-  const recording = await createRecordingFromUpload(upload, result.key);
+  const recording = await addWholeFile(upload, result.key);
   return { ...result, recordingId: String(recording._id) };
 });
+
+/**
+ * A whole file added to the Library: checked again now that its real size is
+ * known, read by content, then the same service as the one-request route.
+ * A refused file is removed from storage at once.
+ */
+async function addWholeFile(upload: IMultipartUpload, key: string) {
+  const refuse = async (status: number, message: string): Promise<never> => {
+    await deleteObject(key);
+    await MultipartUpload.updateOne({ _id: upload._id }, { $set: { status: 'failed', error: message.slice(0, 500) } });
+    throw new HttpError(status, message);
+  };
+  const size = Number(upload.fileSize) || 0;
+  const large = upload.sessionId ? null : tooLarge(size);
+  if (large) return refuse(413, large);
+  const storage = upload.sessionId ? null : await refuseStorage(String(upload.userId), size);
+  if (storage) return refuse(402, storage);
+  const hint = { kind: upload.fileType === 'audio' ? 'audio' as const : 'video' as const, mimeType: upload.mimeType || 'application/octet-stream' };
+  const admitted = await admitFile(await getPresignedDownloadUrl(key, 900), hint);
+  if (!admitted.ok) return refuse(admitted.status, admitted.message);
+  return createRecordingFromFile({ userId: String(upload.userId), projectId: String(upload.projectId), ...(upload.sessionId ? { sessionId: String(upload.sessionId) } : {}), name: upload.fileName, size, r2Key: key, probe: admitted.probe });
+}
 
 /** DELETE /api/uploads/multipart/:uploadId */
 export const abort = handle(async (req) => r2MultipartService.abortUpload(await ownUpload(req)));

@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { failureOfResponse } from '@/lib/net/loadError';
+import { useApiData } from '@/lib/net/useApiData';
+import { LoadFailed } from '@/components/tape/states/LoadFailed';
 
 /**
  * Go live with a saved setup instead of retyping stream keys (the OBS profile
@@ -20,14 +23,14 @@ const headers = (): HeadersInit => {
 };
 
 export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (name: string, d: SetupDestinationFull[]) => void; preferId?: string; active?: string | null }) {
-  const [setups, setSetups] = useState<SetupSummary[] | null>(null);
+  // A failed load is not "no setups": it says so with Try again (components/tape/states).
+  const q = useApiData<SetupSummary[]>('studio-setups', async () => {
+    const r = await fetch(`${API_BASE_URL}/api/setups`, { credentials: 'include', headers: headers() });
+    if (!r.ok) throw failureOfResponse(r);
+    return ((await r.json()) as { setups?: SetupSummary[] }).setups ?? [];
+  }, { refreshOnReconnect: false });
+  const setups = q.data ?? null;
   const [loading, setLoading] = useState<string | null>(null);
-  useEffect(() => {
-    fetch(`${API_BASE_URL}/api/setups`, { credentials: 'include', headers: headers() })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { setups?: SetupSummary[] } | null) => setSetups(d?.setups ?? []))
-      .catch(() => setSetups([]));
-  }, []);
 
   const pick = async (s: SetupSummary) => {
     setLoading(s.id);
@@ -52,6 +55,7 @@ export function SetupPicker({ disabled, onApply, preferId, active }: { disabled:
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once when the list arrives; pick is stable in effect
   }, [setups]);
 
+  if (setups === null && q.error) return <LoadFailed error={q.error} what="your setups" onRetry={q.retry} compact />;
   if (setups === null) return null;
   return (
     <section className="space-y-2">

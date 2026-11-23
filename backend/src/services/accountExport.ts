@@ -11,6 +11,8 @@ import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import { Edit, Export, Project, Recording } from '../models/Project';
 import { getPresignedDownloadUrl } from './r2Service';
+import { EditVersion } from '../models/EditVersion';
+import { SoundFile } from '../models/SoundFile';
 import { logger } from '../utils/logger';
 
 /**
@@ -74,6 +76,8 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     chapters: await ChapterSet.find({ userId: uid }).lean(),
     edits: await Edit.find({ $or: [{ userId: uid }, { projectId: { $in: projects.map((p) => p._id) } }] }).lean(),
     exports: await exportedFiles(uid, projects.map((p) => p._id)),
+    editVersions: await EditVersion.find({ userId: uid }).lean(),
+    sounds: await Promise.all((await SoundFile.find({ userId: uid }).select('-peaks').lean()).map(async (s) => ({ ...s, download: await link(`uploads/setup-assets/${s.file}`) }))),
     chatMessages: await ChatMessage.find({ userId: uid }).lean(),
   };
 }

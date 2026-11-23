@@ -3,182 +3,45 @@ import path from 'path';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
-import type { UploadResult } from '../types/services';
 
 export type { UploadResult } from '../types/services';
 
-// Upload directories
+/**
+ * Small files added to the Library in one request (POST /api/upload) land
+ * here first. Nothing is decided from the name or the type the browser sent:
+ * the controller reads the content with ffprobe (services/media/probe.ts) and
+ * refuses what is not audio or video. Larger files use the resumable route.
+ */
+
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
-const AUDIO_DIR = path.join(UPLOADS_DIR, 'audio');
-const VIDEO_DIR = path.join(UPLOADS_DIR, 'video');
-const IMAGE_DIR = path.join(UPLOADS_DIR, 'images');
+const INCOMING_DIR = path.join(UPLOADS_DIR, 'incoming');
 
-// Ensure upload directories exist
-function ensureUploadDirectories(): void {
-  [UPLOADS_DIR, AUDIO_DIR, VIDEO_DIR, IMAGE_DIR].forEach(dir => {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-  });
-}
+/** The one-request route's ceiling. The Library sends files up to 10 MB this way; the rest go up in parts. */
+export const DIRECT_UPLOAD_MAX_BYTES = 200 * 1024 * 1024;
 
-// File type validation
-export const ALLOWED_FILE_TYPES = {
-  image: ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'],
-  audio: ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'],
-  video: ['.mp4', '.mov', '.avi', '.webm', '.mkv', '.m4v'],
-};
-
-// File size limits (in bytes)
-export const FILE_SIZE_LIMITS = {
-  image: 10 * 1024 * 1024, // 10MB
-  audio: 100 * 1024 * 1024, // 100MB
-  video: 500 * 1024 * 1024, // 500MB
-};
-
-/**
- * Get file type from extension
- */
-export function getFileType(filename: string): 'image' | 'audio' | 'video' | null {
-  const ext = path.extname(filename).toLowerCase();
-
-  if (ALLOWED_FILE_TYPES.image.includes(ext)) return 'image';
-  if (ALLOWED_FILE_TYPES.audio.includes(ext)) return 'audio';
-  if (ALLOWED_FILE_TYPES.video.includes(ext)) return 'video';
-
-  return null;
-}
-
-/**
- * Validate file type
- */
-export function isValidFileType(filename: string): boolean {
-  return getFileType(filename) !== null;
-}
-
-/**
- * Get upload directory based on file type
- */
-function getUploadDir(fileType: 'image' | 'audio' | 'video'): string {
-  switch (fileType) {
-    case 'image':
-      return IMAGE_DIR;
-    case 'audio':
-      return AUDIO_DIR;
-    case 'video':
-      return VIDEO_DIR;
-  }
-}
-
-/**
- * Multer storage configuration
- */
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    ensureUploadDirectories();
-
-    const fileType = getFileType(file.originalname);
-    if (!fileType) {
-      return cb(new Error('Invalid file type'), '');
-    }
-
-    const uploadDir = getUploadDir(fileType);
-    cb(null, uploadDir);
+  destination: (_req, _file, cb) => {
+    fs.mkdirSync(INCOMING_DIR, { recursive: true });
+    cb(null, INCOMING_DIR);
   },
-  filename: (req, file, cb) => {
-    const fileType = getFileType(file.originalname);
-    const ext = path.extname(file.originalname);
-    const uniqueId = uuidv4();
-    const filename = `${fileType}_${uniqueId}${ext}`;
-    cb(null, filename);
+  // Never the person's file name on disk: only a random name and a short, plain extension.
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `added_${uuidv4()}${/^\.[a-z0-9]{1,6}$/.test(ext) ? ext : ''}`);
   },
 });
 
-/**
- * Multer file filter
- */
-const fileFilter = (req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-  const fileType = getFileType(file.originalname);
+export const upload = multer({ storage, limits: { fileSize: DIRECT_UPLOAD_MAX_BYTES, files: 1 } });
 
-  if (!fileType) {
-    return cb(new Error('Invalid file type. Only images, audio, and video files are allowed.'));
-  }
-
-  cb(null, true);
-};
-
-/**
- * Multer upload configuration (disk storage for regular uploads)
- */
-export const upload = multer({
-  storage,
-  fileFilter,
-  limits: {
-    fileSize: Math.max(...Object.values(FILE_SIZE_LIMITS)), // Use largest limit
-  },
-});
-
-/**
- * Multer memory storage for chunk uploads (no disk storage needed)
- * Chunks are uploaded directly to R2, so we keep them in memory
- */
-export const chunkUpload = multer({
-  storage: multer.memoryStorage(), // Store in memory as Buffer
-  limits: {
-    fileSize: 50 * 1024 * 1024, // 50MB per chunk
-  },
-});
-
-
-/**
- * Process uploaded file and return metadata
- */
-export function processUploadedFile(file: Express.Multer.File): UploadResult {
-  try {
-    const fileType = getFileType(file.originalname);
-
-    if (!fileType) {
-      return {
-        success: false,
-        message: 'Invalid file type',
-      };
-    }
-
-    // Get relative path from uploads directory
-    const relativePath = path.relative(UPLOADS_DIR, file.path);
-
-    return {
-      success: true,
-      message: 'File uploaded successfully',
-      file: {
-        filename: file.filename,
-        originalName: file.originalname,
-        path: relativePath,
-        size: file.size,
-        type: fileType,
-        mimeType: file.mimetype,
-      },
-    };
-  } catch (error) {
-    return {
-      success: false,
-      message: (error as Error).message || 'Failed to process uploaded file',
-    };
-  }
-}
-
-/**
- * Delete uploaded file
- */
+/** Removes a file under uploads/ (relative path, or one of multer's absolute paths). */
 export async function deleteUploadedFile(filePath: string): Promise<boolean> {
   try {
-    const fullPath = path.join(UPLOADS_DIR, filePath);
-
+    const fullPath = path.isAbsolute(filePath) ? filePath : path.join(UPLOADS_DIR, filePath);
+    if (!path.resolve(fullPath).startsWith(UPLOADS_DIR)) return false;
     if (fs.existsSync(fullPath)) {
       fs.unlinkSync(fullPath);
       return true;
     }
-
     return false;
   } catch (error) {
     logger.error('Error deleting file:', error as Error);
@@ -186,29 +49,12 @@ export async function deleteUploadedFile(filePath: string): Promise<boolean> {
   }
 }
 
-/**
- * Get file info
- */
-export async function getUploadedFileInfo(filePath: string): Promise<{
-  exists: boolean;
-  size?: number;
-  type?: 'image' | 'audio' | 'video';
-}> {
+/** Legacy embedded tracks kept their file under uploads/. */
+export async function getUploadedFileInfo(filePath: string): Promise<{ exists: boolean; size?: number }> {
   try {
     const fullPath = path.join(UPLOADS_DIR, filePath);
-
-    if (!fs.existsSync(fullPath)) {
-      return { exists: false };
-    }
-
-    const stats = fs.statSync(fullPath);
-    const fileType = getFileType(filePath);
-
-    return {
-      exists: true,
-      size: stats.size,
-      type: fileType || undefined,
-    };
+    if (!path.resolve(fullPath).startsWith(UPLOADS_DIR) || !fs.existsSync(fullPath)) return { exists: false };
+    return { exists: true, size: fs.statSync(fullPath).size };
   } catch {
     return { exists: false };
   }

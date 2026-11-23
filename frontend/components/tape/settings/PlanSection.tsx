@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { getData } from '@/lib/net/loadError';
+import { useApiData } from '@/lib/net/useApiData';
+import { LoadFailed } from '../states/LoadFailed';
+import { LinesSkeleton } from '../states/Skeleton';
 import { Group, Row } from './parts';
 
 /**
@@ -41,17 +43,10 @@ function Meter({ label, used, limit, show, hint }: { label: string; used: number
 }
 
 export function PlanSection() {
-  const [data, setData] = useState<{ usage: Report; plans: Plan[] } | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    void api.get('/api/usage').then((r) => {
-      const b = r as { usage?: Report; plans?: Plan[] };
-      if (b.usage && b.plans) setData({ usage: b.usage, plans: b.plans }); else setFailed(true);
-    });
-  }, []);
-
-  if (failed) return <p role="alert" className="rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your usage didn’t load. Reload the page to try again.</p>;
-  if (!data) return <div className="h-[320px] animate-pulse rounded-[20px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your usage" />;
+  const q = useApiData<{ usage: Report; plans: Plan[] }>('usage', () => getData('/api/usage', (b) => (b.usage && Array.isArray(b.plans) ? { usage: b.usage as Report, plans: b.plans as Plan[] } : undefined)));
+  const data = q.data;
+  if (!data && q.error) return <LoadFailed error={q.error} what="your usage" onRetry={q.retry} />;
+  if (!data) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading your usage" lines={6} /></div>;
   const { usage: u, plans } = data;
   const [y, m] = u.period.split('-').map(Number);
   // Months are counted in UTC, so the reset date is shown in UTC too.

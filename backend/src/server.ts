@@ -46,6 +46,8 @@ import templateRoutes from './routes/templateRoutes';
 import voiceRoutes from './routes/voiceRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
+import captionStyleRoutes from './routes/captionStyleRoutes';
+import editSoundRoutes from './routes/editSoundRoutes';
 import trackRoutes from './routes/trackRoutes';
 import exportRoutes from './routes/exportRoutes';
 
@@ -59,6 +61,7 @@ import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
 import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
+import './queues/mediaPrepareQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 
 const USE_HTTPS = env.USE_HTTPS;
@@ -167,6 +170,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/brands', brandRoutes);
   app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
+  app.use('/api/caption-styles', captionStyleRoutes);
+  app.use('/api/edit-sounds', editSoundRoutes);
   app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
 

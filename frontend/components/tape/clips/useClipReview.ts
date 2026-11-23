@@ -31,6 +31,8 @@ const SAVE_DELAY_MS = 450;
 export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => void) {
   const [data, setData] = useState<ReviewData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  const retry = useCallback(() => setRound((n) => n + 1), []);
   const [range, setRangeState] = useState<Range>({ startSec: 0, endSec: 0 });
   const [bias, setBiasState] = useState(0.5);
   const [save, setSave] = useState<SaveState>('idle');
@@ -86,7 +88,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
     });
     // Leaving the clip (next card, closing the sheet) must not drop a change still waiting to be saved.
     return () => { live = false; void send(); };
-  }, [clipId, send]);
+  }, [clipId, send, round]);
 
   const setRange = useCallback((next: Range) => { setRangeState(next); queue({ startSec: next.startSec, endSec: next.endSec }); }, [queue]);
   const setBias = useCallback((next: number) => { setBiasState(next); queue({ cropBias: next }); }, [queue]);
@@ -107,5 +109,5 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   }, [clipId, accept]);
 
   const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data?.limits.maxSec ?? 180, takeSec: data?.source?.durationSec ?? 0 };
-  return { data, failed, range, bias, save, problem, limits, setRange, setBias, reset, flush: send };
+  return { data, failed, retry, range, bias, save, problem, limits, setRange, setBias, reset, flush: send };
 }

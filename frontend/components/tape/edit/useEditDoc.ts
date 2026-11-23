@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { Edit } from '@/lib/edit/api';
 import type { EditDoc } from '@/lib/edit/doc';
 import { clearDraft, unsavedDraft, type KeptDraft } from '@/lib/edit/draft';
+import { reanchor } from '@/lib/edit/sounds';
 import { useAutosave } from './useAutosave';
 
 /**
@@ -81,7 +82,9 @@ export function useEditDoc(edit: Edit) {
   const saving = useAutosave(edit.id, { rev: edit.rev, docHash: edit.docHash }, read, onStored);
   const { queue } = saving;
 
-  const show = useCallback((next: EditDoc) => {
+  // Sounds kept with a moment of the take follow it through every change (lib/edit/sounds.ts).
+  const show = useCallback((raw: EditDoc) => {
+    const next = reanchor(raw);
     committed.current = next;
     latest.current = next;
     setDoc(next);
@@ -93,7 +96,7 @@ export function useEditDoc(edit: Edit) {
   const { push } = history;
 
   /** Live change during a drag: shown at once, not yet an undo step, not saved. */
-  const preview = useCallback((next: EditDoc) => { latest.current = next; setDoc(next); }, []);
+  const preview = useCallback((raw: EditDoc) => { const next = reanchor(raw); latest.current = next; setDoc(next); }, []);
   /** Finished change: one named undo step, then saved. */
   const commit = useCallback((next: EditDoc, label: string) => { push(label); show(next); }, [push, show]);
   /** End of a drag: what is on screen becomes one undo step. */

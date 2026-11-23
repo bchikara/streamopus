@@ -1,0 +1,44 @@
+import Queue from 'bull';
+import { env } from '../config/env';
+import { prepareGaveUp, prepareRecording } from '../services/media/prepare';
+import { logger } from '../utils/logger';
+
+/**
+ * Gets each added file ready for the editor (services/media/prepare.ts): read
+ * it, store what it holds, make a browser copy when needed, start the
+ * transcript. One job per recording. A restart mid-job runs it again from
+ * the top (each step overwrites its own result), and the copy is made in
+ * ffmpeg outside this process, so the lock keeps being renewed meanwhile.
+ */
+
+export interface MediaPrepareJob { recordingId: string; userId: string }
+
+const ATTEMPTS = 3;
+
+export const mediaPrepareQueue = new Queue<MediaPrepareJob>('media-prepare', {
+  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 5 },
+});
+
+export function enqueuePrepare(data: MediaPrepareJob): Promise<unknown> {
+  return mediaPrepareQueue.add(data, {
+    jobId: `prepare-${data.recordingId}`,
+    attempts: ATTEMPTS,
+    backoff: { type: 'exponential', delay: 5000 },
+    removeOnComplete: 200,
+    removeOnFail: 200,
+  });
+}
+
+mediaPrepareQueue.process(2, async (job) => {
+  await prepareRecording(job.data.recordingId);
+});
+
+mediaPrepareQueue.on('failed', (job, err) => {
+  logger.error('Media prepare job failed', { recordingId: job?.data?.recordingId, attempt: job?.attemptsMade, error: err.message });
+  if (job && job.attemptsMade >= ATTEMPTS) void prepareGaveUp(job.data.recordingId, err.message).catch(() => undefined);
+});
+
+mediaPrepareQueue.on('error', (error) => {
+  logger.error('Media prepare queue error', error);
+});

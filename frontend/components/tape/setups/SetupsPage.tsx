@@ -10,12 +10,17 @@ import { NewSetupDialog } from './NewSetupDialog';
 import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
 import { SetupGallery, usedText, type CardActions } from './SetupGallery';
-import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, listSetups, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
+import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import type { SceneTemplate } from './scenes/templates';
 import { BrandPanel } from './BrandPanel';
 import { useStartLive } from '../golive/useStartLive';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import type { Brand } from '@/lib/stage/brand';
+import { getData } from '@/lib/net/loadError';
+import { useApiData } from '@/lib/net/useApiData';
+import { LoadFailed } from '../states/LoadFailed';
+import { CardsSkeleton } from '../states/Skeleton';
+import { StaleNote } from '../states/DataView';
 
 /**
  * Setups: reusable go-live kits, like OBS scene collections and profiles
@@ -27,13 +32,12 @@ import type { Brand } from '@/lib/stage/brand';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 type Mode = 'scenes' | 'destinations' | 'brand';
 
+/** Loading, failure, Try again and refresh-on-reconnect from lib/net/useApiData (components/tape/states). */
 function useSetups() {
-  const [setups, setSetups] = useState<Setup[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(async () => { const l = await listSetups(); if (l) setSetups(l); else setFailed(true); return l; }, []);
-  useEffect(() => { void load(); }, [load]);
-  const replace = (s: Setup) => setSetups((cur) => cur?.map((x) => (x.id === s.id ? s : x)) ?? null);
-  return { setups, failed, load, replace };
+  const q = useApiData<Setup[]>('setups', () => getData('/api/setups', (b) => (Array.isArray(b.setups) ? (b.setups as Setup[]) : undefined)));
+  const set = q.setData;
+  const replace = useCallback((s: Setup) => set((cur) => (cur ?? []).map((x) => (x.id === s.id ? s : x))), [set]);
+  return { setups: q.data ?? null, q, load: q.retry, replace };
 }
 
 function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTemplate }: { setup: Setup; mode: Mode; go: (m: Mode | null) => void; onSaved: (s: Setup) => void; onChanged: () => void; brands: Brand[]; onBrands: (b: Brand[]) => void; onTemplate: (t: UserTemplate) => void }) {
@@ -112,7 +116,7 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
 export function SetupsPage() {
   const params = useSearchParams();
   const router = useRouter();
-  const { setups, failed, load, replace } = useSetups();
+  const { setups, q, load, replace } = useSetups();
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -159,8 +163,9 @@ export function SetupsPage() {
             <button type="button" onClick={() => setCreating(true)} className={BTN_PRIMARY}><Plus size={17} /> New setup</button>
           </div>
         )}
-        {failed && <p role="alert" className="mt-8 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">Your setups didn’t load. Reload the page to try again.</p>}
-        {!setups && !failed && <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading your setups">{[0, 1, 2].map((i) => <div key={i} className="h-[300px] animate-pulse rounded-[18px] bg-[#F6F7F8]" />)}</div>}
+        {!setups && q.error && <LoadFailed className="mt-8" error={q.error} what="your setups" onRetry={load} />}
+        {!setups && !q.error && <CardsSkeleton className="mt-10" label="Loading your setups" />}
+        {setups && q.error && q.error.kind !== 'offline' && <div className="mt-6"><StaleNote what="your setups" onRetry={load} busy={q.busy} /></div>}
         {setups && !current && <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />}
         {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} onTemplate={(x) => setTemplates((l) => [x, ...l])} />}
       </main>

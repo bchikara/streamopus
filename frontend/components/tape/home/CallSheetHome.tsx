@@ -15,6 +15,8 @@ import { useHomeMutations } from './mutations';
 import { ReviewDrawer } from './ReviewDrawer';
 import { FirstRun } from './FirstRun';
 import { GoLiveSheet } from '../golive/GoLiveSheet';
+import { LoadFailed } from '../states/LoadFailed';
+import { SheetSkeleton } from '../states/Skeleton';
 
 /**
  * Signed-in home, "The Call Sheet". Synthesis of the research: users first
@@ -73,7 +75,7 @@ export function CallSheetHome() {
         <h1 className="mt-1 font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Today in your studio</h1>
         {!home.loading && home.shows.length > 0 && <Summary safe={home.safeToday} waiting={home.waiting} next={next?.at} />}
         <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
-          {home.loading ? <div className="h-[420px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading your studio" /> : home.takes.length === 0 ? (
+          {home.showsQ.error && !home.showsQ.data ? <LoadFailed error={home.showsQ.error} what="your takes and shows" onRetry={home.showsQ.retry} /> : home.loading ? <SheetSkeleton label="Loading your studio" /> : home.takes.length === 0 ? (
             <div className="space-y-10">
               <FirstRun name={user?.name} onRecord={actions.record} hasTakes={false} hasBooking={home.upcoming.length > 0} />
               {upcoming.length > 0 && <Sheet upcoming={upcoming} groups={[]} inFlight={home.inFlight} momentsByTake={home.momentsByTake} onReview={onReview} renames={{ show: m.renameShow, take: m.renameTake }} />}

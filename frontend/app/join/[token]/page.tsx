@@ -33,7 +33,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const [session, setSession] = useState<JoinSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The link may be fine: the server could not be reached (offline, or a blocked certificate). */
-  const [offline, setOffline] = useState(false);
+  const [offline, setOffline] = useState<false | 'network' | 'server'>(false);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [guestName, setGuestName] = useState('');
@@ -41,17 +41,27 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   useEffect(() => {
     let alive = true;
     setLoading(true); setError(null); setOffline(false);
-    fetch(`${API_BASE_URL}/api/sessions/join/${token}`)
+    fetch(`${API_BASE_URL}/api/sessions/join/${token}`, { signal: AbortSignal.timeout(15_000) })
       .then(async (r) => {
         const body = await r.json().catch(() => ({}));
         if (!alive) return;
         if (r.ok && body.session) setSession(body.session);
+        // Only the server saying the link is unknown or over blames the link; a fault on our side does not.
+        else if (r.status >= 500 || r.status === 429 || (r.ok && !body.session)) setOffline('server');
         else setError(body.message || 'This join link is invalid or has expired.');
       })
-      .catch((e) => { logger.error('Join resolve failed', e); if (alive) setOffline(true); })
+      .catch((e) => { logger.error('Join resolve failed', e); if (alive) setOffline('network'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [token, attempt]);
+
+  // Back online: try the link again by itself.
+  useEffect(() => {
+    if (!offline) return;
+    const again = () => setAttempt((n) => n + 1);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [offline]);
 
   const [entering, setEntering] = useState(false);
   const [enterError, setEnterError] = useState<string | null>(null);
@@ -78,7 +88,8 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       router.push(`/studio/${body.sessionId}`);
     } catch (e) {
       logger.error('Join enter failed', e);
-      setEnterError(e instanceof Error ? e.message : 'Could not join this session.');
+      // A network failure reads "Failed to fetch" in the browser: say what it means instead.
+      setEnterError(e instanceof TypeError ? 'Can’t reach Cue right now. Check your connection, then try again.' : e instanceof Error ? e.message : 'Could not join this session.');
       setEntering(false);
     }
   };
@@ -106,8 +117,8 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
             </div>
           ) : offline ? (
             <div className="py-4 text-center">
-              <h1 className="font-tape-display text-[24px] font-medium leading-tight">Can&apos;t reach Cue right now</h1>
-              <p className="mt-2 text-[14px] text-[#4A4E55]">Your link is probably fine. Check your connection, then try again.</p>
+              <h1 className="font-tape-display text-[24px] font-medium leading-tight">{offline === 'server' ? 'Cue is having trouble right now' : <>Can&apos;t reach Cue right now</>}</h1>
+              <p className="mt-2 text-[14px] text-[#4A4E55]">{offline === 'server' ? 'Your link is fine. Try again in a moment.' : 'Your link is probably fine. Check your connection, then try again.'}</p>
               <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-5 inline-flex items-center justify-center rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">Try again</button>
             </div>
           ) : error ? (

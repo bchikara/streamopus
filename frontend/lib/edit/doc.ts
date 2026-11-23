@@ -11,6 +11,7 @@
  */
 
 import type { Layer } from '@/lib/stage/scene';
+import type { EditCaptions } from './captionLook';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
@@ -18,7 +19,11 @@ export interface EditClip { id: string; start: number; end: number }
 export interface EditPerson { hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number }
 export interface EditLayout { id: string; at: number; kind: LayoutKind; focus?: string }
 export interface EditOverlay { id: string; start: number; end: number; layer: Layer }
-export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean }
+/**
+ * An added sound (lib/edit/sounds.ts): `at` is EDITED seconds, `start`/`end` are seconds inside its file.
+ * `anchor` (SOURCE seconds) keeps it with that moment of the take; `unmuteTo` is present while muted (volume 0).
+ */
+export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean; kind?: 'music' | 'effect'; anchor?: number; unmuteTo?: number }
 export interface EditDoc {
   v: 1;
   format: EditFormat;
@@ -30,7 +35,8 @@ export interface EditDoc {
   layouts: EditLayout[];
   overlays: EditOverlay[];
   sounds: EditSound[];
-  captions: { on: boolean; style: string };
+  /** Look, fixes and hidden words: lib/edit/captionLook.ts; the cues: lib/edit/captions.ts. */
+  captions: EditCaptions;
   audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean };
 }
 

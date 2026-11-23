@@ -209,7 +209,7 @@ async function videoExport(w: World, editId: string, rev: number): Promise<strin
   const done = await follow(view.id, w.token);
   ok('it finished: ready', done.view.status === 'ready', done.view);
   ok('progress only went up, ended at 1', done.seen.every((p, i) => p >= 0 && p <= 1 && (i === 0 || p >= done.seen[i - 1])) && done.view.progress === 1, done.seen.slice(-8));
-  ok('says what it left out: overlays and captions', JSON.stringify(done.view.skipped) === JSON.stringify(['overlays', 'captions']), done.view.skipped);
+  ok('leaves nothing out: the overlay is under a cut and the take has no transcript to caption', !done.view.skipped?.length, done.view.skipped);
   const cuts = cutsOf(CLIPS);
   const frames = cuts.reduce((sum, c) => sum + c.frames, 0);
   ok('it is the edit as it was when asked for (not the later save)', Math.abs((done.view.durationSec ?? 0) - frames / FPS) < 0.05, done.view.durationSec);

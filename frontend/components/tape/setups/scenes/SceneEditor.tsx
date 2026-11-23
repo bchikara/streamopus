@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Camera, Check, Crop, Image as ImageIcon, Keyboard, Monitor, Plus, Redo2, Type, Undo2, X } from 'lucide-react';
-import { AUDIO_ONLY, type Layer, type LayerType, type Scene } from '@/lib/stage/scene';
+import { heardOnly, type Layer, type LayerType, type Scene } from '@/lib/stage/scene';
 import { AddSourceDialog } from './AddSourceDialog';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { Mixer } from './Mixer';
@@ -156,7 +156,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
         {QUICK.map(({ type, label, Icon }) => (
           <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden 2xl:inline">{label}</span></button>
         ))}
-        <button type="button" aria-pressed={cropMode} disabled={!layer || AUDIO_ONLY.includes(layer.type)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden 2xl:inline">Crop</span></button>
+        <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden 2xl:inline">Crop</span></button>
         <div role="radiogroup" aria-label="Canvas" className="ml-auto flex rounded-full border-[1.5px] border-black bg-white p-0.5">
           {CANVAS_MODES.map((m, i) => (
             <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}

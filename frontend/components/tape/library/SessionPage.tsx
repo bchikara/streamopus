@@ -14,7 +14,10 @@ import { SessionMoments } from './SessionMoments';
 import { SessionTranscript } from './SessionTranscript';
 import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
-import { length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
+import { canEdit, length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
+import { PrepStatus } from './PrepNote';
+import { LoadFailed } from '../states/LoadFailed';
+import { SessionSkeleton } from '../states/Skeleton';
 
 /**
  * One session, opened. Modes on the same object rather than separate pages
@@ -57,14 +60,14 @@ function Overview({ item, takeId, onTake, onMode }: { item: SessionDetail; takeI
       </div>
       <aside className="space-y-6">
         <dl className="space-y-3 text-[15px]">
-          <div><dt className="text-[13px] text-[#6B6F76]">Recorded</dt><dd>{when(item.at)}</dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'Added' : 'Recorded'}</dt><dd>{when(item.at)}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
-          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p></dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p></dd></div>
         </dl>
         <div className="space-y-2">
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
-          {take.duration > 0 && <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} />}
+          {canEdit(take) ? <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} /> : take.prep && <PrepStatus prep={take.prep} />}
           <button type="button" onClick={() => onMode('files')} className={`w-full ${BTN_SECONDARY}`}>Get the files</button>
         </div>
       </aside>
@@ -73,7 +76,7 @@ function Overview({ item, takeId, onTake, onMode }: { item: SessionDetail; takeI
 }
 
 export function SessionPage({ sessionKey }: { sessionKey: string }) {
-  const { item, status, setItem } = useSessionDetail(sessionKey);
+  const { item, status, setItem, q } = useSessionDetail(sessionKey);
   const [mode, setMode] = useState<Mode>('overview');
   // `?take=<id>` opens the session on that take (the editor's back link returns to the take being edited).
   const asked = useSearchParams().get('take') ?? '';
@@ -95,9 +98,9 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
         <Link href={item ? `/dashboard/library?show=${item.showId}` : '/dashboard/library'} className={`inline-flex items-center gap-1.5 rounded text-[15px] text-[#4A4E55] hover:text-black ${FOCUS}`}>
           <ArrowLeft size={16} aria-hidden /> {item ? item.showName : 'Library'}
         </Link>
-        {status === 'loading' && <div className="mt-6 h-[420px] animate-pulse rounded-[24px] bg-[#F6F7F8]" aria-busy="true" aria-label="Loading this session" />}
+        {status === 'loading' && <SessionSkeleton />}
         {status === 'missing' && <p className="mt-6 text-[17px]">This session isn’t in your library. It may have been deleted.</p>}
-        {status === 'failed' && <p role="alert" className="mt-6 rounded-[16px] bg-[#FFF1EE] p-4 text-[15px] text-[#C42A14]">This session didn’t load. Reload the page to try again.</p>}
+        {status === 'failed' && q.error && <LoadFailed className="mt-6" error={q.error} what="this session" onRetry={q.retry} />}
         {item && (
           <>
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3">

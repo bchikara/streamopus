@@ -19,7 +19,7 @@ export interface EditSource {
   /** What /dashboard/library/<key> uses for this take's session (libraryController). */
   sessionKey: string;
   title: string;
-  /** Seconds, the longest track. Recording.duration is rounded to whole seconds, so it is only the fallback. */
+  /** Seconds, the longest track. Recording.duration (also kept to the millisecond) is the fallback before any track is ready. */
   duration: number;
   audioOnly: boolean;
   hasTranscript: boolean;
@@ -29,24 +29,27 @@ export interface EditSource {
 
 export interface OwnedRecording {
   _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; audioOnly?: boolean; transcriptId?: Id;
+  /** Added files only: false until the editor can play it (services/media/prepare.ts). */
+  prep?: { state?: string; editable?: boolean };
   participants?: Array<{ participantId?: Id; participantName?: string }>;
 }
 interface TrackLean {
   _id: Id; participantId?: Id; type: string; sourceType?: string; format?: string; duration?: number; width?: number; height?: number;
+  hasAudio?: boolean; proxy?: { status?: string };
 }
 
 /** The take when it is the caller's (its show belongs to them), otherwise null. Ids must be plain strings. */
 export async function ownedRecording(recordingId: unknown, userId: string): Promise<OwnedRecording | null> {
   if (typeof recordingId !== 'string' || !mongoose.Types.ObjectId.isValid(recordingId) || !mongoose.Types.ObjectId.isValid(userId)) return null;
   const recording = await Recording.findById(recordingId)
-    .select('projectId sessionId name duration audioOnly transcriptId participants').lean<OwnedRecording>();
+    .select('projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable').lean<OwnedRecording>();
   if (!recording || !(await Project.exists({ _id: recording.projectId, userId }))) return null;
   return recording;
 }
 
 async function playableTracks(recordingId: Id): Promise<TrackLean[]> {
   return Track.find({ recordingId, status: 'ready', isTranslatedTrack: { $ne: true } })
-    .select('participantId type sourceType format duration width height').sort({ createdAt: 1 }).lean<TrackLean[]>();
+    .select('participantId type sourceType format duration width height hasAudio proxy.status').sort({ createdAt: 1 }).lean<TrackLean[]>();
 }
 
 const longest = (tracks: TrackLean[]): number => tracks.reduce((max, t) => Math.max(max, Number.isFinite(t.duration) ? Number(t.duration) : 0), 0);
@@ -58,7 +61,9 @@ export async function sourceDuration(recording: OwnedRecording): Promise<number>
 
 function ref(t: TrackLean): MediaRef {
   return {
-    trackId: String(t._id), url: `/api/stream/track/${t._id}`, format: t.format ?? '', duration: t.duration ?? 0,
+    // The browser copy when there is one (an added file that would not play, or plays heavily); export reads the original.
+    trackId: String(t._id), url: `/api/stream/track/${t._id}${t.proxy?.status === 'ready' ? '?v=preview' : ''}`,
+    format: t.proxy?.status === 'ready' ? (t.type === 'audio' ? 'audio/mp4' : 'video/mp4') : t.format ?? '', duration: t.duration ?? 0,
     ...(t.width ? { width: t.width } : {}), ...(t.height ? { height: t.height } : {}),
   };
 }
@@ -80,7 +85,7 @@ function personFrom(id: string, name: string, own: TrackLean[]): SourcePerson {
   const sound = own.filter((t) => t.type === 'audio').sort((a, b) => soundRank(a) - soundRank(b))[0];
   const person: SourcePerson = { id, name };
   // No separate sound file: the editor plays the sound inside the picture file.
-  if (camera) person.video = { ...ref(camera), ...(sound ? {} : { hasAudio: true }) };
+  if (camera) person.video = { ...ref(camera), ...(sound || camera.hasAudio === false ? {} : { hasAudio: true }) };
   if (screen) person.screen = ref(screen);
   if (sound) person.audio = ref(sound);
   return person;

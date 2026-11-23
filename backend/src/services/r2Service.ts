@@ -53,6 +53,14 @@ export async function putFile(key: string, filePath: string, contentType = 'appl
   await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
 }
 
+/** Store a local file at a key without reading it into memory (large media: browser copies of uploads). */
+export async function putFileStreamed(key: string, filePath: string, contentType: string): Promise<number> {
+  const { size } = await fs.stat(filePath);
+  const { createReadStream } = await import('fs');
+  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: createReadStream(filePath), ContentType: contentType, ContentLength: size }));
+  return size;
+}
+
 /** Download a key to a local file. */
 export async function getFile(key: string, filePath: string): Promise<void> {
   const r = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));

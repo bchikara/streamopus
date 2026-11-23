@@ -71,8 +71,9 @@ function useLayerOps(doc: ReturnType<typeof useSceneDoc>, scene: Scene, selected
     find, pick, editLayers, patchMany,
     canPaste: clipboard.current.length > 0,
     add: (type: LayerType, name?: string) => addLayers([newLayer(type, name ? { name } : {})]),
-    /** From the catalogue: the kind's preset props (a widget's kind, a platform widget's name) on top of the type's. */
+    /** From the catalogue: the kind's preset props (a widget's kind, a platform widget's name) on top of the type's; a design adds all its layers. */
     addKind: (k: SourceKind, name: string) => {
+      if (k.layers) { addLayers(k.layers()); return; }
       const base = newLayer(k.type);
       const start = k.type === 'widget' ? widgetStart(String(k.props?.kind)) : {};
       addLayers([{ ...base, ...start, name, props: { ...base.props, ...(k.props ?? {}), ...(start.props ?? {}) } }]);

@@ -4,6 +4,7 @@ import { editorLimiter } from '../middleware/rateLimit';
 import { createExport, listExports } from '../controllers/editExportController';
 import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, listEdits, saveEdit } from '../controllers/editController';
 import { getEditCleanup } from '../controllers/editCleanupController';
+import { createVersion, deleteVersion, getVersion, listVersions, renameVersion, restoreVersion } from '../controllers/editVersionController';
 
 const router = express.Router();
 
@@ -17,5 +18,11 @@ router.post('/:id/duplicate', duplicateEdit);
 router.delete('/:id', deleteEdit);
 router.post('/:id/exports', createExport);
 router.get('/:id/exports', listExports);
+router.get('/:id/versions', listVersions);
+router.post('/:id/versions', editBodyLimit, createVersion);
+router.get('/:id/versions/:vid', getVersion);
+router.patch('/:id/versions/:vid', renameVersion);
+router.delete('/:id/versions/:vid', deleteVersion);
+router.post('/:id/versions/:vid/restore', restoreVersion);
 
 export default router;

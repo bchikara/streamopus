@@ -1,11 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
-import { assetUrl } from '@/lib/stage/assets';
 import type { Layer, Scene } from '@/lib/stage/scene';
 import { WidgetFields } from './WidgetFields';
+import { IMAGE_ACCEPT, MediaFields, SlideshowFields } from './MediaFields';
 import { ColorField } from './ColorField';
 import { FONTS } from '@/lib/stage/brand';
 
@@ -13,33 +12,52 @@ import { FONTS } from '@/lib/stage/brand';
 
 export const FIELD = 'w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] tabular-nums outline-none focus-visible:shadow-[0_0_0_3px_#C7F000]';
 export const LABEL = 'block text-[12px] text-[#6B6F76]';
-const CHECK = 'flex items-center gap-2 text-[13px]';
-const BTN = 'w-full rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium hover:bg-black hover:text-white disabled:opacity-40';
+export const CHECK = 'flex items-center gap-2 text-[13px]';
+export const BTN = 'w-full rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium hover:bg-black hover:text-white disabled:opacity-40';
 
 export type Edit = (patch: Partial<Layer>) => void;
 
-async function upload(file: File): Promise<string> {
+export type Want = 'image' | 'video' | 'sound';
+const MB = 1024 * 1024;
+const LIMIT: Record<Want, { bytes: number; text: string }> = {
+  image: { bytes: 8 * MB, text: 'Images can be up to 8 MB.' },
+  video: { bytes: 100 * MB, text: 'Videos can be up to 100 MB. Shorten it or export it at a lower quality.' },
+  sound: { bytes: 100 * MB, text: 'Sound files can be up to 100 MB.' },
+};
+
+/** Sends one file to the server, which decides by its content what it is; refusals come back in plain words. */
+export async function sendFile(path: string, file: File, want?: Want): Promise<Record<string, unknown>> {
   const form = new FormData();
+  if (want) form.append('want', want);
   form.append('file', file);
   const token = localStorage.getItem('token');
-  const r = await fetch(`${API_BASE_URL}/api/setups/assets`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
-  const d = (await r.json().catch(() => ({}))) as { url?: string; message?: string };
-  if (!d.url) throw new Error(d.message || 'Upload failed');
+  const r = await fetch(`${API_BASE_URL}${path}`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form }).catch(() => null);
+  if (!r) throw new Error('Could not reach Cue. Check your connection and try again.');
+  const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) throw new Error(typeof d.message === 'string' ? d.message : 'Upload failed. Try again.');
+  return d;
+}
+
+async function upload(file: File, want: Want): Promise<string> {
+  // Say no before sending 100 MB that would be refused anyway.
+  if (file.size > LIMIT[want].bytes) throw new Error(LIMIT[want].text);
+  const d = await sendFile('/api/setups/assets', file, want);
+  if (typeof d.url !== 'string') throw new Error('Upload failed. Try again.');
   return d.url;
 }
 
-export function FilePick({ accept, multiple, label, onFiles }: { accept: string; multiple?: boolean; label: string; onFiles: (urls: string[]) => void }) {
+export function FilePick({ accept, multiple, label, want, onFiles }: { accept: string; multiple?: boolean; label: string; want: Want; onFiles: (urls: string[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<string | null>(null);
   const pick = async (files: FileList | null) => {
     if (!files?.length) return;
     setState('Uploading…');
-    try { onFiles(await Promise.all(Array.from(files).map(upload))); setState(null); } catch (e) { setState(e instanceof Error ? e.message : 'Upload failed'); }
+    try { onFiles(await Promise.all(Array.from(files).map((f) => upload(f, want)))); setState(null); } catch (e) { setState(e instanceof Error ? e.message : 'Upload failed. Try again.'); }
     if (input.current) input.current.value = '';
   };
   return (
     <div>
-      <input ref={input} type="file" accept={accept} multiple={multiple} className="sr-only" onChange={(e) => void pick(e.target.files)} />
+      <input ref={input} type="file" accept={accept} multiple={multiple} className="sr-only" aria-label={label} onChange={(e) => void pick(e.target.files)} />
       <button type="button" onClick={() => input.current?.click()} className={BTN}>{label}</button>
       {state && <p role="status" className="mt-1 text-[12px] text-[#4A4E55]">{state}</p>}
     </div>
@@ -151,7 +169,7 @@ function GridFields({ p, set }: { p: Layer['props']; set: (v: Layer['props']) =>
   );
 }
 
-const Fit = ({ value, set }: { value: unknown; set: (v: string) => void }) => (
+export const Fit = ({ value, set }: { value: unknown; set: (v: string) => void }) => (
   <label className={LABEL}>Fit<select value={String(value)} onChange={(e) => set(e.target.value)} className={`${FIELD} mt-0.5`}><option value="contain">Fit inside</option><option value="cover">Fill and crop</option></select></label>
 );
 
@@ -173,30 +191,6 @@ function TextFields({ layer, preview, commit }: { layer: Layer; preview: Edit; c
       <div className="flex items-end gap-2">
         <div className="flex-1"><ColorField label="Background" value={String(p.background)} alpha="cc" onChange={(v) => set('background', v)} /></div>
         <button type="button" onClick={() => set('background', '#00000000')} className="pb-1.5 text-[12px] underline">None</button>
-      </div>
-    </>
-  );
-}
-
-function SlideshowFields({ layer, set }: { layer: Layer; set: (p: Layer['props']) => void }) {
-  const srcs = String(layer.props.srcs).split('|').filter(Boolean);
-  return (
-    <>
-      {srcs.length > 0 && (
-        <ul className="grid grid-cols-4 gap-1.5">
-          {srcs.map((s, i) => (
-            <li key={`${s}${i}`} className="group relative aspect-square overflow-hidden rounded-[8px] bg-[#F1F2F4]">
-              {/* eslint-disable-next-line @next/next/no-img-element -- presigned asset URL */}
-              <img src={assetUrl(s)} alt="" className="h-full w-full object-cover" />
-              <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => set({ srcs: srcs.filter((_, j) => j !== i).join('|') })} className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><X size={12} /></button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <FilePick accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple label={srcs.length ? 'Add more images' : 'Choose images'} onFiles={(urls) => set({ srcs: [...srcs, ...urls].slice(0, 20).join('|') })} />
-      <div className="grid grid-cols-2 gap-2">
-        <label className={LABEL}>Seconds each<input type="number" min={2} max={120} value={Number(layer.props.seconds)} onChange={(e) => e.target.value && set({ seconds: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>
-        <Fit value={layer.props.fit} set={(v) => set({ fit: v })} />
       </div>
     </>
   );
@@ -258,16 +252,14 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
         <CaptureTest kind="desktop" onTest={onTest} />
       </>
     );
-    case 'image': case 'video': return (
+    case 'image': return (
       <>
-        <FilePick accept={layer.type === 'image' ? 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml' : 'video/mp4,video/webm'} label={p.src ? 'Replace file' : `Choose ${layer.type === 'image' ? 'an image' : 'a video'}`} onFiles={([u]) => set({ src: u })} />
-        {layer.type === 'image' && (
-          <label className={CHECK}><input type="checkbox" checked={p.src === '@logo'} onChange={(e) => set({ src: e.target.checked ? '@logo' : '' })} /> Use the brand logo (changes with the brand)</label>
-        )}
+        <FilePick want="image" accept={IMAGE_ACCEPT} label={p.src ? 'Replace image' : 'Choose an image'} onFiles={([u]) => set({ src: u })} />
+        <label className={CHECK}><input type="checkbox" checked={p.src === '@logo'} onChange={(e) => set({ src: e.target.checked ? '@logo' : '' })} /> Use the brand logo (changes with the brand)</label>
         <Fit value={p.fit} set={(v) => set({ fit: v })} />
-        {layer.type === 'video' && <label className={CHECK}><input type="checkbox" checked={Boolean(p.loop)} onChange={(e) => set({ loop: e.target.checked })} /> Loop</label>}
       </>
     );
+    case 'video': return <MediaFields layer={layer} set={set} commit={commit} />;
     case 'slideshow': return <SlideshowFields layer={layer} set={set} />;
     case 'text': return <TextFields layer={layer} preview={preview} commit={commit} />;
     case 'color': return (

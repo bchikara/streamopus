@@ -23,6 +23,11 @@ export interface VideoJob {
   canvas: Canvas;
   inputFor: (trackId: string) => string;
   concurrency: number;
+  /** The chunk's added layers, drawn just before the chunk is rendered (renderOverlays.ts); `onFrames` counts frames drawn. */
+  overlay?: {
+    prepare: (chunk: Chunk, onFrames: (frames: number) => void) => Promise<{ list: string; rect: { x: number; y: number }; files: string[] } | null>;
+    drop: (made: { list: string; files: string[] } | null) => void;
+  };
 }
 
 const chunkPath = (ctx: RenderContext, job: VideoJob, c: Chunk) => path.join(ctx.workDir, `${job.name}_${String(c.index).padStart(5, '0')}.mp4`);
@@ -32,8 +37,14 @@ async function renderChunk(job: VideoJob, chunk: Chunk, ctx: RenderContext, onFr
   if (fs.existsSync(out)) { onFrame(chunk.frames); return; }
   const part = `${out}.part`;
   for (let attempt = 1; ; attempt++) {
+    let layer: Awaited<ReturnType<NonNullable<VideoJob['overlay']>['prepare']>> = null;
     try {
-      await runFfmpeg(chunkArgs(chunk, job.canvas, job.inputFor, part), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, f)) });
+      // With added layers, drawing them is the first half of the chunk's progress and ffmpeg the second.
+      const half = job.overlay ? 0.5 : 0;
+      if (job.overlay) layer = await job.overlay.prepare(chunk, (n) => onFrame(Math.floor(n * half)));
+      const overlay = layer ? { list: layer.list, x: layer.rect.x, y: layer.rect.y } : undefined;
+      await runFfmpeg(chunkArgs(chunk, job.canvas, job.inputFor, part, undefined, overlay), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, Math.floor(chunk.frames * half + f * (1 - half)))) });
+      job.overlay?.drop(layer);
       const probe = await probeMedia(part);
       if (probe.video?.frames !== chunk.frames) throw new Error(`Chunk ${chunk.index} holds ${probe.video?.frames} frames, planned ${chunk.frames}`);
       fs.renameSync(part, out);
@@ -41,6 +52,7 @@ async function renderChunk(job: VideoJob, chunk: Chunk, ctx: RenderContext, onFr
       return;
     } catch (error) {
       fs.rmSync(part, { force: true });
+      job.overlay?.drop(layer);
       if (error instanceof CancelledError || attempt >= 2) throw error;
       logger.warn('Export chunk failed, trying once more', { chunk: chunk.index, error: (error as Error).message });
       onFrame(0);

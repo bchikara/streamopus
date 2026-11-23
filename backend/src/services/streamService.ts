@@ -27,6 +27,7 @@ interface AccessTrack {
   format?: string;
   type?: string;
   recordingId?: unknown;
+  proxy?: { status?: string; key?: string };
 }
 interface AccessRecording {
   tracks?: AccessTrack[];
@@ -255,14 +256,18 @@ class StreamService {
     const { userId, trackId, range } = options;
 
     // 1. Validate access
-    const { authorized, track, s3Key } = await this.validateAccess(userId, trackId);
+    const access = await this.validateAccess(userId, trackId);
+    const { authorized, track } = access;
+    // ?v=preview: the browser copy of an added file when it has one (services/media/prepare.ts); otherwise the original.
+    const preview = req.query.v === 'preview' && track?.proxy?.status === 'ready' && track.proxy.key ? track.proxy : null;
+    const s3Key = preview?.key ?? access.s3Key;
 
     if (!authorized || !s3Key || !track) {
       res.status(403).json({ error: 'Access denied' });
       return;
     }
 
-    const mimeType = this.getMimeTypeFromTrack(track);
+    const mimeType = preview ? (track.type === 'audio' ? 'audio/mp4' : 'video/mp4') : this.getMimeTypeFromTrack(track);
     // ?download=<name>: saved under a readable name with the right extension (the page is on another origin, so <a download> alone is ignored).
     const downloadAs = typeof req.query.download === 'string' ? req.query.download.replace(/[^\w .()-]/g, '').trim().slice(0, 120) : '';
     if (downloadAs) res.setHeader('Content-Disposition', `attachment; filename="${downloadAs}.${extensionFor(mimeType)}"`);

@@ -5,7 +5,13 @@ import { AddedPanel } from './overlays/AddedPanel';
 import { ADDED_PANEL, LAYOUT_PANEL } from './overlays/ops';
 import { PeoplePanel } from './PeoplePanel';
 import { EditorTranscript } from './transcript/EditorTranscript';
-import { FileText } from 'lucide-react';
+import { Captions, FileText } from 'lucide-react';
+import { CAPTIONS_PANEL } from './captions/CaptionLayer';
+import { CaptionsPanel } from './captions/CaptionsPanel';
+import { History, Music } from 'lucide-react';
+import { SOUND_PANEL } from './sound/ops';
+import { SoundPanel } from './sound/SoundPanel';
+import { VERSIONS_PANEL, VersionsPanel } from './versions/VersionsPanel';
 
 /**
  * The right-hand panels. To add one (Transcript, Captions, Music,
@@ -15,6 +21,9 @@ import { FileText } from 'lucide-react';
 export const SIDE_PANELS: SidePanel[] = [
   { id: 'people', label: 'People', Icon: Users, Panel: PeoplePanel },
   { id: 'transcript', label: 'Transcript', Icon: FileText, Panel: EditorTranscript },
+  { id: CAPTIONS_PANEL, label: 'Captions', Icon: Captions, Panel: CaptionsPanel },
   { id: LAYOUT_PANEL, label: 'Layout', Icon: LayoutGrid, Panel: LayoutPanel },
   { id: ADDED_PANEL, label: 'Added', Icon: Layers, Panel: AddedPanel },
+  { id: SOUND_PANEL, label: 'Sound', Icon: Music, Panel: SoundPanel },
+  { id: VERSIONS_PANEL, label: 'Versions', Icon: History, Panel: VersionsPanel },
 ];

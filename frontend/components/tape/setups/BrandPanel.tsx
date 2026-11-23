@@ -88,7 +88,7 @@ function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- the creator's own uploaded file */}
           {draft.logo ? <img src={assetUrl(draft.logo)} alt="Brand logo" className="h-12 max-w-[140px] rounded-[8px] bg-[#F1F2F4] object-contain p-1" /> : <span className="text-[14px] text-[#6B6F76]">No logo yet. Image sources set to “Brand logo” show it.</span>}
-          <div className="w-40"><FilePick accept="image/*" label={draft.logo ? 'Replace logo' : 'Upload logo'} onFiles={(u) => u[0] && patch({ logo: u[0] })} /></div>
+          <div className="w-40"><FilePick want="image" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" label={draft.logo ? 'Replace logo' : 'Upload logo'} onFiles={(u) => u[0] && patch({ logo: u[0] })} /></div>
           {draft.logo && <button type="button" onClick={() => patch({ logo: '' })} className={`text-[13px] underline ${FOCUS}`}>Remove</button>}
         </div>
       </section>

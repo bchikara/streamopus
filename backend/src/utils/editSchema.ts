@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import { sanitizeLayer, type Layer } from './sceneSchema';
+import { anchoredAt } from './editSounds';
+import { sanitizeCaptions, type EditCaptions } from './captionSchema';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -22,6 +24,9 @@ export interface EditOverlay { id: string; start: number; end: number; layer: La
 export interface EditSound {
   id: string; src: string; name: string; at: number; start: number; end: number; volume: number;
   fadeIn?: number; fadeOut?: number; duck?: boolean;
+  /** Music or a sound effect (the editor's defaults differ). */ kind?: 'music' | 'effect';
+  /** Kept with this SOURCE moment: `at` follows it through cuts (utils/editSounds.ts anchoredAt). */ anchor?: number;
+  /** Present while muted (volume 0): the volume it returns to. */ unmuteTo?: number;
 }
 export interface EditDoc {
   v: 1;
@@ -36,7 +41,8 @@ export interface EditDoc {
   overlays: EditOverlay[];
   /** Added sound, placed on EDITED time. */
   sounds: EditSound[];
-  captions: { on: boolean; style: string };
+  /** Look, fixes and hidden words (utils/captionSchema.ts). */
+  captions: EditCaptions;
   audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean };
 }
 
@@ -134,7 +140,7 @@ function overlays(raw: unknown[], duration: number): EditOverlay[] {
   return out;
 }
 
-function sounds(raw: unknown[]): EditSound[] {
+function sounds(raw: unknown[], duration: number, kept: EditClip[]): EditSound[] {
   const id = idMaker();
   const out: EditSound[] = [];
   for (const item of raw) {
@@ -150,6 +156,9 @@ function sounds(raw: unknown[]): EditSound[] {
     if (finite(item.fadeIn)) sound.fadeIn = clamp(item.fadeIn, 0, MAX_FADE_SEC);
     if (finite(item.fadeOut)) sound.fadeOut = clamp(item.fadeOut, 0, MAX_FADE_SEC);
     if (typeof item.duck === 'boolean') sound.duck = item.duck;
+    if (item.kind === 'music' || item.kind === 'effect') sound.kind = item.kind;
+    if (finite(item.anchor)) { sound.anchor = clamp(item.anchor, 0, duration); sound.at = anchoredAt(kept, sound.anchor); }
+    if (sound.volume === 0 && finite(item.unmuteTo)) sound.unmuteTo = clamp(item.unmuteTo, 0, 2);
     out.push(sound);
   }
   return out;
@@ -174,7 +183,6 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number): Sanitiz
 
     const kept = clips(list(input.clips), duration);
     if (kept.length === 0) return { ok: false, message: 'Keep at least one part of the take.' };
-    const captions = isObject(input.captions) ? input.captions : {};
     const audio = isObject(input.audio) ? input.audio : {};
     const doc: EditDoc = {
       v: 1,
@@ -183,11 +191,8 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number): Sanitiz
       people: people(input.people),
       layouts: layouts(list(input.layouts), duration),
       overlays: overlays(list(input.overlays), duration),
-      sounds: sounds(list(input.sounds)),
-      captions: {
-        on: captions.on === true,
-        style: typeof captions.style === 'string' && /^[\w-]{1,40}$/.test(captions.style) ? captions.style : 'default',
-      },
+      sounds: sounds(list(input.sounds), duration, kept),
+      captions: sanitizeCaptions(input.captions, duration),
       audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}) },
     };
     return { ok: true, doc };

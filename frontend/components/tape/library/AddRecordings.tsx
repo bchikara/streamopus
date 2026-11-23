@@ -21,7 +21,21 @@ import type { LibraryShow } from './data';
  */
 
 const DIRECT_LIMIT = 10 * 1024 * 1024;
+/** The server's ceiling for one added file (backend UPLOAD_MAX_GB, default 10); it refuses larger ones too. */
+const MAX_GB = 10;
 const NEW = '__new__';
+const MEDIA_EXT = /\.(mp4|mov|m4v|webm|mkv|avi|mts|m2ts|3gp|mp3|wav|m4a|aac|ogg|oga|opus|flac|aif|aiff|caf|wma|wmv)$/i;
+
+/**
+ * Worth sending: the browser says audio or video, or it gave no type (or a
+ * generic one) for a file named like media or with no extension at all. The
+ * server reads the content and refuses anything that is not a recording.
+ */
+function looksLikeMedia(f: File): boolean {
+  if (f.type.startsWith('video/') || f.type.startsWith('audio/')) return true;
+  if (f.type && f.type !== 'application/octet-stream') return false;
+  return MEDIA_EXT.test(f.name) || !f.name.includes('.');
+}
 
 interface Item { file: File; progress: number; state: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
 
@@ -82,8 +96,11 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
 
   const add = (list: FileList | File[] | null) => {
     const all = Array.from(list ?? []);
-    const files = all.filter((f) => f.type.startsWith('video/') || f.type.startsWith('audio/'));
-    if (files.length < all.length) setError('Only video and audio files can be added.'); else setError('');
+    const media = all.filter(looksLikeMedia);
+    const files = media.filter((f) => f.size <= MAX_GB * 1024 ** 3);
+    if (media.length < all.length) setError('Only video and audio files can be added.');
+    else if (files.length < media.length) setError(`Files can be up to ${MAX_GB} GB each.`);
+    else setError('');
     setItems((cur) => [...cur, ...files.filter((f) => !cur.some((c) => c.file.name === f.name && c.file.size === f.size)).map((file) => ({ file, progress: 0, state: 'waiting' as const }))]);
   };
   const patch = (n: number, p: Partial<Item>) => setItems((cur) => cur.map((it, i) => (i === n ? { ...it, ...p } : it)));
@@ -148,8 +165,9 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
             className={`grid place-items-center rounded-[20px] border-2 border-dashed px-6 py-8 text-center ${over ? 'border-black bg-[#F6F7F8]' : 'border-[#C9CDD2]'}`}>
             <Upload size={22} aria-hidden />
             <p className="mt-2 text-[15px] font-medium">Drop files here</p>
+            <p className="mt-1 text-[13px] text-[#6B6F76]">Video or audio, up to {MAX_GB} GB each. Large files can resume if the upload stops.</p>
             <button type="button" disabled={busy} onClick={() => input.current?.click()} className={`mt-3 ${BTN_SECONDARY}`}>Choose files</button>
-            <input ref={input} type="file" accept="video/*,audio/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+            <input ref={input} type="file" accept="video/*,audio/*,.mkv,.avi,.mts,.flac,.opus,.m4a,.caf" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           </div>
           )}
 
@@ -178,7 +196,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E3E5E8] px-6 py-4">
-          <p className="text-[13px] text-[#6B6F76]">{busy ? 'Keep this tab open until every file is in.' : done ? 'All in. Transcripts can be made from each session.' : ' '}</p>
+          <p className="text-[13px] text-[#6B6F76]">{busy ? 'Keep this tab open until every file is in.' : done ? 'All in. Each file is being prepared for editing, and its transcript starts by itself.' : ' '}</p>
           {done
             ? <button type="button" onClick={onClose} className={BTN_PRIMARY}>Done</button>
             : <button type="button" onClick={() => void start()} disabled={busy || items.length === 0} className={BTN_PRIMARY}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {items.some((i) => i.state === 'failed') ? 'Try again' : `Add ${items.length || ''} ${items.length === 1 ? 'file' : 'files'}`.replace('  ', ' ')}</button>}

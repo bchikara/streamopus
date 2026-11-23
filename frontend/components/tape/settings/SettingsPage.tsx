@@ -12,6 +12,10 @@ import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEve
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
+import { useUserProfile } from '@/contexts/UserProfileContext';
+import { asLoadError } from '@/lib/net/loadError';
+import { LoadFailed } from '../states/LoadFailed';
+import { LinesSkeleton } from '../states/Skeleton';
 
 /**
  * Settings: a list of sections on the left and one section at a time on the
@@ -51,10 +55,19 @@ function Keys({ title, rows }: { title: string; rows: [string, string][] }) {
   );
 }
 
+/** Account rows need the profile: when it could not load, say so with Try again instead of blank fields. */
+function ProfileGate({ children }: { children: React.ReactNode }) {
+  const { user, error, loading, refetchUser } = useUserProfile();
+  if (user) return <>{children}</>;
+  if (error) return <LoadFailed error={asLoadError(error)} what="your account details" onRetry={() => void refetchUser()} />;
+  if (loading) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading your account" lines={5} /></div>;
+  return <>{children}</>;
+}
+
 function Section({ id }: { id: SectionId }) {
   const [reduce, setReduce] = useReduceMotion();
   switch (id) {
-    case 'account': return <AccountRows />;
+    case 'account': return <ProfileGate><AccountRows /></ProfileGate>;
     case 'plan': return <PlanSection />;
     case 'security': return (
       <Group>

@@ -100,3 +100,6 @@ e2e/.auth/
 
 # Local HTTPS certificate: made per machine by scripts/dev-cert.sh, never committed
 certs/
+
+# Playwright output when run from the repo root
+test-results/

@@ -88,14 +88,16 @@ export function startTalk(sessionId: string, by: string, withId: string): boolea
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive guestCan mayUnmute');
+  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive guestCan mayUnmute slides');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
   const picked = live ? (live.scenes.find((x) => x.id === s.live?.sceneId) ?? live.scenes[0]) : null;
   // Scene sources inside it travel with it, so the preview and the stream can draw them.
   const current = picked && live ? withNested(picked, live.scenes) : null;
-  const { active, pending } = await onAirVersion(sessionId, s, current);
+  const onAir = await onAirVersion(sessionId, s, current);
+  const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
+  const { pending } = onAir;
   activeScenes.set(sessionId, active ?? null);
   const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
   const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
@@ -140,6 +142,22 @@ async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; l
   // Just went on air, or switched scenes on air: what is on screen now is what goes out.
   await Session.updateOne({ _id: sessionId }, { $set: { 'live.pinned': { sceneId: current.id, scene: JSON.parse(JSON.stringify(current)), at: new Date() } } });
   return { active: current, pending: false };
+}
+
+/**
+ * The host's live slide position (socket slide:set) written into each
+ * click-to-advance slideshow of the on-air scene and the scenes inside it, so
+ * the studio preview and the stream draw the same picture with no extra
+ * channel. The setup itself keeps the starting picture.
+ */
+export function withSlides(scene: Scene, slides: Record<string, number> | undefined): Scene {
+  if (!slides || !Object.keys(slides).length) return scene;
+  const set = (x: Scene): Scene => ({
+    ...x,
+    layers: x.layers.map((l) => (l.type === 'slideshow' && l.props.advance === 'click' && typeof slides[l.id] === 'number' ? { ...l, props: { ...l.props, index: slides[l.id] } } : l)),
+    ...(x.nested ? { nested: x.nested.map(set) } : {}),
+  });
+  return set(scene);
 }
 
 /** People on stage in their saved seats; anyone without a seat yet (just brought on) sits after them. */

@@ -98,8 +98,11 @@ function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas,
   return { inputArgs, filters, out: base, inputs: n };
 }
 
+/** The chunk's added layers (renderOverlays.ts): a concat list of transparent PNGs, laid over the people at (x, y). */
+export interface OverlayInput { list: string; x: number; y: number }
+
 /** The ffmpeg arguments that render one chunk to `outPath` (picture only, exactly `chunk.frames` frames). */
-export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: string) => string, outPath: string, encoder: Encoder = ENCODER): string[] {
+export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: string) => string, outPath: string, encoder: Encoder = ENCODER, overlay?: OverlayInput): string[] {
   const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y'];
   const filters: string[] = [];
   const outs: string[] = [];
@@ -111,7 +114,15 @@ export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: stri
     outs.push(`[${g.out}]`);
     inputs += g.inputs;
   });
-  filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0,format=yuv420p[v]`);
+  if (overlay) {
+    // Each PNG is held for its frames by the list; put on the 30 fps grid and cut to the chunk's length, it lands on exactly the planned frames.
+    // It is converted to the blend's pixel format once per image, before the frame rate repeats it: converting after
+    // took 18 s for a 3600-frame chunk with a full-canvas layer against 7 s (5.8 s with no layer at all).
+    args.push('-f', 'concat', '-safe', '0', '-i', overlay.list);
+    filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0[people]`);
+    filters.push(`[${inputs}:v:0]format=yuva420p,fps=${FPS}:start_time=0,trim=end_frame=${chunk.frames},setpts=PTS-STARTPTS[layer]`);
+    filters.push(`[people][layer]overlay=x=${overlay.x}:y=${overlay.y}:eof_action=repeat,format=yuv420p[v]`);
+  } else filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0,format=yuv420p[v]`);
   args.push(
     '-filter_complex', filters.join(';'), '-map', '[v]', '-an',
     '-c:v', 'libx264', '-preset', encoder.preset, '-crf', String(encoder.crf), '-pix_fmt', 'yuv420p',

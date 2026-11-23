@@ -9,6 +9,7 @@ import { Track } from '../../models/Track';
 import { safeExt } from '../r2Service';
 import { CancelledError, probeMedia, type MediaProbe } from './ffmpegRun';
 import { downloadTo, inputLink, storedSize } from './storage';
+import { privateAddress } from './netGuard';
 
 /**
  * Gets an export's source files ready for ffmpeg. A small file is copied to
@@ -81,17 +82,8 @@ export async function prepareInputs(wanted: Array<{ trackId: string; role: Input
   return out;
 }
 
-function privateAddress(address: string): boolean {
-  if (net.isIPv6(address)) {
-    const a = address.toLowerCase();
-    return a === '::1' || a === '::' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe80') || a.startsWith('::ffff:');
-  }
-  const [a, b] = address.split('.').map(Number);
-  return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || a >= 224 || (a === 100 && b >= 64 && b <= 127);
-}
-
 /** Downloads an outside https sound. Addresses inside the network are refused, redirects are not followed, and the size is capped. */
-async function fetchOutside(url: string, filePath: string, signal: AbortSignal): Promise<void> {
+export async function fetchOutside(url: string, filePath: string, signal: AbortSignal): Promise<void> {
   const { hostname } = new URL(url);
   const found = net.isIP(hostname) ? [{ address: hostname }] : await dns.lookup(hostname, { all: true });
   if (found.length === 0 || found.some((f) => privateAddress(f.address))) throw new Error('address not allowed');

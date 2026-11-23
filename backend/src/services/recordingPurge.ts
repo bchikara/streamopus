@@ -13,6 +13,7 @@ import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { TrackPeaks } from '../models/TrackPeaks';
 import { purgeExports } from './export/exportStore';
+import { deleteVersions } from './editVersions';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -46,17 +47,19 @@ function storageKey(raw: string | undefined | null): string | null {
 
 async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
   const [tracks, clips] = await Promise.all([
-    Track.find({ recordingId }).select('s3Key url').lean<{ s3Key?: string; url?: string }[]>(),
+    Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
     Clip.find({ recordingId }).select('s3Key').lean<{ s3Key?: string }[]>(),
   ]);
   const trackKeys = tracks.flatMap((t) => [storageKey(t.s3Key), storageKey(t.url)]);
+  // Browser copies of added files (uploads/proxies/), not originals: never matched to an upload row below.
+  const proxyKeys = tracks.map((t) => storageKey(t.proxy?.key));
   const uploadQuery = target.tempRecordingId
     ? { $or: [{ recordingClientId: target.tempRecordingId }, { key: { $in: trackKeys.filter(Boolean) } }] }
     : { key: { $in: trackKeys.filter(Boolean) } };
   const uploads = await MultipartUpload.find(uploadQuery).select('key uploadId status')
     .lean<{ _id: unknown; key: string; uploadId: string; status: string }[]>();
   const keys = new Set<string>();
-  [...trackKeys, ...clips.map((c) => storageKey(c.s3Key)), storageKey(target.thumbnail), ...uploads.map((u) => storageKey(u.key))]
+  [...trackKeys, ...proxyKeys, ...clips.map((c) => storageKey(c.s3Key)), storageKey(target.thumbnail), ...uploads.map((u) => storageKey(u.key))]
     .forEach((k) => { if (k) keys.add(k); });
   return { keys, uploads };
 }
@@ -88,6 +91,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     ChapterSet.deleteMany({ recordingId }),
     // The video editor's edits of this take and its detailed waveforms.
     Edit.deleteMany({ recordingId }),
+    deleteVersions({ recordingId }),
     TrackPeaks.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
@@ -117,9 +121,11 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
 
   await Session.updateMany({ projectId }, { $unset: { projectId: 1 } });
   await purgeExports({ projectId });
+  const editIds = await Edit.find({ projectId }).distinct('_id');
   await Promise.all([
     Recording.deleteMany({ projectId }),
     Edit.deleteMany({ projectId }),
+    deleteVersions({ editIdIn: editIds }),
   ]);
   await Project.deleteOne({ _id: projectId });
   logger.info('Show deleted with its recordings', { projectId, recordings: recordings.length });

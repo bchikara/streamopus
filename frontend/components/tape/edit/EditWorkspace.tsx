@@ -5,6 +5,7 @@ import { loadPins, type Edit, type EditSource, type Pin } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { Splitter, useStoredSize } from '../setups/scenes/Splitter';
 import type { Editor, Selection } from './editor';
+import { CaptionLayer } from './captions/CaptionLayer';
 import { AddSource } from './overlays/AddSource';
 import { OverlayStage } from './overlays/OverlayStage';
 import { SIDE_PANELS } from './panels';
@@ -17,6 +18,8 @@ import { ConflictBar, ShortcutsDialog, TopBar } from './TopBar';
 import { useEditDoc } from './useEditDoc';
 import { useEditorKeys } from './useEditorKeys';
 import { useEditorOps } from './useEditorOps';
+import { soundLanes, soundsHeight } from './timeline/SoundRows';
+import { useAutoVersions } from './versions/useAutoVersions';
 import { usePlayer } from './usePlayer';
 import { SELECTED, FOCUS } from '../ui';
 
@@ -70,6 +73,7 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
   const [sideW, setSideW, resetSideW] = useStoredSize('edit-side', 300, 250, 460);
   const select = useCallback((s: Selection) => setSelection(s), []);
   const ops = useEditorOps(store, player, selection, select);
+  useAutoVersions(edit.id, store);
   const view = useRef<TimelineView | null>(null);
   useEffect(() => { let alive = true; void loadPins(source.recordingId).then((p) => { if (alive) setPins(p); }); return () => { alive = false; }; }, [source.recordingId]);
 
@@ -80,6 +84,7 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
     if (selection?.kind === 'range' && selection.to > total + 0.001) setSelection(null);
     if (selection?.kind === 'overlay' && !store.doc.overlays.some((o) => o.id === selection.id)) setSelection(null);
     if (selection?.kind === 'layout' && !store.doc.layouts.some((l) => l.id === selection.id)) setSelection(null);
+    if (selection?.kind === 'sound' && !store.doc.sounds.some((s) => s.id === selection.id)) setSelection(null);
   }, [selection, store.doc, total]);
   const { notice, clearNotice } = store;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2400); return () => window.clearTimeout(t); }, [notice, clearNotice]);
@@ -92,7 +97,7 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
   useEditorKeys(editor, view, toggleHelp, help || adding);
   const Panel = (SIDE_PANELS.find((p) => p.id === panel) ?? SIDE_PANELS[0]).Panel;
   // The timeline grows by itself for the first rows of added sources (up to four), so they are seen without scrolling; past that it scrolls.
-  const timelineShown = Math.max(timelineH, editor ? timelineNeeds(source.people.length, Math.min(4, overlayLanes(editor).count)) : 0);
+  const timelineShown = Math.max(timelineH, editor ? timelineNeeds(source.people.length, Math.min(4, overlayLanes(editor).count)) + soundsHeight(Math.min(2, soundLanes(store.doc).count)) : 0);
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
@@ -102,7 +107,7 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
         <>
           <div className="flex min-h-0 flex-1">
             <div className="relative flex min-w-0 flex-1 flex-col">
-              <Preview editor={editor} overlay={<OverlayStage editor={editor} />} />
+              <Preview editor={editor} overlay={<OverlayStage editor={editor} />} captions={<CaptionLayer editor={editor} />} />
               <p aria-live="polite" className={`pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
             </div>
             <Splitter axis="x" invert label="Resize the side panel" size={sideW} onSize={setSideW} onReset={resetSideW} />

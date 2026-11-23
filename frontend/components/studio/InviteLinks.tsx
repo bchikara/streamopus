@@ -1,9 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, Copy, RefreshCw } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { failureOfResponse } from '@/lib/net/loadError';
+import { useApiData } from '@/lib/net/useApiData';
+import { LoadFailed } from '@/components/tape/states/LoadFailed';
 
 /**
  * The two ways in, as two links (StreamYard / Riverside pattern: the role is
@@ -32,16 +35,13 @@ function toLinks(d: { guest: string; producer: string }): Links {
 }
 
 function useInviteLinks(sessionId: string) {
-  const [links, setLinks] = useState<Links | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    fetch(`${API_BASE_URL}/api/sessions/${sessionId}/invite-links`, { credentials: 'include', headers: authHeaders() })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d: { guest: string; producer: string }) => { if (alive) setLinks(toLinks(d)); })
-      .catch((e) => { logger.error('Invite links failed', e); if (alive) setFailed(true); });
-    return () => { alive = false; };
-  }, [sessionId]);
+  const q = useApiData<Links>(`studio-invite-links:${sessionId}`, async () => {
+    const r = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/invite-links`, { credentials: 'include', headers: authHeaders() });
+    if (!r.ok) { logger.error('Invite links failed', r.status); throw failureOfResponse(r); }
+    return toLinks((await r.json()) as { guest: string; producer: string });
+  });
+  const links = q.data ?? null;
+  const setLinks = q.setData;
 
   const reset = async (which: Which): Promise<boolean> => {
     try {
@@ -59,7 +59,7 @@ function useInviteLinks(sessionId: string) {
       return false;
     }
   };
-  return { links, failed, reset };
+  return { links, q, reset };
 }
 
 function LinkRow({ label, hint, url, compact, onReset }: { label: string; hint: string; url: string | null; compact?: boolean; onReset: () => Promise<boolean> }) {
@@ -129,10 +129,8 @@ function LinkRow({ label, hint, url, compact, onReset }: { label: string; hint: 
 }
 
 export function InviteLinks({ sessionId, compact }: { sessionId: string; compact?: boolean }) {
-  const { links, failed, reset } = useInviteLinks(sessionId);
-  if (failed) {
-    return <p role="alert" className="text-[14px] text-[#C42A14]">Could not load your invite links. Close this and try again.</p>;
-  }
+  const { links, q, reset } = useInviteLinks(sessionId);
+  if (!links && q.error) return <LoadFailed error={q.error} what="your invite links" onRetry={q.retry} compact />;
   return (
     <div className={`text-left ${compact ? 'space-y-3' : 'space-y-4'}`}>
       <LinkRow label="Guests" hint="on camera, no account needed" url={links?.guest ?? null} compact={compact} onReset={() => reset('guest')} />

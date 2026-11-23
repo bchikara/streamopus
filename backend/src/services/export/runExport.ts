@@ -23,7 +23,7 @@ import { deleteExportFiles, uploadFile } from './storage';
  */
 
 /** Bumped when the renderer changes what a chunk looks like, so half-finished work from an older version is thrown away. */
-const ENGINE = 'export-1';
+const ENGINE = 'export-2';
 const SAVE_EVERY_MS = 2000;
 const GENERIC = 'The export could not be finished. Try again.';
 const GONE = 'The recording this edit was made from is no longer there.';
@@ -75,6 +75,7 @@ async function loadJob(row: ExportRow, workDir: string, signal: AbortSignal, rep
   return {
     doc: { ...doc, people: doc.people ?? {} }, source, name: row.name, workDir, signal, report,
     resolution: (row.resolution ?? '1080p') as Resolution, audioFormat: (row.format === 'mp4' ? 'mp3' : row.format) as AudioFormat,
+    userId: String(row.userId),
   };
 }
 
