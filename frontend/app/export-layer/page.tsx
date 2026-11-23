@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { fontsHref, type Brand } from '@/lib/stage/brand';
 import type { Layer, Scene } from '@/lib/stage/scene';
@@ -8,6 +8,8 @@ import type { EditFormat, EditOverlay } from '@/lib/edit/doc';
 import type { Setup } from '@/components/tape/setups/api';
 import { kitFrom, type EditorKit } from '@/components/tape/edit/overlays/kit';
 import { OverlayLayer, drawn } from '@/components/tape/edit/overlays/OverlayStage';
+import { frameOf, MotionBox } from '@/components/tape/edit/overlays/MotionBox';
+import { typed, type MotionFrame } from '@/lib/edit/overlayMotion';
 import { captionKeys, cuesOf, ExportCaptions, type CaptionPayload } from './captions';
 
 /**
@@ -28,12 +30,14 @@ import { captionKeys, cuesOf, ExportCaptions, type CaptionPayload } from './capt
  * ffmpeg at the overlay's clock. Web pages and custom widgets run on a clock
  * the worker injects into their frames and moves one frame at a time
  * (backend services/export/timeShim.ts). Captions are drawn above the
- * overlays at the frame's edited time (captions.tsx).
+ * overlays at the frame's edited time (captions.tsx). Entry and exit
+ * animations are drawn by the preview's own MotionBox at the clock the worker
+ * planned (`anim`), so they match the editor frame for frame.
  */
 
 interface Payload { format: EditFormat; canvas: { w: number; h: number }; overlays: EditOverlay[]; setups: Setup[]; brands: Brand[]; captions?: CaptionPayload }
 /** One overlay on the frame being drawn. `run` counts its appearances: a web page starts again each time, as in the preview. */
-interface Item { id: string; run: number; tenths: number; clockMs: number; frameSrc?: string }
+interface Item { id: string; run: number; tenths: number; clockMs: number; frameSrc?: string; /** Entry/exit animation clock: seconds shown and seconds seen in all (MotionBox.tsx). */ anim?: { at: number; total: number } }
 interface ExportApi {
   load: (p: Payload) => void;
   /** `caption.at`: the frame's EDITED time (null: no caption); `fadeMs`: how far into the colour fade after its last change. */
@@ -94,6 +98,12 @@ function holdFades(fadeMs: number): void {
   for (const a of layer.getAnimations({ subtree: true })) { a.pause(); a.currentTime = fadeMs; }
 }
 
+/** An overlay in its animation box, at the clock the worker planned for this frame (the preview's MotionBox rule). */
+function Moving({ o, item, format, children }: { o: EditOverlay; item: Item; format: EditFormat; children: (frame: MotionFrame | null) => ReactNode }) {
+  const frame = item.anim ? frameOf(o, item.anim.at, item.anim.total, format) : null;
+  return <MotionBox frame={frame}>{children(frame)}</MotionBox>;
+}
+
 function Canvas({ payload, kit, items, captionAt }: { payload: Payload; kit: EditorKit; items: Item[]; captionAt: number | null }) {
   const cues = useMemo(() => (payload.captions ? cuesOf(payload.captions, payload.format) : []), [payload]);
   const byId = new Map(payload.overlays.map((o) => [o.id, o]));
@@ -107,7 +117,7 @@ function Canvas({ payload, kit, items, captionAt }: { payload: Payload; kit: Edi
           if (!o) return null;
           return (
             <div key={`${item.id}:${item.run}`} data-export-item={item.id} className="absolute inset-0">
-              <OverlayLayer layer={layerOf(o, item)} tenths={item.tenths} brand={kit.brand} scenes={scenesAt(kit.drawable, item.tenths / 10)} format={payload.format} mode="live" />
+              <Moving o={o} item={item} format={payload.format}>{(frame) => <OverlayLayer layer={typed(layerOf(o, item), frame)} tenths={item.tenths} brand={kit.brand} scenes={scenesAt(kit.drawable, item.tenths / 10)} format={payload.format} mode="live" />}</Moving>
             </div>
           );
         })}

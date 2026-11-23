@@ -118,6 +118,12 @@ async function crossfadeJoins(fd: fs.promises.FileHandle, cuts: Array<SliceCut &
   for (let i = 0; i + 1 < cuts.length; i++) {
     const before = cuts[i];
     const after = cuts[i + 1];
+    // Not side by side in the edit (another source plays between them): each fades on its own, into and out of silence.
+    if (before.destSample + before.samples !== after.destSample) {
+      await fadeEnd(fd, before, 'out', channels);
+      await fadeEnd(fd, after, 'in', channels);
+      continue;
+    }
     const h = Math.min(H, Math.floor(Math.min(before.samples, after.samples) / 2));
     if (h <= 0) continue;
     const position = (after.destSample - h) * frame;

@@ -54,6 +54,9 @@ EXPORT_BROWSER_PATH=/path/to/chrome-headless-shell
    for two hours is drawn once per two-minute chunk; tickers, videos, web pages and
    widgets are drawn every frame they are on screen. Captions add their own changes
    (asked from the page's own caption engine), including the 150 ms colour fade.
+   Entry and exit animations (`utils/overlayMotion.ts`, drawn by the editor's own
+   `MotionBox.tsx`) are drawn frame by frame while they run and held the rest of the
+   time; a slide widens the captured area to the edge it comes from.
 2. `renderOverlays.ts` opens `frontend/app/export-layer` per chunk, hands it the overlays,
    the owner's setups and brand, and the captions, draws each stretch with `show` and
    takes a transparent PNG of the part of the canvas they can paint

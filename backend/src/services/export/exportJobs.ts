@@ -6,8 +6,9 @@ import type { EditDoc } from '../../utils/editSchema';
 import { ExportError, prepareInputs, prepareSounds, type InputRole, type PreparedInput } from './inputs';
 import { AUDIO_EXT, AUDIO_MIME, plannedSounds, sliceCuts, type AudioFormat } from './planAudio';
 import { planChunks } from './planChunks';
-import { allows4k, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, soundTrackOf, type AudioCut, type Resolution, type Voice } from './planTimeline';
+import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
 import { mixAudio, slicePerson, type Loudness } from './renderAudio';
+import { voiceInput } from './cleanVoices';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
 import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
@@ -23,6 +24,8 @@ import { closeOverlayJob, dropChunkOverlay, overlayForChunk, prepareOverlayJob, 
 export type Report = (fraction: number) => void;
 export interface JobEnv {
   doc: EditDoc; source: EditSource; name: string; workDir: string; signal: AbortSignal; report: Report;
+  /** The edit's take and every added source it plays from (planTimeline.ts planSources); the take is first. */
+  sources: PlanSource[];
   resolution: Resolution; audioFormat: AudioFormat;
   /** The edit's owner: their setups and brand style the added layers. */
   userId: string;
@@ -40,10 +43,12 @@ const NOTHING = 'This edit has nothing in it to export.';
 async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: number, inputs: Map<string, PreparedInput>, e: JobEnv, report: Report) {
   const out: Array<{ path: string; channels: number; gain: number; personId: string }> = [];
   for (const [i, v] of voices.entries()) {
-    const input = inputs.get(v.trackId) as PreparedInput;
+    // Sound clean-up (cleanVoices.ts): the cleaned copy of this person's sound when the edit asks for it.
+    const input = await voiceInput(v.trackId, inputs, e);
     const channels = Math.min(2, Math.max(1, input.probe.audio?.channels ?? 1));
-    const file = path.join(e.workDir, `voice_${v.personId}.pcm`);
-    if (!fs.existsSync(file)) await slicePerson(input.input, channels, sliceCuts(cuts), totalSamples, file, e, span(report, i / voices.length, (i + 1) / voices.length), input.probe.audio?.leadSec ?? 0);
+    // A person can be in several sources: each source's sound of them is its own file, silent where another source plays.
+    const file = path.join(e.workDir, `voice_${v.source}_${v.personId}.pcm`);
+    if (!fs.existsSync(file)) await slicePerson(input.input, channels, sliceCuts(cutsOfSource(cuts, v.source)), totalSamples, file, e, span(report, i / voices.length, (i + 1) / voices.length), input.probe.audio?.leadSec ?? 0);
     out.push({ path: file, channels, gain: v.gain, personId: v.personId });
   }
   report(1);
@@ -87,8 +92,8 @@ async function videoOverlays(e: JobEnv, cuts: AudioCut[]): Promise<{ tracks: Ove
 const soundInputs = (voices: Voice[]): Array<{ trackId: string; role: InputRole }> => voices.map((v) => ({ trackId: v.trackId, role: 'sound' as const }));
 
 export async function videoJob(e: JobEnv): Promise<JobResult> {
-  if (e.resolution === '4k' && !allows4k(e.source)) throw new ExportError(NOT_4K);
-  const plan = planTimeline(e.doc, e.source, e.resolution);
+  if (e.resolution === '4k' && !allows4k(e.sources)) throw new ExportError(NOT_4K);
+  const plan = planTimeline(e.doc, e.sources, e.resolution);
   if (plan.totalFrames === 0) throw new ExportError(NOTHING);
   const tiles = plan.segments.flatMap((s) => s.tiles).filter((t) => t.trackId);
   if (tiles.length === 0) throw new ExportError(NO_PICTURE);
@@ -96,7 +101,7 @@ export async function videoJob(e: JobEnv): Promise<JobResult> {
   const inputs = await prepareInputs(wanted, e.workDir, e.signal, span(e.report, 0, 0.04));
   const audioPath = path.join(e.workDir, 'mix.m4a');
   const loudness = await makeMix(e, plan, inputs, 'm4a', audioPath, span(e.report, 0.04, 0.14));
-  const layers = await prepareOverlayJob(e.doc, e.userId, e.source.recordingId, plan.cuts, plan.canvas, e.workDir, e.signal);
+  const layers = await prepareOverlayJob(e.doc, e.userId, e.sources.map((s) => ({ key: s.key, at: s.at })), plan.cuts, plan.canvas, e.workDir, e.signal);
   try {
     const parts = await renderChunks({
       name: 'v', chunks: planChunks(plan.segments), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
@@ -115,7 +120,7 @@ export async function videoJob(e: JobEnv): Promise<JobResult> {
 }
 
 export async function audioJob(e: JobEnv): Promise<JobResult> {
-  const plan = planTimeline(e.doc, e.source, '720p');
+  const plan = planTimeline(e.doc, e.sources, '720p');
   if (plan.totalFrames === 0) throw new ExportError(NOTHING);
   const inputs = await prepareInputs(soundInputs(plan.voices), e.workDir, e.signal, span(e.report, 0, 0.1));
   const out = path.join(e.workDir, `export.${AUDIO_EXT[e.audioFormat]}`);
@@ -125,7 +130,7 @@ export async function audioJob(e: JobEnv): Promise<JobResult> {
   return { files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }], durationSec: plan.durationSec, skipped, ...(loudness ? { loudness } : {}) };
 }
 
-interface PersonWork { person: SourcePerson; label: string; steps: number }
+interface PersonWork { person: SourcePerson; source: string; label: string; steps: number }
 
 /** One person's files: their camera with their sound (MP4), or their sound alone (WAV), and their shared screen (MP4). No mix, no loudness change, no layout. */
 async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: Map<string, PreparedInput>, report: Report): Promise<LocalFile[]> {
@@ -137,18 +142,18 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
   const next = (weight: number): Report => { const r = span(report, step / w.steps, (step + weight) / w.steps); step += weight; return r; };
   let soundPath: string | null = null;
   if (soundId) {
-    const voice: Voice = { personId: p.id, name: p.name, trackId: soundId, gain: 1 };
+    const voice: Voice = { personId: p.id, name: p.name, trackId: soundId, gain: 1, source: w.source };
     const [sliced] = await sliceVoices([voice], cuts, totalFrames * SAMPLES_PER_FRAME, inputs, e, () => undefined);
     const format: AudioFormat = p.video ? 'm4a' : 'wav';
-    soundPath = path.join(e.workDir, `track_${p.id}.${AUDIO_EXT[format]}`);
+    soundPath = path.join(e.workDir, `track_${w.source}_${p.id}.${AUDIO_EXT[format]}`);
     await mixAudio({ voices: [sliced], sounds: [], totalSamples: totalFrames * SAMPLES_PER_FRAME, loudness: 'raw', format, outPath: soundPath }, e, next(1));
     fs.rmSync(sliced.path, { force: true });
     if (!p.video) files.push({ path: soundPath, name: `${label}.wav`, contentType: 'audio/wav', personId: p.id });
   }
   for (const [kind, media] of [['camera', p.video], ['screen', p.screen]] as const) {
     if (!media) continue;
-    const plan = planSolo(e.doc, media.trackId, inputs.get(media.trackId)?.probe.video ?? {}, p.id);
-    const name = `t_${p.id}_${kind}`;
+    const plan = planSolo(e.doc, media.trackId, inputs.get(media.trackId)?.probe.video ?? {}, p.id, e.sources, w.source);
+    const name = `t_${w.source}_${p.id}_${kind}`;
     const parts = await renderChunks({ name, chunks: planChunks(plan.segments), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY, inputFor: (id) => (inputs.get(id) as PreparedInput).input }, e, next(4));
     const out = path.join(e.workDir, `${name}.mp4`);
     const withSound = kind === 'camera' ? soundPath : null;
@@ -159,16 +164,26 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
   return files;
 }
 
+/**
+ * One entry per person per source that plays in the edit. A person in an added source gets the
+ * source's name in their file name ("Edit - Ana - Interview 2"), so two takes of one person stay apart;
+ * each file is as long as the edit, silent and black where the other source plays, so they line up.
+ */
+function trackWork(e: JobEnv, playing: Set<string>): PersonWork[] {
+  const used = new Map<string, number>();
+  return e.sources.filter((src) => playing.has(src.key)).flatMap((src, i) => src.people.filter((p) => p.video || p.screen || soundTrackOf(p)).map((p) => {
+    const base = i === 0 && src.at === 0 ? p.name : `${p.name} - ${(src.title || 'added file').replace(/\.[a-z0-9]{2,4}$/i, '')}`;
+    const count = (used.get(base) ?? 0) + 1;
+    used.set(base, count);
+    return { person: p, source: src.key, label: fileName(`${e.name} - ${base}${count > 1 ? ` ${count}` : ''}`), steps: (soundTrackOf(p) ? 1 : 0) + (p.video ? 4 : 0) + (p.screen ? 4 : 0) };
+  }));
+}
+
 export async function tracksJob(e: JobEnv): Promise<JobResult> {
-  const cuts = frameCuts(e.doc);
+  const cuts = frameCuts(e.doc, e.sources);
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
   if (totalFrames === 0) throw new ExportError(NOTHING);
-  const used = new Map<string, number>();
-  const work: PersonWork[] = e.source.people.filter((p) => p.video || p.screen || soundTrackOf(p)).map((p) => {
-    const count = (used.get(p.name) ?? 0) + 1;
-    used.set(p.name, count);
-    return { person: p, label: fileName(`${e.name} - ${p.name}${count > 1 ? ` ${count}` : ''}`), steps: (soundTrackOf(p) ? 1 : 0) + (p.video ? 4 : 0) + (p.screen ? 4 : 0) };
-  });
+  const work = trackWork(e, new Set(cuts.map((c) => c.source)));
   if (work.length === 0) throw new ExportError(NOTHING);
   const wanted = work.flatMap(({ person: p }) => [
     ...(p.video ? [{ trackId: p.video.trackId, role: 'picture' as const }] : []),
@@ -183,7 +198,7 @@ export async function tracksJob(e: JobEnv): Promise<JobResult> {
     files.push(...await personFiles(e, w, cuts, inputs, span(e.report, 0.05 + 0.9 * (before / all), 0.05 + 0.9 * ((before + w.steps) / all))));
     before += w.steps;
   }
-  // Separate tracks are each person's sound as recorded, for finishing elsewhere: loudness and the mix do not apply by design.
-  // Sound clean-up is something the edit asks for, so when it is on the export says it was left out.
-  return { files, durationSec: totalFrames / FPS, skipped: e.doc.audio.enhance ? ['enhance'] : [] };
+  // Separate tracks carry no mix and no loudness change by design. Sound clean-up, when the edit has it on, is applied to each
+  // person's file (sliceVoices), like the preview: turning it off gives the sound exactly as recorded.
+  return { files, durationSec: totalFrames / FPS, skipped: [] };
 }

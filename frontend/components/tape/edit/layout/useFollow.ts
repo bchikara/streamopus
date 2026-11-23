@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { api } from '@/lib/api';
 import { loadPeaks } from '@/lib/edit/api';
 import { followSpeaker, matchSpeakers, talksFromPeaks, talksFromWords, type FollowOptions, type PersonPeaks, type SpokenWord, type Talk } from '@/lib/edit/follow';
+import { SOURCE_STRIDE } from '@/lib/edit/doc';
 import { tidyLayouts } from '@/lib/edit/layouts';
 import { logger } from '@/lib/logger';
 import type { Editor } from '../editor';
@@ -60,7 +61,8 @@ export function useFollow(editor: Editor) {
       const made = followSpeaker(heard.talks, editor.source.duration, options);
       if (!made) { setState({ step: 'failed', message: 'Could not hear who is talking in this take.' }); return; }
       const { store } = editor;
-      const layouts = tidyLayouts(made.layouts);
+      // Follow works on the edit's own take; the layout changes of added sources (on their own slots) are kept.
+      const layouts = tidyLayouts([...made.layouts, ...store.current().layouts.filter((l) => l.at >= SOURCE_STRIDE)]);
       store.commit({ ...store.current(), layouts }, 'Followed the speaker');
       editor.select(null);
       setState({ step: 'done', sections: layouts.length, from: heard.from });

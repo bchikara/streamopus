@@ -115,6 +115,7 @@ const t = clean({ v: 9, format: 'portrait', clips: many(1), captions: { on: true
 check(t.v === 1 && t.format === 'portrait' && t.captions.on && t.captions.style === 'bold-pop' && t.audio.loudness === '-14' && t.audio.enhance === true, 'top-level values kept', t);
 check(Object.keys(t).join() === 'v,format,clips,people,layouts,overlays,sounds,captions,audio', 'unknown top-level keys dropped', Object.keys(t));
 check(Object.keys(t.captions).join() === 'on,style' && Object.keys(t.audio).join() === 'loudness,enhance', 'unknown nested keys dropped');
+check(clean({ v: 1, clips: many(1), audio: { loudness: '-16', enhance: true, enhanceLevel: 'strong' } }).audio.enhanceLevel === 'strong' && !('enhanceLevel' in clean({ v: 1, clips: many(1), audio: { loudness: '-16', enhanceLevel: 'max' } }).audio), 'clean-up strength kept when light or strong, dropped otherwise');
 const u = clean({ format: 'imax', clips: many(1), captions: { on: 'yes', style: '<b>' }, audio: { loudness: '-99' } });
 check(u.format === 'landscape' && u.captions.on === false && u.captions.style === 'default' && u.audio.loudness === '-16' && !('enhance' in u.audio), 'bad top-level values fall back', u);
 

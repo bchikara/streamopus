@@ -2,6 +2,7 @@
 
 import { EyeOff, Plus } from 'lucide-react';
 import { kindOf } from '@/components/tape/setups/scenes/sources';
+import { axisEnd } from '@/lib/edit/doc';
 import { isWholeEdit, overlayPieces } from '@/lib/edit/overlays';
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_PRIMARY_SM, FOCUS, LIST_CARD } from '@/components/tape/ui';
@@ -33,7 +34,7 @@ export function AddedPanel({ editor }: { editor: Editor }) {
               const kind = kindOf(o.layer);
               const parts = overlayPieces(doc, o);
               const on = picked?.id === o.id;
-              const when = parts.length === 0 ? 'Cut' : isWholeEdit(o, source.duration) ? 'Whole edit' : `${timecode(parts[0].from)} to ${timecode(parts[parts.length - 1].to)}`;
+              const when = parts.length === 0 ? 'Cut' : isWholeEdit(o, axisEnd(store.doc, source.duration)) ? 'Whole edit' : `${timecode(parts[0].from)} to ${timecode(parts[parts.length - 1].to)}`;
               return (
                 <li key={o.id}>
                   <button type="button" data-testid="edit-added" aria-pressed={on} onClick={() => pickOverlay(editor, o.id, true)} className={`flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] ${on ? 'bg-[#EAF9A6]' : 'hover:bg-[#F6F7F8]'} ${FOCUS}`}>

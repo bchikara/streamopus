@@ -1,4 +1,5 @@
 import { peakBetween, tickStep, timecode } from '@/lib/edit/timeline';
+import { SOURCE_STRIDE } from '@/lib/edit/doc';
 import { GRIP_H, PAD_X, RULER_H, TRACK_TOP, type Block } from './geometry';
 import type { Wave } from './usePeaks';
 
@@ -8,7 +9,8 @@ import type { Wave } from './usePeaks';
  * pixels), so the cost is the same for a two-minute take and a two-hour one.
  */
 
-export interface Lane { wave: Wave | null; muted: boolean }
+/** One person's row. `wave`: their sound in the edit's own take; `waves`: in each added source, by its place on the source axis (lib/edit/doc.ts SOURCE_STRIDE). */
+export interface Lane { wave: Wave | null; waves?: ReadonlyMap<number, Wave | null>; muted: boolean }
 export interface Scene { width: number; height: number; scrollLeft: number; pps: number; total: number; blocks: Block[]; lanes: Lane[]; laneH: number; /** A clip being dragged to a new place: drawn last, moved by `dx`, over the others. */ lifted?: { id: string; dx: number } }
 
 const INK = '#2B2E33';
@@ -42,11 +44,14 @@ function drawLane(ctx: CanvasRenderingContext2D, s: Scene, lane: Lane, top: numb
   const mid = top + s.laneH / 2;
   const room = s.laneH - 6;
   ctx.fillStyle = lane.muted ? QUIET : INK;
-  if (!lane.wave || lane.wave.peaks.length === 0) { ctx.fillRect(from, Math.round(mid), Math.max(0, to - from), 1); return; }
-  const { peaks, per, top: loudest } = lane.wave;
+  // The clip's own source: its files are read at the time inside that source.
+  const offset = Math.floor((block.span.clip.start + 0.0005) / SOURCE_STRIDE) * SOURCE_STRIDE;
+  const wave = offset ? lane.waves?.get(offset) ?? null : lane.wave;
+  if (!wave || wave.peaks.length === 0) { ctx.fillRect(from, Math.round(mid), Math.max(0, to - from), 1); return; }
+  const { peaks, per, top: loudest } = wave;
   const secPerBar = BAR_PX / s.pps;
   for (let x = from; x < to; x += BAR_PX) {
-    const source = block.span.clip.start + (x + s.scrollLeft - block.x) / s.pps;
+    const source = block.span.clip.start - offset + (x + s.scrollLeft - block.x) / s.pps;
     const h = Math.max(1, (peakBetween(peaks, per, source, source + secPerBar) / loudest) * room);
     ctx.fillRect(x, mid - h / 2, BAR_PX - 0.5, h);
   }

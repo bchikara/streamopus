@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { sourceEndAt } from '@/lib/edit/anchor';
-import { editedToSource, totalLength, type EditOverlay } from '@/lib/edit/doc';
+import { axisEnd, editedToSource, totalLength, type EditOverlay } from '@/lib/edit/doc';
 import { DEFAULT_OVERLAY_SEC, isWholeEdit, moveOverlay, overlayPieces, setOverlaySpan, trimOverlay } from '@/lib/edit/overlays';
 import { timecode } from '@/lib/edit/timeline';
 import { assetUrl } from '@/lib/stage/assets';
@@ -66,18 +66,20 @@ export function Timing({ editor, overlay }: { editor: Editor; overlay: EditOverl
   const { store, source, player } = editor;
   const doc = store.doc;
   const parts = overlayPieces(doc, overlay);
-  const whole = isWholeEdit(overlay, source.duration);
+  // The whole edit spans every source (each on its own slot of the source axis).
+  const end = axisEnd(doc, source.duration);
+  const whole = isWholeEdit(overlay, end);
   const name = overlay.layer.name;
   const toPlayhead = () => {
     const t = Math.min(player.time, Math.max(0, totalLength(doc) - 0.1));
     const next = whole || parts.length === 0
-      ? setOverlaySpan(doc, overlay.id, editedToSource(doc, t), sourceEndAt(doc, Math.min(totalLength(doc), t + DEFAULT_OVERLAY_SEC)), source.duration)
+      ? setOverlaySpan(doc, overlay.id, editedToSource(doc, t), sourceEndAt(doc, Math.min(totalLength(doc), t + DEFAULT_OVERLAY_SEC)), end)
       : moveOverlay(doc, overlay.id, t, source.duration);
     if (next) store.commit(next, `Moved ${name} to the playhead`);
   };
   const wholeBox = (
     <label className="flex items-center gap-2 text-[13px]">
-      <input type="checkbox" checked={whole} onChange={(e) => { if (e.target.checked) { const next = setOverlaySpan(doc, overlay.id, 0, source.duration, source.duration); if (next) store.commit(next, `Showed ${name} for the whole edit`); } else toPlayhead(); }} />
+      <input type="checkbox" checked={whole} onChange={(e) => { if (e.target.checked) { const next = setOverlaySpan(doc, overlay.id, 0, end, end); if (next) store.commit(next, `Showed ${name} for the whole edit`); } else toPlayhead(); }} />
       Show for the whole edit
     </label>
   );

@@ -111,7 +111,7 @@ export function ExportForm({ source, store, exports }: { source: EditSource; sto
         </div>
       )}
       {kind === 'tracks' ? (
-        <p className={HINT}>Each person as their own file with the same cuts as this edit, in step with each other, for finishing in another editor. No mix, no layout, and the sound is left exactly as recorded.</p>
+        <p data-testid="export-tracks-hint" className={HINT}>Each person as their own file with the same cuts as this edit, in step with each other, for finishing in another editor. No mix and no layout. {store.doc.audio.enhance ? 'Sound clean-up is applied to each file; turn it off in Sound for the sound exactly as recorded.' : 'The sound is left exactly as recorded.'}</p>
       ) : (
         <div className="space-y-1.5">
           <p className={LABEL}>Loudness</p>

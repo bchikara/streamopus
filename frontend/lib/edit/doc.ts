@@ -18,7 +18,12 @@ export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen
 export interface EditClip { id: string; start: number; end: number }
 export interface EditPerson { hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number }
 export interface EditLayout { id: string; at: number; kind: LayoutKind; focus?: string }
-export interface EditOverlay { id: string; start: number; end: number; layer: Layer }
+export type MotionKind = 'fade' | 'rise' | 'slide' | 'pop' | 'wipe' | 'typewriter';
+/** The side a slide or wipe comes in from (entry) or goes out to (exit). */
+export type MotionDir = 'left' | 'right' | 'top' | 'bottom';
+/** An entry or exit animation (lib/edit/overlayMotion.ts): `sec` long, `dir` for slide and wipe. */
+export interface OverlayMotion { kind: MotionKind; sec: number; dir?: MotionDir }
+export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion }
 /**
  * An added sound (lib/edit/sounds.ts): `at` is EDITED seconds, `start`/`end` are seconds inside its file.
  * `anchor` (SOURCE seconds) keeps it with that moment of the take; `unmuteTo` is present while muted (volume 0).
@@ -37,7 +42,45 @@ export interface EditDoc {
   sounds: EditSound[];
   /** Look, fixes and hidden words: lib/edit/captionLook.ts; the cues: lib/edit/captions.ts. */
   captions: EditCaptions;
-  audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean };
+  /** `enhance`: sound clean-up on each voice; `enhanceLevel`: how strong (light when absent). */
+  audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean; enhanceLevel?: 'light' | 'strong' };
+  /**
+   * Other takes and added files of the show that clips play from; absent when there are none.
+   * SOURCE time is one axis for all of them: the edit's own take at 0, each added source at its own
+   * slot `at` (a multiple of SOURCE_STRIDE), `dur` long. So every rule here that works in source time
+   * (cuts, restore, overlays, layouts, captions, kept sounds) works for every source unchanged.
+   * Mirrors backend utils/editSchema.ts; lib/edit/sources.ts adds and places them.
+   */
+  sources?: EditSourceRef[];
+}
+export interface EditSourceRef { id: string; at: number; dur: number }
+
+/** Slot k of the source axis starts at k * SOURCE_STRIDE seconds (longer than any source may be). */
+export const SOURCE_STRIDE = 100000;
+/** A stretch of the source axis one source covers; `id` null is the edit's own take. */
+export interface SourceRange { id: string | null; at: number; end: number }
+
+/**
+ * The edit's own take (`duration` long) and each added source, as stretches of the source axis.
+ * Callers that only know an upper bound for the take (a number past the first slot) get the take
+ * up to its last clip.
+ */
+export function rangesOf(doc: Pick<EditDoc, 'clips' | 'sources'>, duration: number): SourceRange[] {
+  const mainEnd = duration < SOURCE_STRIDE ? duration : doc.clips.reduce((m, c) => (c.start < SOURCE_STRIDE ? Math.max(m, c.end) : m), 0);
+  return [{ id: null, at: 0, end: mainEnd }, ...(doc.sources ?? []).map((s) => ({ id: s.id, at: s.at, end: round3(s.at + s.dur) }))];
+}
+
+/** The end of the last source on the source axis: "the whole edit" for anything anchored to source time. */
+export function axisEnd(doc: Pick<EditDoc, 'clips' | 'sources'>, duration: number): number {
+  return rangesOf(doc, duration).reduce((m, r) => Math.max(m, r.end), 0);
+}
+
+/** The source a moment of the source axis belongs to (the take when it is before every slot). */
+export function rangeAt(doc: Pick<EditDoc, 'clips' | 'sources'>, duration: number, source: number): SourceRange {
+  const all = rangesOf(doc, duration);
+  let hit = all[0];
+  for (const r of all) if (r.at <= source + EPS && r.at >= hit.at) hit = r;
+  return hit;
 }
 
 /** The shortest clip the server keeps. */
@@ -148,11 +191,13 @@ export function trimBounds(doc: EditDoc, id: string, edge: ClipEdge, duration: n
   const clip = doc.clips.find((c) => c.id === id);
   if (!clip) return null;
   const others = doc.clips.filter((c) => c.id !== id);
+  // Never past the start or end of the clip's own source.
+  const own = rangeAt(doc, duration, clip.start);
   if (edge === 'start') {
-    const wall = others.filter((c) => c.end <= clip.start + EPS).reduce((m, c) => Math.max(m, c.end), 0);
+    const wall = others.filter((c) => c.end <= clip.start + EPS).reduce((m, c) => Math.max(m, c.end), own.at);
     return { min: wall, max: round3(clip.end - MIN_CLIP_SEC) };
   }
-  const wall = others.filter((c) => c.start >= clip.end - EPS).reduce((m, c) => Math.min(m, c.start), duration);
+  const wall = others.filter((c) => c.start >= clip.end - EPS).reduce((m, c) => Math.min(m, c.start), own.end);
   return { min: round3(clip.start + MIN_CLIP_SEC), max: wall };
 }
 
@@ -180,17 +225,20 @@ export function moveClip(doc: EditDoc, id: string, toIndex: number): EditDoc | n
 /** A part of the take no clip shows. `after` / `before`: the clips it sits between in the take, when they touch it. */
 export interface Removed { start: number; end: number; after?: string; before?: string }
 
-/** Everything cut from the take, in source order. */
+/** Everything cut from the take, in source order. With added sources, each one that plays is looked at on its own; one with no clip left is not part of the edit. */
 export function removedSections(doc: EditDoc, duration: number): Removed[] {
-  const sorted = [...doc.clips].sort((a, b) => a.start - b.start);
   const out: Removed[] = [];
-  let at = 0;
-  let prev: EditClip | undefined;
-  for (const c of sorted) {
-    if (c.start - at >= MIN_CLIP_SEC) out.push({ start: round3(at), end: round3(c.start), after: prev && Math.abs(prev.end - at) <= EPS ? prev.id : undefined, before: c.id });
-    if (c.end > at) { at = c.end; prev = c; }
+  for (const r of rangesOf(doc, duration)) {
+    const sorted = doc.clips.filter((c) => c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
+    if (r.id !== null && sorted.length === 0) continue;
+    let at = r.at;
+    let prev: EditClip | undefined;
+    for (const c of sorted) {
+      if (c.start - at >= MIN_CLIP_SEC) out.push({ start: round3(at), end: round3(c.start), after: prev && Math.abs(prev.end - at) <= EPS ? prev.id : undefined, before: c.id });
+      if (c.end > at) { at = c.end; prev = c; }
+    }
+    if (r.end - at >= MIN_CLIP_SEC) out.push({ start: round3(at), end: round3(r.end), after: prev?.id });
   }
-  if (duration - at >= MIN_CLIP_SEC) out.push({ start: round3(at), end: round3(duration), after: prev?.id });
   return out;
 }
 

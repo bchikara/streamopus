@@ -7,7 +7,8 @@ import { BTN_SECONDARY } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { TranscriptPanel } from './TranscriptPanel';
-import { useCleanupFetcher, useTranscript } from './useTranscriptData';
+import { useCleanupFetcher } from './useTranscriptData';
+import { retryEditWords, useEditWords } from '../captions/takeWords';
 
 /**
  * The transcript panel inside the editor (listed in ../panels.ts): fetches
@@ -37,13 +38,15 @@ const NOTE = 'p-4 text-[14px] leading-relaxed text-[#4A4E55]';
 
 export function EditorTranscript({ editor }: { editor: Editor }) {
   const { source, store, player, editId } = editor;
-  const { load, retry } = useTranscript(source.recordingId);
+  // The take's words, then each added source's at its place on the source axis (captions/takeWords.ts).
+  const { load } = useEditWords(editor.wordSources);
+  const retry = useCallback(() => retryEditWords(editor.wordSources), [editor.wordSources]);
   const cleanup = useCleanupFetcher(editId);
   const edited = useEditedTime(player, 10);
   const doc = store.doc;
   const sourceTime = useMemo(() => editedToSource(doc, edited), [doc, edited]);
   // A word's speaker label is the person's name today; ids are mapped too, for when the transcript carries them.
-  const speakers = useMemo(() => Object.fromEntries(source.people.map((p) => [p.id, p.name])), [source.people]);
+  const speakers = useMemo(() => Object.fromEntries(editor.sources.people.map((p) => [p.id, p.name])), [editor.sources.people]);
   const { commit, current } = store;
   const onChange = useCallback((next: EditDoc, label: string) => commit(next, label), [commit]);
   const onSeek = useCallback((sec: number) => player.seek(editedFor(current(), sec)), [player, current]);

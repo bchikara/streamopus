@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { sanitizeLayer, type Layer } from './sceneSchema';
 import { anchoredAt } from './editSounds';
 import { sanitizeCaptions, type EditCaptions } from './captionSchema';
+import { fitMotions, sanitizeMotion, type OverlayMotion } from './overlayMotion';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -20,7 +21,8 @@ export const LOUDNESS = ['off', '-14', '-16'] as const;
 export interface EditClip { id: string; start: number; end: number }
 export interface EditPerson { hidden?: boolean; muted?: boolean; volume?: number }
 export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
-export interface EditOverlay { id: string; start: number; end: number; layer: Layer }
+/** `enter`/`exit`: entry and exit animations (utils/overlayMotion.ts), kept within the span. */
+export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion }
 export interface EditSound {
   id: string; src: string; name: string; at: number; start: number; end: number; volume: number;
   fadeIn?: number; fadeOut?: number; duck?: boolean;
@@ -43,8 +45,22 @@ export interface EditDoc {
   sounds: EditSound[];
   /** Look, fixes and hidden words (utils/captionSchema.ts). */
   captions: EditCaptions;
-  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean };
+  /** `enhance`: sound clean-up on each voice (services/cleanSound/); `enhanceLevel`: how strong, light when absent. */
+  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean; enhanceLevel?: 'light' | 'strong' };
+  /**
+   * Other takes and added files of the same show that clips play from (absent when there are none).
+   * SOURCE time is one axis for every source: the edit's own take sits at 0 and each added source at
+   * its own slot `at` (a multiple of SOURCE_STRIDE), so a clip, an overlay, a layout change, a caption
+   * fix or a sound kept with a moment all name a moment of one source by one number. `dur` is the
+   * source's length, set by the server.
+   */
+  sources?: EditSourceRef[];
 }
+export interface EditSourceRef { id: string; at: number; dur: number }
+
+/** Where added sources sit on the source axis: slot k starts at k * SOURCE_STRIDE seconds (longer than any source may be). */
+export const SOURCE_STRIDE = 100000;
+export const MAX_SOURCES = 50;
 
 export type SanitizedEdit = { ok: true; doc: EditDoc } | { ok: false; message: string };
 
@@ -59,6 +75,7 @@ const MAX_EDITED_SEC = 24 * 3600;
 const MAX_FADE_SEC = 30;
 
 type Raw = Record<string, unknown>;
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const isObject = (v: unknown): v is Raw => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -90,15 +107,46 @@ function span(startRaw: unknown, endRaw: unknown, max: number): { start: number;
   return round3(end - start) >= MIN_CLIP_SEC ? { start, end } : null;
 }
 
-function clips(raw: unknown[], duration: number): EditClip[] {
+/** A stretch of the source axis one source covers. */
+export interface SourceRange { id: string | null; at: number; end: number }
+
+/** Each clip lies inside one source: the one its start is in, its end held to that source's end. */
+function clips(raw: unknown[], ranges: SourceRange[]): EditClip[] {
   const id = idMaker();
   const out: EditClip[] = [];
   for (const item of raw) {
-    if (!isObject(item)) continue;
-    const s = span(item.start, item.end, duration);
-    if (s) out.push({ id: id(item.id), ...s });
+    if (!isObject(item) || !finite(item.start) || !finite(item.end)) continue;
+    // A start before 0 belongs to the take (held to 0 below), as it always has.
+    const r = ranges.find((x) => (item.start as number) >= x.at - 0.0005 && (item.start as number) < x.end) ?? ((item.start as number) < 0 ? ranges[0] : undefined);
+    if (!r) continue;
+    const start = clamp(item.start, r.at, r.end);
+    const end = clamp(item.end, r.at, r.end);
+    if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end });
   }
   return out;
+}
+
+/**
+ * The added sources the server vouched for (`known`: recording id to length, already checked to be the
+ * caller's and of the same show), each at a slot of its own. Anything else is dropped, and with it the
+ * clips that played from it.
+ */
+function sourceRefs(raw: unknown, known: ReadonlyMap<string, number>, mainId: string | undefined): EditSourceRef[] {
+  const out: EditSourceRef[] = [];
+  for (const item of list(raw).slice(0, MAX_SOURCES)) {
+    if (!isObject(item) || typeof item.id !== 'string' || !finite(item.at)) continue;
+    const dur = known.get(item.id);
+    const slot = Math.round(item.at / SOURCE_STRIDE);
+    if (dur === undefined || dur < MIN_CLIP_SEC || dur >= SOURCE_STRIDE || item.id === mainId || slot < 1 || slot > MAX_SOURCES) continue;
+    if (Math.abs(item.at - slot * SOURCE_STRIDE) > 0.001 || out.some((s) => s.id === item.id || s.at === slot * SOURCE_STRIDE)) continue;
+    out.push({ id: item.id, at: slot * SOURCE_STRIDE, dur: round3(dur) });
+  }
+  return out;
+}
+
+/** The edit's own take and each added source as stretches of the source axis. */
+export function sourceRanges(duration: number, sources: ReadonlyArray<EditSourceRef> | undefined): SourceRange[] {
+  return [{ id: null, at: 0, end: duration }, ...(sources ?? []).map((s) => ({ id: s.id, at: s.at, end: round3(s.at + s.dur) }))];
 }
 
 function people(raw: unknown): Record<string, EditPerson> {
@@ -135,7 +183,9 @@ function overlays(raw: unknown[], duration: number): EditOverlay[] {
     if (!isObject(item)) continue;
     const s = span(item.start, item.end, duration);
     const layer = sanitizeLayer(item.layer);
-    if (s && layer) out.push({ id: id(item.id), ...s, layer });
+    if (!s || !layer) continue;
+    const motions = fitMotions(sanitizeMotion(item.enter, layer.type), sanitizeMotion(item.exit, layer.type), s.end - s.start);
+    out.push({ id: id(item.id), ...s, layer, ...motions });
   }
   return out;
 }
@@ -164,14 +214,15 @@ function sounds(raw: unknown[], duration: number, kept: EditClip[]): EditSound[]
   return out;
 }
 
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /**
  * A clean EditDoc from whatever the editor sent, or a plain reason when it
  * cannot be used (not an object, no usable clip, more items than an edit may
- * hold). Never throws. `sourceDuration` is the take's length in seconds.
+ * hold). Never throws. `sourceDuration` is the take's length in seconds;
+ * `known` the added sources the caller may use (services/editSources.ts),
+ * `mainId` the edit's own take.
  */
-export function sanitizeEditDoc(input: unknown, sourceDuration: number): SanitizedEdit {
+export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: ReadonlyMap<string, number> = new Map(), mainId?: string): SanitizedEdit {
   try {
     if (!isObject(input)) return { ok: false, message: 'The edit is not readable.' };
     if (!finite(sourceDuration) || sourceDuration < MIN_CLIP_SEC) return { ok: false, message: 'This take has nothing to edit yet.' };
@@ -181,7 +232,11 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number): Sanitiz
     if (list(input.sounds).length > MAX_SOUNDS) return { ok: false, message: `An edit can hold up to ${MAX_SOUNDS} added sounds.` };
     if (list(input.layouts).length > MAX_LAYOUTS) return { ok: false, message: `An edit can hold up to ${MAX_LAYOUTS} layout changes.` };
 
-    const kept = clips(list(input.clips), duration);
+    const added = sourceRefs(input.sources, known, mainId);
+    const ranges = sourceRanges(duration, added);
+    // Everything anchored to source time may sit in any source: held to the end of the last one.
+    const extent = ranges[ranges.length - 1].end;
+    const kept = clips(list(input.clips), ranges);
     if (kept.length === 0) return { ok: false, message: 'Keep at least one part of the take.' };
     const audio = isObject(input.audio) ? input.audio : {};
     const doc: EditDoc = {
@@ -189,11 +244,13 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number): Sanitiz
       format: oneOf(input.format, EDIT_FORMATS, 'landscape'),
       clips: kept,
       people: people(input.people),
-      layouts: layouts(list(input.layouts), duration),
-      overlays: overlays(list(input.overlays), duration),
-      sounds: sounds(list(input.sounds), duration, kept),
-      captions: sanitizeCaptions(input.captions, duration),
-      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}) },
+      layouts: layouts(list(input.layouts), extent),
+      overlays: overlays(list(input.overlays), extent),
+      sounds: sounds(list(input.sounds), extent, kept),
+      captions: sanitizeCaptions(input.captions, extent),
+      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}) },
+      // Only present when used, so an edit of one take is stored (and hashed) exactly as before.
+      ...(added.length ? { sources: added } : {}),
     };
     return { ok: true, doc };
   } catch {

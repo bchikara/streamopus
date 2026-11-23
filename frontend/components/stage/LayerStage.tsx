@@ -207,6 +207,12 @@ function Slideshow({ srcs, seconds, fit, asset, click = false, index = 0 }: { sr
   return <img key={i} src={asset(srcs[i % srcs.length])} alt="" className="h-full w-full" style={{ objectFit: fit as 'contain' }} />;
 }
 
+/** The editor's typewriter entry (lib/edit/overlayMotion.ts): the first `shown` characters, the rest laid out but unseen so nothing moves. */
+function Typed({ text, shown }: { text: string; shown: number }) {
+  const chars = Array.from(text);
+  return <span>{chars.slice(0, shown).join('')}<span style={{ visibility: 'hidden' }}>{chars.slice(shown).join('')}</span></span>;
+}
+
 function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
   const layer = brandLayer(raw, ctx.brand);
   const p = layer.props;
@@ -217,7 +223,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'video': if (p.sound) return p.src && ctx.mode === 'live' ? <Sound src={ctx.asset(String(p.src))} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted)} volume={layer.volume ?? 1} /> : null;
       return p.src ? <Video src={ctx.asset(String(p.src))} fit={String(p.fit)} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted) || ctx.mode === 'edit'} volume={layer.volume ?? 1} /> : ctx.mode === 'edit' ? <Placeholder label="Video: choose a file" /> : null;
     case 'text': return (
-      <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), fontFamily: brandFont(p.font, ctx.brand), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{String(p.text)}</div>
+      <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), fontFamily: brandFont(p.font, ctx.brand), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{typeof p.reveal === 'number' ? <Typed text={String(p.text)} shown={p.reveal} /> : String(p.text)}</div>
     );
     case 'screen': return ctx.screen ? <div className="h-full w-full bg-black"><Video stream={ctx.screen} fit={String(p.fit)} /></div> : ctx.mode === 'edit' ? <Placeholder label="Screen share" /> : null;
     case 'person': {

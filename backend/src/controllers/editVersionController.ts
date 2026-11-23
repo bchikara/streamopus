@@ -2,11 +2,12 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Edit } from '../models/Project';
 import { EditVersion } from '../models/EditVersion';
-import { ownedRecording, sourceDuration } from '../services/editSource';
+import { ownedRecording } from '../services/editSource';
+import { sanitizeForTake } from '../services/editSources';
 import { keepVersion, MAX_NAMED } from '../services/editVersions';
 import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
-import { sanitizeEditDoc, type EditDoc } from '../utils/editSchema';
+import { type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
 
 /**
@@ -40,7 +41,7 @@ const summary = (v: VersionLean, currentHash: string) => ({
 async function cleaned(edit: EditLean, raw: unknown, userId: string): Promise<EditDoc | null> {
   const recording = await ownedRecording(String(edit.recordingId), userId);
   if (!recording) return null;
-  const clean = sanitizeEditDoc(raw, await sourceDuration(recording));
+  const clean = await sanitizeForTake(raw, recording);
   return clean.ok ? keepOwnSounds(clean.doc, userId) : null;
 }
 

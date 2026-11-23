@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { Export } from '../../models/Project';
 import { buildEditSource, ownedRecording } from '../editSource';
+import { addedSources } from '../editSources';
 import type { EditDoc } from '../../utils/editSchema';
 import { logger } from '../../utils/logger';
 import { audioJob, tracksJob, videoJob, type JobEnv, type JobResult, type LocalFile } from './exportJobs';
@@ -10,7 +11,7 @@ import { claimExport, endExport, registerRun, removeWorkDir, saveProgress, unreg
 import { CancelledError, killLeftovers } from './ffmpegRun';
 import { ExportError } from './inputs';
 import type { AudioFormat } from './planAudio';
-import type { Resolution } from './planTimeline';
+import { planSources, type Resolution } from './planTimeline';
 import { deleteExportFiles, uploadFile } from './storage';
 
 /**
@@ -27,6 +28,7 @@ const ENGINE = 'export-2';
 const SAVE_EVERY_MS = 2000;
 const GENERIC = 'The export could not be finished. Try again.';
 const GONE = 'The recording this edit was made from is no longer there.';
+const ADDED_GONE = 'A recording this edit plays from is no longer in the show. Open the edit to remove it, then export again.';
 
 export type RunOutcome = 'ready' | 'error' | 'cancelled' | 'skipped';
 
@@ -72,8 +74,11 @@ async function loadJob(row: ExportRow, workDir: string, signal: AbortSignal, rep
   if (!recording) throw new ExportError(GONE);
   const source = await buildEditSource(recording);
   const doc = row.doc as EditDoc;
+  // Added sources are checked again against the take's show (one may have been deleted or moved since).
+  const added = await addedSources(doc, recording);
+  if (added.length < (doc.sources?.length ?? 0)) throw new ExportError(ADDED_GONE);
   return {
-    doc: { ...doc, people: doc.people ?? {} }, source, name: row.name, workDir, signal, report,
+    doc: { ...doc, people: doc.people ?? {} }, source, sources: planSources(source, added), name: row.name, workDir, signal, report,
     resolution: (row.resolution ?? '1080p') as Resolution, audioFormat: (row.format === 'mp4' ? 'mp3' : row.format) as AudioFormat,
     userId: String(row.userId),
   };

@@ -2,12 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { Edit, Export, Project } from '../models/Project';
 import { buildEditSource, ownedRecording, sourceDuration } from '../services/editSource';
+import { addedSources, sanitizeForTake } from '../services/editSources';
 import { purgeExports } from '../services/export/exportStore';
 import { deleteVersions, versionAfterSave } from '../services/editVersions';
 import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
 import { Track } from '../models/Track';
-import { canvasFor, defaultEditDoc, editedDuration, sanitizeEditDoc, type EditDoc } from '../utils/editSchema';
+import { canvasFor, defaultEditDoc, editedDuration, type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
 
 /**
@@ -109,13 +110,14 @@ export const listEdits = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-/** GET /api/edits/:id: the edit and what it plays (the take's people and files). */
+/** GET /api/edits/:id: the edit and what it plays (the take's people and files, and each added source's, with its place on the source axis). */
 export const getEdit = async (req: Request, res: Response): Promise<void> => {
   try {
     const edit = await ownedEdit(req.params.id, userIdOf(req));
     const recording = edit && await ownedRecording(String(edit.recordingId), userIdOf(req));
     if (!edit || !recording) { notFound(res); return; }
-    res.json({ success: true, edit: view(edit), source: await buildEditSource(recording) });
+    const [source, sources] = await Promise.all([buildEditSource(recording), addedSources(docOf(edit), recording)]);
+    res.json({ success: true, edit: view(edit), source, sources });
   } catch (error) {
     logger.error('getEdit failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not open the edit' });
@@ -133,7 +135,7 @@ async function changesFrom(body: { name?: unknown; doc?: unknown }, edit: EditLe
   if (body.doc !== undefined) {
     const recording = await ownedRecording(String(edit.recordingId), userId);
     if (!recording) return { status: 404, message: 'Not found' };
-    const clean = sanitizeEditDoc(body.doc, await sourceDuration(recording));
+    const clean = await sanitizeForTake(body.doc, recording);
     if (!clean.ok) return { status: 400, message: clean.message };
     set.timeline = await keepOwnSounds(clean.doc, userId);
     set.duration = editedDuration(clean.doc);
@@ -209,7 +211,7 @@ export const duplicateEdit = async (req: Request, res: Response): Promise<void> 
       res.status(409).json({ success: false, message: `A take can have up to ${MAX_EDITS_PER_RECORDING} edits. Delete one to make another.` });
       return;
     }
-    const clean = sanitizeEditDoc(edit.timeline, await sourceDuration(recording));
+    const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     const copy = await insertEdit(userId, recording, `${edit.name.slice(0, MAX_NAME - 5)} copy`, clean.doc);
     res.status(201).json({ success: true, edit: copy });

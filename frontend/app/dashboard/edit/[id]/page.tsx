@@ -5,14 +5,14 @@ import Link from 'next/link';
 import { EditWorkspace } from '@/components/tape/edit/EditWorkspace';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { BTN_SECONDARY } from '@/components/tape/ui';
-import { loadEdit, type Edit, type EditSource } from '@/lib/edit/api';
+import { loadEdit, type Edit, type EditSource, type PlacedSource } from '@/lib/edit/api';
 import { LoadError } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
 import { isReachable } from '@/lib/net/reachability';
 import { LoadFailed } from '@/components/tape/states/LoadFailed';
 import { ToolSkeleton } from '@/components/tape/states/Skeleton';
 
-type Opened = { edit: Edit; source: EditSource };
+type Opened = { edit: Edit; source: EditSource; sources: PlacedSource[] };
 
 /** Opens one edit; a failure says why in LoadError terms (no answer at all reads as offline). */
 async function open(id: string): Promise<Opened> {
@@ -45,7 +45,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
           <Link href="/dashboard/library" className={`mt-4 ${BTN_SECONDARY}`}>Back to the Library</Link>
         </div>
       )}
-      {q.data && <EditWorkspace key={q.data.edit.id} edit={q.data.edit} source={q.data.source} />}
+      {q.data && <EditWorkspace key={q.data.edit.id} edit={q.data.edit} source={q.data.source} sources={q.data.sources} />}
     </div>
   );
 }

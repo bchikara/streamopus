@@ -4,6 +4,7 @@ import { memo, type ReactNode } from 'react';
 import { KEPT, PARTIAL, REMOVED, type TextWord } from '@/lib/edit/text';
 import type { Turn, WordRange } from '@/lib/edit/textSearch';
 import { timecode } from '@/lib/edit/timeline';
+import { SOURCE_STRIDE } from '@/lib/edit/doc';
 import { wordId } from './useWordScroll';
 
 /**
@@ -62,7 +63,7 @@ function TurnRowInner(p: TurnRowProps) {
     <div ref={p.measure} data-row={p.row} data-testid="transcript-turn" className="absolute left-0 right-0 px-4 pb-3.5" style={{ top: p.top }}>
       <p className="mb-0.5 flex select-none items-baseline gap-2 text-[12px] text-[#6B6F76]">
         {p.name && <span className="font-semibold text-black">{p.name}</span>}
-        <span className="tabular-nums">{timecode(p.turn.start)}</span>
+        {/* An added source's words sit on its own slot of the source axis: shown at the time inside that source. */}<span className="tabular-nums">{timecode(p.turn.start % SOURCE_STRIDE)}</span>
       </p>
       <p className="text-[15px] leading-[1.75] text-black">{out}</p>
     </div>

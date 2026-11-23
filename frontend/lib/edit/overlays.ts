@@ -10,7 +10,7 @@
  */
 
 import type { Layer } from '@/lib/stage/scene';
-import { editedToSource, locate, round3, totalLength, MIN_CLIP_SEC, type EditDoc, type EditFormat, type EditOverlay } from './doc';
+import { editedToSource, locate, rangeAt, round3, totalLength, MIN_CLIP_SEC, type EditDoc, type EditFormat, type EditOverlay } from './doc';
 import { pieces, sourceEndAt, type Piece } from './anchor';
 
 const EPS = 0.0005;
@@ -56,7 +56,8 @@ function span(doc: EditDoc, edited: number, length: number, duration: number): {
   // Clips played out of take order: the end would land before the start, so it stays inside the clip it began in.
   if (end - start < MIN_CLIP_SEC) end = Math.min(locate(doc, from)?.clip.end ?? duration, start + length);
   if (end - start < MIN_CLIP_SEC) end = start + MIN_CLIP_SEC;
-  return { start: round3(Math.max(0, start)), end: round3(Math.min(duration, end)) };
+  // Held inside the source it starts in (the take, or an added source on its own slot).
+  return { start: round3(Math.max(0, start)), end: round3(Math.min(rangeAt(doc, duration, start).end, end)) };
 }
 
 /** Puts a layer on the edit starting at an EDITED time, for `length` seconds of what is kept. */

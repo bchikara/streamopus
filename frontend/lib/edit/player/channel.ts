@@ -11,19 +11,25 @@ import { WORKLET_SOURCE } from './duck';
  */
 
 export type ChannelKind = 'camera' | 'screen' | 'voice';
-export interface ChannelSpec { id: string; personId: string; kind: ChannelKind; ref: MediaRef; visual: boolean; /** This file carries sound that should be heard. */ audible: boolean }
+/**
+ * `src`: the added source the file belongs to (null for the edit's own take); `offset`: where that
+ * source starts on the source axis (lib/edit/doc.ts SOURCE_STRIDE), so its file plays at `source - offset`.
+ */
+export interface ChannelSpec { id: string; personId: string; kind: ChannelKind; ref: MediaRef; visual: boolean; /** This file carries sound that should be heard. */ audible: boolean; src: string | null; offset: number }
 /** `absent`: the file ended before this moment (the person had left). */
 export type ChannelStatus = 'loading' | 'buffering' | 'ready' | 'absent' | 'failed' | 'idle';
 
-export const channelId = (personId: string, kind: ChannelKind) => `${personId}:${kind}`;
+/** A file's channel id; an added source's files carry its id in front, since the same person can be in several sources. */
+export const channelId = (personId: string, kind: ChannelKind, src: string | null = null) => `${src ? `${src}~` : ''}${personId}:${kind}`;
 
-/** Every file the preview plays. A camera file is heard only when the person has no separate voice file. */
-export function channelsOf(source: EditSource): ChannelSpec[] {
+/** Every file the preview plays of one source. A camera file is heard only when the person has no separate voice file. */
+export function channelsOf(source: EditSource, src: string | null = null, offset = 0): ChannelSpec[] {
   const out: ChannelSpec[] = [];
+  const at = { src, offset };
   for (const p of source.people) {
-    if (p.video) out.push({ id: channelId(p.id, 'camera'), personId: p.id, kind: 'camera', ref: p.video, visual: true, audible: !p.audio && p.video.hasAudio === true });
-    if (p.screen) out.push({ id: channelId(p.id, 'screen'), personId: p.id, kind: 'screen', ref: p.screen, visual: true, audible: p.screen.hasAudio === true });
-    if (p.audio) out.push({ id: channelId(p.id, 'voice'), personId: p.id, kind: 'voice', ref: p.audio, visual: false, audible: true });
+    if (p.video) out.push({ id: channelId(p.id, 'camera', src), personId: p.id, kind: 'camera', ref: p.video, visual: true, audible: !p.audio && p.video.hasAudio === true, ...at });
+    if (p.screen) out.push({ id: channelId(p.id, 'screen', src), personId: p.id, kind: 'screen', ref: p.screen, visual: true, audible: p.screen.hasAudio === true, ...at });
+    if (p.audio) out.push({ id: channelId(p.id, 'voice', src), personId: p.id, kind: 'voice', ref: p.audio, visual: false, audible: true, ...at });
   }
   return out;
 }
@@ -118,6 +124,8 @@ export class Channel {
   slip = 0;
   /** Shown or heard right now; a channel that is neither is left paused. */
   needed = true;
+  /** Left behind at a change of source (`leave`) and not started since. */
+  away = false;
   private host: HTMLElement | null = null;
   private out: GainNode | null = null;
   private volume = 1;
@@ -155,6 +163,9 @@ export class Channel {
   }
 
   /** Puts the picture inside a tile (or takes it out, with null). */
+  /** The tile this channel's picture is shown in, if any. */
+  attachedTo(): HTMLElement | null { return this.host; }
+
   attach(host: HTMLElement | null): void {
     this.host = host;
     if (!this.spec.visual) return;
@@ -185,6 +196,31 @@ export class Channel {
   standbyReadyAt(source: number): boolean {
     const d = this.standby;
     return Boolean(d && d.target !== null && Math.abs(d.target - source) <= 0.001 && d.el.readyState >= 2 && !d.el.seeking);
+  }
+
+  /** The active deck readied at a time while the channel is not playing (the next clip comes from this channel's source, which is not playing now). */
+  cue(source: number): void {
+    if (this.failed) return;
+    const d = this.deck;
+    if (d.target === null || Math.abs(d.target - source) > 0.001) this.seek(d, source);
+  }
+
+  /** True when the active deck sits at `source`, loaded and still. */
+  cuedAt(source: number): boolean {
+    const d = this.deck;
+    return d.target !== null && Math.abs(d.target - source) <= 0.001 && d.el.readyState >= 2 && !d.el.seeking;
+  }
+
+  /** Stops for now with a quick fade, so leaving a source does not click. Cancelled when the channel is started again meanwhile (`away` false). */
+  leave(): void {
+    const g = this.deck.gain;
+    const ctx = this.graph.ctx;
+    this.away = true;
+    this.steering = false;
+    if (!g || !ctx) { this.deck.el.pause(); return; }
+    g.gain.setTargetAtTime(0, ctx.currentTime, FADE_SEC / 3);
+    const el = this.deck.el;
+    window.setTimeout(() => { if (this.away) el.pause(); g.gain.setTargetAtTime(1, ctx.currentTime, 0.002); }, 30);
   }
 
   /** The waiting deck takes over (picture swaps, sound cross-fades over a few milliseconds so the cut does not click). */

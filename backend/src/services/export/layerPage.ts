@@ -10,7 +10,7 @@ import { layerOrigin, type OverlayBrowser } from './overlayBrowser';
  * the canvas the overlays can paint.
  */
 
-export interface PageItem { id: string; run: number; tenths: number; clockMs: number; frameSrc?: string; live?: { liveMs: number } }
+export interface PageItem { id: string; run: number; tenths: number; clockMs: number; frameSrc?: string; live?: { liveMs: number }; /** Entry/exit animation clock (frontend MotionBox.tsx). */ anim?: { at: number; total: number } }
 export interface Rect { x: number; y: number; w: number; h: number }
 /** The caption at EDITED time `at`, `fadeMs` into the colour fade that follows its last change. */
 export interface CaptionAt { at: number; fadeMs: number }

@@ -12,14 +12,17 @@ const noop = () => () => undefined;
 export function usePlayer(source: EditSource, doc: EditDoc): { player: PlayerEngine | null; state: PlayerState } {
   const [player, setPlayer] = useState<PlayerEngine | null>(null);
   const first = useRef(doc);
+  /** Where the last engine was, so a new one (the sound changed, e.g. clean-up became ready) carries on from there. */
+  const was = useRef<{ time: number; playing: boolean } | null>(null);
   useEffect(() => {
     const engine = new PlayerEngine(source, first.current);
+    if (was.current) { engine.seek(was.current.time); if (was.current.playing) engine.play(); }
     setPlayer(engine);
     // For measuring sync from a browser console or a test (reads only).
     (window as unknown as { __cuePlayer?: PlayerEngine }).__cuePlayer = engine;
-    return () => { engine.destroy(); setPlayer(null); };
+    return () => { was.current = { time: engine.time, playing: engine.getState().playing }; engine.destroy(); setPlayer(null); };
   }, [source]);
-  useEffect(() => { player?.setDoc(doc); }, [player, doc]);
+  useEffect(() => { first.current = doc; player?.setDoc(doc); }, [player, doc]);
   const state = useSyncExternalStore(player ? player.subscribe : noop, player ? player.getState : () => IDLE, () => IDLE);
   return { player, state };
 }

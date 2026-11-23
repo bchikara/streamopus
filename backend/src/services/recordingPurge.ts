@@ -12,6 +12,7 @@ import Session from '../models/Session';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { TrackPeaks } from '../models/TrackPeaks';
+import { CleanSound } from '../models/CleanSound';
 import { purgeExports } from './export/exportStore';
 import { deleteVersions } from './editVersions';
 
@@ -46,20 +47,23 @@ function storageKey(raw: string | undefined | null): string | null {
 }
 
 async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
-  const [tracks, clips] = await Promise.all([
+  const [tracks, clips, cleaned] = await Promise.all([
     Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
     Clip.find({ recordingId }).select('s3Key').lean<{ s3Key?: string }[]>(),
+    CleanSound.find({ recordingId }).select('key previewKey').lean<{ key?: string; previewKey?: string }[]>(),
   ]);
   const trackKeys = tracks.flatMap((t) => [storageKey(t.s3Key), storageKey(t.url)]);
   // Browser copies of added files (uploads/proxies/), not originals: never matched to an upload row below.
   const proxyKeys = tracks.map((t) => storageKey(t.proxy?.key));
+  // Sound clean-up copies (uploads/clean-sound/).
+  const cleanKeys = cleaned.flatMap((c) => [storageKey(c.key), storageKey(c.previewKey)]);
   const uploadQuery = target.tempRecordingId
     ? { $or: [{ recordingClientId: target.tempRecordingId }, { key: { $in: trackKeys.filter(Boolean) } }] }
     : { key: { $in: trackKeys.filter(Boolean) } };
   const uploads = await MultipartUpload.find(uploadQuery).select('key uploadId status')
     .lean<{ _id: unknown; key: string; uploadId: string; status: string }[]>();
   const keys = new Set<string>();
-  [...trackKeys, ...proxyKeys, ...clips.map((c) => storageKey(c.s3Key)), storageKey(target.thumbnail), ...uploads.map((u) => storageKey(u.key))]
+  [...trackKeys, ...proxyKeys, ...cleanKeys, ...clips.map((c) => storageKey(c.s3Key)), storageKey(target.thumbnail), ...uploads.map((u) => storageKey(u.key))]
     .forEach((k) => { if (k) keys.add(k); });
   return { keys, uploads };
 }
@@ -93,6 +97,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Edit.deleteMany({ recordingId }),
     deleteVersions({ recordingId }),
     TrackPeaks.deleteMany({ recordingId }),
+    CleanSound.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),

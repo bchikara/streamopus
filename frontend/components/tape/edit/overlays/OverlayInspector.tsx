@@ -16,6 +16,7 @@ import type { Editor } from '../editor';
 import type { EditorKit } from './kit';
 import { deleteOverlay, duplicateOverlay, orderOverlay } from './ops';
 import { fitToMedia, Timing } from './Timing';
+import { Animation } from './Animation';
 
 /**
  * Settings of one added source: the scene editor's own fields (Figma's design
@@ -130,6 +131,7 @@ export function OverlayInspector({ editor, overlay, kit }: { editor: Editor; ove
           <button type="button" onClick={() => deleteOverlay(editor, overlay.id)} aria-label={`Delete ${layer.name}`} title="Delete (Delete)" className={ICON}><Trash2 size={14} aria-hidden /></button>
         </div>
         <Section title="When it shows"><Timing editor={editor} overlay={overlay} /></Section>
+        <Section title="Animation"><Animation editor={editor} overlay={overlay} /></Section>
         <Section title={`${kind.label} settings`}>
           {timed ? <TimedWidgetFields layer={layer} preview={preview} commit={commit} /> : layer.type === 'widget' ? <WidgetFields layer={layer} preview={preview} commit={commit} /> : <SourceFields layer={layer} preview={preview} commit={commit} onTest={noTest} scenes={kit.scenes} />}
         </Section>

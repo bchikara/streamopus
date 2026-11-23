@@ -28,12 +28,21 @@ export const RESOLUTION_SCALE: Record<Resolution, number> = { '720p': 2 / 3, '10
 export interface Canvas { w: number; h: number }
 /** One person (or their shared screen) on the canvas, in pixels. `trackId` is missing for someone with no picture. Tiles are listed in drawing order. */
 export interface Tile { seatId: string; personId: string; kind: Seat['kind']; trackId?: string; x: number; y: number; w: number; h: number }
-/** A stretch of the edit that plays one stretch of the take under one layout. */
-export interface Segment { startFrame: number; frames: number; srcStart: number; tiles: Tile[] }
-/** A stretch of the take's sound and where it lands in the edit. */
-export interface AudioCut { startFrame: number; frames: number; srcStart: number }
-/** Someone who is heard, the file their sound is in, and how loud. */
-export interface Voice { personId: string; name: string; trackId: string; gain: number }
+/**
+ * A stretch of the edit that plays one stretch of one source under one layout. `srcStart` is on the
+ * source axis (utils/editSchema.ts SOURCE_STRIDE); `offset` is where that source starts on it, so the
+ * source's own files are read from `srcStart - offset`.
+ */
+export interface Segment { startFrame: number; frames: number; srcStart: number; /** 0 when not set. */ offset?: number; tiles: Tile[] }
+/** A stretch of one source's sound and where it lands in the edit. `source` is the source's key (planSources). */
+export interface AudioCut { startFrame: number; frames: number; srcStart: number; offset: number; source: string }
+/** Someone who is heard, the file their sound is in, and how loud. `source`: whose people they are (a person can be in several sources). */
+export interface Voice { personId: string; name: string; trackId: string; gain: number; source: string }
+/**
+ * A take or added file the edit plays from, where it sits on the source axis. The edit's own take is
+ * the first, at 0; added ones follow in the order of `doc.sources`.
+ */
+export interface PlanSource { key: string; at: number; title: string; people: SourcePerson[] }
 export interface PlanSeat extends Seat { trackId?: string }
 export interface TimelinePlan {
   canvas: Canvas;
@@ -54,9 +63,29 @@ export function canvasFor(format: EditDoc['format'], resolution: Resolution): Ca
   return { w: even(base.w * k), h: even(base.h * k) };
 }
 
+const MAIN = 'main';
+
+/** The edit's own take and its added sources, ready for the planner. */
+export function planSources(main: Pick<EditSource, 'people'> & Partial<Pick<EditSource, 'recordingId' | 'title'>>, added: ReadonlyArray<Pick<EditSource, 'people' | 'recordingId' | 'title'> & { at: number }> = []): PlanSource[] {
+  return [
+    { key: main.recordingId ?? MAIN, at: 0, title: main.title ?? '', people: main.people },
+    ...added.map((a) => ({ key: a.recordingId, at: a.at, title: a.title, people: a.people })),
+  ];
+}
+
+type SourcesIn = Pick<EditSource, 'people'> | ReadonlyArray<PlanSource>;
+const asSources = (x: SourcesIn): PlanSource[] => (Array.isArray(x) ? [...(x as PlanSource[])] : planSources(x as Pick<EditSource, 'people'>));
+
+/** The source a moment of the source axis belongs to: the last one starting at or before it. */
+export function sourceAt(sources: ReadonlyArray<PlanSource>, t: number): PlanSource {
+  let hit = sources[0];
+  for (const s of sources) if (s.at <= t + EPS && s.at >= hit.at) hit = s;
+  return hit;
+}
+
 /** 4K is offered when someone on the canvas was recorded at 1440p or more. */
-export function allows4k(source: Pick<EditSource, 'people'>): boolean {
-  return source.people.some((p) => [p.video, p.screen].some((m) => Math.min(m?.width ?? 0, m?.height ?? 0) >= 1440));
+export function allows4k(sources: SourcesIn): boolean {
+  return asSources(sources).some((src) => src.people.some((p) => [p.video, p.screen].some((m) => Math.min(m?.width ?? 0, m?.height ?? 0) >= 1440)));
 }
 
 const hidden = (doc: EditDoc, id: string) => doc.people[id]?.hidden === true;
@@ -78,14 +107,16 @@ export function soundTrackOf(p: SourcePerson): string | undefined {
   return p.audio?.trackId ?? (p.video?.hasAudio ? p.video.trackId : undefined);
 }
 
-/** Everyone who is heard. A muted person, or one turned down to nothing, is left out. */
-export function voicesOf(source: Pick<EditSource, 'people'>, doc: EditDoc): Voice[] {
+/** Everyone who is heard, in every source. A muted person, or one turned down to nothing, is left out (people are set by person, in every source they are in). */
+export function voicesOf(sources: SourcesIn, doc: EditDoc): Voice[] {
   const out: Voice[] = [];
-  for (const p of source.people) {
-    const mix = doc.people[p.id] ?? {};
-    const gain = mix.muted ? 0 : Math.min(2, Math.max(0, typeof mix.volume === 'number' ? mix.volume : 1));
-    const trackId = soundTrackOf(p);
-    if (trackId && gain > 0) out.push({ personId: p.id, name: p.name, trackId, gain });
+  for (const src of asSources(sources)) {
+    for (const p of src.people) {
+      const mix = doc.people[p.id] ?? {};
+      const gain = mix.muted ? 0 : Math.min(2, Math.max(0, typeof mix.volume === 'number' ? mix.volume : 1));
+      const trackId = soundTrackOf(p);
+      if (trackId && gain > 0) out.push({ personId: p.id, name: p.name, trackId, gain, source: src.key });
+    }
   }
   return out;
 }
@@ -97,7 +128,7 @@ export function layoutAt(doc: EditDoc, source: number): EditLayout {
   return current ?? doc.layouts[0] ?? { id: 'default', at: 0, kind: 'grid' };
 }
 
-/** Clips that follow each other in the take with nothing removed are one run. */
+/** Clips that follow each other in the take with nothing removed are one run (two sources never touch: they sit far apart on the source axis). */
 function runsOf(doc: EditDoc): Array<{ start: number; end: number }> {
   const runs: Array<{ start: number; end: number }> = [];
   for (const c of doc.clips) {
@@ -108,18 +139,23 @@ function runsOf(doc: EditDoc): Array<{ start: number; end: number }> {
   return runs;
 }
 
-/** Each run on the frame grid. A run too short to own a frame is dropped. */
-export function frameCuts(doc: EditDoc): AudioCut[] {
+/** Each run on the frame grid, with the source it plays. A run too short to own a frame is dropped. */
+export function frameCuts(doc: EditDoc, sources: SourcesIn = { people: [] }): AudioCut[] {
+  const all = asSources(sources);
   const cuts: AudioCut[] = [];
   let edited = 0;
   for (const run of runsOf(doc)) {
     const startFrame = Math.round(edited * FPS);
     edited += run.end - run.start;
     const frames = Math.round(edited * FPS) - startFrame;
-    if (frames > 0) cuts.push({ startFrame, frames, srcStart: run.start });
+    const src = sourceAt(all, run.start);
+    if (frames > 0) cuts.push({ startFrame, frames, srcStart: run.start, offset: src.at, source: src.key });
   }
   return cuts;
 }
+
+/** The cuts that play one source, for reading that source's sound. */
+export const cutsOfSource = (cuts: AudioCut[], key: string): AudioCut[] => cuts.filter((c) => c.source === key);
 
 function tilesFor(seats: PlanSeat[], layout: EditLayout, format: EditDoc['format'], canvas: Canvas): Tile[] {
   const rects: SeatRect[] = seatRects(seats, { kind: layout.kind, focus: layout.focus }, format);
@@ -151,6 +187,7 @@ function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: C
     startFrame: cut.startFrame + at,
     frames: (starts[i + 1] ?? cut.frames) - at,
     srcStart: cut.srcStart + at / FPS,
+    offset: cut.offset,
     tiles: tilesFor(seats, marks.get(at) as EditLayout, doc.format, canvas),
   }));
 }
@@ -160,43 +197,45 @@ function merged(segments: Segment[]): Segment[] {
   const out: Segment[] = [];
   for (const s of segments) {
     const last = out[out.length - 1];
-    const flows = last && Math.abs(last.srcStart + last.frames / FPS - s.srcStart) <= JOIN_SEC;
+    const flows = last && (last.offset ?? 0) === (s.offset ?? 0) && Math.abs(last.srcStart + last.frames / FPS - s.srcStart) <= JOIN_SEC;
     if (last && flows && JSON.stringify(last.tiles) === JSON.stringify(s.tiles)) last.frames += s.frames;
     else out.push({ ...s });
   }
   return out;
 }
 
-export function skippedOf(doc: EditDoc): string[] {
-  const skipped: string[] = [];
-  // Overlays and captions are drawn (renderOverlays.ts); what of them could not be is added by the video job.
-  if (doc.audio.enhance) skipped.push('enhance');
-  return skipped;
+/** What the edit asks for that the export leaves out. Nothing today: overlays and captions are drawn (renderOverlays.ts; what of them could not be is added by the video job) and sound clean-up is applied to each voice (cleanVoices.ts). */
+export function skippedOf(_doc: EditDoc): string[] {
+  return [];
 }
 
-export function planTimeline(doc: EditDoc, source: Pick<EditSource, 'people'>, resolution: Resolution = '1080p'): TimelinePlan {
+/** `sources`: the edit's take alone (`{ people }`), or it and its added sources (planSources). Each cut shows the people of the source it plays. */
+export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resolution = '1080p'): TimelinePlan {
+  const all = asSources(sources);
   const canvas = canvasFor(doc.format, resolution);
-  const seats = seatsOf(source, doc);
-  const cuts = frameCuts(doc);
+  const seats = new Map(all.map((src) => [src.key, seatsOf(src, doc)]));
+  const cuts = frameCuts(doc, all);
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
-  const segments = merged(cuts.flatMap((cut) => segmentsOfCut(doc, cut, seats, canvas)));
-  return { canvas, totalFrames, durationSec: totalFrames / FPS, segments, cuts, voices: voicesOf(source, doc), skipped: skippedOf(doc) };
+  const segments = merged(cuts.flatMap((cut) => segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas)));
+  return { canvas, totalFrames, durationSec: totalFrames / FPS, segments, cuts, voices: voicesOf(all, doc), skipped: skippedOf(doc) };
 }
 
 /**
  * One person's own picture with the edit's cuts and nothing else (the
  * "separate tracks" export): their file fills a canvas of its own shape.
+ * With several sources, the file is as long as the edit and is black where
+ * another source plays, so every track lines up from the first frame.
  */
-export function planSolo(doc: EditDoc, trackId: string, size: { width?: number; height?: number }, personId: string): Pick<TimelinePlan, 'canvas' | 'totalFrames' | 'segments'> {
+export function planSolo(doc: EditDoc, trackId: string, size: { width?: number; height?: number }, personId: string, sources: SourcesIn = { people: [] }, key = asSources(sources)[0].key): Pick<TimelinePlan, 'canvas' | 'totalFrames' | 'segments'> {
   const sw = size.width && size.width > 0 ? size.width : 1280;
   const sh = size.height && size.height > 0 ? size.height : 720;
   const k = Math.min(1, 1920 / Math.max(sw, sh));
   const canvas = { w: even(sw * k, 2), h: even(sh * k, 2) };
   const tile: Tile = { seatId: `${personId}:solo`, personId, kind: 'camera', trackId, x: 0, y: 0, w: canvas.w, h: canvas.h };
-  const cuts = frameCuts(doc);
+  const cuts = frameCuts(doc, sources);
   return {
     canvas,
     totalFrames: cuts.reduce((sum, c) => sum + c.frames, 0),
-    segments: cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, tiles: [tile] })),
+    segments: cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [] })),
   };
 }

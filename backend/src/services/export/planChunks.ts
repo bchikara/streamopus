@@ -21,7 +21,8 @@ const PREROLL_FRAMES = 15;
 export const BACKGROUND = '0x121316';
 export const TILE_COLOR = '0x2B2E33';
 
-export interface Piece { frames: number; srcStart: number; tiles: Tile[] }
+/** `srcStart` is on the source axis; the files are read from `srcStart - offset` (planTimeline.ts Segment). */
+export interface Piece { frames: number; srcStart: number; offset: number; tiles: Tile[] }
 export interface Chunk { index: number; startFrame: number; frames: number; pieces: Piece[] }
 export interface Encoder { crf: number; preset: string }
 export const ENCODER: Encoder = { crf: 20, preset: 'veryfast' };
@@ -42,7 +43,7 @@ export function planChunks(segments: Segment[], maxFrames = CHUNK_FRAMES, maxInp
         inputs = 0;
       }
       const frames = Math.min(seg.frames - done, maxFrames - current.frames);
-      current.pieces.push({ frames, srcStart: seg.srcStart + done / FPS, tiles: seg.tiles });
+      current.pieces.push({ frames, srcStart: seg.srcStart + done / FPS, offset: seg.offset ?? 0, tiles: seg.tiles });
       current.frames += frames;
       inputs += need;
       done += frames;
@@ -74,7 +75,9 @@ interface PieceGraph { inputArgs: string[]; filters: string[]; out: string; inpu
  * holds its last frame; the piece never gets shorter.
  */
 function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
-  const pre = Math.min(PREROLL_FRAMES, Math.floor(piece.srcStart * FPS + 1e-6));
+  // Where the piece starts inside its own source's files.
+  const local = Math.max(0, piece.srcStart - (piece.offset ?? 0));
+  const pre = Math.min(PREROLL_FRAMES, Math.floor(local * FPS + 1e-6));
   const inputArgs: string[] = [];
   const filters: string[] = [];
   let base = `bg${p}`;
@@ -89,7 +92,7 @@ function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas,
       return;
     }
     const input = inputFor(t.trackId);
-    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, piece.srcStart - pre / FPS)), '-t', sec((pre + piece.frames) / FPS + 1), '-i', input);
+    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / FPS)), '-t', sec((pre + piece.frames) / FPS + 1), '-i', input);
     filters.push(`[${firstInput + n}:v:0]fps=${FPS}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + piece.frames},setpts=PTS-STARTPTS,${fitFilter(t)}[t${p}_${k}]`);
     filters.push(`[${base}][t${p}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
     base = next;

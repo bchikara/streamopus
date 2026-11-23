@@ -2,12 +2,12 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Edit, Export, Project } from '../models/Project';
 import { enqueueExport } from '../queues/editExportQueue';
-import { buildEditSource, ownedRecording, sourceDuration } from '../services/editSource';
+import { buildEditSource, ownedRecording } from '../services/editSource';
+import { addedSources, sanitizeForTake } from '../services/editSources';
 import { ACTIVE_STATUSES, cancelExport, MAX_ACTIVE_PER_USER, purgeExports, statusOf, viewOf, type ExportRow } from '../services/export/exportStore';
-import { allows4k, seatsOf } from '../services/export/planTimeline';
+import { allows4k, planSources, seatsOf } from '../services/export/planTimeline';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { docHashOf } from '../utils/docHash';
-import { sanitizeEditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
 
 /**
@@ -79,12 +79,12 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
       res.status(409).json({ success: false, code: 'rev', message: 'This edit was changed somewhere else while the export was starting. Reload the editor, then export.' });
       return;
     }
-    const clean = sanitizeEditDoc(edit.timeline, await sourceDuration(recording));
+    const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     if (want.kind === 'video') {
-      const source = await buildEditSource(recording);
-      if (!seatsOf(source, clean.doc).some((s) => s.trackId)) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
-      if (want.resolution === '4k' && !allows4k(source)) { res.status(409).json({ success: false, message: 'These recordings are not sharp enough for 4K. Choose 1080p.' }); return; }
+      const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+      if (!sources.some((src) => seatsOf(src, clean.doc).some((s) => s.trackId))) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
+      if (want.resolution === '4k' && !allows4k(sources)) { res.status(409).json({ success: false, message: 'These recordings are not sharp enough for 4K. Choose 1080p.' }); return; }
     }
     const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format].join(':');
     const running = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();

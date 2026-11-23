@@ -2,6 +2,7 @@ import type { EditDoc, EditOverlay } from '../../utils/editSchema';
 import type { Layer, Scene } from '../../utils/sceneSchema';
 import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type Canvas } from './planTimeline';
 import type { SliceCut } from './planAudio';
+import { motionReach, moving } from '../../utils/overlayMotion';
 
 /**
  * The overlay half of the export planner: which added layers are on screen on
@@ -36,9 +37,11 @@ export interface OverlayTrack {
   runs: FrameRun[];
   /** The preview's pieces in EDITED seconds, for the clock. */
   pieces: Array<{ from: number; to: number }>;
+  /** Seconds seen in all (the pieces added up): what entry and exit animations fit in. */
+  seen: number;
 }
 /** One overlay as drawn on a stretch of frames. `run` counts its appearances (a web page starts again on each). */
-export interface StretchItem { id: string; index: number; run: number; tenths: number; clockMs: number; liveMs: number; videoFrame?: number }
+export interface StretchItem { id: string; index: number; run: number; tenths: number; clockMs: number; liveMs: number; videoFrame?: number; /** Entry/exit animation clock (overlays with one): seconds shown, seconds seen. */ anim?: { at: number; total: number } }
 export interface Stretch { startFrame: number; frames: number; key: string; items: StretchItem[]; /** The caption's look on these frames (empty: none). */ caption?: string; captionPhase?: number }
 /** Frames [from, to) on which the caption looks the same; `key` from the layer page (app/export-layer/captions.tsx captionKeys). */
 export interface CaptionRun { from: number; to: number; key: string; /** Frames since the caption last changed, up to TRANSITION_FRAMES (settled). */ phase?: number }
@@ -123,7 +126,9 @@ export function overlayTracks(doc: EditDoc, cuts: AudioCut[], scenes: Scene[]): 
   doc.overlays.forEach((overlay, index) => {
     if (!overlay.layer.visible || ['audio', 'desktop'].includes(overlay.layer.type)) return;
     const runs = frameRuns(cuts, overlay.start, overlay.end);
-    if (runs.length) out.push({ index, overlay, motion: motionOf(overlay.layer, scenes), runs, pieces: piecesOf(doc, overlay.start, overlay.end) });
+    if (!runs.length) return;
+    const pieces = piecesOf(doc, overlay.start, overlay.end);
+    out.push({ index, overlay, motion: motionOf(overlay.layer, scenes), runs, pieces, seen: pieces.reduce((sum, p) => sum + (p.to - p.from), 0) });
   });
   return out;
 }
@@ -181,8 +186,11 @@ export function planStretches(tracks: OverlayTrack[], startFrame: number, frames
       const clock = clockAt(t.pieces, f / FPS);
       const tenths = Math.floor(clock * 10 + 1e-9);
       const item: StretchItem = { id: t.overlay.id, index: t.index, run: at.run, tenths, clockMs: Math.round(clock * 1000), liveMs: Math.round((at.since * 1000) / FPS) };
+      // An entry or exit animation changes every frame it runs: those frames are drawn one by one, the rest held.
+      const animated = Boolean(t.overlay.enter || t.overlay.exit);
+      if (animated) item.anim = { at: clock, total: t.seen };
       items.push(item);
-      keys.push(`${t.index}:${at.run}:${stateKey(t, f, tenths)}`);
+      keys.push(`${t.index}:${at.run}:${animated && moving(t.overlay, clock, t.seen) ? `m${f}` : stateKey(t, f, tenths)}`);
     }
     const key = keys.join('|');
     const last = out[out.length - 1];
@@ -257,10 +265,13 @@ export function layerBounds(layer: Layer, canvas: Canvas): { x0: number; y0: num
   return { x0: cx - hw - blur, y0: cy - hh - blur, x1: cx + hw + blur, y1: cy + hh + blur + drop };
 }
 
-/** The part of the canvas a set of layers can paint, on even pixels, or null when it is empty. */
-export function paintedRect(layers: Layer[], canvas: Canvas): { x: number; y: number; w: number; h: number } | null {
+/**
+ * The part of the canvas a set of layers can paint, on even pixels, or null when it is empty.
+ * `overlays` (optional, same order as `layers`): their entry and exit animations widen the area (a slide sweeps in from the edge).
+ */
+export function paintedRect(layers: Layer[], canvas: Canvas, overlays?: Array<Pick<EditOverlay, 'enter' | 'exit'>>): { x: number; y: number; w: number; h: number } | null {
   if (layers.length === 0) return null;
-  const b = layers.map((l) => layerBounds(l, canvas)).reduce((u, r) => ({ x0: Math.min(u.x0, r.x0), y0: Math.min(u.y0, r.y0), x1: Math.max(u.x1, r.x1), y1: Math.max(u.y1, r.y1) }));
+  const b = layers.map((l, i) => motionReach(layerBounds(l, canvas), [overlays?.[i]?.enter, overlays?.[i]?.exit], canvas)).reduce((u, r) => ({ x0: Math.min(u.x0, r.x0), y0: Math.min(u.y0, r.y0), x1: Math.max(u.x1, r.x1), y1: Math.max(u.y1, r.y1) }));
   const x = Math.max(0, Math.floor(b.x0 / 2) * 2 - 2);
   const y = Math.max(0, Math.floor(b.y0 / 2) * 2 - 2);
   const x1 = Math.min(canvas.w, Math.ceil(b.x1 / 2) * 2 + 2);

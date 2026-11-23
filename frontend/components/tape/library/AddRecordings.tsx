@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
-import { ChunkUploader } from '@/lib/upload/ChunkUploader';
+import { addFileToShow, DIRECT_LIMIT, looksLikeMedia, MAX_GB, MEDIA_ACCEPT, sizeText } from '@/lib/upload/addFiles';
 import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { VoiceoverMaker } from './VoiceoverMaker';
@@ -20,54 +19,9 @@ import type { LibraryShow } from './data';
  * small ones in one request. Moved here from the old show page.
  */
 
-const DIRECT_LIMIT = 10 * 1024 * 1024;
-/** The server's ceiling for one added file (backend UPLOAD_MAX_GB, default 10); it refuses larger ones too. */
-const MAX_GB = 10;
 const NEW = '__new__';
-const MEDIA_EXT = /\.(mp4|mov|m4v|webm|mkv|avi|mts|m2ts|3gp|mp3|wav|m4a|aac|ogg|oga|opus|flac|aif|aiff|caf|wma|wmv)$/i;
-
-/**
- * Worth sending: the browser says audio or video, or it gave no type (or a
- * generic one) for a file named like media or with no extension at all. The
- * server reads the content and refuses anything that is not a recording.
- */
-function looksLikeMedia(f: File): boolean {
-  if (f.type.startsWith('video/') || f.type.startsWith('audio/')) return true;
-  if (f.type && f.type !== 'application/octet-stream') return false;
-  return MEDIA_EXT.test(f.name) || !f.name.includes('.');
-}
 
 interface Item { file: File; progress: number; state: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
-
-function size(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
-}
-
-async function sendSmall(file: File, projectId: string): Promise<void> {
-  const form = new FormData();
-  form.append('file', file);
-  form.append('projectId', projectId);
-  form.append('name', file.name);
-  const token = localStorage.getItem('token');
-  const r = await fetch(`${apiOrigin()}/api/upload`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
-  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { message?: string }).message || 'Upload failed');
-}
-
-function sendLarge(file: File, projectId: string, onProgress: (p: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const up = new ChunkUploader({
-      file, projectId,
-      onProgress: (p) => onProgress(p.progress),
-      onComplete: () => resolve(),
-      onError: (e) => reject(e),
-      // A half-finished upload of the same file picks up where it stopped.
-      onResumePrompt: (_saved, resume) => resume(),
-    });
-    void up.start().catch(reject);
-  });
-}
 
 export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: LibraryShow[]; defaultShow: string | null; onClose: () => void; onDone: () => void }) {
   const [show, setShow] = useState(defaultShow ?? shows[0]?.id ?? NEW);
@@ -122,8 +76,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
       const { file } = items[n];
       patch(n, { state: 'uploading', progress: 0, error: undefined });
       try {
-        if (file.size <= DIRECT_LIMIT) await sendSmall(file, projectId);
-        else await sendLarge(file, projectId, (p) => patch(n, { progress: p }));
+        await addFileToShow(file, projectId, (p) => patch(n, { progress: p }));
         patch(n, { state: 'done', progress: 100 });
       } catch (e) {
         logger.error('Library upload failed', e);
@@ -167,7 +120,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
             <p className="mt-2 text-[15px] font-medium">Drop files here</p>
             <p className="mt-1 text-[13px] text-[#6B6F76]">Video or audio, up to {MAX_GB} GB each. Large files can resume if the upload stops.</p>
             <button type="button" disabled={busy} onClick={() => input.current?.click()} className={`mt-3 ${BTN_SECONDARY}`}>Choose files</button>
-            <input ref={input} type="file" accept="video/*,audio/*,.mkv,.avi,.mts,.flac,.opus,.m4a,.caf" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+            <input ref={input} type="file" accept={MEDIA_ACCEPT} multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           </div>
           )}
 
@@ -177,7 +130,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
                 <li key={`${it.file.name}-${it.file.size}`} className="px-4 py-3">
                   <div className="flex items-center gap-3">
                     <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{it.file.name}</span>
-                    <span className="shrink-0 text-[13px] tabular-nums text-[#6B6F76]">{size(it.file.size)}</span>
+                    <span className="shrink-0 text-[13px] tabular-nums text-[#6B6F76]">{sizeText(it.file.size)}</span>
                     {it.state === 'done' && <Check size={16} aria-label="Added" />}
                     {it.state === 'uploading' && <Loader2 size={16} className="animate-spin" aria-label="Uploading" />}
                     {it.state === 'waiting' && !busy && <button type="button" onClick={() => setItems((c) => c.filter((_, i) => i !== n))} aria-label={`Remove ${it.file.name}`} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={14} /></button>}

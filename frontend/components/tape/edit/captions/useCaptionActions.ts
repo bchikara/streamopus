@@ -7,7 +7,7 @@ import { corrections, hide, joinNext, setFix, sourceRanges, withLook, type WordC
 import type { Editor } from '../editor';
 import type { CueActions } from './CueList';
 import type { LookEdit } from './LookControls';
-import { correctWords, type TakeWord } from './takeWords';
+import { correctEditWords, type TakeWord, type WordPart } from './takeWords';
 
 /**
  * What the Captions panel does. Look and caption fixes change the edit's
@@ -18,8 +18,10 @@ import { correctWords, type TakeWord } from './takeWords';
 
 export interface Said { text: string; undo?: () => void }
 
-export function useCaptionActions(editor: Editor, words: ReadonlyArray<TakeWord>, cues: Cue[], look: CaptionLook, brand: LookEdit['brand']) {
+/** `parts`: where each source's words sit in `words` (takeWords.ts useEditWords), so a correction is saved to its own source's transcript. */
+export function useCaptionActions(editor: Editor, words: ReadonlyArray<TakeWord>, cues: Cue[], look: CaptionLook, brand: LookEdit['brand'], parts?: WordPart[]) {
   const { store, player, source } = editor;
+  const where = useMemo(() => parts ?? [{ id: source.recordingId, from: 0, count: words.length }], [parts, source.recordingId, words.length]);
   const [said, setSaid] = useState<Said | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);
   const caps = useCallback(() => store.current().captions, [store]);
@@ -33,11 +35,11 @@ export function useCaptionActions(editor: Editor, words: ReadonlyArray<TakeWord>
   }), [look, store, brand, commit, caps]);
 
   const sendFixes = useCallback(async (changes: WordChange[], again: WordChange[]) => {
-    const problem = await correctWords(source.recordingId, changes);
+    const problem = await correctEditWords(where, changes);
     if (problem) { setSaid({ text: problem }); return; }
     const n = changes.length;
-    setSaid({ text: `Fixed ${n === 1 ? `“${changes[0].to}”` : `${n} words`} everywhere in this take.`, undo: again.length ? () => { void correctWords(source.recordingId, again).then((p) => setSaid({ text: p ?? 'Correction undone.' })); } : undefined });
-  }, [source.recordingId]);
+    setSaid({ text: `Fixed ${n === 1 ? `“${changes[0].to}”` : `${n} words`} everywhere in this take.`, undo: again.length ? () => { void correctEditWords(where, again).then((p) => setSaid({ text: p ?? 'Correction undone.' })); } : undefined });
+  }, [where]);
 
   const at = useCallback((i: number) => words[i]?.start ?? 0, [words]);
   const actions: CueActions = useMemo(() => ({

@@ -5,12 +5,14 @@ import { LayerStage, type StageMode } from '@/components/stage/LayerStage';
 import { assetUrl } from '@/lib/stage/assets';
 import { fontsHref, type Brand } from '@/lib/stage/brand';
 import type { Layer, Scene } from '@/lib/stage/scene';
-import type { EditFormat } from '@/lib/edit/doc';
+import type { EditDoc, EditFormat, EditOverlay } from '@/lib/edit/doc';
 import { canvasOf } from '@/lib/edit/layout';
-import { overlayClock, overlaysAt } from '@/lib/edit/overlays';
+import { overlayClock, overlayPieces, overlaysAt } from '@/lib/edit/overlays';
+import { typed } from '@/lib/edit/overlayMotion';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { useEditorKit } from './kit';
+import { frameOf, MotionBox } from './MotionBox';
 import { OverlayHandles } from './OverlayHandles';
 import { useOverlayClock } from './useOverlayClock';
 
@@ -24,7 +26,9 @@ import { useOverlayClock } from './useOverlayClock';
  * it follow the edit without changing live behaviour: videos and tickers are
  * steered from outside (useOverlayClock.ts); a slideshow is drawn as the one
  * image that is due; countdowns and clocks get the edit's time through
- * LayerStage's optional `clock`.
+ * LayerStage's optional `clock`. Entry and exit animations run on the same
+ * overlay clock (MotionBox.tsx), so they follow scrubbing and stay on the
+ * overlay's real start and end through cuts.
  */
 
 const TIMED_WIDGETS = ['countdown', 'clock'];
@@ -47,6 +51,9 @@ export const OverlayLayer = memo(function OverlayLayer({ layer, tenths, brand, s
   return <LayerStage scene={{ id: `edit-${layer.id}`, name: layer.name, layers: [drawn(layer, shown)] }} people={[]} screen={null} mode={mode} accent={brand.colors.accent} brand={brand} asset={assetUrl} scenes={scenes} canvas={canvasOf(format)} clock={widgetNow(layer, shown)} />;
 });
 
+/** Seconds the overlay is seen in the edit (its kept pieces): the length its entry and exit animations fit in. */
+export const seenFor = (doc: EditDoc, o: EditOverlay) => overlayPieces(doc, o).reduce((sum, p) => sum + (p.to - p.from), 0);
+
 export function OverlayStage({ editor }: { editor: Editor }) {
   const { store, player } = editor;
   const doc = store.doc;
@@ -60,7 +67,11 @@ export function OverlayStage({ editor }: { editor: Editor }) {
   return (
     <div ref={host} data-testid="edit-overlays" className="absolute inset-0">
       <link rel="stylesheet" href={fontsHref(kit.brand, fonts)} />
-      {shown.map((o) => <OverlayLayer key={o.id} layer={o.layer} tenths={usesClock(o.layer) ? Math.floor((overlayClock(doc, o, t) ?? 0) * 10) : 0} brand={kit.brand} scenes={kit.drawable} format={doc.format} />)}
+      {shown.map((o) => {
+        const clock = overlayClock(doc, o, t) ?? 0;
+        const frame = frameOf(o, clock, seenFor(doc, o), doc.format);
+        return <MotionBox key={o.id} frame={frame}><OverlayLayer layer={typed(o.layer, frame)} tenths={usesClock(o.layer) ? Math.floor(clock * 10) : 0} brand={kit.brand} scenes={kit.drawable} format={doc.format} /></MotionBox>;
+      })}
       <OverlayHandles editor={editor} shown={shown} box={host} />
     </div>
   );

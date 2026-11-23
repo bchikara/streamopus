@@ -15,6 +15,7 @@ import { isReachable } from '@/lib/net/reachability';
 import { LoadFailed } from '../../states/LoadFailed';
 import { addAsBookend, addAtPlayhead, pickSound } from './ops';
 import { SoundInspector } from './SoundInspector';
+import { CleanSoundCard } from './CleanSoundCard';
 
 /**
  * Music and sound effects. One panel with the person's own sounds and what
@@ -115,6 +116,7 @@ export function SoundPanel({ editor }: { editor: Editor }) {
   return (
     <div className="flex min-h-full flex-col" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <div className="space-y-3 p-3">
+        <CleanSoundCard editor={editor} />
         <input ref={input} type="file" multiple accept={ACCEPT_AUDIO} data-testid="edit-sound-file" className="sr-only" tabIndex={-1} onChange={(e) => { send(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         <button type="button" onClick={() => input.current?.click()} className={`${BTN_PRIMARY_SM} w-full`}><Upload size={15} aria-hidden /> Upload music or a sound</button>
         <p className="px-1 text-[12px] leading-snug text-[#6B6F76]">MP3, WAV, M4A, AAC or OGG, up to 50 MB. Music starts at 15% and is lowered under speech; effects play at full volume.</p>

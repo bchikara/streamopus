@@ -62,10 +62,18 @@ export function noteSkip(workDir: string, name: string): void {
   fs.writeFileSync(path.join(workDir, SKIPPED_FILE), JSON.stringify([...all]));
 }
 
-/** The take's words for captions (the transcript, with corrections), in SOURCE seconds; none without a transcript. */
-async function captionWords(recordingId: string): Promise<Array<{ start: number; end: number; text: string; speaker?: string }>> {
-  const t = await Transcript.findOne({ recordingId }).select('words').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }> }>();
-  return (t?.words ?? []).map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) }));
+/** Where each source's words go on the source axis: a take's id and where it starts (utils/editSchema.ts SOURCE_STRIDE). */
+export type WordSources = ReadonlyArray<{ key: string; at: number }>;
+
+/** The words for captions (each source's transcript, with corrections) on the source axis, in its order; none without a transcript. */
+async function captionWords(from: WordSources): Promise<Array<{ start: number; end: number; text: string; speaker?: string }>> {
+  const out: Array<{ start: number; end: number; text: string; speaker?: string }> = [];
+  for (const { key, at } of [...from].sort((a, b) => a.at - b.at)) {
+    if (!/^[0-9a-f]{24}$/i.test(key)) continue;
+    const t = await Transcript.findOne({ recordingId: key }).select('words').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }> }>();
+    for (const w of t?.words ?? []) out.push({ start: w.start + at, end: w.end + at, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) });
+  }
+  return out;
 }
 
 /** Asks the layer page, a chunk at a time, what the caption looks like on every frame of the edit. */
@@ -89,8 +97,8 @@ async function planCaptions(job: OverlayJob, totalFrames: number): Promise<Capti
 }
 
 /** Everything needed to draw the edit's overlays and captions, or null when nothing is ever drawn. */
-export async function prepareOverlayJob(doc: EditDoc, userId: string, recordingId: string, cuts: AudioCut[], canvas: Canvas, workDir: string, signal: AbortSignal): Promise<OverlayJob | null> {
-  const words = doc.captions.on ? await captionWords(recordingId) : [];
+export async function prepareOverlayJob(doc: EditDoc, userId: string, wordsFrom: string | WordSources, cuts: AudioCut[], canvas: Canvas, workDir: string, signal: AbortSignal): Promise<OverlayJob | null> {
+  const words = doc.captions.on ? await captionWords(typeof wordsFrom === 'string' ? [{ key: wordsFrom, at: 0 }] : wordsFrom) : [];
   if (doc.overlays.length === 0 && words.length === 0) return null;
   const kit = await loadOverlayKit(userId);
   const tracks = overlayTracks(doc, cuts, kit.scenes);
@@ -139,7 +147,7 @@ async function itemsOf(job: OverlayJob, s: Stretch, frames: Map<string, VideoFra
   const out: PageItem[] = [];
   for (const it of s.items) {
     const t = job.tracks.find((x) => x.index === it.index) as OverlayTrack;
-    const item: PageItem = { id: it.id, run: it.run, tenths: it.tenths, clockMs: it.clockMs };
+    const item: PageItem = { id: it.id, run: it.run, tenths: it.tenths, clockMs: it.clockMs, ...(it.anim ? { anim: it.anim } : {}) };
     if (t.motion === 'live') item.live = { liveMs: it.liveMs };
     const vf = frames.get(it.id);
     if (vf) item.frameSrc = `${FRAMES_ORIGIN}/${await vf.frameAt(s.startFrame, chunkEnd)}`;
@@ -229,7 +237,8 @@ export async function overlayForChunk(job: OverlayJob, chunk: Chunk, onFrames: (
   if (!captioned && stretches.every((st) => st.items.length === 0)) return null;
   const shown = new Set(stretches.flatMap((st) => st.items.map((it) => it.index)));
   // A caption can sit anywhere its look puts it, so a captioned chunk is drawn over the whole canvas.
-  const rect = captioned ? { x: 0, y: 0, w: job.canvas.w, h: job.canvas.h } : paintedRect(job.tracks.filter((t) => shown.has(t.index)).map((t) => t.overlay.layer), job.canvas);
+  const drawnTracks = job.tracks.filter((t) => shown.has(t.index));
+  const rect = captioned ? { x: 0, y: 0, w: job.canvas.w, h: job.canvas.h } : paintedRect(drawnTracks.map((t) => t.overlay.layer), job.canvas, drawnTracks.map((t) => t.overlay));
   if (!rect) return null;
   return drawChunk(job, chunk, stretches, rect, onFrames);
 }

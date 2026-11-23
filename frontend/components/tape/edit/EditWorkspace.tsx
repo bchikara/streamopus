@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { loadPins, type Edit, type EditSource, type Pin } from '@/lib/edit/api';
+import { loadPins, type Edit, type EditSource, type PlacedSource, type Pin } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { Splitter, useStoredSize } from '../setups/scenes/Splitter';
 import type { Editor, Selection } from './editor';
@@ -21,6 +21,8 @@ import { useEditorOps } from './useEditorOps';
 import { soundLanes, soundsHeight } from './timeline/SoundRows';
 import { useAutoVersions } from './versions/useAutoVersions';
 import { usePlayer } from './usePlayer';
+import { useCleanSound } from './sound/useCleanSound';
+import { useSources, useWordSources } from './sources/useSources';
 import { SELECTED, FOCUS } from '../ui';
 
 /**
@@ -60,9 +62,18 @@ import { SELECTED, FOCUS } from '../ui';
  *   belong there and in the layer's own data; nothing is shown for them yet.
  */
 
-function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
+function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added: PlacedSource[] }) {
   const store = useEditDoc(edit);
-  const { player, state } = usePlayer(source, store.doc);
+  // Sound clean-up: the preview plays each voice's cleaned copy once the server has made it (sound/useCleanSound.ts).
+  // Added sources are known once loaded (useSources); their voices are cleaned the same way.
+  const [loaded, setLoaded] = useState<EditSource[]>([]);
+  const voices = useMemo(() => [source, ...loaded], [source, loaded]);
+  const { clean } = useCleanSound(voices, store.doc);
+  const heard = useMemo(() => clean(source), [clean, source]);
+  const { player, state } = usePlayer(heard, store.doc);
+  const sources = useSources(edit.id, source, added, store.doc, player, clean);
+  useEffect(() => { setLoaded([...sources.added.values()]); }, [sources.added]);
+  const wordSources = useWordSources(source, store.doc);
   const [selection, setSelection] = useState<Selection>(null);
   const [pins, setPins] = useState<Pin[]>([]);
   const [help, setHelp] = useState(false);
@@ -90,18 +101,18 @@ function Ready({ edit, source }: { edit: Edit; source: EditSource }) {
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2400); return () => window.clearTimeout(t); }, [notice, clearNotice]);
 
   const editor: Editor | null = useMemo(
-    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, show: setPanel, addSource } : null),
-    [edit.id, source, store, player, state, selection, select, ops, pins, addSource],
+    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, show: setPanel, addSource, sources, wordSources } : null),
+    [edit.id, source, store, player, state, selection, select, ops, pins, addSource, sources, wordSources],
   );
   const toggleHelp = useCallback(() => setHelp((v) => !v), []);
   useEditorKeys(editor, view, toggleHelp, help || adding);
   const Panel = (SIDE_PANELS.find((p) => p.id === panel) ?? SIDE_PANELS[0]).Panel;
   // The timeline grows by itself for the first rows of added sources (up to four), so they are seen without scrolling; past that it scrolls.
-  const timelineShown = Math.max(timelineH, editor ? timelineNeeds(source.people.length, Math.min(4, overlayLanes(editor).count)) + soundsHeight(Math.min(2, soundLanes(store.doc).count)) : 0);
+  const timelineShown = Math.max(timelineH, editor ? timelineNeeds(sources.people.length, Math.min(4, overlayLanes(editor).count)) + soundsHeight(Math.min(2, soundLanes(store.doc).count)) : 0);
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
-      <TopBar source={source} store={store} onHelp={toggleHelp} />
+      <TopBar source={sources.combined} store={store} onHelp={toggleHelp} />
       {store.save === 'conflict' && <ConflictBar onKeep={store.keepMine} />}
       {editor && (
         <>
@@ -143,7 +154,7 @@ function useWideEnough(): boolean | null {
   return wide;
 }
 
-export function EditWorkspace({ edit, source }: { edit: Edit; source: EditSource }) {
+export function EditWorkspace({ edit, source, sources = [] }: { edit: Edit; source: EditSource; /** Added sources the edit plays from. */ sources?: PlacedSource[] }) {
   const wide = useWideEnough();
   if (wide === null) return null;
   if (!wide) {
@@ -156,5 +167,5 @@ export function EditWorkspace({ edit, source }: { edit: Edit; source: EditSource
       </div>
     );
   }
-  return <Ready edit={edit} source={source} />;
+  return <Ready edit={edit} source={source} added={sources} />;
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Flag, Scissors, Undo2 } from 'lucide-react';
-import { removedSections, sourceToEdited, spoken, type EditDoc, type Removed } from '@/lib/edit/doc';
+import { removedSections, SOURCE_STRIDE, sourceToEdited, spoken, type EditDoc, type Removed } from '@/lib/edit/doc';
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_PRIMARY_SM, FOCUS, MENU } from '@/components/tape/ui';
 import type { Editor } from '../editor';
@@ -87,7 +87,7 @@ export function CutCard({ gap, left, top, onRestore, onClose }: { gap: Removed; 
   return (
     <div ref={ref} role="dialog" aria-label="Removed part" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }} className={`${MENU} absolute z-30 w-[236px] !p-3`} style={{ left, top }}>
       <p className="text-[13px] font-semibold">{spoken(gap.end - gap.start)} removed</p>
-      <p className="mt-0.5 text-[12px] tabular-nums text-[#4A4E55]">{timecode(gap.start, true)} to {timecode(gap.end, true)} of the take</p>
+      <p className="mt-0.5 text-[12px] tabular-nums text-[#4A4E55]">{timecode(gap.start % SOURCE_STRIDE, true)} to {timecode(gap.end % SOURCE_STRIDE, true)} of {gap.start >= SOURCE_STRIDE ? 'the added file' : 'the take'}</p>
       <button type="button" onClick={onRestore} className={`${BTN_PRIMARY_SM} mt-2.5 w-full !text-[13px]`}><Undo2 size={14} aria-hidden /> Bring it back</button>
     </div>
   );

@@ -8,7 +8,7 @@ import type { Editor } from '../editor';
 import { useEditorKit } from '../overlays/kit';
 import { useEditedTime } from '../usePlayer';
 import { CaptionText } from './CaptionText';
-import { useCues, useTakeWords, wordsOf } from './takeWords';
+import { useCues, useEditWords, wordsOf } from './takeWords';
 
 /**
  * The captions on the preview canvas (Preview's `captions` slot), held to
@@ -25,9 +25,10 @@ const NOTO = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght
 const NEEDS_NOTO = /[ऀ-ॿ぀-ヿ一-鿿]/u;
 
 export function CaptionLayer({ editor }: { editor: Editor }) {
-  const { store, player, source } = editor;
+  const { store, player } = editor;
   const doc = store.doc;
-  const words = wordsOf(useTakeWords(source.recordingId));
+  // The take's words and each added source's, on the source axis (captions follow every source).
+  const words = wordsOf(useEditWords(editor.wordSources).load);
   const cues = useCues(words, doc);
   const t = useEditedTime(player, 60);
   const kit = useEditorKit();

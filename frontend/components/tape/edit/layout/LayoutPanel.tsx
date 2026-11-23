@@ -85,7 +85,24 @@ function FollowCard({ editor }: { editor: Editor }) {
   );
 }
 
+/**
+ * Over a clip of another take or file (lib/edit/sources.ts) the panel says plainly what it shows
+ * instead of offering choices that would change the take's own sections: an added source starts in a
+ * grid of its own people (a lone picture fills the frame), and picking layouts for it is not built yet.
+ */
 export function LayoutPanel({ editor }: { editor: Editor }) {
+  const t = useEditedTime(editor.player, 5);
+  const here = editor.sources.at(editedToSource(editor.store.doc, t));
+  if (here.id === null) return <TakeLayoutPanel editor={editor} />;
+  return (
+    <div className="bg-white px-4 py-4">
+      <h3 className={H3}>Layout</h3>
+      <p data-testid="edit-layout-added" className="mt-2 text-[12px] leading-snug text-[#4A4E55]">The playhead is on {editor.sources.name(here.id)}, added from the show. It shows everyone in it in a grid (one person fills the frame). Choosing layouts and Follow the speaker work on the edit&rsquo;s own take for now; move the playhead onto it to change them.</p>
+    </div>
+  );
+}
+
+function TakeLayoutPanel({ editor }: { editor: Editor }) {
   const { store, source, select } = editor;
   const [choice, setChoice] = useState<Scope | null>(null);
   const target = useTarget(editor, choice);

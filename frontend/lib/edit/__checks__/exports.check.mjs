@@ -29,7 +29,8 @@ const over = doc({ overlays: [{ id: 'o', start: 0, end: 2, layer: {} }], caption
 t('video draws added sources and captions', X.willSkip(over, 'video').length === 0);
 t('a layer that did not load is named, without "not yet"', X.skippedText(['web', 'missing-media'], true) === 'Made without a web page or widget that did not load and an image or video that could not be loaded.');
 t('audio and tracks do not mention them', X.willSkip(over, 'audio').length === 0 && X.willSkip(over, 'tracks').length === 0);
-t('enhance is skipped for video, audio and tracks; tracks skip nothing else', X.willSkip(doc({ audio: { loudness: 'off', enhance: true } }), 'audio').join() === 'enhance' && X.willSkip(doc({ audio: { loudness: 'off', enhance: true }, captions: { on: true, style: 'default' } }), 'tracks').join() === 'enhance' && X.willSkip(doc({ captions: { on: true, style: 'default' } }), 'tracks').length === 0);
+t('sound clean-up is applied, so no export kind lists it as skipped', ['video', 'audio', 'tracks'].every((k) => X.willSkip(doc({ audio: { loudness: 'off', enhance: true } }), k).length === 0) && X.willSkip(doc({ captions: { on: true, style: 'default' } }), 'tracks').length === 0);
+t('an export made before clean-up was applied still says it lacks it, without promising it for later', X.skippedText(['enhance'], true) === 'Made without sound clean-up.');
 t('tracks say clean-up is left out on purpose', X.skippedText(['enhance'], false, 'tracks') === 'Sound clean-up is not applied to separate tracks: they are left as recorded.' && X.skippedText(['enhance'], true, 'tracks') === 'Made without sound clean-up: separate tracks are left as recorded.');
 t('nothing to say when nothing is skipped', X.skippedText([]) === '' && X.skippedText(undefined) === '');
 t('skipped, before starting', X.skippedText(['overlays', 'captions']) === 'What you added on top and captions are not included in exported files yet.', X.skippedText(['overlays', 'captions']));

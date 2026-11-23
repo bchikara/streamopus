@@ -23,7 +23,7 @@
  * Checked by lib/edit/__checks__/text.check.mjs.
  */
 
-import { MIN_CLIP_SEC, newClipId, round3, spans, type EditClip, type EditDoc } from './doc';
+import { MIN_CLIP_SEC, newClipId, rangesOf, round3, spans, SOURCE_STRIDE, type EditClip, type EditDoc } from './doc';
 
 export interface TextWord { start: number; end: number; text: string; confidence?: number; speaker?: string }
 
@@ -143,11 +143,16 @@ function snapped(boundary: number, opts?: TextOptions): number {
   return round3(Math.max(0, t));
 }
 
+/** Where on the source axis the source holding `t` starts (0 for the edit's own take). Words of two sources never act as each other's neighbours. */
+const slotStart = (t: number) => Math.floor((t + EPS) / SOURCE_STRIDE) * SOURCE_STRIDE;
+/** With no kept word after it in an added source, a cut ends this far past the last removed word (the take's own end is known; an added source's is not here). */
+const SOURCE_TAIL_SEC = 0.5;
+
 /** Where the nearest word with kept sound before `i` ends (the latest end among it and the few before it, for people talking over each other); null when there is none. */
 function wallBefore(words: ReadonlyArray<TextWord>, state: Uint8Array, i: number): number | null {
   let j = i - 1;
   while (j >= 0 && state[j] === REMOVED) j--;
-  if (j < 0) return null;
+  if (j < 0 || slotStart(words[j].start) !== slotStart(words[i].start)) return null;
   let wall = words[j].end;
   for (let k = j - 1; k >= 0 && k >= j - OVERLAP_LOOK; k--) if (state[k] !== REMOVED && words[k].end > wall) wall = words[k].end;
   return wall;
@@ -157,7 +162,7 @@ function wallBefore(words: ReadonlyArray<TextWord>, state: Uint8Array, i: number
 function wallAfter(words: ReadonlyArray<TextWord>, state: Uint8Array, i: number): number | null {
   let j = i + 1;
   while (j < words.length && state[j] === REMOVED) j++;
-  return j < words.length ? words[j].start : null;
+  return j < words.length && slotStart(words[j].start) === slotStart(words[i].start) ? words[j].start : null;
 }
 
 function extent(words: ReadonlyArray<TextWord>, a: number, b: number): { start: number; end: number } {
@@ -181,9 +186,10 @@ export function wordsCut(words: ReadonlyArray<TextWord>, map: WordMap, from: num
   while (b >= a && map.state[b] === REMOVED) b--;
   if (a > b) return null;
   const raw = extent(words, a, b);
-  const left = wallBefore(words, map.state, a) ?? 0;
+  const slot = slotStart(raw.start);
+  const left = wallBefore(words, map.state, a) ?? slot;
   const after = wallAfter(words, map.state, b);
-  const right = after ?? Math.max(raw.end, opts?.duration ?? 0);
+  const right = after ?? (slot > 0 ? raw.end + SOURCE_TAIL_SEC : Math.max(raw.end, opts?.duration ?? 0));
   const start = left > raw.start ? round3(left) : cutStartEdge(left, raw.start, opts);
   const end = right < raw.end ? round3(right) : cutEndEdge(raw.end, right, opts);
   return end - start > EPS ? { start, end, from: a, to: b } : null;
@@ -256,22 +262,27 @@ function restorePiece(doc: EditDoc, start: number, end: number): EditDoc {
  * be restorable, so doc.ts `removedSections`, which skips those, is not used).
  */
 export function cutsOf(doc: EditDoc, duration: number): Array<{ start: number; end: number }> {
-  const sorted = [...doc.clips].sort((a, b) => a.start - b.start);
   const out: Array<{ start: number; end: number }> = [];
-  let at = 0;
-  for (const c of sorted) {
-    if (c.start - at > EPS) out.push({ start: round3(at), end: round3(c.start) });
-    at = Math.max(at, c.end);
+  // Each source on its own (added sources sit apart on the source axis; the space between them is no take at all).
+  for (const r of rangesOf(doc, duration)) {
+    const sorted = doc.clips.filter((c) => c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
+    if (r.id !== null && sorted.length === 0) continue;
+    let at = r.at;
+    for (const c of sorted) {
+      if (c.start - at > EPS) out.push({ start: round3(at), end: round3(c.start) });
+      at = Math.max(at, c.end);
+    }
+    if (r.end - at > EPS) out.push({ start: round3(at), end: round3(r.end) });
   }
-  if (duration - at > EPS) out.push({ start: round3(at), end: round3(duration) });
   return out;
 }
 
 /** The most clips one edit may hold (backend utils/editSchema.ts MAX_CLIPS). */
 export const MAX_EDIT_CLIPS = 2000;
 
+/** The end of the edit's own take as far as it is known (added sources carry their own length). */
 const takeEnd = (doc: EditDoc, atLeast: number, opts?: TextOptions) =>
-  Math.max(opts?.duration ?? 0, atLeast, doc.clips.reduce((m, c) => Math.max(m, c.end), 0));
+  Math.max(opts?.duration ?? 0, atLeast < SOURCE_STRIDE ? atLeast : 0, doc.clips.reduce((m, c) => (c.start < SOURCE_STRIDE ? Math.max(m, c.end) : m), 0));
 
 /** Brings back whatever is removed between two source times (see `restorePiece` for where it plays). Null when nothing there is removed. */
 export function restoreRange(doc: EditDoc, start: number, end: number, opts?: TextOptions): EditDoc | null {
@@ -308,13 +319,13 @@ export function restoreWords(doc: EditDoc, words: ReadonlyArray<TextWord>, from:
   let start: number;
   if (a > 0 && state[a - 1] === REMOVED) start = cutEndEdge(Math.min(words[a - 1].end, raw.start), raw.start, opts);
   else {
-    const left = wallBefore(words, state, a) ?? 0;
+    const left = wallBefore(words, state, a) ?? slotStart(raw.start);
     start = left > raw.start ? left : cutStartEdge(left, raw.start, opts);
   }
   let end: number;
   if (b < words.length - 1 && state[b + 1] === REMOVED) end = cutStartEdge(raw.end, Math.max(words[b + 1].start, raw.end), opts);
   else {
-    const right = wallAfter(words, state, b) ?? takeEnd(doc, raw.end, opts);
+    const right = wallAfter(words, state, b) ?? (slotStart(raw.start) > 0 ? raw.end + SOURCE_TAIL_SEC : takeEnd(doc, raw.end, opts));
     end = right < raw.end ? right : cutEndEdge(raw.end, right, opts);
   }
   // An edge within reach of the cut's own edge takes it, so a cut placed with a waveform (or before

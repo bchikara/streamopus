@@ -76,13 +76,13 @@ export function canvasText(format: EditFormat, resolution: Resolution): string {
   return `${c.name}, ${even(c.w * SCALE[resolution])} × ${even(c.h * SCALE[resolution])}`;
 }
 
-/** What the edit asks for that exported files do not carry yet (the server's `skipped`, known before starting). */
-export function willSkip(doc: EditDoc, kind: ExportKind): string[] {
-  // Separate tracks carry no layout, captions or mix by design; sound clean-up is the one thing the edit asks for that they leave out.
-  if (kind === 'tracks') return doc.audio.enhance ? ['enhance'] : [];
-  const out: string[] = [];
-  if (doc.audio.enhance) out.push('enhance');
-  return out;
+/**
+ * What the edit asks for that exported files do not carry yet (the server's `skipped`, known before starting). Nothing
+ * today: added layers and captions are drawn, and sound clean-up is applied to every voice in every kind of export
+ * (separate tracks too). Problems found while rendering (a layer that did not load) are only known afterwards.
+ */
+export function willSkip(_doc: EditDoc, _kind: ExportKind): string[] {
+  return [];
 }
 
 const SKIP_WORDS: Record<string, string> = {
@@ -90,8 +90,11 @@ const SKIP_WORDS: Record<string, string> = {
   // Found while the video was made (services/export/renderOverlays.ts).
   'scene-video': 'videos inside a scene', 'missing-media': 'an image or video that could not be loaded', web: 'a web page or widget that did not load',
 };
-/** Things exports cannot carry yet, as opposed to something that failed to load for this one file. */
-const NOT_YET = new Set(['overlays', 'captions', 'enhance', 'scene-video']);
+/**
+ * Things exports cannot carry yet, as opposed to something that failed to load for this one file. 'enhance' (sound
+ * clean-up) is applied since 2026-11-23; it keeps its words above for exports made before then, which list it.
+ */
+const NOT_YET = new Set(['overlays', 'captions', 'scene-video']);
 const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

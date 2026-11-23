@@ -37,7 +37,8 @@ export interface PlannedSound { input: number; start: number; end: number; at: n
 
 export function sliceCuts(cuts: AudioCut[]): SliceCut[] {
   return cuts.map((c) => ({
-    srcSample: Math.round(c.srcStart * SAMPLE_RATE),
+    // Samples into the source's own file: its place on the source axis taken off (planTimeline.ts AudioCut).
+    srcSample: Math.round((c.srcStart - (c.offset ?? 0)) * SAMPLE_RATE),
     samples: c.frames * SAMPLES_PER_FRAME,
     destSample: c.startFrame * SAMPLES_PER_FRAME,
   }));

@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { storageService } from './storageService';
 import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
+import { CleanSound } from '../models/CleanSound';
+import { isCurrent } from './cleanSound/chain';
 import { S3Client, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
 import fs from 'fs';
@@ -248,6 +250,14 @@ class StreamService {
     return body;
   }
 
+  /** Sends one stored file, with range support (the clean copies, services/cleanSound/). */
+  private async sendKey(res: Response, key: string, range: string | undefined, mimeType: string): Promise<void> {
+    const info = await this.getR2FileInfo(key);
+    if (!info.exists) { res.status(404).json({ error: 'File not found' }); return; }
+    if (range) await this.handleR2RangeRequest(res, key, range, info, mimeType);
+    else await this.handleR2FullFileRequest(res, key, info, mimeType);
+  }
+
   /**
    * Stream file with range support from R2
    * Supports both full file and chunked streaming
@@ -264,6 +274,15 @@ class StreamService {
 
     if (!authorized || !s3Key || !track) {
       res.status(403).json({ error: 'Access denied' });
+      return;
+    }
+
+    // ?v=clean-light|clean-strong: the cleaned voice (services/cleanSound/), never the original in its place.
+    const cleanWanted = /^clean-(light|strong)$/.exec(String(req.query.v ?? ''));
+    if (cleanWanted) {
+      const row = await CleanSound.findOne({ trackId, strength: cleanWanted[1] }).select('status engine sourceKey key previewKey').lean<{ status: string; engine: string; sourceKey: string; key?: string; previewKey?: string }>();
+      if (!row?.previewKey || !isCurrent(row, String(access.s3Key))) { res.status(404).json({ error: 'No clean copy yet' }); return; }
+      await this.sendKey(res, row.previewKey, range, 'audio/mp4');
       return;
     }
 

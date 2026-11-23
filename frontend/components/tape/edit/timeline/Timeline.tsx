@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { Loader2, VolumeX } from 'lucide-react';
 import { mixOf, sourceToEdited, totalLength, type Removed } from '@/lib/edit/doc';
 import { peakRate } from '@/lib/edit/timeline';
 import type { Editor } from '../editor';
 import { Clips } from './Clips';
-import { blocksOf, GRIP_H, GUTTER_W, laneHeight, PAD_X, ROW_GAP, ROW_H, ROWS_PAD, rowsHeight, RULER_H, TRACK_TOP } from './geometry';
+import { addFromBin, BIN_DRAG } from '../sources/ops';
+import { blocksOf, type Block, GRIP_H, GUTTER_W, laneHeight, PAD_X, ROW_GAP, ROW_H, ROWS_PAD, rowsHeight, RULER_H, TRACK_TOP } from './geometry';
 import { overlayLanes, Rows } from './Rows';
 import { SOUND_H, soundLanes, SoundRows, soundsHeight } from './SoundRows';
 import { CutCard, CutPoints, cutsOf, Pins, Playhead } from './Marks';
@@ -33,12 +34,22 @@ const voiceTrack = (p: Editor['source']['people'][number]) => p.audio?.trackId ?
 
 type Peaks = ReturnType<typeof usePeaks>;
 
-/** Each person's waveform at the detail the zoom needs, as lanes for the canvas. */
+/** Each person's waveform at the detail the zoom needs, as lanes for the canvas: one lane per person, with their sound in every source they are in. */
 function useLanes(editor: Editor, pps: number) {
-  const people = editor.source.people;
-  const tracks = useMemo(() => people.map(voiceTrack).filter((id): id is string => Boolean(id)), [people]);
+  const { people, added } = editor.sources;
+  const refs = editor.store.doc.sources;
+  const placed = useMemo(() => (refs ?? []).flatMap((r) => { const s = added.get(r.id); return s ? [{ at: r.at, people: s.people }] : []; }), [refs, added]);
+  const tracks = useMemo(() => [
+    ...editor.source.people.map(voiceTrack),
+    ...placed.flatMap((s) => s.people.map(voiceTrack)),
+  ].filter((id): id is string => Boolean(id)), [editor.source.people, placed]);
   const peaks = usePeaks(tracks, peakRate(pps));
-  const lanes = people.map((p) => { const id = voiceTrack(p); return { wave: id ? peaks.waveOf(id) : null, muted: mixOf(editor.store.doc, p.id).muted }; });
+  const lanes = people.map((p) => {
+    const own = editor.source.people.find((q) => q.id === p.id);
+    const id = own ? voiceTrack(own) : undefined;
+    const waves = new Map(placed.map((s) => { const q = s.people.find((x) => x.id === p.id); const t = q ? voiceTrack(q) : undefined; return [s.at, t ? peaks.waveOf(t) : null] as const; }));
+    return { wave: id ? peaks.waveOf(id) : null, waves, muted: mixOf(editor.store.doc, p.id).muted };
+  });
   return { peaks, lanes };
 }
 
@@ -46,7 +57,7 @@ function useLanes(editor: Editor, pps: number) {
 function Gutter({ editor, peaks, laneH, height, rows, sounds }: { editor: Editor; peaks: Peaks; laneH: number; height: number; /** Names of the rows under the clips. */ rows: string[]; /** How many sound lanes follow them. */ sounds: number }) {
   return (
     <ul aria-label="People in the take" className="shrink-0 border-r border-[#E3E5E8] bg-white" style={{ width: GUTTER_W, paddingTop: TRACK_TOP + GRIP_H, minHeight: height }}>
-      {editor.source.people.map((p) => {
+      {editor.sources.people.map((p) => {
         const id = voiceTrack(p);
         const muted = mixOf(editor.store.doc, p.id).muted;
         return (
@@ -75,6 +86,35 @@ function Guides({ range, snapX, dropX, pps, trackH, height }: { range: { from: n
   );
 }
 
+/**
+ * A take or file dragged from the media bin (sources/MediaPanel.tsx) lands between two clips: the
+ * line shows where, as on CapCut's and Final Cut's main track, and what follows moves on.
+ */
+function useBinDrop(editor: Editor, blocks: Block[]) {
+  const [index, setIndex] = useState<number | null>(null);
+  const at = (e: DragEvent<HTMLDivElement>) => {
+    const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    return blocks.filter((b) => b.x + b.w / 2 < x).length;
+  };
+  const ours = (e: DragEvent<HTMLDivElement>) => e.dataTransfer.types.includes(BIN_DRAG);
+  return {
+    index,
+    handlers: {
+      onDragOver: (e: DragEvent<HTMLDivElement>) => { if (!ours(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; const i = at(e); if (i !== index) setIndex(i); },
+      onDragLeave: (e: DragEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIndex(null); },
+      onDrop: (e: DragEvent<HTMLDivElement>) => {
+        if (!ours(e)) return;
+        e.preventDefault();
+        setIndex(null);
+        try {
+          const item = JSON.parse(e.dataTransfer.getData(BIN_DRAG)) as { id: string; name: string };
+          void addFromBin(editor, { id: item.id, name: item.name, own: false }, { index: at(e) });
+        } catch { editor.store.say('That could not be added. Use Add in the Media panel.'); }
+      },
+    },
+  };
+}
+
 export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with the view's zoom controls, for the keyboard. */ viewRef: RefObject<TimelineView | null> }) {
   const { store, source, player, select, selection } = editor;
   const doc = store.doc;
@@ -86,7 +126,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
   const canvas = useRef<WaveCanvasHandle>(null);
   const root = useRef<HTMLDivElement>(null);
   const [openCut, setOpenCut] = useState<Removed | null>(null);
-  const people = source.people;
+  const people = editor.sources.people;
   const laneH = laneHeight(people.length);
   const trackH = GRIP_H + people.length * laneH;
   const trackBottom = TRACK_TOP + trackH + 6;
@@ -111,7 +151,8 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
 
   const snapAt = drag.snapAt === null ? null : sourceToEdited(doc, drag.snapAt);
   const drop = drag.moving ? blocks.filter((b) => b.span.clip.id !== drag.moving?.id)[drag.moving.index] : undefined;
-  const dropX = drag.moving ? (drop ? drop.x : PAD_X + total * view.pps) : null;
+  const bin = useBinDrop(editor, blocks);
+  const dropX = drag.moving ? (drop ? drop.x : PAD_X + total * view.pps) : bin.index !== null ? (blocks[bin.index]?.x ?? PAD_X + total * view.pps) : null;
   const card = openCut ? cuts.find((c) => c.gap.start === openCut.start && c.gap.end === openCut.end) : undefined;
   const shownFrom = view.scrollLeft - view.viewW;
   const shownTo = view.scrollLeft + view.viewW * 2;
@@ -121,7 +162,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
       <div className="flex min-h-0 flex-1 overflow-y-auto">
         <Gutter editor={editor} peaks={peaks} laneH={laneH} height={height} rows={added ? ['Layout', 'Added'] : ['Layout']} sounds={sounds} />
         <div ref={view.attach} data-testid="edit-scroller" className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden" style={{ minHeight: height }}>
-          <div onPointerDown={drag.onPointerDown} className="relative touch-pan-x select-none" style={{ width: Math.max(width, view.viewW), height }}>
+          <div onPointerDown={drag.onPointerDown} {...bin.handlers} data-testid="edit-track" className="relative touch-pan-x select-none" style={{ width: Math.max(width, view.viewW), height }}>
             <div data-role="ruler" className="absolute inset-x-0 top-0 z-[2] cursor-pointer border-b border-[#E3E5E8]" style={{ height: RULER_H }} />
             <div className="absolute inset-0"><Clips editor={editor} blocks={blocks} moving={drag.moving} height={trackH} from={shownFrom} to={shownTo} /></div>
             <div className="pointer-events-none absolute inset-0"><WaveCanvas ref={canvas} scene={{ width: view.viewW, height: trackBottom, pps: view.pps, total, blocks, lanes, laneH, lifted: drag.moving ?? undefined }} /></div>

@@ -12,7 +12,7 @@ import { FOCUS_EVENT } from './CaptionLayer';
 import { StyleTab } from './StyleTab';
 import { TextTab } from './TextTab';
 import { useCaptionActions } from './useCaptionActions';
-import { retryTakeWords, useCues, useTakeWords, wordsOf } from './takeWords';
+import { retryEditWords, useCues, useEditWords, wordsOf } from './takeWords';
 import { LoadError } from '@/lib/net/loadError';
 import { isReachable } from '@/lib/net/reachability';
 import { LoadFailed } from '../../states/LoadFailed';
@@ -35,8 +35,9 @@ import { LinesSkeleton } from '../../states/Skeleton';
 type Tab = 'style' | 'text';
 
 export function CaptionsPanel({ editor }: { editor: Editor }) {
-  const { store, source, player } = editor;
-  const load = useTakeWords(source.recordingId);
+  const { store, player } = editor;
+  const combined = useEditWords(editor.wordSources);
+  const load = combined.load;
   const words = wordsOf(load);
   const doc = store.doc;
   const cues = useCues(words, doc);
@@ -45,7 +46,7 @@ export function CaptionsPanel({ editor }: { editor: Editor }) {
   const t = useEditedTime(player, 8);
   const [tab, setTab] = useState<Tab>('style');
   const [focusId, setFocusId] = useState<string | null>(null);
-  const c = useCaptionActions(editor, words, cues, look, kit.brand);
+  const c = useCaptionActions(editor, words, cues, look, kit.brand, combined.parts);
   useEffect(() => {
     const onFocus = (e: Event) => { setTab('text'); setFocusId((e as CustomEvent<string>).detail); };
     window.addEventListener(FOCUS_EVENT, onFocus);
@@ -56,7 +57,7 @@ export function CaptionsPanel({ editor }: { editor: Editor }) {
   const setOn = (on: boolean) => c.commit({ ...c.caps(), on }, on ? 'Captions on' : 'Captions off');
 
   if (load.state === 'loading') return <div className="p-4"><LinesSkeleton label="Loading the words" lines={5} /></div>;
-  if (load.state === 'failed') return <div className="p-3"><LoadFailed error={new LoadError(isReachable() ? 'server' : 'offline')} what="the words for captions" onRetry={() => retryTakeWords(source.recordingId)} compact /></div>;
+  if (load.state === 'failed') return <div className="p-3"><LoadFailed error={new LoadError(isReachable() ? 'server' : 'offline')} what="the words for captions" onRetry={() => retryEditWords(editor.wordSources)} compact /></div>;
   if (load.state !== 'ready') {
     const text = load.making ? 'The transcript is being made. Captions show up when it is ready.' : 'Captions come from the transcript. Make one from the take’s page in the Library.';
     return <p role="status" className="p-4 text-[14px] leading-relaxed text-[#4A4E55]">{text}</p>;

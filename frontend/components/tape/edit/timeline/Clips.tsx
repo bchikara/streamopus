@@ -1,7 +1,7 @@
 'use client';
 
 import { GripHorizontal } from 'lucide-react';
-import { clipLength, FRAME_SEC, spoken, trimBounds, trimClip, type ClipEdge, type EditClip } from '@/lib/edit/doc';
+import { clipLength, FRAME_SEC, SOURCE_STRIDE, spoken, trimBounds, trimClip, type ClipEdge, type EditClip } from '@/lib/edit/doc';
 import { timecode } from '@/lib/edit/timeline';
 import type { Editor } from '../editor';
 import { GRIP_H, TRACK_TOP, type Block } from './geometry';
@@ -25,7 +25,7 @@ function EdgeHandle({ editor, clip, edge, n }: { editor: Editor; clip: EditClip;
   };
   return (
     <span data-role="handle" data-edge={edge} role="slider" tabIndex={0} aria-orientation="horizontal"
-      aria-label={`${edge === 'start' ? 'Start' : 'End'} of clip ${n}`} aria-valuemin={bounds?.min ?? 0} aria-valuemax={bounds?.max ?? source.duration} aria-valuenow={clip[edge]} aria-valuetext={`${timecode(clip[edge], true)} in the take`}
+      aria-label={`${edge === 'start' ? 'Start' : 'End'} of clip ${n}`} aria-valuemin={bounds?.min ?? 0} aria-valuemax={bounds?.max ?? source.duration} aria-valuenow={clip[edge]} aria-valuetext={`${timecode(clip[edge] % SOURCE_STRIDE, true)} in ${clip.start >= SOURCE_STRIDE ? 'its file' : 'the take'}`}
       onKeyDown={(e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault(); e.stopPropagation();
@@ -49,7 +49,7 @@ export function Clips({ editor, blocks, moving, height, from, to }: { editor: Ed
         const dragged = moving?.id === clip.id;
         return (
           <div key={clip.id} data-role="body" data-clip={clip.id} data-testid="edit-clip" role="button" tabIndex={0} aria-pressed={picked}
-            aria-label={`Clip ${index + 1} of ${count}, ${spoken(clipLength(clip))}, from ${timecode(clip.start)} in the take`}
+            aria-label={`Clip ${index + 1} of ${count}, ${spoken(clipLength(clip))}, from ${timecode(clip.start % SOURCE_STRIDE)} in ${clip.start >= SOURCE_STRIDE ? 'an added file' : 'the take'}`} data-source={clip.start >= SOURCE_STRIDE ? 'added' : 'take'}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); select({ kind: 'clip', id: clip.id }); player.seek(b.span.from); } }}
             className={`absolute select-none overflow-hidden rounded-[8px] border-[1.5px] border-black ${picked ? 'bg-[#EAF9A6] shadow-[0_0_0_1.5px_#000]' : 'bg-white'} ${dragged ? 'z-[1] shadow-[0_3px_0_0_#000]' : ''} ${FOCUS_IN}`}
             style={{ left: b.x, width: Math.max(2, b.w), top: TRACK_TOP, height, transform: dragged ? `translateX(${moving.dx}px)` : undefined }}>

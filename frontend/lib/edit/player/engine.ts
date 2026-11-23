@@ -1,5 +1,5 @@
 import { logger } from '@/lib/logger';
-import { locate, mixOf, totalLength, type EditDoc, type Span } from '../doc';
+import { locate, mixOf, SOURCE_STRIDE, totalLength, type EditDoc, type Span } from '../doc';
 import { flowsInto, nextJump, steer, type Jump } from '../playback';
 import type { EditSource } from '../api';
 import { AudioGraph, Channel, channelsOf, type ChannelStatus } from './channel';
@@ -23,6 +23,13 @@ import { SoundBed } from './soundBed';
  *
  * Going backwards (J) the elements stay paused and are re-seeked as the
  * clock runs back: picture only, like scrubbing.
+ *
+ * Several sources (other takes and files of the show, lib/edit/sources.ts):
+ * each source's files are channels of their own, playing at the source's own
+ * time (`source - offset`). Only the channels of the source under the clock
+ * play; when the next cut changes source, the arriving source's channels are
+ * already seeked to where they start (`cue`) while they wait, so the change
+ * is a start and not a seek, and the leaving ones fade out and stop.
  */
 
 export interface PlayerState {
@@ -35,6 +42,10 @@ export interface PlayerState {
 }
 
 const ALIGN_SEC = 0.02;
+const EPS = 0.0005;
+
+/** True when a moment of the source axis is in this channel's source (each source has a slot of its own). */
+const here = (c: Channel, source: number) => Math.floor((source + EPS) / SOURCE_STRIDE) * SOURCE_STRIDE === c.spec.offset;
 const ARM_MS = 45;
 const END_SEC = 0.05;
 
@@ -42,7 +53,7 @@ export class PlayerEngine {
   private doc: EditDoc;
   private total: number;
   private readonly graph = new AudioGraph();
-  private readonly channels: Channel[];
+  private readonly channels: Channel[] = [];
   /** Added music and effects (soundBed.ts), on the same clock and graph. */
   readonly sounds: SoundBed;
   private t = 0;
@@ -63,7 +74,7 @@ export class PlayerEngine {
   constructor(source: EditSource, doc: EditDoc) {
     this.doc = doc;
     this.total = totalLength(doc);
-    this.channels = channelsOf(source).map((spec) => new Channel(spec, this.graph, () => logger.warn('editor: a file would not play', { channel: spec.id })));
+    this.addChannels(channelsOf(source));
     this.state = { playing: false, waiting: false, rate: 1, status: {} };
     this.sounds = new SoundBed(this.graph, doc);
     this.sounds.setDoc(doc, this.total);
@@ -86,7 +97,32 @@ export class PlayerEngine {
   /** For measuring sync: every active element's time against where the clock wants it. */
   probe(): Array<{ id: string; error: number; status: ChannelStatus }> {
     const pos = locate(this.doc, this.t);
-    return this.channels.map((c) => ({ id: c.spec.id, error: pos ? c.deck.el.currentTime - pos.source : 0, status: c.status }));
+    return this.channels.filter((c) => !pos || here(c, pos.source)).map((c) => ({ id: c.spec.id, error: pos ? c.deck.el.currentTime - (pos.source - c.spec.offset) : 0, status: c.status }));
+  }
+
+  /** Plays an added source's files too (its place `at` on the source axis). Once per source. */
+  /**
+   * Plays an added source at its place. Given again with other files (its cleaned voices became ready, or were
+   * turned off), only the channels whose file or sound changed are made again, each in the tile its old one was in.
+   */
+  addSource(source: EditSource, at: number): void {
+    const specs = channelsOf(source, source.recordingId, at);
+    const mine = this.channels.filter((c) => c.spec.src === source.recordingId);
+    const changed = specs.filter((spec) => { const had = mine.find((c) => c.spec.id === spec.id); return !had || had.spec.ref.url !== spec.ref.url || had.spec.audible !== spec.audible; });
+    if (mine.length > 0 && changed.length === 0) return;
+    for (const spec of changed) {
+      const had = mine.find((c) => c.spec.id === spec.id);
+      const host = had?.attachedTo() ?? null;
+      if (had) { had.destroy(); this.channels.splice(this.channels.indexOf(had), 1); }
+      this.addChannels([spec]);
+      if (host) this.attach(spec.id, host);
+    }
+    this.applyMix();
+    this.plan();
+  }
+
+  private addChannels(specs: ReturnType<typeof channelsOf>): void {
+    for (const spec of specs) this.channels.push(new Channel(spec, this.graph, () => logger.warn('editor: a file would not play', { channel: spec.id })));
   }
 
   setDoc(doc: EditDoc): void {
@@ -155,21 +191,35 @@ export class PlayerEngine {
     }
   }
 
-  /** Finds the next cut playback will cross and readies the waiting decks on its far side. */
+  /** Finds the next cut playback will cross and readies the decks on its far side: the waiting deck within a source, the active deck of a source that is about to start. */
   private plan(): void {
     this.jump = nextJump(this.doc, this.index);
     if (!this.jump) return;
-    for (const c of this.channels) if (c.needed && this.jump.to < c.end - END_SEC) c.prepare(this.jump.to);
+    const now = this.doc.clips[this.index]?.start ?? 0;
+    for (const c of this.channels) {
+      const local = this.jump.to - c.spec.offset;
+      if (!c.needed || !here(c, this.jump.to) || local >= c.end - END_SEC) continue;
+      if (here(c, now)) c.prepare(local); else c.cue(local);
+    }
   }
 
-  /** The clock reached a cut: swap to the waiting decks (or seek, when one was not ready). */
+  /** The clock reached a cut: swap to the waiting decks (or seek, when one was not ready); at a change of source, start the arriving source and stop the leaving one. */
   private cross(pos: Span): void {
+    const from = this.doc.clips[this.index]?.start ?? 0;
+    const go = this.playing && this.rate > 0 && !this.holding;
     for (const c of this.channels) {
       if (c.failed) continue;
-      if (c.standbyReadyAt(pos.clip.start)) {
+      const local = pos.clip.start - c.spec.offset;
+      const arriving = here(c, pos.clip.start);
+      const leaving = here(c, from);
+      if (leaving && !arriving) { c.leave(); continue; }
+      if (!arriving) continue;
+      if (!leaving) {
+        if (c.cuedAt(local)) { if (go && c.needed) this.start(c); } else if (c.needed) c.seek(c.deck, local);
+      } else if (c.standbyReadyAt(local)) {
         c.swap();
-        if (this.playing && this.rate > 0 && !this.holding && c.needed) this.start(c);
-      } else if (c.needed) c.seek(c.deck, pos.clip.start);
+        if (go && c.needed) this.start(c);
+      } else if (c.needed) c.seek(c.deck, local);
     }
     this.t = pos.from;
     this.base = { t: pos.from, wall: performance.now() };
@@ -178,6 +228,7 @@ export class PlayerEngine {
   }
 
   private start(c: Channel): void {
+    c.away = false;
     c.deck.el.playbackRate = this.rate;
     void c.deck.el.play().catch((e: unknown) => { if ((e as Error)?.name !== 'AbortError') { c.failed = true; logger.warn('editor: play was refused', e); } });
   }
@@ -221,16 +272,23 @@ export class PlayerEngine {
     const live: Channel[] = [];
     for (const c of this.channels) {
       const el = c.deck.el;
-      const present = pos.source < c.end - END_SEC;
+      // Channels of another source wait (a cued one keeps its place for the next change of source).
+      if (!here(c, pos.source)) {
+        if (!el.paused && !c.away) el.pause();
+        c.status = c.failed ? 'failed' : 'idle';
+        continue;
+      }
+      const local = pos.source - c.spec.offset;
+      const present = local < c.end - END_SEC;
       if (c.failed || !c.needed || !present) {
         if (!el.paused) el.pause();
         c.status = c.failed ? 'failed' : present ? 'idle' : 'absent';
         continue;
       }
-      const error = el.currentTime - pos.source;
+      const error = el.currentTime - local;
       // Sent once per place: an element that lands a little off its target is steered once it plays, not seeked again.
-      const sent = c.deck.target !== null && Math.abs(c.deck.target - pos.source) <= 0.001;
-      if ((!running || this.holding) && Math.abs(error) > ALIGN_SEC && !el.seeking && !sent) c.seek(c.deck, pos.source);
+      const sent = c.deck.target !== null && Math.abs(c.deck.target - local) <= 0.001;
+      if ((!running || this.holding) && Math.abs(error) > ALIGN_SEC && !el.seeking && !sent) c.seek(c.deck, local);
       const ready = el.readyState >= 3 && !el.seeking;
       c.status = ready ? 'ready' : el.readyState < 1 ? 'loading' : 'buffering';
       if (!ready) blocked = true;
@@ -244,7 +302,7 @@ export class PlayerEngine {
       for (const c of live) this.start(c);
       return;
     }
-    for (const c of live) this.correct(c, pos.source);
+    for (const c of live) this.correct(c, pos.source - c.spec.offset);
   }
 
   private correct(c: Channel, source: number): void {

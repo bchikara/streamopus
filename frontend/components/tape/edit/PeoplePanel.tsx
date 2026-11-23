@@ -15,11 +15,13 @@ import type { Editor } from './editor';
 const TOGGLE = `grid h-8 w-8 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
 
 export function PeoplePanel({ editor }: { editor: Editor }) {
-  const { source, store } = editor;
-  if (source.people.length === 0) return <p className="p-4 text-[14px] text-[#4A4E55]">Nobody was recorded in this take.</p>;
+  const { store } = editor;
+  // Everyone in the take and in each added source, once: a person is shown, muted and set by person, in every source they are in.
+  const people = editor.sources.people;
+  if (people.length === 0) return <p className="p-4 text-[14px] text-[#4A4E55]">Nobody was recorded in this take.</p>;
   return (
     <ul aria-label="People" className={`${LIST_CARD} m-3`}>
-      {source.people.map((p) => {
+      {people.map((p) => {
         const mix = mixOf(store.doc, p.id);
         const hasPicture = Boolean(p.video || p.screen);
         const hasSound = Boolean(p.audio || p.video?.hasAudio);

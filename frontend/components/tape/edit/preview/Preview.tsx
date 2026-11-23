@@ -35,15 +35,18 @@ function useFit(aspect: number) {
 }
 
 export function Preview({ editor, overlay, captions }: { editor: Editor; overlay?: ReactNode; captions?: ReactNode }) {
-  const { source, store, player, playing } = editor;
+  const { store, player, playing } = editor;
   const format: EditFormat = store.doc.format;
   const canvas = canvasOf(format);
   const fit = useFit(canvas.w / canvas.h);
   const shell = useRef<HTMLDivElement>(null);
   // Fast enough that a layout change (Follow the speaker cuts just before a word) shows within two frames.
   const t = useEditedTime(player, 30);
-  const seats = useMemo(() => seatsOf(source, store.doc), [source, store.doc]);
-  const layout = layoutAt(store.doc, editedToSource(store.doc, t));
+  const at = editedToSource(store.doc, t);
+  // The people of the source playing now: the take's, or an added take's or file's (sources/useSources.ts).
+  const here = editor.sources.at(at);
+  const seats = useMemo(() => (here.source ? seatsOf(here.source, store.doc, here.id) : []), [here.source, here.id, store.doc]);
+  const layout = layoutAt(store.doc, at);
   const rects = useMemo(() => seatRects(seats, { kind: layout.kind, focus: layout.focus }, format), [seats, layout.kind, layout.focus, format]);
 
   return (
@@ -52,7 +55,7 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
         <div data-canvas={format} className="relative overflow-hidden rounded-[10px] bg-[#121316]" style={{ width: fit.w || undefined, aspectRatio: `${canvas.w} / ${canvas.h}`, containerType: 'inline-size' }}>
           <div data-layer="people" className="absolute inset-0">
             {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} />)}
-            {seats.length === 0 && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">Everyone is hidden. Show someone in People.</p>}
+            {seats.length === 0 && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">{here.source ? 'Everyone is hidden. Show someone in People.' : editor.sources.gone(here.id) ? 'This part comes from a file that is no longer in the show. Delete it or replace it from Media.' : `Opening ${editor.sources.name(here.id)}…`}</p>}
           </div>
           {overlay && <div data-layer="overlay" className="pointer-events-none absolute inset-0">{overlay}</div>}
           {captions && <div data-layer="captions" className="pointer-events-none absolute inset-0">{captions}</div>}

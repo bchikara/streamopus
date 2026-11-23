@@ -75,6 +75,67 @@ export function useTakeWords(recordingId: string): TranscriptLoad {
 const NO_WORDS: TakeWord[] = [];
 export const wordsOf = (load: TranscriptLoad): TakeWord[] => (load.state === 'ready' ? (load.words as TakeWord[]) : NO_WORDS);
 
+/** A source whose words are part of the edit: its recording id and where it starts on the source axis (lib/edit/doc.ts SOURCE_STRIDE). The edit's own take is first, at 0. */
+export interface WordSource { id: string; at: number }
+/** Where each source's words sit in the combined list. */
+export interface WordPart { id: string; from: number; count: number }
+export interface EditWords { load: TranscriptLoad; parts: WordPart[] }
+
+/**
+ * The words of the edit's take and of every added source, one list on the source axis, in its order:
+ * what captions, the transcript and corrections read. It is ready as soon as the take's own words are
+ * (or the take has none); an added source whose transcript is not there yet simply adds no words.
+ */
+export function combineWords(list: ReadonlyArray<WordSource>, loadOf: (id: string) => TranscriptLoad): EditWords {
+  const main = list[0] ? loadOf(list[0].id) : ({ state: 'none', making: false } as TranscriptLoad);
+  if (main.state === 'loading' || main.state === 'failed') return { load: main, parts: [] };
+  const words: TakeWord[] = [];
+  const parts: WordPart[] = [];
+  let making = main.state === 'none' && main.making;
+  for (const src of [...list].sort((a, b) => a.at - b.at)) {
+    const load = loadOf(src.id);
+    if (load.state === 'none' && load.making) making = true;
+    const own = wordsOf(load);
+    parts.push({ id: src.id, from: words.length, count: own.length });
+    for (const w of own) words.push(src.at ? { ...w, start: w.start + src.at, end: w.end + src.at } : w);
+  }
+  if (words.length === 0) return { load: { state: 'none', making }, parts };
+  return { load: { state: 'ready', words, language: main.state === 'ready' ? main.language : '' }, parts };
+}
+
+export function useEditWords(list: ReadonlyArray<WordSource>): EditWords {
+  const key = list.map((s) => `${s.id}@${s.at}`).join(',');
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((n) => n + 1);
+    const offs = list.map((src) => {
+      const e = entry(src.id);
+      e.subs.add(bump);
+      if (!e.started) { e.started = true; fetchWords(src.id); }
+      return () => e.subs.delete(bump);
+    });
+    const off = onReachability((up) => { if (up) list.forEach((src) => retryTakeWords(src.id)); });
+    bump();
+    return () => { offs.forEach((f) => f()); off(); };
+    // `key` stands for the list: the same sources at the same places.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return combineWords(list, (id) => entry(id).load);
+}
+
+/** Try again for every source whose words failed to load. */
+export const retryEditWords = (list: ReadonlyArray<WordSource>): void => list.forEach((s) => retryTakeWords(s.id));
+
+/** Saves corrections made on the combined list, each to its own source's transcript; null when saved, else the reason. */
+export async function correctEditWords(parts: ReadonlyArray<WordPart>, changes: WordChange[]): Promise<string | null> {
+  for (const part of parts) {
+    const mine = changes.filter((c) => c.i >= part.from && c.i < part.from + part.count).map((c) => ({ ...c, i: c.i - part.from }));
+    const problem = await correctWords(part.id, mine);
+    if (problem) return problem;
+  }
+  return null;
+}
+
 /** The edit's cues, rebuilt when the words, clips, captions or canvas change. */
 export function useCues(words: ReadonlyArray<TakeWord>, doc: EditDoc): Cue[] {
   return useMemo(() => buildCues(words, doc.clips, doc.captions, doc.format), [words, doc.clips, doc.captions, doc.format]);

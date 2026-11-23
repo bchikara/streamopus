@@ -22,10 +22,33 @@ type Reply<T> = { success?: boolean; status?: number; message?: string } & Parti
 
 export const mediaUrl = (ref: MediaRef) => `${API_BASE_URL}${ref.url}`;
 
-export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSource } | 'missing' | 'failed'> {
-  const r = (await api.get(`/api/edits/${id}`)) as Reply<{ edit: Edit; source: EditSource }>;
-  if (r.success && r.edit && r.source) return { edit: r.edit, source: r.source };
+/** Another take or file of the show the edit plays from, with its place on the source axis (doc.ts SOURCE_STRIDE). */
+export type PlacedSource = EditSource & { at: number };
+
+/** `sources`: the added sources the document plays from (backend services/editSources.ts). */
+export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSource; sources: PlacedSource[] } | 'missing' | 'failed'> {
+  const r = (await api.get(`/api/edits/${id}`)) as Reply<{ edit: Edit; source: EditSource; sources: PlacedSource[] }>;
+  if (r.success && r.edit && r.source) return { edit: r.edit, source: r.source, sources: Array.isArray(r.sources) ? r.sources : [] };
   return r.status === 404 || r.status === 400 ? 'missing' : 'failed';
+}
+
+/** One take or added file of the show, as the media bin lists it. `own`: the take this edit was made from. */
+export interface BinItem {
+  id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; audioOnly: boolean; own: boolean;
+  state: 'preparing' | 'editable' | 'error'; progress?: number; error?: string;
+}
+
+/** The show's takes and files, newest first; null when they could not be loaded. */
+export async function loadBin(editId: string): Promise<{ showId: string; items: BinItem[] } | null> {
+  const r = (await api.get(`/api/edits/${editId}/bin`)) as Reply<{ showId: string; items: BinItem[] }>;
+  return r.success && Array.isArray(r.items) && r.showId ? { showId: r.showId, items: r.items } : null;
+}
+
+/** What a take or file of the show plays, to add it to the edit; a reason when it cannot be added (yet). */
+export async function loadSource(editId: string, recordingId: string): Promise<{ source: EditSource } | { message: string }> {
+  const r = (await api.get(`/api/edits/${editId}/sources/${recordingId}`)) as Reply<{ source: EditSource }>;
+  if (r.success && r.source) return { source: r.source };
+  return { message: r.message || 'That recording could not be opened. Try again.' };
 }
 
 export async function listEdits(recordingId: string): Promise<EditSummary[] | null> {
