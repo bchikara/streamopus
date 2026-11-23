@@ -201,9 +201,23 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number): Sanitiz
   }
 }
 
-/** A new edit: the whole take in one clip, everyone in a grid, captions off. */
-export function defaultEditDoc(sourceDuration: number): SanitizedEdit {
-  return sanitizeEditDoc({ clips: [{ start: 0, end: sourceDuration }], layouts: [{ at: 0, kind: 'grid' }] }, sourceDuration);
+/**
+ * The canvas a new edit starts in, from the shape of the take's cameras as shown (screens left out): upright
+ * when every camera is upright, square when every one is square, else wide. A phone video held upright opens
+ * in 9:16, as CapCut and iMovie start a project in the first clip's shape. Unknown sizes count as wide.
+ */
+export function canvasFor(cameras: Array<{ width?: number; height?: number }>): EditDoc['format'] {
+  const known = cameras.filter((c) => finite(c.width) && finite(c.height) && (c.width as number) > 0 && (c.height as number) > 0);
+  if (known.length === 0) return 'landscape';
+  const ratios = known.map((c) => (c.width as number) / (c.height as number));
+  if (ratios.every((r) => r < 0.9)) return 'portrait';
+  if (ratios.every((r) => r >= 0.9 && r <= 1.1)) return 'square';
+  return 'landscape';
+}
+
+/** A new edit: the whole take in one clip, everyone in a grid, captions off, in the take's own shape. */
+export function defaultEditDoc(sourceDuration: number, format: EditDoc['format'] = 'landscape'): SanitizedEdit {
+  return sanitizeEditDoc({ format, clips: [{ start: 0, end: sourceDuration }], layouts: [{ at: 0, kind: 'grid' }] }, sourceDuration);
 }
 
 /** How long the edit plays: the kept parts added up. */

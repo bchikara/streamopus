@@ -6,7 +6,8 @@ import { purgeExports } from '../services/export/exportStore';
 import { deleteVersions, versionAfterSave } from '../services/editVersions';
 import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
-import { defaultEditDoc, editedDuration, sanitizeEditDoc, type EditDoc } from '../utils/editSchema';
+import { Track } from '../models/Track';
+import { canvasFor, defaultEditDoc, editedDuration, sanitizeEditDoc, type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
 
 /**
@@ -69,7 +70,8 @@ export const createEdit = async (req: Request, res: Response): Promise<void> => 
       res.status(409).json({ success: false, message: `A take can have up to ${MAX_EDITS_PER_RECORDING} edits. Delete one to make another.` });
       return;
     }
-    const made = defaultEditDoc(await sourceDuration(recording));
+    const cameras = await Track.find({ recordingId: recording._id, type: 'video', sourceType: { $nin: ['screen', 'program'] }, isTranslatedTrack: { $ne: true } }).select('width height').lean<Array<{ width?: number; height?: number }>>();
+    const made = defaultEditDoc(await sourceDuration(recording), canvasFor(cameras));
     if (!made.ok) { res.status(409).json({ success: false, message: made.message }); return; }
     const edit = await insertEdit(userIdOf(req), recording, cleanName(body.name) || `${recording.name} edit`.slice(0, MAX_NAME), made.doc);
     res.status(201).json({ success: true, edit });

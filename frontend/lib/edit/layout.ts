@@ -105,5 +105,9 @@ export function seatRects(seats: Seat[], layout: { kind: LayoutKind; focus?: str
   const canvas = CANVAS[format];
   const box = BOX[format];
   const size = { w: (canvas.w * box.w) / 100, h: (canvas.h * box.h) / 100 };
-  return inBox(seats, layout, size, canvas.w / 120, format).map((r) => (r.w <= 0 || r.h <= 0 ? { ...NONE } : { x: box.x + (r.x * box.w) / 100, y: box.y + (r.y * box.h) / 100, w: (r.w * box.w) / 100, h: (r.h * box.h) / 100, ...(r.z ? { z: r.z } : {}) }));
+  const rects = inBox(seats, layout, size, canvas.w / 120, format).map((r) => (r.w <= 0 || r.h <= 0 ? { ...NONE } : { x: box.x + (r.x * box.w) / 100, y: box.y + (r.y * box.h) / 100, w: (r.w * box.w) / 100, h: (r.h * box.h) / 100, ...(r.z ? { z: r.z } : {}) }));
+  // One picture on screen (one person, Full screen, nobody else in view) fills the whole canvas, edge to edge,
+  // as a lone clip does in CapCut and iMovie; the people box only keeps room around several tiles.
+  const shown = rects.filter((r) => r.w > 0 && r.h > 0);
+  return shown.length === 1 ? rects.map((r) => (r.w > 0 && r.h > 0 ? { x: 0, y: 0, w: 100, h: 100 } : r)) : rects;
 }

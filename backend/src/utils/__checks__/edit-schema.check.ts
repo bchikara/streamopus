@@ -8,7 +8,7 @@
 // made or de-duplicated, unknown keys are dropped, media addresses follow the
 // scene rule, and bad input never throws.
 
-import { defaultEditDoc, editedDuration, sanitizeEditDoc, MAX_CLIPS, MAX_LAYOUTS, MAX_OVERLAYS, MAX_SOUNDS, type EditDoc } from '../editSchema';
+import { canvasFor, defaultEditDoc, editedDuration, sanitizeEditDoc, MAX_CLIPS, MAX_LAYOUTS, MAX_OVERLAYS, MAX_SOUNDS, type EditDoc } from '../editSchema';
 
 let pass = 0;
 let fail = 0;
@@ -121,6 +121,19 @@ check(u.format === 'landscape' && u.captions.on === false && u.captions.style ==
 // Nothing non-finite survives anywhere.
 const flat = JSON.stringify(clean({ clips: [{ start: 0, end: 10 }], layouts: [{ at: Infinity, kind: 'grid' }], sounds: [{ src: 'https://a.b/c.mp3', start: 0, end: 3, at: Number.NaN, volume: -Infinity }] }));
 check(!/null|NaN|Infinity/.test(flat), 'no non-finite numbers', flat);
+
+// A new edit starts in the take's own shape.
+check(canvasFor([{ width: 1080, height: 1920 }]) === 'portrait', 'an upright phone video opens in 9:16');
+check(canvasFor([{ width: 1080, height: 1920 }, { width: 720, height: 1280 }]) === 'portrait', 'two upright cameras: 9:16');
+check(canvasFor([{ width: 1080, height: 1920 }, { width: 1920, height: 1080 }]) === 'landscape', 'one upright, one wide: 16:9');
+check(canvasFor([{ width: 1080, height: 1080 }, { width: 1000, height: 1050 }]) === 'square', 'square cameras: 1:1');
+check(canvasFor([{ width: 1920, height: 1080 }]) === 'landscape', 'a wide camera: 16:9');
+check(canvasFor([]) === 'landscape' && canvasFor([{}]) === 'landscape' && canvasFor([{ width: 0, height: 0 }]) === 'landscape', 'unknown sizes: 16:9');
+check(canvasFor([{ width: 1080, height: 1920 }, {}]) === 'portrait', 'an unknown size does not outvote a known one');
+const upright = defaultEditDoc(30, 'portrait');
+check(upright.ok && upright.doc.format === 'portrait' && upright.doc.clips.length === 1, 'a new edit keeps the canvas it is given', upright);
+const plainNew = defaultEditDoc(30);
+check(plainNew.ok && plainNew.doc.format === 'landscape', 'no canvas given: 16:9');
 
 process.stdout.write(`${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

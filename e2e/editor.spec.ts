@@ -16,13 +16,13 @@ import { E2E, mongo, signIn } from './support/helpers';
 const API = process.env.E2E_API_URL ?? 'https://localhost:8000';
 const NAME = 'E2E editor';
 
-/** The newest ready take of the test account with two people, both on camera (`video`) or both sound only. */
+/** The newest ready take of the test account with two people, both on camera (`video`, 17 s or longer: the shorter video takes come from the lossless and mid-take refresh tests, whose pictures have gaps) or both sound only. */
 function findTake(video: boolean): string {
   return mongo(`
     const u=db.users.findOne({email:"${E2E.email}"})._id;
     const ps=db.projects.find({userId:u}).toArray().map(p=>p._id);
     let hit="";
-    db.recordings.find({projectId:{$in:ps},status:"ready",duration:{$gte:10,$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
+    db.recordings.find({projectId:{$in:ps},status:"ready",duration:{$gte:${video ? 17 : 10},$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
       if (hit) return;
       const ts=db.tracks.find({recordingId:r._id}).toArray();
       if (ts.some(t=>t.status!=="ready")) return;

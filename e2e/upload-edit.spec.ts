@@ -7,8 +7,10 @@ import { api, editorUp, saved, selectRange } from './support/editor';
 /**
  * A file made elsewhere, added in the Library, edited and exported
  * (backend services/media/prepare.ts, components/tape/library/AddRecordings.tsx):
- * - an HEVC phone-style video (does not play in every browser, so a browser
- *   copy is made and editing waits for it) and a FLAC (same, audio);
+ * - an HEVC phone-style video held upright (stored wide, turned 90 degrees on
+ *   display; does not play in every browser, so a browser copy is made and
+ *   editing waits for it) and a FLAC (same, audio);
+ * - the upright video's edit starts in 9:16, the person filling the canvas;
  * - "Preparing for editing…" shows until the file is editable, then Edit;
  * - the Layout panel explains instead of offering layouts (one person, no screen);
  * - the transcript starts by itself;
@@ -24,9 +26,12 @@ const CUT = { from: 2, to: 5 };
 
 function makeFixtures(): { video: string; audio: string } {
   const video = test.info().outputPath('phone clip.mov');
+  const stored = test.info().outputPath('stored wide.mov');
   const audio = test.info().outputPath('interview.flac');
+  // Like an iPhone held upright: the picture is stored wide with a 90 degree display rotation.
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30', '-f', 'lavfi', '-i', 'sine=frequency=300:sample_rate=48000', '-t', '40',
-    '-c:v', 'libx265', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video]);
+    '-c:v', 'libx265', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p', '-c:a', 'aac', stored]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-display_rotation', '90', '-i', stored, '-c', 'copy', video]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=500:sample_rate=48000', '-t', '30', '-c:a', 'flac', audio]);
   return { video, audio };
 }
@@ -107,6 +112,16 @@ test('upload: a video and an audio file are prepared, editable, transcribed by t
     const audio = items.find((i) => i.name.endsWith('.flac'))!;
 
     await openWhenEditable(page, video);
+    // Upright video: the edit starts in 9:16 and the person fills the canvas.
+    const editId = /\/dashboard\/edit\/([a-f0-9]+)/.exec(page.url())![1];
+    expect((await api(page, 'GET', `/api/edits/${editId}`)).body!.edit!.doc.format).toBe('portrait');
+    await expect(page.getByRole('radio', { name: '9:16' })).toHaveAttribute('aria-checked', 'true');
+    const canvas = (await page.locator('[data-canvas]').boundingBox())!;
+    const seat = (await page.locator('[data-seat]').first().boundingBox())!;
+    expect(canvas.height / canvas.width).toBeGreaterThan(1.7);
+    expect(seat.width / canvas.width).toBeGreaterThan(0.97);
+    expect(seat.height / canvas.height).toBeGreaterThan(0.97);
+    await page.locator('[data-canvas]').screenshot({ path: test.info().outputPath('upright-canvas.png') });
     // One person and no shared screen: no layouts to choose between, the panel says why.
     await page.getByRole('tab', { name: 'Layout' }).click();
     await expect(page.getByTestId('edit-layout-single')).toBeVisible();
@@ -116,7 +131,7 @@ test('upload: a video and an audio file are prepared, editable, transcribed by t
     process.stdout.write(`\n[video] edited ${v.length.toFixed(3)} s, file ${pv.duration.toFixed(3)} s, ${pv.width}x${pv.height}\n`);
     expect(Math.abs(pv.duration - v.length)).toBeLessThan(0.15);
     expect(Math.abs(v.length - (40 - (CUT.to - CUT.from)))).toBeLessThan(0.5);
-    expect([pv.width, pv.height]).toEqual([1280, 720]);
+    expect([pv.width, pv.height]).toEqual([720, 1280]);
     expect(pv.audio).toBe(true);
 
     await openWhenEditable(page, audio);
