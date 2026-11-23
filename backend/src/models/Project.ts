@@ -90,6 +90,8 @@ export interface IRecording extends Document {
   transcriptId?: mongoose.Types.ObjectId; // Reference to Transcript document
   transcript?: ITranscript; // Deprecated: kept for backward compatibility
   transcriptStatus?: 'pending' | 'queued' | 'processing' | 'completed' | 'error';
+  /** Percent of the transcript written while it is processing (long files go piece by piece). */
+  transcriptProgress?: number;
   status: 'processing' | 'ready' | 'error';
   prep?: IRecordingPrep;
   /** Studio takes: each participant's assembly, keyed by user id (services/takeParts.ts). */
@@ -301,6 +303,7 @@ const RecordingSchema = new Schema<IRecording>(
       enum: ['pending', 'queued', 'processing', 'completed', 'error'],
       default: 'pending',
     },
+    transcriptProgress: { type: Number, min: 0, max: 100 },
     status: {
       type: String,
       enum: ['processing', 'ready', 'error'],

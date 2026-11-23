@@ -63,6 +63,7 @@ import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
 import './queues/mediaPrepareQueue';
 import { startExportRecovery } from './queues/editExportQueue';
+import { recoverTranscripts } from './services/transcriptRecovery';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;
@@ -191,7 +192,8 @@ async function startServer(): Promise<http.Server | https.Server> {
 }
 
 startServer()
-  .then((server) => {
+  .then(async (server) => {
+    await recoverTranscripts().catch((e: Error) => logger.error('Transcript recovery failed', { error: e.message }));
     startInviteReminders();
     startStreamUsage();
     startExportRecovery();

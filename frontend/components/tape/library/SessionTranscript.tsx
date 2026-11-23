@@ -23,14 +23,14 @@ import { clock, download, languageName, LANGUAGES, toLines, toSrt, toText, type 
 
 interface Translation { language: string; text: string }
 /** `automatic`/`note`: an added file's automatic transcript, and why it did not start (plan or AI minutes) when it did not. */
-interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[] } | null; automatic?: string; note?: string }
+interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[] } | null; automatic?: string; note?: string; progress?: number }
 
 function useTranscript(takeId: string) {
   const q = useApiData<Data>(`transcript:${takeId}`, async () => {
     const r = await api.get(`/api/recordings/${takeId}/transcript`);
     if (!r.success) throw failureOf(r);
     const b = r as { success?: boolean } & Partial<Data>;
-    return { status: b.status ?? 'none', transcript: b.transcript ?? null, automatic: b.automatic, note: b.note };
+    return { status: b.status ?? 'none', transcript: b.transcript ?? null, automatic: b.automatic, note: b.note, progress: b.progress };
   });
   const data = q.data ?? null;
   const load = q.retry;
@@ -129,8 +129,8 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
         {!data && txQ.error && <LoadFailed error={txQ.error} what="the transcript" onRetry={load} compact />}
         {data && !t && (data.status === 'queued' || data.status === 'processing') && (
           <div className="rounded-[20px] bg-[#F6F7F8] p-6" role="status">
-            <p className="flex items-center gap-2 text-[17px] font-medium"><Loader2 size={17} className="animate-spin" aria-hidden /> Writing the transcript</p>
-            <p className="mt-1 text-[15px] text-[#4A4E55]">It usually takes a few minutes. You can leave this page; it will be here when you come back.</p>
+            <p className="flex items-center gap-2 text-[17px] font-medium"><Loader2 size={17} className="animate-spin" aria-hidden /> Writing the transcript{typeof data.progress === 'number' && data.progress > 0 ? <span data-testid="transcript-progress" className="tabular-nums text-[#4A4E55]">· {data.progress}%</span> : null}</p>
+            <p className="mt-1 text-[15px] text-[#4A4E55]">It takes about half as long as the recording. You can leave this page; it will be here when you come back.</p>
           </div>
         )}
         {data && !t && ['none', 'pending', 'error'].includes(data.status) && <Start takeId={take.id} status={data.status} note={data.automatic === 'refused' || data.automatic === 'failed' ? data.note : undefined} onStarted={() => void load()} />}

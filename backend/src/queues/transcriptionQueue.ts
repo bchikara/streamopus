@@ -1,6 +1,5 @@
 import Queue from 'bull';
 
-import { TranscriptionService } from '../services/transcriptionService';
 import type { Transcript as TranscriptResult } from '../types/services';
 import { Recording, Project } from '../models/Project';
 import { Transcript } from '../models/Transcript';
@@ -9,6 +8,7 @@ import { logger } from '../utils/logger';
 import type { TranscriptionJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { transcribeParts } from '../services/transcriptMerge';
+import { transcribeFile } from '../services/transcribeLong';
 import { addAiSeconds } from '../services/usage';
 
 export type { TranscriptionJob } from '../types/jobs';
@@ -30,7 +30,6 @@ function titleFromTranscript(fullText: string): string | null {
 
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
 const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
-const TRANSCRIPTION_TIMEOUT_MS = 15 * 60 * 1000;
 
 export const transcriptionQueue = new Queue('transcription', {
   redis: { host: REDIS_HOST, port: REDIS_PORT },
@@ -56,24 +55,25 @@ transcriptionQueue.process(async (job) => {
 
   let io: ReturnType<typeof getIO> | null = null;
   try { io = getIO(); } catch { io = null; }
-  let timedOut = false;
 
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => {
-      timedOut = true;
-      reject(new Error('Transcription timed out after 15 minutes'));
-    }, TRANSCRIPTION_TIMEOUT_MS * Math.max(1, parts?.length ?? 1));
-  });
+  // Long files go piece by piece (services/transcribeLong.ts): each request has its own time limit, so the job
+  // has none of its own. The share done is saved for the Library and sent to the owner after every piece.
+  let shown = -1;
+  const progress = (share: number) => {
+    const pct = Math.min(99, Math.round(share * 100));
+    if (pct === shown) return;
+    shown = pct;
+    void job.progress(pct);
+    void Recording.updateOne({ _id: recordingId, transcriptStatus: 'processing' }, { $set: { transcriptProgress: pct } }).catch(() => undefined);
+    emitToUser(io, userId, 'transcript-progress', { recordingId, progress: pct, status: `Writing the transcript, ${pct}%` });
+  };
 
   try {
-    await Recording.findByIdAndUpdate(recordingId, { transcriptStatus: 'processing' });
+    await Recording.findByIdAndUpdate(recordingId, { transcriptStatus: 'processing', transcriptProgress: 0 });
 
-    const transcript = await Promise.race<TranscriptResult>([
-      parts && parts.length > 0
-        ? transcribeParts(parts, language, recordingId, (done, of) => void job.progress(Math.round((done / of) * 100)))
-        : TranscriptionService.transcribeAudio(audioPath, language, recordingId),
-      timeoutPromise,
-    ]);
+    const transcript: TranscriptResult = parts && parts.length > 0
+      ? await transcribeParts(parts, language, recordingId, progress)
+      : await transcribeFile(audioPath, language, recordingId, progress);
 
     let transcriptDoc = await Transcript.findOne({ recordingId });
 
@@ -101,6 +101,7 @@ transcriptionQueue.process(async (job) => {
       {
         transcriptId: transcriptDoc._id,
         transcriptStatus: 'completed',
+        $unset: { transcriptProgress: 1 },
         transcript: {
           language: transcript.language,
           words: transcript.words,
@@ -188,13 +189,10 @@ transcriptionQueue.process(async (job) => {
   } catch (error) {
     logger.error('Transcription failed', { jobId: job.id, recordingId, error: (error as Error).message });
 
-    await Recording.findByIdAndUpdate(recordingId, { transcriptStatus: 'error' });
-
-    const errorMessage = timedOut
-      ? 'Transcription timed out. The audio may be too long.'
-      : (error as Error).message;
-
-    emitToUser(io, userId, 'transcript-error', { recordingId, error: errorMessage, progress: 0, timedOut });
+    // Another attempt follows (backoff): it reads as queued, so nobody starts a second one meanwhile.
+    const last = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    await Recording.findByIdAndUpdate(recordingId, { transcriptStatus: last ? 'error' : 'queued', $unset: { transcriptProgress: 1 } });
+    emitToUser(io, userId, 'transcript-error', { recordingId, error: (error as Error).message, progress: 0 });
 
     throw error;
   }
@@ -208,6 +206,11 @@ transcriptionQueue.on('completed', async (job) => {
 
 transcriptionQueue.on('failed', async (job, err) => {
   logger.error('Transcription job failed', { jobId: job?.id, error: err.message });
+  // A job that stalled too often (its process stopped mid-way, again and again) fails without running the
+  // handler's own error path: say so on the take, or it reads "processing" for ever.
+  if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+    await Recording.updateOne({ _id: job.data.recordingId, transcriptStatus: { $in: ['queued', 'processing'] } }, { $set: { transcriptStatus: 'error' }, $unset: { transcriptProgress: 1 } }).catch(() => undefined);
+  }
   const { QueueManagementService } = await import('../services/queueManagementService');
   await QueueManagementService.broadcastQueuePositions();
 });
@@ -232,7 +235,8 @@ export async function addTranscriptionJob(
   const job = await transcriptionQueue.add(
     { recordingId, audioPath, language, userId, parts },
     // Each person is transcribed in turn, so the ceiling grows with the number of people.
-    { attempts: 3, backoff: { type: 'exponential', delay: 10000 }, timeout: 600000 * Math.max(1, parts?.length ?? 1) }
+    // No job-wide time limit: a long file is many short requests, each with its own (services/transcribeLong.ts).
+    { attempts: 3, backoff: { type: 'exponential', delay: 10000 } }
   );
 
   logger.info('Transcription job queued', { jobId: job.id, recordingId });

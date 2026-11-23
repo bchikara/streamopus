@@ -1,4 +1,4 @@
-import { TranscriptionService } from './transcriptionService';
+import { transcribeFile } from './transcribeLong';
 import type { Transcript, TranscriptWord } from '../types/services';
 import type { TranscriptionPart } from '../types/jobs';
 import { logger } from '../utils/logger';
@@ -30,12 +30,12 @@ export function turnsText(words: TranscriptWord[]): string {
   return turns.join('\n\n');
 }
 
-export async function transcribeParts(parts: TranscriptionPart[], language: string | undefined, recordingId: string, onPart?: (done: number, of: number) => void): Promise<Transcript> {
+/** `onProgress`: share of the whole job done, 0 to 1 (each person is an equal share, moving piece by piece). */
+export async function transcribeParts(parts: TranscriptionPart[], language: string | undefined, recordingId: string, onProgress?: (share: number) => void): Promise<Transcript> {
   const results: Array<{ speaker: string; t: Transcript }> = [];
   for (const [i, p] of parts.entries()) {
-    const t = await TranscriptionService.transcribeAudio(p.audioPath, language, recordingId);
+    const t = await transcribeFile(p.audioPath, language, recordingId, (share) => onProgress?.((i + share) / parts.length));
     results.push({ speaker: p.speaker, t });
-    onPart?.(i + 1, parts.length);
     logger.debug('Transcribed one person', { recordingId, speaker: p.speaker, words: t.words.length });
   }
   const words = mergeWords(results.map((r) => ({ speaker: r.speaker, words: r.t.words })));

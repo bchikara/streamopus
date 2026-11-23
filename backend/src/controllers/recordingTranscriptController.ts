@@ -33,6 +33,7 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
       // An added file whose automatic transcript waits for its sound reads as queued, so screens say it is coming.
       status: t ? 'ready' : recording.prep?.transcript === 'waiting' && (recording.transcriptStatus ?? 'pending') === 'pending' ? 'queued' : recording.transcriptStatus ?? 'none',
       ...(t ? {} : { automatic: recording.prep?.transcript, ...(recording.prep?.transcriptNote ? { note: recording.prep.transcriptNote } : {}) }),
+      ...(!t && recording.transcriptStatus === 'processing' && typeof recording.transcriptProgress === 'number' ? { progress: recording.transcriptProgress } : {}),
       transcript: t && {
         language: t.language,
         words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}), ...(w.original ? { original: w.original } : {}) })),
