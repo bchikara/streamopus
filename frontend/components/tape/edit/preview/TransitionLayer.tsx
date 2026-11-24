@@ -7,6 +7,7 @@ import { showsBoth } from '@/lib/edit/transitions';
 import type { SideView, TransitionView } from '@/lib/edit/player/transition';
 import type { Editor } from '../editor';
 import { seatsOf } from './seats';
+import { shotIn, shownLayout } from '@/lib/edit/angles';
 import { drawLook } from '../picture/draw';
 import { lookOf } from '../picture/look';
 import { drawStill } from '../images/StillTile';
@@ -39,9 +40,10 @@ function drawSide(ctx: CanvasRenderingContext2D, side: SideView, doc: EditDoc, s
   if (!here.source) return;
   const still = here.source.still;
   if (still) { if (span) drawStill(ctx, stillImage(stillUrl(still)), still, doc.format, span.clip.image, t - span.from, clipLength(span.clip)); return; }
-  const seats = seatsOf(here.source, doc, here.id);
-  const layout = layoutAt(doc, side.source);
-  const rects = seatRects(seats, { kind: layout.kind, focus: layout.focus }, doc.format);
+  // Multicam: the camera each person is on at this side's moment, and a switch's camera alone (lib/edit/angles.ts).
+  const shot = shotIn(here.source.people, doc, side.source);
+  const seats = seatsOf(here.source, doc, here.id, shot);
+  const rects = seatRects(seats, shownLayout(layoutAt(doc, side.source), shot), doc.format);
   const order = seats.map((s, i) => ({ s, r: rects[i] })).filter((x) => x.r && x.r.w > 0 && x.r.h > 0).sort((a, b) => (a.r.z ?? 0) - (b.r.z ?? 0));
   for (const { s, r } of order) {
     const x = (r.x / 100) * W; const y = (r.y / 100) * H; const w = (r.w / 100) * W; const h = (r.h / 100) * H;

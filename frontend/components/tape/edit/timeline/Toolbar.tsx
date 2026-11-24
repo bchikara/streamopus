@@ -5,6 +5,7 @@ import { clipLength, spans, spoken } from '@/lib/edit/doc';
 import { isFreeze, isReversed, speedLabel, speedOf } from '@/lib/edit/clipTime';
 import { MAX_PX_PER_SEC, timecode } from '@/lib/edit/timeline';
 import { FOCUS, KBD } from '@/components/tape/ui';
+import { deleteAngle } from '../multicam/ops';
 import type { Editor } from '../editor';
 import { deleteOverlay, deleteSection } from '../overlays/ops';
 import { deleteSound, SOUND_PANEL, splitSoundAtPlayhead } from '../sound/ops';
@@ -24,6 +25,7 @@ function describe(editor: Editor): string {
   if (!selection) return '';
   if (selection.kind === 'overlay') { const o = store.doc.overlays.find((x) => x.id === selection.id); return o ? `${o.layer.name} selected` : ''; }
   if (selection.kind === 'layout') return 'Layout section selected';
+  if (selection.kind === 'angle') return 'Camera switch selected';
   if (selection.kind === 'sound') { const s = store.doc.sounds.find((x) => x.id === selection.id); return s ? `${s.name} selected` : ''; }
   if (selection.kind === 'range') return `${timecode(selection.from, true)} to ${timecode(selection.to, true)} selected (${spoken(selection.to - selection.from)})`;
   if (selection.kind === 'many') return `${selection.items.length} items selected`;
@@ -45,7 +47,7 @@ export function Toolbar({ editor, view, shots = [] }: { editor: Editor; view: Ti
   return (
     <div role="toolbar" aria-label="Timeline tools" className="flex h-11 shrink-0 items-center gap-2 border-b border-[#E3E5E8] bg-white px-3">
       <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
-      <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'angle') deleteAngle(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
       {selection?.kind === 'clip' && <button type="button" data-testid="edit-clip-sound-open" onClick={() => editor.show(SOUND_PANEL)} title="Volume, fades and detach for this clip's sound" className={TOOL}><Volume2 size={14} aria-hidden /> Sound</button>}
       <SplitAtShots editor={editor} ticks={shots} className={TOOL} />
       <SpeedTools editor={editor} />

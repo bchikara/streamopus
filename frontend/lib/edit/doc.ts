@@ -18,6 +18,7 @@ import { clampFreeze, editedLength, isFreeze, isReversed, offsetAt, partOf, sour
 import { keysWithin, type VolumeKey } from './clipGain';
 import type { VoiceFx } from './voiceFx';
 import type { ImageLook, OverlayKey } from './keyframes';
+import type { EditAngle } from './angles';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
@@ -90,6 +91,8 @@ export interface EditDoc {
   sources?: EditSourceRef[];
   /** Punch-ins: a zoom on a stretch of SOURCE time (lib/edit/picture.ts); absent when there are none. */
   zooms?: EditZoom[];
+  /** Multicam switches anchored to SOURCE time (lib/edit/angles.ts); absent when there are none. */
+  angles?: EditAngle[];
   /** Transitions at cuts (lib/edit/transitions.ts), one per clip they lead into; absent when there are none. */
   transitions?: EditTransition[];
   /** What Add and Apply to all use, when the user chose one (else a 0.5 s cross dissolve). */

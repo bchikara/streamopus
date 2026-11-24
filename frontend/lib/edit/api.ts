@@ -8,8 +8,8 @@ import type { PeakRate } from './timeline';
 /** `fps`: the file's frame rate when it was measured (added files); recordings made in Cue have none and are 30. */
 export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean; fps?: number }
 /** One person in the take. With no separate `audio`, their sound is inside `video` (hasAudio). */
-/** `host`: the show's owner. */
-export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
+/** `host`: the show's owner. `angles`: their other cameras after `video` (multicam, lib/edit/angles.ts); absent with one camera. */
+export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef; angles?: MediaRef[] }
 export interface EditSource {
   recordingId: string; sessionKey: string; title: string; /** The show's name. */ show?: string; /** Length of the take, seconds. */ duration: number;
   audioOnly: boolean; hasTranscript: boolean; people: SourcePerson[]; program?: MediaRef;

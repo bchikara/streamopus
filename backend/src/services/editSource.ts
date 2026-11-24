@@ -14,8 +14,11 @@ type Id = mongoose.Types.ObjectId;
 
 /** `fps`: the file's frame rate when it was measured (added files); recordings made in Cue have none and are 30. */
 export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean; fps?: number }
-/** `host`: the show's owner (a lower third's role starts as "Host"). */
-export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
+/**
+ * `host`: the show's owner (a lower third's role starts as "Host"). `angles`: their other cameras after
+ * `video` (multicam, utils/angles.ts), in the order they were made; absent with one camera.
+ */
+export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef; angles?: MediaRef[] }
 export interface EditSource {
   recordingId: string;
   /** What /dashboard/library/<key> uses for this take's session (libraryController). */
@@ -90,12 +93,15 @@ function personFrom(id: string, name: string, own: TrackLean[]): SourcePerson {
   const videos = own.filter((t) => t.type === 'video');
   const camera = videos.find((t) => t.sourceType === 'camera') ?? videos.find((t) => t.sourceType !== 'screen');
   const screen = videos.find((t) => t.sourceType === 'screen');
+  // Every other camera or capture card is another angle (a multitrack import with two cameras for one person, a studio take with two video sources).
+  const angles = videos.filter((t) => t !== camera && (t.sourceType === undefined || t.sourceType === 'camera' || t.sourceType === 'hdmi'));
   const sound = own.filter((t) => t.type === 'audio').sort((a, b) => soundRank(a) - soundRank(b))[0];
   const person: SourcePerson = { id, name };
   // No separate sound file: the editor plays the sound inside the picture file.
   if (camera) person.video = { ...ref(camera), ...(sound || camera.hasAudio === false ? {} : { hasAudio: true }) };
   if (screen) person.screen = ref(screen);
   if (sound) person.audio = ref(sound);
+  if (camera && angles.length) person.angles = angles.map(ref);
   return person;
 }
 

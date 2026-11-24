@@ -14,6 +14,8 @@ import { VoiceoverOverlay } from '../voiceover/VoiceoverButton';
 import { StillTile } from '../images/StillTile';
 import { KenBurnsBoxes } from '../images/KenBurnsBoxes';
 import { TwoUp } from '../trim/TwoUp';
+import { shotIn, shownLayout } from '@/lib/edit/angles';
+import { AngleHosts, AngleViewer } from '../multicam/AngleViewer';
 
 /**
  * The preview: the take as edited, on the chosen canvas, with the transport
@@ -52,8 +54,13 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
   const at = pos?.source ?? 0;
   // The people of the source playing now: the take's, or an added take's or file's (sources/useSources.ts).
   const here = editor.sources.at(at);
-  const seats = useMemo(() => (here.source ? seatsOf(here.source, store.doc, here.id) : []), [here.source, here.id, store.doc]);
-  const layout = layoutAt(store.doc, at);
+  // Multicam (lib/edit/angles.ts): which camera each person is on now, and a switch's camera alone, full frame.
+  const shot = here.source ? shotIn(here.source.people, store.doc, at) : null;
+  const shotKey = shot ? `${shot.solo ?? ''}|${[...shot.cams.values()].join(',')}` : '';
+  // `shotKey` stands for `shot` (a new object each frame).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const seats = useMemo(() => (here.source ? seatsOf(here.source, store.doc, here.id, shot ?? undefined) : []), [here.source, here.id, store.doc, shotKey]);
+  const layout = shownLayout(layoutAt(store.doc, at), shot ?? { cams: new Map() });
   const rects = useMemo(() => seatRects(seats, { kind: layout.kind, focus: layout.focus }, format), [seats, layout.kind, layout.focus, format]);
 
   return (
@@ -63,6 +70,7 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
           <div data-layer="people" className="absolute inset-0 isolate">
             {here.source?.still && pos && <StillTile still={here.source.still} format={format} look={pos.clip.image} offset={t - pos.from} len={clipLength(pos.clip)} />}
             {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} look={lookOf(store.doc, seat, here.id, at)} />)}
+            <AngleHosts editor={editor} seats={seats} />
             <TransitionLayer editor={editor} />
             {seats.length === 0 && !here.source?.still && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">{here.source ? 'Everyone is hidden. Show someone in People.' : editor.sources.gone(here.id) ? 'This part comes from a file that is no longer in the show. Delete it or replace it from Media.' : `Opening ${editor.sources.name(here.id)}…`}</p>}
           </div>
@@ -73,6 +81,7 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
           <TwoUp editor={editor} />
         </div>
       </div>
+      <AngleViewer editor={editor} />
       <Transport editor={editor} shell={shell} />
     </section>
   );

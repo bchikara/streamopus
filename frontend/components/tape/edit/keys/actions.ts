@@ -10,6 +10,7 @@ import type { TimelineView } from '../timeline/useTimelineView';
 import { removeTransition } from '../transitions/ops';
 import { requestTranscriptFind } from '../transcript/useFind';
 import { extendHere, nudgeCut, openTrimmer, trimHere } from '../trim/session';
+import { angleByKey, cutAngle, deleteAngle } from '../multicam/ops';
 
 /**
  * What each action in lib/edit/keymap.ts does. One function per action id;
@@ -29,6 +30,7 @@ function remove({ editor }: KeyCtx): boolean {
     case 'overlay': deleteOverlay(editor, sel.id); return true;
     case 'sound': deleteSound(editor, sel.id); return true;
     case 'layout': deleteSection(editor, sel.id); return true;
+    case 'angle': deleteAngle(editor, sel.id); return true;
     case 'join': removeTransition(editor, sel.id); return true;
     case 'marker': deleteMarker(editor, sel.id); return true;
     case 'chapter': void deleteChapter(editor, sel.key); return true;
@@ -73,6 +75,12 @@ function split({ editor }: KeyCtx): void {
   const sel = editor.selection;
   if (sel?.kind === 'sound' && splitSoundAtPlayhead(editor, sel.id)) return;
   editor.ops.split();
+}
+
+/** A number key: that camera (0 the layout) at the playhead; false when the take has no such angle, so the key does nothing else. */
+function camera({ editor }: KeyCtx, n: number, mode: 'cut' | 'switch'): boolean {
+  const cam = angleByKey(editor, n);
+  return cam !== null && cutAngle(editor, cam, mode);
 }
 
 export const RUN: Record<string, Run> = {
@@ -124,6 +132,7 @@ export const RUN: Record<string, Run> = {
   'view.zoomOut': ({ view }) => view?.zoomBy(1 / 1.5),
   'view.fit': ({ view }) => view?.fit(),
   'help.keys': ({ onHelp }) => onHelp(),
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n): Array<[string, Run]> => [[`angle.cut${n}`, (c) => camera(c, n, 'cut')], [`angle.switch${n}`, (c) => camera(c, n, 'switch')]])),
 };
 
 /** Runs an action; true when it applied (the key press is then consumed). */

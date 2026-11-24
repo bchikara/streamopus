@@ -133,6 +133,8 @@ export class PlayerEngine {
   /** For measuring (tests only): the audio context and the speech and added-sound buses, to listen to. */
   taps(): { ctx: AudioContext | null; speech: GainNode | null; sounds: GainNode | null; ready: Promise<boolean> } { return { ctx: this.graph.ctx, speech: this.graph.speech, sounds: this.graph.sounds, ready: this.graph.ready }; }
   attach(channel: string, host: HTMLElement | null): void { this.channels.find((c) => c.spec.id === channel)?.attach(host); }
+  /** The picture a channel shows now (its playing deck), for drawing a thumbnail of it (multicam/AngleViewer.tsx); null for none. */
+  picture(channel: string): HTMLVideoElement | null { const el = this.channels.find((c) => c.spec.id === channel)?.deck.el; return el instanceof HTMLVideoElement ? el : null; }
   /** The transition showing now, for the preview to draw (null outside one). */
   transitionView(): TransitionView | null { return this.transitions.view(this.t); }
   /** For measuring sync: every active element's time against where the clock wants it. */
