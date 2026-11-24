@@ -7,8 +7,9 @@
  */
 
 import type { EditDoc, EditFormat } from './doc';
+import { rangeText, stamp, type EditedRange, type GifRate, type GifWidth, type RateChoice } from './exportOptions';
 
-export type ExportKind = 'video' | 'audio' | 'tracks';
+export type ExportKind = 'video' | 'audio' | 'tracks' | 'still' | 'gif';
 export type ExportStatus = 'queued' | 'rendering' | 'ready' | 'error' | 'cancelled';
 export type Resolution = '720p' | '1080p' | '4k';
 export type AudioFormat = 'mp3' | 'wav' | 'm4a';
@@ -20,6 +21,10 @@ export interface ExportView {
   rev: number; /** Fingerprint of the document it was made from (absent on exports made before it was kept). */ docHash?: string;
   status: ExportStatus; progress: number; etaSec?: number; sizeBytes?: number; durationSec?: number; skipped?: string[]; error?: string;
   files?: ExportFile[]; loudness?: ExportLoudness; createdAt: string; readyAt?: string;
+  /** Frame rate (absent: 30); only part of the edit (EDITED seconds); a still's time; a GIF's width; the preset it came from. */
+  fps?: number; range?: EditedRange; at?: number; gifWidth?: number; preset?: string;
+  /** Chapters written into the file, seconds of the file. */
+  chapters?: Array<{ start: number; title: string }>;
 }
 /** What the finished file measures. `reached` is false when the target could not be met without distortion. */
 export interface ExportLoudness { target: number; integrated: number; truePeak: number; reached?: boolean }
@@ -27,7 +32,11 @@ export interface ExportLoudness { target: number; integrated: number; truePeak: 
 export interface SavedEdit { rev: number; docHash: string }
 /** The socket's nudge (`export-progress`). The list from REST is what counts. */
 export interface ExportProgress { exportId: string; editId: string | null; kind: ExportKind; status: ExportStatus; progress: number; etaSec?: number; error?: string; skipped?: string[] }
-export interface ExportChoice { kind: ExportKind; resolution: Resolution; audioFormat: AudioFormat }
+/** What to make. The options after `audioFormat` are left out when not chosen, which is how every export was asked for before them. */
+export interface ExportChoice {
+  kind: ExportKind; resolution: Resolution; audioFormat: AudioFormat;
+  rate?: RateChoice; range?: EditedRange | null; at?: number; gifRate?: GifRate; gifWidth?: GifWidth; chapters?: boolean; preset?: string;
+}
 
 /** What the rules need to know of the take (lib/edit/api.ts EditSource fits). */
 interface Media { width?: number; height?: number; hasAudio?: boolean }
@@ -154,13 +163,16 @@ export function etaText(sec: number | undefined): string {
   return `about ${Math.floor(min / 60)} h ${min % 60} min left`;
 }
 
-const KIND_WORDS: Record<ExportKind, string> = { video: 'Video', audio: 'Audio', tracks: 'Separate tracks' };
+const KIND_WORDS: Record<ExportKind, string> = { video: 'Video', audio: 'Audio', tracks: 'Separate tracks', still: 'Still frame', gif: 'GIF' };
 const resolutionLabel = (r: string | undefined) => RESOLUTIONS.find((x) => x.id === r)?.label ?? r ?? '';
 
-/** "Video · 720p · MP4", "Audio · MP3", "Separate tracks". */
-export function settingsText(e: Pick<ExportView, 'kind' | 'format' | 'resolution'>): string {
+/** "Video · 720p · MP4", "Video · 1080p · 25 fps · MP4 · 0:12 to 0:40", "Audio · MP3", "Separate tracks", "Still frame · 1080p · PNG · at 0:12.4", "GIF · 480 px · 15 fps". */
+export function settingsText(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> & Partial<Pick<ExportView, 'fps' | 'range' | 'at' | 'gifWidth'>>): string {
   if (e.kind === 'tracks') return KIND_WORDS.tracks;
-  return [KIND_WORDS[e.kind], e.kind === 'video' ? resolutionLabel(e.resolution) : '', e.format.toUpperCase()].filter(Boolean).join(' · ');
+  const picture = e.kind === 'video' || e.kind === 'still' ? resolutionLabel(e.resolution) : e.kind === 'gif' && e.gifWidth ? `${e.gifWidth} px` : '';
+  const rate = (e.kind === 'video' || e.kind === 'gif') && e.fps ? `${e.fps} fps` : '';
+  const part = e.kind === 'still' && typeof e.at === 'number' ? `at ${stamp(e.at, true)}` : e.range ? rangeText(e.range) : '';
+  return [KIND_WORDS[e.kind], picture, rate, e.kind === 'gif' ? '' : e.format.toUpperCase(), part].filter(Boolean).join(' · ');
 }
 
 /** The status in plain words: Waiting, Rendering 42%, about 3 min left, Ready, Could not be made: reason, Cancelled. */
@@ -195,17 +207,27 @@ export function isStale(e: Pick<ExportView, 'rev' | 'docHash' | 'status'>, saved
   return e.docHash && saved.docHash ? e.docHash !== saved.docHash : e.rev < saved.rev;
 }
 
-/** The choice that makes this export again. */
-export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'>): ExportChoice {
+/** The choice that makes this export again (same rate, same part, same frame). */
+export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> & Partial<Pick<ExportView, 'fps' | 'range' | 'at' | 'gifWidth' | 'chapters' | 'preset'>>): ExportChoice {
   const resolution = RESOLUTIONS.some((r) => r.id === e.resolution) ? (e.resolution as Resolution) : '1080p';
   const audioFormat = AUDIO_FORMATS.some((f) => f.id === e.format) ? (e.format as AudioFormat) : 'mp3';
-  return { kind: e.kind, resolution, audioFormat };
+  const rate = e.kind === 'video' && e.fps ? (e.fps as RateChoice) : undefined;
+  return {
+    kind: e.kind, resolution, audioFormat, ...(rate ? { rate } : {}), ...(e.range ? { range: e.range } : {}), ...(typeof e.at === 'number' ? { at: e.at } : {}),
+    ...(e.kind === 'gif' ? { gifRate: (e.fps ?? 15) as GifRate, gifWidth: (e.gifWidth ?? 480) as GifWidth } : {}), ...(e.chapters?.length ? { chapters: true } : {}), ...(e.preset ? { preset: e.preset } : {}),
+  };
 }
 
-/** What to send to POST /api/edits/:id/exports. */
-export function bodyOf(c: ExportChoice): { kind: ExportKind; resolution?: Resolution; audioFormat?: AudioFormat } {
-  if (c.kind === 'video') return { kind: 'video', resolution: c.resolution };
-  if (c.kind === 'audio') return { kind: 'audio', audioFormat: c.audioFormat };
+type Body = { kind: ExportKind; resolution?: Resolution; audioFormat?: AudioFormat; fps?: RateChoice | GifRate; range?: EditedRange; at?: number; gifWidth?: GifWidth; chapters?: true; preset?: string };
+
+/** What to send to POST /api/edits/:id/exports. Options not chosen are not sent (30 fps, the whole edit, no chapters). */
+export function bodyOf(c: ExportChoice): Body {
+  const range = c.range ? { range: { from: c.range.from, to: c.range.to } } : {};
+  const extra = { ...(c.chapters ? { chapters: true as const } : {}), ...(c.preset ? { preset: c.preset } : {}) };
+  if (c.kind === 'video') return { kind: 'video', resolution: c.resolution, ...(c.rate && c.rate !== 30 ? { fps: c.rate } : {}), ...range, ...extra };
+  if (c.kind === 'audio') return { kind: 'audio', audioFormat: c.audioFormat, ...range, ...extra };
+  if (c.kind === 'still') return { kind: 'still', resolution: c.resolution, at: c.at ?? 0 };
+  if (c.kind === 'gif') return { kind: 'gif', fps: c.gifRate ?? 15, gifWidth: c.gifWidth ?? 480, ...range };
   return { kind: 'tracks' };
 }
 

@@ -5,8 +5,13 @@ import type { EditSource, SourcePerson } from '../editSource';
 import type { EditDoc } from '../../utils/editSchema';
 import { ExportError, prepareInputs, prepareSounds, type InputRole, type PreparedInput } from './inputs';
 import { AUDIO_EXT, AUDIO_MIME, plannedSounds, quietRanges, sliceCuts, type AudioFormat } from './planAudio';
-import { planChunks } from './planChunks';
-import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
+import { planChunks, type Encoder } from './planChunks';
+import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planTimeline, samplesPerFrame, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
+import { rangeWindow, stillWindow, windowCuts, windowCurve, windowJoins, windowSegments, windowSounds, windowTracks, type FrameWindow } from './planRange';
+import { fileChapters, type TakeChapter } from './planChapters';
+import { addChapters, gifFrom, stillFrom } from './renderExtras';
+import { GIF_MAX_SEC } from './exportOptions';
+import type { GainPoint } from '../../utils/clipGain';
 import { mixAudio, slicePerson, type Loudness } from './renderAudio';
 import { audioJoins, framedTransitions, type AudioJoin } from './planTransitions';
 import { voiceInput } from './cleanVoices';
@@ -32,21 +37,37 @@ export interface JobEnv {
   resolution: Resolution; audioFormat: AudioFormat;
   /** The edit's owner: their setups and brand style the added layers. */
   userId: string;
+  /** The frame rate the export is made at (30 for every export made before it could be chosen). */
+  fps?: number;
+  /** Only this stretch of the edit, EDITED seconds (video, audio, GIF). */
+  range?: { from: number; to: number };
+  /** A still frame: the frame showing at this EDITED time. */
+  at?: number;
+  /** A GIF's width in pixels. */
+  gifWidth?: number;
+  /** The take's chapters, to write into the file (MP4, M4A, MP3). */
+  chapters?: TakeChapter[];
 }
 export interface LocalFile { path: string; name: string; contentType: string; personId?: string }
-export interface JobResult { files: LocalFile[]; durationSec: number; skipped: string[]; loudness?: Loudness }
+/** `chapters`: what was written into the file, EDITED seconds of the file. */
+export interface JobResult { files: LocalFile[]; durationSec: number; skipped: string[]; loudness?: Loudness; chapters?: Array<{ start: number; title: string }> }
 
 const span = (report: Report, from: number, to: number): Report => (f) => report(from + (to - from) * Math.min(1, Math.max(0, f)));
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Export';
 const NO_PICTURE = 'This take has no picture. Export it as audio instead.';
 const NOT_4K = 'These recordings are not sharp enough for 4K. Choose 1080p.';
 const NOTHING = 'This edit has nothing in it to export.';
+const EMPTY_RANGE = 'The part you chose is shorter than one frame. Choose a longer part.';
+const GIF_TOO_LONG = 'A GIF can be up to 15 seconds. Choose a shorter part.';
+/** "12m05s" for a still frame's file name. */
+const clockName = (sec: number) => { const s = Math.floor(sec); return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`; };
 
 /** Each voice's edited sound as a raw file in the work folder. A file already there (an export picked up again) is kept. */
-async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: number, inputs: Map<string, PreparedInput>, e: JobEnv, report: Report, joins: AudioJoin[]) {
+async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: number, inputs: Map<string, PreparedInput>, e: JobEnv, report: Report, joins: AudioJoin[], level?: GainPoint[]) {
   const out: Array<{ path: string; channels: number; gain: number; personId: string }> = [];
+  const fps = e.fps ?? FPS;
   // Clip volume and fades (planClipAudio.ts): one level curve every voice is multiplied by, when some clip has them.
-  const curve = clipCurve(e.doc);
+  const curve = level ?? clipCurve(e.doc, fps);
   for (const [i, v] of voices.entries()) {
     // Sound clean-up (cleanVoices.ts): the cleaned copy of this person's sound when the edit asks for it.
     const input = await voiceInput(v.trackId, inputs, e);
@@ -55,7 +76,7 @@ async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: numb
     const file = path.join(e.workDir, `voice_${v.source}_${v.personId}.pcm`);
     if (!fs.existsSync(file)) {
       const raw = curve.length ? `${file}.cut` : file;
-      if (!fs.existsSync(raw)) await slicePerson(input.input, channels, sliceCuts(cutsOfSource(cuts, v.source)), totalSamples, raw, e, span(report, i / voices.length, (i + 1) / voices.length), input.probe.audio?.leadSec ?? 0, joins);
+      if (!fs.existsSync(raw)) await slicePerson(input.input, channels, sliceCuts(cutsOfSource(cuts, v.source), fps), totalSamples, raw, e, span(report, i / voices.length, (i + 1) / voices.length), input.probe.audio?.leadSec ?? 0, joins);
       if (raw !== file) { await applyCurve(raw, file, channels, curve, e); fs.rmSync(raw, { force: true }); }
     }
     out.push({ path: file, channels, gain: v.gain, personId: v.personId });
@@ -70,74 +91,149 @@ async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: numb
  * the work folder), and a mix that is already there (an export picked up
  * again) is kept.
  */
-async function makeMix(e: JobEnv, plan: ReturnType<typeof planTimeline>, inputs: Map<string, PreparedInput>, format: AudioFormat, outPath: string, report: Report): Promise<Loudness | undefined> {
+async function makeMix(e: JobEnv, plan: ReturnType<typeof planTimeline>, inputs: Map<string, PreparedInput>, format: AudioFormat, outPath: string, report: Report, w?: FrameWindow): Promise<Loudness | undefined> {
   const note = `${outPath}.json`;
   if (fs.existsSync(outPath) && fs.existsSync(note)) {
     report(1);
     return (JSON.parse(fs.readFileSync(note, 'utf8')) as { loudness?: Loudness }).loudness;
   }
-  const totalSamples = plan.totalFrames * SAMPLES_PER_FRAME;
+  const fps = plan.fps ?? FPS;
+  // Part of the edit (planRange.ts): the sound of its frames alone, everything placed on edited time moved to its start.
+  const part = w && (w.from > 0 || w.to < plan.totalFrames) ? w : null;
+  const fromSec = part ? part.from / fps : 0;
+  const durationSec = part ? (part.to - part.from) / fps : plan.durationSec;
+  const totalSamples = Math.round(durationSec * fps) * samplesPerFrame(fps);
+  const doc = part ? { ...e.doc, sounds: windowSounds(e.doc.sounds, fromSec, fromSec + durationSec) } : e.doc;
+  const env: JobEnv = { ...e, doc };
+  const cuts = part ? windowCuts(plan.cuts, part, fps) : plan.cuts;
+  const joins = part ? windowJoins(plan.joins, part, fps) : plan.joins;
+  const level = part ? windowCurve(clipCurve(e.doc, fps), fromSec, fromSec + durationSec) : undefined;
   // Detached clip sounds join as more voices of their people (renderClipAudio.ts).
-  const voices = [...await sliceVoices(plan.voices, plan.cuts, totalSamples, inputs, e, span(report, 0, 0.5), plan.joins), ...await detachedVoices(plan.voices, totalSamples, inputs, e)];
-  const added = await prepareSounds(plannedSounds(e.doc, plan.durationSec), e.workDir, e.signal);
+  const voices = [...await sliceVoices(plan.voices, cuts, totalSamples, inputs, env, span(report, 0, 0.5), joins, level), ...await detachedVoices(plan.voices, totalSamples, inputs, env)];
+  const added = await prepareSounds(plannedSounds(doc, durationSec), e.workDir, e.signal);
   // Video overlays are heard too: each one's sound, placed on the edit, joins the mix after the added sounds.
-  const media = await videoOverlays(e, plan.cuts);
-  const sounds = [...added, ...(media ? await overlaySounds(media.tracks, media.videos, totalSamples, added.length, e) : [])];
-  const part = path.join(e.workDir, `mixing.${AUDIO_EXT[format]}`);
-  const loudness = await mixAudio({ voices, sounds, totalSamples, quiet: quietRanges(e.doc, plan.durationSec), loudness: e.doc.audio.loudness, format, outPath: part }, e, span(report, 0.5, 1));
-  fs.renameSync(part, outPath);
+  const media = await videoOverlays(e, plan.cuts, fps);
+  const tracks = media && part ? windowTracks(media.tracks, part, fps) : media?.tracks ?? [];
+  const sounds = [...added, ...(media ? await overlaySounds(tracks, media.videos, totalSamples, added.length, e) : [])];
+  const mixing = path.join(e.workDir, `mixing.${AUDIO_EXT[format]}`);
+  const loudness = await mixAudio({ voices, sounds, totalSamples, quiet: quietRanges(doc, durationSec), loudness: e.doc.audio.loudness, format, outPath: mixing }, e, span(report, 0.5, 1));
+  fs.renameSync(mixing, outPath);
   fs.writeFileSync(note, JSON.stringify({ loudness }));
   for (const v of voices) fs.rmSync(v.path, { force: true });
   return loudness;
 }
 
 /** The edit's video overlays that are on screen, with their files (no browser needed: sound only). */
-async function videoOverlays(e: JobEnv, cuts: AudioCut[]): Promise<{ tracks: OverlayTrack[]; videos: Map<string, VideoInput> } | null> {
+async function videoOverlays(e: JobEnv, cuts: AudioCut[], fps: number = FPS): Promise<{ tracks: OverlayTrack[]; videos: Map<string, VideoInput> } | null> {
   if (!e.doc.overlays.some((o) => o.layer.type === 'video' && o.layer.visible)) return null;
   const kit = await loadOverlayKit(e.userId);
-  const tracks = overlayTracks(e.doc, cuts, kit.scenes).filter((t) => t.overlay.layer.type === 'video');
+  const tracks = overlayTracks(e.doc, cuts, kit.scenes, fps).filter((t) => t.overlay.layer.type === 'video');
   return { tracks, videos: (await prepareVideos(tracks, kit.logo, e)).videos };
 }
 
 const soundInputs = (voices: Voice[]): Array<{ trackId: string; role: InputRole }> => voices.map((v) => ({ trackId: v.trackId, role: 'sound' as const }));
 
-export async function videoJob(e: JobEnv): Promise<JobResult> {
-  if (e.resolution === '4k' && !allows4k(e.sources)) throw new ExportError(NOT_4K);
-  const plan = planTimeline(e.doc, e.sources, e.resolution);
+/** The frames of the whole edit this export makes: all of them, a range, or the frame at the playhead. */
+function windowOf(e: JobEnv, totalFrames: number): FrameWindow {
+  const fps = e.fps ?? FPS;
+  const w = e.at !== undefined ? stillWindow(totalFrames, e.at, fps) : e.range ? rangeWindow(totalFrames, e.range.from, e.range.to, fps) : { from: 0, to: totalFrames };
+  if (!w) throw new ExportError(EMPTY_RANGE);
+  return w;
+}
+const isWhole = (w: FrameWindow, totalFrames: number) => w.from === 0 && w.to === totalFrames;
+
+/** The chapters to write into the file: the take's, where they play in the export (planChapters.ts). */
+function chaptersOf(e: JobEnv, plan: { totalFrames: number; durationSec: number }, w: FrameWindow) {
+  if (!e.chapters?.length) return [];
+  const fps = e.fps ?? FPS;
+  return fileChapters(e.doc, e.chapters, plan.durationSec, fps, isWhole(w, plan.totalFrames) ? undefined : { from: w.from / fps, to: w.to / fps });
+}
+const chapterNote = (chapters: Array<{ start: number; title: string }>) => (chapters.length ? { chapters: chapters.map((c) => ({ start: c.start, title: c.title })) } : {});
+
+interface PictureOptions { withSound: boolean; resolution: Resolution; file: string; encoder?: Encoder }
+
+/** The composed picture of the export's frames (with its sound when asked), joined and checked, in the work folder. */
+async function renderPicture(e: JobEnv, o: PictureOptions) {
+  const fps = e.fps ?? FPS;
+  if (o.resolution === '4k' && !allows4k(e.sources)) throw new ExportError(NOT_4K);
+  const plan = planTimeline(e.doc, e.sources, o.resolution, fps);
   if (plan.totalFrames === 0) throw new ExportError(NOTHING);
   const tiles = plan.segments.flatMap((s) => s.tiles).filter((t) => t.trackId);
   if (tiles.length === 0) throw new ExportError(NO_PICTURE);
-  const wanted = [...tiles.map((t) => ({ trackId: t.trackId as string, role: (t.kind === 'screen' ? 'screen' : 'picture') as InputRole })), ...soundInputs(plan.voices)];
+  const w = windowOf(e, plan.totalFrames);
+  const whole = isWhole(w, plan.totalFrames);
+  const segments = whole ? plan.segments : windowSegments(plan.segments, w, fps);
+  const drawn = whole ? tiles : segments.flatMap((s) => s.tiles).filter((t) => t.trackId);
+  const wanted = [...drawn.map((t) => ({ trackId: t.trackId as string, role: (t.kind === 'screen' ? 'screen' : 'picture') as InputRole })), ...(o.withSound ? soundInputs(plan.voices) : [])];
   const inputs = await prepareInputs(wanted, e.workDir, e.signal, span(e.report, 0, 0.04));
-  const audioPath = path.join(e.workDir, 'mix.m4a');
-  const loudness = await makeMix(e, plan, inputs, 'm4a', audioPath, span(e.report, 0.04, 0.14));
-  const layers = await prepareOverlayJob(e.doc, e.userId, e.sources.map((s) => ({ key: s.key, at: s.at })), plan.cuts, plan.canvas, e.workDir, e.signal);
+  const audioPath = o.withSound ? path.join(e.workDir, 'mix.m4a') : null;
+  const loudness = audioPath ? await makeMix(e, plan, inputs, 'm4a', audioPath, span(e.report, 0.04, 0.14), w) : undefined;
+  const layers = await prepareOverlayJob(e.doc, e.userId, e.sources.map((s) => ({ key: s.key, at: s.at })), plan.cuts, plan.canvas, e.workDir, e.signal, { fps, ...(whole ? {} : { window: w }) });
   try {
     const parts = await renderChunks({
-      name: 'v', chunks: planChunks(plan.segments), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
-      inputFor: (id) => (inputs.get(id) as PreparedInput).input,
+      name: 'v', chunks: planChunks(segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
+      inputFor: (id) => (inputs.get(id) as PreparedInput).input, ...(o.encoder ? { encoder: o.encoder } : {}),
       ...(layers ? { overlay: { prepare: (chunk, onFrames) => overlayForChunk(layers, chunk, onFrames), drop: dropChunkOverlay } } : {}),
     }, e, span(e.report, 0.14, 0.92));
     await closeOverlayJob(layers);
-    const out = path.join(e.workDir, 'export.mp4');
-    await joinVideo(parts, audioPath, out, e, span(e.report, 0.92, 0.95));
-    const checked = await assertVideo(out, plan.totalFrames, plan.canvas, true);
-    const skipped = [...plan.skipped, ...readSkips(e.workDir)];
-    return { files: [{ path: out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }], durationSec: checked.durationSec, skipped, ...(loudness ? { loudness } : {}) };
+    const out = path.join(e.workDir, o.file);
+    await joinVideo(parts, audioPath, out, e, span(e.report, 0.92, 0.95), fps);
+    const checked = await assertVideo(out, w.to - w.from, plan.canvas, Boolean(audioPath), fps);
+    return { out, plan, w, checked, skipped: [...plan.skipped, ...readSkips(e.workDir)], ...(loudness ? { loudness } : {}) };
   } finally {
     await closeOverlayJob(layers);
   }
 }
 
+export async function videoJob(e: JobEnv): Promise<JobResult> {
+  const r = await renderPicture(e, { withSound: true, resolution: e.resolution, file: 'export.mp4' });
+  const chapters = chaptersOf(e, r.plan, r.w);
+  await addChapters(r.out, chapters, 'mp4', e);
+  return {
+    files: [{ path: r.out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }], durationSec: r.checked.durationSec, skipped: r.skipped,
+    ...(r.loudness ? { loudness: r.loudness } : {}), ...chapterNote(chapters),
+  };
+}
+
+/** Near-lossless, so the PNG holds what the renderer drew and not the video encoder's blur. */
+const STILL_ENCODER: Encoder = { crf: 0, preset: 'veryfast' };
+
+/** The frame at the playhead as a PNG at the export's full size, drawn by the same pipeline as a video. */
+export async function stillJob(e: JobEnv): Promise<JobResult> {
+  const r = await renderPicture(e, { withSound: false, resolution: e.resolution, file: 'still.mp4', encoder: STILL_ENCODER });
+  const out = path.join(e.workDir, 'still.png');
+  await stillFrom(r.out, out, e);
+  const fps = e.fps ?? FPS;
+  const stamp = clockName(r.w.from / fps);
+  return { files: [{ path: out, name: `${fileName(`${e.name} ${stamp}`)}.png`, contentType: 'image/png' }], durationSec: 0, skipped: r.skipped };
+}
+
+/** Part of the edit as a looping GIF, at its own frame rate and width, with no sound. */
+export async function gifJob(e: JobEnv): Promise<JobResult> {
+  const r = await renderPicture(e, { withSound: false, resolution: '720p', file: 'gif.mp4' });
+  const fps = e.fps ?? FPS;
+  if ((r.w.to - r.w.from) / fps > GIF_MAX_SEC + 0.5 / fps) throw new ExportError(GIF_TOO_LONG);
+  const out = path.join(e.workDir, 'export.gif');
+  await gifFrom(r.out, out, Math.min(r.plan.canvas.w, e.gifWidth ?? 480), e);
+  return { files: [{ path: out, name: `${fileName(e.name)}.gif`, contentType: 'image/gif' }], durationSec: (r.w.to - r.w.from) / fps, skipped: r.skipped };
+}
+
 export async function audioJob(e: JobEnv): Promise<JobResult> {
-  const plan = planTimeline(e.doc, e.sources, '720p');
+  const fps = e.fps ?? FPS;
+  const plan = planTimeline(e.doc, e.sources, '720p', fps);
   if (plan.totalFrames === 0) throw new ExportError(NOTHING);
+  const w = windowOf(e, plan.totalFrames);
   const inputs = await prepareInputs(soundInputs(plan.voices), e.workDir, e.signal, span(e.report, 0, 0.1));
   const out = path.join(e.workDir, `export.${AUDIO_EXT[e.audioFormat]}`);
-  const loudness = await makeMix(e, plan, inputs, e.audioFormat, out, span(e.report, 0.1, 0.95));
+  const loudness = await makeMix(e, plan, inputs, e.audioFormat, out, span(e.report, 0.1, 0.95), w);
+  const chapters = e.audioFormat === 'wav' ? [] : chaptersOf(e, plan, w);
+  if (e.audioFormat !== 'wav') await addChapters(out, chapters, e.audioFormat, e);
   // Overlays and captions are only ever seen; video overlays' sound is in the mix.
   const skipped = plan.skipped;
-  return { files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }], durationSec: plan.durationSec, skipped, ...(loudness ? { loudness } : {}) };
+  return {
+    files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }], durationSec: (w.to - w.from) / fps, skipped,
+    ...(loudness ? { loudness } : {}), ...chapterNote(chapters),
+  };
 }
 
 interface PersonWork { person: SourcePerson; source: string; label: string; steps: number }
@@ -147,30 +243,32 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
   const { person: p, label } = w;
   const files: LocalFile[] = [];
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
+  const fps = e.fps ?? FPS;
+  const spf = samplesPerFrame(fps);
   const soundId = soundTrackOf(p);
   let step = 0;
   const next = (weight: number): Report => { const r = span(report, step / w.steps, (step + weight) / w.steps); step += weight; return r; };
   let soundPath: string | null = null;
   if (soundId) {
     const voice: Voice = { personId: p.id, name: p.name, trackId: soundId, gain: 1, source: w.source };
-    const [sliced] = await sliceVoices([voice], cuts, totalFrames * SAMPLES_PER_FRAME, inputs, e, () => undefined, audioJoins(framedTransitions(e.doc, e.sources, cuts)));
+    const [sliced] = await sliceVoices([voice], cuts, totalFrames * spf, inputs, e, () => undefined, audioJoins(framedTransitions(e.doc, e.sources, cuts, fps), fps));
     // Their part of any detached clip sound, where it was moved to: the track follows the edit's timing.
-    const detached = await detachedVoices([voice], totalFrames * SAMPLES_PER_FRAME, inputs, e);
+    const detached = await detachedVoices([voice], totalFrames * spf, inputs, e);
     const format: AudioFormat = p.video ? 'm4a' : 'wav';
     soundPath = path.join(e.workDir, `track_${w.source}_${p.id}.${AUDIO_EXT[format]}`);
-    await mixAudio({ voices: [sliced, ...detached], sounds: [], totalSamples: totalFrames * SAMPLES_PER_FRAME, loudness: 'raw', format, outPath: soundPath }, e, next(1));
+    await mixAudio({ voices: [sliced, ...detached], sounds: [], totalSamples: totalFrames * spf, loudness: 'raw', format, outPath: soundPath }, e, next(1));
     for (const d of [sliced, ...detached]) fs.rmSync(d.path, { force: true });
     if (!p.video) files.push({ path: soundPath, name: `${label}.wav`, contentType: 'audio/wav', personId: p.id });
   }
   for (const [kind, media] of [['camera', p.video], ['screen', p.screen]] as const) {
     if (!media) continue;
-    const plan = planSolo(e.doc, media.trackId, inputs.get(media.trackId)?.probe.video ?? {}, p.id, e.sources, w.source);
+    const plan = planSolo(e.doc, media.trackId, inputs.get(media.trackId)?.probe.video ?? {}, p.id, e.sources, w.source, fps);
     const name = `t_${w.source}_${p.id}_${kind}`;
-    const parts = await renderChunks({ name, chunks: planChunks(plan.segments), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY, inputFor: (id) => (inputs.get(id) as PreparedInput).input }, e, next(4));
+    const parts = await renderChunks({ name, chunks: planChunks(plan.segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY, inputFor: (id) => (inputs.get(id) as PreparedInput).input }, e, next(4));
     const out = path.join(e.workDir, `${name}.mp4`);
     const withSound = kind === 'camera' ? soundPath : null;
-    await joinVideo(parts, withSound, out, e);
-    await assertVideo(out, plan.totalFrames, plan.canvas, Boolean(withSound));
+    await joinVideo(parts, withSound, out, e, undefined, fps);
+    await assertVideo(out, plan.totalFrames, plan.canvas, Boolean(withSound), fps);
     files.push({ path: out, name: `${label}${kind === 'screen' ? ' screen' : ''}.mp4`, contentType: 'video/mp4', personId: p.id });
   }
   return files;
@@ -192,7 +290,8 @@ function trackWork(e: JobEnv, playing: Set<string>): PersonWork[] {
 }
 
 export async function tracksJob(e: JobEnv): Promise<JobResult> {
-  const cuts = frameCuts(e.doc, e.sources);
+  const fps = e.fps ?? FPS;
+  const cuts = frameCuts(e.doc, e.sources, fps);
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
   if (totalFrames === 0) throw new ExportError(NOTHING);
   const work = trackWork(e, new Set(cuts.map((c) => c.source)));
@@ -212,5 +311,5 @@ export async function tracksJob(e: JobEnv): Promise<JobResult> {
   }
   // Separate tracks carry no mix and no loudness change by design. Sound clean-up, when the edit has it on, is applied to each
   // person's file (sliceVoices), like the preview: turning it off gives the sound exactly as recorded.
-  return { files, durationSec: totalFrames / FPS, skipped: [] };
+  return { files, durationSec: totalFrames / fps, skipped: [] };
 }

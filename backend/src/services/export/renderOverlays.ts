@@ -45,7 +45,11 @@ export interface OverlayJob {
   captions: CaptionRun[];
   /** Layer pages not in use, kept open between chunks (a page load is the slow part of a chunk). */
   idle: LayerPage[];
+  /** The frame rate of the export; absent for 30 (FPS). */
+  fps?: number;
 }
+/** How an export that is not the whole edit at 30 fps draws its layers: its frame rate, and the frames [from, to) it is made of (planRange.ts). */
+export interface OverlayOptions { fps?: number; window?: { from: number; to: number } }
 
 const SKIPPED_FILE = 'skipped.json';
 const BROWSER_MISSING = 'Added layers could not be drawn on this server. Try again later.';
@@ -77,11 +81,11 @@ async function captionWords(from: WordSources): Promise<Array<{ start: number; e
 }
 
 /** Asks the layer page, a chunk at a time, what the caption looks like on every frame of the edit. */
-async function planCaptions(job: OverlayJob, totalFrames: number): Promise<CaptionRun[]> {
+async function planCaptions(job: OverlayJob, totalFrames: number, first = 0): Promise<CaptionRun[]> {
   const { page } = await takePage(job);
   try {
     const runs: CaptionRun[] = [];
-    for (let from = 0; from < totalFrames; from += CHUNK_FRAMES) {
+    for (let from = first; from < totalFrames; from += CHUNK_FRAMES) {
       if (job.signal.aborted) throw new CancelledError();
       const add = captionRuns(await page.captionKeys(from, Math.min(CHUNK_FRAMES, totalFrames - from)), from);
       const last = runs[runs.length - 1];
@@ -97,11 +101,14 @@ async function planCaptions(job: OverlayJob, totalFrames: number): Promise<Capti
 }
 
 /** Everything needed to draw the edit's overlays and captions, or null when nothing is ever drawn. */
-export async function prepareOverlayJob(doc: EditDoc, userId: string, wordsFrom: string | WordSources, cuts: AudioCut[], canvas: Canvas, workDir: string, signal: AbortSignal): Promise<OverlayJob | null> {
+export async function prepareOverlayJob(doc: EditDoc, userId: string, wordsFrom: string | WordSources, cuts: AudioCut[], canvas: Canvas, workDir: string, signal: AbortSignal, opts: OverlayOptions = {}): Promise<OverlayJob | null> {
   const words = doc.captions.on ? await captionWords(typeof wordsFrom === 'string' ? [{ key: wordsFrom, at: 0 }] : wordsFrom) : [];
   if (doc.overlays.length === 0 && words.length === 0) return null;
   const kit = await loadOverlayKit(userId);
-  const tracks = overlayTracks(doc, cuts, kit.scenes);
+  const fps = opts.fps ?? FPS;
+  const win = opts.window;
+  // A range export draws only what is on screen inside it; frames keep their place in the whole edit.
+  const tracks = overlayTracks(doc, cuts, kit.scenes, fps).filter((t) => !win || t.runs.some((r) => r.to > win.from && r.from < win.to));
   if (tracks.length === 0 && words.length === 0) return null;
   if (tracks.some((t) => sceneHasVideo(t.overlay.layer, kit.scenes))) noteSkip(workDir, 'scene-video');
   const { videos, failed } = await prepareVideos(tracks, kit.logo, { workDir, signal });
@@ -110,10 +117,10 @@ export async function prepareOverlayJob(doc: EditDoc, userId: string, wordsFrom:
   if (killed) logger.warn('Stopped a browser left by an earlier worker', { workDir, killed });
   const payload = {
     format: doc.format, canvas: { w: canvas.w, h: canvas.h }, overlays: tracks.map((t) => t.overlay), setups: kit.setups, brands: kit.brands,
-    ...(words.length ? { captions: { settings: doc.captions, words, clips: doc.clips } } : {}),
+    ...(words.length ? { captions: { settings: doc.captions, words, clips: doc.clips, ...(fps !== FPS ? { fps } : {}) } } : {}),
   };
-  const job: OverlayJob = { tracks, canvas, kit, videos, payload, workDir, signal, browser: null, captions: [], idle: [] };
-  if (words.length) job.captions = phasedRuns(await planCaptions(job, cuts.reduce((sum, c) => sum + c.frames, 0)));
+  const job: OverlayJob = { tracks, canvas, kit, videos, payload, workDir, signal, browser: null, captions: [], idle: [], ...(fps !== FPS ? { fps } : {}) };
+  if (words.length) job.captions = phasedRuns(await planCaptions(job, win ? win.to : cuts.reduce((sum, c) => sum + c.frames, 0), win?.from ?? 0));
   return tracks.length || job.captions.length ? job : (await closeOverlayJob(job), null);
 }
 
@@ -185,7 +192,8 @@ async function drawChunk(job: OverlayJob, chunk: Chunk, stretches: Stretch[], re
       if (job.signal.aborted) throw new CancelledError();
       let file = timeVarying(job, s) ? undefined : seen.get(s.key);
       if (!file) {
-        const caption = s.caption ? { at: s.startFrame / FPS, fadeMs: ((s.captionPhase ?? TRANSITION_FRAMES) * 1000) / FPS } : null;
+        const fps = job.fps ?? FPS;
+        const caption = s.caption ? { at: s.startFrame / fps, fadeMs: ((s.captionPhase ?? TRANSITION_FRAMES) * 1000) / fps } : null;
         const drawn = await page.draw(await itemsOf(job, s, frames, chunk.startFrame + chunk.frames), rect, caption);
         reportLate(job, drawn.late);
         file = path.join(job.workDir, `ov_${tag}_${files.length}.png`);
@@ -220,8 +228,9 @@ async function drawChunk(job: OverlayJob, chunk: Chunk, stretches: Stretch[], re
  */
 function writeList(job: OverlayJob, tag: string, entries: Array<{ file: string; frames: number }>): string {
   const quote = (f: string) => `'${f.replace(/'/g, "'\\''")}'`;
-  const item = (file: string) => `file ${quote(file)}\noption framerate ${FPS}`;
-  const text = `ffconcat version 1.0\n${entries.map((e) => `${item(e.file)}\nduration ${(e.frames / FPS).toFixed(6)}`).join('\n')}\n${item(entries[entries.length - 1].file)}\n`;
+  const fps = job.fps ?? FPS;
+  const item = (file: string) => `file ${quote(file)}\noption framerate ${fps}`;
+  const text = `ffconcat version 1.0\n${entries.map((e) => `${item(e.file)}\nduration ${(e.frames / fps).toFixed(6)}`).join('\n')}\n${item(entries[entries.length - 1].file)}\n`;
   const out = path.join(job.workDir, `ov_${tag}.txt`);
   fs.writeFileSync(out, text);
   return out;

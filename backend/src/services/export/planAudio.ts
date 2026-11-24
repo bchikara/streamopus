@@ -1,5 +1,5 @@
 import { TAKE_SOUND, type EditDoc } from '../../utils/editSchema';
-import { SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut } from './planTimeline';
+import { FPS, SAMPLE_RATE, samplesPerFrame, type AudioCut } from './planTimeline';
 
 /**
  * The sound half of the export planner: where each stretch of a person's
@@ -41,12 +41,13 @@ export interface SliceCut { srcSample: number; samples: number; destSample: numb
 /** `voice`: a voiceover recorded in the editor; it is speech, so it lowers the ducked sounds as a person does and is never ducked itself. */
 export interface PlannedSound { input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean; voice?: boolean }
 
-export function sliceCuts(cuts: AudioCut[]): SliceCut[] {
+export function sliceCuts(cuts: AudioCut[], fps: number = FPS): SliceCut[] {
+  const spf = samplesPerFrame(fps);
   return cuts.map((c) => ({
     // Samples into the source's own file: its place on the source axis taken off (planTimeline.ts AudioCut).
     srcSample: Math.round((c.srcStart - (c.offset ?? 0)) * SAMPLE_RATE),
-    samples: c.frames * SAMPLES_PER_FRAME,
-    destSample: c.startFrame * SAMPLES_PER_FRAME,
+    samples: c.frames * spf,
+    destSample: c.startFrame * spf,
   }));
 }
 

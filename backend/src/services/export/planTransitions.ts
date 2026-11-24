@@ -1,6 +1,6 @@
 import type { EditDoc } from '../../utils/editSchema';
 import { placeTransitions, showsBoth, type PlacedTransition, type Range, type TransitionKind } from '../../utils/editTransitions';
-import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type PlanSource, type Segment, type Tile } from './planTimeline';
+import { FPS, SAMPLE_RATE, samplesPerFrame, type AudioCut, type PlanSource, type Segment, type Tile } from './planTimeline';
 
 /**
  * Transitions in the export plan. Pure (checked by __checks__/export-transitions.check.ts).
@@ -18,7 +18,8 @@ import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type PlanSource, ty
 
 /** One side of a transition: what plays, from where, and how many frames hold the edge frame before or after. */
 export interface TransitionSide { srcStart: number; offset: number; tiles: Tile[]; frames: number; holdBefore: number; holdAfter: number }
-export interface TransitionPiece { kind: TransitionKind; halfFrames: number; a: TransitionSide; b: TransitionSide }
+/** `skip`: frames of the transition left out at its start, when an exported range begins inside it (planRange.ts). */
+export interface TransitionPiece { kind: TransitionKind; halfFrames: number; a: TransitionSide; b: TransitionSide; skip?: number }
 
 /** Where the edit's sources sit on the source axis. A source whose length is not known runs on (its file ends where it ends). */
 export function rangesOf(doc: Pick<EditDoc, 'sources'>, sources: ReadonlyArray<PlanSource & { dur?: number }>): Range[] {
@@ -30,12 +31,12 @@ export function rangesOf(doc: Pick<EditDoc, 'sources'>, sources: ReadonlyArray<P
 }
 
 /** The transitions that play, each with the frame its cut lands on (the start of the cut after it, as frameCuts placed it). */
-export function framedTransitions(doc: EditDoc, sources: ReadonlyArray<PlanSource & { dur?: number }>, cuts: AudioCut[]): Array<PlacedTransition & { frame: number }> {
+export function framedTransitions(doc: EditDoc, sources: ReadonlyArray<PlanSource & { dur?: number }>, cuts: AudioCut[], fps: number = FPS): Array<PlacedTransition & { frame: number }> {
   const out: Array<PlacedTransition & { frame: number }> = [];
-  for (const t of placeTransitions(doc, rangesOf(doc, sources))) {
+  for (const t of placeTransitions(doc, rangesOf(doc, sources), fps)) {
     if (t.halfFrames < 1) continue;
-    const cut = cuts.find((c) => Math.abs(c.srcStart - t.bStart) < 0.0005 && Math.abs(c.startFrame - t.at * FPS) <= 1.5);
-    out.push({ ...t, frame: cut ? cut.startFrame : Math.round(t.at * FPS) });
+    const cut = cuts.find((c) => Math.abs(c.srcStart - t.bStart) < 0.0005 && Math.abs(c.startFrame - t.at * fps) <= 1.5);
+    out.push({ ...t, frame: cut ? cut.startFrame : Math.round(t.at * fps) });
   }
   return out;
 }
@@ -43,53 +44,53 @@ export function framedTransitions(doc: EditDoc, sources: ReadonlyArray<PlanSourc
 interface Found { srcStart: number; offset: number; tiles: Tile[] }
 
 /** The segment playing frame `f`, and the source moment it shows there. */
-function at(segments: Segment[], f: number): Found | null {
+function at(segments: Segment[], f: number, fps: number): Found | null {
   const s = segments.find((x) => f >= x.startFrame && f < x.startFrame + x.frames);
-  return s ? { srcStart: s.srcStart + (f - s.startFrame) / FPS, offset: s.offset ?? 0, tiles: s.tiles } : null;
+  return s ? { srcStart: s.srcStart + (f - s.startFrame) / fps, offset: s.offset ?? 0, tiles: s.tiles } : null;
 }
 
 /** The segments with frames [from, to) taken out. */
-function without(segments: Segment[], from: number, to: number): Segment[] {
+function without(segments: Segment[], from: number, to: number, fps: number): Segment[] {
   const out: Segment[] = [];
   for (const s of segments) {
     const end = s.startFrame + s.frames;
     if (end <= from || s.startFrame >= to) { out.push(s); continue; }
     if (s.startFrame < from) out.push({ ...s, frames: from - s.startFrame });
-    if (end > to) out.push({ ...s, startFrame: to, frames: end - to, srcStart: s.srcStart + (to - s.startFrame) / FPS });
+    if (end > to) out.push({ ...s, startFrame: to, frames: end - to, srcStart: s.srcStart + (to - s.startFrame) / fps });
   }
   return out;
 }
 
 /** A side that shows `frames` frames from `srcStart`, holding its edge frame outside [lo, hi] (source seconds). */
-function side(found: Found, srcStart: number, frames: number, lo: number, hi: number): TransitionSide {
-  const holdBefore = Math.min(frames, Math.max(0, Math.round((lo - srcStart) * FPS)));
-  const shown = Math.max(0, Math.floor((hi - srcStart) * FPS + 1e-6));
+function side(found: Found, srcStart: number, frames: number, lo: number, hi: number, fps: number): TransitionSide {
+  const holdBefore = Math.min(frames, Math.max(0, Math.round((lo - srcStart) * fps)));
+  const shown = Math.max(0, Math.floor((hi - srcStart) * fps + 1e-6));
   const holdAfter = Math.min(frames - holdBefore, Math.max(0, frames - shown));
   return { srcStart, offset: found.offset, tiles: found.tiles, frames, holdBefore, holdAfter };
 }
 
 /** The transition's own segment from the segments around its cut, or null when they are not there. */
-function pieceFor(segments: Segment[], t: PlacedTransition & { frame: number }): Segment | null {
+function pieceFor(segments: Segment[], t: PlacedTransition & { frame: number }, fps: number): Segment | null {
   const h = t.halfFrames;
-  const a = at(segments, t.frame - h);
-  const b = at(segments, t.frame);
+  const a = at(segments, t.frame - h, fps);
+  const b = at(segments, t.frame, fps);
   if (!a || !b) return null;
   const both = showsBoth(t.kind);
   const piece: TransitionPiece = {
     kind: t.kind, halfFrames: h,
-    a: side(a, a.srcStart, both ? 2 * h : h, -Infinity, both ? t.aLimit : t.aEnd),
-    b: both ? side(b, b.srcStart - h / FPS, 2 * h, t.bLimit, Infinity) : side(b, b.srcStart, h, -Infinity, Infinity),
+    a: side(a, a.srcStart, both ? 2 * h : h, -Infinity, both ? t.aLimit : t.aEnd, fps),
+    b: both ? side(b, b.srcStart - h / fps, 2 * h, t.bLimit, Infinity, fps) : side(b, b.srcStart, h, -Infinity, Infinity, fps),
   };
   return { startFrame: t.frame - h, frames: 2 * h, srcStart: a.srcStart, offset: a.offset, tiles: [...a.tiles, ...b.tiles], transition: piece };
 }
 
 /** `segments` with each transition carved in. Segments are in order and touch, as planTimeline makes them. */
-export function withTransitions(segments: Segment[], placed: Array<PlacedTransition & { frame: number }>): Segment[] {
+export function withTransitions(segments: Segment[], placed: Array<PlacedTransition & { frame: number }>, fps: number = FPS): Segment[] {
   let out = segments;
   for (const t of placed) {
-    const piece = pieceFor(out, t);
+    const piece = pieceFor(out, t, fps);
     if (!piece) continue;
-    out = without(out, piece.startFrame, piece.startFrame + piece.frames);
+    out = without(out, piece.startFrame, piece.startFrame + piece.frames, fps);
     const i = out.findIndex((s) => s.startFrame >= piece.startFrame);
     out.splice(i < 0 ? out.length : i, 0, piece);
   }
@@ -99,9 +100,10 @@ export function withTransitions(segments: Segment[], placed: Array<PlacedTransit
 /** A transition's crossfade in one person's sound: centred on `at` (a sample), `half` samples each side. `spareA`/`spareB`: samples of cut sound each side may use (silence past them). */
 export interface AudioJoin { at: number; half: number; kind: 'mix' | 'dip'; spareA: number; spareB: number }
 
-export function audioJoins(placed: Array<PlacedTransition & { frame: number }>): AudioJoin[] {
+export function audioJoins(placed: Array<PlacedTransition & { frame: number }>, fps: number = FPS): AudioJoin[] {
+  const spf = samplesPerFrame(fps);
   return placed.map((t) => {
-    const half = t.halfFrames * SAMPLES_PER_FRAME;
-    return { at: t.frame * SAMPLES_PER_FRAME, half, kind: showsBoth(t.kind) ? 'mix' : 'dip', spareA: Math.min(half, Math.round(t.spareA * SAMPLE_RATE)), spareB: Math.min(half, Math.round(t.spareB * SAMPLE_RATE)) };
+    const half = t.halfFrames * spf;
+    return { at: t.frame * spf, half, kind: showsBoth(t.kind) ? 'mix' : 'dip', spareA: Math.min(half, Math.round(t.spareA * SAMPLE_RATE)), spareB: Math.min(half, Math.round(t.spareB * SAMPLE_RATE)) };
   });
 }

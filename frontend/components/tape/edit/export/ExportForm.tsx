@@ -1,13 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { AudioLines, Film, Info, Loader2, Users } from 'lucide-react';
+import { AudioLines, Film, Image as ImageIcon, Info, Loader2, Repeat, Users } from 'lucide-react';
 import type { EditSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
+import { withFormat } from '@/lib/edit/overlays';
 import { AUDIO_FORMATS, canvasText, clock, LOUDNESS, offers4k, peopleLines, RESOLUTIONS, skippedText, videoOffer, willSkip, type AudioFormat, type ExportKind, type Loudness, type Resolution } from '@/lib/edit/exports';
+import { gifEstimate, gifProblem, gifSize, presetOf, rangeText, rateOf, sourceFps, stamp, type EditedRange, type GifRate, type GifWidth, type Preset, type RateChoice } from '@/lib/edit/exportOptions';
 import { BTN_PRIMARY, CARD_PICK } from '../../ui';
 import type { EditStore } from '../useEditDoc';
 import { Choice } from './Choice';
+import { ChaptersToggle, GifSettings, PartPicker, PresetRow, RatePicker, StillNote } from './ExportOptions';
 import type { Exports } from './useExports';
 
 /**
@@ -16,24 +19,31 @@ import type { Exports } from './useExports';
  * button naming exactly what will be made. Before anything starts it says
  * what the file will be (length, picture, who is in it) and what the edit has
  * that exported files do not carry yet; nothing is found out afterwards.
+ * Presets, frame rate, a part, a still and a GIF: ExportOptions.tsx.
  */
+
+/** Where the editor was when the sheet opened: the playhead, the part picked on the timeline, how many chapters the take has. */
+export interface ExportWhere { at: number; range: EditedRange | null; chapters: number }
 
 const KINDS: Array<{ id: ExportKind; label: string; hint: string; Icon: typeof Film }> = [
   { id: 'video', label: 'Video', hint: 'One finished MP4', Icon: Film },
   { id: 'audio', label: 'Audio', hint: 'One sound file', Icon: AudioLines },
   { id: 'tracks', label: 'Separate tracks', hint: 'One file per person', Icon: Users },
+  { id: 'still', label: 'Still frame', hint: 'PNG at the playhead', Icon: ImageIcon },
+  { id: 'gif', label: 'GIF', hint: 'Up to 15 seconds', Icon: Repeat },
 ];
+const PICTURE_KINDS: ExportKind[] = ['video', 'still', 'gif'];
 const LABEL = 'text-[13px] font-semibold text-black';
 const HINT = 'text-[13px] leading-snug text-[#4A4E55]';
-const GO: Record<ExportKind, string> = { video: 'Export video', audio: 'Export audio', tracks: 'Export separate tracks' };
+const GO: Record<ExportKind, string> = { video: 'Export video', audio: 'Export audio', tracks: 'Export separate tracks', still: 'Export still frame', gif: 'Export GIF' };
+const NO_WHERE: ExportWhere = { at: 0, range: null, chapters: 0 };
 
-function Summary({ source, store, kind, resolution }: { source: EditSource; store: EditStore; kind: ExportKind; resolution: Resolution }) {
-  const people = peopleLines(source, store.doc, kind);
+function Summary({ source, store, kind, resolution, lines }: { source: EditSource; store: EditStore; kind: ExportKind; resolution: Resolution; lines: Array<[string, string]> }) {
+  const people = peopleLines(source, store.doc, PICTURE_KINDS.includes(kind) ? 'video' : kind);
   return (
     <dl data-testid="export-summary" className="grid grid-cols-[76px_1fr] gap-x-3 gap-y-1.5 rounded-[14px] bg-[#F6F7F8] px-3.5 py-3 text-[13px]">
-      <dt className="text-[#6B6F76]">Length</dt>
-      <dd data-testid="export-length" className="font-medium tabular-nums">{clock(totalLength(store.doc))}</dd>
-      {kind === 'video' && <><dt className="text-[#6B6F76]">Picture</dt><dd>{canvasText(store.doc.format, resolution)}</dd></>}
+      {lines.map(([k, v]) => <div key={k} className="contents"><dt className="text-[#6B6F76]">{k}</dt><dd data-testid={k === 'Length' ? 'export-length' : undefined} className="font-medium tabular-nums">{v}</dd></div>)}
+      {(kind === 'video' || kind === 'still') && <><dt className="text-[#6B6F76]">Picture</dt><dd>{canvasText(store.doc.format, resolution)}</dd></>}
       <dt className="text-[#6B6F76]">People</dt>
       <dd>
         <ul className="space-y-0.5">
@@ -46,7 +56,7 @@ function Summary({ source, store, kind, resolution }: { source: EditSource; stor
 
 function KindPicker({ kinds, value, onPick }: { kinds: typeof KINDS; value: ExportKind; onPick: (k: ExportKind) => void }) {
   return (
-    <div role="radiogroup" aria-label="What to make" className="grid gap-2" style={{ gridTemplateColumns: `repeat(${kinds.length}, minmax(0, 1fr))` }}
+    <div role="radiogroup" aria-label="What to make" className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(3, kinds.length)}, minmax(0, 1fr))` }}
       onKeyDown={(e) => {
         const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
         if (!step) return;
@@ -66,65 +76,112 @@ function KindPicker({ kinds, value, onPick }: { kinds: typeof KINDS; value: Expo
   );
 }
 
-export function ExportForm({ source, store, exports }: { source: EditSource; store: EditStore; exports: Exports }) {
-  const video = videoOffer(source, store.doc);
-  const fourK = offers4k(source);
+/** Everything the form holds, and the preset that sets several of them at once. */
+function useChoices(store: EditStore, where: ExportWhere, fourK: boolean) {
   const [picked, setPicked] = useState<ExportKind>('video');
   const [resolution, setResolution] = useState<Resolution>('1080p');
   const [audioFormat, setAudioFormat] = useState<AudioFormat>('mp3');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const kind: ExportKind = picked === 'video' && !video.ok ? 'audio' : picked;
-  const loudness = store.doc.audio.loudness;
-  const skipped = skippedText(willSkip(store.doc, kind), false, kind);
-  const unsaved = store.save !== 'saved';
-
+  const [rate, setRate] = useState<RateChoice>(30);
+  const [part, setPart] = useState(false);
+  const [gifRate, setGifRate] = useState<GifRate>(15);
+  const [gifWidth, setGifWidth] = useState<GifWidth>(480);
+  const [chapters, setChapters] = useState(where.chapters > 0);
   const setLoudness = (next: Loudness) => {
-    if (next === loudness) return;
+    if (next === store.doc.audio.loudness) return;
     store.commit({ ...store.doc, audio: { ...store.doc.audio, loudness: next } }, next === 'off' ? 'Turned loudness matching off' : `Set loudness to ${next} LUFS`);
   };
+  /** A preset: the canvas through the editor's own canvas change (titles and layers refit), loudness on the edit, the rest on this form. */
+  const applyPreset = (p: Preset) => {
+    setPicked(p.kind);
+    if (p.resolution) setResolution(p.resolution);
+    if (p.rate) setRate(p.rate);
+    if (p.audioFormat) setAudioFormat(p.audioFormat);
+    setChapters(p.chapters && where.chapters > 0);
+    let next = store.doc;
+    if (p.format && next.format !== p.format) next = withFormat(next, p.format);
+    if (next.audio.loudness !== p.loudness) next = { ...next, audio: { ...next.audio, loudness: p.loudness } };
+    if (next !== store.doc) store.commit(next, `Set the edit up for ${p.label}`);
+  };
+  return {
+    picked, setPicked, resolution: resolution === '4k' && !fourK ? '1080p' as Resolution : resolution, setResolution, audioFormat, setAudioFormat, rate, setRate,
+    part: part && where.range !== null, setPart, gifRate, setGifRate, gifWidth, setGifWidth, chapters, setChapters, setLoudness, applyPreset,
+  };
+}
+
+export function ExportForm({ source, store, exports, where = NO_WHERE }: { source: EditSource; store: EditStore; exports: Exports; where?: ExportWhere }) {
+  const video = videoOffer(source, store.doc);
+  const fourK = offers4k(source);
+  const fps = sourceFps(source);
+  const c = useChoices(store, where, fourK);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const kind: ExportKind = PICTURE_KINDS.includes(c.picked) && !video.ok ? 'audio' : c.picked;
+  const loudness = store.doc.audio.loudness;
+  const total = totalLength(store.doc);
+  const range = c.part ? where.range : null;
+  const gifBlock = kind === 'gif' ? gifProblem(range, total) : '';
+  const skipped = skippedText(willSkip(store.doc, kind), false, kind);
+  const unsaved = store.save !== 'saved';
+  const preset = presetOf({ kind, format: store.doc.format, resolution: c.resolution, rate: c.rate, audioFormat: c.audioFormat, loudness });
+  const withChapters = c.chapters && where.chapters > 0 && (kind === 'video' || (kind === 'audio' && c.audioFormat !== 'wav'));
+  const length = range ? range.to - range.from : total;
+
   const go = async () => {
-    if (busy) return;
+    if (busy || gifBlock) return;
     setBusy(true); setProblem('');
-    const wrong = await exports.start({ kind, resolution: resolution === '4k' && !fourK ? '1080p' : resolution, audioFormat });
+    const wrong = await exports.start({
+      kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
+      ...(kind === 'still' ? { at: where.at } : {}), ...(kind === 'gif' ? { gifRate: c.gifRate, gifWidth: c.gifWidth } : {}), ...(withChapters ? { chapters: true } : {}), ...(preset ? { preset } : {}),
+    });
     setProblem(wrong ?? '');
     setBusy(false);
   };
+  const lines: Array<[string, string]> = kind === 'still'
+    ? [['Frame', stamp(where.at, true)]]
+    : [['Length', `${clock(kind === 'tracks' ? total : length)}${range && kind !== 'tracks' ? ` (${rangeText(range)})` : ''}`], ...(kind === 'video' ? [['Frame rate', `${rateOf(c.rate, fps)} fps`] as [string, string]] : [])];
 
   return (
     <section aria-label="New export" className="space-y-4">
-      <KindPicker kinds={KINDS.filter((k) => k.id !== 'video' || video.ok)} value={kind} onPick={(k) => { setPicked(k); setProblem(''); }} />
+      {video.ok && <PresetRow active={preset} onPick={c.applyPreset} chapters={where.chapters > 0} />}
+      <KindPicker kinds={KINDS.filter((k) => !PICTURE_KINDS.includes(k.id) || video.ok)} value={kind} onPick={(k) => { c.setPicked(k); setProblem(''); }} />
       {!video.ok && <p data-testid="export-no-video" className={HINT}>{video.why}</p>}
 
-      {kind === 'video' && (
+      {(kind === 'video' || kind === 'still') && (
         <div className="space-y-1.5">
           <p className={LABEL}>Resolution</p>
-          <Choice label="Resolution" value={resolution === '4k' && !fourK ? '1080p' : resolution} options={RESOLUTIONS.filter((r) => r.id !== '4k' || fourK)} onPick={setResolution} />
+          <Choice label="Resolution" value={c.resolution} options={RESOLUTIONS.filter((r) => r.id !== '4k' || fourK)} onPick={c.setResolution} />
           {!fourK && <p className={HINT}>4K is not offered: nobody in this take was recorded sharper than 1080p.</p>}
         </div>
       )}
+      {kind === 'video' && <RatePicker value={c.rate} onPick={c.setRate} source={fps} />}
+      {kind === 'still' && <StillNote at={where.at} />}
+      {(kind === 'video' || kind === 'audio' || kind === 'gif') && <PartPicker range={where.range} part={c.part} onPart={c.setPart} total={total} forGif={kind === 'gif'} />}
+      {kind === 'gif' && <GifSettings rate={c.gifRate} width={c.gifWidth} onRate={c.setGifRate} onWidth={c.setGifWidth} size={gifSize(store.doc.format, c.gifWidth)} estimate={gifEstimate(Math.min(length, 15), c.gifWidth, c.gifRate, store.doc.format)} />}
       {kind === 'audio' && (
         <div className="space-y-1.5">
           <p className={LABEL}>File type</p>
-          <Choice label="File type" value={audioFormat} options={AUDIO_FORMATS} onPick={setAudioFormat} />
-          <p className={HINT}>{AUDIO_FORMATS.find((f) => f.id === audioFormat)?.hint}</p>
+          <Choice label="File type" value={c.audioFormat} options={AUDIO_FORMATS} onPick={c.setAudioFormat} />
+          <p className={HINT}>{AUDIO_FORMATS.find((f) => f.id === c.audioFormat)?.hint}</p>
         </div>
       )}
-      {kind === 'tracks' ? (
+      {kind === 'tracks' && (
         <p data-testid="export-tracks-hint" className={HINT}>Each person as their own file with the same cuts as this edit, in step with each other, for finishing in another editor. No mix and no layout. {store.doc.audio.enhance ? 'Sound clean-up is applied to each file; turn it off in Sound for the sound exactly as recorded.' : 'The sound is left exactly as recorded.'}</p>
-      ) : (
+      )}
+      {(kind === 'video' || kind === 'audio') && (
         <div className="space-y-1.5">
           <p className={LABEL}>Loudness</p>
-          <Choice label="Loudness" value={loudness} options={LOUDNESS} onPick={setLoudness} />
+          <Choice label="Loudness" value={loudness} options={LOUDNESS} onPick={c.setLoudness} />
           <p data-testid="export-loudness-hint" className={HINT}>{LOUDNESS.find((l) => l.id === loudness)?.hint} {loudness !== 'off' && 'The whole export is brought to one even level.'}</p>
         </div>
       )}
+      {where.chapters > 0 && (kind === 'video' || (kind === 'audio' && c.audioFormat !== 'wav')) && <ChaptersToggle on={c.chapters} onChange={c.setChapters} count={where.chapters} />}
 
-      <Summary source={source} store={store} kind={kind} resolution={resolution === '4k' && !fourK ? '1080p' : resolution} />
+      <Summary source={source} store={store} kind={kind} resolution={c.resolution} lines={lines} />
       {skipped && <p data-testid="export-skipped" className="flex gap-2 rounded-[14px] border-[1.5px] border-black bg-white px-3.5 py-2.5 text-[13px] leading-snug"><Info size={15} className="mt-0.5 shrink-0" aria-hidden /><span>{skipped}</span></p>}
+      {gifBlock && <p data-testid="export-gif-problem" className="flex gap-2 rounded-[14px] border-[1.5px] border-black bg-white px-3.5 py-2.5 text-[13px] leading-snug"><Info size={15} className="mt-0.5 shrink-0" aria-hidden /><span>{gifBlock}</span></p>}
       {problem && <p role="alert" data-testid="export-problem" className="text-[13px] font-medium leading-snug text-[#C42A14]">{problem}</p>}
       <div className="flex items-center gap-3">
-        <button type="button" data-testid="export-start" onClick={() => void go()} aria-disabled={busy} className={`${BTN_PRIMARY} aria-disabled:opacity-60`}>
+        <button type="button" data-testid="export-start" onClick={() => void go()} aria-disabled={busy || Boolean(gifBlock)} className={`${BTN_PRIMARY} aria-disabled:opacity-60`}>
           {busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {busy ? (unsaved ? 'Saving your changes…' : 'Starting…') : GO[kind]}
         </button>
         <p className={`${HINT} min-w-0 flex-1`}>You can close this and keep editing while it renders.</p>

@@ -1,0 +1,93 @@
+'use client';
+
+import { Check } from 'lucide-react';
+import { GIF_RATES, GIF_WIDTHS, PRESETS, presetText, rangeText, rateHint, rateOptions, stamp, type EditedRange, type GifRate, type GifWidth, type Preset, type PresetId, type RateChoice } from '@/lib/edit/exportOptions';
+import { clock } from '@/lib/edit/exports';
+import { FOCUS } from '../../ui';
+import { Choice } from './Choice';
+
+/**
+ * The export sheet's options beyond the kind of file (lib/edit/exportOptions.ts has the rules and the research).
+ * Presets are CapCut's one-click platform choices and Descript's "Publish to YouTube" settings: one click sets the
+ * canvas, resolution, frame rate and loudness, the line under them says exactly what was set, and every detail
+ * below stays editable. A part of the edit is Descript's "Current selection" export: the selection on the
+ * timeline, never typed times. Frame rate is Descript's composition rate, with what the footage can give said
+ * next to it instead of a greyed-out option nobody can explain.
+ */
+
+const LABEL = 'text-[13px] font-semibold text-black';
+const HINT = 'text-[13px] leading-snug text-[#4A4E55]';
+const PILL = `inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
+
+export function PresetRow({ active, onPick, chapters }: { active: PresetId | null; onPick: (p: Preset) => void; chapters: boolean }) {
+  const shown = PRESETS.find((p) => p.id === active);
+  return (
+    <div className="space-y-1.5">
+      <p className={LABEL}>Made for</p>
+      <div role="group" aria-label="Presets" className="flex flex-wrap gap-1.5">
+        {PRESETS.map((p) => (
+          <button key={p.id} type="button" data-preset={p.id} aria-pressed={p.id === active} onClick={() => onPick(p)} className={PILL}>
+            {p.id === active && <Check size={13} strokeWidth={3} aria-hidden />}{p.label} <span className="opacity-70">{p.short}</span>
+          </button>
+        ))}
+      </div>
+      <p data-testid="export-preset-hint" className={HINT}>{shown ? presetText(shown, chapters) : 'Pick where the file is going, or set the details yourself below.'}</p>
+    </div>
+  );
+}
+
+/** Whole edit or the part picked on the timeline. Without a pick, says how to make one. */
+export function PartPicker({ range, part, onPart, total, forGif = false }: { range: EditedRange | null; part: boolean; onPart: (part: boolean) => void; total: number; forGif?: boolean }) {
+  return (
+    <div className="space-y-1.5">
+      <p className={LABEL}>Part</p>
+      {range ? (
+        <Choice label="Part" value={part ? 'part' : 'all'} onPick={(v) => onPart(v === 'part')} options={[
+          { id: 'all', label: `Whole edit (${clock(total)})` }, { id: 'part', label: `Selection (${rangeText(range)})` },
+        ]} />
+      ) : (
+        <p data-testid="export-part-hint" className={HINT}>{forGif ? '' : 'The whole edit. '}To export only part of it, close this, select the part on the timeline (drag across it, or click a clip), then export.</p>
+      )}
+    </div>
+  );
+}
+
+export function RatePicker({ value, onPick, source }: { value: RateChoice; onPick: (r: RateChoice) => void; source: number | null }) {
+  return (
+    <div className="space-y-1.5">
+      <p className={LABEL}>Frame rate</p>
+      <Choice label="Frame rate" value={value} options={rateOptions(source)} onPick={onPick} />
+      <p data-testid="export-rate-hint" className={HINT}>{rateHint(value, source)}</p>
+    </div>
+  );
+}
+
+export function GifSettings({ rate, width, onRate, onWidth, size, estimate }: { rate: GifRate; width: GifWidth; onRate: (r: GifRate) => void; onWidth: (w: GifWidth) => void; size: string; estimate: string }) {
+  return (
+    <>
+      <div className="space-y-1.5">
+        <p className={LABEL}>Size</p>
+        <Choice label="GIF size" value={width} options={GIF_WIDTHS} onPick={onWidth} />
+        <p className={HINT}>{size} pixels, {estimate}. GIFs have no sound and loop.</p>
+      </div>
+      <div className="space-y-1.5">
+        <p className={LABEL}>Frames per second</p>
+        <Choice label="GIF frame rate" value={rate} options={GIF_RATES} onPick={onRate} />
+        <p className={HINT}>15 is smooth enough for talking and keeps the file small; 25 for fast motion.</p>
+      </div>
+    </>
+  );
+}
+
+export function StillNote({ at }: { at: number }) {
+  return <p data-testid="export-still-hint" className={HINT}>The frame at the playhead ({stamp(at, true)}), as a PNG at full size with everything drawn as in the video. To pick another frame, close this and move the playhead.</p>;
+}
+
+export function ChaptersToggle({ on, onChange, count }: { on: boolean; onChange: (on: boolean) => void; count: number }) {
+  return (
+    <label className="flex items-start gap-2.5 text-[13px] leading-snug">
+      <input type="checkbox" data-testid="export-chapters" checked={on} onChange={(e) => onChange(e.target.checked)} className={`mt-0.5 h-4 w-4 accent-black ${FOCUS}`} />
+      <span><span className="font-semibold">Add chapters to the file</span> <span className="text-[#4A4E55]">({count} in this take, placed where they play in the edit; cut ones are left out). Players and podcast apps show them.</span></span>
+    </label>
+  );
+}

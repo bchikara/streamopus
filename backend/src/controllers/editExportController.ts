@@ -5,7 +5,9 @@ import { enqueueExport } from '../queues/editExportQueue';
 import { buildEditSource, ownedRecording } from '../services/editSource';
 import { addedSources, sanitizeForTake } from '../services/editSources';
 import { ACTIVE_STATUSES, cancelExport, MAX_ACTIVE_PER_USER, purgeExports, statusOf, viewOf, type ExportRow } from '../services/export/exportStore';
-import { allows4k, planSources, seatsOf } from '../services/export/planTimeline';
+import { allows4k, planSources, seatsOf, type PlanSource } from '../services/export/planTimeline';
+import { exportOptions, optionsKey, sourceRate, type ExportOptions } from '../services/export/exportOptions';
+import { ChapterSet } from '../models/Chapter';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
@@ -16,7 +18,7 @@ import { logger } from '../utils/logger';
  * Anything that is not the caller's answers 404, so ids cannot be probed.
  */
 
-const KINDS = ['video', 'audio', 'tracks'] as const;
+const KINDS = ['video', 'audio', 'tracks', 'still', 'gif'] as const;
 const RESOLUTIONS = ['720p', '1080p', '4k'] as const;
 const AUDIO_FORMATS = ['wav', 'mp3', 'm4a'] as const;
 const LINK_SEC = 3600;
@@ -44,16 +46,17 @@ async function ownedExport(id: unknown, userId: string, withDoc = false): Promis
   return (await Project.exists({ _id: row.projectId, userId })) ? row : null;
 }
 
-interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'wav' | 'mp3' | 'm4a' }
+interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'wav' | 'mp3' | 'm4a' | 'png' | 'gif' }
 
 /** What the body asks for, or the reason it cannot be used. */
 function asked(body: Record<string, unknown>): Asked | string {
   const kind = oneOf(body.kind, KINDS);
   if (!kind) return 'Choose what to export: video, audio or separate tracks.';
-  if (kind === 'video') {
+  if (kind === 'video' || kind === 'still') {
     const resolution = body.resolution === undefined ? '1080p' : oneOf(body.resolution, RESOLUTIONS);
-    return resolution ? { kind, resolution, format: 'mp4' } : 'Choose 720p, 1080p or 4K.';
+    return resolution ? { kind, resolution, format: kind === 'still' ? 'png' : 'mp4' } : 'Choose 720p, 1080p or 4K.';
   }
+  if (kind === 'gif') return { kind, format: 'gif' };
   if (kind === 'audio') {
     const format = body.audioFormat === undefined ? 'mp3' : oneOf(body.audioFormat, AUDIO_FORMATS);
     return format ? { kind, format } : 'Choose WAV, MP3 or M4A.';
@@ -81,19 +84,23 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     }
     const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
-    if (want.kind === 'video') {
-      const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+    if (want.kind === 'video' || want.kind === 'still' || want.kind === 'gif') {
       if (!sources.some((src) => seatsOf(src, clean.doc).some((s) => s.trackId))) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
       if (want.resolution === '4k' && !allows4k(sources)) { res.status(409).json({ success: false, message: 'These recordings are not sharp enough for 4K. Choose 1080p.' }); return; }
     }
-    const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format].join(':');
+    const options = optionsFor(req.body ?? {}, want, clean.doc.clips, sources);
+    if (typeof options === 'string') { res.status(400).json({ success: false, message: options }); return; }
+    const extra = optionsKey(options);
+    const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format, ...(extra.replace(/:/g, '') ? [extra] : [])].join(':');
     const running = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();
     if (running) { res.status(200).json({ success: true, export: viewOf(running), alreadyRunning: true }); return; }
     if ((await Export.countDocuments({ userId, status: { $in: ACTIVE_STATUSES } })) >= MAX_ACTIVE_PER_USER) {
       res.status(429).json({ success: false, message: `You have ${MAX_ACTIVE_PER_USER} exports in progress. Wait for one to finish, or cancel one.` });
       return;
     }
-    const made = await insertExport(userId, edit, clean.doc, want, activeKey);
+    const takeChapters = options.chapters ? await chaptersOf(String(recording._id), clean.doc.sources ?? []) : [];
+    const made = await insertExport(userId, edit, clean.doc, want, activeKey, options, takeChapters);
     res.status(made.already ? 200 : 202).json({ success: true, export: viewOf(made.row), ...(made.already ? { alreadyRunning: true } : {}) });
   } catch (error) {
     logger.error('createExport failed', error as Error);
@@ -101,15 +108,33 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
   }
 };
 
+/** The export's options (exportOptions.ts) against the edit's length and its fastest source. */
+function optionsFor(body: Record<string, unknown>, want: Asked, clips: Array<{ start: number; end: number }>, sources: PlanSource[]): ExportOptions | string {
+  const length = clips.reduce((sum, c) => sum + (c.end - c.start), 0);
+  return exportOptions(body, want.kind, length, sourceRate(sources), want.format);
+}
+
+/**
+ * The chapters of the take and of every added source as they are now, on the edit's SOURCE axis (an added source's
+ * moved to its slot), kept with the export so later changes do not alter it.
+ */
+async function chaptersOf(recordingId: string, added: ReadonlyArray<{ id: string; at: number }> = []): Promise<Array<{ startSec: number; title: string }>> {
+  const slots = [{ id: recordingId, at: 0 }, ...added.filter((s) => validId(s.id))];
+  const sets = await ChapterSet.find({ recordingId: { $in: slots.map((s) => s.id) } }).select('recordingId chapters').lean<Array<{ recordingId: unknown; chapters?: Array<{ startSec: number; title: string }> }>>();
+  return slots.flatMap((s) => (sets.find((x) => String(x.recordingId) === s.id)?.chapters ?? []).map((c) => ({ startSec: s.at + c.startSec, title: c.title })));
+}
+
 /** The fingerprint of the edit's stored document, the same one GET and PUT /api/edits/:id answer with. */
 const storedHash = (edit: EditLean): string => docHashOf({ ...(edit.timeline as Record<string, unknown>), people: (edit.timeline as { people?: unknown }).people ?? {} });
 
 /** Inserts and queues the export. Two requests at the same moment end with one export: the unique activeKey refuses the second insert. */
-async function insertExport(userId: string, edit: EditLean, doc: unknown, want: Asked, activeKey: string): Promise<{ row: ExportRow; already: boolean }> {
+async function insertExport(userId: string, edit: EditLean, doc: unknown, want: Asked, activeKey: string, o: ExportOptions = {}, takeChapters: Array<{ startSec: number; title: string }> = []): Promise<{ row: ExportRow; already: boolean }> {
   try {
     const created = await Export.create({
       projectId: edit.projectId, editId: edit._id, recordingId: edit.recordingId, userId, name: edit.name, format: want.format,
       ...(want.resolution ? { resolution: want.resolution } : {}), status: 'queued', kind: want.kind, rev: edit.rev ?? 1, doc, docHash: storedHash(edit), progress: 0, activeKey,
+      ...(o.fps ? { fps: o.fps } : {}), ...(o.range ? { range: o.range } : {}), ...(o.at !== undefined ? { at: o.at } : {}), ...(o.gifWidth ? { gifWidth: o.gifWidth } : {}),
+      ...(o.preset ? { preset: o.preset } : {}), ...(takeChapters.length ? { takeChapters } : {}),
     });
     try {
       await enqueueExport(String(created._id), userId);

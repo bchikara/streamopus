@@ -14,7 +14,8 @@ import { CaptionText } from '@/components/tape/edit/captions/CaptionText';
  * The fonts are the ones CaptionLayer.tsx loads (keep the two in step).
  */
 
-export interface CaptionPayload { settings: EditCaptions; words: CaptionWordIn[]; clips: CaptionClipIn[] }
+/** `fps`: the export's frame rate (30 when absent), for turning frame numbers into edited time. */
+export interface CaptionPayload { settings: EditCaptions; words: CaptionWordIn[]; clips: CaptionClipIn[]; fps?: number }
 
 const NOTO = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700;900&family=Noto+Sans+JP:wght@400;700;900&display=swap';
 const NEEDS_NOTO = /[ऀ-ॿ぀-ヿ一-鿿]/u;
@@ -28,11 +29,11 @@ export const cuesOf = (c: CaptionPayload, format: EditFormat): Cue[] => buildCue
  * cue's scale. Frames with the same key look the same, so the worker draws
  * them once.
  */
-export function captionKeys(cues: Cue[], settings: EditCaptions, from: number, count: number): string[] {
+export function captionKeys(cues: Cue[], settings: EditCaptions, from: number, count: number, fps: number = FPS): string[] {
   const look = resolveLook(settings);
   const out: string[] = [];
   for (let f = from; f < from + count; f++) {
-    const t = f / FPS;
+    const t = f / fps;
     const cue = cueAt(cues, t);
     if (!cue) { out.push(''); continue; }
     const states = wordStates(cue.lines.flatMap((l) => l.words), t, look.animation);

@@ -6,7 +6,7 @@ import { buildEditSource, ownedRecording } from '../editSource';
 import { addedSources } from '../editSources';
 import type { EditDoc } from '../../utils/editSchema';
 import { logger } from '../../utils/logger';
-import { audioJob, tracksJob, videoJob, type JobEnv, type JobResult, type LocalFile } from './exportJobs';
+import { audioJob, gifJob, stillJob, tracksJob, videoJob, type JobEnv, type JobResult, type LocalFile } from './exportJobs';
 import { claimExport, endExport, registerRun, removeWorkDir, saveProgress, unregisterRun, workDirOf, type ExportRow } from './exportStore';
 import { CancelledError, killLeftovers } from './ffmpegRun';
 import { ExportError } from './inputs';
@@ -79,10 +79,23 @@ async function loadJob(row: ExportRow, workDir: string, signal: AbortSignal, rep
   if (added.length < (doc.sources?.length ?? 0)) throw new ExportError(ADDED_GONE);
   return {
     doc: { ...doc, people: doc.people ?? {} }, source, sources: planSources(source, added), name: row.name, workDir, signal, report,
-    resolution: (row.resolution ?? '1080p') as Resolution, audioFormat: (row.format === 'mp4' ? 'mp3' : row.format) as AudioFormat,
-    userId: String(row.userId),
+    resolution: (row.resolution ?? '1080p') as Resolution, audioFormat: (['wav', 'mp3', 'm4a'].includes(row.format) ? row.format : 'mp3') as AudioFormat,
+    userId: String(row.userId), ...optionsOf(row),
   };
 }
+
+/** The choices an export was asked for beyond kind and format (exports made before them have none: 30 fps, the whole edit). */
+function optionsOf(row: ExportRow): Partial<JobEnv> {
+  return {
+    ...(row.fps ? { fps: row.fps } : {}),
+    ...(row.range ? { range: { from: row.range.from, to: row.range.to } } : {}),
+    ...(typeof row.at === 'number' ? { at: row.at } : {}),
+    ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}),
+    ...(row.takeChapters?.length ? { chapters: row.takeChapters.map((c) => ({ startSec: c.startSec, title: c.title })) } : {}),
+  };
+}
+
+const JOBS: Record<string, (e: JobEnv) => Promise<JobResult>> = { audio: audioJob, tracks: tracksJob, still: stillJob, gif: gifJob, video: videoJob };
 
 async function store(row: ExportRow, files: LocalFile[], signal: AbortSignal, report: (f: number) => void, uploaded: string[]) {
   const total = files.reduce((sum, f) => sum + fs.statSync(f.path).size, 0);
@@ -104,11 +117,12 @@ async function render(row: ExportRow, control: AbortController, workDir: string,
   const keeper = progressKeeper(exportId, row.claim as string, control, row.progress ?? 0);
   try {
     const job = await loadJob(row, workDir, control.signal, (f) => keeper.report(f * 0.96));
-    const result: JobResult = row.kind === 'audio' ? await audioJob(job) : row.kind === 'tracks' ? await tracksJob(job) : await videoJob(job);
+    const result: JobResult = await (JOBS[row.kind ?? 'video'] ?? videoJob)(job);
     const stored = await store(row, result.files, control.signal, (f) => keeper.report(0.96 + 0.04 * f), uploaded);
     keeper.stop();
     const done = await endExport(exportId, 'ready', {
       ...stored, durationSec: Math.round(result.durationSec * 1000) / 1000, skipped: result.skipped, ...(result.loudness ? { loudness: result.loudness } : {}),
+      ...(result.chapters ? { chapters: result.chapters } : {}),
     }, row.claim);
     if (!done) { await deleteExportFiles(uploaded); return 'cancelled'; }
     logger.info('Export ready', { exportId, kind: row.kind, files: stored.files.length, sizeBytes: stored.sizeBytes, durationSec: result.durationSec, loudness: result.loudness });

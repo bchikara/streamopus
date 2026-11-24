@@ -8,6 +8,7 @@ import { Editable } from '../home/Editable';
 import { DIALOG, FOCUS, KBD } from '../ui';
 import type { EditSource } from '@/lib/edit/api';
 import { ExportButton } from './export/ExportButton';
+import type { ExportWhere } from './export/ExportForm';
 import { SHORTCUTS } from './shortcuts';
 import type { EditStore, SaveState } from './useEditDoc';
 
@@ -55,7 +56,7 @@ function BackLink({ source, store }: { source: EditSource; store: EditStore }) {
   );
 }
 
-export function TopBar({ source, store, onHelp }: { source: EditSource; store: EditStore; onHelp: () => void }) {
+export function TopBar({ source, store, onHelp, exportWhere }: { source: EditSource; store: EditStore; onHelp: () => void; exportWhere?: () => ExportWhere }) {
   const bad = store.save === 'error' || store.save === 'conflict';
   return (
     <>
@@ -75,7 +76,7 @@ export function TopBar({ source, store, onHelp }: { source: EditSource; store: E
         {store.save === 'saving' && <Loader2 size={13} className="animate-spin" aria-hidden />}
         {store.save === 'error' && store.problem ? `Not saved. ${store.problem}` : SAVE_TEXT[store.save]}
       </p>
-      <ExportButton source={source} store={store} />
+      <ExportButton source={source} store={store} where={exportWhere} />
     </header>
     {store.draft && <RestoreBar at={store.draft.at} onRestore={store.restoreDraft} onDrop={store.dropDraft} />}
     </>

@@ -25,14 +25,16 @@ export const TILE_COLOR = '0x2B2E33';
 
 /** `srcStart` is on the source axis; the files are read from `srcStart - offset` (planTimeline.ts Segment). */
 export interface Piece { frames: number; srcStart: number; offset: number; tiles: Tile[]; /** A transition, drawn whole from its two sides (planTransitions.ts). */ transition?: TransitionPiece }
-export interface Chunk { index: number; startFrame: number; frames: number; pieces: Piece[] }
+/** `fps`: the frame rate the chunk is rendered at; absent for 30 (FPS). */
+export interface Chunk { index: number; startFrame: number; frames: number; pieces: Piece[]; fps?: number }
 export interface Encoder { crf: number; preset: string }
 export const ENCODER: Encoder = { crf: 20, preset: 'veryfast' };
 
 const pictures = (tiles: Tile[]) => tiles.filter((t) => t.trackId).length;
 
-export function planChunks(segments: Segment[], maxFrames = CHUNK_FRAMES, maxInputs = CHUNK_INPUTS): Chunk[] {
+export function planChunks(segments: Segment[], maxFrames?: number, maxInputs = CHUNK_INPUTS, fps: number = FPS): Chunk[] {
   const chunks: Chunk[] = [];
+  const most = maxFrames ?? (fps === FPS ? CHUNK_FRAMES : 120 * fps);
   let current: Chunk | null = null;
   let inputs = 0;
   for (const seg of segments) {
@@ -41,13 +43,13 @@ export function planChunks(segments: Segment[], maxFrames = CHUNK_FRAMES, maxInp
     while (done < seg.frames) {
       // A transition is never split: it goes whole into a chunk with room for it.
       const whole = seg.transition ? seg.frames : 1;
-      if (!current || current.frames + whole > maxFrames || (current.pieces.length > 0 && inputs + need > maxInputs)) {
-        current = { index: chunks.length, startFrame: seg.startFrame + done, frames: 0, pieces: [] };
+      if (!current || current.frames + whole > most || (current.pieces.length > 0 && inputs + need > maxInputs)) {
+        current = { index: chunks.length, startFrame: seg.startFrame + done, frames: 0, pieces: [], ...(fps !== FPS ? { fps } : {}) };
         chunks.push(current);
         inputs = 0;
       }
-      const frames = Math.min(seg.frames - done, maxFrames - current.frames);
-      current.pieces.push({ frames, srcStart: seg.srcStart + done / FPS, offset: seg.offset ?? 0, tiles: seg.tiles, ...(seg.transition ? { transition: seg.transition } : {}) });
+      const frames = Math.min(seg.frames - done, most - current.frames);
+      current.pieces.push({ frames, srcStart: seg.srcStart + done / fps, offset: seg.offset ?? 0, tiles: seg.tiles, ...(seg.transition ? { transition: seg.transition } : {}) });
       current.frames += frames;
       inputs += need;
       done += frames;
@@ -81,18 +83,18 @@ type Layer = Pick<TransitionSide, 'frames' | 'srcStart' | 'offset' | 'tiles'> & 
  * long as planned whatever the file's own frame timing is. A file that ends
  * early holds its last frame; the stream never gets shorter.
  */
-function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
+function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string, fps: number): PieceGraph {
   const before = layer.holdBefore ?? 0;
   const after = layer.holdAfter ?? 0;
   const shown = Math.max(1, layer.frames - before - after);
   // Where the stream starts inside its own source's files.
-  const local = Math.max(0, layer.srcStart + before / FPS - (layer.offset ?? 0));
-  const pre = Math.min(PREROLL_FRAMES, Math.floor(local * FPS + 1e-6));
+  const local = Math.max(0, layer.srcStart + before / fps - (layer.offset ?? 0));
+  const pre = Math.min(PREROLL_FRAMES, Math.floor(local * fps + 1e-6));
   const hold = before > 0 || after > 0 ? `tpad=start=${before}:stop=${Math.max(0, layer.frames - before - shown)}:start_mode=clone:stop_mode=clone,` : '';
   const inputArgs: string[] = [];
   const filters: string[] = [];
   let base = `bg${tag}`;
-  filters.push(`color=c=${BACKGROUND}:s=${canvas.w}x${canvas.h}:r=${FPS},trim=end_frame=${layer.frames}[${base}]`);
+  filters.push(`color=c=${BACKGROUND}:s=${canvas.w}x${canvas.h}:r=${fps},trim=end_frame=${layer.frames}[${base}]`);
   let n = 0;
   // Tiles are drawn in the order given, so a picture-in-picture inset lands on top of the large picture.
   layer.tiles.forEach((t, k) => {
@@ -103,10 +105,10 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
       return;
     }
     const input = inputFor(t.trackId);
-    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / FPS)), '-t', sec((pre + shown) / FPS + 1), '-i', input);
-    const read = `[${firstInput + n}:v:0]fps=${FPS}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS,${hold}`;
+    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / fps)), '-t', sec((pre + shown) / fps + 1), '-i', input);
+    const read = `[${firstInput + n}:v:0]fps=${fps}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS,${hold}`;
     // Colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
-    if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`));
+    if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, fps));
     else filters.push(`${read}${fitFilter(t)}[t${tag}_${k}]`);
     filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
     base = next;
@@ -123,24 +125,28 @@ const XFADE: Record<string, string> = { dissolve: 'fade', push: 'slideleft', wip
  * the whole window; a dip fades side A out to the colour over its frames and side B in from it (ffmpeg fade's factor
  * per frame is the preview's `level`).
  */
-function transitionGraph(t: TransitionPiece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
-  const a = layerGraph(t.a, `${p}a`, firstInput, canvas, inputFor);
-  const b = layerGraph(t.b, `${p}b`, firstInput + a.inputs, canvas, inputFor);
+function transitionGraph(t: TransitionPiece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string, fps: number, frames: number): PieceGraph {
+  const a = layerGraph(t.a, `${p}a`, firstInput, canvas, inputFor, fps);
+  const b = layerGraph(t.b, `${p}b`, firstInput + a.inputs, canvas, inputFor, fps);
   const filters = [...a.filters, ...b.filters];
-  const out = `x${p}`;
+  // A transition cut by the edge of an exported range (planRange.ts): drawn whole, then only its frames in the range kept.
+  const skip = t.skip ?? 0;
+  const part = skip > 0 || frames < 2 * t.halfFrames;
+  const out = part ? `x${p}w` : `x${p}`;
   const xfade = XFADE[t.kind];
-  if (xfade) filters.push(`[${a.out}][${b.out}]xfade=transition=${xfade}:duration=${sec((2 * t.halfFrames) / FPS)}:offset=0[${out}]`);
+  if (xfade) filters.push(`[${a.out}][${b.out}]xfade=transition=${xfade}:duration=${sec((2 * t.halfFrames) / fps)}:offset=0[${out}]`);
   else {
     const color = t.kind === 'white' ? 'white' : 'black';
     filters.push(`[${a.out}]fade=t=out:start_frame=0:nb_frames=${t.halfFrames}:color=${color}[${out}a]`);
     filters.push(`[${b.out}]fade=t=in:start_frame=0:nb_frames=${t.halfFrames}:color=${color}[${out}b]`);
     filters.push(`[${out}a][${out}b]concat=n=2:v=1:a=0[${out}]`);
   }
-  return { inputArgs: [...a.inputArgs, ...b.inputArgs], filters, out, inputs: a.inputs + b.inputs };
+  if (part) filters.push(`[${out}]trim=start_frame=${skip}:end_frame=${skip + frames},setpts=PTS-STARTPTS[x${p}]`);
+  return { inputArgs: [...a.inputArgs, ...b.inputArgs], filters, out: `x${p}`, inputs: a.inputs + b.inputs };
 }
 
-function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
-  return piece.transition ? transitionGraph(piece.transition, p, firstInput, canvas, inputFor) : layerGraph(piece, String(p), firstInput, canvas, inputFor);
+function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string, fps: number): PieceGraph {
+  return piece.transition ? transitionGraph(piece.transition, p, firstInput, canvas, inputFor, fps, piece.frames) : layerGraph(piece, String(p), firstInput, canvas, inputFor, fps);
 }
 
 /** The chunk's added layers (renderOverlays.ts): a concat list of transparent PNGs, laid over the people at (x, y). */
@@ -152,8 +158,9 @@ export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: stri
   const filters: string[] = [];
   const outs: string[] = [];
   let inputs = 0;
+  const fps = chunk.fps ?? FPS;
   chunk.pieces.forEach((piece, p) => {
-    const g = pieceGraph(piece, p, inputs, canvas, inputFor);
+    const g = pieceGraph(piece, p, inputs, canvas, inputFor, fps);
     args.push(...g.inputArgs);
     filters.push(...g.filters);
     outs.push(`[${g.out}]`);
@@ -165,19 +172,19 @@ export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: stri
     // took 18 s for a 3600-frame chunk with a full-canvas layer against 7 s (5.8 s with no layer at all).
     args.push('-f', 'concat', '-safe', '0', '-i', overlay.list);
     filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0[people]`);
-    filters.push(`[${inputs}:v:0]format=yuva420p,fps=${FPS}:start_time=0,trim=end_frame=${chunk.frames},setpts=PTS-STARTPTS[layer]`);
+    filters.push(`[${inputs}:v:0]format=yuva420p,fps=${fps}:start_time=0,trim=end_frame=${chunk.frames},setpts=PTS-STARTPTS[layer]`);
     filters.push(`[people][layer]overlay=x=${overlay.x}:y=${overlay.y}:eof_action=repeat,format=yuv420p[v]`);
   } else filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0,format=yuv420p[v]`);
   args.push(
     '-filter_complex', filters.join(';'), '-map', '[v]', '-an',
     '-c:v', 'libx264', '-preset', encoder.preset, '-crf', String(encoder.crf), '-pix_fmt', 'yuv420p',
-    '-r', String(FPS), '-fps_mode', 'cfr', '-g', String(FPS * 2), '-video_track_timescale', '15360',
+    '-r', String(fps), '-fps_mode', 'cfr', '-g', String(fps * 2), '-video_track_timescale', '15360',
     '-frames:v', String(chunk.frames), '-f', 'mp4', outPath,
   );
   return args;
 }
 
 /** The concat-demuxer list that joins the chunk files in order. Each entry states its length, so the join never depends on what a container reports. */
-export function concatList(files: Array<{ path: string; frames: number }>): string {
-  return files.map((f) => `file '${f.path.replace(/'/g, "'\\''")}'\nduration ${sec(f.frames / FPS)}`).join('\n');
+export function concatList(files: Array<{ path: string; frames: number }>, fps: number = FPS): string {
+  return files.map((f) => `file '${f.path.replace(/'/g, "'\\''")}'\nduration ${sec(f.frames / fps)}`).join('\n');
 }

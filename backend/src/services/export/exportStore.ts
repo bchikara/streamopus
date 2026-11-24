@@ -39,14 +39,22 @@ export interface ExportLoudness { target: number; integrated: number; truePeak: 
 
 export interface ExportRow {
   _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; editId?: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId;
-  userId?: mongoose.Types.ObjectId; name: string; format: string; resolution?: string; status: string; kind?: 'video' | 'audio' | 'tracks';
+  userId?: mongoose.Types.ObjectId; name: string; format: string; resolution?: string; status: string; kind?: ExportKind;
   rev?: number; doc?: unknown; docHash?: string; progress?: number; etaSec?: number; sizeBytes?: number; durationSec?: number; skipped?: string[]; error?: string;
   files?: IExportFile[]; loudness?: ExportLoudness; jobId?: string; claim?: string; recoveries?: number;
   startedAt?: Date; heartbeatAt?: Date; readyAt?: Date; createdAt: Date; updatedAt: Date;
+  fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; preset?: string;
+  takeChapters?: Array<{ startSec: number; title: string }>; chapters?: Array<{ start: number; title: string }>;
 }
 
+export type ExportKind = 'video' | 'audio' | 'tracks' | 'still' | 'gif';
+
 export interface ExportView {
-  id: string; editId: string | null; recordingId: string; name: string; kind: 'video' | 'audio' | 'tracks'; format: string; resolution?: string;
+  id: string; editId: string | null; recordingId: string; name: string; kind: ExportKind; format: string; resolution?: string;
+  /** Frame rate (absent: 30, every export from before it could be chosen); part of the edit (EDITED seconds); a still's time; a GIF's width; the preset it was made with. */
+  fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; preset?: string;
+  /** Chapters written into the file, seconds of the file. */
+  chapters?: Array<{ start: number; title: string }>;
   rev: number; status: ExportStatus; progress: number; etaSec?: number; sizeBytes?: number; durationSec?: number; skipped?: string[]; error?: string;
   /** Fingerprint of the document the export was made from; absent on exports made before it was kept. */
   docHash?: string;
@@ -63,6 +71,9 @@ export function viewOf(row: ExportRow): ExportView {
     id: String(row._id), editId: row.editId ? String(row.editId) : null, recordingId: String(row.recordingId), name: row.name,
     kind: row.kind ?? (row.format === 'mp4' || row.format === 'mov' ? 'video' : 'audio'), format: row.format,
     ...(row.resolution ? { resolution: row.resolution } : {}),
+    ...(row.fps ? { fps: row.fps } : {}), ...(row.range ? { range: { from: row.range.from, to: row.range.to } } : {}),
+    ...(typeof row.at === 'number' ? { at: row.at } : {}), ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}), ...(row.preset ? { preset: row.preset } : {}),
+    ...(status === 'ready' && row.chapters?.length ? { chapters: row.chapters.map((c) => ({ start: c.start, title: c.title })) } : {}),
     rev: row.rev ?? 1, ...(row.docHash ? { docHash: row.docHash } : {}), status, progress: status === 'ready' ? 1 : Math.min(1, Math.max(0, row.progress ?? 0)),
     ...(status === 'rendering' && typeof row.etaSec === 'number' ? { etaSec: row.etaSec } : {}),
     ...(typeof row.sizeBytes === 'number' ? { sizeBytes: row.sizeBytes } : {}),

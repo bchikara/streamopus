@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadPins, type Edit, type EditSource, type PlacedSource, type Pin } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
+import { pickedRange } from '@/lib/edit/exportOptions';
+import type { ExportWhere } from './export/ExportForm';
 import { Splitter, useStoredSize } from '../setups/scenes/Splitter';
 import type { Editor, Selection } from './editor';
 import { CaptionLayer } from './captions/CaptionLayer';
@@ -107,6 +109,10 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
     [edit.id, source, store, player, state, selection, select, ops, pins, addSource, sources, wordSources],
   );
   const toggleHelp = useCallback(() => setHelp((v) => !v), []);
+  // What the export sheet starts from: the playhead (a still), the picked part (a range), the take's chapters.
+  const exportWhere = useCallback((): ExportWhere => ({
+    at: player?.time ?? 0, range: pickedRange(selection, store.doc), chapters: pins.filter((p) => p.kind === 'chapter').length,
+  }), [player, selection, store.doc, pins]);
   useEditorKeys(editor, view, toggleHelp, help || adding);
   const Panel = (SIDE_PANELS.find((p) => p.id === panel) ?? SIDE_PANELS[0]).Panel;
   // The timeline grows by itself for the first rows of added sources (up to four), so they are seen without scrolling; past that it scrolls.
@@ -114,7 +120,7 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
-      <TopBar source={sources.combined} store={store} onHelp={toggleHelp} />
+      <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} />
       {store.save === 'conflict' && <ConflictBar onKeep={store.keepMine} />}
       {editor && (
         <>

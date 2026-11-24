@@ -139,12 +139,24 @@ export interface IExport extends Document {
   /** Who asked for it: the owner of the edit. Every read and write is filtered by it. */
   userId?: mongoose.Types.ObjectId;
   name: string;
-  format: 'mp4' | 'mov' | 'mp3' | 'wav' | 'm4a';
+  format: 'mp4' | 'mov' | 'mp3' | 'wav' | 'm4a' | 'png' | 'gif';
   resolution?: string;
   url?: string;
   /** queued, rendering, ready, error and cancelled are the ones in use; the first four older names are kept so old rows still load. */
   status: 'pending' | 'processing' | 'completed' | 'error' | 'queued' | 'rendering' | 'ready' | 'cancelled';
-  kind?: 'video' | 'audio' | 'tracks';
+  kind?: 'video' | 'audio' | 'tracks' | 'still' | 'gif';
+  /** Frame rate of a video or GIF; absent on exports made at the fixed 30 fps. */
+  fps?: number;
+  /** Only this part of the edit, EDITED seconds; absent for the whole edit. */
+  range?: { from: number; to: number };
+  /** A still frame: the EDITED time of the frame. */
+  at?: number;
+  gifWidth?: number;
+  /** The preset the export was started from (youtube, vertical, square, podcast), for showing it again. */
+  preset?: string;
+  /** The take's chapters when the export was asked for (SOURCE seconds), and what was written into the file (seconds of the file). */
+  takeChapters?: Array<{ startSec: number; title: string }>;
+  chapters?: Array<{ start: number; title: string }>;
   /** The edit's rev and document when the export was asked for: later saves do not change a running export. */
   rev?: number;
   doc?: unknown;
@@ -418,7 +430,7 @@ const ExportSchema = new Schema<IExport>(
     },
     format: {
       type: String,
-      enum: ['mp4', 'mov', 'mp3', 'wav', 'm4a'],
+      enum: ['mp4', 'mov', 'mp3', 'wav', 'm4a', 'png', 'gif'],
       required: true,
     },
     resolution: {
@@ -433,7 +445,14 @@ const ExportSchema = new Schema<IExport>(
       default: 'pending',
     },
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
-    kind: { type: String, enum: ['video', 'audio', 'tracks'] },
+    kind: { type: String, enum: ['video', 'audio', 'tracks', 'still', 'gif'] },
+    fps: { type: Number },
+    range: { type: { _id: false, from: Number, to: Number }, default: undefined },
+    at: { type: Number },
+    gifWidth: { type: Number },
+    preset: { type: String },
+    takeChapters: { type: [{ _id: false, startSec: Number, title: String }], default: undefined },
+    chapters: { type: [{ _id: false, start: Number, title: String }], default: undefined },
     rev: { type: Number },
     doc: { type: Schema.Types.Mixed },
     docHash: { type: String },

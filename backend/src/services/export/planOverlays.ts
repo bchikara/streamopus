@@ -1,6 +1,6 @@
 import type { EditDoc, EditOverlay } from '../../utils/editSchema';
 import type { Layer, Scene } from '../../utils/sceneSchema';
-import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type Canvas } from './planTimeline';
+import { FPS, SAMPLE_RATE, samplesPerFrame, type AudioCut, type Canvas } from './planTimeline';
 import type { SliceCut } from './planAudio';
 import { motionReach, moving } from '../../utils/overlayMotion';
 
@@ -39,6 +39,8 @@ export interface OverlayTrack {
   pieces: Array<{ from: number; to: number }>;
   /** Seconds seen in all (the pieces added up): what entry and exit animations fit in. */
   seen: number;
+  /** The frame rate `runs` count in; absent for 30 (FPS). */
+  fps?: number;
 }
 /** One overlay as drawn on a stretch of frames. `run` counts its appearances (a web page starts again on each). */
 export interface StretchItem { id: string; index: number; run: number; tenths: number; clockMs: number; liveMs: number; videoFrame?: number; /** Entry/exit animation clock (overlays with one): seconds shown, seconds seen. */ anim?: { at: number; total: number } }
@@ -80,14 +82,14 @@ export function clockAt(pieces: Array<{ from: number; to: number }>, edited: num
 }
 
 /** The frames of each run that show SOURCE times inside [start, end). */
-export function frameRuns(cuts: AudioCut[], start: number, end: number): FrameRun[] {
+export function frameRuns(cuts: AudioCut[], start: number, end: number, fps: number = FPS): FrameRun[] {
   const out: FrameRun[] = [];
   for (const c of cuts) {
-    const shows = (k: number) => { const s = c.srcStart + k / FPS; return s >= start - EPS && s < end - EPS; };
-    let a = Math.max(0, Math.ceil((start - EPS - c.srcStart) * FPS - 1e-6));
+    const shows = (k: number) => { const s = c.srcStart + k / fps; return s >= start - EPS && s < end - EPS; };
+    let a = Math.max(0, Math.ceil((start - EPS - c.srcStart) * fps - 1e-6));
     while (a > 0 && shows(a - 1)) a--;
     while (a < c.frames && !shows(a)) a++;
-    let b = Math.min(c.frames, Math.max(a, Math.ceil((end - EPS - c.srcStart) * FPS - 1e-6)));
+    let b = Math.min(c.frames, Math.max(a, Math.ceil((end - EPS - c.srcStart) * fps - 1e-6)));
     while (b < c.frames && shows(b)) b++;
     while (b > a && !shows(b - 1)) b--;
     if (b <= a) continue;
@@ -121,14 +123,14 @@ export function motionOf(layer: Layer, scenes: Scene[], depth = 0): Motion {
 }
 
 /** Every overlay that is on screen at all, with its frames and its pieces. */
-export function overlayTracks(doc: EditDoc, cuts: AudioCut[], scenes: Scene[]): OverlayTrack[] {
+export function overlayTracks(doc: EditDoc, cuts: AudioCut[], scenes: Scene[], fps: number = FPS): OverlayTrack[] {
   const out: OverlayTrack[] = [];
   doc.overlays.forEach((overlay, index) => {
     if (!overlay.layer.visible || ['audio', 'desktop'].includes(overlay.layer.type)) return;
-    const runs = frameRuns(cuts, overlay.start, overlay.end);
+    const runs = frameRuns(cuts, overlay.start, overlay.end, fps);
     if (!runs.length) return;
     const pieces = piecesOf(doc, overlay.start, overlay.end);
-    out.push({ index, overlay, motion: motionOf(overlay.layer, scenes), runs, pieces, seen: pieces.reduce((sum, p) => sum + (p.to - p.from), 0) });
+    out.push({ index, overlay, motion: motionOf(overlay.layer, scenes), runs, pieces, seen: pieces.reduce((sum, p) => sum + (p.to - p.from), 0), ...(fps !== FPS ? { fps } : {}) });
   });
   return out;
 }
@@ -183,9 +185,10 @@ export function planStretches(tracks: OverlayTrack[], startFrame: number, frames
     for (const t of near) {
       const at = runOf(t, f);
       if (!at) continue;
-      const clock = clockAt(t.pieces, f / FPS);
+      const fps = t.fps ?? FPS;
+      const clock = clockAt(t.pieces, f / fps);
       const tenths = Math.floor(clock * 10 + 1e-9);
-      const item: StretchItem = { id: t.overlay.id, index: t.index, run: at.run, tenths, clockMs: Math.round(clock * 1000), liveMs: Math.round((at.since * 1000) / FPS) };
+      const item: StretchItem = { id: t.overlay.id, index: t.index, run: at.run, tenths, clockMs: Math.round(clock * 1000), liveMs: Math.round((at.since * 1000) / fps) };
       // An entry or exit animation changes every frame it runs: those frames are drawn one by one, the rest held.
       const animated = Boolean(t.overlay.enter || t.overlay.exit);
       if (animated) item.anim = { at: clock, total: t.seen };
@@ -294,10 +297,12 @@ export function videoTime(clock: number, length: number, loop: boolean): number 
 export function videoSoundCuts(track: OverlayTrack, length: number, loop: boolean): SliceCut[] {
   const out: SliceCut[] = [];
   if (!(length > 0)) return out;
+  const fps = track.fps ?? FPS;
+  const spf = samplesPerFrame(fps);
   for (const r of track.runs) {
-    let dest = r.from * SAMPLES_PER_FRAME;
-    const end = r.to * SAMPLES_PER_FRAME;
-    let clock = clockAt(track.pieces, r.from / FPS);
+    let dest = r.from * spf;
+    const end = r.to * spf;
+    let clock = clockAt(track.pieces, r.from / fps);
     while (dest < end) {
       const at = loop ? clock % length : clock;
       const left = Math.floor((length - at) * SAMPLE_RATE);

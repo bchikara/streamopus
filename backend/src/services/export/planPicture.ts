@@ -45,22 +45,22 @@ function withPunch<T extends TileLike>(tiles: T[], zooms: ReadonlyArray<EditZoom
 }
 
 /** Segments split at punch-in marks, each tile with its punch-in. Untouched when the edit has none. */
-export function splitForPunches<T extends TileLike, S extends SegmentLike<T>>(doc: Pick<EditDoc, 'zooms'>, segments: S[]): S[] {
+export function splitForPunches<T extends TileLike, S extends SegmentLike<T>>(doc: Pick<EditDoc, 'zooms'>, segments: S[], fps: number = FPS): S[] {
   const zooms = doc.zooms ?? [];
   if (zooms.length === 0) return segments;
   const marks = marksOf(zooms);
   return segments.flatMap((seg) => {
-    const end = seg.srcStart + seg.frames / FPS;
+    const end = seg.srcStart + seg.frames / fps;
     const cuts = [0];
     for (const m of marks) {
       if (m <= seg.srcStart + EPS || m >= end - EPS) continue;
-      const at = Math.min(seg.frames - 1, Math.max(1, Math.round((m - seg.srcStart) * FPS)));
+      const at = Math.min(seg.frames - 1, Math.max(1, Math.round((m - seg.srcStart) * fps)));
       if (at > cuts[cuts.length - 1]) cuts.push(at);
     }
     return cuts.map((at, i) => {
       const frames = (cuts[i + 1] ?? seg.frames) - at;
-      const srcStart = seg.srcStart + at / FPS;
-      return { ...seg, startFrame: seg.startFrame + at, frames, srcStart, tiles: withPunch(seg.tiles, zooms, srcStart + frames / FPS / 2) };
+      const srcStart = seg.srcStart + at / fps;
+      return { ...seg, startFrame: seg.startFrame + at, frames, srcStart, tiles: withPunch(seg.tiles, zooms, srcStart + frames / fps / 2) };
     });
   });
 }

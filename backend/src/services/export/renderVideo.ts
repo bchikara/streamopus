@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { logger } from '../../utils/logger';
 import { CancelledError, probeMedia, runFfmpeg } from './ffmpegRun';
-import { chunkArgs, concatList, type Chunk } from './planChunks';
+import { chunkArgs, concatList, type Chunk, type Encoder } from './planChunks';
 import { FPS, type Canvas } from './planTimeline';
 
 /**
@@ -23,6 +23,8 @@ export interface VideoJob {
   canvas: Canvas;
   inputFor: (trackId: string) => string;
   concurrency: number;
+  /** Another encoder setting than the export's (a still frame is made near-lossless). */
+  encoder?: Encoder;
   /** The chunk's added layers, drawn just before the chunk is rendered (renderOverlays.ts); `onFrames` counts frames drawn. */
   overlay?: {
     prepare: (chunk: Chunk, onFrames: (frames: number) => void) => Promise<{ list: string; rect: { x: number; y: number }; files: string[] } | null>;
@@ -43,7 +45,7 @@ async function renderChunk(job: VideoJob, chunk: Chunk, ctx: RenderContext, onFr
       const half = job.overlay ? 0.5 : 0;
       if (job.overlay) layer = await job.overlay.prepare(chunk, (n) => onFrame(Math.floor(n * half)));
       const overlay = layer ? { list: layer.list, x: layer.rect.x, y: layer.rect.y } : undefined;
-      await runFfmpeg(chunkArgs(chunk, job.canvas, job.inputFor, part, undefined, overlay), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, Math.floor(chunk.frames * half + f * (1 - half)))) });
+      await runFfmpeg(chunkArgs(chunk, job.canvas, job.inputFor, part, job.encoder, overlay), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, Math.floor(chunk.frames * half + f * (1 - half)))) });
       job.overlay?.drop(layer);
       const probe = await probeMedia(part);
       if (probe.video?.frames !== chunk.frames) throw new Error(`Chunk ${chunk.index} holds ${probe.video?.frames} frames, planned ${chunk.frames}`);
@@ -83,10 +85,10 @@ export async function renderChunks(job: VideoJob, ctx: RenderContext, onProgress
 }
 
 /** Joins the chunk files, with the sound when there is one, into `outPath`. Nothing is encoded again. */
-export async function joinVideo(files: Array<{ path: string; frames: number }>, audioPath: string | null, outPath: string, ctx: RenderContext, onProgress?: (fraction: number) => void): Promise<void> {
+export async function joinVideo(files: Array<{ path: string; frames: number }>, audioPath: string | null, outPath: string, ctx: RenderContext, onProgress?: (fraction: number) => void, fps: number = FPS): Promise<void> {
   const listPath = `${outPath}.txt`;
-  fs.writeFileSync(listPath, concatList(files));
-  const seconds = files.reduce((sum, f) => sum + f.frames, 0) / FPS;
+  fs.writeFileSync(listPath, concatList(files, fps));
+  const seconds = files.reduce((sum, f) => sum + f.frames, 0) / fps;
   const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-f', 'concat', '-safe', '0', '-i', listPath];
   if (audioPath) args.push('-i', audioPath, '-map', '0:v:0', '-map', '1:a:0');
   else args.push('-map', '0:v:0');
@@ -98,8 +100,6 @@ export async function joinVideo(files: Array<{ path: string; frames: number }>, 
   }
 }
 
-const FRAME_SEC = 1 / FPS;
-
 export interface Checked { frames: number; durationSec: number; audioSec?: number; width: number; height: number }
 
 /**
@@ -107,13 +107,15 @@ export interface Checked { frames: number; durationSec: number; audioSec?: numbe
  * and the sound is as long as the picture. ffmpeg's exit code alone is not
  * trusted (services/takeStitchService.ts explains why). Throws otherwise.
  */
-export async function assertVideo(outPath: string, totalFrames: number, canvas: Canvas, withAudio: boolean): Promise<Checked> {
+export async function assertVideo(outPath: string, totalFrames: number, canvas: Canvas, withAudio: boolean, fps: number = FPS): Promise<Checked> {
+  // One frame of slack, and never less than one AAC block (21.3 ms): at 50 and 60 fps a frame is shorter than a block.
+  const FRAME_SEC = Math.max(1 / fps, 1024 / 48000 + 0.001);
   const probe = await probeMedia(outPath);
   const v = probe.video;
   if (!v) throw new Error('The export has no picture');
   if (v.frames !== totalFrames) throw new Error(`The export holds ${v.frames} frames, planned ${totalFrames}`);
   if (v.width !== canvas.w || v.height !== canvas.h) throw new Error(`The export is ${v.width}x${v.height}, planned ${canvas.w}x${canvas.h}`);
-  const planned = totalFrames / FPS;
+  const planned = totalFrames / fps;
   if (withAudio) {
     const a = probe.audio;
     // AAC is stored in blocks of 1024 samples, so the sound may run up to one block (21 ms) past the last frame, never a whole frame.

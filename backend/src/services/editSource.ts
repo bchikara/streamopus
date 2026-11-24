@@ -12,7 +12,8 @@ import User from '../models/User';
 
 type Id = mongoose.Types.ObjectId;
 
-export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean }
+/** `fps`: the file's frame rate when it was measured (added files); recordings made in Cue have none and are 30. */
+export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean; fps?: number }
 /** `host`: the show's owner (a lower third's role starts as "Host"). */
 export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
 export interface EditSource {
@@ -38,7 +39,7 @@ export interface OwnedRecording {
 }
 interface TrackLean {
   _id: Id; participantId?: Id; type: string; sourceType?: string; format?: string; duration?: number; width?: number; height?: number;
-  hasAudio?: boolean; proxy?: { status?: string };
+  hasAudio?: boolean; proxy?: { status?: string }; fps?: number;
 }
 
 /** The take when it is the caller's (its show belongs to them), otherwise null. Ids must be plain strings. */
@@ -52,7 +53,7 @@ export async function ownedRecording(recordingId: unknown, userId: string): Prom
 
 async function playableTracks(recordingId: Id): Promise<TrackLean[]> {
   return Track.find({ recordingId, status: 'ready', isTranslatedTrack: { $ne: true } })
-    .select('participantId type sourceType format duration width height hasAudio proxy.status').sort({ createdAt: 1 }).lean<TrackLean[]>();
+    .select('participantId type sourceType format duration width height hasAudio proxy.status fps').sort({ createdAt: 1 }).lean<TrackLean[]>();
 }
 
 const longest = (tracks: TrackLean[]): number => tracks.reduce((max, t) => Math.max(max, Number.isFinite(t.duration) ? Number(t.duration) : 0), 0);
@@ -67,7 +68,7 @@ function ref(t: TrackLean): MediaRef {
     // The browser copy when there is one (an added file that would not play, or plays heavily); export reads the original.
     trackId: String(t._id), url: `/api/stream/track/${t._id}${t.proxy?.status === 'ready' ? '?v=preview' : ''}`,
     format: t.proxy?.status === 'ready' ? (t.type === 'audio' ? 'audio/mp4' : 'video/mp4') : t.format ?? '', duration: t.duration ?? 0,
-    ...(t.width ? { width: t.width } : {}), ...(t.height ? { height: t.height } : {}),
+    ...(t.width ? { width: t.width } : {}), ...(t.height ? { height: t.height } : {}), ...(t.fps && t.fps > 0 ? { fps: t.fps } : {}),
   };
 }
 
