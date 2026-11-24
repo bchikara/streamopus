@@ -257,7 +257,10 @@ export async function slicePerson(
 }
 
 export interface MixInput {
-  voices: Array<{ path: string; channels: number; gain: number }>;
+  /** `pan`: -1..1 after the gain (utils/mix.ts); absent at centre. */
+  voices: Array<{ path: string; channels: number; gain: number; pan?: number }>;
+  /** How far ducked sounds go down under speech, dB; absent for the automatic ducking. */
+  duckDb?: number;
   sounds: Array<PlannedSound & { path: string }>;
   totalSamples: number;
   /** Stretches where the people are muted under a voiceover that replaces them (planAudio.ts quietRanges). */
@@ -289,7 +292,7 @@ async function renderPass(mix: MixInput, graph: string, last: string, ctx: Audio
  * measured on the finished file when a target was asked for.
  */
 export async function mixAudio(mix: MixInput, ctx: AudioContext, onProgress?: (fraction: number) => void): Promise<Loudness | undefined> {
-  const graph = mixGraph(mix.voices.map((v) => v.gain), mix.sounds, mix.totalSamples, mix.quiet ?? []);
+  const graph = mixGraph(mix.voices.map((v) => v.gain), mix.sounds, mix.totalSamples, mix.quiet ?? [], { pans: mix.voices.map((v) => v.pan), duckDb: mix.duckDb });
   const seconds = mix.totalSamples / SAMPLE_RATE;
   const step = (from: number, to: number) => (sec: number) => onProgress?.(from + (to - from) * Math.min(1, sec / seconds));
   if (mix.loudness === 'off' || mix.loudness === 'raw') {

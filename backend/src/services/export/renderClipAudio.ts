@@ -6,8 +6,7 @@ import type { PreparedInput } from './inputs';
 import { detachedLayers, type DetachedLayer } from './planClipAudio';
 import { SAMPLE_RATE, type PlanSource, type Voice } from './planTimeline';
 import { slicePerson, type AudioContext } from './renderAudio';
-import { applyVoiceFx, voiceFxOf } from './renderVoiceFx';
-import type { VoiceFx } from '../../utils/voiceFx';
+import { applyVoiceFx, voiceFxOf, type PersonFx } from './renderVoiceFx';
 
 /**
  * The per-clip sound of an export, rendered (planned in planClipAudio.ts): a person's edited raw
@@ -77,7 +76,7 @@ function levelAt(points: ReadonlyArray<GainPoint>, k: number, t: number): number
  * A person's sliced raw sound (`raw`) made final at `file`: through their voice EQ and gate when they have
  * one, then multiplied by `points` when there are any. `raw` is removed after.
  */
-export async function shapeVoice(raw: string, file: string, channels: number, fx: VoiceFx | undefined, points: ReadonlyArray<GainPoint>, ctx: { signal: AbortSignal }): Promise<void> {
+export async function shapeVoice(raw: string, file: string, channels: number, fx: PersonFx | undefined, points: ReadonlyArray<GainPoint>, ctx: { signal: AbortSignal }): Promise<void> {
   let at = raw;
   if (fx) {
     const next = points.length ? `${file}.fx` : file;

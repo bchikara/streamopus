@@ -1,8 +1,10 @@
 import { mediaUrl, type EditSource, type MediaRef } from '../api';
 import { WORKLET_SOURCE } from './duck';
+import { duckParams } from '../mix';
 import { FX_WORKLET_SOURCE } from './fxWorklet';
 import { VoiceChain } from './voiceChain';
 import type { VoiceFx } from '../voiceFx';
+import type { PersonMix } from '../mix';
 
 /**
  * One media file of the take in the preview (a person's camera, screen or
@@ -76,6 +78,9 @@ export class AudioGraph {
   /** True once the worklets run: the gate and the meter exist only then. */
   get worklets(): boolean { return this.live; }
   private routes: Array<{ from: AudioNode; to: AudioNode; up: AudioNode | null }> = [];
+  private ducker: AudioWorkletNode | null = null;
+  private duckDb: number | undefined = undefined;
+  private duckSent = false;
   constructor() {
     const Ctor = typeof window !== 'undefined' ? window.AudioContext : undefined;
     this.ctx = Ctor ? new Ctor() : null;
@@ -109,6 +114,8 @@ export class AudioGraph {
       this.ducked.connect(ducker, 0, 0);
       this.speech.connect(ducker, 0, 1);
       ducker.connect(this.sounds);
+      this.ducker = ducker;
+      this.sendDuck();
       this.live = true;
       for (const r of this.routes) { if (r.up) continue; r.from.disconnect(r.to); r.up = this.upmix(r.from, r.to); }
       return true;
@@ -137,6 +144,20 @@ export class AudioGraph {
     this.routes = this.routes.filter((x) => x.from !== from);
   }
 
+  /** How far the ducked sounds go down under speech (lib/edit/mix.ts duckParams); undefined: the automatic ducking. */
+  setDuck(db: number | undefined): void {
+    if (db === this.duckDb && this.duckSent) return;
+    this.duckDb = db;
+    this.duckSent = false;
+    this.sendDuck();
+  }
+
+  private sendDuck(): void {
+    if (!this.ducker) return;
+    this.ducker.port.postMessage(duckParams(this.duckDb));
+    this.duckSent = true;
+  }
+
   resume(): void { if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => undefined); }
   close(): void { if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => undefined); }
 }
@@ -160,13 +181,17 @@ export class Channel {
   private out: GainNode | null = null;
   /** The person's voice EQ and gate, before `out` (a shared screen's sound has none, as in the export). */
   private voice: VoiceChain | null = null;
+  private pan: StereoPannerNode | null = null;
   private volume = 1;
 
   constructor(readonly spec: ChannelSpec, private graph: AudioGraph, private onError: () => void) {
     // Voice EQ and gate, then their volume, then clip volume and fades (clips), then muted under a replacing voiceover (people), then speech.
     if (graph.ctx && graph.clips && spec.audible) {
       this.out = graph.ctx.createGain();
-      graph.route(this.out, graph.clips);
+      // Pan after the volume, on the stereo the export makes (StereoPannerNode's law is lib/edit/mix.ts panFilter).
+      this.pan = graph.ctx.createStereoPanner();
+      graph.route(this.out, this.pan);
+      this.pan.connect(graph.clips);
       if (spec.kind !== 'screen') this.voice = new VoiceChain(graph.ctx, this.out);
     }
     this.decks.push(this.makeDeck(true));
@@ -216,8 +241,13 @@ export class Channel {
     else for (const d of this.decks) { d.el.volume = Math.min(1, volume); }
   }
 
-  /** The person's voice EQ and gate (applied once the worklet runs; the EQ at once). */
-  setVoice(fx: VoiceFx | undefined): void { this.voice?.set(fx, this.graph.worklets); }
+  /** The person's voice EQ and gate, then their mix EQ and compressor (the gate and compressor once the worklet runs; the EQs at once). */
+  setVoice(fx: VoiceFx | undefined, mix?: PersonMix): void { this.voice?.set(fx, this.graph.worklets, mix); }
+
+  /** -1 (left) .. 1 (right). */
+  setPan(pan: number): void {
+    if (this.pan && this.graph.ctx) this.pan.pan.setTargetAtTime(pan, this.graph.ctx.currentTime, 0.01);
+  }
 
   /** The level the gate sees, dBFS RMS; null for a channel without a voice chain. */
   voiceLevel(): number | null { return this.voice ? this.voice.level() : null; }
@@ -305,5 +335,6 @@ export class Channel {
     for (const d of this.decks) { d.el.pause(); d.el.removeAttribute('src'); d.el.load(); d.el.remove(); d.gain?.disconnect(); }
     this.voice?.destroy();
     if (this.out) this.graph.unroute(this.out);
+    this.pan?.disconnect();
   }
 }

@@ -17,6 +17,7 @@ import type { EditTransition, TransitionLook } from './transitions';
 import { clampFreeze, editedLength, isFreeze, isReversed, offsetAt, partOf, sourceAt, speedOf } from './clipTime';
 import { keysWithin, type VolumeKey } from './clipGain';
 import type { VoiceFx } from './voiceFx';
+import type { PersonMix } from './mix';
 import type { ImageLook, OverlayKey } from './keyframes';
 import type { EditAngle } from './angles';
 
@@ -41,6 +42,7 @@ export interface EditPerson {
   /** Colour and framing of their camera and shared screen (lib/edit/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
   /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
   /** Voice EQ preset and noise gate (lib/edit/voiceFx.ts); absent when untouched. */ voice?: VoiceFx;
+  /** Pan, three-band EQ and compressor (lib/edit/mix.ts); absent when untouched. */ mix?: PersonMix;
 }
 export interface EditLayout { id: string; at: number; kind: LayoutKind; focus?: string }
 export type MotionKind = 'fade' | 'rise' | 'slide' | 'pop' | 'wipe' | 'typewriter';
@@ -79,8 +81,11 @@ export interface EditDoc {
   sounds: EditSound[];
   /** Look, fixes and hidden words: lib/edit/captionLook.ts; the cues: lib/edit/captions.ts. */
   captions: EditCaptions;
-  /** `enhance`: sound clean-up on each voice; `enhanceLevel`: how strong (light when absent). */
-  audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean; enhanceLevel?: 'light' | 'strong' };
+  /**
+   * `enhance`: sound clean-up on each voice; `enhanceLevel`: how strong (light when absent).
+   * `duckDb`: how far ducked sounds go down under speech (lib/edit/mix.ts); absent for the automatic ducking.
+   */
+  audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; duckDb?: number };
   /**
    * Other takes and added files of the show that clips play from; absent when there are none.
    * SOURCE time is one axis for all of them: the edit's own take at 0, each added source at its own

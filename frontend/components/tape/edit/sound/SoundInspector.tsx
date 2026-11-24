@@ -12,6 +12,7 @@ import type { Editor } from '../editor';
 import { change, deleteSound, duplicateSound, fileLength, loopToFill, splitSoundAtPlayhead } from './ops';
 import { reattachClipSound } from './clipOps';
 import { SoundVolumePoints } from './VolumePoints';
+import { DuckDepth } from './MixRow';
 
 /**
  * Settings of the selected sound, in the order people reach for them in
@@ -107,6 +108,7 @@ export function SoundInspector({ editor, sound }: { editor: Editor; sound: EditS
         <input type="checkbox" data-testid="edit-sound-duck" className="mt-0.5" checked={sound.duck === true} onChange={(e) => change(editor, setDuck(doc, sound.id, e.target.checked), e.target.checked ? `Lowered ${sound.name} under speech` : `Stopped lowering ${sound.name}`)} />
         <span>Lower under speech<span className="block text-[12px] text-[#6B6F76]">Turns it down while anyone talks, back up in the pauses.</span></span>
       </label>}
+      {!take && sound.kind !== 'voice' && sound.duck === true && <DuckDepth editor={editor} />}
       <div className="grid grid-cols-3 gap-2">
         <Seconds label="Fade in (s)" testId="edit-sound-fadein" value={sound.fadeIn ?? 0} max={Math.min(MAX_FADE_SEC, length)} onSet={(v) => change(editor, setFade(doc, sound.id, 'in', v), `Fade in of ${sound.name}`)} />
         <Seconds label="Fade out (s)" testId="edit-sound-fadeout" value={sound.fadeOut ?? 0} max={Math.min(MAX_FADE_SEC, length)} onSet={(v) => change(editor, setFade(doc, sound.id, 'out', v), `Fade out of ${sound.name}`)} />
