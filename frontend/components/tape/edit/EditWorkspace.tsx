@@ -32,6 +32,7 @@ import { useAutoVersions } from './versions/useAutoVersions';
 import { usePlayer } from './usePlayer';
 import { useCleanSound } from './sound/useCleanSound';
 import { useSources, useWordSources } from './sources/useSources';
+import { useTemplateOnOpen } from './templates/useTemplateOnOpen';
 import { SELECTED, FOCUS } from '../ui';
 
 /**
@@ -120,6 +121,8 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
     () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, marks, keys, show: setPanel, addSource, sources, wordSources } : null),
     [edit.id, source, store, player, state, selection, select, ops, pins, marks, keys, addSource, sources, wordSources],
   );
+  // A new edit started from a template in the Library (?template=): applied once, one undo step.
+  useTemplateOnOpen(editor);
   const toggleHelp = useCallback(() => setHelp((v) => !v), []);
   // What the export sheet starts from: the playhead (a still), the picked part (a range), the take's chapters.
   const exportWhere = useCallback((): ExportWhere => ({

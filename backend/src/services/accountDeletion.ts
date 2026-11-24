@@ -6,6 +6,7 @@ import Session from '../models/Session';
 import Setup from '../models/Setup';
 import Brand from '../models/Brand';
 import Template from '../models/Template';
+import { EditTemplate } from '../models/EditTemplate';
 import Background from '../models/Background';
 import ChatMessage from '../models/ChatMessage';
 import Participant from '../models/Participant';
@@ -94,6 +95,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Setup.deleteMany({ userId: uid }),
     Brand.deleteMany({ userId: uid }),
     Template.deleteMany({ userId: uid }),
+    EditTemplate.deleteMany({ userId: uid }),
     Background.deleteMany({ userId: uid }),
     Clip.deleteMany({ userId: uid }),
     ChapterSet.deleteMany({ userId: uid }),
