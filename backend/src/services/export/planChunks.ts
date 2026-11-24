@@ -1,4 +1,6 @@
 import { FPS, type Canvas, type Segment, type Tile } from './planTimeline';
+import type { TransitionPiece, TransitionSide } from './planTransitions';
+import { hasPicture, pictureFilters } from './pictureFilter';
 
 /**
  * The second half of the export planner: the frame-exact timeline is cut into
@@ -22,7 +24,7 @@ export const BACKGROUND = '0x121316';
 export const TILE_COLOR = '0x2B2E33';
 
 /** `srcStart` is on the source axis; the files are read from `srcStart - offset` (planTimeline.ts Segment). */
-export interface Piece { frames: number; srcStart: number; offset: number; tiles: Tile[] }
+export interface Piece { frames: number; srcStart: number; offset: number; tiles: Tile[]; /** A transition, drawn whole from its two sides (planTransitions.ts). */ transition?: TransitionPiece }
 export interface Chunk { index: number; startFrame: number; frames: number; pieces: Piece[] }
 export interface Encoder { crf: number; preset: string }
 export const ENCODER: Encoder = { crf: 20, preset: 'veryfast' };
@@ -37,13 +39,15 @@ export function planChunks(segments: Segment[], maxFrames = CHUNK_FRAMES, maxInp
     const need = pictures(seg.tiles);
     let done = 0;
     while (done < seg.frames) {
-      if (!current || current.frames >= maxFrames || (current.pieces.length > 0 && inputs + need > maxInputs)) {
+      // A transition is never split: it goes whole into a chunk with room for it.
+      const whole = seg.transition ? seg.frames : 1;
+      if (!current || current.frames + whole > maxFrames || (current.pieces.length > 0 && inputs + need > maxInputs)) {
         current = { index: chunks.length, startFrame: seg.startFrame + done, frames: 0, pieces: [] };
         chunks.push(current);
         inputs = 0;
       }
       const frames = Math.min(seg.frames - done, maxFrames - current.frames);
-      current.pieces.push({ frames, srcStart: seg.srcStart + done / FPS, offset: seg.offset ?? 0, tiles: seg.tiles });
+      current.pieces.push({ frames, srcStart: seg.srcStart + done / FPS, offset: seg.offset ?? 0, tiles: seg.tiles, ...(seg.transition ? { transition: seg.transition } : {}) });
       current.frames += frames;
       inputs += need;
       done += frames;
@@ -67,38 +71,76 @@ function fitFilter(t: Tile): string {
 
 interface PieceGraph { inputArgs: string[]; filters: string[]; out: string; inputs: number }
 
+/** What one picture stream draws: `frames` frames from `srcStart`, the first `holdBefore` and last `holdAfter` holding the edge frame. */
+type Layer = Pick<TransitionSide, 'frames' | 'srcStart' | 'offset' | 'tiles'> & Partial<Pick<TransitionSide, 'holdBefore' | 'holdAfter'>>;
+
 /**
- * One piece: a background of exactly `frames` frames with each tile laid over
- * it. Each picture is read from a little before the cut, put on the 30 fps
- * grid, and trimmed by frame count, so the piece is exactly as long as
- * planned whatever the file's own frame timing is. A file that ends early
- * holds its last frame; the piece never gets shorter.
+ * One picture stream: a background of exactly `frames` frames with each tile
+ * laid over it. Each picture is read from a little before where it starts, put
+ * on the 30 fps grid, and trimmed by frame count, so the stream is exactly as
+ * long as planned whatever the file's own frame timing is. A file that ends
+ * early holds its last frame; the stream never gets shorter.
  */
-function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
-  // Where the piece starts inside its own source's files.
-  const local = Math.max(0, piece.srcStart - (piece.offset ?? 0));
+function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
+  const before = layer.holdBefore ?? 0;
+  const after = layer.holdAfter ?? 0;
+  const shown = Math.max(1, layer.frames - before - after);
+  // Where the stream starts inside its own source's files.
+  const local = Math.max(0, layer.srcStart + before / FPS - (layer.offset ?? 0));
   const pre = Math.min(PREROLL_FRAMES, Math.floor(local * FPS + 1e-6));
+  const hold = before > 0 || after > 0 ? `tpad=start=${before}:stop=${Math.max(0, layer.frames - before - shown)}:start_mode=clone:stop_mode=clone,` : '';
   const inputArgs: string[] = [];
   const filters: string[] = [];
-  let base = `bg${p}`;
-  filters.push(`color=c=${BACKGROUND}:s=${canvas.w}x${canvas.h}:r=${FPS},trim=end_frame=${piece.frames}[${base}]`);
+  let base = `bg${tag}`;
+  filters.push(`color=c=${BACKGROUND}:s=${canvas.w}x${canvas.h}:r=${FPS},trim=end_frame=${layer.frames}[${base}]`);
   let n = 0;
   // Tiles are drawn in the order given, so a picture-in-picture inset lands on top of the large picture.
-  piece.tiles.forEach((t, k) => {
-    const next = `o${p}_${k}`;
+  layer.tiles.forEach((t, k) => {
+    const next = `o${tag}_${k}`;
     if (!t.trackId) {
       filters.push(`[${base}]drawbox=x=${t.x}:y=${t.y}:w=${t.w}:h=${t.h}:color=${TILE_COLOR}:t=fill[${next}]`);
       base = next;
       return;
     }
     const input = inputFor(t.trackId);
-    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / FPS)), '-t', sec((pre + piece.frames) / FPS + 1), '-i', input);
-    filters.push(`[${firstInput + n}:v:0]fps=${FPS}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + piece.frames},setpts=PTS-STARTPTS,${fitFilter(t)}[t${p}_${k}]`);
-    filters.push(`[${base}][t${p}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
+    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / FPS)), '-t', sec((pre + shown) / FPS + 1), '-i', input);
+    const read = `[${firstInput + n}:v:0]fps=${FPS}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS,${hold}`;
+    // Colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
+    if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`));
+    else filters.push(`${read}${fitFilter(t)}[t${tag}_${k}]`);
+    filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
     base = next;
     n++;
   });
   return { inputArgs, filters, out: base, inputs: n };
+}
+
+/** ffmpeg xfade's name for each transition that shows both sides (its progress is the preview's `mix`, lib/edit/transitions.ts). */
+const XFADE: Record<string, string> = { dissolve: 'fade', push: 'slideleft', wipe: 'wipeleft' };
+
+/**
+ * A transition: its two sides drawn as whole canvases, then blended. Dissolve, push and wipe are ffmpeg xfade over
+ * the whole window; a dip fades side A out to the colour over its frames and side B in from it (ffmpeg fade's factor
+ * per frame is the preview's `level`).
+ */
+function transitionGraph(t: TransitionPiece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
+  const a = layerGraph(t.a, `${p}a`, firstInput, canvas, inputFor);
+  const b = layerGraph(t.b, `${p}b`, firstInput + a.inputs, canvas, inputFor);
+  const filters = [...a.filters, ...b.filters];
+  const out = `x${p}`;
+  const xfade = XFADE[t.kind];
+  if (xfade) filters.push(`[${a.out}][${b.out}]xfade=transition=${xfade}:duration=${sec((2 * t.halfFrames) / FPS)}:offset=0[${out}]`);
+  else {
+    const color = t.kind === 'white' ? 'white' : 'black';
+    filters.push(`[${a.out}]fade=t=out:start_frame=0:nb_frames=${t.halfFrames}:color=${color}[${out}a]`);
+    filters.push(`[${b.out}]fade=t=in:start_frame=0:nb_frames=${t.halfFrames}:color=${color}[${out}b]`);
+    filters.push(`[${out}a][${out}b]concat=n=2:v=1:a=0[${out}]`);
+  }
+  return { inputArgs: [...a.inputArgs, ...b.inputArgs], filters, out, inputs: a.inputs + b.inputs };
+}
+
+function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
+  return piece.transition ? transitionGraph(piece.transition, p, firstInput, canvas, inputFor) : layerGraph(piece, String(p), firstInput, canvas, inputFor);
 }
 
 /** The chunk's added layers (renderOverlays.ts): a concat list of transparent PNGs, laid over the people at (x, y). */

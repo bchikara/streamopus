@@ -26,7 +26,7 @@ export function useEditorOps(store: EditStore, player: PlayerEngine | null, sele
       },
       /** Remove the selected clip or range; what follows closes up. */
       remove() {
-        if (!selection || selection.kind === 'overlay' || selection.kind === 'layout' || selection.kind === 'sound') return;
+        if (!selection || selection.kind === 'overlay' || selection.kind === 'layout' || selection.kind === 'sound' || selection.kind === 'join') return;
         if (selection.kind === 'range') {
           const next = deleteRange(doc, selection.from, selection.to);
           if (!next) { store.say(KEEP_ONE); return; }

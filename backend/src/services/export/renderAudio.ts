@@ -6,6 +6,7 @@ import {
   TRUE_PEAK_DB, type AudioFormat, type PlannedSound, type SliceCut,
 } from './planAudio';
 import { inputOptions } from './planChunks';
+import type { AudioJoin } from './planTransitions';
 import { SAMPLE_RATE } from './planTimeline';
 
 /**
@@ -17,9 +18,12 @@ import { SAMPLE_RATE } from './planTimeline';
  * the file, so a cut is sample-exact, reordered clips cost nothing, and
  * nothing depends on how well a format seeks (MP3 and MediaRecorder WebM seek
  * badly). Where two stretches meet, the sound before the cut is crossfaded
- * into the sound after it over 8 ms (the editor's preview does the same), so
+ * into the sound after it over 20 ms (the editor's preview does the same), so
  * a cut inside a word does not click. Nothing moves: the join stays on its
- * sample.
+ * sample. A transition (planTransitions.ts AudioJoin) crossfades over its whole
+ * length instead: equal power under a dissolve, push or wipe, playing on into
+ * the cut sound each side as the picture does; a straight fade out and in under
+ * a dip.
  *
  * Step 2: the people and the added sounds are mixed and brought to the
  * loudness target: the mix is measured, one gain is applied to all of it with
@@ -53,8 +57,9 @@ const REACHED_WITHIN = 0.5;
 const MAX_LIMITING_DB = 6;
 const MAX_PASSES = 6;
 
-/** The sound just outside a kept stretch: the 4 ms before it starts and the 4 ms after it ends, which a crossfade plays through. */
-interface Edges { head: Buffer; tail: Buffer }
+/** The sound just outside a kept stretch, which a crossfade plays through: `head` samples before it starts and `tail` after it ends (10 ms, or half a transition). */
+interface Edges { head: Buffer; tail: Buffer; headN: number; tailN: number }
+type Sliced = SliceCut & { edges: Edges };
 
 async function writeAt(fd: fs.promises.FileHandle, data: Buffer, position: number): Promise<void> {
   let written = 0;
@@ -72,17 +77,17 @@ function overlap(data: Buffer, position: number, from: number, to: number): { pa
 }
 
 /** Puts what one piece of decoded sound holds of each kept stretch in its place in the file, and keeps the sound just outside each stretch. */
-async function place(data: Buffer, position: number, sorted: Array<SliceCut & { edges: Edges }>, first: number, frame: number, fd: fs.promises.FileHandle): Promise<void> {
+async function place(data: Buffer, position: number, sorted: Sliced[], first: number, frame: number, fd: fs.promises.FileHandle, maxHead: number): Promise<void> {
   const end = position + data.length;
-  for (let i = first; i < sorted.length && (sorted[i].srcSample - H) * frame < end; i++) {
+  for (let i = first; i < sorted.length && (sorted[i].srcSample - maxHead) * frame < end; i++) {
     const c = sorted[i];
     const start = c.srcSample * frame;
     const stop = (c.srcSample + c.samples) * frame;
     const body = overlap(data, position, start, stop);
     if (body) await writeAt(fd, body.part, c.destSample * frame + body.offset);
-    const head = overlap(data, position, start - H * frame, start);
+    const head = overlap(data, position, start - c.edges.headN * frame, start);
     if (head) head.part.copy(c.edges.head, head.offset);
-    const tail = overlap(data, position, stop, stop + H * frame);
+    const tail = overlap(data, position, stop, stop + c.edges.tailN * frame);
     if (tail) tail.part.copy(c.edges.tail, tail.offset);
   }
 }
@@ -93,7 +98,7 @@ async function readAt(fd: fs.promises.FileHandle, position: number, length: numb
   return buf;
 }
 
-/** Fades the first or last 4 ms of the whole edit, so it does not start or end on a step. */
+/** Fades the first or last 10 ms of a stretch, so it does not start or end on a step. */
 async function fadeEnd(fd: fs.promises.FileHandle, cut: SliceCut, edge: 'in' | 'out', channels: number): Promise<void> {
   const frame = BYTES * channels;
   const n = Math.min(H, Math.floor(cut.samples / 2));
@@ -108,41 +113,84 @@ async function fadeEnd(fd: fs.promises.FileHandle, cut: SliceCut, edge: 'in' | '
 }
 
 /**
- * Crossfades every join: over the 4 ms before it the stretch that ends keeps
- * playing while the next one comes in from the sound just before its start,
- * and over the 4 ms after it the ended stretch plays on into the sound just
- * after its end while it goes out. Equal power, so the level holds.
+ * A transition's crossfade, over `half` samples each side of its cut. `before` is this person's stretch that ends at
+ * the cut, `after` the one that starts there; either may be missing (they are not in that source), which is silence.
+ * Under a dissolve, push or wipe the leaving sound plays on into its tail (the cut sound, up to `spareA`) and the
+ * arriving sound starts early from its head (up to `spareB`), equal power; under a dip each side fades on its own.
  */
-async function crossfadeJoins(fd: fs.promises.FileHandle, cuts: Array<SliceCut & { edges: Edges }>, channels: number): Promise<void> {
+async function transitionJoin(fd: fs.promises.FileHandle, before: Sliced | undefined, after: Sliced | undefined, j: AudioJoin, channels: number): Promise<void> {
   const frame = BYTES * channels;
+  const h = j.half;
+  if (h <= 0) return;
+  const position = (j.at - h) * frame;
+  const buf = await readAt(fd, position, 2 * h * frame);
+  for (let n = 0; n < 2 * h; n++) {
+    const mix = (n + 0.5) / (2 * h);
+    const level = Math.min(1, Math.abs(n + 0.5 - h) / h);
+    const angle = mix * (Math.PI / 2);
+    for (let c = 0; c < channels; c++) {
+      const at = (n * channels + c) * BYTES;
+      const here = buf.readInt16LE(at);
+      let v: number;
+      if (j.kind === 'dip') v = here * level;
+      else {
+        const tailAt = n - h;
+        const headAt = h - n;
+        const leaving = n < h ? (before ? here : 0) : before && tailAt < Math.min(j.spareA, before.edges.tailN) ? before.edges.tail.readInt16LE((tailAt * channels + c) * BYTES) : 0;
+        const arriving = n >= h ? (after ? here : 0) : after && headAt <= Math.min(j.spareB, after.edges.headN) ? after.edges.head.readInt16LE(((after.edges.headN - headAt) * channels + c) * BYTES) : 0;
+        v = leaving * Math.cos(angle) + arriving * Math.sin(angle);
+      }
+      buf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v))), at);
+    }
+  }
+  await writeAt(fd, buf, position);
+}
+
+/** A cut's crossfade over 10 ms each side: the stretch that ends plays on into the sound just after its end while the next comes in from the sound just before its start. Equal power, so the level holds. */
+async function crossfadeCut(fd: fs.promises.FileHandle, before: Sliced, after: Sliced, channels: number): Promise<void> {
+  const frame = BYTES * channels;
+  const h = Math.min(H, Math.floor(Math.min(before.samples, after.samples) / 2));
+  if (h <= 0) return;
+  const position = (after.destSample - h) * frame;
+  const buf = await readAt(fd, position, 2 * h * frame);
+  for (let n = 0; n < 2 * h; n++) {
+    const gain = crossfadeGains(n, 2 * h);
+    for (let c = 0; c < channels; c++) {
+      const at = (n * channels + c) * BYTES;
+      const here = buf.readInt16LE(at);
+      const leaving = n < h ? here : before.edges.tail.readInt16LE(((n - h) * channels + c) * BYTES);
+      const arriving = n < h ? after.edges.head.readInt16LE(((after.edges.headN - h + n) * channels + c) * BYTES) : here;
+      buf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(leaving * gain.out + arriving * gain.in))), at);
+    }
+  }
+  await writeAt(fd, buf, position);
+}
+
+/**
+ * Every join: a transition's crossfade where there is one; else a crossfade between two stretches side by side,
+ * or, where another source plays between them, each fading on its own into and out of silence.
+ */
+async function crossfadeJoins(fd: fs.promises.FileHandle, cuts: Sliced[], channels: number, joins: AudioJoin[]): Promise<void> {
+  const byJoin = new Map(joins.map((j) => [j.at, j]));
+  for (const j of joins) {
+    const before = cuts.find((c) => c.destSample + c.samples === j.at);
+    const after = cuts.find((c) => c.destSample === j.at);
+    if (before || after) await transitionJoin(fd, before, after, j, channels);
+  }
+  const ends = (c: Sliced) => c.destSample + c.samples;
   for (let i = 0; i + 1 < cuts.length; i++) {
     const before = cuts[i];
     const after = cuts[i + 1];
-    // Not side by side in the edit (another source plays between them): each fades on its own, into and out of silence.
-    if (before.destSample + before.samples !== after.destSample) {
-      await fadeEnd(fd, before, 'out', channels);
-      await fadeEnd(fd, after, 'in', channels);
+    if (ends(before) === after.destSample) {
+      if (!byJoin.has(after.destSample)) await crossfadeCut(fd, before, after, channels);
       continue;
     }
-    const h = Math.min(H, Math.floor(Math.min(before.samples, after.samples) / 2));
-    if (h <= 0) continue;
-    const position = (after.destSample - h) * frame;
-    const buf = await readAt(fd, position, 2 * h * frame);
-    for (let n = 0; n < 2 * h; n++) {
-      const gain = crossfadeGains(n, 2 * h);
-      for (let c = 0; c < channels; c++) {
-        const at = (n * channels + c) * BYTES;
-        const here = buf.readInt16LE(at);
-        const leaving = n < h ? here : before.edges.tail.readInt16LE(((n - h) * channels + c) * BYTES);
-        const arriving = n < h ? after.edges.head.readInt16LE(((H - h + n) * channels + c) * BYTES) : here;
-        buf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(leaving * gain.out + arriving * gain.in))), at);
-      }
-    }
-    await writeAt(fd, buf, position);
+    if (!byJoin.has(ends(before))) await fadeEnd(fd, before, 'out', channels);
+    if (!byJoin.has(after.destSample)) await fadeEnd(fd, after, 'in', channels);
   }
   if (cuts.length > 0) {
-    await fadeEnd(fd, cuts[0], 'in', channels);
-    await fadeEnd(fd, cuts[cuts.length - 1], 'out', channels);
+    if (!byJoin.has(cuts[0].destSample)) await fadeEnd(fd, cuts[0], 'in', channels);
+    if (!byJoin.has(ends(cuts[cuts.length - 1]))) await fadeEnd(fd, cuts[cuts.length - 1], 'out', channels);
   }
 }
 
@@ -158,13 +206,20 @@ async function crossfadeJoins(fd: fs.promises.FileHandle, cuts: Array<SliceCut &
  * samples a decoder throws away at the start.
  */
 export async function slicePerson(
-  input: string, channels: number, cuts: SliceCut[], totalSamples: number, outPath: string, ctx: AudioContext, onProgress?: (fraction: number) => void, leadSec = 0,
+  input: string, channels: number, cuts: SliceCut[], totalSamples: number, outPath: string, ctx: AudioContext, onProgress?: (fraction: number) => void, leadSec = 0, joins: AudioJoin[] = [],
 ): Promise<void> {
   const lead = Math.round(leadSec * SAMPLE_RATE);
   const frame = BYTES * channels;
-  const withEdges = cuts.map((c) => ({ ...c, edges: { head: Buffer.alloc(H * frame), tail: Buffer.alloc(H * frame) } }));
+  const mixAt = new Map(joins.filter((j) => j.kind === 'mix').map((j) => [j.at, j.half]));
+  const withEdges: Sliced[] = cuts.map((c) => {
+    const headN = Math.max(H, mixAt.get(c.destSample) ?? 0);
+    const tailN = Math.max(H, mixAt.get(c.destSample + c.samples) ?? 0);
+    return { ...c, edges: { head: Buffer.alloc(headN * frame), tail: Buffer.alloc(tailN * frame), headN, tailN } };
+  });
   const sorted = [...withEdges].sort((a, b) => a.srcSample - b.srcSample);
-  const lastByte = sorted.reduce((max, c) => Math.max(max, (c.srcSample + c.samples + H) * frame), 0);
+  const maxHead = withEdges.reduce((m, c) => Math.max(m, c.edges.headN), H);
+  const maxTail = withEdges.reduce((m, c) => Math.max(m, c.edges.tailN), H);
+  const lastByte = sorted.reduce((max, c) => Math.max(max, (c.srcSample + c.samples + c.edges.tailN) * frame), 0);
   const fd = await fs.promises.open(`${outPath}.part`, 'w+');
   try {
     await fd.truncate(totalSamples * frame);
@@ -177,13 +232,13 @@ export async function slicePerson(
     let position = 0;
     let first = 0;
     for await (const data of child.stdout as AsyncIterable<Buffer>) {
-      while (first < sorted.length && (sorted[first].srcSample + sorted[first].samples + H) * frame <= position) first++;
-      await place(data, position, sorted, first, frame, fd);
+      while (first < sorted.length && (sorted[first].srcSample + sorted[first].samples + maxTail) * frame <= position) first++;
+      await place(data, position, sorted, first, frame, fd, maxHead);
       position += data.length;
       onProgress?.(Math.min(1, position / Math.max(1, lastByte)));
     }
     await done;
-    await crossfadeJoins(fd, withEdges, channels);
+    await crossfadeJoins(fd, withEdges, channels, joins);
   } catch (error) {
     await fd.close();
     fs.rmSync(`${outPath}.part`, { force: true });

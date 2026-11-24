@@ -1,6 +1,9 @@
 import type { EditSource, SourcePerson } from '../editSource';
 import type { EditDoc, EditLayout } from '../../utils/editSchema';
 import { CANVAS, seatRects, type Seat, type SeatRect } from './peopleLayout';
+import { pictureFor, splitForPunches } from './planPicture';
+import type { EditZoom, Picture } from '../../utils/picture';
+import { audioJoins, framedTransitions, withTransitions, type AudioJoin, type TransitionPiece } from './planTransitions';
 
 /**
  * The first half of the export planner: an EditDoc and the take it edits
@@ -27,13 +30,20 @@ export const RESOLUTION_SCALE: Record<Resolution, number> = { '720p': 2 / 3, '10
 
 export interface Canvas { w: number; h: number }
 /** One person (or their shared screen) on the canvas, in pixels. `trackId` is missing for someone with no picture. Tiles are listed in drawing order. */
-export interface Tile { seatId: string; personId: string; kind: Seat['kind']; trackId?: string; x: number; y: number; w: number; h: number }
+export interface Tile {
+  seatId: string; personId: string; kind: Seat['kind']; trackId?: string; x: number; y: number; w: number; h: number;
+  /** Colour and framing (planPicture.ts); `punch`: the punch-in on this tile. Absent when untouched. */ picture?: Picture; punch?: EditZoom;
+}
 /**
  * A stretch of the edit that plays one stretch of one source under one layout. `srcStart` is on the
  * source axis (utils/editSchema.ts SOURCE_STRIDE); `offset` is where that source starts on it, so the
  * source's own files are read from `srcStart - offset`.
  */
-export interface Segment { startFrame: number; frames: number; srcStart: number; /** 0 when not set. */ offset?: number; tiles: Tile[] }
+export interface Segment {
+  startFrame: number; frames: number; srcStart: number; /** 0 when not set. */ offset?: number; tiles: Tile[];
+  /** A transition between two clips (planTransitions.ts): drawn from its two sides; `tiles` then lists both sides' tiles. */
+  transition?: TransitionPiece;
+}
 /** A stretch of one source's sound and where it lands in the edit. `source` is the source's key (planSources). */
 export interface AudioCut { startFrame: number; frames: number; srcStart: number; offset: number; source: string }
 /** Someone who is heard, the file their sound is in, and how loud. `source`: whose people they are (a person can be in several sources). */
@@ -42,8 +52,8 @@ export interface Voice { personId: string; name: string; trackId: string; gain: 
  * A take or added file the edit plays from, where it sits on the source axis. The edit's own take is
  * the first, at 0; added ones follow in the order of `doc.sources`.
  */
-export interface PlanSource { key: string; at: number; title: string; people: SourcePerson[] }
-export interface PlanSeat extends Seat { trackId?: string }
+export interface PlanSource { key: string; at: number; title: string; people: SourcePerson[]; /** The take's length, seconds (the edit's own take; added ones are in doc.sources). */ dur?: number }
+export interface PlanSeat extends Seat { trackId?: string; picture?: Picture }
 export interface TimelinePlan {
   canvas: Canvas;
   totalFrames: number;
@@ -53,6 +63,8 @@ export interface TimelinePlan {
   voices: Voice[];
   /** What the document asks for that this renderer leaves out. */
   skipped: string[];
+  /** Each transition's sound crossfade (planTransitions.ts). */
+  joins: AudioJoin[];
 }
 
 const even = (n: number, min = 0) => Math.max(min, Math.round(n / 2) * 2);
@@ -66,9 +78,9 @@ export function canvasFor(format: EditDoc['format'], resolution: Resolution): Ca
 const MAIN = 'main';
 
 /** The edit's own take and its added sources, ready for the planner. */
-export function planSources(main: Pick<EditSource, 'people'> & Partial<Pick<EditSource, 'recordingId' | 'title'>>, added: ReadonlyArray<Pick<EditSource, 'people' | 'recordingId' | 'title'> & { at: number }> = []): PlanSource[] {
+export function planSources(main: Pick<EditSource, 'people'> & Partial<Pick<EditSource, 'recordingId' | 'title' | 'duration'>>, added: ReadonlyArray<Pick<EditSource, 'people' | 'recordingId' | 'title'> & { at: number }> = []): PlanSource[] {
   return [
-    { key: main.recordingId ?? MAIN, at: 0, title: main.title ?? '', people: main.people },
+    { key: main.recordingId ?? MAIN, at: 0, title: main.title ?? '', people: main.people, ...(main.duration ? { dur: main.duration } : {}) },
     ...added.map((a) => ({ key: a.recordingId, at: a.at, title: a.title, people: a.people })),
   ];
 }
@@ -91,13 +103,14 @@ export function allows4k(sources: SourcesIn): boolean {
 const hidden = (doc: EditDoc, id: string) => doc.people[id]?.hidden === true;
 
 /** Who is on the canvas, in the preview's order: every person not hidden as their camera (or a plain tile when they have no picture), then any screen they shared. */
-export function seatsOf(source: Pick<EditSource, 'people'>, doc: EditDoc): PlanSeat[] {
+export function seatsOf(source: Pick<EditSource, 'people'>, doc: EditDoc, /** An added source's id (its own picture settings), null for the take. */ src: string | null = null): PlanSeat[] {
   const out: PlanSeat[] = [];
+  const pic = (id: string, kind: 'camera' | 'screen') => { const p = pictureFor(doc, id, kind, src); return p ? { picture: p } : {}; };
   for (const p of source.people) {
     if (hidden(doc, p.id)) continue;
-    if (p.video) out.push({ id: `${p.id}:camera`, personId: p.id, kind: 'camera', trackId: p.video.trackId });
+    if (p.video) out.push({ id: `${p.id}:camera`, personId: p.id, kind: 'camera', trackId: p.video.trackId, ...pic(p.id, 'camera') });
     else if (p.audio) out.push({ id: `${p.id}:voice`, personId: p.id, kind: 'voice' });
-    if (p.screen) out.push({ id: `${p.id}:screen`, personId: p.id, kind: 'screen', trackId: p.screen.trackId });
+    if (p.screen) out.push({ id: `${p.id}:screen`, personId: p.id, kind: 'screen', trackId: p.screen.trackId, ...pic(p.id, 'screen') });
   }
   return out;
 }
@@ -167,7 +180,7 @@ function tilesFor(seats: PlanSeat[], layout: EditLayout, format: EditDoc['format
     const y = even((r.y / 100) * canvas.h);
     const w = Math.min(even((r.w / 100) * canvas.w, 2), canvas.w - x);
     const h = Math.min(even((r.h / 100) * canvas.h, 2), canvas.h - y);
-    tiles.push({ seatId: seat.id, personId: seat.personId, kind: seat.kind, ...(seat.trackId ? { trackId: seat.trackId } : {}), x, y, w, h, z: r.z ?? 0 });
+    tiles.push({ seatId: seat.id, personId: seat.personId, kind: seat.kind, ...(seat.trackId ? { trackId: seat.trackId } : {}), x, y, w, h, ...(seat.picture ? { picture: seat.picture } : {}), z: r.z ?? 0 });
   });
   // Drawn in this order: a picture-in-picture inset comes after (so over) the large picture. The sort is stable.
   return tiles.sort((a, b) => a.z - b.z).map(({ z: _z, ...tile }) => tile);
@@ -213,11 +226,12 @@ export function skippedOf(_doc: EditDoc): string[] {
 export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resolution = '1080p'): TimelinePlan {
   const all = asSources(sources);
   const canvas = canvasFor(doc.format, resolution);
-  const seats = new Map(all.map((src) => [src.key, seatsOf(src, doc)]));
+  const seats = new Map(all.map((src) => [src.key, seatsOf(src, doc, src.at > 0 ? src.key : null)]));
   const cuts = frameCuts(doc, all);
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
-  const segments = merged(cuts.flatMap((cut) => segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas)));
-  return { canvas, totalFrames, durationSec: totalFrames / FPS, segments, cuts, voices: voicesOf(all, doc), skipped: skippedOf(doc) };
+  const placed = framedTransitions(doc, all, cuts);
+  const segments = withTransitions(splitForPunches(doc, merged(cuts.flatMap((cut) => segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas)))), placed);
+  return { canvas, totalFrames, durationSec: totalFrames / FPS, segments, cuts, voices: voicesOf(all, doc), skipped: skippedOf(doc), joins: audioJoins(placed) };
 }
 
 /**
@@ -233,9 +247,11 @@ export function planSolo(doc: EditDoc, trackId: string, size: { width?: number; 
   const canvas = { w: even(sw * k, 2), h: even(sh * k, 2) };
   const tile: Tile = { seatId: `${personId}:solo`, personId, kind: 'camera', trackId, x: 0, y: 0, w: canvas.w, h: canvas.h };
   const cuts = frameCuts(doc, sources);
+  // Transitions play on each person's own file too: the side from another source is black, so they fade, push or wipe to and from it.
+  const placed = framedTransitions(doc, asSources(sources), cuts);
   return {
     canvas,
     totalFrames: cuts.reduce((sum, c) => sum + c.frames, 0),
-    segments: cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [] })),
+    segments: withTransitions(cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [] })), placed),
   };
 }

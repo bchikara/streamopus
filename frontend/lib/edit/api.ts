@@ -7,9 +7,10 @@ import type { PeakRate } from './timeline';
 
 export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean }
 /** One person in the take. With no separate `audio`, their sound is inside `video` (hasAudio). */
-export interface SourcePerson { id: string; name: string; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
+/** `host`: the show's owner. */
+export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
 export interface EditSource {
-  recordingId: string; sessionKey: string; title: string; /** Length of the take, seconds. */ duration: number;
+  recordingId: string; sessionKey: string; title: string; /** The show's name. */ show?: string; /** Length of the take, seconds. */ duration: number;
   audioOnly: boolean; hasTranscript: boolean; people: SourcePerson[]; program?: MediaRef;
 }
 /** `docHash` changes only when the document does (a rename keeps it); `lastSave` is the id the editor gave the save that stored this. */

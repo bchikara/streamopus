@@ -3,6 +3,9 @@ import { sanitizeLayer, type Layer } from './sceneSchema';
 import { anchoredAt } from './editSounds';
 import { sanitizeCaptions, type EditCaptions } from './captionSchema';
 import { fitMotions, sanitizeMotion, type OverlayMotion } from './overlayMotion';
+import { sanitizeBySource, sanitizePicture, sanitizeZooms } from './pictureSchema';
+import type { EditZoom, PersonPicture, Picture } from './picture';
+import { sanitizeLook, sanitizeTransitions, type EditTransition, type TransitionLook } from './editTransitions';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -19,7 +22,11 @@ export const LAYOUT_KINDS = ['grid', 'speaker', 'solo', 'split', 'pip', 'screen'
 export const LOUDNESS = ['off', '-14', '-16'] as const;
 
 export interface EditClip { id: string; start: number; end: number }
-export interface EditPerson { hidden?: boolean; muted?: boolean; volume?: number }
+export interface EditPerson {
+  hidden?: boolean; muted?: boolean; volume?: number;
+  /** Colour and framing of their camera and shared screen (utils/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
+  /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
+}
 export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
 /** `enter`/`exit`: entry and exit animations (utils/overlayMotion.ts), kept within the span. */
 export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion }
@@ -55,6 +62,12 @@ export interface EditDoc {
    * source's length, set by the server.
    */
   sources?: EditSourceRef[];
+  /** Punch-ins: a zoom on a stretch of SOURCE time (utils/picture.ts); absent when there are none. */
+  zooms?: EditZoom[];
+  /** Transitions at cuts (utils/editTransitions.ts), one per clip they lead into; absent when there are none. */
+  transitions?: EditTransition[];
+  /** The transition "Add" and "Apply to all" use, when the user chose one (else a 0.5 s cross dissolve). */
+  transitionDefault?: TransitionLook;
 }
 export interface EditSourceRef { id: string; at: number; dur: number }
 
@@ -158,6 +171,12 @@ function people(raw: unknown): Record<string, EditPerson> {
     if (typeof value.hidden === 'boolean') p.hidden = value.hidden;
     if (typeof value.muted === 'boolean') p.muted = value.muted;
     if (finite(value.volume)) p.volume = clamp(value.volume, 0, 2);
+    const camera = sanitizePicture(value.camera);
+    const screen = sanitizePicture(value.screen);
+    const bySource = sanitizeBySource(value.bySource);
+    if (camera) p.camera = camera;
+    if (screen) p.screen = screen;
+    if (bySource) p.bySource = bySource;
     out[key.toLowerCase()] = p;
   }
   return out;
@@ -215,6 +234,19 @@ function sounds(raw: unknown[], duration: number, kept: EditClip[]): EditSound[]
 }
 
 
+/** Transitions and the default one, only when present, so an edit without them is stored (and hashed) as before. */
+function transitionKeys(input: Raw, kept: EditClip[]): Pick<EditDoc, 'transitions' | 'transitionDefault'> {
+  const transitions = sanitizeTransitions(input.transitions, kept);
+  const look = sanitizeLook(input.transitionDefault);
+  return { ...(transitions.length ? { transitions } : {}), ...(look ? { transitionDefault: look } : {}) };
+}
+
+/** Punch-ins, only when there are some (so an edit without them hashes as before). */
+function withZooms(raw: unknown, extent: number): { zooms?: EditZoom[] } {
+  const zooms = sanitizeZooms(raw, extent);
+  return zooms.length ? { zooms } : {};
+}
+
 /**
  * A clean EditDoc from whatever the editor sent, or a plain reason when it
  * cannot be used (not an object, no usable clip, more items than an edit may
@@ -251,6 +283,8 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}) },
       // Only present when used, so an edit of one take is stored (and hashed) exactly as before.
       ...(added.length ? { sources: added } : {}),
+      ...withZooms(input.zooms, extent),
+      ...transitionKeys(input, kept),
     };
     return { ok: true, doc };
   } catch {

@@ -1,5 +1,5 @@
 import {
-  AlarmClock, Bell, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
+  AlarmClock, Bell, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
   Layers, Mic, Monitor, MonitorUp, Music, Palette, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { MAX_SLIDES, type Layer, type LayerType } from '@/lib/stage/scene';
@@ -86,7 +86,9 @@ export const SOURCE_GROUPS: SourceGroup[] = [
 ];
 export const CATALOG_TABS: Array<{ id: CatalogTab; label: string }> = [{ id: 'all', label: 'All sources' }, { id: 'capture', label: 'Capture' }, { id: 'media', label: 'Media' }, { id: 'widgets', label: 'Widgets' }, { id: 'designs', label: 'Designs' }];
 
-const ALL = [...capture, ...people, ...media, ...designs, ...nesting, ...cueWidgets, ...linkedWidgets];
+// The video editor's title templates (lib/edit/titles.ts): named in lists, added from the editor's Titles tab, not this catalogue.
+const titleKind: SourceKind = { ...W('title', 'Title', 'Title template', Heading, 'A title template in your brand: opening title, lower third, chapter card, quote or end card.', ['In your brand colours and fonts']), tab: 'media' };
+const ALL = [...capture, ...people, ...media, ...designs, ...nesting, ...cueWidgets, ...linkedWidgets, titleKind];
 export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.map((k) => [k.id, k]));
 
 /**

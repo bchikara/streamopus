@@ -257,7 +257,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
         </div>
       );
     }
-    case 'widget': return <div className="h-full w-full" style={{ fontFamily: brandFont('@body', ctx.brand) }}><WidgetView layer={layer} edit={ctx.mode === 'edit'} now={ctx.clock} /></div>;
+    case 'widget': return <div className="h-full w-full" style={{ fontFamily: brandFont('@body', ctx.brand) }}><WidgetView layer={layer} edit={ctx.mode === 'edit'} now={ctx.clock} title={{ brand: ctx.brand, canvas: ctx.canvas, asset: ctx.asset }} /></div>;
     case 'grid': return <PeopleGrid layer={layer} box={ctx.gridBox.get(layer.id) ?? layer} ctx={ctx} />;
   }
 }

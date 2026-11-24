@@ -40,7 +40,10 @@ export type Placement = Partial<Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' |
 export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
-export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom'] as const;
+export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom', 'title'] as const;
+/** The video editor's title templates (frontend lib/edit/titles.ts): which one, and how its lower third is drawn. */
+export const TITLE_LOOKS = ['opening', 'lower', 'chapter', 'end', 'quote'] as const;
+export const TITLE_STYLES = ['brand', 'bar', 'pill', 'box', 'minimal'] as const;
 
 const MAX_SCENES = 30;
 const MAX_LAYERS = 40;
@@ -103,6 +106,11 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       until: num(p.until, 0, 9e15, 0), hour12: bool(p.hour12, false), tz: /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(String(p.tz)) ? String(p.tz) : 'UTC', current: num(p.current, -1e9, 1e9, 0), target: num(p.target, 1, 1e9, 100),
       color: colour(p.color, '#ffffff'), accent: colour(p.accent, '#C7F000'), background: colour(p.background, '#0A0A0Acc'),
       size: num(p.size, 0.5, 20, 3), speed: num(p.speed, 5, 200, 40), html: str(p.html, 20000),
+      // Only a title has these, so every other widget is cleaned exactly as before.
+      ...(p.kind === 'title' ? {
+        look: oneOf(p.look, TITLE_LOOKS, 'lower'), style: oneOf(p.style, TITLE_STYLES, 'brand'), font: fontProp(p.font),
+        logo: bool(p.logo, false), person: /^[\w-]{1,40}$/.test(String(p.person)) ? String(p.person) : '',
+      } : {}),
     };
   }
 }

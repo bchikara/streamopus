@@ -1,21 +1,28 @@
 'use client';
 
-import { Eye, EyeOff, Volume2, VolumeX } from 'lucide-react';
+import { Eye, EyeOff, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { mixOf, setPerson } from '@/lib/edit/doc';
 import { FOCUS, LIST_CARD } from '@/components/tape/ui';
 import type { Editor } from './editor';
+import { PicturePanel } from './picture/PicturePanel';
+import { pictureUi, usePictureUi } from './picture/pictureUi';
 
 /**
  * Everyone in the take: show or hide their picture, mute them, set how loud
  * they are (0 to 200%). Per-person sound is what podcasters reach for first
  * to fix one loud or quiet guest (Riverside's and Descript's track controls).
  * Dragging the volume is heard live and becomes one undo step on release.
+ * Picture opens that person's colour, framing and punch-ins (picture/PicturePanel.tsx) in place
+ * of the list, the way Riverside opens a speaker's settings from their row.
  */
 
 const TOGGLE = `grid h-8 w-8 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
 
 export function PeoplePanel({ editor }: { editor: Editor }) {
   const { store } = editor;
+  const { open } = usePictureUi();
+  const setOpen = pictureUi.setOpen;
+  if (open && editor.sources.people.some((p) => p.id === open)) return <PicturePanel editor={editor} personId={open} onBack={() => setOpen(null)} />;
   // Everyone in the take and in each added source, once: a person is shown, muted and set by person, in every source they are in.
   const people = editor.sources.people;
   if (people.length === 0) return <p className="p-4 text-[14px] text-[#4A4E55]">Nobody was recorded in this take.</p>;
@@ -35,6 +42,13 @@ export function PeoplePanel({ editor }: { editor: Editor }) {
                 <button type="button" aria-pressed={mix.hidden} aria-label={`${mix.hidden ? 'Show' : 'Hide'} ${p.name}`} title={mix.hidden ? 'Hidden. Show their picture' : 'Hide their picture'} className={TOGGLE}
                   onClick={() => store.commit(setPerson(store.doc, p.id, { hidden: !mix.hidden }), `${mix.hidden ? 'Showed' : 'Hid'} ${p.name}`)}>
                   {mix.hidden ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
+                </button>
+              )}
+              {hasPicture && (
+                <button type="button" aria-label={`${p.name}’s picture: colour, framing, punch-ins`} title="Colour, framing and punch-ins" className={`${TOGGLE} relative`} data-testid="edit-person-picture"
+                  onClick={() => setOpen(p.id)}>
+                  <SlidersHorizontal size={15} aria-hidden />
+                  {(store.doc.people[p.id]?.camera || store.doc.people[p.id]?.screen || store.doc.people[p.id]?.bySource) && <span aria-label="Adjusted" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-black bg-[#C7F000]" />}
                 </button>
               )}
               {hasSound && (

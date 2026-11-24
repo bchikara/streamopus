@@ -109,7 +109,7 @@ export function motionOf(layer: Layer, scenes: Scene[], depth = 0): Motion {
     const kind = String(layer.props.kind);
     if (kind === 'custom') return 'live';
     if (kind === 'ticker') return 'frame';
-    return TIMED_WIDGETS.includes(kind) || !['lowerThird', 'goal'].includes(kind) ? 'tenths' : 'static';
+    return TIMED_WIDGETS.includes(kind) || !['lowerThird', 'goal', 'title'].includes(kind) ? 'tenths' : 'static';
   }
   if (layer.type !== 'scene') return 'static';
   const child = depth < 3 ? scenes.find((s) => s.id === String(layer.props.sceneId)) : undefined;

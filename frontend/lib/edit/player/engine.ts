@@ -4,6 +4,8 @@ import { flowsInto, nextJump, steer, type Jump } from '../playback';
 import type { EditSource } from '../api';
 import { AudioGraph, Channel, channelsOf, type ChannelStatus } from './channel';
 import { SoundBed } from './soundBed';
+import { TransitionDriver, type TransitionView } from './transition';
+import { showsBoth } from '../transitions';
 
 /**
  * Plays the take as edited.
@@ -30,6 +32,13 @@ import { SoundBed } from './soundBed';
  * play; when the next cut changes source, the arriving source's channels are
  * already seeked to where they start (`cue`) while they wait, so the change
  * is a start and not a seek, and the leaving ones fade out and stop.
+ *
+ * Transitions (player/transition.ts): during a dissolve, push or wipe the far
+ * side of the cut plays too. The waiting deck is readied half a transition
+ * early and started by the driver; at the cut the decks swap without stopping
+ * the one that leaves, which plays on until the window ends; the driver owns
+ * whatever plays the other source's side, and `view()` tells the preview what
+ * to draw.
  */
 
 export interface PlayerState {
@@ -70,10 +79,15 @@ export class PlayerEngine {
   private stateKey = '';
   private readonly stateSubs = new Set<() => void>();
   private readonly timeSubs = new Set<(t: number) => void>();
+  private readonly transitions: TransitionDriver;
+  private readonly takeDuration: number;
 
   constructor(source: EditSource, doc: EditDoc) {
     this.doc = doc;
     this.total = totalLength(doc);
+    this.takeDuration = source.duration;
+    this.transitions = new TransitionDriver(this.channels, () => this.plan());
+    this.transitions.setDoc(doc, this.takeDuration);
     this.addChannels(channelsOf(source));
     this.state = { playing: false, waiting: false, rate: 1, status: {} };
     this.sounds = new SoundBed(this.graph, doc);
@@ -94,6 +108,8 @@ export class PlayerEngine {
   /** For measuring (tests only): the audio context and the speech and added-sound buses, to listen to. */
   taps(): { ctx: AudioContext | null; speech: GainNode | null; sounds: GainNode | null; ready: Promise<boolean> } { return { ctx: this.graph.ctx, speech: this.graph.speech, sounds: this.graph.sounds, ready: this.graph.ready }; }
   attach(channel: string, host: HTMLElement | null): void { this.channels.find((c) => c.spec.id === channel)?.attach(host); }
+  /** The transition showing now, for the preview to draw (null outside one). */
+  transitionView(): TransitionView | null { return this.transitions.view(this.t); }
   /** For measuring sync: every active element's time against where the clock wants it. */
   probe(): Array<{ id: string; error: number; status: ChannelStatus }> {
     const pos = locate(this.doc, this.t);
@@ -128,6 +144,7 @@ export class PlayerEngine {
   setDoc(doc: EditDoc): void {
     this.doc = doc;
     this.total = totalLength(doc);
+    this.transitions.setDoc(doc, this.takeDuration);
     this.sounds.setDoc(doc, this.total);
     this.applyMix();
     this.moveTo(Math.min(this.t, this.total), true);
@@ -196,10 +213,14 @@ export class PlayerEngine {
     this.jump = nextJump(this.doc, this.index);
     if (!this.jump) return;
     const now = this.doc.clips[this.index]?.start ?? 0;
+    // With a dissolve, push or wipe at this cut the far side starts half a transition early (transition.ts).
+    const into = this.transitions.into(this.jump.index);
+    const to = into ? this.transitions.incomingStart(into) : this.jump.to;
+    const busy = this.transitions.claimsStandby(this.t);
     for (const c of this.channels) {
-      const local = this.jump.to - c.spec.offset;
+      const local = to - c.spec.offset;
       if (!c.needed || !here(c, this.jump.to) || local >= c.end - END_SEC) continue;
-      if (here(c, now)) c.prepare(local); else c.cue(local);
+      if (!here(c, now)) c.cue(local); else if (!busy) c.prepare(local);
     }
   }
 
@@ -207,17 +228,23 @@ export class PlayerEngine {
   private cross(pos: Span): void {
     const from = this.doc.clips[this.index]?.start ?? 0;
     const go = this.playing && this.rate > 0 && !this.holding;
+    const tr = this.transitions.into(pos.index);
+    // Both sides show: what leaves plays on (the driver stops it when the window ends) and what arrives is already running.
+    const both = Boolean(tr && showsBoth(tr.kind));
     for (const c of this.channels) {
       if (c.failed) continue;
       const local = pos.clip.start - c.spec.offset;
       const arriving = here(c, pos.clip.start);
       const leaving = here(c, from);
-      if (leaving && !arriving) { c.leave(); continue; }
+      if (leaving && !arriving) { if (!both) c.leave(); continue; }
       if (!arriving) continue;
       if (!leaving) {
-        if (c.cuedAt(local)) { if (go && c.needed) this.start(c); } else if (c.needed) c.seek(c.deck, local);
+        if (both && c.near(c.deck, local)) { c.away = false; if (go && c.needed && c.deck.el.paused) this.start(c); } else if (c.cuedAt(local)) { if (go && c.needed) this.start(c); } else if (c.needed) c.seek(c.deck, local);
+      } else if (both && c.near(c.standby, local)) {
+        c.swap('keep');
+        if (go && c.needed && c.deck.el.paused) this.start(c);
       } else if (c.standbyReadyAt(local)) {
-        c.swap();
+        c.swap(tr ? 'dip' : 'cut');
         if (go && c.needed) this.start(c);
       } else if (c.needed) c.seek(c.deck, local);
     }
@@ -247,6 +274,7 @@ export class PlayerEngine {
     }
     this.arm(now);
     this.follow(locate(this.doc, this.t) ?? pos);
+    this.transitions.update(this.t, this.playing && !this.holding, this.rate);
     this.sounds.update(this.t, this.playing && this.rate === 1 && !this.holding);
     this.publish();
   }
@@ -272,6 +300,8 @@ export class PlayerEngine {
     const live: Channel[] = [];
     for (const c of this.channels) {
       const el = c.deck.el;
+      // Playing the other source's side of a transition: the driver holds it.
+      if (this.transitions.holds(c, this.t)) continue;
       // Channels of another source wait (a cued one keeps its place for the next change of source).
       if (!here(c, pos.source)) {
         if (!el.paused && !c.away) el.pause();

@@ -7,7 +7,9 @@ import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { seatsOf } from './seats';
 import { Tile } from './Tile';
+import { lookOf } from '../picture/look';
 import { Transport } from './Transport';
+import { TransitionLayer } from './TransitionLayer';
 
 /**
  * The preview: the take as edited, on the chosen canvas, with the transport
@@ -53,8 +55,9 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
     <section ref={shell} aria-label="Preview" className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#ECEDEF] [&:fullscreen]:bg-black">
       <div ref={fit.ref} className="grid min-h-0 flex-1 place-items-center overflow-hidden p-3">
         <div data-canvas={format} className="relative overflow-hidden rounded-[10px] bg-[#121316]" style={{ width: fit.w || undefined, aspectRatio: `${canvas.w} / ${canvas.h}`, containerType: 'inline-size' }}>
-          <div data-layer="people" className="absolute inset-0">
-            {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} />)}
+          <div data-layer="people" className="absolute inset-0 isolate">
+            {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} look={lookOf(store.doc, seat, here.id, at)} />)}
+            <TransitionLayer editor={editor} />
             {seats.length === 0 && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">{here.source ? 'Everyone is hidden. Show someone in People.' : editor.sources.gone(here.id) ? 'This part comes from a file that is no longer in the show. Delete it or replace it from Media.' : `Opening ${editor.sources.name(here.id)}…`}</p>}
           </div>
           {overlay && <div data-layer="overlay" className="pointer-events-none absolute inset-0">{overlay}</div>}

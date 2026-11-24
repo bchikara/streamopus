@@ -12,11 +12,17 @@
 
 import type { Layer } from '@/lib/stage/scene';
 import type { EditCaptions } from './captionLook';
+import type { EditZoom, PersonPicture, Picture } from './picture';
+import type { EditTransition, TransitionLook } from './transitions';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
 export interface EditClip { id: string; start: number; end: number }
-export interface EditPerson { hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number }
+export interface EditPerson {
+  hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number;
+  /** Colour and framing of their camera and shared screen (lib/edit/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
+  /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
+}
 export interface EditLayout { id: string; at: number; kind: LayoutKind; focus?: string }
 export type MotionKind = 'fade' | 'rise' | 'slide' | 'pop' | 'wipe' | 'typewriter';
 /** The side a slide or wipe comes in from (entry) or goes out to (exit). */
@@ -52,6 +58,12 @@ export interface EditDoc {
    * Mirrors backend utils/editSchema.ts; lib/edit/sources.ts adds and places them.
    */
   sources?: EditSourceRef[];
+  /** Punch-ins: a zoom on a stretch of SOURCE time (lib/edit/picture.ts); absent when there are none. */
+  zooms?: EditZoom[];
+  /** Transitions at cuts (lib/edit/transitions.ts), one per clip they lead into; absent when there are none. */
+  transitions?: EditTransition[];
+  /** What Add and Apply to all use, when the user chose one (else a 0.5 s cross dissolve). */
+  transitionDefault?: TransitionLook;
 }
 export interface EditSourceRef { id: string; at: number; dur: number }
 
@@ -271,7 +283,7 @@ export function layoutAt(doc: EditDoc, source: number): EditLayout {
 }
 
 /** How a person is shown and heard, with the defaults filled in. */
-export function mixOf(doc: EditDoc, personId: string): Required<EditPerson> {
+export function mixOf(doc: EditDoc, personId: string): Required<Pick<EditPerson, 'hidden' | 'muted' | 'volume'>> {
   const p = doc.people[personId] ?? {};
   return { hidden: p.hidden === true, muted: p.muted === true, volume: typeof p.volume === 'number' ? clamp(p.volume, 0, 2) : 1 };
 }

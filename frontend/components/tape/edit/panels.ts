@@ -15,6 +15,12 @@ import { VERSIONS_PANEL, VersionsPanel } from './versions/VersionsPanel';
 import { Clapperboard } from 'lucide-react';
 import { MEDIA_PANEL } from './sources/ops';
 import { MediaPanel } from './sources/MediaPanel';
+import { Blend } from 'lucide-react';
+import { TRANSITIONS_PANEL } from './transitions/ops';
+import { TransitionsPanel } from './transitions/TransitionsPanel';
+import { Heading } from 'lucide-react';
+import { TITLES_PANEL } from './titles/ops';
+import { TitlesPanel } from './titles/TitlesPanel';
 
 /**
  * The right-hand panels. To add one (Transcript, Captions, Music,
@@ -27,7 +33,9 @@ export const SIDE_PANELS: SidePanel[] = [
   { id: 'transcript', label: 'Transcript', Icon: FileText, Panel: EditorTranscript },
   { id: CAPTIONS_PANEL, label: 'Captions', Icon: Captions, Panel: CaptionsPanel },
   { id: LAYOUT_PANEL, label: 'Layout', Icon: LayoutGrid, Panel: LayoutPanel },
+  { id: TITLES_PANEL, label: 'Titles', Icon: Heading, Panel: TitlesPanel },
   { id: ADDED_PANEL, label: 'Added', Icon: Layers, Panel: AddedPanel },
+  { id: TRANSITIONS_PANEL, label: 'Transitions', Icon: Blend, Panel: TransitionsPanel },
   { id: SOUND_PANEL, label: 'Sound', Icon: Music, Panel: SoundPanel },
   { id: VERSIONS_PANEL, label: 'Versions', Icon: History, Panel: VersionsPanel },
 ];

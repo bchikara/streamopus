@@ -112,7 +112,8 @@ export class AudioGraph {
   close(): void { if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => undefined); }
 }
 
-const FADE_SEC = 0.008;
+/** The sound crossfade at a cut: 20 ms, as the export makes it (backend services/export/planAudio.ts CUT_FADE_SAMPLES). */
+const FADE_SEC = 0.02;
 
 export class Channel {
   readonly decks: Deck[] = [];
@@ -186,10 +187,26 @@ export class Channel {
 
   /** Gets the waiting deck ready at a source time (makes it on first use). */
   prepare(source: number): void {
-    if (this.failed) return;
-    if (this.decks.length < 2) { this.decks.push(this.makeDeck(false)); if (!this.out) this.decks[1].el.volume = Math.min(1, this.volume); }
-    const d = this.standby;
+    const d = this.ensureStandby();
     if (d && (d.target === null || Math.abs(d.target - source) > 0.001)) this.seek(d, source);
+  }
+
+  /** The waiting deck, made if this channel has none yet (a transition shows both decks at once). */
+  ensureStandby(): Deck | undefined {
+    if (this.failed) return undefined;
+    if (this.decks.length < 2) { this.decks.push(this.makeDeck(false)); if (!this.out) this.decks[1].el.volume = Math.min(1, this.volume); }
+    return this.standby;
+  }
+
+  /** A deck's sound level, eased over a few milliseconds (transitions set it every frame). */
+  level(deck: Deck, value: number): void {
+    const ctx = this.graph.ctx;
+    if (deck.gain && ctx) deck.gain.gain.setTargetAtTime(value, ctx.currentTime, 0.004);
+  }
+
+  /** True when `deck` shows about `source` and can be drawn (it is already playing through a transition). */
+  near(deck: Deck | undefined, source: number, within = 0.15): boolean {
+    return Boolean(deck && Math.abs(deck.el.currentTime - source) <= within && deck.el.readyState >= 2 && !deck.el.seeking);
   }
 
   /** True when the waiting deck sits at `source`, loaded and still. */
@@ -223,18 +240,23 @@ export class Channel {
     window.setTimeout(() => { if (this.away) el.pause(); g.gain.setTargetAtTime(1, ctx.currentTime, 0.002); }, 30);
   }
 
-  /** The waiting deck takes over (picture swaps, sound cross-fades over a few milliseconds so the cut does not click). */
-  swap(): void {
+  /**
+   * The waiting deck takes over (picture swaps, sound cross-fades over a few milliseconds so the cut does not click).
+   * In a transition (player/transition.ts) the deck that leaves keeps playing (`keep`) and the transition sets both
+   * levels itself; under a dip the arriving deck starts silent (`dip`) and the transition brings it up.
+   */
+  swap(mode: 'cut' | 'keep' | 'dip' = 'cut'): void {
     const from = this.deck;
     this.active = 1 - this.active;
     const to = this.deck;
-    from.el.pause();
+    if (mode !== 'keep') from.el.pause();
     from.el.style.opacity = '0';
     to.el.style.opacity = '1';
+    this.steering = false;
+    if (mode === 'keep') return;
     const now = this.graph.ctx?.currentTime ?? 0;
     from.gain?.gain.setTargetAtTime(0, now, FADE_SEC / 3);
-    to.gain?.gain.setTargetAtTime(1, now, FADE_SEC / 3);
-    this.steering = false;
+    to.gain?.gain.setTargetAtTime(mode === 'dip' ? 0 : 1, now, FADE_SEC / 3);
   }
 
   destroy(): void {

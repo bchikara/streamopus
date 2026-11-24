@@ -19,12 +19,17 @@ export type AudioFormat = 'wav' | 'mp3' | 'm4a';
  */
 export const TRUE_PEAK_DB = -1;
 /**
- * Half the length of the crossfade at a cut (4 ms each side of the join, 8 ms
+ * Half the length of the crossfade at a cut (10 ms each side of the join, 20 ms
  * in all). Most cuts made by deleting words land in sound, so the sound before
  * the cut is faded into the sound after it instead of stepping from one to the
  * other. Clips that touch in the take are one run and play straight through.
+ * Why 20 ms (research 2026-11-23): REAPER's automatic fade and Avid's advice for
+ * click-free punch-ins are about 10 ms, dialogue editors batch-fade at up to
+ * 30 ms, Descript fades a few samples; 8 ms still let a low voice (100 Hz, a
+ * 10 ms cycle) step at a cut, and much past 30 ms the cut sound starts to be
+ * heard. The preview uses the same length (player/channel.ts FADE_SEC).
  */
-export const CUT_FADE_SAMPLES = 192;
+export const CUT_FADE_SAMPLES = 480;
 
 /** Equal-power crossfade gains at step `n` of `total`: what leaves is multiplied by `out`, what arrives by `in` (out^2 + in^2 = 1). */
 export function crossfadeGains(n: number, total: number): { out: number; in: number } {

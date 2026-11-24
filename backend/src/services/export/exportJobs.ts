@@ -8,6 +8,7 @@ import { AUDIO_EXT, AUDIO_MIME, plannedSounds, sliceCuts, type AudioFormat } fro
 import { planChunks } from './planChunks';
 import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
 import { mixAudio, slicePerson, type Loudness } from './renderAudio';
+import { audioJoins, framedTransitions, type AudioJoin } from './planTransitions';
 import { voiceInput } from './cleanVoices';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
 import { loadOverlayKit } from './overlayKit';
@@ -40,7 +41,7 @@ const NOT_4K = 'These recordings are not sharp enough for 4K. Choose 1080p.';
 const NOTHING = 'This edit has nothing in it to export.';
 
 /** Each voice's edited sound as a raw file in the work folder. A file already there (an export picked up again) is kept. */
-async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: number, inputs: Map<string, PreparedInput>, e: JobEnv, report: Report) {
+async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: number, inputs: Map<string, PreparedInput>, e: JobEnv, report: Report, joins: AudioJoin[]) {
   const out: Array<{ path: string; channels: number; gain: number; personId: string }> = [];
   for (const [i, v] of voices.entries()) {
     // Sound clean-up (cleanVoices.ts): the cleaned copy of this person's sound when the edit asks for it.
@@ -48,7 +49,7 @@ async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: numb
     const channels = Math.min(2, Math.max(1, input.probe.audio?.channels ?? 1));
     // A person can be in several sources: each source's sound of them is its own file, silent where another source plays.
     const file = path.join(e.workDir, `voice_${v.source}_${v.personId}.pcm`);
-    if (!fs.existsSync(file)) await slicePerson(input.input, channels, sliceCuts(cutsOfSource(cuts, v.source)), totalSamples, file, e, span(report, i / voices.length, (i + 1) / voices.length), input.probe.audio?.leadSec ?? 0);
+    if (!fs.existsSync(file)) await slicePerson(input.input, channels, sliceCuts(cutsOfSource(cuts, v.source)), totalSamples, file, e, span(report, i / voices.length, (i + 1) / voices.length), input.probe.audio?.leadSec ?? 0, joins);
     out.push({ path: file, channels, gain: v.gain, personId: v.personId });
   }
   report(1);
@@ -68,7 +69,7 @@ async function makeMix(e: JobEnv, plan: ReturnType<typeof planTimeline>, inputs:
     return (JSON.parse(fs.readFileSync(note, 'utf8')) as { loudness?: Loudness }).loudness;
   }
   const totalSamples = plan.totalFrames * SAMPLES_PER_FRAME;
-  const voices = await sliceVoices(plan.voices, plan.cuts, totalSamples, inputs, e, span(report, 0, 0.5));
+  const voices = await sliceVoices(plan.voices, plan.cuts, totalSamples, inputs, e, span(report, 0, 0.5), plan.joins);
   const added = await prepareSounds(plannedSounds(e.doc, plan.durationSec), e.workDir, e.signal);
   // Video overlays are heard too: each one's sound, placed on the edit, joins the mix after the added sounds.
   const media = await videoOverlays(e, plan.cuts);
@@ -143,7 +144,7 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
   let soundPath: string | null = null;
   if (soundId) {
     const voice: Voice = { personId: p.id, name: p.name, trackId: soundId, gain: 1, source: w.source };
-    const [sliced] = await sliceVoices([voice], cuts, totalFrames * SAMPLES_PER_FRAME, inputs, e, () => undefined);
+    const [sliced] = await sliceVoices([voice], cuts, totalFrames * SAMPLES_PER_FRAME, inputs, e, () => undefined, audioJoins(framedTransitions(e.doc, e.sources, cuts)));
     const format: AudioFormat = p.video ? 'm4a' : 'wav';
     soundPath = path.join(e.workDir, `track_${w.source}_${p.id}.${AUDIO_EXT[format]}`);
     await mixAudio({ voices: [sliced], sounds: [], totalSamples: totalFrames * SAMPLES_PER_FRAME, loudness: 'raw', format, outPath: soundPath }, e, next(1));

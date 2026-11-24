@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { Brand } from '@/lib/stage/brand';
 import type { Layer } from '@/lib/stage/scene';
+import { TitleView } from './TitleView';
 
 /**
  * Widgets Cue draws itself, inside the scene renderer, so they appear in the
@@ -87,10 +89,14 @@ function GoalBar({ p }: { p: Layer['props'] }) {
   );
 }
 
-/** `now`: the time the widgets read, in ms, instead of the wall clock (the video editor runs them on the edit's own time). */
-export function WidgetView({ layer, edit, now }: { layer: Layer; edit: boolean; now?: number }) {
+/**
+ * `now`: the time the widgets read, in ms, instead of the wall clock (the video editor runs them on the edit's own time).
+ * `title`: what a title template (the video editor's) needs from the stage: brand kit, canvas size, asset links.
+ */
+export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: boolean; now?: number; title?: { brand: Brand; canvas: { w: number; h: number }; asset: (src: string) => string } }) {
   const p = layer.props;
   switch (String(p.kind)) {
+    case 'title': return title ? <TitleView layer={layer} {...title} /> : null;
     case 'clock': return <ClockView p={p} at={now} />;
     case 'lowerThird': return <LowerThird p={p} />;
     case 'ticker': return <Ticker p={p} id={layer.id} />;

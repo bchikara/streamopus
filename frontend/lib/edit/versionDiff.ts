@@ -36,6 +36,11 @@ export function describeVersion(v: EditDoc, now: EditDoc, takeLength: number): s
   if (v.layouts.length === now.layouts.length && JSON.stringify(v.layouts) !== JSON.stringify(now.layouts)) out.push('different layouts');
   if (v.sounds.length === now.sounds.length && JSON.stringify(v.sounds) !== JSON.stringify(now.sounds)) out.push('sounds set differently');
   if (v.overlays.length === now.overlays.length && JSON.stringify(v.overlays) !== JSON.stringify(now.overlays)) out.push('added layers set differently');
+  const tv = v.transitions ?? [];
+  const tn = now.transitions ?? [];
+  const tr = more(tv.length - tn.length, 'transition');
+  if (tr) out.push(tr);
+  else if (JSON.stringify(tv) !== JSON.stringify(tn)) out.push('transitions set differently');
   if (JSON.stringify(v.people) !== JSON.stringify(now.people)) out.push('people shown or heard differently');
   if (v.audio.loudness !== now.audio.loudness) out.push(v.audio.loudness === 'off' ? 'loudness not evened out' : `loudness ${v.audio.loudness} LUFS`);
   return out;

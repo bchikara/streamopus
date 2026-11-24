@@ -6,6 +6,7 @@ import type { Editor } from './editor';
 import { copyToClipboard, deleteOverlay, deleteSection, duplicateOverlay, orderOverlay, pasteOverlay } from './overlays/ops';
 import type { TimelineView } from './timeline/useTimelineView';
 import { deleteSound, duplicateSound, splitSoundAtPlayhead } from './sound/ops';
+import { removeTransition } from './transitions/ops';
 
 /**
  * The editor's keyboard (listed for people in shortcuts.ts). Keys do nothing
@@ -21,6 +22,7 @@ function handleAdded(e: KeyboardEvent, editor: Editor, key: string, mod: boolean
   const sel = editor.selection;
   if (mod && key === 'v' && !e.shiftKey) { pasteOverlay(editor); return true; }
   if (sel?.kind === 'layout' && !mod && (key === 'Backspace' || key === 'Delete')) { deleteSection(editor, sel.id); return true; }
+  if (sel?.kind === 'join' && !mod && (key === 'Backspace' || key === 'Delete')) { removeTransition(editor, sel.id); return true; }
   // A selected sound: Delete, Cmd/Ctrl+D, and S splits the sound alone (Riverside: with a track selected, split cuts that track).
   if (sel?.kind === 'sound') {
     if (!mod && (key === 'Backspace' || key === 'Delete')) { deleteSound(editor, sel.id); return true; }

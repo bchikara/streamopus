@@ -17,6 +17,8 @@ import type { EditorKit } from './kit';
 import { deleteOverlay, duplicateOverlay, orderOverlay } from './ops';
 import { fitToMedia, Timing } from './Timing';
 import { Animation } from './Animation';
+import { TitleFields } from '../titles/TitleFields';
+import { isTitle } from '@/lib/edit/titles';
 
 /**
  * Settings of one added source: the scene editor's own fields (Figma's design
@@ -133,7 +135,7 @@ export function OverlayInspector({ editor, overlay, kit }: { editor: Editor; ove
         <Section title="When it shows"><Timing editor={editor} overlay={overlay} /></Section>
         <Section title="Animation"><Animation editor={editor} overlay={overlay} /></Section>
         <Section title={`${kind.label} settings`}>
-          {timed ? <TimedWidgetFields layer={layer} preview={preview} commit={commit} /> : layer.type === 'widget' ? <WidgetFields layer={layer} preview={preview} commit={commit} /> : <SourceFields layer={layer} preview={preview} commit={commit} onTest={noTest} scenes={kit.scenes} />}
+          {isTitle(layer) ? <TitleFields layer={layer} format={store.doc.format} preview={preview} commit={commit} /> : timed ? <TimedWidgetFields layer={layer} preview={preview} commit={commit} /> : layer.type === 'widget' ? <WidgetFields layer={layer} preview={preview} commit={commit} /> : <SourceFields layer={layer} preview={preview} commit={commit} onTest={noTest} scenes={kit.scenes} />}
         </Section>
         {layer.type === 'video' && <Sound layer={layer} preview={preview} commit={commit} />}
         <Place layer={layer} preview={preview} commit={commit} />

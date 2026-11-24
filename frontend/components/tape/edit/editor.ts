@@ -6,8 +6,8 @@ import type { EditorOps } from './useEditorOps';
 import type { WordSource } from './captions/takeWords';
 import type { SourceSet } from './sources/useSources';
 
-/** What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), a layout section (doc.layouts), or an added sound (doc.sounds). */
-export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | { kind: 'overlay'; id: string } | { kind: 'layout'; id: string } | { kind: 'sound'; id: string } | null;
+/** What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), a layout section (doc.layouts), an added sound (doc.sounds), or a cut between two clips (`id`: the clip after it; its transition is in doc.transitions). */
+export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | { kind: 'overlay'; id: string } | { kind: 'layout'; id: string } | { kind: 'sound'; id: string } | { kind: 'join'; id: string } | null;
 
 /**
  * Everything a part of the editor needs, in one object: the take, the

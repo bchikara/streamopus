@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import type { ChannelStatus } from '@/lib/edit/player/channel';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
 import type { SeatRect } from '@/lib/edit/layout';
+import { PictureFrame, type PictureLook } from '../picture/PictureFrame';
 
 /**
  * One person (or their shared screen) on the preview canvas. Feedback lives
@@ -30,7 +31,7 @@ function useLasting(on: boolean, ms: number): boolean {
 
 const box = (r: SeatRect) => ({ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` });
 
-export function Tile({ seat, rect, status, player }: { seat: TileSeat; rect: SeatRect; status: ChannelStatus | undefined; player: PlayerEngine }) {
+export function Tile({ seat, rect, status, player, look = null }: { seat: TileSeat; rect: SeatRect; status: ChannelStatus | undefined; player: PlayerEngine; /** Colour and framing (picture/look.ts). */ look?: PictureLook | null }) {
   const { visual } = seat;
   const host = useCallback((el: HTMLDivElement | null) => { if (visual) player.attach(visual, el); }, [player, visual]);
   const shown = rect.w > 0 && rect.h > 0;
@@ -39,7 +40,7 @@ export function Tile({ seat, rect, status, player }: { seat: TileSeat; rect: Sea
   return (
     <div data-seat={seat.id} data-status={status ?? 'idle'} className="absolute overflow-hidden bg-[#2B2E33] transition-[left,top,width,height,opacity] duration-200 ease-out motion-reduce:transition-none"
       style={{ ...box(rect), borderRadius: rect.w >= 100 && rect.h >= 100 ? 0 : '1.2cqw', opacity: shown ? 1 : 0, visibility: shown ? 'visible' : 'hidden', zIndex: rect.z, boxShadow: rect.z ? '0 0.3cqw 1.2cqw rgba(0,0,0,0.45)' : undefined }}>
-      <div ref={host} className="absolute inset-0" style={{ visibility: noPicture ? 'hidden' : 'visible' }} />
+      <div className="absolute inset-0" style={{ visibility: noPicture ? 'hidden' : 'visible' }}><PictureFrame look={look} hostRef={host} /></div>
       {noPicture && (
         <div className="absolute inset-0 grid place-items-center">
           <span className="grid aspect-square w-[22%] min-w-[28px] place-items-center rounded-full bg-[#C7F000] font-semibold text-[#0B0A0A]" style={{ fontSize: `${Math.max(1.4, rect.w * 0.09)}cqw` }} aria-hidden>{seat.name.charAt(0).toUpperCase()}</span>

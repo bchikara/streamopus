@@ -12,6 +12,7 @@
 import type { Layer } from '@/lib/stage/scene';
 import { editedToSource, locate, rangeAt, round3, totalLength, MIN_CLIP_SEC, type EditDoc, type EditFormat, type EditOverlay } from './doc';
 import { pieces, sourceEndAt, type Piece } from './anchor';
+import { isTitle, refitTitle } from './titles';
 
 const EPS = 0.0005;
 /** How long a new overlay stays unless it has a length of its own (Camtasia's default; a lower third reads in about this long). */
@@ -161,8 +162,8 @@ export function refitLayer(layer: Layer, from: EditFormat, to: EditFormat): Laye
   return { ...layer, y: round3(y), h: round3(h) };
 }
 
-/** The edit on another canvas: every overlay is re-placed for it. */
+/** The edit on another canvas: every overlay is re-placed for it (a title template inside that canvas's safe area, lib/edit/titles.ts). */
 export function withFormat(doc: EditDoc, format: EditFormat): EditDoc {
   if (doc.format === format) return doc;
-  return { ...doc, format, overlays: doc.overlays.map((o) => ({ ...o, layer: refitLayer(o.layer, doc.format, format) })) };
+  return { ...doc, format, overlays: doc.overlays.map((o) => ({ ...o, layer: isTitle(o.layer) ? refitTitle(o.layer, doc.format, format) : refitLayer(o.layer, doc.format, format) })) };
 }

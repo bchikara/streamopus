@@ -13,12 +13,15 @@ import User from '../models/User';
 type Id = mongoose.Types.ObjectId;
 
 export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean }
-export interface SourcePerson { id: string; name: string; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
+/** `host`: the show's owner (a lower third's role starts as "Host"). */
+export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }
 export interface EditSource {
   recordingId: string;
   /** What /dashboard/library/<key> uses for this take's session (libraryController). */
   sessionKey: string;
   title: string;
+  /** The show's name, for an opening title. */
+  show?: string;
   /** Seconds, the longest track. Recording.duration (also kept to the millisecond) is the fallback before any track is ready. */
   duration: number;
   audioOnly: boolean;
@@ -104,18 +107,21 @@ export async function buildEditSource(recording: OwnedRecording): Promise<EditSo
   const program = tracks.find((t) => t.sourceType === 'program');
   const personal = tracks.filter((t) => t.sourceType !== 'program' && t.participantId);
   const ids = Array.from(new Set(personal.map((t) => String(t.participantId))));
-  const [names, transcript] = await Promise.all([
+  const [names, transcript, show] = await Promise.all([
     namesFor(ids, recording),
     recording.transcriptId ? Promise.resolve(true) : Transcript.exists({ recordingId: recording._id }),
+    Project.findById(recording.projectId).select('name userId').lean<{ name?: string; userId?: Id }>(),
   ]);
+  const owner = show?.userId ? String(show.userId) : '';
   return {
     recordingId: String(recording._id),
     sessionKey: recording.sessionId ? String(recording.sessionId) : `rec-${recording._id}`,
     title: recording.name,
+    ...(show?.name ? { show: show.name } : {}),
     duration: longest(tracks) || recording.duration || 0,
     audioOnly: Boolean(recording.audioOnly) || (tracks.length > 0 && !tracks.some((t) => t.type === 'video')),
     hasTranscript: Boolean(transcript),
-    people: ids.map((id) => personFrom(id, names.get(id) ?? 'Guest', personal.filter((t) => String(t.participantId) === id))),
+    people: ids.map((id) => ({ ...personFrom(id, names.get(id) ?? 'Guest', personal.filter((t) => String(t.participantId) === id)), ...(id === owner ? { host: true } : {}) })),
     ...(program ? { program: ref(program) } : {}),
   };
 }
