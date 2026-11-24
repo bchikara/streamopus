@@ -1,14 +1,13 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check, Keyboard, Loader2, Redo2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Check, Keyboard, Loader2, Redo2, Undo2 } from 'lucide-react';
 import { Editable } from '../home/Editable';
-import { DIALOG, FOCUS, KBD } from '../ui';
+import { FOCUS } from '../ui';
 import type { EditSource } from '@/lib/edit/api';
 import { ExportButton } from './export/ExportButton';
-import { SHORTCUTS } from './shortcuts';
 import type { EditStore, SaveState } from './useEditDoc';
 
 /**
@@ -107,35 +106,6 @@ export function ConflictBar({ onKeep }: { onKeep: () => void }) {
       <span className="flex-1">This edit was changed in another tab or on another device. Your changes here aren’t saved yet.</span>
       <button type="button" onClick={() => window.location.reload()} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 font-semibold text-black ${FOCUS}`}>Load the newer version</button>
       <button type="button" onClick={onKeep} className={`rounded-full border-[1.5px] border-[#7A1A0B] px-3 py-1 font-semibold ${FOCUS}`}>Keep mine</button>
-    </div>
-  );
-}
-
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    close.current?.focus();
-    return () => before?.focus?.();
-  }, []);
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-6" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onKeyDown={(e) => { if (e.key === 'Escape' || e.key === '?') { e.stopPropagation(); onClose(); } if (e.key === 'Tab') { e.preventDefault(); close.current?.focus(); } }} className={`${DIALOG} max-h-full w-full max-w-[860px] overflow-y-auto p-6`}>
-        <div className="flex items-center justify-between">
-          <h2 className="font-tape-display text-[22px] font-medium tracking-[-0.02em]">Keyboard shortcuts</h2>
-          <button ref={close} type="button" onClick={onClose} aria-label="Close" className={TOOL}><X size={18} aria-hidden /></button>
-        </div>
-        <div className="mt-4 grid gap-x-8 gap-y-5 md:grid-cols-3">
-          {SHORTCUTS.map((g) => (
-            <section key={g.group} aria-label={g.group}>
-              <h3 className="text-[13px] font-semibold text-[#6B6F76]">{g.group}</h3>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2 text-[13px]">
-                {g.keys.map(([k, v]) => <Fragment key={k}><dt><kbd className={KBD}>{k}</kbd></dt><dd className="text-[#2B2E33]">{v}</dd></Fragment>)}
-              </dl>
-            </section>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

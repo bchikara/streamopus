@@ -80,7 +80,14 @@ export interface EditDoc {
   transitions?: EditTransition[];
   /** What Add and Apply to all use, when the user chose one (else a 0.5 s cross dissolve). */
   transitionDefault?: TransitionLook;
+  /**
+   * The edit's own markers (lib/edit/markers.ts), anchored to SOURCE time; absent until the first
+   * marker change, while the take's marked moments are shown in their place.
+   */
+  markers?: EditMarker[];
 }
+export type MarkerColor = 'lime' | 'red' | 'blue' | 'orange' | 'purple' | 'grey';
+export interface EditMarker { id: string; at: number; label: string; color?: MarkerColor }
 export interface EditSourceRef { id: string; at: number; dur: number }
 
 /** Slot k of the source axis starts at k * SOURCE_STRIDE seconds (longer than any source may be). */

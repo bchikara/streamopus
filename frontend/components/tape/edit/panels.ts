@@ -21,6 +21,9 @@ import { TransitionsPanel } from './transitions/TransitionsPanel';
 import { Heading } from 'lucide-react';
 import { TITLES_PANEL } from './titles/ops';
 import { TitlesPanel } from './titles/TitlesPanel';
+import { ListOrdered } from 'lucide-react';
+import { MARKS_PANEL } from './marks/ops';
+import { ChaptersPanel } from './marks/ChaptersPanel';
 
 /**
  * The right-hand panels. To add one (Transcript, Captions, Music,
@@ -38,4 +41,5 @@ export const SIDE_PANELS: SidePanel[] = [
   { id: TRANSITIONS_PANEL, label: 'Transitions', Icon: Blend, Panel: TransitionsPanel },
   { id: SOUND_PANEL, label: 'Sound', Icon: Music, Panel: SoundPanel },
   { id: VERSIONS_PANEL, label: 'Versions', Icon: History, Panel: VersionsPanel },
+  { id: MARKS_PANEL, label: 'Chapters', Icon: ListOrdered, Panel: ChaptersPanel },
 ];

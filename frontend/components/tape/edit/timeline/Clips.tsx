@@ -7,10 +7,11 @@ import type { Editor } from '../editor';
 import { ClipFades } from './ClipFades';
 import { GRIP_H, TRACK_TOP, type Block } from './geometry';
 import type { Moving } from './useTimelineDrag';
+import { isPicked, pickWith } from '../selection/ops';
 
 /**
  * The kept clips as blocks. Each is one focusable item: Enter selects it and
- * puts the playhead at its start; its two edges are sliders (arrow keys trim
+ * puts the playhead at its start (Shift+Enter or Cmd/Ctrl+Enter adds it to a multi-selection); its two edges are sliders (arrow keys trim
  * by a frame, Shift by a second); Alt+arrows move it in the order. Pointer
  * gestures are handled by useTimelineDrag through the `data-role` attributes.
  */
@@ -46,12 +47,12 @@ export function Clips({ editor, blocks, moving, height, from, to }: { editor: Ed
       {blocks.map((b) => {
         if (b.x + b.w < from || b.x > to) return null;
         const { clip, index } = b.span;
-        const picked = selection?.kind === 'clip' && selection.id === clip.id;
+        const picked = isPicked(selection, 'clip', clip.id);
         const dragged = moving?.id === clip.id;
         return (
           <div key={clip.id} data-role="body" data-clip={clip.id} data-testid="edit-clip" role="button" tabIndex={0} aria-pressed={picked}
             aria-label={`Clip ${index + 1} of ${count}, ${spoken(clipLength(clip))}, from ${timecode(clip.start % SOURCE_STRIDE)} in ${clip.start >= SOURCE_STRIDE ? 'an added file' : 'the take'}`} data-source={clip.start >= SOURCE_STRIDE ? 'added' : 'take'}
-            onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); select({ kind: 'clip', id: clip.id }); player.seek(b.span.from); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); if (pickWith(editor, { kind: 'clip', id: clip.id }, e)) return; select({ kind: 'clip', id: clip.id }); player.seek(b.span.from); } }}
             className={`absolute select-none overflow-hidden rounded-[8px] border-[1.5px] border-black ${picked ? 'bg-[#EAF9A6] shadow-[0_0_0_1.5px_#000]' : 'bg-white'} ${dragged ? 'z-[1] shadow-[0_3px_0_0_#000]' : ''} ${FOCUS_IN}`}
             style={{ left: b.x, width: Math.max(2, b.w), top: TRACK_TOP, height, transform: dragged ? `translateX(${moving.dx}px)` : undefined }}>
             <div data-role="grip" title="Drag to move this clip" className={`flex cursor-grab items-center gap-1 border-b border-black/15 px-1.5 text-[10px] font-medium leading-none text-[#4A4E55] active:cursor-grabbing ${picked ? 'bg-[#C7F000]' : 'bg-[#F1F2F4]'}`} style={{ height: GRIP_H }}>

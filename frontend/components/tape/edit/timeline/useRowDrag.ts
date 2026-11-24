@@ -7,6 +7,9 @@ import { moveOverlay, overlayPieces, trimOverlay } from '@/lib/edit/overlays';
 import { snapTo } from '@/lib/edit/snap';
 import type { Editor } from '../editor';
 import { pickOverlay } from '../overlays/ops';
+import { groupName } from '@/lib/edit/groupOps';
+import { itemsOf, type Item } from '@/lib/edit/selection';
+import { groupDragged, isPicked, pickWith, setAnchor, wantsMulti } from '../selection/ops';
 import type { TimelineView } from './useTimelineView';
 
 /**
@@ -15,13 +18,15 @@ import type { TimelineView } from './useTimelineView';
  * Everything snaps to the playhead, cuts, markers and the other overlays
  * within a few pixels (Riverside: "overlays snap to cuts, scenes and
  * sections"); hold Cmd/Ctrl not to. A drag shows live and is one undo step.
+ * Shift- or Cmd/Ctrl-pressing an overlay adds it to a multi-selection instead;
+ * dragging one that is part of a multi-selection moves the whole group.
  */
 
 const SNAP_PX = 8;
 const SLOP_PX = 3;
 
 export type RowGrab = { kind: 'move'; id: string } | { kind: 'trim'; id: string; edge: 'start' | 'end' } | { kind: 'boundary'; id: string };
-type Drag = RowGrab & { x0: number; /** EDITED time of the dragged edge (the start, for a move) when the drag began. */ t0: number; length: number; points: number[]; moved: boolean; name: string };
+type Drag = RowGrab & { /** The picked items moving together, when this overlay is part of a multi-selection. */ group?: Item[]; x0: number; /** EDITED time of the dragged edge (the start, for a move) when the drag began. */ t0: number; length: number; points: number[]; moved: boolean; name: string };
 
 /** Where a dragged edge may land exactly: the playhead, clip edges, markers and the other overlays' ends (EDITED seconds). */
 function snapPoints(editor: Editor, doc: EditDoc, except: string): number[] {
@@ -51,6 +56,7 @@ function dragged(editor: Editor, view: TimelineView, d: Drag, e: PointerEvent): 
   const raw = d.t0 + (e.clientX - d.x0) / view.pps;
   const within = e.metaKey || e.ctrlKey ? 0 : SNAP_PX / view.pps;
   const head = snapTo(raw, d.points, within);
+  if (d.kind === 'move' && d.group) return { doc: groupDragged(editor, d.group, head.value - d.t0), snap: head.to };
   if (d.kind === 'move') {
     const tail = snapTo(raw + d.length, d.points, within);
     const byTail = tail.to !== null && (head.to === null || Math.abs(tail.value - raw - d.length) < Math.abs(head.value - raw));
@@ -83,14 +89,20 @@ export function useRowDrag(editor: Editor, view: TimelineView) {
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
     setSnapAt(null);
-    if (d?.moved) live.current.editor.store.settle(d.kind === 'boundary' ? 'Moved a layout change' : d.kind === 'move' ? `Moved ${d.name}` : `Trimmed ${d.name}`);
+    if (d?.group && !d.moved) pickOverlay(live.current.editor, d.id);
+    if (d?.moved) live.current.editor.store.settle(d.kind === 'boundary' ? 'Moved a layout change' : d.group ? `Moved ${groupName(d.group)}` : d.kind === 'move' ? `Moved ${d.name}` : `Trimmed ${d.name}`);
   }, [move]);
   const start = useCallback((e: ReactPointerEvent, grab: RowGrab) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     const now = live.current.editor;
-    if (grab.kind !== 'boundary') pickOverlay(now, grab.id);
-    drag.current = begin(now, grab, e.clientX);
+    const item = { kind: 'overlay' as const, id: grab.id };
+    if (grab.kind === 'move' && wantsMulti(e)) { pickWith(now, item, e); return; }
+    // A layer that is part of a multi-selection drags the whole group (Final Cut, Premiere).
+    const group = grab.kind === 'move' && now.selection?.kind === 'many' && isPicked(now.selection, 'overlay', grab.id) ? itemsOf(now.selection) : undefined;
+    if (grab.kind !== 'boundary' && !group) { pickOverlay(now, grab.id); setAnchor(item); }
+    const started = begin(now, grab, e.clientX);
+    drag.current = started && group ? { ...started, group } : started;
     if (!drag.current) return;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);

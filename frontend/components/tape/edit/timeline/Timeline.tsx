@@ -11,7 +11,9 @@ import { blocksOf, type Block, GRIP_H, GUTTER_W, laneHeight, PAD_X, ROW_GAP, ROW
 import { overlayLanes, Rows } from './Rows';
 import { PunchRow, punchRows } from './PunchRow';
 import { SOUND_H, soundLanes, SoundRows, soundsHeight } from './SoundRows';
-import { CutCard, CutPoints, cutsOf, Pins, Playhead } from './Marks';
+import { CutCard, CutPoints, cutsOf, Playhead } from './Marks';
+import { MarkerStrip } from '../marks/MarkerStrip';
+import { SelectionChip } from '../selection/SelectionChip';
 import { Toolbar } from './Toolbar';
 import { Joins } from './Joins';
 import { usePeaks } from './usePeaks';
@@ -175,13 +177,15 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             {zoomRow > 0 && <PunchRow editor={editor} pps={view.pps} top={TRACK_TOP + trackH + ROWS_PAD} from={shownFrom} to={shownTo} />}
             <Rows editor={editor} view={view} top={rowsTop} height={height} from={shownFrom} to={shownTo} />
             <SoundRows editor={editor} view={view} top={TRACK_TOP + trackH + rowsHeight(zoomRow + 1 + added) + ROWS_PAD} height={height} from={shownFrom} to={shownTo} />
-            <Pins editor={editor} pps={view.pps} onSeek={(t) => player.seek(t)} />
+            <MarkerStrip editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
             <Joins editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />
             <CutPoints cuts={cuts} open={openCut} from={shownFrom} to={shownTo} onOpen={(gap) => { setOpenCut(gap); if (gap) select(null); }} />
             <Playhead player={player} pps={view.pps} height={height} total={total} scroller={scroller} />
+            {drag.marquee && <div aria-hidden data-testid="edit-marquee" className="pointer-events-none absolute z-[8] rounded-[3px] border-[1.5px] border-dashed border-black bg-[#C7F000]/20" style={{ left: drag.marquee.x, top: drag.marquee.y, width: drag.marquee.w, height: drag.marquee.h }} />}
           </div>
         </div>
       </div>
+      <SelectionChip editor={editor} />
       {card && openCut && (
         <CutCard gap={openCut} left={Math.max(8, Math.min((root.current?.clientWidth ?? 0) - 244, GUTTER_W + card.x - (scroller.current?.scrollLeft ?? 0) - 118))} top={44 + TRACK_TOP + GRIP_H + 8}
           onRestore={() => { editor.ops.restore(openCut); setOpenCut(null); }} onClose={() => setOpenCut(null)} />

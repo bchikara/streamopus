@@ -1,7 +1,6 @@
 import { widgetStart, type SourceKind } from '@/components/tape/setups/scenes/sources';
 import { addOverlay, copyOverlay, DEFAULT_OVERLAY_SEC, overlayPieces, removeOverlay, reorderOverlay, type OrderMove } from '@/lib/edit/overlays';
 import { removeSection } from '@/lib/edit/layouts';
-import type { EditOverlay } from '@/lib/edit/doc';
 import { timecode } from '@/lib/edit/timeline';
 import { newLayer, type Layer } from '@/lib/stage/scene';
 import type { Editor } from '../editor';
@@ -66,22 +65,6 @@ export function duplicateOverlay(editor: Editor, id: string): void {
   if (!o) return;
   const made = copyOverlay(editor.store.doc, o, editor.source.duration);
   editor.store.commit(made.doc, `Duplicated ${o.layer.name}`);
-  editor.select({ kind: 'overlay', id: made.id });
-}
-
-let clipboard: EditOverlay | null = null;
-export const canPaste = () => clipboard !== null;
-export function copyToClipboard(editor: Editor, id: string): void {
-  const o = find(editor, id);
-  if (!o) return;
-  clipboard = o;
-  editor.store.say(`Copied ${o.layer.name}`);
-}
-/** Pastes the copied overlay at the playhead. */
-export function pasteOverlay(editor: Editor): void {
-  if (!clipboard) return;
-  const made = copyOverlay(editor.store.doc, clipboard, editor.source.duration, editor.player.time);
-  editor.store.commit(made.doc, `Pasted ${clipboard.layer.name}`);
   editor.select({ kind: 'overlay', id: made.id });
 }
 

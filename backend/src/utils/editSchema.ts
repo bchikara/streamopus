@@ -77,7 +77,15 @@ export interface EditDoc {
   transitions?: EditTransition[];
   /** The transition "Add" and "Apply to all" use, when the user chose one (else a 0.5 s cross dissolve). */
   transitionDefault?: TransitionLook;
+  /**
+   * The edit's own markers, anchored to SOURCE time (frontend lib/edit/markers.ts); absent until the
+   * first marker change (the take's studio marks are shown instead), so an old edit hashes as before.
+   */
+  markers?: EditMarker[];
 }
+export const MARKER_COLORS = ['lime', 'red', 'orange', 'blue', 'purple', 'grey'] as const;
+export interface EditMarker { id: string; at: number; label: string; color?: (typeof MARKER_COLORS)[number] }
+export const MAX_MARKERS = 500;
 export interface EditSourceRef { id: string; at: number; dur: number }
 
 /** Where added sources sit on the source axis: slot k starts at k * SOURCE_STRIDE seconds (longer than any source may be). */
@@ -287,6 +295,24 @@ function withZooms(raw: unknown, extent: number): { zooms?: EditZoom[] } {
 }
 
 /**
+ * Markers, only when the editor sent a list (an empty list is kept: every marker was deleted, so the
+ * take's studio marks are no longer shown either). Held to the source axis, named, up to MAX_MARKERS.
+ */
+function withMarkers(raw: unknown, extent: number): { markers?: EditMarker[] } {
+  if (!Array.isArray(raw)) return {};
+  const id = idMaker();
+  const out: EditMarker[] = [];
+  for (const item of raw.slice(0, MAX_MARKERS)) {
+    if (!isObject(item) || !finite(item.at)) continue;
+    const label = typeof item.label === 'string' ? item.label.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+    const color = oneOf(item.color, MARKER_COLORS, 'lime');
+    out.push({ id: id(item.id), at: clamp(item.at, 0, extent), label: label || 'Marker', ...(color !== 'lime' ? { color } : {}) });
+  }
+  out.sort((a, b) => a.at - b.at);
+  return { markers: out };
+}
+
+/**
  * A clean EditDoc from whatever the editor sent, or a plain reason when it
  * cannot be used (not an object, no usable clip, more items than an edit may
  * hold). Never throws. `sourceDuration` is the take's length in seconds;
@@ -324,6 +350,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       ...(added.length ? { sources: added } : {}),
       ...withZooms(input.zooms, extent),
       ...transitionKeys(input, kept),
+      ...withMarkers(input.markers, extent),
     };
     return { ok: true, doc };
   } catch {

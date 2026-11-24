@@ -5,9 +5,17 @@ import type { EditStore } from './useEditDoc';
 import type { EditorOps } from './useEditorOps';
 import type { WordSource } from './captions/takeWords';
 import type { SourceSet } from './sources/useSources';
+import type { Item } from '@/lib/edit/selection';
+import type { Marks } from './marks/useMarks';
+import type { Keymap } from './keys/useKeymap';
 
-/** What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), a layout section (doc.layouts), an added sound (doc.sounds), or a cut between two clips (`id`: the clip after it; its transition is in doc.transitions). */
-export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | { kind: 'overlay'; id: string } | { kind: 'layout'; id: string } | { kind: 'sound'; id: string } | { kind: 'join'; id: string } | null;
+/**
+ * What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), a layout section (doc.layouts), an added sound (doc.sounds), or a cut between two clips (`id`: the clip after it; its transition is in doc.transitions).
+ * Also a marker (doc.markers or a studio mark, marks/useMarks.ts), a chapter (`key` recordingId:chapterId, lib/edit/chapters.ts),
+ * or several clips, layers, sounds and markers at once (`many`, lib/edit/selection.ts; one item is always the single kind).
+ */
+export type Selection = { kind: 'clip'; id: string } | { kind: 'range'; from: number; to: number } | { kind: 'overlay'; id: string } | { kind: 'layout'; id: string } | { kind: 'sound'; id: string } | { kind: 'join'; id: string }
+  | { kind: 'marker'; id: string } | { kind: 'chapter'; key: string } | { kind: 'many'; items: Item[] } | null;
 
 /**
  * Everything a part of the editor needs, in one object: the take, the
@@ -24,8 +32,12 @@ export interface Editor {
   selection: Selection;
   select: (s: Selection) => void;
   ops: EditorOps;
-  /** The take's markers and chapters (SOURCE seconds). */
+  /** The edit's markers and every chapter it shows (SOURCE seconds), for snapping. */
   pins: Pin[];
+  /** Studio marks and the chapters of each take the edit plays from, with the commands that change chapters (marks/useMarks.ts). */
+  marks: Marks;
+  /** The keys as the person set them, for hints and the shortcut sheet (keys/useKeymap.ts). */
+  keys: Keymap;
   /** Brings a right-hand panel to the front, by its id in panels.ts. */
   show: (panel: string) => void;
   /** Opens the Add a source dialog. */

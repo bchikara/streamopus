@@ -43,6 +43,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/duck.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/versions.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/voiceover.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/timeline-workflow.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/segmented-take.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/take-journal.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/take-origin.check.mjs']],
