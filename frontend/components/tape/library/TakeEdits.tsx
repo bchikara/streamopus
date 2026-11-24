@@ -8,6 +8,7 @@ import { createEdit, deleteEdit, duplicateEdit, listEdits, saveEdit, type EditSu
 import { Editable } from '../home/Editable';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, LIST_CARD } from '../ui';
 import { length } from './data';
+import { TemplatePicker } from './TemplatePicker';
 
 /**
  * The way into the editor from a take. One button: it opens the take's most
@@ -74,6 +75,13 @@ export function TakeEdits({ takeId, main }: { takeId: string; /** Draw the butto
     if (made.edit) { router.push(`/dashboard/edit/${made.edit.id}`); return; }
     setBusy(''); setError(made.message || 'The editor could not open this take. Try again.');
   };
+  /** Another edit of the take, blank or in a template's look (applied once the editor opens: edit/templates/useTemplateOnOpen.ts). */
+  const fresh = async (templateId: string | null) => {
+    setBusy('new'); setError('');
+    const made = await createEdit(takeId);
+    if (made.edit) { router.push(`/dashboard/edit/${made.edit.id}${templateId ? `?template=${encodeURIComponent(templateId)}` : ''}`); return; }
+    setBusy(''); setError(made.message || 'The editor could not open this take. Try again.');
+  };
   const rename = async (id: string, name: string) => {
     // A rename carries the revision the list came with, so it cannot silently overwrite an open editor.
     const rev = edits?.find((e) => e.id === id)?.rev;
@@ -101,6 +109,7 @@ export function TakeEdits({ takeId, main }: { takeId: string; /** Draw the butto
       <button type="button" onClick={() => void open()} disabled={busy === 'open'} className={`w-full ${main ? BTN_PRIMARY : BTN_SECONDARY}`}>
         {busy === 'open' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Scissors size={16} aria-hidden />} {edits?.length ? 'Continue editing' : 'Edit'}
       </button>
+      <TemplatePicker takeId={takeId} busy={busy === 'new'} onPick={(id) => void fresh(id)} />
       {error && <p role="alert" className="text-[13px] text-[#C42A14]">{error}</p>}
       {edits && edits.length > 1 && (
         <ul aria-label="Edits of this take" className={LIST_CARD}>

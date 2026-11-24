@@ -96,7 +96,11 @@ export interface EditDoc {
    * first marker change (the take's studio marks are shown instead), so an old edit hashes as before.
    */
   markers?: EditMarker[];
+  /** The export preset the edit was set up for (an edit template, utils/editTemplateSchema.ts); the export sheet starts from it. Absent unless set. */
+  exportPreset?: (typeof EXPORT_PRESETS)[number];
 }
+/** The export sheet's one-click presets (frontend lib/edit/exportOptions.ts PRESETS). */
+export const EXPORT_PRESETS = ['youtube', 'vertical', 'square', 'podcast'] as const;
 export const MARKER_COLORS = ['lime', 'red', 'orange', 'blue', 'purple', 'grey'] as const;
 export interface EditMarker { id: string; at: number; label: string; color?: (typeof MARKER_COLORS)[number] }
 export const MAX_MARKERS = 500;
@@ -412,6 +416,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       ...withZooms(input.zooms, extent),
       ...transitionKeys(input, kept),
       ...withMarkers(input.markers, extent),
+      ...(EXPORT_PRESETS.includes(input.exportPreset as (typeof EXPORT_PRESETS)[number]) ? { exportPreset: input.exportPreset as (typeof EXPORT_PRESETS)[number] } : {}),
     };
     return { ok: true, doc };
   } catch {

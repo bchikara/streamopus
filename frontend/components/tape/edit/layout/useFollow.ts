@@ -41,7 +41,8 @@ async function peaksOf(p: Person): Promise<PersonPeaks | null> {
   return null;
 }
 
-async function listen(editor: Editor): Promise<{ talks: Talk[]; from: 'transcript' | 'sound' }> {
+/** Who talks when in the take: from the transcript when it names everyone, else from each voice. Also used by edit templates. */
+export async function listen(editor: Editor): Promise<{ talks: Talk[]; from: 'transcript' | 'sound' }> {
   const { source } = editor;
   const words = source.hasTranscript ? await wordsOf(source.recordingId).catch(() => []) : [];
   const speakers = Array.from(new Set(words.map((w) => w.speaker).filter((s): s is string => Boolean(s))));

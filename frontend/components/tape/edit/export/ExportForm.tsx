@@ -6,7 +6,7 @@ import type { EditSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { withFormat } from '@/lib/edit/overlays';
 import { AUDIO_FORMATS, canvasText, clock, LOUDNESS, offers4k, peopleLines, RESOLUTIONS, skippedText, videoOffer, willSkip, type AudioFormat, type ExportKind, type Loudness, type Resolution } from '@/lib/edit/exports';
-import { gifEstimate, gifProblem, gifSize, presetOf, rangeText, rateOf, sourceFps, stamp, type EditedRange, type GifRate, type GifWidth, type Preset, type RateChoice } from '@/lib/edit/exportOptions';
+import { gifEstimate, gifProblem, gifSize, presetOf, PRESETS, rangeText, rateOf, sourceFps, stamp, type EditedRange, type GifRate, type GifWidth, type Preset, type RateChoice } from '@/lib/edit/exportOptions';
 import { BTN_PRIMARY, CARD_PICK } from '../../ui';
 import type { EditStore } from '../useEditDoc';
 import { Choice } from './Choice';
@@ -78,10 +78,12 @@ function KindPicker({ kinds, value, onPick }: { kinds: typeof KINDS; value: Expo
 
 /** Everything the form holds, and the preset that sets several of them at once. */
 function useChoices(store: EditStore, where: ExportWhere, fourK: boolean) {
-  const [picked, setPicked] = useState<ExportKind>('video');
-  const [resolution, setResolution] = useState<Resolution>('1080p');
-  const [audioFormat, setAudioFormat] = useState<AudioFormat>('mp3');
-  const [rate, setRate] = useState<RateChoice>(30);
+  // An edit set up by a template starts from its export preset (lib/edit/templates.ts).
+  const [start] = useState(() => PRESETS.find((p) => p.id === store.doc.exportPreset));
+  const [picked, setPicked] = useState<ExportKind>(start?.kind ?? 'video');
+  const [resolution, setResolution] = useState<Resolution>(start?.resolution ?? '1080p');
+  const [audioFormat, setAudioFormat] = useState<AudioFormat>(start?.audioFormat ?? 'mp3');
+  const [rate, setRate] = useState<RateChoice>(start?.rate ?? 30);
   const [part, setPart] = useState(false);
   const [gifRate, setGifRate] = useState<GifRate>(15);
   const [gifWidth, setGifWidth] = useState<GifWidth>(480);

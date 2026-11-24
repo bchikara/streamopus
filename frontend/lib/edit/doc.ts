@@ -99,6 +99,8 @@ export interface EditDoc {
    * marker change, while the take's marked moments are shown in their place.
    */
   markers?: EditMarker[];
+  /** The export preset the edit was set up for (an edit template, lib/edit/templates.ts); the export sheet starts from it. Absent unless set. */
+  exportPreset?: 'youtube' | 'vertical' | 'square' | 'podcast';
 }
 export type MarkerColor = 'lime' | 'red' | 'blue' | 'orange' | 'purple' | 'grey';
 export interface EditMarker { id: string; at: number; label: string; color?: MarkerColor }
