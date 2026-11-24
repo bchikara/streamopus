@@ -73,15 +73,18 @@ test('multitrack: a mic and a camera of one moment become one take, synced by so
     expect(mic.found && cam.found).toBe(true);
     expect(Math.abs((mic.offsetMs ?? 0) - 1234)).toBeLessThan(1);
     expect(cam.offsetMs).toBe(0);
-    expect(new Set((items[0].takes[0].tracks ?? []).map((t) => t.person))).toEqual(new Set(['Alice', 'Bob']));
+    // Tracks and their people come with the item itself (the list leaves tracks out).
+    const detail = (await api(page, 'GET', `/api/library/${items[0].key}`)).body as unknown as { item?: { takes: Array<{ tracks?: Array<{ person: string }> }> } };
+    expect(new Set((detail.item?.takes[0].tracks ?? []).map((t) => t.person))).toEqual(new Set(['Alice', 'Bob']));
 
-    // Bob's camera one frame later, by hand: built again, checked again.
-    const row = list.getByRole('listitem').filter({ hasText: 'Bob' });
+    // Alice's mic one frame later, by hand: built again, checked again. (Bob's camera is the reference the others
+    // are placed on, so it has no nudge buttons.)
+    const row = list.getByRole('listitem').filter({ hasText: 'Alice' });
     await row.getByRole('button', { name: 'One frame later' }).click();
     await dialog.getByRole('button', { name: 'Apply and check again' }).click();
     await expect.poll(async () => (await syncOf(page, takeId)).state, { timeout: 300_000 }).toBe('ready');
-    const after = (await syncOf(page, takeId)).files.find((f) => f.person === 'Bob')!;
-    process.stdout.write(`[nudge] camera moved ${after.nudgeMs} ms; by its sound ${after.checkMs} ms off\n`);
+    const after = (await syncOf(page, takeId)).files.find((f) => f.person === 'Alice')!;
+    process.stdout.write(`[nudge] mic moved ${after.nudgeMs} ms; by its sound ${after.checkMs} ms off\n`);
     expect(Math.abs(after.nudgeMs - 33.3)).toBeLessThan(0.2);
     expect(Math.abs((after.checkMs ?? 0) - 33.3)).toBeLessThan(1.5);
 

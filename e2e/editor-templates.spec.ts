@@ -109,8 +109,9 @@ test('templates: save a look, apply with one undo, built-in, new edit from a tem
     await saved(page);
     expect(((await storedDoc(page, target)) as unknown as Doc).captions.on).toBe(true);
 
-    // ---- 3. a built-in
+    // ---- 3. a built-in (back from the applied template's page to the gallery first)
     await templatesTab(page);
+    if (await page.getByTestId('template-preview').count()) await page.getByTestId('template-preview').getByRole('button', { name: 'Templates', exact: true }).click();
     await page.locator('[data-testid="template-card"][data-template="builtin:short"]').click();
     await page.getByTestId('template-apply').click();
     await saved(page);
@@ -119,7 +120,7 @@ test('templates: save a look, apply with one undo, built-in, new edit from a tem
     expect(doc.captions.style).toBe('shorts');
     expect(doc.exportPreset).toBe('vertical');
     await page.getByTestId('export-open').click();
-    await expect(page.getByRole('radio', { name: /Shorts, Reels, TikTok/ })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-preset="vertical"]')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Escape');
 
     // ---- 4. Library: a new edit from a template opens with it applied once

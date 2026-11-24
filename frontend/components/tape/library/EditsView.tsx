@@ -32,9 +32,16 @@ function useEditParams() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useMemo(() => paramsFromSearch(sp), [sp]);
+  // The view asked for last: router.replace lands a moment later, so two quick clicks (a filter, then a show)
+  // must build on the first one, not on the address as it still is.
+  const pending = useRef<string | null>(null);
+  useEffect(() => { pending.current = null; }, [sp]);
   const set = (next: Partial<EditListParams>) => {
-    const merged = { ...params, ...next, page: next.page ?? 1 };
-    router.replace(`${pathname}?${searchWith(sp.toString(), merged)}`, { scroll: false });
+    const now = new URLSearchParams(pending.current ?? sp.toString());
+    const merged = { ...paramsFromSearch(now), ...next, page: next.page ?? 1 };
+    const search = searchWith(now.toString(), merged);
+    pending.current = search;
+    router.replace(`${pathname}?${search}`, { scroll: false });
   };
   return { params, set };
 }

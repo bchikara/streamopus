@@ -158,5 +158,23 @@ const A = arrayReader(take(S, 10, 230), R);
   check(padSamples(1.234, 48000) === 59232 && padSamples(-1, 48000) === 0, 'padding in whole samples');
 }
 
+// Sound switched on and off at a steady rate (a beat): every lag matches the loudness envelope about as well, so
+// the waveforms decide (syncMath.ts waveformLag); an unrelated gated sound with the same rhythm is still not found.
+{
+  const gated = (seconds: number, seed: number, lead: number): Float32Array => {
+    const rnd = rng(seed);
+    const out = new Float32Array(Math.round(seconds * R));
+    for (let i = 0; i < out.length; i++) { const t = i / R - lead; out[i] = (rnd() * 2 - 1) * ((t * 2.3) % 1 < 0.45 && t >= 0 ? 0.6 : 0.02); }
+    return out;
+  };
+  const base = gated(45, 21, 0);
+  const shifted = new Float32Array(Math.round(46 * R));
+  shifted.set(base.subarray(0, shifted.length - Math.round(1.234 * R)), Math.round(1.234 * R));
+  const r = measurePair(arrayReader(shifted, R), arrayReader(base, R));
+  check(r.found && near(r.map.start, 1.234, 0.001), 'a steady beat is placed by its waveform', { found: r.found, start: r.map.start, reason: r.reason });
+  const other = measurePair(arrayReader(base, R), arrayReader(gated(45, 99, 0.1), R));
+  check(!other.found, 'a different sound with the same beat is not placed');
+}
+
 process.stdout.write(`${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

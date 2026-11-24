@@ -71,12 +71,13 @@ async function addFiles(page: Page, files: string[]): Promise<{ showId: string; 
   await expect(dialog.getByRole('button', { name: 'Done' })).toBeVisible({ timeout: 180_000 });
   await dialog.getByRole('button', { name: 'Done' }).click();
   type Item = { showId: string; showName: string; takes: Array<{ id: string; title: string }> };
-  let item: Item | undefined;
+  // Each added file is its own entry in the Library: gather the takes of every entry of this show.
+  let mine: Item[] = [];
   await expect.poll(async () => {
-    item = (((await api(page, 'GET', '/api/library')).body as unknown as { items?: Item[] }).items ?? []).find((i) => i.showName === SHOW);
-    return item?.takes?.length ?? 0;
+    mine = (((await api(page, 'GET', '/api/library')).body as unknown as { items?: Item[] }).items ?? []).filter((i) => i.showName === SHOW);
+    return mine.reduce((n, i) => n + (i.takes?.length ?? 0), 0);
   }, { timeout: 120_000 }).toBe(files.length);
-  return { showId: item!.showId, takes: item!.takes };
+  return { showId: mine[0].showId, takes: mine.flatMap((i) => i.takes) };
 }
 
 async function openEdit(page: Page, takeId: string, name: string): Promise<string> {

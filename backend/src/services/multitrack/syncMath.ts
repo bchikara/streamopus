@@ -242,6 +242,33 @@ function confidenceOf(psr: number, used: number, spread: number): number {
   return Math.round(c * 100) / 100;
 }
 
+/** The waveform fallback: the first minute of each file, and how clear its peak must be (GCC-PHAT, like the fine windows). */
+const WAVE_SEC = 60;
+const WAVE_PSR_MIN = 12;
+
+/**
+ * When the loudness envelopes cannot tell (a steady beat or regular gating repeats every fraction of a second, so many
+ * lags match equally), the sounds themselves: GCC-PHAT of the first minute of each file, which is sharp wherever the
+ * sound is not itself periodic. The fine windows that follow still have to agree, so a stray peak is not trusted.
+ */
+export function waveformLag(a: SoundReader, b: SoundReader): { lag: number; rho: number; psr: number } {
+  const rate = a.rate;
+  const n = Math.min(Math.round(WAVE_SEC * rate), a.length, b.length);
+  const minOv = MIN_OVERLAP_SEC * rate;
+  const none = { lag: 0, rho: 0, psr: 0 };
+  if (n < minOv) return none;
+  const aw = a.read(0, n); const bw = b.read(0, n);
+  if (rms(aw) < 1e-4 || rms(bw) < 1e-4) return none;
+  const { c, zero } = xcorr(aw, bw, { phat: true });
+  const ok = (idx: number) => n - Math.abs(idx - zero) >= minOv;
+  let best = -1;
+  for (let i = 0; i < c.length; i++) if (ok(i) && (best < 0 || c[i] > c[best])) best = i;
+  if (best < 0) return none;
+  const excl = Math.round(0.002 * rate);
+  const { mean, std } = stats(c, (i) => ok(i) && Math.abs(i - best) > excl);
+  return { lag: (parabolicPeak(c, best) - zero) / rate, rho: 0, psr: (c[best] - mean) / std };
+}
+
 const NOT_FOUND = (coarse: PairResult['coarse'], reason: string, windows: WindowResult[] = []): PairResult =>
   ({ found: false, map: { start: 0, k: 1 }, driftPpm: 0, confidence: 0, coarse, windows, spread: 0, reason });
 
@@ -260,8 +287,13 @@ function onClock(a: SoundReader, b: SoundReader, windows: WindowResult[], fit: R
 
 /** Where B sits on A, with its drift, or not found. Envelopes may be passed in when already made. */
 export function measurePair(a: SoundReader, b: SoundReader, envs?: { a: Float64Array; b: Float64Array }, coarseKnown?: PairResult['coarse']): PairResult {
-  const coarse = coarseKnown ?? coarseLag(envs?.a ?? envelope(a), envs?.b ?? envelope(b));
-  if (coarse.psr < COARSE_PSR_MIN || coarse.rho < COARSE_RHO_MIN) return NOT_FOUND(coarse, 'no shared sound');
+  let coarse = coarseKnown ?? coarseLag(envs?.a ?? envelope(a), envs?.b ?? envelope(b));
+  if (coarse.psr < COARSE_PSR_MIN || coarse.rho < COARSE_RHO_MIN) {
+    // Envelopes ambiguous: try the waveforms (waveformLag); the windows below must still agree. Confidence stays at the floor.
+    const wave = waveformLag(a, b);
+    if (wave.psr < WAVE_PSR_MIN) return NOT_FOUND(coarse, 'no shared sound');
+    coarse = { lag: wave.lag, rho: coarse.rho, psr: COARSE_PSR_MIN };
+  }
   const durA = a.length / a.rate; const durB = b.length / b.rate;
   const times = windowTimes(Math.max(0, coarse.lag), Math.min(durA, coarse.lag + durB));
   if (!times.length) return NOT_FOUND(coarse, 'too little overlap');

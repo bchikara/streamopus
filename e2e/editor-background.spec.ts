@@ -43,9 +43,14 @@ function mean(p: Pixels, x: number, y: number, r = 8): [number, number, number] 
   return s.map((v) => v / n) as [number, number, number];
 }
 /** Share of the picture still screen-green (green well above red and blue). */
+/** Share of key-green pixels left. The lime fill (199, 240, 0) itself is green-dominant by 41, so pixels near it are not counted. */
 function greenLeft(p: Pixels): number {
   let g = 0;
-  for (let i = 0; i < p.w * p.h; i += 7) { const o = i * 3; if (p.data[o + 1] > p.data[o] + 40 && p.data[o + 1] > p.data[o + 2] + 40) g++; }
+  for (let i = 0; i < p.w * p.h; i += 7) {
+    const o = i * 3; const r = p.data[o]; const gr = p.data[o + 1]; const b = p.data[o + 2];
+    const lime = Math.abs(r - 199) <= 30 && Math.abs(gr - 240) <= 30 && b <= 40;
+    if (!lime && gr > r + 40 && gr > b + 40) g++;
+  }
   return g / (p.w * p.h / 7);
 }
 const near = (a: number[], b: number[], tol: number) => a.every((v, i) => Math.abs(v - b[i]) <= tol);

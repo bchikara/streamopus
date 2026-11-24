@@ -34,7 +34,7 @@ export function RemoveReview({ query, matches, words, map, onPlay, onRemove, onC
   const chosen = matches.filter((_, i) => !out[i] && !skip.has(i));
   const toggle = (i: number) => setSkip((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; });
   return (
-    <section aria-label="Review before removing" data-testid="transcript-remove-review" className="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Review before removing" data-testid="transcript-remove-review" className="min-h-0 flex-1 overflow-y-auto">
       <div className="space-y-2 border-b border-[#E3E5E8] p-3">
         <p className="text-[14px] font-semibold">Remove “{query.trim()}” from the edit</p>
         <p className="text-[13px] text-[#4A4E55]">Untick any you want to keep. The words stay in the text, struck through, and can be restored.</p>
@@ -45,7 +45,8 @@ export function RemoveReview({ query, matches, words, map, onPlay, onRemove, onC
           <button type="button" className={`${BTN_SECONDARY} !py-1.5 !text-[13px]`} onClick={onClose}>Cancel</button>
         </div>
       </div>
-      <ul className="min-h-0 flex-1 divide-y divide-[#E3E5E8] overflow-y-auto">
+      {/* One scroll area with the heading above: in a short panel a list of its own got no height and slid under the status bar. */}
+      <ul className="divide-y divide-[#E3E5E8]">
         {matches.map((m, i) => {
           const c = context(words, m.from, m.to, 4);
           const at = words[m.from].start;

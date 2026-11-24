@@ -137,11 +137,16 @@ async function dragSentence({ page, id, words }: Ctx): Promise<void> {
   const from = 30;
   await word(page, from).click();
   await page.keyboard.press('Shift+ControlOrMeta+ArrowRight');
+  // The status line shows the previous step's message for a few seconds first.
+  await expect(status(page)).toHaveText(/^\d+ words?/, { timeout: 15_000 });
   const picked = Number((await status(page).innerText()).match(/^(\d+) words?/)?.[1] ?? 0);
   expect(picked).toBeGreaterThan(0);
   const full = await total(page);
+  // Drop before a word a few back, on screen (an early word may be scrolled out of the transcript's view).
+  const target = word(page, from - 8);
+  await target.scrollIntoViewIfNeeded();
   const a = (await word(page, from).boundingBox())!;
-  const b = (await word(page, 5).boundingBox())!;
+  const b = (await target.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
   await page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2, { steps: 2 });
@@ -154,8 +159,8 @@ async function dragSentence({ page, id, words }: Ctx): Promise<void> {
   await saved(page);
   const clips = await clipsOf(page, id);
   expect(clips.length).toBeGreaterThanOrEqual(3);
-  // The moved words play right after the clip that ends before word 5.
-  expect(clips[0].end).toBeLessThanOrEqual(words[5].start + 0.0005);
+  // The moved words play right after the clip that ends before the drop word.
+  expect(clips[0].end).toBeLessThanOrEqual(words[from - 8].start + 0.0005);
   expect(clips[1].start).toBeGreaterThanOrEqual(words[from - 1].end - 0.0005);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.getByTestId('transcript-jump')).toHaveCount(0);
