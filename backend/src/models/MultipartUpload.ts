@@ -18,6 +18,10 @@ export interface IMultipartUpload extends Document {
   segmentStartMs?: number;
   /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/multitrackImport.ts). */
   multitrack?: string;
+  /** Library files: matches a re-picked file to this upload after a reload (services/multipartResume/resumable.ts). */
+  fingerprint?: string;
+  /** Library files: bytes per part, so a resumed upload cuts the file the same way. */
+  partSize?: number;
   uploadId: string; // R2 multipart upload ID
   key: string; // R2 object key (path in bucket)
   bucket: string; // R2 bucket name
@@ -56,6 +60,8 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     segmentIndex: { type: Number, min: 0 },
     segmentStartMs: { type: Number, min: 0 },
     multitrack: { type: String, maxlength: 40 },
+    fingerprint: { type: String, maxlength: 120 },
+    partSize: { type: Number, min: 1 },
     uploadId: { type: String, required: true, unique: true, index: true },
     key: { type: String, required: true },
     bucket: { type: String, required: true, default: 'opus' },
@@ -81,6 +87,10 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
 
 // Index for cleanup queries
 MultipartUploadSchema.index({ status: 1, createdAt: 1 });
+
+// A person's unfinished uploads (the upload tray's "paused" list) and the stale sweep by last activity.
+MultipartUploadSchema.index({ userId: 1, status: 1, updatedAt: -1 });
+MultipartUploadSchema.index({ status: 1, updatedAt: 1 });
 
 // Take assembly reads every segment of one take for one user, per stream, in order.
 MultipartUploadSchema.index({ recordingClientId: 1, userId: 1, streamType: 1, segmentIndex: 1 });

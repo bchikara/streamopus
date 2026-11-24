@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Check, Loader2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
-import { addFileToShow, DIRECT_LIMIT, looksLikeMedia, MAX_GB, MEDIA_ACCEPT, sizeText } from '@/lib/upload/addFiles';
+import { addFileToShow, looksLikeMedia, MAX_GB, MEDIA_ACCEPT, sizeText } from '@/lib/upload/addFiles';
 import { createTake, planFiles, planProblem, type PlannedFile } from '@/lib/upload/multitrack';
 import { MultitrackFiles } from './MultitrackFiles';
 import { MultitrackSync } from './MultitrackSync';
@@ -18,8 +18,10 @@ import type { LibraryShow } from './data';
  * Bring recordings made elsewhere into a show (Riverside's "Upload files" in a
  * project, Frame.io's drop zone with a bar per file). Pick or drop video and
  * audio, choose the show or name a new one, and each file shows its own
- * progress. Large files go up in resumable parts (lib/upload/ChunkUploader),
- * small ones in one request. Moved here from the old show page.
+ * progress. Every file goes through the tab's upload queue (lib/upload/uploadQueue):
+ * two at a time, large ones in resumable parts, and the upload tray in the
+ * corner (components/tape/uploadTray/UploadTray, Google Drive's upload panel)
+ * keeps them going with pause / resume / cancel after this dialog is closed.
  *
  * Two or more files: "One after another" (each its own recording, as before)
  * or "Together, same moment" (Riverside's "combine into one multitrack
@@ -38,7 +40,7 @@ function newTakeName(names: string[]): string {
   return (tidy.length >= 3 ? tidy : bases[0] || 'Recording').slice(0, 200);
 }
 
-interface Item { file: File; progress: number; state: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
+interface Item { file: File; progress: number; state: 'waiting' | 'uploading' | 'paused' | 'done' | 'failed'; error?: string }
 
 export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: LibraryShow[]; defaultShow: string | null; onClose: () => void; onDone: () => void }) {
   const [show, setShow] = useState(defaultShow ?? shows[0]?.id ?? NEW);
@@ -57,18 +59,12 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   const input = useRef<HTMLInputElement>(null);
   const done = items.length > 0 && items.every((i) => i.state === 'done');
 
+  // Closing mid-upload is fine: the upload tray carries on (and warns before the tab is left).
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
-  }, [busy, onClose]);
-  // Leaving mid-upload loses the rest: the browser asks first.
-  useEffect(() => {
-    if (!busy) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [busy]);
+  }, [onClose]);
 
   const add = (list: FileList | File[] | null) => {
     const all = Array.from(list ?? []);
@@ -105,32 +101,36 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
       } catch (e) { setError(e instanceof Error ? e.message : 'Could not start the recording.'); return; }
     }
     setBusy(true);
-    for (let n = 0; n < items.length; n++) {
-      if (items[n].state === 'done') continue;
-      const { file } = items[n];
-      patch(n, { state: 'uploading', progress: 0, error: undefined });
+    const projectName = [...shows, ...(made ? [made] : [])].find((s) => s.id === projectId)?.name ?? newName.trim();
+    // All at once into the queue; it sends two files at a time.
+    await Promise.allSettled(items.map(async (it, n) => {
+      if (it.state === 'done') return;
+      patch(n, { state: 'waiting', progress: 0, error: undefined });
       try {
-        await addFileToShow(file, projectId, (p) => patch(n, { progress: p }), slots.current[n]);
+        await addFileToShow(it.file, projectId, (p) => patch(n, { progress: p }), {
+          multitrack: slots.current[n], projectName,
+          onState: (st) => patch(n, { state: st === 'uploading' ? 'uploading' : st === 'paused' || st === 'stopped' ? 'paused' : st === 'queued' ? 'waiting' : it.state }),
+        });
         patch(n, { state: 'done', progress: 100 });
       } catch (e) {
         logger.error('Library upload failed', e);
         patch(n, { state: 'failed', error: e instanceof Error ? e.message : 'Upload failed' });
       }
-    }
+    }));
     setBusy(false);
     onDone();
   };
 
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+    <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Add recordings" className={`flex max-h-[90vh] w-full max-w-[560px] flex-col ${DIALOG}`}>
         <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div>
             <h2 className="font-tape-display text-[28px] font-medium leading-tight">Add recordings</h2>
             <p className="mt-1 text-[15px] text-[#4A4E55]">Video or audio made somewhere else, or a voiceover from text, kept with your shows.</p>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`}><X size={18} /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`}><X size={18} /></button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-2 pt-3">
@@ -177,8 +177,9 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
                     {it.state === 'done' && <Check size={16} aria-label="Added" />}
                     {it.state === 'uploading' && <Loader2 size={16} className="animate-spin" aria-label="Uploading" />}
                     {it.state === 'waiting' && !busy && !takeId && <button type="button" onClick={() => remove(n)} aria-label={`Remove ${it.file.name}`} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={14} /></button>}
+                    {it.state === 'paused' && <span className="shrink-0 text-[13px] text-[#6B6F76]">Paused</span>}
                   </div>
-                  {it.state === 'uploading' && it.file.size > DIRECT_LIMIT && (
+                  {it.state === 'uploading' && (
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E3E5E8]" role="progressbar" aria-valuenow={Math.round(it.progress)} aria-valuemin={0} aria-valuemax={100} aria-label={`${it.file.name} upload`}>
                       <div className="h-full rounded-full bg-black transition-[width]" style={{ width: `${it.progress}%` }} />
                     </div>
@@ -192,7 +193,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E3E5E8] px-6 py-4">
-          <p className="text-[13px] text-[#6B6F76]">{busy ? 'Keep this tab open until every file is in.' : done && together ? 'All in. They are synced into one recording; you can close this, it carries on.' : done ? 'All in. Each file is being prepared for editing, and its transcript starts by itself.' : ' '}</p>
+          <p className="text-[13px] text-[#6B6F76]">{busy ? 'You can close this; the files carry on in the corner. Keep the tab open.' : done && together ? 'All in. They are synced into one recording; you can close this, it carries on.' : done ? 'All in. Each file is being prepared for editing, and its transcript starts by itself.' : ' '}</p>
           {done
             ? <button type="button" onClick={onClose} className={BTN_PRIMARY}>Done</button>
             : <button type="button" onClick={() => void start()} disabled={busy || items.length === 0} className={BTN_PRIMARY}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {items.some((i) => i.state === 'failed') ? 'Try again' : together ? `Add as one recording` : `Add ${items.length || ''} ${items.length === 1 ? 'file' : 'files'}`.replace('  ', ' ')}</button>}

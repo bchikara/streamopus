@@ -9,6 +9,8 @@ import { canUploadTo, findSessionRole } from '../services/sessionAccess';
 import { refuseStorage } from '../services/usage';
 import Project from '../models/Project';
 import { logger } from '../utils/logger';
+import { cleanFingerprint, cleanPartSize } from '../services/multipartResume/resumable';
+import { listOpenUploads } from '../services/multipartResume/openUploads';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -41,7 +43,7 @@ function handle(fn: (req: Request) => Promise<unknown>) {
   };
 }
 
-const FIELDS = ['projectId', 'sessionId', 'recordingClientId', 'streamType', 'segmentIndex', 'segmentStartMs', 'fileName', 'fileSize', 'fileType', 'mimeType', 'totalParts', 'multitrack'] as const;
+const FIELDS = ['projectId', 'sessionId', 'recordingClientId', 'streamType', 'segmentIndex', 'segmentStartMs', 'fileName', 'fileSize', 'fileType', 'mimeType', 'totalParts', 'multitrack', 'fingerprint', 'partSize'] as const;
 
 /** POST /api/uploads/multipart */
 export const initiate = handle(async (req) => {
@@ -73,6 +75,9 @@ export const initiate = handle(async (req) => {
     const slot = parseSlot(input.multitrack);
     if (isTakeSegment || !slot || !(await slotOpen(me(req), slot.recordingId, slot.slot))) throw new HttpError(409, 'This file is not expected for that recording.');
   }
+  // Resuming after a reload: only well-formed values are kept, and only for added files.
+  input.fingerprint = input.sessionId ? undefined : cleanFingerprint(input.fingerprint);
+  input.partSize = input.sessionId ? undefined : cleanPartSize(input.partSize);
   // Size and storage limits apply to added files, never to studio takes (those carry a session).
   if (!input.sessionId) {
     const large = tooLarge(Number(input.fileSize) || 0);
@@ -139,6 +144,9 @@ async function addWholeFile(upload: IMultipartUpload, key: string) {
   }
   return createRecordingFromFile({ userId: String(upload.userId), projectId: String(upload.projectId), ...(upload.sessionId ? { sessionId: String(upload.sessionId) } : {}), name: upload.fileName, size, r2Key: key, probe: admitted.probe });
 }
+
+/** GET /api/uploads/multipart: the caller's added files whose upload stopped part way, with the parts already in. */
+export const listOpen = handle(async (req) => ({ success: true, uploads: await listOpenUploads(me(req)) }));
 
 /** DELETE /api/uploads/multipart/:uploadId */
 export const abort = handle(async (req) => r2MultipartService.abortUpload(await ownUpload(req)));

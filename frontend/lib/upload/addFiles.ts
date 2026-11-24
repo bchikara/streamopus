@@ -1,16 +1,18 @@
-import { apiOrigin } from '@/lib/api-config';
-import { ChunkUploader } from './ChunkUploader';
+import { uploadQueue, DIRECT_LIMIT } from './uploadQueue';
+import type { JobState } from './scheduler';
 
 /**
  * Adding video and audio files to a show: the one way the Library's "Add
- * recordings" and the editor's media bin send a file. Small files go in one
- * request (POST /api/upload), larger ones in resumable parts
- * (/api/uploads/multipart through ChunkUploader). Either way the server reads
- * the file by content and makes it a recording of the show, which is then
- * prepared for editing and transcribed by itself (backend createRecordingFromFile).
+ * recordings" and the editor's media bin send a file. Every file goes through
+ * the tab's upload queue (lib/upload/uploadQueue, shown in the upload tray):
+ * two files at a time, small ones in one request (POST /api/upload), larger
+ * ones in resumable parts (/api/uploads/multipart through ChunkUploader).
+ * Either way the server reads the file by content and makes it a recording of
+ * the show, which is then prepared for editing and transcribed by itself
+ * (backend createRecordingFromFile).
  */
 
-export const DIRECT_LIMIT = 10 * 1024 * 1024;
+export { DIRECT_LIMIT };
 /** The server's ceiling for one added file (backend UPLOAD_MAX_GB, default 10); it refuses larger ones too. */
 export const MAX_GB = 10;
 const MEDIA_EXT = /\.(mp4|mov|m4v|webm|mkv|avi|mts|m2ts|3gp|mp3|wav|m4a|aac|ogg|oga|opus|flac|aif|aiff|caf|wma|wmv)$/i;
@@ -34,37 +36,21 @@ export function sizeText(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 }
 
-async function sendSmall(file: File, projectId: string, multitrack?: string): Promise<void> {
-  const form = new FormData();
-  // Text fields before the file, so the server has them when the file arrives.
-  form.append('projectId', projectId);
-  form.append('name', file.name);
-  if (multitrack) form.append('multitrack', multitrack);
-  form.append('file', file);
-  const token = localStorage.getItem('token');
-  const r = await fetch(`${apiOrigin()}/api/upload`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
-  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { message?: string }).message || 'Upload failed');
-}
-
-function sendLarge(file: File, projectId: string, onProgress: (p: number) => void, multitrack?: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const up = new ChunkUploader({
-      file, projectId, multitrack,
-      onProgress: (p) => onProgress(p.progress),
-      onComplete: () => resolve(),
-      onError: (e) => reject(e),
-      // A half-finished upload of the same file picks up where it stopped.
-      onResumePrompt: (_saved, resume) => resume(),
-    });
-    void up.start().catch(reject);
-  });
+export interface AddFileOptions {
+  /** The file's slot in a take of several files imported together (lib/upload/multitrack.ts). */
+  multitrack?: string;
+  /** Shown in the upload tray under the file's name. */
+  projectName?: string;
+  /** queued, uploading, paused, stopped (lost connection, Retry in the tray), done, failed, cancelled. */
+  onState?: (state: JobState) => void;
 }
 
 /**
- * Sends one file to a show. `onProgress` (0-100) is called for files sent in parts.
- * `multitrack`: the file's slot in a take of several files imported together (lib/upload/multitrack.ts).
+ * Sends one file to a show; resolves once it is in, rejects when refused or
+ * cancelled. `onProgress` is 0-100. A file paused or stopped in the tray stays
+ * pending until it is resumed there.
  */
-export async function addFileToShow(file: File, projectId: string, onProgress: (percent: number) => void = () => undefined, multitrack?: string): Promise<void> {
-  if (file.size <= DIRECT_LIMIT) await sendSmall(file, projectId, multitrack);
-  else await sendLarge(file, projectId, onProgress, multitrack);
+export function addFileToShow(file: File, projectId: string, onProgress: (percent: number) => void = () => undefined, multitrackOrOptions?: string | AddFileOptions): Promise<void> {
+  const o: AddFileOptions = typeof multitrackOrOptions === 'string' ? { multitrack: multitrackOrOptions } : multitrackOrOptions ?? {};
+  return uploadQueue.add(file, projectId, { ...o, onProgress });
 }
