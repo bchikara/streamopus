@@ -180,11 +180,11 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
     const framed = `f${tag}_${k}`;
     if (backgroundOf(t)) {
       // Background removed (backgroundFilter.ts): its mask file and image are extra inputs after this tile's own.
-      const g = backgroundGraph(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `g${tag}_${k}`, r.pic.rate, firstInput + n + 1, '', fps);
+      const g = backgroundGraph(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `g${tag}_${k}`, r.pic.rate, firstInput + n + 1, '', fps, layer.offset ?? 0);
       inputArgs.push(...g.inputArgs);
       filters.push(...g.filters);
       n += g.inputs;
-    } else if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate, fps));
+    } else if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate, fps, layer.offset ?? 0));
     else filters.push(`[r${tag}_${k}]${fitFilter(t)}[${framed}]`);
     filters.push(`[${framed}]null${r.turn}${hold}[t${tag}_${k}]`);
     filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
@@ -229,11 +229,11 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
     // Background removed (backgroundFilter.ts; its mask file and image are extra inputs after this tile's own);
     // colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
     if (backgroundOf(t)) {
-      const g = backgroundGraph(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `g${tag}_${k}`, 1, firstInput + n + 1, hold, fps);
+      const g = backgroundGraph(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `g${tag}_${k}`, 1, firstInput + n + 1, hold, fps, layer.offset ?? 0);
       filters.push(`${read}null[p${tag}_${k}]`, ...g.filters);
       inputArgs.push(...g.inputArgs);
       n += g.inputs;
-    } else if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, 1, fps));
+    } else if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, 1, fps, layer.offset ?? 0));
     else filters.push(`${read}${fitFilter(t)}[t${tag}_${k}]`);
     filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
     base = next;

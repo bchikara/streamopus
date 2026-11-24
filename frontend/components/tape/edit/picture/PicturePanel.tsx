@@ -9,6 +9,7 @@ import { BackgroundSection } from './BackgroundSection';
 import { ColorSection } from './ColorSection';
 import { TOOL_BTN, usePictureTarget } from './controls';
 import { FramingSection } from './FramingSection';
+import { MotionSection } from './MotionSection';
 import { pictureUi } from './pictureUi';
 import { PunchSection } from './PunchSection';
 
@@ -72,6 +73,7 @@ export function PicturePanel({ editor, personId, onBack }: { editor: Editor; per
       <ColorSection editor={editor} target={target} />
       <FramingSection editor={editor} target={target} />
       <BackgroundSection editor={editor} target={target} />
+      <MotionSection editor={editor} target={target} />
       <PunchSection editor={editor} target={target} />
     </div>
   );

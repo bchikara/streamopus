@@ -76,7 +76,7 @@ export interface BackgroundGraph { inputArgs: string[]; inputs: number; filters:
  * number the first extra input (mask file, image) gets; `maskHold` repeats edge frames the way the picture's
  * read does (planChunks.ts), since the mask file holds only the frames read.
  */
-export function backgroundGraph(t: BackgroundTile, from: string, to: string, srcStart: number, frames: number, id: string, rate: number, nextInput: number, maskHold = '', fps: number = FPS): BackgroundGraph {
+export function backgroundGraph(t: BackgroundTile, from: string, to: string, srcStart: number, frames: number, id: string, rate: number, nextInput: number, maskHold = '', fps: number = FPS, offset = 0): BackgroundGraph {
   const bg = backgroundOf(t) as PictureBackground;
   const inputArgs: string[] = [];
   const filters: string[] = [];
@@ -95,8 +95,8 @@ export function backgroundGraph(t: BackgroundTile, from: string, to: string, src
   }
   // The picture: despilled for a green screen, then its own colour and framing; the mask: the same framing.
   filters.push(`[${id}a]${k.despill.length ? k.despill.join(',') : 'null'}[${id}p0]`);
-  filters.push(...pictureFilters(t, `${id}p0`, `${id}pic`, srcStart, frames, `${id}q`, rate, fps));
-  filters.push(...pictureFilters({ ...t, picture: geometryOf(t.picture) }, `${id}m0`, `${id}m1`, srcStart, frames, `${id}r`, rate, fps));
+  filters.push(...pictureFilters(t, `${id}p0`, `${id}pic`, srcStart, frames, `${id}q`, rate, fps, offset));
+  filters.push(...pictureFilters({ ...t, picture: geometryOf(t.picture) }, `${id}m0`, `${id}m1`, srcStart, frames, `${id}r`, rate, fps, offset));
   filters.push(`[${id}m1]format=gray[${id}m]`);
   const fg = `${id}fg`;
   if (bg.mode === 'blur') {

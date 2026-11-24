@@ -18,6 +18,7 @@
  */
 
 import type { PictureBackground } from './background';
+import { followFocus, type FollowTrack, type SteadyStrength } from './keepInFrame';
 
 export type Rotation = 90 | 180 | 270;
 export interface PictureCrop { t: number; r: number; b: number; l: number }
@@ -37,6 +38,8 @@ export interface Picture {
   /** The point kept in view when the picture is larger than its tile, 0..1 of the cropped picture. */ fx?: number;
   fy?: number;
   /** Camera only: the background removed and replaced (background.ts); absent when off. */ bg?: PictureBackground;
+  /** A steadied copy of the footage is shown instead of the original (keepInFrame.ts; backend services/steady/). */ steady?: SteadyStrength;
+  /** Keep in frame: the focus follows the person over time (keepInFrame.ts); a punch-in with its own focus still wins. */ follow?: FollowTrack;
 }
 /** What a person's picture settings hold: their camera and their shared screen. */
 export interface PersonPicture { camera?: Picture; screen?: Picture }
@@ -183,7 +186,7 @@ export function placement(p: Picture | undefined, src: Size, tile: Size, fit: Fi
 export function framingNeutral(p: Picture | undefined): boolean {
   if (!p) return true;
   const c = p.crop;
-  return !p.rotate && !p.flipH && !p.flipV && (!c || (!c.t && !c.r && !c.b && !c.l)) && (!p.zoom || p.zoom === 1) && (p.fx ?? 0.5) === 0.5 && (p.fy ?? 0.5) === 0.5;
+  return !p.rotate && !p.flipH && !p.flipV && (!c || (!c.t && !c.r && !c.b && !c.l)) && (!p.zoom || p.zoom === 1) && (p.fx ?? 0.5) === 0.5 && (p.fy ?? 0.5) === 0.5 && !p.follow?.keys.length;
 }
 
 /* --------------------------------------------------------------- punch-ins */
@@ -213,9 +216,13 @@ export function punchAt(zooms: ReadonlyArray<EditZoom> | undefined, person: stri
   return best;
 }
 
-/** A picture's zoom and focus at a source time, with any punch-in on top of its own framing. */
-export function viewAt(p: Picture | undefined, zooms: ReadonlyArray<EditZoom> | undefined, person: string, t: number): { zoom: number; fx: number; fy: number } {
-  const own = { zoom: p?.zoom ?? 1, fx: p?.fx ?? 0.5, fy: p?.fy ?? 0.5 };
+/**
+ * A picture's zoom and focus at a source time, with any punch-in on top of its own framing. `local`: the same
+ * moment in seconds of the person's own file (`t` less where their source starts), for Keep in frame.
+ */
+export function viewAt(p: Picture | undefined, zooms: ReadonlyArray<EditZoom> | undefined, person: string, t: number, local: number = t): { zoom: number; fx: number; fy: number } {
+  const follow = followFocus(p, local);
+  const own = { zoom: p?.zoom ?? 1, fx: follow?.fx ?? p?.fx ?? 0.5, fy: follow?.fy ?? p?.fy ?? 0.5 };
   const hit = punchAt(zooms, person, t);
   if (!hit) return own;
   const a = hit.amount;

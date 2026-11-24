@@ -1,3 +1,4 @@
+import { focusKeys, keyBefore, type FollowKey } from '../../utils/keepInFrame';
 import { brightnessPower, colorNeutral, contrastPower, easeOf, gainsOf, saturationMatrix, type EditZoom, type Picture } from '../../utils/picture';
 
 /**
@@ -90,16 +91,46 @@ function amountExpr(z: EditZoom, srcStart: number, rate = 1): string {
   return `(${u}*${u}*(3-2*${u}))`;
 }
 
-/** Zoom and focus for the piece: numbers when they hold still, expressions of `t` when a punch-in moves. */
-export function viewExprs(t: PictureTile, srcStart: number, frames: number, rate = 1, fps: number = FPS): { zoom: string; fx: string; fy: string; moving: boolean } {
-  const own = { zoom: t.picture?.zoom ?? 1, fx: t.picture?.fx ?? 0.5, fy: t.picture?.fy ?? 0.5 };
+/**
+ * Keep in frame (utils/keepInFrame.ts keysAt) over a piece as an expression of its clock `t`: a number when the
+ * focus holds still there, else the smoothstep between the keyframes the piece crosses. `local`: seconds into the
+ * person's own file where the piece starts; `rate`: file seconds per second of `t`.
+ */
+export function followExpr(keys: ReadonlyArray<FollowKey>, axis: 1 | 2, local: number, frames: number, rate = 1, fps: number = FPS): string | null {
+  if (keys.length === 0) return null;
+  const end = local + (rate * Math.max(0, frames - 1)) / fps;
+  const first = Math.max(0, keyBefore(keys, Math.min(local, end)));
+  const last = Math.min(keys.length - 1, Math.max(first, keyBefore(keys, Math.max(local, end)) + 1));
+  const span = keys.slice(first, last + 1);
+  if (span.every((k) => k[axis] === span[0][axis])) return num(span[0][axis]);
+  const s = rate === 1 ? `(${num(local)}+t)` : `(${num(local)}+${num(rate)}*t)`;
+  let expr = num(span[span.length - 1][axis]);
+  for (let j = span.length - 2; j >= 0; j--) {
+    const [t0, ...v0] = span[j];
+    const [t1, ...v1] = span[j + 1];
+    const a = v0[axis - 1];
+    const b = v1[axis - 1];
+    const seg = a === b ? num(a) : `(st(1,clip((${s}-${num(t0)})/${num(Math.max(1e-6, t1 - t0))},0,1));${num(a)}+${num(b - a)}*ld(1)*ld(1)*(3-2*ld(1)))`;
+    expr = j === span.length - 2 ? seg : `if(lt(${s},${num(t1)}),${seg},${expr})`;
+  }
+  return expr;
+}
+
+/**
+ * Zoom and focus for the piece: numbers when they hold still, expressions of `t` when a punch-in moves or Keep in
+ * frame glides. `offset`: where the piece's source starts on the source axis (Keep in frame counts in file seconds).
+ */
+export function viewExprs(t: PictureTile, srcStart: number, frames: number, rate = 1, fps: number = FPS, offset = 0): { zoom: string; fx: string; fy: string; moving: boolean } {
+  const keys = focusKeys(t.picture);
+  const local = srcStart - offset;
+  const own = { zoom: t.picture?.zoom ?? 1, fx: followExpr(keys, 1, local, frames, rate, fps) ?? num(t.picture?.fx ?? 0.5), fy: followExpr(keys, 2, local, frames, rate, fps) ?? num(t.picture?.fy ?? 0.5) };
   const z = t.punch;
-  if (!z) return { zoom: num(own.zoom), fx: num(own.fx), fy: num(own.fy), moving: false };
+  if (!z) return { zoom: num(own.zoom), fx: own.fx, fy: own.fy, moving: false };
   const at = (k: number) => amountAt(z, srcStart + (rate * k) / fps);
   const still = at(0) === at(Math.max(0, frames - 1)) && (easeOf(z) <= 0 || frames <= 1 || at(0) === 1 || at(0) === 0);
   const a = still ? num(at(0)) : amountExpr(z, srcStart, rate);
-  const lerp = (from: number, to: number) => (from === to ? num(from) : `(${num(from)}+${num(to - from)}*${a})`);
-  return { zoom: `(${num(own.zoom)}*(1+${num(z.scale - 1)}*${a}))`, fx: lerp(own.fx, z.fx ?? own.fx), fy: lerp(own.fy, z.fy ?? own.fy), moving: !still };
+  const lerp = (from: string, to: number | undefined) => (to === undefined || from === num(to) ? from : `(${from}+(${num(to)}-${from})*${a})`);
+  return { zoom: `(${num(own.zoom)}*(1+${num(z.scale - 1)}*${a}))`, fx: lerp(own.fx, z.fx), fy: lerp(own.fy, z.fy), moving: !still };
 }
 
 /** picture.ts punchAmount (repeated here to stay free of the frontend's clamps): 0..1 at a source time. */
@@ -115,9 +146,9 @@ function amountAt(z: EditZoom, t: number): number {
  * The filter statements that take `[from]` (the tile's frames on the 30 fps grid, starting at 0)
  * to `[to]`, exactly the tile's size. `id` keeps this tile's helper labels unique in the graph.
  */
-export function pictureFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string, rate = 1, fps: number = FPS): string[] {
+export function pictureFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string, rate = 1, fps: number = FPS, offset = 0): string[] {
   const p = t.picture;
-  const v = viewExprs(t, srcStart, frames, rate, fps);
+  const v = viewExprs(t, srcStart, frames, rate, fps, offset);
   const tw = t.w;
   const th = t.h;
   const k = `${t.kind === 'screen' ? 'min' : 'max'}(${tw}/iw,${th}/ih)*${v.zoom}`;
