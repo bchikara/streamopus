@@ -9,6 +9,7 @@ import { deleteSound, duplicateSound, splitSoundAtPlayhead } from '../sound/ops'
 import type { TimelineView } from '../timeline/useTimelineView';
 import { removeTransition } from '../transitions/ops';
 import { requestTranscriptFind } from '../transcript/useFind';
+import { extendHere, nudgeCut, openTrimmer, trimHere } from '../trim/session';
 
 /**
  * What each action in lib/edit/keymap.ts does. One function per action id;
@@ -95,6 +96,16 @@ export const RUN: Record<string, Run> = {
   'edit.nudgeLater': (c) => nudge(c, 1),
   'edit.undo': ({ editor }) => editor.store.undo(),
   'edit.redo': ({ editor }) => editor.store.redo(),
+  'trim.startToPlayhead': ({ editor }) => trimHere(editor, 'start', true),
+  'trim.endToPlayhead': ({ editor }) => trimHere(editor, 'end', true),
+  'trim.startToPlayheadKeep': ({ editor }) => trimHere(editor, 'start', false),
+  'trim.endToPlayheadKeep': ({ editor }) => trimHere(editor, 'end', false),
+  'trim.extend': ({ editor }) => extendHere(editor),
+  'trim.cutEarlier': ({ editor }) => nudgeCut(editor, -1),
+  'trim.cutLater': ({ editor }) => nudgeCut(editor, 1),
+  'trim.precision': ({ editor }) => openTrimmer(editor, 'roll'),
+  'trim.slip': ({ editor }) => openTrimmer(editor, 'slip'),
+  'trim.slide': ({ editor }) => openTrimmer(editor, 'slide'),
   'select.all': ({ editor }) => selectAll(editor),
   'select.none': ({ editor }) => editor.select(null),
   'edit.copy': ({ editor }) => copyGroup(editor),

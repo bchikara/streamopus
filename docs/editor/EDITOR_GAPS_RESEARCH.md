@@ -207,7 +207,7 @@ Cue column: YES / PARTIAL / NO, from the owner's list corrected by section 1 (co
 | Insert / overwrite / append edits | PARTIAL (reorder and restore inside one take) | FCP, Res | MEDIUM (once multi-file exists) |
 | Connected clips follow the main footage | PARTIAL (sounds keep an anchor; overlay behaviour on cuts: verify) | FCP, CapCut Linkage | MEDIUM (ER: Riverside overlays not following cuts is a documented complaint) |
 | Split / trim / ripple delete / reorder | YES | all | STRONG |
-| Precision trimmer, roll/slip | NO | iM-Mac precision editor and clip trimmer; Res | WEAK-MEDIUM (ER: precision complaints) |
+| Precision trimmer, roll/slip | YES (2026-11-24: lib/edit/trim.ts, components/tape/edit/trim/: roll, slip, slide, two-up, Q/W/E, comma/period) | iM-Mac precision editor and clip trimmer; Res | WEAK-MEDIUM (ER: precision complaints) |
 | Split edits (J/L cuts, audio leads video) | NO | iM-Mac precision editor; NLEs | MEDIUM (needed the moment two files are joined) |
 | Snapping | YES | all | n/a |
 | Markers you add and edit; chapters | PARTIAL (read-only pins) | FCP, PrP, Descript | MEDIUM (ER: chapters 61 votes shipped at Descript) |
@@ -394,7 +394,7 @@ Ordering rule: first what stops a creator from finishing a video inside Cue at a
 ### Phase 5: power features (after the above)
 24. **Keyframes** for position, scale, rotation and opacity on layers and main footage, with easing presets; speed ramps (iMovie "Smooth", CapCut curves). Need: MEDIUM (Clipchamp users ask; Descript animation requests). Depends on: 13.
 25. **Multi-select clips and group move/delete**; **custom shortcuts**. Need: STRONG (161) / MEDIUM (176).
-26. **Precision trimmer** (two-up view of an edit point, roll and slip). Need: WEAK-MEDIUM.
+26. **Precision trimmer** (two-up view of an edit point, roll and slip). Need: WEAK-MEDIUM. BUILT 2026-11-24 (roll, slip, slide, ripple vs keep-length trims, two-up precision trimmer, trim keys).
 27. **Stabilisation** (server-side vidstab with a strength slider) for phone uploads. Need: WEAK.
 28. **LUT import** (.cube) and a few built-in looks. Need: MEDIUM (124 + 99 votes).
 29. **Green screen and background removal on people** (chroma key already exists for layers; extend it to main footage, plus AI matting). Need: MEDIUM.

@@ -17,6 +17,8 @@ import { SelectionChip } from '../selection/SelectionChip';
 import { Toolbar } from './Toolbar';
 import { ShotTicks, useShots } from './ShotTicks';
 import { Joins } from './Joins';
+import { RollZones } from '../trim/RollZones';
+import { TrimHint } from '../trim/TrimHint';
 import { usePeaks } from './usePeaks';
 import { useTimelineDrag } from './useTimelineDrag';
 import { useTimelineView, type TimelineView } from './useTimelineView';
@@ -182,6 +184,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             <MarkerStrip editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
             <ShotTicks ticks={shotTimes} pps={view.pps} from={shownFrom} to={shownTo} />
             <Joins editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />
+            {!drag.ghost && !drag.moving && <RollZones editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />}
             <CutPoints cuts={cuts} open={openCut} from={shownFrom} to={shownTo} onOpen={(gap) => { setOpenCut(gap); if (gap) select(null); }} />
             <Playhead player={player} pps={view.pps} height={height} total={total} scroller={scroller} />
             {drag.marquee && <div aria-hidden data-testid="edit-marquee" className="pointer-events-none absolute z-[8] rounded-[3px] border-[1.5px] border-dashed border-black bg-[#C7F000]/20" style={{ left: drag.marquee.x, top: drag.marquee.y, width: drag.marquee.w, height: drag.marquee.h }} />}
@@ -189,6 +192,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
         </div>
       </div>
       <SelectionChip editor={editor} />
+      <TrimHint />
       {card && openCut && (
         <CutCard gap={openCut} left={Math.max(8, Math.min((root.current?.clientWidth ?? 0) - 244, GUTTER_W + card.x - (scroller.current?.scrollLeft ?? 0) - 118))} top={44 + TRACK_TOP + GRIP_H + 8}
           onRestore={() => { editor.ops.restore(openCut); setOpenCut(null); }} onClose={() => setOpenCut(null)} />

@@ -10,12 +10,15 @@ import type { Editor } from '../editor';
 import { pickItems, pickWith, setAnchor, wantsMulti, type Mods } from '../selection/ops';
 import type { Ghost } from './geometry';
 import type { TimelineView } from './useTimelineView';
+import { endTrimDrag, startTrimDrag, trimDragTo, type TrimDrag } from '../trim/drags';
+import { beginTrim, commitTrim, followEdge, liveTrim } from '../trim/session';
 
 /**
  * Every pointer gesture on the timeline, decided by what was pressed
  * (`data-role` on the element):
  *   ruler / playhead  scrub
  *   handle            trim that edge of the clip (snaps; hold Cmd/Ctrl not to); on a freeze frame, how long it holds
+ *   roll              the middle of a cut: roll it; Alt on a clip slips it, Alt on its grip slides it (trim/drags.ts)
  *   grip              drag the clip to another place in the order; a click selects it
  *   body              a click moves the playhead and selects the clip; a drag selects a range;
  *                     Shift-click picks a run of clips, Cmd/Ctrl-click adds or removes one
@@ -38,7 +41,8 @@ type Drag =
   | { kind: 'move'; id: string; x0: number; started: boolean; index: number }
   | { kind: 'range'; id: string | null; x0: number; t0: number; started: boolean; points: number[] }
   | { kind: 'marquee'; x0: number; y0: number; t0: number; started: boolean; track: HTMLElement; base: Item[] }
-  | { kind: 'picked' };
+  | { kind: 'picked' }
+  | { kind: 'trimmer'; drag: TrimDrag };
 
 interface Live { editor: Editor; view: TimelineView }
 interface Shown { setGhost: (g: Ghost | null) => void; setMoving: (m: Moving | null) => void; setSnapAt: (s: number | null) => void; setMarquee: (b: Box | null) => void }
@@ -66,17 +70,21 @@ function marqueeTo(live: Live, d: Extract<Drag, { kind: 'marquee' }>, e: Pointer
 }
 
 /** What a press starts, from what was pressed. */
-function begin(live: Live, e: { clientX: number; clientY: number; currentTarget: EventTarget } & Mods, role: string, id: string | null, edge: ClipEdge | null): Drag {
+function begin(live: Live, e: { clientX: number; clientY: number; currentTarget: EventTarget; altKey?: boolean } & Mods, role: string, id: string | null, edge: ClipEdge | null): Drag {
   const { clientX } = e;
   const { store, player, source, pins } = live.editor;
   const doc = store.base();
   const t = live.view.timeAt(clientX);
   if (role === 'ruler' || role === 'playhead') { player.seek(t); return { kind: 'scrub' }; }
+  const trimmer = startTrimDrag(live.editor, role, id, e.altKey === true, clientX);
+  if (trimmer) return { kind: 'trimmer', drag: trimmer };
+  if (role === 'roll') return { kind: 'picked' };
   const clip = doc.clips.find((c) => c.id === id);
   if (role === 'handle' && clip && edge && isFreeze(clip)) return { kind: 'hold', id: clip.id, side: edge, x0: clientX, orig: clipLength(clip) };
   if (role === 'handle' && clip && edge) {
     const others = doc.clips.filter((c) => c.id !== clip.id).flatMap((c) => [c.start, c.end]);
     const src = sourceEdge(clip, edge);
+    beginTrim(live.editor, { kind: 'ripple', id: clip.id, side: edge }, 'edge');
     return { kind: 'trim', id: clip.id, edge: src.edge, side: edge, k: src.k, x0: clientX, orig: clip[src.edge], length: clipLength(clip), points: [editedToSource(doc, player.time), ...pins.map((p) => p.at), ...others, 0, source.duration] };
   }
   if ((role === 'body' || role === 'grip') && clip && wantsMulti(e)) { pickWith(live.editor, { kind: 'clip', id: clip.id }, e); return { kind: 'picked' }; }
@@ -88,6 +96,7 @@ function begin(live: Live, e: { clientX: number; clientY: number; currentTarget:
 
 function trimTo(live: Live, d: Extract<Drag, { kind: 'trim' }>, e: PointerEvent, shown: Shown): void {
   const { store, source } = live.editor;
+  if (!liveTrim()) return; // given back with Escape
   const raw = d.orig + (d.k * (e.clientX - d.x0)) / live.view.pps;
   const snapped = e.metaKey || e.ctrlKey ? { value: raw, to: null } : snapTo(raw, d.points, SNAP_PX / live.view.pps);
   const next = trimClip(store.base(), d.id, d.edge, snapped.value, source.duration);
@@ -95,6 +104,7 @@ function trimTo(live: Live, d: Extract<Drag, { kind: 'trim' }>, e: PointerEvent,
   const now = (next ?? store.current()).clips.find((c) => c.id === d.id);
   shown.setSnapAt(snapped.to !== null && now && Math.abs(now[d.edge] - snapped.to) < 0.001 ? snapped.to : null);
   shown.setGhost(d.side === 'start' && now ? { id: d.id, sec: d.length - clipLength(now) } : null);
+  if (now) followEdge(d.side === 'start' ? d.length - clipLength(now) : clipLength(now) - d.length);
 }
 
 /** A freeze frame's edge: dragging it changes how long the picture holds. */
@@ -116,6 +126,7 @@ function onMove(live: Live, d: Drag, e: PointerEvent, shown: Shown): void {
   }
   if (d.kind === 'scrub') { player.seek(live.view.timeAt(e.clientX)); return; }
   if (d.kind === 'picked') return;
+  if (d.kind === 'trimmer') { trimDragTo(live.editor, d.drag, e.clientX, live.view.pps, e.metaKey || e.ctrlKey); return; }
   if (d.kind === 'trim') { trimTo(live, d, e, shown); return; }
   if (d.kind === 'hold') { holdTo(live, d, e, shown); return; }
   if (!d.started && Math.abs(e.clientX - d.x0) < SLOP_PX) return;
@@ -134,6 +145,7 @@ function onMove(live: Live, d: Drag, e: PointerEvent, shown: Shown): void {
 function onEnd(live: Live, d: Drag): void {
   const { store, player, select } = live.editor;
   if (d.kind === 'scrub' || d.kind === 'picked') return;
+  if (d.kind === 'trimmer') { endTrimDrag(live.editor); return; }
   if (d.kind === 'marquee') {
     if (!d.started) { player.seek(d.t0); select(null); }
     return;
@@ -142,6 +154,8 @@ function onEnd(live: Live, d: Drag): void {
     const now = store.current().clips.find((c) => c.id === d.id);
     store.settle(`Freeze frame ${spoken(now ? clipLength(now) : d.orig)}`);
   } else if (d.kind === 'trim') {
+    if (!liveTrim()) return;
+    commitTrim(live.editor);
     const change = totalLength(store.current()) - totalLength(store.base());
     store.settle(change < 0 ? `Trimmed ${spoken(-change)}` : `Extended ${spoken(change)}`);
   } else if (d.kind === 'move') {
@@ -181,6 +195,8 @@ export function useTimelineDrag(editor: Editor, view: TimelineView) {
     const hit = (e.target as HTMLElement).closest<HTMLElement>('[data-role]');
     const role = hit?.dataset.role ?? 'empty';
     if (role === 'button') return;
+    // A click anywhere on the timeline keeps what the precision trimmer did (Final Cut closes its precision editor so).
+    if (liveTrim()?.via === 'keys') commitTrim(live.current.editor);
     drag.current = begin(live.current, e, role, hit?.dataset.clip ?? hit?.closest<HTMLElement>('[data-clip]')?.dataset.clip ?? null, (hit?.dataset.edge as ClipEdge | undefined) ?? null);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
