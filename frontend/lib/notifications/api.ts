@@ -1,0 +1,59 @@
+import { api } from '@/lib/api';
+import { failureOf, getData } from '@/lib/net/loadError';
+
+/** The inbox (backend services/notifications.ts): what happened while you were elsewhere. */
+
+export type NotificationKind =
+  | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined';
+
+export interface AppNotification {
+  id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
+}
+
+export interface NotificationPage { notifications: AppNotification[]; unread: number; next: string | null }
+
+/** Kinds in the order the settings list them, with the words each row uses. */
+export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string; hint: string }> = [
+  { kind: 'export_ready', label: 'Export finished', hint: 'Your file is ready to download.' },
+  { kind: 'export_failed', label: 'Export failed', hint: 'An export could not be finished.' },
+  { kind: 'take_ready', label: 'Ready to edit', hint: 'A file you added can be opened in the editor.' },
+  { kind: 'upload_failed', label: 'File could not be prepared', hint: 'A file you added could not be read.' },
+  { kind: 'transcript_ready', label: 'Transcript ready', hint: 'The words of a recording are written out.' },
+  { kind: 'clips_ready', label: 'Clip ideas found', hint: 'Moments worth sharing were found in a recording.' },
+  { kind: 'guest_joined', label: 'Someone joined', hint: 'A guest or producer came in by your link.' },
+];
+
+export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed']);
+
+const isPage = (b: Record<string, unknown>): NotificationPage | undefined =>
+  Array.isArray(b.notifications) && typeof b.unread === 'number'
+    ? { notifications: b.notifications as AppNotification[], unread: b.unread, next: typeof b.next === 'string' ? b.next : null }
+    : undefined;
+
+export function loadNotifications(before?: string | null): Promise<NotificationPage> {
+  return getData(`/api/notifications${before ? `?before=${encodeURIComponent(before)}` : ''}`, isPage);
+}
+
+/** Marks some or all read; answers the unread count after. */
+export async function markNotificationsRead(target: { ids: string[] } | { all: true }): Promise<number> {
+  const r = await api.post<unknown>('/api/notifications/read', target);
+  if (r.success === false) throw failureOf(r);
+  return Number((r as unknown as { unread?: number }).unread ?? 0);
+}
+
+export interface NotificationSettings { email: NotificationKind[]; emailAvailable: boolean }
+
+const isSettings = (b: Record<string, unknown>): NotificationSettings | undefined =>
+  Array.isArray(b.email) ? { email: b.email as NotificationKind[], emailAvailable: b.emailAvailable === true } : undefined;
+
+export function loadNotificationSettings(): Promise<NotificationSettings> {
+  return getData('/api/notifications/settings', isSettings);
+}
+
+export async function saveEmailKinds(email: NotificationKind[]): Promise<NotificationSettings> {
+  const r = await api.put<unknown>('/api/notifications/settings', { email });
+  if (r.success === false) throw failureOf(r);
+  const s = isSettings(r as unknown as Record<string, unknown>);
+  if (!s) throw failureOf({ success: false, status: 500 });
+  return s;
+}

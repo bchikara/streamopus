@@ -6,6 +6,7 @@ import User from '../models/User';
 import { logger } from '../utils/logger';
 import { startSignIn } from '../services/signInSession';
 import { roleInSession, SessionRole } from '../services/sessionAccess';
+import { notifyGuestJoined } from '../services/notifyEvents';
 
 /**
  * Entering a session through its join link (Riverside / StreamYard pattern:
@@ -171,6 +172,7 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
 
     const viaProducerLink = Boolean(session.producerToken && session.producerToken === req.params.token);
     const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink });
+    void notifyGuestJoined(session, { userId: String(userId), name: name ?? 'Guest', role: String(role) });
     // Like sign-in, the token is also returned so the app can keep it the
     // same way it keeps a signed-in user's.
     res.status(200).json({ success: true, sessionId: String(session._id), role, name, ...(accessToken ? { accessToken } : {}) });

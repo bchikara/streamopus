@@ -25,6 +25,7 @@ import { logger } from '../utils/logger';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
+import { deleteNotifications } from './notifications';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -107,6 +108,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     deleteSoundFiles(uid),
     LookFile.deleteMany({ userId: uid }),
     MultipartUpload.deleteMany({ userId: uid }),
+    deleteNotifications(uid),
   ]);
   // Their place in other people's sessions (crew lists) goes too.
   await Session.updateMany({ 'crew.userId': uid }, { $pull: { crew: { userId: uid } } });

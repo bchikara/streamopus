@@ -6,6 +6,7 @@ import { Export, Project, type IExportFile } from '../../models/Project';
 import { getIOSafe } from '../socketService';
 import { logger } from '../../utils/logger';
 import { deleteExportFiles } from './storage';
+import { notifyExportEnded } from '../notifyEvents';
 
 /**
  * The Export rows: what the API shows of one, the moves between states, and
@@ -142,6 +143,8 @@ export async function endExport(exportId: string, status: 'ready' | 'error' | 'c
     { new: true },
   ).select('-doc').lean<ExportRow>();
   if (row) emitExport(row);
+  // The inbox hears once the row says so; a cancel is the person's own doing and says nothing.
+  if (row && status !== 'cancelled') void notifyExportEnded(row, status, row.error);
   return row;
 }
 

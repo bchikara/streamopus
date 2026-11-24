@@ -1,0 +1,48 @@
+import mongoose, { Document, Schema } from 'mongoose';
+
+/**
+ * One line in a person's inbox (services/notify.ts writes them): an export
+ * finished or failed, an added file is ready to edit or could not be read,
+ * a transcript or clip ideas are done, a guest came in by link. Rows go by
+ * themselves after 90 days.
+ */
+
+export const NOTIFICATION_KINDS = [
+  'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;
+
+export interface INotification extends Document {
+  userId: mongoose.Types.ObjectId;
+  kind: NotificationKind;
+  title: string;
+  body?: string;
+  link?: string;
+  read: boolean;
+  /** One row per event: the same job finishing twice (a retry) does not show twice. */
+  dedupeKey: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const notificationSchema = new Schema<INotification>(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    kind: { type: String, enum: NOTIFICATION_KINDS, required: true },
+    title: { type: String, required: true, maxlength: 200 },
+    body: { type: String, maxlength: 500 },
+    link: { type: String, maxlength: 500 },
+    read: { type: Boolean, default: false },
+    dedupeKey: { type: String, required: true, maxlength: 200 },
+  },
+  { timestamps: true },
+);
+
+notificationSchema.index({ userId: 1, dedupeKey: 1 }, { unique: true });
+notificationSchema.index({ userId: 1, _id: -1 });
+notificationSchema.index({ userId: 1, read: 1 });
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: NOTIFICATION_TTL_SECONDS });
+
+export const Notification = mongoose.model<INotification>('Notification', notificationSchema);

@@ -5,6 +5,7 @@ import { Track, type ITrack } from '../../models/Track';
 import { logger } from '../../utils/logger';
 import { deleteObject, downloadFromR2, deleteTempFile, getPresignedDownloadUrl, putFileStreamed } from '../r2Service';
 import { maybeAutoTranscribe } from '../autoTranscript';
+import { notifyTakeReady, notifyUploadFailed } from '../notifyEvents';
 import { analyseTrack } from '../trackShots';
 import { indexFirst, keyframeGap, measuredDuration, probeMedia, type MediaProbe } from './probe';
 import { previewPlan, type PreviewPlan } from './preview';
@@ -40,6 +41,7 @@ async function fail(recordingId: string, track: ITrack | null, message: string, 
   logger.warn('Added file could not be prepared', { recordingId, cause });
   await Recording.updateOne({ _id: recordingId }, { $set: { 'prep.state': 'error', 'prep.error': message, 'prep.doneAt': new Date() }, $unset: { 'prep.progress': 1 } });
   if (track) await Track.updateOne({ _id: track._id }, { $set: { processingError: cause.slice(0, 500) } });
+  await notifyUploadFailed(recordingId, message);
 }
 
 interface Read { probe: MediaProbe; plan: PreviewPlan; keyframeGapSec?: number }
@@ -80,6 +82,7 @@ async function markEditable(recordingId: string, duration: number): Promise<void
     { _id: recordingId },
     { $max: { duration }, $set: { 'prep.editable': true, 'prep.editableAt': new Date() } },
   );
+  await notifyTakeReady(recordingId);
 }
 
 async function buildProxy(recordingId: string, track: ITrack, read: Read): Promise<{ key: string; sizeBytes: number }> {

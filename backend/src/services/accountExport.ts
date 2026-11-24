@@ -13,6 +13,7 @@ import { Edit, Export, Project, Recording } from '../models/Project';
 import { getPresignedDownloadUrl } from './r2Service';
 import { EditVersion } from '../models/EditVersion';
 import { SoundFile } from '../models/SoundFile';
+import { Notification } from '../models/Notification';
 import { logger } from '../utils/logger';
 
 /**
@@ -79,5 +80,6 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     editVersions: await EditVersion.find({ userId: uid }).lean(),
     sounds: await Promise.all((await SoundFile.find({ userId: uid }).select('-peaks').lean()).map(async (s) => ({ ...s, download: await link(`uploads/setup-assets/${s.file}`) }))),
     chatMessages: await ChatMessage.find({ userId: uid }).lean(),
+    notifications: await Notification.find({ userId: uid }).select('-dedupeKey').sort({ _id: -1 }).lean(),
   };
 }

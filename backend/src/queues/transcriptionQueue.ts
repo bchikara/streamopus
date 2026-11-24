@@ -7,6 +7,7 @@ import { getIO } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { TranscriptionJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
+import { notifyTranscriptReady } from '../services/notifyEvents';
 import { transcribeParts } from '../services/transcriptMerge';
 import { transcribeFile } from '../services/transcribeLong';
 import { addAiSeconds } from '../services/usage';
@@ -163,6 +164,7 @@ transcriptionQueue.process(async (job) => {
     });
 
     logger.info('Transcription complete', { jobId: job.id, recordingId, wordCount: transcript.words.length });
+    await notifyTranscriptReady(String(recording._id), transcriptDoc.generatedAt ? new Date(transcriptDoc.generatedAt).getTime() : Date.now());
 
     // Tail of the cascade: word-level timings now exist, so clip candidates can
     // be detected. Imported lazily to avoid a circular queue import, and kept

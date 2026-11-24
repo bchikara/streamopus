@@ -7,6 +7,7 @@ import { logger } from '../../utils/logger';
 import { deleteObject, deleteTempFile, downloadFromR2, putFileStreamed } from '../r2Service';
 import { measuredDuration, probeMedia } from '../media/probe';
 import { maybeAutoTranscribe } from '../autoTranscript';
+import { notifyTakeReady, notifyUploadFailed } from '../notifyEvents';
 import { decodeForSync, rawReader } from './syncAudio';
 import { measurePair, type SoundReader } from './syncMath';
 import { alignPlan, syncFiles, type AlignedFile, type SyncInput } from './syncPlan';
@@ -159,6 +160,7 @@ async function cleanup(w: Work): Promise<void> {
 async function failed(recordingId: string, mode: JobMode, message: string): Promise<void> {
   if (mode === 'sync') {
     await Recording.updateOne({ _id: recordingId }, { $set: { 'multitrack.state': 'error', 'multitrack.error': message, 'prep.state': 'error', 'prep.error': message, 'prep.doneAt': new Date(), status: 'error' } });
+    await notifyUploadFailed(recordingId, message);
   } else {
     await Recording.updateOne({ _id: recordingId }, { $set: { 'multitrack.state': 'ready', 'multitrack.error': message } });
   }
@@ -182,7 +184,7 @@ export async function runMultitrack(recordingId: string, mode: JobMode): Promise
       'prep.state': 'ready', 'prep.step': 'done', 'prep.editable': true, 'prep.editableAt': new Date(), 'prep.doneAt': new Date(),
     } });
     if (mode === 'nudge') await shiftWords(recordingId, m.files, moved);
-    else await maybeAutoTranscribe(recordingId);
+    else { await notifyTakeReady(recordingId); await maybeAutoTranscribe(recordingId); }
     logger.info('Multitrack take built', { recordingId, mode, ms: Date.now() - started, files: m.files.map((f) => ({ slot: f.slot, found: f.found, padSec: f.padSec, driftPpm: f.driftPpm, confidence: f.confidence, checkMs: f.checkMs })) });
   } catch (error) {
     logger.warn('Multitrack take could not be built', { recordingId, mode, error: (error as Error).message });

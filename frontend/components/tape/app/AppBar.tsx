@@ -9,6 +9,7 @@ import { useGlobalSearch } from './GlobalSearch';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Wordmark } from '../SiteChrome';
+import { NotificationBell } from './NotificationBell';
 
 /**
  * The bar above every place outside the studio. Three places, not a menu of
@@ -40,6 +41,7 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch?: () =>
 {onSearch ? (
           <SearchButton onClick={onSearch} />
         ) : <GlobalSearchButton />}
+          <NotificationBell />
           <AccountMenu />
         </div>
       </div>

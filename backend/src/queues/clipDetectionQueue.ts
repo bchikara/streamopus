@@ -7,6 +7,7 @@ import { detectClips, DETECTOR_VERSION } from '../services/clipDetectionService'
 import { getIO } from '../services/socketService';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { notifyClipsReady } from '../services/notifyEvents';
 
 import type { ClipDetectionJob } from '../types/jobs';
 
@@ -145,6 +146,7 @@ clipDetectionQueue.process(async (job) => {
     })),
   });
 
+  await notifyClipsReady(String(recording._id), candidates.length, DETECTOR_VERSION);
   return { success: true, clipsCreated: created, candidates: candidates.length };
 });
 

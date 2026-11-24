@@ -6,6 +6,7 @@ import { verifyAccessToken } from '../utils/jwt';
 import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
+import { setSocketRef } from './socketRef';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -87,6 +88,7 @@ export function initializeSocket(httpServer: HTTPServer): Server {
 
   initializeStudioSignaling(io);
 
+  setSocketRef(io);
   logger.info('Socket.io initialized');
   return io;
 }

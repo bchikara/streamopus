@@ -12,6 +12,7 @@ import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEve
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
+import { NotificationSection } from './NotificationSection';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { asLoadError } from '@/lib/net/loadError';
 import { LoadFailed } from '../states/LoadFailed';
@@ -30,6 +31,7 @@ const SECTIONS = [
   { id: 'account', label: 'Account', intro: 'Who you are in Cue.' },
   { id: 'plan', label: 'Plan & usage', intro: 'What your plan includes and what you have used this month.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
+  { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.' },
   { id: 'audio', label: 'Audio', intro: 'Your microphone and speaker on this computer.' },
   { id: 'video', label: 'Video', intro: 'Your camera on this computer.' },
   { id: 'shortcuts', label: 'Keyboard shortcuts', intro: 'Every key Cue understands.' },
@@ -76,6 +78,7 @@ function Section({ id }: { id: SectionId }) {
         <Row title="Sign out on every device" hint="Ends every sign-in, this one too. Use it after signing in on a shared computer, or if someone may know your password."><SignOutEverywhere /></Row>
       </Group>
     );
+    case 'notifications': return <NotificationSection />;
     case 'audio': return <AudioSection />;
     case 'video': return <VideoSection />;
     case 'shortcuts': return (
