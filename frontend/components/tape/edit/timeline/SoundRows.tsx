@@ -88,7 +88,7 @@ function SoundBlock({ editor, s, top, pps, start, peaks }: { editor: Editor; s: 
   const on = selection?.kind === 'sound' && selection.id === s.id;
   const muted = isMuted(s);
   const take = isTakeSound(s);
-  const Icon = take ? Mic : kindOfSound(s) === 'music' ? Music : Zap;
+  const Icon = take || kindOfSound(s) === 'voice' ? Mic : kindOfSound(s) === 'music' ? Music : Zap;
   const edge = (side: 'start' | 'end') => (
     <span data-role="button" data-edge={side} role="slider" tabIndex={0} aria-orientation="horizontal" aria-label={`${side === 'start' ? 'Start' : 'End'} of ${s.name}`} aria-valuemin={0} aria-valuemax={Math.round(editor.player.length * 100) / 100} aria-valuenow={Math.round((side === 'start' ? s.at : soundEnd(s)) * 100) / 100} aria-valuetext={timecode(side === 'start' ? s.at : soundEnd(s), true)}
       onPointerDown={(e) => start(e, { kind: side, id: s.id })}
@@ -109,7 +109,7 @@ function SoundBlock({ editor, s, top, pps, start, peaks }: { editor: Editor; s: 
         if (e.key === 'Enter') { e.preventDefault(); pickSound(editor, s.id, true); }
         arrows(e, (dt) => { const next = moveSound(doc, s.id, s.at + dt); if (next) store.commit(next, `Moved ${s.name}`); });
       }}
-      className={`absolute flex cursor-grab touch-none select-none items-start overflow-hidden rounded-[6px] border-[1.5px] border-black active:cursor-grabbing ${FOCUS_IN} ${on ? 'bg-[#C7F000] shadow-[0_0_0_1.5px_#000]' : muted ? 'bg-[#EEF0F2]' : take ? 'bg-[#E8EEFB]' : 'bg-[#E4F5EC]'}`}
+      className={`absolute flex cursor-grab touch-none select-none items-start overflow-hidden rounded-[6px] border-[1.5px] border-black active:cursor-grabbing ${FOCUS_IN} ${on ? 'bg-[#C7F000] shadow-[0_0_0_1.5px_#000]' : muted ? 'bg-[#EEF0F2]' : take ? 'bg-[#E8EEFB]' : s.kind === 'voice' ? 'bg-[#F1F8D0]' : 'bg-[#E4F5EC]'}`}
       style={{ left: x, width: w, top, height: SOUND_H }}>
       <Wave s={s} width={w} peaks={peaks} />
       <Fades s={s} pps={pps} width={w} />

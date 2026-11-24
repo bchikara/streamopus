@@ -38,7 +38,8 @@ export function crossfadeGains(n: number, total: number): { out: number; in: num
 }
 
 export interface SliceCut { srcSample: number; samples: number; destSample: number }
-export interface PlannedSound { input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean }
+/** `voice`: a voiceover recorded in the editor; it is speech, so it lowers the ducked sounds as a person does and is never ducked itself. */
+export interface PlannedSound { input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean; voice?: boolean }
 
 export function sliceCuts(cuts: AudioCut[]): SliceCut[] {
   return cuts.map((c) => ({
@@ -59,13 +60,48 @@ export function plannedSounds(doc: Pick<EditDoc, 'sounds'>, durationSec: number)
     const length = s.end - s.start;
     out.push({
       input: out.length, src: s.src, start: s.start, end: s.end, at: s.at, volume: s.volume,
-      fadeIn: Math.min(s.fadeIn ?? 0, length), fadeOut: Math.min(s.fadeOut ?? 0, length), duck: s.duck === true,
+      fadeIn: Math.min(s.fadeIn ?? 0, length), fadeOut: Math.min(s.fadeOut ?? 0, length),
+      ...(s.kind === 'voice' ? { duck: false, voice: true } : { duck: s.duck === true }),
     });
   }
   return out;
 }
 
 const n3 = (n: number) => n.toFixed(3);
+
+/** A stretch of EDITED seconds where the people's own sound is muted. */
+export interface QuietRange { from: number; to: number }
+/** How long the people's sound takes to fade out at the start of a quiet stretch and back in at its end (the cut fade's length). */
+export const QUIET_FADE_SEC = 0.02;
+
+/**
+ * Where the people's original sound is muted: under every heard voiceover marked `replace`
+ * (the editor's "replace selection"), clipped to the edit, overlapping stretches merged.
+ * Mirrors frontend lib/edit/voiceover.ts quietRanges.
+ */
+export function quietRanges(doc: Pick<EditDoc, 'sounds'>, durationSec: number): QuietRange[] {
+  const raw = doc.sounds
+    .filter((s) => s.kind === 'voice' && s.replace === true && s.volume > 0 && s.end > s.start && s.at < durationSec)
+    .map((s) => ({ from: s.at, to: Math.min(durationSec, s.at + (s.end - s.start)) }))
+    .sort((a, b) => a.from - b.from);
+  const out: QuietRange[] = [];
+  for (const r of raw) {
+    const last = out[out.length - 1];
+    if (last && r.from <= last.to + 1e-6) last.to = Math.max(last.to, r.to);
+    else out.push({ ...r });
+  }
+  return out;
+}
+
+/**
+ * The people's gain over time as an ffmpeg expression in `t`: 1, falling to 0 over QUIET_FADE_SEC
+ * from the start of each quiet stretch and back to 1 over its last QUIET_FADE_SEC. Written for a
+ * single-quoted filter option, where commas need no escaping.
+ */
+export function quietExpr(ranges: QuietRange[]): string {
+  const f = QUIET_FADE_SEC.toFixed(3);
+  return ranges.map((r) => `(1-clip(min(t-${n3(r.from)},${n3(r.to)}-t)/${f},0,1))`).join('*');
+}
 /**
  * Ends a chain at exactly `totalSamples`. The last step cuts the sound into
  * frames of its own: ffmpeg's trim leaves the length of the frame it cut on
@@ -91,17 +127,27 @@ const mixOf = (labels: string[], out: string) => (labels.length === 1
 /**
  * The mix: inputs 0..voices-1 are each person's edited sound (already cut to
  * the edit's length), then the added sounds. Sounds marked `duck` are turned
- * down while anyone is speaking (the speech drives a compressor on them). The
- * result, `[mix]`, is exactly `totalSamples` long.
+ * down while anyone is speaking (the speech drives a compressor on them).
+ * Voiceovers (`voice`) are speech: they join the people's sound before it
+ * keys the ducking. `quiet` mutes the people (not the voiceovers) over those
+ * stretches with short fades, evaluated every 2 ms so the fade is smooth. The
+ * result, `[mix]`, is exactly `totalSamples` long. Without voiceovers or quiet
+ * stretches the graph is exactly what it was before they existed.
  */
-export function mixGraph(gains: number[], sounds: PlannedSound[], totalSamples: number): string {
+export function mixGraph(gains: number[], sounds: PlannedSound[], totalSamples: number, quiet: QuietRange[] = []): string {
   const f: string[] = [];
+  const spoken = sounds.map((s, k) => (s.voice ? `s${k}` : '')).filter(Boolean);
+  const people = spoken.length || quiet.length ? 'people' : 'speech';
   const voiceLabels = gains.map((g, i) => { f.push(`[${i}:a:0]${STEREO},volume=${n3(g)}[p${i}]`); return `p${i}`; });
-  if (voiceLabels.length) f.push(mixOf(voiceLabels, 'speech'));
-  else f.push(`anullsrc=r=${SAMPLE_RATE}:cl=stereo,atrim=end_sample=${totalSamples},${STEREO}[speech]`);
+  if (voiceLabels.length) f.push(mixOf(voiceLabels, people));
+  else f.push(`anullsrc=r=${SAMPLE_RATE}:cl=stereo,atrim=end_sample=${totalSamples},${STEREO}[${people}]`);
+  if (people === 'people') {
+    if (quiet.length) f.push(`[people]asetnsamples=n=96:p=0,volume='${quietExpr(quiet)}':eval=frame[quieted]`);
+    f.push(mixOf([quiet.length ? 'quieted' : 'people', ...spoken], 'speech'));
+  }
   sounds.forEach((s, k) => f.push(soundChain(s, gains.length + s.input, `s${k}`)));
-  const ducked = sounds.map((s, k) => (s.duck ? `s${k}` : '')).filter(Boolean);
-  const plain = sounds.map((s, k) => (s.duck ? '' : `s${k}`)).filter(Boolean);
+  const ducked = sounds.map((s, k) => (s.duck && !s.voice ? `s${k}` : '')).filter(Boolean);
+  const plain = sounds.map((s, k) => (s.duck || s.voice ? '' : `s${k}`)).filter(Boolean);
   const finals = ['speechOut', ...plain];
   if (ducked.length) {
     f.push('[speech]asplit=2[speechOut][key]');

@@ -7,6 +7,7 @@ import { isTakeSound } from '@/lib/edit/clipAudio';
 import { isMuted, isParked, kindOfSound, MAX_FADE_SEC, moveSound, setAnchored, setDuck, setFade, setMuted, setVolume, soundLength } from '@/lib/edit/sounds';
 import { timecode } from '@/lib/edit/timeline';
 import { FOCUS } from '@/components/tape/ui';
+import { setReplace } from '@/lib/edit/voiceover';
 import type { Editor } from '../editor';
 import { change, deleteSound, duplicateSound, fileLength, loopToFill, splitSoundAtPlayhead } from './ops';
 import { reattachClipSound } from './clipOps';
@@ -71,6 +72,20 @@ function Moment({ editor, sound }: { editor: Editor; sound: EditSound }) {
   );
 }
 
+const KIND_LABEL = { music: 'Music', effect: 'Effect', voice: 'Voiceover' } as const;
+
+/** A voiceover is speech (music lowers under it); it can also mute what the people say while it plays. */
+function VoiceRow({ editor, sound }: { editor: Editor; sound: EditSound }) {
+  const on = sound.replace === true;
+  const flip = (next: boolean) => change(editor, setReplace(editor.store.doc, sound.id, next), next ? `${sound.name} replaces the people` : `${sound.name} plays over the people`);
+  return (
+    <label className="flex items-start gap-2 text-[13px]">
+      <input type="checkbox" data-testid="edit-sound-replace" className="mt-0.5" checked={on} onChange={(e) => flip(e.target.checked)} />
+      <span>Mute the people under it<span className="block text-[12px] text-[#6B6F76]">{on ? 'What the people say is silent while it plays; move or delete it and their sound comes back.' : 'Plays over what the people say. Music set to lower under speech also lowers under it.'}</span></span>
+    </label>
+  );
+}
+
 export function SoundInspector({ editor, sound }: { editor: Editor; sound: EditSound }) {
   const { store, player } = editor;
   const doc = store.doc;
@@ -83,10 +98,10 @@ export function SoundInspector({ editor, sound }: { editor: Editor; sound: EditS
     <section aria-label={`${sound.name} settings`} data-testid="edit-sound-inspector" className="space-y-3 border-t border-[#E3E5E8] p-3">
       <div>
         <h3 className="truncate text-[14px] font-semibold">{sound.name}</h3>
-        <p data-testid="edit-sound-times" className="text-[12px] tabular-nums text-[#6B6F76]">{timecode(sound.at, true)} to {timecode(sound.at + length, true)} in the edit. {take ? <>The {sound.start >= SOURCE_STRIDE ? 'added file' : 'take'}&apos;s own sound from {timecode(sound.start % SOURCE_STRIDE)} to {timecode(sound.end % SOURCE_STRIDE)}, everyone in it at their own volume.</> : <>Plays {timecode(sound.start)} to {timecode(sound.end)} of its {timecode(file)} file. {kindOfSound(sound) === 'music' ? 'Music' : 'Effect'}.</>}</p>
+        <p data-testid="edit-sound-times" className="text-[12px] tabular-nums text-[#6B6F76]">{timecode(sound.at, true)} to {timecode(sound.at + length, true)} in the edit. {take ? <>The {sound.start >= SOURCE_STRIDE ? 'added file' : 'take'}&apos;s own sound from {timecode(sound.start % SOURCE_STRIDE)} to {timecode(sound.end % SOURCE_STRIDE)}, everyone in it at their own volume.</> : <>Plays {timecode(sound.start)} to {timecode(sound.end)} of its {timecode(file)} file. {KIND_LABEL[kindOfSound(sound)]}.</>}</p>
       </div>
       <VolumeRow editor={editor} sound={sound} />
-      {!take && <label className="flex items-start gap-2 text-[13px]">
+      {take ? null : sound.kind === 'voice' ? <VoiceRow editor={editor} sound={sound} /> : <label className="flex items-start gap-2 text-[13px]">
         <input type="checkbox" data-testid="edit-sound-duck" className="mt-0.5" checked={sound.duck === true} onChange={(e) => change(editor, setDuck(doc, sound.id, e.target.checked), e.target.checked ? `Lowered ${sound.name} under speech` : `Stopped lowering ${sound.name}`)} />
         <span>Lower under speech<span className="block text-[12px] text-[#6B6F76]">Turns it down while anyone talks, back up in the pauses.</span></span>
       </label>}

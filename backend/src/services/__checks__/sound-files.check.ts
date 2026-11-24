@@ -9,7 +9,7 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { checkSound, sniffAudio } from '../soundFiles';
+import { checkSound, sniffAudio, sniffRecorded } from '../soundFiles';
 
 let failed = 0;
 let passed = 0;
@@ -47,6 +47,18 @@ async function main(): Promise<void> {
   const webm = path.join(dir, 'v.webm');
   ff(['-f', 'lavfi', '-i', 'color=c=red:s=160x120:r=10:d=1', '-c:v', 'libvpx', webm]);
   check(!(await checkSound(fs.readFileSync(webm))).ok, 'a WebM video is refused');
+  // Voiceover takes recorded in the editor: MediaRecorder WebM/Opus (Chrome, Firefox) and fragmented MP4 (Safari).
+  const take = path.join(dir, 'take.webm');
+  ff([...tone, '-c:a', 'libopus', '-b:a', '128k', '-f', 'webm', take]);
+  const takeBuf = fs.readFileSync(take);
+  check(sniffAudio(takeBuf.subarray(0, 64)) === null && sniffRecorded(takeBuf.subarray(0, 64)) === 'webm', 'a recorded WebM take is recognised as a take, not a sound file');
+  const fromWebm = await checkSound(takeBuf);
+  check(fromWebm.ok && fromWebm.format === 'm4a' && Boolean(fromWebm.buffer) && Math.abs(fromWebm.duration - 2) < 0.1 && sniffAudio((fromWebm.buffer as Buffer).subarray(0, 64)) === 'm4a', 'a WebM take is converted to an M4A with its length', fromWebm.ok ? { f: fromWebm.format, d: fromWebm.duration } : fromWebm);
+  const safari = path.join(dir, 'take.mp4');
+  ff([...tone, '-c:a', 'aac', '-brand', 'iso5', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', safari]);
+  const safariBuf = fs.readFileSync(safari);
+  const fromMp4 = await checkSound(safariBuf);
+  check(sniffRecorded(safariBuf.subarray(0, 64)) === 'mp4' && fromMp4.ok && fromMp4.format === 'm4a' && Math.abs(fromMp4.duration - 2) < 0.1, 'a fragmented MP4 take (Safari) is converted to an M4A', fromMp4.ok ? fromMp4.duration : fromMp4);
   const png = path.join(dir, 'i.png');
   ff(['-f', 'lavfi', '-i', 'color=c=blue:s=16x16:d=0.1', '-frames:v', '1', png]);
   check(!(await checkSound(fs.readFileSync(png))).ok, 'an image is refused');

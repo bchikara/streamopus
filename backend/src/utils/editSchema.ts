@@ -35,7 +35,8 @@ export interface EditOverlay { id: string; start: number; end: number; layer: La
 export interface EditSound {
   id: string; src: string; name: string; at: number; start: number; end: number; volume: number;
   fadeIn?: number; fadeOut?: number; duck?: boolean;
-  /** Music or a sound effect (the editor's defaults differ). */ kind?: 'music' | 'effect';
+  /** Music, a sound effect or a voiceover recorded in the editor (the editor's defaults differ; a voice counts as speech in the mix). */ kind?: 'music' | 'effect' | 'voice';
+  /** A voiceover that replaces what the people say while it plays: their sound is muted under it (services/export/planAudio.ts quietRanges). */ replace?: boolean;
   /** Kept with this SOURCE moment: `at` follows it through cuts (utils/editSounds.ts anchoredAt). */ anchor?: number;
   /** Present while muted (volume 0): the volume it returns to. */ unmuteTo?: number;
   /** A detached clip sound (`src` TAKE_SOUND): the clip it came from. */ clip?: string;
@@ -255,9 +256,10 @@ function sounds(raw: unknown[], duration: number, kept: EditClip[], ranges: Sour
     };
     if (finite(item.fadeIn)) sound.fadeIn = clamp(item.fadeIn, 0, MAX_FADE_SEC);
     if (finite(item.fadeOut)) sound.fadeOut = clamp(item.fadeOut, 0, MAX_FADE_SEC);
-    // A detached clip sound is speech: never lowered under itself, no music/effect kind.
+    // A detached clip sound is speech: never lowered under itself, no music/effect/voice kind.
     if (typeof item.duck === 'boolean' && !take) sound.duck = item.duck;
-    if ((item.kind === 'music' || item.kind === 'effect') && !take) sound.kind = item.kind;
+    if ((item.kind === 'music' || item.kind === 'effect' || item.kind === 'voice') && !take) sound.kind = item.kind;
+    if (sound.kind === 'voice' && item.replace === true) sound.replace = true;
     if (take && typeof item.clip === 'string' && /^[\w-]{1,40}$/.test(item.clip)) sound.clip = item.clip;
     if (finite(item.anchor)) {
       sound.anchor = clamp(item.anchor, 0, duration);

@@ -42,6 +42,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/picture.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/duck.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/versions.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/voiceover.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/segmented-take.check.mjs']],
   ['frontend', 'node', ['lib/recording/__checks__/take-journal.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/take-origin.check.mjs']],
@@ -69,6 +70,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-picture.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-sources.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-transitions.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-voiceover.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-transitions.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/cleanSound/__checks__/clean-chain.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/media/__checks__/media-preview.check.ts']],
@@ -93,7 +95,7 @@ const ok0 = (r) => r.status === 0;
 
 // Every check file on disk must be listed above: the folders are read directly, so a new check is
 // enforced from the moment it is written, not only once git knows the file.
-const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'out', 'coverage', '.results', 'test-results', '.turbo', '.venv', 'venv', '__pycache__']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.claude', '.next', 'dist', 'build', 'out', 'coverage', '.results', 'test-results', '.turbo', '.venv', 'venv', '__pycache__']);
 function checkFiles(dir, found = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) checkFiles(path.join(dir, entry.name), found); continue; }

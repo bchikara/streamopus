@@ -40,7 +40,12 @@ export interface EditOverlay { id: string; start: number; end: number; layer: La
  * An added sound (lib/edit/sounds.ts): `at` is EDITED seconds, `start`/`end` are seconds inside its file.
  * `anchor` (SOURCE seconds) keeps it with that moment of the take; `unmuteTo` is present while muted (volume 0).
  */
-export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean; kind?: 'music' | 'effect'; anchor?: number; unmuteTo?: number; /** A detached clip sound (src TAKE_SOUND): the clip it came from. */ clip?: string }
+export interface EditSound {
+  id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean;
+  kind?: 'music' | 'effect' | 'voice'; anchor?: number; unmuteTo?: number;
+  /** A detached clip sound (src TAKE_SOUND): the clip it came from. */ clip?: string;
+  /** A voiceover (kind 'voice') that mutes the people while it plays (lib/edit/voiceover.ts). */ replace?: boolean;
+}
 /**
  * `src` of a sound that is the take's own voices (a clip's detached sound): `start`/`end` are then
  * SOURCE seconds, everyone in that source heard with their person mix (lib/edit/clipAudio.ts).

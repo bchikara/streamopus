@@ -12,7 +12,7 @@
 import { sanitizeEditDoc, type EditDoc } from '../../../utils/editSchema';
 import type { EditSource } from '../../editSource';
 import {
-  audioEncodeArgs, crossfadeGains, CUT_FADE_SAMPLES, gainLimitFilter, limiterFilter, measureFilter, mixGraph, parseEbur128, plannedSounds, sliceCuts,
+  audioEncodeArgs, crossfadeGains, CUT_FADE_SAMPLES, gainLimitFilter, limiterFilter, measureFilter, mixGraph, parseEbur128, plannedSounds, quietExpr, quietRanges, sliceCuts,
 } from '../planAudio';
 import { CHUNK_FRAMES, CHUNK_INPUTS, chunkArgs, concatList, planChunks } from '../planChunks';
 import { allows4k, canvasFor, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, seatsOf, voicesOf } from '../planTimeline';
@@ -137,6 +137,31 @@ check(mix.includes('sidechaincompress') && mix.includes('[toDuck][key]') && mix.
 check(!mixGraph([1], [sounds[1]], 48000).includes('sidechaincompress'), 'no ducking when no sound asks for it');
 check(mix.endsWith(`apad=whole_len=${60 * 48000},atrim=end_sample=${60 * 48000},asetnsamples=n=1024:p=0[mix]`), 'the mix is exactly the edit\'s length');
 check(mixGraph([], [], 48000).includes('anullsrc'), 'nobody heard: silence of the right length');
+check(mixGraph([1, 0.5], sounds, 60 * 48000, []) === mix, 'no voiceover and nothing quiet: the graph is unchanged');
+
+// Voiceovers recorded in the editor: speech in the mix, and "replace" mutes the people under them.
+const withVoice = doc({
+  clips: [{ start: 0, end: 60 }],
+  sounds: [
+    { src: 'https://cdn.example.com/music.mp3', at: 0, start: 0, end: 60, volume: 0.15, duck: true, kind: 'music' },
+    { src: 'https://cdn.example.com/vo1.m4a', at: 2, start: 0.05, end: 4.05, volume: 1, kind: 'voice', replace: true, duck: true },
+    { src: 'https://cdn.example.com/vo2.m4a', at: 5, start: 0, end: 3, volume: 1, kind: 'voice', replace: true },
+    { src: 'https://cdn.example.com/vo3.m4a', at: 20, start: 0, end: 5, volume: 1, kind: 'voice' },
+    { src: 'https://cdn.example.com/vo4.m4a', at: 58, start: 0, end: 5, volume: 1, kind: 'voice', replace: true },
+  ],
+});
+const vs = plannedSounds(withVoice, 60);
+check(vs[1].voice === true && vs[1].duck === false && vs[3].voice === true && !vs[0].voice, 'a voiceover is planned as speech and never ducked', vs);
+const q = quietRanges(withVoice, 60);
+check(JSON.stringify(q) === JSON.stringify([{ from: 2, to: 8 }, { from: 58, to: 60 }]), 'quiet stretches: only replacing voiceovers, touching ones merged, cut at the end of the edit', q);
+check(quietRanges(withSounds, 60).length === 0, 'no voiceovers: nothing quiet');
+check(quietExpr([{ from: 2, to: 8 }]) === '(1-clip(min(t-2.000,8.000-t)/0.020,0,1))', 'the people fade out over 20 ms into a quiet stretch and back at its end', quietExpr([{ from: 2, to: 8 }]));
+const vmix = mixGraph([1], vs, 60 * 48000, q);
+check(vmix.includes('[p0]anull[people]') && vmix.includes("[people]asetnsamples=n=96:p=0,volume='(1-clip(") && vmix.includes(":eval=frame[quieted]"), 'the people are muted over the quiet stretches', vmix);
+check(vmix.includes('[quieted][s1][s2][s3][s4]amix=inputs=5:normalize=0:dropout_transition=0[speech]'), 'voiceovers join the speech after the people are muted (so they key the ducking and are never muted)', vmix);
+check(vmix.includes('[s0]anull[toDuck]') && vmix.includes('[speechOut][ducked]amix=inputs=2'), 'only the music is ducked; the voiceovers are in the speech', vmix);
+const onlyVoice = mixGraph([], [vs[3]], 48000 * 30, []);
+check(onlyVoice.includes('anullsrc=r=48000:cl=stereo,atrim=end_sample=1440000,aformat=sample_fmts=fltp:channel_layouts=stereo[people]') && onlyVoice.includes('[people][s0]amix=inputs=2'), 'a voiceover with nobody else heard still mixes', onlyVoice);
 check(measureFilter().includes('ebur128=peak=true'), 'first loudness pass measures');
 const second = gainLimitFilter(9.4, -2, 48000);
 check(second.includes('volume=9.40dB') && second.includes('aresample=192000,alimiter=limit=0.7943') && second.includes('latency=true') && second.includes('atrim=end_sample=48000,asetnsamples=n=1024:p=0[out]'), 'second loudness pass: one gain, a true-peak limiter that adds no delay, the same length', second);

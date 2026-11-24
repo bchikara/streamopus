@@ -3,7 +3,7 @@ import { logger } from '../../utils/logger';
 import { runFfmpeg, startFfmpeg } from './ffmpegRun';
 import {
   audioEncodeArgs, crossfadeGains, CUT_FADE_SAMPLES, gainLimitFilter, limiterFilter, measureFilter, mixGraph, parseEbur128, pcmInputArgs,
-  TRUE_PEAK_DB, type AudioFormat, type PlannedSound, type SliceCut,
+  TRUE_PEAK_DB, type AudioFormat, type PlannedSound, type QuietRange, type SliceCut,
 } from './planAudio';
 import { inputOptions } from './planChunks';
 import type { AudioJoin } from './planTransitions';
@@ -252,6 +252,8 @@ export interface MixInput {
   voices: Array<{ path: string; channels: number; gain: number }>;
   sounds: Array<PlannedSound & { path: string }>;
   totalSamples: number;
+  /** Stretches where the people are muted under a voiceover that replaces them (planAudio.ts quietRanges). */
+  quiet?: QuietRange[];
   /** 'raw' leaves the sound untouched (one person's own track); 'off' only keeps the mix from clipping. */
   loudness: 'raw' | 'off' | '-14' | '-16';
   format: AudioFormat;
@@ -279,7 +281,7 @@ async function renderPass(mix: MixInput, graph: string, last: string, ctx: Audio
  * measured on the finished file when a target was asked for.
  */
 export async function mixAudio(mix: MixInput, ctx: AudioContext, onProgress?: (fraction: number) => void): Promise<Loudness | undefined> {
-  const graph = mixGraph(mix.voices.map((v) => v.gain), mix.sounds, mix.totalSamples);
+  const graph = mixGraph(mix.voices.map((v) => v.gain), mix.sounds, mix.totalSamples, mix.quiet ?? []);
   const seconds = mix.totalSamples / SAMPLE_RATE;
   const step = (from: number, to: number) => (sec: number) => onProgress?.(from + (to - from) * Math.min(1, sec / seconds));
   if (mix.loudness === 'off' || mix.loudness === 'raw') {
