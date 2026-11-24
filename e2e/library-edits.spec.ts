@@ -90,7 +90,7 @@ test('every edit across shows, with export status, search, filter and sort', asy
     await page.getByRole('group', { name: 'Exports' }).getByRole('button', { name: 'Not exported' }).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).first()).toContainText('Charlie long');
-    await page.getByRole('group', { name: 'Exports' }).getByRole('button', { name: 'Exported' }).click();
+    await page.getByRole('group', { name: 'Exports' }).getByRole('button', { name: 'Exported', exact: true }).click();
     await expect(rows(page)).toHaveCount(2);
     await page.getByRole('group', { name: 'Exports' }).getByRole('button', { name: 'All' }).click();
 

@@ -58,7 +58,9 @@ test('templates: save a look, apply with one undo, built-in, new edit from a tem
     await page.goto(`/dashboard/edit/${source}`);
     await editorUp(page);
     await page.getByRole('tab', { name: 'Titles' }).click();
-    const person = (await page.getByTestId('title-person').first().innerText()).split('\n')[0].slice(1).trim();
+    // The person's name: the button's second part (after the initial, before Host/Guest).
+    const person = (await page.getByTestId('title-person').first().locator('span').nth(1).innerText()).trim();
+    expect(person.length).toBeGreaterThan(0);
     await page.getByTestId('title-person').first().click();
     await page.getByRole('tab', { name: 'Titles' }).click();
     await page.locator('[data-testid="title-template"][data-look="end"]').click();

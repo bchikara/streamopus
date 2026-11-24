@@ -100,7 +100,7 @@ async function findAndReplace({ page, takeId, words }: Ctx): Promise<void> {
   const fixed = (await api(page, 'GET', `/api/recordings/${takeId}/transcript`)).body!.transcript!.words;
   expect(fixed.filter((w) => w.text.includes('Zzcuefix'))).toHaveLength(1);
   await page.screenshot({ path: test.info().outputPath('text-edit-replace.png') });
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByTestId('transcript-undo').click();
   await expect(count(page)).toHaveText(new RegExp(`of ${rep.at.length}$`));
   const back = (await api(page, 'GET', `/api/recordings/${takeId}/transcript`)).body!.transcript!.words;
   expect(back.filter((w) => w.text.includes('Zzcuefix'))).toHaveLength(0);

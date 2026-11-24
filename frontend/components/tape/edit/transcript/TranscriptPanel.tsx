@@ -156,7 +156,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
         <p role="status" aria-live="polite" data-testid="transcript-status" className="min-w-0 flex-1 text-[12px] leading-snug text-[#4A4E55]">
           {notice?.text || (tab === 'transcript' && range && counts ? `${plural(range.to - range.from + 1)} · ${spoken(seconds)}${where}` : tab === 'transcript' && !empty ? 'Select words, then press Delete to remove them or drag them to move them.' : '')}
         </p>
-        {notice?.undo && <button type="button" className={`${BTN_SECONDARY} !px-3 !py-1.5 !text-[13px]`} onClick={() => { notice.undo?.(); say('Undoing…'); }}>Undo</button>}
+        {notice?.undo && <button type="button" data-testid="transcript-undo" className={`${BTN_SECONDARY} !px-3 !py-1.5 !text-[13px]`} onClick={() => { notice.undo?.(); say('Undoing…'); }}>Undo</button>}
         {!notice?.undo && tab === 'transcript' && range && counts && (
           <>
             {counts.removed + counts.partial > 0 && <button type="button" className={`${BTN_SECONDARY} !px-3 !py-1.5 !text-[13px]`} onClick={restore}>Restore <kbd className={KBD}>R</kbd></button>}
