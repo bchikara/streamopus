@@ -16,6 +16,7 @@
  * Checked by lib/edit/__checks__/clip-audio.check.mjs.
  */
 
+import { isFreeze, isReversed, speedOf } from './clipTime';
 import { round3, spans, TAKE_SOUND, type ClipAudio, type EditClip, type EditDoc, type EditSound } from './doc';
 import { fittedFades, gainPoints, MAX_CLIP_FADE_SEC, MAX_CLIP_VOLUME, type GainPiece, type GainPoint } from './clipGain';
 import { MAX_SOUNDS, newSoundId } from './sounds';
@@ -82,9 +83,12 @@ const clipNumber = (doc: EditDoc, id: string) => doc.clips.findIndex((c) => c.id
  * the clip keeps its picture and goes quiet. Null when the clip is already detached or the edit
  * holds the most sounds it may.
  */
+/** A clip whose sound can become a row: one playing at normal speed, forwards (a row plays its sound as recorded). */
+export const detachable = (c: EditClip): boolean => speedOf(c) === 1 && !isReversed(c) && !isFreeze(c);
+
 export function detachSound(doc: EditDoc, clipId: string): { doc: EditDoc; id: string } | null {
   const hit = spans(doc).find((s) => s.clip.id === clipId);
-  if (!hit || hit.clip.audio?.detached || doc.sounds.length >= MAX_SOUNDS) return null;
+  if (!hit || hit.clip.audio?.detached || doc.sounds.length >= MAX_SOUNDS || !detachable(hit.clip)) return null;
   const a = hit.clip.audio ?? {};
   const f = fittedFades(a, hit.to - hit.from);
   const row: EditSound = {

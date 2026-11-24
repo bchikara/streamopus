@@ -1,5 +1,6 @@
 import { TAKE_SOUND, type EditDoc } from '../../utils/editSchema';
 import { SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut } from './planTimeline';
+import { isSilent } from './timing';
 
 /**
  * The sound half of the export planner: where each stretch of a person's
@@ -37,16 +38,22 @@ export function crossfadeGains(n: number, total: number): { out: number; in: num
   return { out: Math.cos(angle), in: Math.sin(angle) };
 }
 
-export interface SliceCut { srcSample: number; samples: number; destSample: number }
+/**
+ * A stretch of a person's sound: `samples` long in the edit from `destSample`, read from `srcSample` of their file.
+ * Played at another speed (`speed`, renderTempo.ts) it reads `srcSamples` samples and is retimed to `samples`.
+ */
+export interface SliceCut { srcSample: number; samples: number; destSample: number; speed?: number; srcSamples?: number }
 /** `voice`: a voiceover recorded in the editor; it is speech, so it lowers the ducked sounds as a person does and is never ducked itself. */
 export interface PlannedSound { input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean; voice?: boolean }
 
+/** The stretches that are heard: reversed clips and freeze frames are picture only (utils/clipTime.ts). */
 export function sliceCuts(cuts: AudioCut[]): SliceCut[] {
-  return cuts.map((c) => ({
+  return cuts.filter((c) => !isSilent(c)).map((c) => ({
     // Samples into the source's own file: its place on the source axis taken off (planTimeline.ts AudioCut).
     srcSample: Math.round((c.srcStart - (c.offset ?? 0)) * SAMPLE_RATE),
     samples: c.frames * SAMPLES_PER_FRAME,
     destSample: c.startFrame * SAMPLES_PER_FRAME,
+    ...(c.speed !== undefined && c.speed !== 1 ? { speed: c.speed, srcSamples: Math.round(c.frames * SAMPLES_PER_FRAME * c.speed) } : {}),
   }));
 }
 

@@ -8,6 +8,7 @@ import { ClipSound } from './clipSound';
 import { TransitionDriver, type TransitionView } from './transition';
 import { showsBoth } from '../transitions';
 import { peopleGainAt, quietRanges, type Range } from '../voiceover';
+import { entryOf, isFreeze, isReversed, speedOf, type ClipTiming } from '../clipTime';
 
 /**
  * Plays the take as edited.
@@ -35,6 +36,11 @@ import { peopleGainAt, quietRanges, type Range } from '../voiceover';
  * already seeked to where they start (`cue`) while they wait, so the change
  * is a start and not a seek, and the leaving ones fade out and stop.
  *
+ * Speed, reverse and freeze frames (lib/edit/clipTime.ts): a clip at another speed plays its elements at that
+ * multiple of the clock's rate (browsers keep the pitch of a voice, as iMovie's Preserve Pitch does). A reversed
+ * clip or a freeze frame is picture only: its elements stay paused and are seeked to the frame the clock wants,
+ * like scrubbing, so they are silent; a freeze frame is one seek.
+ *
  * Transitions (player/transition.ts): during a dissolve, push or wipe the far
  * side of the cut plays too. The waiting deck is readied half a transition
  * early and started by the driver; at the cut the decks swap without stopping
@@ -58,6 +64,8 @@ const EPS = 0.0005;
 /** True when a moment of the source axis is in this channel's source (each source has a slot of its own). */
 const here = (c: Channel, source: number) => Math.floor((source + EPS) / SOURCE_STRIDE) * SOURCE_STRIDE === c.spec.offset;
 const ARM_MS = 45;
+/** Reversed clips and freeze frames are shown by seeking paused elements, never by playing them. */
+const stepped = (c: ClipTiming) => isFreeze(c) || isReversed(c);
 const END_SEC = 0.05;
 
 export class PlayerEngine {
@@ -250,13 +258,15 @@ export class PlayerEngine {
   /** The clock reached a cut: swap to the waiting decks (or seek, when one was not ready); at a change of source, start the arriving source and stop the leaving one. */
   private cross(pos: Span): void {
     const from = this.doc.clips[this.index]?.start ?? 0;
-    const go = this.playing && this.rate > 0 && !this.holding;
+    const go = this.playing && this.rate > 0 && !this.holding && !stepped(pos.clip);
     const tr = this.transitions.into(pos.index);
     // Both sides show: what leaves plays on (the driver stops it when the window ends) and what arrives is already running.
     const both = Boolean(tr && showsBoth(tr.kind));
+    // Set first: an element started below plays at the arriving clip's speed.
+    this.index = pos.index;
     for (const c of this.channels) {
       if (c.failed) continue;
-      const local = pos.clip.start - c.spec.offset;
+      const local = entryOf(pos.clip) - c.spec.offset;
       const arriving = here(c, pos.clip.start);
       const leaving = here(c, from);
       if (leaving && !arriving) { if (!both) c.leave(); continue; }
@@ -273,13 +283,16 @@ export class PlayerEngine {
     }
     this.t = pos.from;
     this.base = { t: pos.from, wall: performance.now() };
-    this.index = pos.index;
     this.plan();
   }
 
+  /** The clock's rate times the speed of the clip playing now. */
+  private clipRate(): number { const clip = this.doc.clips[this.index]; return this.rate * (clip ? speedOf(clip) : 1); }
+
   private start(c: Channel): void {
     c.away = false;
-    c.deck.el.playbackRate = this.rate;
+    c.deck.el.preservesPitch = true;
+    c.deck.el.playbackRate = this.clipRate();
     void c.deck.el.play().catch((e: unknown) => { if ((e as Error)?.name !== 'AbortError') { c.failed = true; logger.warn('editor: play was refused', e); } });
   }
 
@@ -331,7 +344,7 @@ export class PlayerEngine {
 
   /** Holds every element to the clock; stops the clock while one that matters is not ready. */
   private follow(pos: Span & { source: number }): void {
-    const running = this.playing && this.rate > 0;
+    const running = this.playing && this.rate > 0 && !stepped(pos.clip);
     let blocked = false;
     const live: Channel[] = [];
     for (const c of this.channels) {
@@ -360,7 +373,12 @@ export class PlayerEngine {
       if (!ready) blocked = true;
       live.push(c);
     }
-    if (!running) { for (const c of live) if (!c.deck.el.paused) c.deck.el.pause(); return; }
+    if (!running) {
+      for (const c of live) if (!c.deck.el.paused) c.deck.el.pause();
+      // A reversed clip or a freeze frame is shown by seeking: the clock runs on and never waits for it.
+      if (this.playing && this.rate > 0 && this.holding) { this.holding = false; this.base = { t: this.t, wall: performance.now() }; }
+      return;
+    }
     if (blocked) { this.holding = true; for (const c of live) if (!c.deck.el.paused) c.deck.el.pause(); return; }
     if (this.holding) {
       this.holding = false;
@@ -383,7 +401,7 @@ export class PlayerEngine {
     const s = steer(error, c.steering, !c.spec.audible);
     c.steering = s.action === 'steer';
     if (s.action === 'seek') { c.seek(c.deck, source); c.slip = 0; return; }
-    const speed = this.rate * s.speed;
+    const speed = this.clipRate() * s.speed;
     if (Math.abs(el.playbackRate - speed) > 0.001) el.playbackRate = speed;
   }
 

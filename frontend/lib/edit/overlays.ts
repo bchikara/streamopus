@@ -12,6 +12,7 @@
 import type { Layer } from '@/lib/stage/scene';
 import { editedToSource, locate, rangeAt, round3, totalLength, MIN_CLIP_SEC, type EditDoc, type EditFormat, type EditOverlay } from './doc';
 import { pieces, sourceEndAt, type Piece } from './anchor';
+import { isReversed, speedOf } from './clipTime';
 import { isTitle, refitTitle } from './titles';
 
 const EPS = 0.0005;
@@ -54,8 +55,12 @@ function span(doc: EditDoc, edited: number, length: number, duration: number): {
   const from = Math.min(Math.max(0, edited), Math.max(0, total - MIN_CLIP_SEC));
   const start = editedToSource(doc, from);
   let end = sourceEndAt(doc, Math.min(total, from + Math.max(MIN_CLIP_SEC, length)));
+  // A reversed clip plays its source backwards: what is seen after the playhead is the source before it.
+  const here = locate(doc, from)?.clip;
+  const back = here && isReversed(here) ? Math.max(here.start, start - length * speedOf(here)) : null;
+  if (back !== null && start - back >= MIN_CLIP_SEC) return { start: round3(back), end: round3(start) };
   // Clips played out of take order: the end would land before the start, so it stays inside the clip it began in.
-  if (end - start < MIN_CLIP_SEC) end = Math.min(locate(doc, from)?.clip.end ?? duration, start + length);
+  if (end - start < MIN_CLIP_SEC) end = Math.min(here?.end ?? duration, start + length);
   if (end - start < MIN_CLIP_SEC) end = start + MIN_CLIP_SEC;
   // Held inside the source it starts in (the take, or an added source on its own slot).
   return { start: round3(Math.max(0, start)), end: round3(Math.min(rangeAt(doc, duration, start).end, end)) };

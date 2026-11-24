@@ -9,6 +9,7 @@
  */
 
 import { spans, type EditDoc } from './doc';
+import { isFreeze, pieceOf, sourceAt, sourceSpan } from './clipTime';
 
 const EPS = 0.0005;
 
@@ -25,10 +26,10 @@ export interface Range { start: number; end: number }
 export function pieces(doc: EditDoc, start: number, end: number): Piece[] {
   const out: Piece[] = [];
   for (const s of spans(doc)) {
-    const a = Math.max(start, s.clip.start);
-    const b = Math.min(end, s.clip.end);
-    if (b - a <= EPS) continue;
-    const piece = { from: s.from + (a - s.clip.start), to: s.from + (b - s.clip.start) };
+    // The clip's speed and direction counted in; a freeze frame of a moment inside the span shows it while it holds.
+    const inClip = pieceOf(s.clip, start, end);
+    if (!inClip) continue;
+    const piece = { from: s.from + inClip.from, to: s.from + inClip.to };
     const last = out[out.length - 1];
     if (last && Math.abs(last.to - piece.from) <= EPS) last.to = piece.to; else out.push(piece);
   }
@@ -44,7 +45,7 @@ export function sourceEndAt(doc: EditDoc, edited: number): number {
   if (all.length === 0) return 0;
   const t = Math.min(all[all.length - 1].to, Math.max(0, edited));
   const hit = all.find((s) => t <= s.to + EPS && t > s.from + EPS) ?? all[0];
-  return Math.min(hit.clip.end, Math.max(hit.clip.start, hit.clip.start + (t - hit.from)));
+  return sourceAt(hit.clip, t - hit.from);
 }
 
 /**
@@ -57,8 +58,8 @@ export function sourceRanges(doc: EditDoc, from: number, to: number): Range[] {
   const b = Math.max(from, to);
   const out: Range[] = [];
   for (const s of spans(doc)) {
-    if (s.to <= a + EPS || s.from >= b - EPS) continue;
-    const range = { start: s.clip.start + Math.max(0, a - s.from), end: s.clip.end - Math.max(0, s.to - b) };
+    if (s.to <= a + EPS || s.from >= b - EPS || isFreeze(s.clip)) continue;
+    const range = sourceSpan(s.clip, Math.max(0, a - s.from), Math.min(s.to, b) - s.from);
     const last = out[out.length - 1];
     if (last && range.start >= last.end - EPS) last.end = range.end; else out.push(range);
   }

@@ -1,5 +1,6 @@
 import type { EditDoc } from '../../utils/editSchema';
 import { easeOf, punchAt, type EditZoom, type Picture } from '../../utils/picture';
+import { isPlain, rateOf, srcAtFrame, type Timing } from './timing';
 
 /**
  * Picture settings and punch-ins in the export plan (planTimeline.ts). Pure.
@@ -32,7 +33,7 @@ function marksOf(zooms: ReadonlyArray<EditZoom>): number[] {
   return [...new Set(out)].sort((a, b) => a - b);
 }
 
-interface SegmentLike<T> { startFrame: number; frames: number; srcStart: number; tiles: T[] }
+interface SegmentLike<T> extends Timing { startFrame: number; frames: number; srcStart: number; tiles: T[] }
 interface TileLike { personId: string; kind: string; punch?: EditZoom }
 
 /** The punch-in for each tile over a stretch, chosen in its middle (the one pushed in furthest there). */
@@ -50,17 +51,22 @@ export function splitForPunches<T extends TileLike, S extends SegmentLike<T>>(do
   if (zooms.length === 0) return segments;
   const marks = marksOf(zooms);
   return segments.flatMap((seg) => {
-    const end = seg.srcStart + seg.frames / FPS;
+    // A segment at another speed or backwards (timing.ts) reaches each mark after |source distance| / speed.
+    const rate = rateOf(seg);
+    const end = srcAtFrame(seg, seg.frames);
+    const lo = Math.min(seg.srcStart, end);
+    const hi = Math.max(seg.srcStart, end);
     const cuts = [0];
-    for (const m of marks) {
-      if (m <= seg.srcStart + EPS || m >= end - EPS) continue;
-      const at = Math.min(seg.frames - 1, Math.max(1, Math.round((m - seg.srcStart) * FPS)));
-      if (at > cuts[cuts.length - 1]) cuts.push(at);
+    const at = (m: number) => Math.min(seg.frames - 1, Math.max(1, Math.round(isPlain(seg) ? (m - seg.srcStart) * FPS : (Math.abs(m - seg.srcStart) / Math.abs(rate)) * FPS)));
+    for (const m of rate === 0 ? [] : rate < 0 ? [...marks].reverse() : marks) {
+      if (m <= lo + EPS || m >= hi - EPS) continue;
+      const f = at(m);
+      if (f > cuts[cuts.length - 1]) cuts.push(f);
     }
-    return cuts.map((at, i) => {
-      const frames = (cuts[i + 1] ?? seg.frames) - at;
-      const srcStart = seg.srcStart + at / FPS;
-      return { ...seg, startFrame: seg.startFrame + at, frames, srcStart, tiles: withPunch(seg.tiles, zooms, srcStart + frames / FPS / 2) };
+    return cuts.map((f, i) => {
+      const frames = (cuts[i + 1] ?? seg.frames) - f;
+      const srcStart = srcAtFrame(seg, f);
+      return { ...seg, startFrame: seg.startFrame + f, frames, srcStart, tiles: withPunch(seg.tiles, zooms, srcAtFrame(seg, f + frames / 2)) };
     });
   });
 }

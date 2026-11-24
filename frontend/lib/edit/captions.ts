@@ -68,9 +68,11 @@
  */
 
 import { applyCase, lineCapacity, resolveLook, widthOf, type CaptionFormat, type CaptionLook, type EditCaptions } from './captionLook';
+import { editedLength, hasSound, sameRun, speedOf } from './clipTime';
 
 export interface CaptionWordIn { start: number; end: number; text: string; speaker?: string }
-export interface CaptionClipIn { start: number; end: number }
+/** A clip with its timing (lib/edit/clipTime.ts): captions follow its speed; reversed clips and freeze frames are silent and have none. */
+export interface CaptionClipIn { start: number; end: number; speed?: number; reverse?: boolean; hold?: number }
 
 export interface CueWord {
   /** As shown (case applied). */
@@ -117,21 +119,29 @@ export const ORPHAN_FILL = 0.4;
 const EPS = 0.0005;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-interface Run { start: number; end: number; from: number }
+/** `speed`: source seconds per edited second. */
+interface Run { start: number; end: number; from: number; speed: number }
 interface Tok { text: string; raw: string; width: number; start: number; end: number; source: number; index: number; speaker?: string; hard: boolean; joined: boolean; line: boolean }
 
-/** Rule 1: clips in play order, merged where they continue each other in the take. */
+/** Rule 1: clips in play order, merged where they continue each other in the take at the same speed. Silent clips (reversed, frozen) have no run. */
 export function runsOf(clips: ReadonlyArray<CaptionClipIn>): Run[] {
   const out: Run[] = [];
   let at = 0;
+  let prev: CaptionClipIn | null = null;
   for (const c of clips) {
     const last = out[out.length - 1];
-    if (last && Math.abs(last.end - c.start) <= EPS) last.end = c.end;
-    else out.push({ start: c.start, end: c.end, from: at });
-    at += c.end - c.start;
+    if (hasSound(c)) {
+      if (last && prev && Math.abs(last.end - c.start) <= EPS && sameRun(prev, c)) last.end = c.end;
+      else out.push({ start: c.start, end: c.end, from: at, speed: speedOf(c) });
+    }
+    prev = c;
+    at += editedLength(c);
   }
   return out;
 }
+
+/** Where a SOURCE moment of a run plays, in EDITED seconds. */
+const editedIn = (run: Run, source: number) => run.from + (source - run.start) / run.speed;
 
 const NO_SPACE = /[぀-ヿ㐀-䶿一-鿿豈-﫿฀-๿ｦ-ﾟ]/u;
 /** Rule 3: what goes between two words on a line. */
@@ -161,8 +171,8 @@ function tokensOf(words: ReadonlyArray<CaptionWordIn>, order: number[], run: Run
     const text = applyCase(raw, look.case);
     const source = round3(w.start);
     const prev = out[out.length - 1];
-    const start = round3(run.from + Math.max(0, w.start - run.start));
-    const end = Math.max(start, round3(run.from + Math.min(w.end, run.end) - run.start));
+    const start = round3(editedIn(run, Math.max(w.start, run.start)));
+    const end = Math.max(start, round3(editedIn(run, Math.min(w.end, run.end))));
     const joined = hasAt(cap.joins ?? [], source);
     const line = hasAt(cap.lineBreaks ?? [], source);
     const soft = prev ? (w.speaker !== prev.speaker || start - prev.end >= PAUSE_CUE_SEC) : false;
@@ -318,7 +328,7 @@ export function buildCues(words: ReadonlyArray<CaptionWordIn>, clips: ReadonlyAr
     const first = out.length;
     let a = 0;
     for (let k = 1; k <= t.length; k++) if (k === t.length || t[k].hard) { packGroup(t, a, k, look, cap, r, out); a = k; }
-    time(out.slice(first), round3(run.from + run.end - run.start));
+    time(out.slice(first), round3(editedIn(run, run.end)));
   });
   for (let k = out.length - 1; k >= 0; k--) if (out[k].end <= out[k].start) out.splice(k, 1);
   const used = new Set<string>();

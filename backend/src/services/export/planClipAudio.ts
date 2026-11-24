@@ -1,3 +1,4 @@
+import { editedLength } from '../../utils/clipTime';
 import { TAKE_SOUND, type EditDoc, type EditSound } from '../../utils/editSchema';
 import { gainPoints, rowPoints, type GainPiece, type GainPoint } from '../../utils/clipGain';
 import type { SliceCut } from './planAudio';
@@ -23,7 +24,7 @@ export function clipPieces(doc: Pick<EditDoc, 'clips'>): GainPiece[] {
   let edited = 0;
   return doc.clips.map((c) => {
     const from = Math.round(edited * FPS) / FPS;
-    edited += c.end - c.start;
+    edited += editedLength(c); // speed, reverse and freeze frames change how long a clip plays (utils/clipTime.ts)
     return { from, to: Math.round(edited * FPS) / FPS, ...(c.audio ? { audio: c.audio } : {}) };
   });
 }

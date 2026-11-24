@@ -8,6 +8,7 @@ import {
 import { inputOptions } from './planChunks';
 import type { AudioJoin } from './planTransitions';
 import { SAMPLE_RATE } from './planTimeline';
+import { finishTempo, isTempo, openTempo, toSink, type TempoSink } from './renderTempo';
 
 /**
  * The sound of an export.
@@ -59,7 +60,8 @@ const MAX_PASSES = 6;
 
 /** The sound just outside a kept stretch, which a crossfade plays through: `head` samples before it starts and `tail` after it ends (10 ms, or half a transition). */
 interface Edges { head: Buffer; tail: Buffer; headN: number; tailN: number }
-type Sliced = SliceCut & { edges: Edges };
+/** `sink`: a stretch at another speed is read into a file of its own (renderTempo.ts), `samples` then counts its source samples. */
+type Sliced = SliceCut & { edges: Edges; sink?: TempoSink };
 
 async function writeAt(fd: fs.promises.FileHandle, data: Buffer, position: number): Promise<void> {
   let written = 0;
@@ -84,7 +86,8 @@ async function place(data: Buffer, position: number, sorted: Sliced[], first: nu
     const start = c.srcSample * frame;
     const stop = (c.srcSample + c.samples) * frame;
     const body = overlap(data, position, start, stop);
-    if (body) await writeAt(fd, body.part, c.destSample * frame + body.offset);
+    if (body && c.sink) await toSink(c.sink, body.part, body.offset);
+    else if (body) await writeAt(fd, body.part, c.destSample * frame + body.offset);
     const head = overlap(data, position, start - c.edges.headN * frame, start);
     if (head) head.part.copy(c.edges.head, head.offset);
     const tail = overlap(data, position, stop, stop + c.edges.tailN * frame);
@@ -216,7 +219,10 @@ export async function slicePerson(
     const tailN = Math.max(H, mixAt.get(c.destSample + c.samples) ?? 0);
     return { ...c, edges: { head: Buffer.alloc(headN * frame), tail: Buffer.alloc(tailN * frame), headN, tailN } };
   });
-  const sorted = [...withEdges].sort((a, b) => a.srcSample - b.srcSample);
+  const sinks = await openTempo(cuts, outPath);
+  // What is read from the file: a stretch at another speed reads its source length into its own file.
+  const reads: Sliced[] = withEdges.map((c, i) => { const sink = sinks[i]; return sink && isTempo(c) ? { ...c, samples: c.srcSamples as number, sink } : c; });
+  const sorted = [...reads].sort((a, b) => a.srcSample - b.srcSample);
   const maxHead = withEdges.reduce((m, c) => Math.max(m, c.edges.headN), H);
   const maxTail = withEdges.reduce((m, c) => Math.max(m, c.edges.tailN), H);
   const lastByte = sorted.reduce((max, c) => Math.max(max, (c.srcSample + c.samples + c.edges.tailN) * frame), 0);
@@ -238,8 +244,10 @@ export async function slicePerson(
       onProgress?.(Math.min(1, position / Math.max(1, lastByte)));
     }
     await done;
+    await finishTempo(cuts, sinks, fd, channels, ctx);
     await crossfadeJoins(fd, withEdges, channels, joins);
   } catch (error) {
+    for (const sink of sinks) if (sink) { await sink.fd.close().catch(() => undefined); fs.rmSync(sink.path, { force: true }); }
     await fd.close();
     fs.rmSync(`${outPath}.part`, { force: true });
     throw error;

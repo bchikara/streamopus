@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link2, Unlink, Volume2, VolumeX } from 'lucide-react';
 import type { EditClip } from '@/lib/edit/doc';
-import { detachedRowOf, setClipFade, setClipVolume } from '@/lib/edit/clipAudio';
+import { detachable, detachedRowOf, setClipFade, setClipVolume } from '@/lib/edit/clipAudio';
 import { fittedFades, levelDb, MAX_CLIP_FADE_SEC } from '@/lib/edit/clipGain';
 import { BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 import type { Editor } from '../editor';
@@ -83,7 +83,7 @@ export function ClipSoundCard({ editor, clip }: { editor: Editor; clip: EditClip
             <Fade label="Fade in (s)" testId="edit-clip-fadein" value={fades.fadeIn} max={Math.min(MAX_CLIP_FADE_SEC, length)} onSet={(v) => change(editor, setClipFade(doc, clip.id, 'in', v), `Fade in of clip ${n}`)} />
             <Fade label="Fade out (s)" testId="edit-clip-fadeout" value={fades.fadeOut} max={Math.min(MAX_CLIP_FADE_SEC, length)} onSet={(v) => change(editor, setClipFade(doc, clip.id, 'out', v), `Fade out of clip ${n}`)} />
           </div>
-          <button type="button" data-testid="edit-clip-detach" onClick={() => detachClipSound(editor, clip.id)} title="Make this clip's sound its own row, to move it, trim it or keep it over other pictures" className={BTN_SECONDARY}><Unlink size={14} aria-hidden /> Detach sound</button>
+          <button type="button" data-testid="edit-clip-detach" disabled={!detachable(clip)} onClick={() => detachClipSound(editor, clip.id)} title={detachable(clip) ? "Make this clip's sound its own row, to move it, trim it or keep it over other pictures" : 'Set this clip back to normal speed to detach its sound (a sped-up, reversed or frozen clip has no sound of its own to move yet)'} className={`${BTN_SECONDARY} disabled:opacity-50`}><Unlink size={14} aria-hidden /> Detach sound</button>
         </>
       )}
     </section>
