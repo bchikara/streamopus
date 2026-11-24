@@ -1,20 +1,46 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { editedToSource, spans, sourceToEdited, type EditDoc } from '@/lib/edit/doc';
+import type { WordChange } from '@/lib/edit/captionFixes';
 import type { TextWord } from '@/lib/edit/text';
+import { wordsInRange, type EditedRange } from '@/lib/edit/textMove';
 import { BTN_SECONDARY } from '@/components/tape/ui';
-import type { Editor } from '../editor';
+import type { Editor, Selection } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { TranscriptPanel } from './TranscriptPanel';
 import { useCleanupFetcher } from './useTranscriptData';
-import { retryEditWords, useEditWords } from '../captions/takeWords';
+import { correctEditWords, retryEditWords, useEditWords } from '../captions/takeWords';
 
 /**
  * The transcript panel inside the editor (listed in ../panels.ts): fetches
  * the take's words, follows the player, and turns every change into one
- * named undo step on the edit's document store.
+ * named undo step on the edit's document store. Replace saves word fixes to
+ * each source's transcript (captions/takeWords.ts). The text selection and
+ * the timeline agree: words picked here select their stretch of the timeline
+ * (when they play in one stretch), and a range picked on the timeline selects
+ * its words here.
  */
+
+/** The timeline's selection and the words it covers, without echoing back what the text itself picked. */
+function useSharedSelection(editor: Editor, words: ReadonlyArray<TextWord>) {
+  const pushed = useRef<Selection>(null);
+  const live = useRef(editor);
+  live.current = editor;
+  const onPickRange = useCallback((r: EditedRange | null) => {
+    const e = live.current;
+    if (!r) { if (pushed.current && e.selection === pushed.current) e.select(null); pushed.current = null; return; }
+    const sel = e.selection;
+    if (sel?.kind === 'range' && Math.abs(sel.from - r.from) < 0.0005 && Math.abs(sel.to - r.to) < 0.0005) return;
+    const next: Selection = { kind: 'range', from: r.from, to: r.to };
+    pushed.current = next;
+    e.select(next);
+  }, []);
+  const sel = editor.selection;
+  const doc = editor.store.doc;
+  const picked = useMemo(() => (sel?.kind === 'range' && sel !== pushed.current ? wordsInRange(doc, words, sel.from, sel.to) : null), [sel, doc, words]);
+  return { onPickRange, picked };
+}
 
 /** Where a source moment plays; when it was cut, where the edit picks up after it. */
 function editedFor(doc: EditDoc, source: number): number {
@@ -39,7 +65,7 @@ const NOTE = 'p-4 text-[14px] leading-relaxed text-[#4A4E55]';
 export function EditorTranscript({ editor }: { editor: Editor }) {
   const { source, store, player, editId } = editor;
   // The take's words, then each added source's at its place on the source axis (captions/takeWords.ts).
-  const { load } = useEditWords(editor.wordSources);
+  const { load, parts } = useEditWords(editor.wordSources);
   const retry = useCallback(() => retryEditWords(editor.wordSources), [editor.wordSources]);
   const cleanup = useCleanupFetcher(editId);
   const edited = useEditedTime(player, 10);
@@ -51,6 +77,9 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   const onChange = useCallback((next: EditDoc, label: string) => commit(next, label), [commit]);
   const onSeek = useCallback((sec: number) => player.seek(editedFor(current(), sec)), [player, current]);
   const onPlayFrom = useCallback((sec: number) => { player.seek(editedFor(current(), sec)); player.play(); }, [player, current]);
+  const onCorrect = useCallback((changes: WordChange[]) => correctEditWords(parts, changes), [parts]);
+  const words = load.state === 'ready' ? load.words : NO_WORDS;
+  const shared = useSharedSelection(editor, words);
 
   if (load.state === 'loading') return <p role="status" className={NOTE}>Loading the transcript…</p>;
   if (load.state === 'failed') {
@@ -63,5 +92,5 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   }
   const none = load.state === 'none';
   const note = none ? (load.making ? transcribingNote(source.duration) :'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
-  return <TranscriptPanel words={none ? NO_WORDS : load.words} emptyNote={note} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} />;
+  return <TranscriptPanel words={words} emptyNote={note} onCorrect={onCorrect} onPickRange={shared.onPickRange} picked={shared.picked} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} />;
 }

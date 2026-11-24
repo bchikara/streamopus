@@ -60,6 +60,7 @@ export const ACTIONS: ReadonlyArray<Action> = [
   { id: 'edit.copy', group: 'Selection', label: 'Copy the selected layers, sounds and markers', keys: both('mod+c') },
   { id: 'edit.paste', group: 'Selection', label: 'Paste at the playhead', keys: both('mod+v') },
   { id: 'edit.duplicate', group: 'Selection', label: 'Duplicate the selection after itself', keys: both('mod+d') },
+  { id: 'text.find', group: 'Selection', label: 'Find and replace in the transcript', keys: both('mod+f') },
   { id: 'order.forward', group: 'Added sources', label: 'Bring the selected layer forward', keys: both(']') },
   { id: 'order.backward', group: 'Added sources', label: 'Send the selected layer backward', keys: both('[') },
   { id: 'order.front', group: 'Added sources', label: 'Bring the selected layer to the front', keys: both('}') },

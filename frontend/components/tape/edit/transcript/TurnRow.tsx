@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, type ReactNode } from 'react';
+import { CornerDownRight } from 'lucide-react';
 import { KEPT, PARTIAL, REMOVED, type TextWord } from '@/lib/edit/text';
 import type { Turn, WordRange } from '@/lib/edit/textSearch';
 import { timecode } from '@/lib/edit/timeline';
@@ -31,6 +32,10 @@ export interface TurnRowProps {
   matches: ReadonlyArray<WordRange>;
   current: WordRange | null;
   measure: (el: HTMLElement | null) => void;
+  /** Where moved words would land while dragging (before this word index; the word count is after the last word), or -1. */
+  drop: number;
+  /** Words where the play order leaves the take's order, with the edited time they play at (lib/edit/textMove.ts playJumps). */
+  jumps: ReadonlyMap<number, number>;
 }
 
 const inAny = (ranges: ReadonlyArray<WordRange>, i: number) => ranges.some((m) => i >= m.from && i <= m.to);
@@ -39,7 +44,8 @@ function wordClass(p: TurnRowProps, i: number): string {
   const removed = p.state[i] === REMOVED;
   const selected = i >= p.selFrom && i <= p.selTo;
   const isCurrent = p.current !== null && i >= p.current.from && i <= p.current.to;
-  let c = 'cursor-pointer rounded-[3px] py-[2px] transition-none ';
+  // Two or more selected words can be dragged to move them (useWordPointer.ts).
+  let c = `${selected && p.selTo > p.selFrom ? 'cursor-grab' : 'cursor-pointer'} rounded-[3px] py-[2px] transition-none `;
   if (selected) c += removed ? 'bg-[#E4F59A] ' : 'bg-[#C7F000] ';
   else if (isCurrent) c += 'bg-[#FFD84D] ';
   else if (inAny(p.matches, i)) c += 'bg-[#FFF1B3] ';
@@ -48,6 +54,9 @@ function wordClass(p: TurnRowProps, i: number): string {
   if (removed) c += `line-through decoration-[1.5px] ${selected ? 'text-[#5B6068]' : 'text-[#9AA0A8]'} `;
   else if (p.state[i] === PARTIAL) c += 'underline decoration-dotted decoration-[#9AA0A8] underline-offset-4 ';
   if (i === p.cursor) c += 'group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-black ';
+  // The drop caret: a black bar on the side the moved words will land, drawn without moving the text.
+  if (p.drop === i) c += 'shadow-[-3px_0_0_0_#000] ';
+  else if (p.drop === p.words.length && i === p.words.length - 1) c += 'shadow-[3px_0_0_0_#000] ';
   return c;
 }
 
@@ -57,6 +66,9 @@ function TurnRowInner(p: TurnRowProps) {
     const w = p.words[i];
     const removed = p.state[i] !== KEPT && p.state[i] !== PARTIAL;
     const Tag = removed ? 'del' : 'span';
+    const jump = p.jumps.get(i);
+    // Where the play order leaves the take's order (a moved sentence): the time it plays at, so the text never hides a rearrangement.
+    if (jump !== undefined) out.push(<span key={`j${i}`} data-testid="transcript-jump" title={`Plays at ${timecode(jump)} in the edit`} className="mr-1 inline-flex select-none items-center gap-0.5 rounded-full bg-[#F6F7F8] px-1.5 align-[2px] text-[11px] font-medium tabular-nums text-[#4A4E55] ring-1 ring-[#E3E5E8]"><CornerDownRight size={10} aria-hidden />{timecode(jump)}</span>);
     out.push(<Tag key={i} id={wordId(p.uid, i)} data-w={i} data-state={removed ? 'removed' : p.state[i] === PARTIAL ? 'partial' : 'kept'} data-active={i === p.active || undefined} className={wordClass(p, i)}>{w.text.trim()} </Tag>);
   }
   return (

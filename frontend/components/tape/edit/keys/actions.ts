@@ -8,6 +8,7 @@ import { copyGroup, deleteGroup, duplicateGroup, hasCopied, nudgeGroup, pasteGro
 import { deleteSound, duplicateSound, splitSoundAtPlayhead } from '../sound/ops';
 import type { TimelineView } from '../timeline/useTimelineView';
 import { removeTransition } from '../transitions/ops';
+import { requestTranscriptFind } from '../transcript/useFind';
 
 /**
  * What each action in lib/edit/keymap.ts does. One function per action id;
@@ -99,6 +100,7 @@ export const RUN: Record<string, Run> = {
   'edit.copy': ({ editor }) => copyGroup(editor),
   'edit.paste': paste,
   'edit.duplicate': duplicate,
+  'text.find': ({ editor }) => { editor.show('transcript'); requestTranscriptFind(); },
   'order.forward': (c) => order(c, 'forward'),
   'order.backward': (c) => order(c, 'backward'),
   'order.front': (c) => order(c, 'front'),
