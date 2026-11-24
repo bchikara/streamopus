@@ -3,6 +3,7 @@
 import { useRef, type PointerEvent } from 'react';
 import { editedToSource, spans, type EditDoc } from '@/lib/edit/doc';
 import type { EditZoom } from '@/lib/edit/picture';
+import { pieceOf } from '@/lib/edit/clipTime';
 import { updateZoom } from '@/lib/edit/pictureOps';
 import { timecode } from '@/lib/edit/timeline';
 import type { Editor } from '../editor';
@@ -23,9 +24,8 @@ const EDGE = 'absolute inset-y-0 z-[7] w-[8px] cursor-ew-resize touch-none';
 export function punchPieces(doc: EditDoc, z: EditZoom): Array<{ from: number; to: number }> {
   const out: Array<{ from: number; to: number }> = [];
   for (const s of spans(doc)) {
-    const a = Math.max(z.start, s.clip.start);
-    const b = Math.min(z.end, s.clip.end);
-    if (b - a > 0.001) out.push({ from: s.from + (a - s.clip.start), to: s.from + (b - s.clip.start) });
+    const p = pieceOf(s.clip, z.start, z.end);
+    if (p && p.to - p.from > 0.001) out.push({ from: s.from + p.from, to: s.from + p.to });
   }
   return out;
 }

@@ -4,6 +4,8 @@ import { CANVAS, seatRects, type Seat, type SeatRect } from './peopleLayout';
 import { pictureFor, splitForPunches } from './planPicture';
 import type { EditZoom, Picture } from '../../utils/picture';
 import { audioJoins, framedTransitions, withTransitions, type AudioJoin, type TransitionPiece } from './planTransitions';
+import { editedLength, isFreeze, sameRun, type ClipTiming } from '../../utils/clipTime';
+import { isPlain, sameTiming, srcAtFrame, timingKeys, timingOfClip, type Timing } from './timing';
 
 /**
  * The first half of the export planner: an EditDoc and the take it edits
@@ -16,6 +18,10 @@ import { audioJoins, framedTransitions, withTransitions, type AudioJoin, type Tr
  * edit and never from the part before it, so rounding cannot add up: the last
  * cut of a three-hour edit is within half a frame of where the editor shows
  * it, and picture and sound of every part cover exactly the same span.
+ *
+ * A clip played at another speed, reversed or frozen (utils/clipTime.ts) is its own run and carries its
+ * timing (timing.ts) through cuts, segments and chunks: its frames show `srcStart` moved on by the
+ * clip's rate per frame, and the renderers read and time its footage and sound to match.
  */
 
 export const FPS = 30;
@@ -39,13 +45,13 @@ export interface Tile {
  * source axis (utils/editSchema.ts SOURCE_STRIDE); `offset` is where that source starts on it, so the
  * source's own files are read from `srcStart - offset`.
  */
-export interface Segment {
+export interface Segment extends Timing {
   startFrame: number; frames: number; srcStart: number; /** 0 when not set. */ offset?: number; tiles: Tile[];
   /** A transition between two clips (planTransitions.ts): drawn from its two sides; `tiles` then lists both sides' tiles. */
   transition?: TransitionPiece;
 }
 /** A stretch of one source's sound and where it lands in the edit. `source` is the source's key (planSources). */
-export interface AudioCut { startFrame: number; frames: number; srcStart: number; offset: number; source: string }
+export interface AudioCut extends Timing { startFrame: number; frames: number; srcStart: number; offset: number; source: string }
 /** Someone who is heard, the file their sound is in, and how loud. `source`: whose people they are (a person can be in several sources). */
 export interface Voice { personId: string; name: string; trackId: string; gain: number; source: string }
 /**
@@ -141,28 +147,36 @@ export function layoutAt(doc: EditDoc, source: number): EditLayout {
   return current ?? doc.layouts[0] ?? { id: 'default', at: 0, kind: 'grid' };
 }
 
-/** Clips that follow each other in the take with nothing removed are one run (two sources never touch: they sit far apart on the source axis). */
-function runsOf(doc: EditDoc): Array<{ start: number; end: number }> {
-  const runs: Array<{ start: number; end: number }> = [];
+interface Run { start: number; end: number; clip: ClipTiming }
+
+/**
+ * Clips that follow each other in the take with nothing removed, at the same speed, are one run (two sources
+ * never touch: they sit far apart on the source axis). A reversed clip or a freeze frame is always a run of its own.
+ */
+function runsOf(doc: EditDoc): Run[] {
+  const runs: Run[] = [];
+  let prev: ClipTiming | null = null;
   for (const c of doc.clips) {
     const last = runs[runs.length - 1];
-    if (last && Math.abs(last.end - c.start) <= JOIN_SEC) last.end = c.end;
-    else runs.push({ start: c.start, end: c.end });
+    if (last && prev && Math.abs(last.end - c.start) <= JOIN_SEC && sameRun(prev, c)) last.end = c.end;
+    else runs.push({ start: c.start, end: c.end, clip: c });
+    prev = c;
   }
   return runs;
 }
 
-/** Each run on the frame grid, with the source it plays. A run too short to own a frame is dropped. */
+/** Each run on the frame grid, with the source it plays and how. A run too short to own a frame is dropped. */
 export function frameCuts(doc: EditDoc, sources: SourcesIn = { people: [] }): AudioCut[] {
   const all = asSources(sources);
   const cuts: AudioCut[] = [];
   let edited = 0;
   for (const run of runsOf(doc)) {
     const startFrame = Math.round(edited * FPS);
-    edited += run.end - run.start;
+    const timing = timingOfClip(run.clip);
+    edited += isFreeze(run.clip) ? editedLength(run.clip) : (run.end - run.start) / (timing.speed ?? 1);
     const frames = Math.round(edited * FPS) - startFrame;
     const src = sourceAt(all, run.start);
-    if (frames > 0) cuts.push({ startFrame, frames, srcStart: run.start, offset: src.at, source: src.key });
+    if (frames > 0) cuts.push({ startFrame, frames, srcStart: timing.reverse ? run.end : run.start, offset: src.at, source: src.key, ...timing });
   }
   return cuts;
 }
@@ -186,22 +200,42 @@ function tilesFor(seats: PlanSeat[], layout: EditLayout, format: EditDoc['format
   return tiles.sort((a, b) => a.z - b.z).map(({ z: _z, ...tile }) => tile);
 }
 
+/** The frames of a run where the layout changes, with the layout from there. */
+function layoutMarks(doc: EditDoc, cut: AudioCut): Map<number, EditLayout> {
+  const marks = new Map<number, EditLayout>([[0, layoutAt(doc, cut.srcStart)]]);
+  if (isPlain(cut)) {
+    const srcEnd = cut.srcStart + cut.frames / FPS;
+    for (const l of doc.layouts) {
+      if (l.at <= cut.srcStart + EPS || l.at >= srcEnd - EPS) continue;
+      const at = Math.min(cut.frames - 1, Math.max(1, Math.round((l.at - cut.srcStart) * FPS)));
+      marks.set(at, layoutAt(doc, l.at));
+    }
+    return marks;
+  }
+  // Another speed or backwards: each change lands on the frame that reaches it; a freeze frame never changes.
+  const end = srcAtFrame(cut, cut.frames);
+  const lo = Math.min(cut.srcStart, end);
+  const hi = Math.max(cut.srcStart, end);
+  const per = Math.abs(cut.speed ?? 1);
+  for (const l of cut.still ? [] : doc.layouts) {
+    if (l.at <= lo + EPS || l.at >= hi - EPS) continue;
+    const at = Math.min(cut.frames - 1, Math.max(1, Math.round((Math.abs(l.at - cut.srcStart) / per) * FPS)));
+    marks.set(at, layoutAt(doc, cut.reverse ? l.at - 2 * EPS : l.at));
+  }
+  return marks;
+}
+
 /** A run split wherever the layout changes inside it. */
 function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: Canvas): Segment[] {
-  const srcEnd = cut.srcStart + cut.frames / FPS;
-  const marks = new Map<number, EditLayout>([[0, layoutAt(doc, cut.srcStart)]]);
-  for (const l of doc.layouts) {
-    if (l.at <= cut.srcStart + EPS || l.at >= srcEnd - EPS) continue;
-    const at = Math.min(cut.frames - 1, Math.max(1, Math.round((l.at - cut.srcStart) * FPS)));
-    marks.set(at, layoutAt(doc, l.at));
-  }
+  const marks = layoutMarks(doc, cut);
   const starts = [...marks.keys()].sort((a, b) => a - b);
   return starts.map((at, i) => ({
     startFrame: cut.startFrame + at,
     frames: (starts[i + 1] ?? cut.frames) - at,
-    srcStart: cut.srcStart + at / FPS,
+    srcStart: srcAtFrame(cut, at),
     offset: cut.offset,
     tiles: tilesFor(seats, marks.get(at) as EditLayout, doc.format, canvas),
+    ...timingKeys(cut),
   }));
 }
 
@@ -210,7 +244,7 @@ function merged(segments: Segment[]): Segment[] {
   const out: Segment[] = [];
   for (const s of segments) {
     const last = out[out.length - 1];
-    const flows = last && (last.offset ?? 0) === (s.offset ?? 0) && Math.abs(last.srcStart + last.frames / FPS - s.srcStart) <= JOIN_SEC;
+    const flows = last && (last.offset ?? 0) === (s.offset ?? 0) && sameTiming(last, s) && Math.abs(srcAtFrame(last, last.frames) - s.srcStart) <= JOIN_SEC;
     if (last && flows && JSON.stringify(last.tiles) === JSON.stringify(s.tiles)) last.frames += s.frames;
     else out.push({ ...s });
   }
@@ -252,6 +286,6 @@ export function planSolo(doc: EditDoc, trackId: string, size: { width?: number; 
   return {
     canvas,
     totalFrames: cuts.reduce((sum, c) => sum + c.frames, 0),
-    segments: withTransitions(cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [] })), placed),
+    segments: withTransitions(cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [], ...timingKeys(c) })), placed),
   };
 }

@@ -1,4 +1,4 @@
-import { rangesOf, SOURCE_STRIDE, type EditDoc } from '../doc';
+import { editedToSource, rangesOf, SOURCE_STRIDE, type EditDoc } from '../doc';
 import { placeTransitions, showsBoth, transitionAtTime, transitionGains, type PlacedTransition } from '../transitions';
 import type { Channel, Deck } from './channel';
 
@@ -27,10 +27,12 @@ export interface TransitionView { placed: PlacedTransition; mix: number; level: 
 export class TransitionDriver {
   private placed: PlacedTransition[] = [];
   private active: PlacedTransition | null = null;
+  private doc: EditDoc | null = null;
 
   constructor(private readonly channels: Channel[], private readonly onRelease: () => void) {}
 
   setDoc(doc: EditDoc, takeDuration: number): void {
+    this.doc = doc;
     this.placed = placeTransitions(doc, rangesOf(doc, takeDuration)).filter((p) => p.halfFrames > 0);
     if (this.active && !this.placed.some((p) => p.clip === this.active?.clip && p.at === this.active.at && p.half === this.active.half && p.kind === this.active.kind)) this.release();
   }
@@ -137,8 +139,10 @@ export class TransitionDriver {
     if (!w) return null;
     const before = t < w.at;
     const { mix, level } = transitionAtTime(w, t);
-    const a: SideView = { source: before ? w.aEnd - (w.at - t) : Math.min(w.aEnd + (t - w.at), w.aLimit), els: new Map() };
-    const b: SideView = { source: before ? Math.max(w.bStart - (w.at - t), w.bLimit) : w.bStart + (t - w.at), els: new Map() };
+    // The side that is the clip under the clock shows what the clock maps to (its speed or direction counted in).
+    const now = this.doc ? editedToSource(this.doc, t) : null;
+    const a: SideView = { source: before ? now ?? w.aEnd - (w.at - t) : Math.min(w.aEnd + (t - w.at), w.aLimit), els: new Map() };
+    const b: SideView = { source: before ? Math.max(w.bStart - (w.at - t), w.bLimit) : now ?? w.bStart + (t - w.at), els: new Map() };
     for (const c of this.channels) {
       if (!c.spec.visual) continue;
       if (c.spec.offset === slot(w.aEnd)) { const d = this.deckFor(c, w, 'a', before); if (d) a.els.set(c.spec.id, d.el); }

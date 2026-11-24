@@ -4,7 +4,9 @@
  * __checks__/edit-sounds.check.ts.
  */
 
-interface Clip { start: number; end: number }
+import { editedLength, isFreeze, offsetAt, type ClipTiming } from './clipTime';
+
+type Clip = ClipTiming;
 
 const EPS = 0.0005;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -26,8 +28,8 @@ export function soundFileOf(src: string): string | null {
 export function anchoredAt(clips: Clip[], anchor: number): number {
   let at = 0;
   for (const c of clips) {
-    if (anchor >= c.start - EPS && anchor < c.end - EPS) return round3(at + Math.max(0, anchor - c.start));
-    at += c.end - c.start;
+    if (!isFreeze(c) && anchor >= c.start - EPS && anchor < c.end - EPS) return round3(at + (offsetAt(c, anchor) ?? 0));
+    at += editedLength(c);
   }
   return round3(at);
 }

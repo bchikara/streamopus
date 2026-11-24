@@ -14,10 +14,15 @@ import type { Layer } from '@/lib/stage/scene';
 import type { EditCaptions } from './captionLook';
 import type { EditZoom, PersonPicture, Picture } from './picture';
 import type { EditTransition, TransitionLook } from './transitions';
+import { clampFreeze, editedLength, isFreeze, isReversed, offsetAt, partOf, sourceAt, speedOf } from './clipTime';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
-export interface EditClip { id: string; start: number; end: number }
+/**
+ * A kept stretch of a source. `speed` (0.25-4), `reverse` and `hold` (a freeze frame of the moment `start`,
+ * `end` equal to it, held `hold` seconds) are only present when used: lib/edit/clipTime.ts.
+ */
+export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number }
 export interface EditPerson {
   hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number;
   /** Colour and framing of their camera and shared screen (lib/edit/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
@@ -103,7 +108,8 @@ const EPS = 0.0005;
 
 export const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-export const clipLength = (c: EditClip) => c.end - c.start;
+/** How long a clip plays in the edit (its speed, or a freeze frame's hold, counted in). */
+export const clipLength = (c: EditClip) => editedLength(c);
 
 let counter = 0;
 /** Short ids the server accepts (letters, digits, up to 40). */
@@ -132,7 +138,7 @@ export function locate(doc: EditDoc, edited: number): (Span & { source: number }
   if (all.length === 0) return null;
   const t = clamp(edited, 0, all[all.length - 1].to);
   const hit = all.find((s) => t < s.to - EPS) ?? all[all.length - 1];
-  return { ...hit, source: clamp(hit.clip.start + (t - hit.from), hit.clip.start, hit.clip.end) };
+  return { ...hit, source: sourceAt(hit.clip, t - hit.from) };
 }
 
 export function editedToSource(doc: EditDoc, edited: number): number {
@@ -141,25 +147,28 @@ export function editedToSource(doc: EditDoc, edited: number): number {
 
 /** Where a source moment plays in the result; null when it was cut. A clip's start is inside it, its end is not (unless nothing follows there). */
 export function sourceToEdited(doc: EditDoc, source: number): number | null {
-  const all = spans(doc);
+  const all = spans(doc).filter((s) => !isFreeze(s.clip));
   const inside = all.find((s) => source >= s.clip.start - EPS && source < s.clip.end - EPS);
-  if (inside) return round3(inside.from + Math.max(0, source - inside.clip.start));
+  if (inside) return round3(inside.from + (offsetAt(inside.clip, source) ?? 0));
   const atEnd = all.find((s) => Math.abs(source - s.clip.end) <= EPS);
-  return atEnd ? round3(atEnd.to) : null;
+  return atEnd ? round3(atEnd.from + (offsetAt(atEnd.clip, source) ?? 0)) : null;
 }
 
 const withClips = (doc: EditDoc, clips: EditClip[]): EditDoc => ({ ...doc, clips });
-const keepable = (c: EditClip) => round3(c.end - c.start) >= MIN_CLIP_SEC;
-const tidy = (c: EditClip): EditClip => ({ id: c.id, start: round3(c.start), end: round3(c.end) });
+const keepable = (c: EditClip) => round3(isFreeze(c) ? c.hold ?? 0 : c.end - c.start) >= MIN_CLIP_SEC;
+const tidy = (c: EditClip): EditClip => ({ ...c, start: round3(c.start), end: round3(c.end) });
 
 /** Cuts the clip under an edited time in two. Null when that would leave a piece too short to keep (at or beside an edge). */
 export function splitAt(doc: EditDoc, edited: number): EditDoc | null {
   const hit = locate(doc, edited);
   if (!hit) return null;
-  const at = round3(hit.source);
-  if (at - hit.clip.start < MIN_CLIP_SEC || hit.clip.end - at < MIN_CLIP_SEC) return null;
+  const off = edited - hit.from;
+  const len = clipLength(hit.clip);
+  const head = partOf(hit.clip, 0, off);
+  const tail = { ...partOf(hit.clip, off, len), id: newClipId() };
+  if (!keepable(head) || !keepable(tail) || off < MIN_CLIP_SEC - EPS || len - off < MIN_CLIP_SEC - EPS) return null;
   const clips = [...doc.clips];
-  clips.splice(hit.index, 1, { id: hit.clip.id, start: hit.clip.start, end: at }, { id: newClipId(), start: at, end: hit.clip.end });
+  clips.splice(hit.index, 1, head, tail);
   return withClips(doc, clips);
 }
 
@@ -175,8 +184,8 @@ export function deleteRange(doc: EditDoc, from: number, to: number): EditDoc | n
   const out: EditClip[] = [];
   for (const s of spans(doc)) {
     if (s.to <= a + EPS || s.from >= b - EPS) { out.push(s.clip); continue; }
-    const head = { id: s.clip.id, start: s.clip.start, end: s.clip.start + (a - s.from) };
-    const tail = { id: a > s.from + EPS ? newClipId() : s.clip.id, start: s.clip.start + (b - s.from), end: s.clip.end };
+    const head = partOf(s.clip, 0, a - s.from);
+    const tail = { ...partOf(s.clip, b - s.from, s.to - s.from), id: a > s.from + EPS ? newClipId() : s.clip.id };
     if (a > s.from + EPS && keepable(head)) out.push(tidy(head));
     if (b < s.to - EPS && keepable(tail)) out.push(tidy(tail));
   }
@@ -202,7 +211,8 @@ export type ClipEdge = 'start' | 'end';
 export function trimBounds(doc: EditDoc, id: string, edge: ClipEdge, duration: number): { min: number; max: number } | null {
   const clip = doc.clips.find((c) => c.id === id);
   if (!clip) return null;
-  const others = doc.clips.filter((c) => c.id !== id);
+  if (isFreeze(clip)) return null;
+  const others = doc.clips.filter((c) => c.id !== id && !isFreeze(c));
   // Never past the start or end of the clip's own source.
   const own = rangeAt(doc, duration, clip.start);
   if (edge === 'start') {
@@ -241,7 +251,7 @@ export interface Removed { start: number; end: number; after?: string; before?: 
 export function removedSections(doc: EditDoc, duration: number): Removed[] {
   const out: Removed[] = [];
   for (const r of rangesOf(doc, duration)) {
-    const sorted = doc.clips.filter((c) => c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
+    const sorted = doc.clips.filter((c) => !isFreeze(c) && c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
     if (r.id !== null && sorted.length === 0) continue;
     let at = r.at;
     let prev: EditClip | undefined;
@@ -262,10 +272,10 @@ export function removedSections(doc: EditDoc, duration: number): Removed[] {
  */
 export function restoreSection(doc: EditDoc, start: number, end: number): EditDoc | null {
   if (end - start < EPS) return null;
-  const i = doc.clips.findIndex((c) => Math.abs(c.end - start) <= EPS);
-  const j = doc.clips.findIndex((c) => Math.abs(c.start - end) <= EPS);
+  const i = doc.clips.findIndex((c) => !isFreeze(c) && Math.abs(c.end - start) <= EPS);
+  const j = doc.clips.findIndex((c) => !isFreeze(c) && Math.abs(c.start - end) <= EPS);
   const clips = [...doc.clips];
-  if (i >= 0 && j === i + 1) clips.splice(i, 2, { id: clips[i].id, start: clips[i].start, end: clips[j].end });
+  if (i >= 0 && j === i + 1 && same(clips[i], clips[j])) clips.splice(i, 2, { ...clips[i], end: clips[j].end });
   else if (i >= 0) clips[i] = { ...clips[i], end: round3(end) };
   else if (j >= 0) clips[j] = { ...clips[j], start: round3(start) };
   else {
@@ -273,6 +283,28 @@ export function restoreSection(doc: EditDoc, start: number, end: number): EditDo
     clips.splice(at < 0 ? clips.length : at, 0, { id: newClipId(), start: round3(start), end: round3(end) });
   }
   return withClips(doc, clips);
+}
+
+/** True when two clips play the same way (speed and direction), so joining them changes nothing else. */
+const same = (a: EditClip, b: EditClip) => speedOf(a) === speedOf(b) && isReversed(a) === isReversed(b);
+
+/**
+ * The SOURCE edge a timeline edge moves (`side`: the clip's left or right end on the timeline) and how many
+ * source seconds it moves per edited second dragged: a reversed clip's left end is its source end, and a
+ * clip at 2x gives two source seconds for every second dragged.
+ */
+export function sourceEdge(clip: EditClip, side: ClipEdge): { edge: ClipEdge; k: number } {
+  if (isReversed(clip)) return { edge: side === 'start' ? 'end' : 'start', k: -speedOf(clip) };
+  return { edge: side, k: speedOf(clip) };
+}
+
+/** Sets how long a freeze frame holds (held to 0.1-60 s). Null when it is not a freeze frame or nothing changes. */
+export function setHold(doc: EditDoc, id: string, sec: number): EditDoc | null {
+  const clip = doc.clips.find((c) => c.id === id);
+  if (!clip || !isFreeze(clip)) return null;
+  const hold = clampFreeze(sec);
+  if (Math.abs((clip.hold ?? 0) - hold) < EPS) return null;
+  return withClips(doc, doc.clips.map((c) => (c.id === id ? { ...c, hold } : c)));
 }
 
 /** The layout showing at a source time: the last entry at or before it (a grid when there is none). */

@@ -1,6 +1,7 @@
 import type { EditDoc } from '../../utils/editSchema';
 import { placeTransitions, showsBoth, type PlacedTransition, type Range, type TransitionKind } from '../../utils/editTransitions';
 import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type PlanSource, type Segment, type Tile } from './planTimeline';
+import { rateOf, srcAtFrame, timingKeys, type Timing } from './timing';
 
 /**
  * Transitions in the export plan. Pure (checked by __checks__/export-transitions.check.ts).
@@ -13,11 +14,15 @@ import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type PlanSource, ty
  * a transition is always rendered whole inside one chunk. A dip needs no extra footage: each side is the clip's
  * own `halfFrames` frames.
  *
+ * A side whose clip plays at another speed, backwards or frozen (timing.ts) carries that timing: it is drawn
+ * the way its clip is, and holds its edge frame past the clip's edge (utils/editTransitions.ts gives such a
+ * clip no spare footage).
+ *
  * Sound: `audioJoins` lists where each transition's crossfade goes, in samples, for renderAudio.ts.
  */
 
 /** One side of a transition: what plays, from where, and how many frames hold the edge frame before or after. */
-export interface TransitionSide { srcStart: number; offset: number; tiles: Tile[]; frames: number; holdBefore: number; holdAfter: number }
+export interface TransitionSide extends Timing { srcStart: number; offset: number; tiles: Tile[]; frames: number; holdBefore: number; holdAfter: number }
 export interface TransitionPiece { kind: TransitionKind; halfFrames: number; a: TransitionSide; b: TransitionSide }
 
 /** Where the edit's sources sit on the source axis. A source whose length is not known runs on (its file ends where it ends). */
@@ -34,18 +39,19 @@ export function framedTransitions(doc: EditDoc, sources: ReadonlyArray<PlanSourc
   const out: Array<PlacedTransition & { frame: number }> = [];
   for (const t of placeTransitions(doc, rangesOf(doc, sources))) {
     if (t.halfFrames < 1) continue;
+    // bStart is the moment side B starts on, which is where its cut starts (a reversed clip starts on its end).
     const cut = cuts.find((c) => Math.abs(c.srcStart - t.bStart) < 0.0005 && Math.abs(c.startFrame - t.at * FPS) <= 1.5);
     out.push({ ...t, frame: cut ? cut.startFrame : Math.round(t.at * FPS) });
   }
   return out;
 }
 
-interface Found { srcStart: number; offset: number; tiles: Tile[] }
+interface Found extends Timing { srcStart: number; offset: number; tiles: Tile[] }
 
 /** The segment playing frame `f`, and the source moment it shows there. */
 function at(segments: Segment[], f: number): Found | null {
   const s = segments.find((x) => f >= x.startFrame && f < x.startFrame + x.frames);
-  return s ? { srcStart: s.srcStart + (f - s.startFrame) / FPS, offset: s.offset ?? 0, tiles: s.tiles } : null;
+  return s ? { srcStart: srcAtFrame(s, f - s.startFrame), offset: s.offset ?? 0, tiles: s.tiles, ...timingKeys(s) } : null;
 }
 
 /** The segments with frames [from, to) taken out. */
@@ -55,18 +61,32 @@ function without(segments: Segment[], from: number, to: number): Segment[] {
     const end = s.startFrame + s.frames;
     if (end <= from || s.startFrame >= to) { out.push(s); continue; }
     if (s.startFrame < from) out.push({ ...s, frames: from - s.startFrame });
-    if (end > to) out.push({ ...s, startFrame: to, frames: end - to, srcStart: s.srcStart + (to - s.startFrame) / FPS });
+    if (end > to) out.push({ ...s, startFrame: to, frames: end - to, srcStart: srcAtFrame(s, to - s.startFrame) });
   }
   return out;
 }
 
-/** A side that shows `frames` frames from `srcStart`, holding its edge frame outside [lo, hi] (source seconds). */
+/**
+ * A side that shows `frames` frames from `srcStart`, holding its edge frame outside [lo, hi] (source seconds).
+ * Played at another speed the limits are reached sooner or later; played backwards the side comes from `hi`
+ * and goes towards `lo`; a freeze frame is its one frame throughout.
+ */
 function side(found: Found, srcStart: number, frames: number, lo: number, hi: number): TransitionSide {
-  const holdBefore = Math.min(frames, Math.max(0, Math.round((lo - srcStart) * FPS)));
-  const shown = Math.max(0, Math.floor((hi - srcStart) * FPS + 1e-6));
+  const timing = timingKeys(found);
+  const rate = rateOf(timing);
+  if (rate === 0) return { srcStart, offset: found.offset, tiles: found.tiles, frames, holdBefore: 0, holdAfter: 0, ...timing };
+  const per = Math.abs(rate);
+  const [first, last] = rate > 0 ? [lo - srcStart, hi - srcStart] : [srcStart - hi, srcStart - lo];
+  const holdBefore = Math.min(frames, Math.max(0, Math.round((first / per) * FPS)));
+  const shown = Math.max(0, Math.floor((last / per) * FPS + 1e-6));
   const holdAfter = Math.min(frames - holdBefore, Math.max(0, frames - shown));
-  return { srcStart, offset: found.offset, tiles: found.tiles, frames, holdBefore, holdAfter };
+  return { srcStart, offset: found.offset, tiles: found.tiles, frames, holdBefore, holdAfter, ...timing };
 }
+
+/** What side A may show: up to its limit going forwards, down to it going backwards. */
+const aLimits = (a: Found, limit: number): [number, number] => (rateOf(a) < 0 ? [limit, Infinity] : [-Infinity, limit]);
+/** What side B may show: from its limit going forwards, from above it going backwards. */
+const bLimits = (b: Found, limit: number): [number, number] => (rateOf(b) < 0 ? [-Infinity, limit] : [limit, Infinity]);
 
 /** The transition's own segment from the segments around its cut, or null when they are not there. */
 function pieceFor(segments: Segment[], t: PlacedTransition & { frame: number }): Segment | null {
@@ -77,8 +97,8 @@ function pieceFor(segments: Segment[], t: PlacedTransition & { frame: number }):
   const both = showsBoth(t.kind);
   const piece: TransitionPiece = {
     kind: t.kind, halfFrames: h,
-    a: side(a, a.srcStart, both ? 2 * h : h, -Infinity, both ? t.aLimit : t.aEnd),
-    b: both ? side(b, b.srcStart - h / FPS, 2 * h, t.bLimit, Infinity) : side(b, b.srcStart, h, -Infinity, Infinity),
+    a: side(a, a.srcStart, both ? 2 * h : h, ...aLimits(a, both ? t.aLimit : t.aEnd)),
+    b: both ? side(b, srcAtFrame(b, -h), 2 * h, ...bLimits(b, t.bLimit)) : side(b, b.srcStart, h, -Infinity, Infinity),
   };
   return { startFrame: t.frame - h, frames: 2 * h, srcStart: a.srcStart, offset: a.offset, tiles: [...a.tiles, ...b.tiles], transition: piece };
 }

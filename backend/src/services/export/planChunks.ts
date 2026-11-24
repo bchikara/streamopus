@@ -1,6 +1,7 @@
 import { FPS, type Canvas, type Segment, type Tile } from './planTimeline';
 import type { TransitionPiece, TransitionSide } from './planTransitions';
 import { hasPicture, pictureFilters } from './pictureFilter';
+import { isPlain, rateOf, srcAtFrame, timingKeys, type Timing } from './timing';
 
 /**
  * The second half of the export planner: the frame-exact timeline is cut into
@@ -12,6 +13,11 @@ import { hasPicture, pictureFilters } from './pictureFilter';
  * the edit and a handful of inputs, so every command is small, memory stays
  * flat, a failed or interrupted export continues from its last finished
  * chunk, and the chunks are joined at the end without encoding again.
+ *
+ * Speed, reverse and freeze frames (timing.ts): a piece at another speed reads that much more (or less)
+ * footage and puts it back on the 30 fps grid; a reversed piece is read forwards and turned round after it
+ * is scaled to its tile (ffmpeg's reverse keeps every frame in memory, so reversed pieces are at most
+ * REVERSE_FRAMES long); a freeze frame reads one frame and repeats it.
  */
 
 /** Edited frames per chunk at most (two minutes). */
@@ -22,9 +28,11 @@ export const CHUNK_INPUTS = 24;
 const PREROLL_FRAMES = 15;
 export const BACKGROUND = '0x121316';
 export const TILE_COLOR = '0x2B2E33';
+/** The longest reversed piece (two seconds): ffmpeg's reverse holds the piece's frames in memory, at tile size. */
+export const REVERSE_FRAMES = 2 * FPS;
 
 /** `srcStart` is on the source axis; the files are read from `srcStart - offset` (planTimeline.ts Segment). */
-export interface Piece { frames: number; srcStart: number; offset: number; tiles: Tile[]; /** A transition, drawn whole from its two sides (planTransitions.ts). */ transition?: TransitionPiece }
+export interface Piece extends Timing { frames: number; srcStart: number; offset: number; tiles: Tile[]; /** A transition, drawn whole from its two sides (planTransitions.ts). */ transition?: TransitionPiece }
 export interface Chunk { index: number; startFrame: number; frames: number; pieces: Piece[] }
 export interface Encoder { crf: number; preset: string }
 export const ENCODER: Encoder = { crf: 20, preset: 'veryfast' };
@@ -46,8 +54,8 @@ export function planChunks(segments: Segment[], maxFrames = CHUNK_FRAMES, maxInp
         chunks.push(current);
         inputs = 0;
       }
-      const frames = Math.min(seg.frames - done, maxFrames - current.frames);
-      current.pieces.push({ frames, srcStart: seg.srcStart + done / FPS, offset: seg.offset ?? 0, tiles: seg.tiles, ...(seg.transition ? { transition: seg.transition } : {}) });
+      const frames = Math.min(seg.frames - done, maxFrames - current.frames, seg.reverse && !seg.transition ? REVERSE_FRAMES : Infinity);
+      current.pieces.push({ frames, srcStart: srcAtFrame(seg, done), offset: seg.offset ?? 0, tiles: seg.tiles, ...(seg.transition ? { transition: seg.transition } : {}), ...timingKeys(seg) });
       current.frames += frames;
       inputs += need;
       done += frames;
@@ -72,7 +80,75 @@ function fitFilter(t: Tile): string {
 interface PieceGraph { inputArgs: string[]; filters: string[]; out: string; inputs: number }
 
 /** What one picture stream draws: `frames` frames from `srcStart`, the first `holdBefore` and last `holdAfter` holding the edge frame. */
-type Layer = Pick<TransitionSide, 'frames' | 'srcStart' | 'offset' | 'tiles'> & Partial<Pick<TransitionSide, 'holdBefore' | 'holdAfter'>>;
+type Layer = Pick<TransitionSide, 'frames' | 'srcStart' | 'offset' | 'tiles'> & Partial<Pick<TransitionSide, 'holdBefore' | 'holdAfter'>> & Timing;
+
+/**
+ * How one tile reads its file for a layer with a timing (timing.ts): from where (`local`, seconds into the
+ * file), how many source frames, the filter that puts them back on the grid at the layer's speed, whether to
+ * turn them round, and the source moment and rate the picture settings see (a reversed piece is scaled and
+ * framed before it is turned round, so they see it forwards).
+ */
+interface TimedRead { local: number; need: number; retime: string; turn: string; pic: { srcStart: number; rate: number } }
+
+export function timedRead(layer: Layer, shown: number): TimedRead {
+  const before = layer.holdBefore ?? 0;
+  const rate = rateOf(layer);
+  const offset = layer.offset ?? 0;
+  const first = srcAtFrame(layer, before);
+  if (rate === 0) return { local: Math.max(0, first - offset), need: 1, retime: '', turn: '', pic: { srcStart: first, rate: 0 } };
+  const per = Math.abs(rate);
+  // Going backwards the footage is read forwards from the lowest moment shown and turned round afterwards.
+  const low = rate > 0 ? first : first - ((shown - 1) * per) / FPS;
+  // One spare frame, so the frame-rate step has a frame to end on.
+  const need = Math.ceil((shown - 1) * per + 1e-6) + 2;
+  // Output frame j shows source frame floor(j * speed): each source frame is kept when some output frame shows it and
+  // placed on the first output frame that does; the frame-rate step then repeats it until the next (slow motion).
+  const k = per.toFixed(6);
+  const retime = per === 1 ? '' : `select='lt(ceil(n/${k}-1e-6),ceil((n+1)/${k}-1e-6))',setpts='ceil(T*${FPS}/${k}-1e-6)/${FPS}/TB',fps=${FPS},`;
+  return { local: Math.max(0, low - offset), need, retime, turn: rate < 0 ? ',reverse' : '', pic: { srcStart: low, rate: per } };
+}
+
+/**
+ * layerGraph for a layer played at another speed, backwards or held (timing.ts). Each tile: read from a little
+ * before, put on the 30 fps grid, take the source frames needed, retime them to the layer's speed and back onto
+ * the grid, cut to the frames shown, scale and frame them, turn a reversed piece round, then hold the edge
+ * frames. A freeze frame reads its one frame and repeats it for the whole layer.
+ */
+function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
+  const before = layer.holdBefore ?? 0;
+  const after = layer.holdAfter ?? 0;
+  const still = rateOf(layer) === 0;
+  const shown = still ? layer.frames : Math.max(1, layer.frames - before - after);
+  const r = timedRead(layer, shown);
+  const pre = Math.min(PREROLL_FRAMES, Math.floor(r.local * FPS + 1e-6));
+  const take = still
+    ? `trim=start_frame=${pre}:end_frame=${pre + 1},setpts=PTS-STARTPTS,tpad=stop=${layer.frames - 1}:stop_mode=clone`
+    : `trim=start_frame=${pre}:end_frame=${pre + r.need},setpts=PTS-STARTPTS,${r.retime}trim=end_frame=${shown},setpts=PTS-STARTPTS`;
+  const hold = !still && (before > 0 || after > 0) ? `,tpad=start=${before}:stop=${Math.max(0, layer.frames - before - shown)}:start_mode=clone:stop_mode=clone` : '';
+  const inputArgs: string[] = [];
+  const filters: string[] = [`color=c=${BACKGROUND}:s=${canvas.w}x${canvas.h}:r=${FPS},trim=end_frame=${layer.frames}[bg${tag}]`];
+  let base = `bg${tag}`;
+  let n = 0;
+  layer.tiles.forEach((t, k) => {
+    const next = `o${tag}_${k}`;
+    if (!t.trackId) {
+      filters.push(`[${base}]drawbox=x=${t.x}:y=${t.y}:w=${t.w}:h=${t.h}:color=${TILE_COLOR}:t=fill[${next}]`);
+      base = next;
+      return;
+    }
+    const input = inputFor(t.trackId);
+    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, r.local - pre / FPS)), '-t', sec((pre + r.need) / FPS + 1), '-i', input);
+    filters.push(`[${firstInput + n}:v:0]fps=${FPS}:start_time=0,${take}[r${tag}_${k}]`);
+    const framed = `f${tag}_${k}`;
+    if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate));
+    else filters.push(`[r${tag}_${k}]${fitFilter(t)}[${framed}]`);
+    filters.push(`[${framed}]null${r.turn}${hold}[t${tag}_${k}]`);
+    filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
+    base = next;
+    n++;
+  });
+  return { inputArgs, filters, out: base, inputs: n };
+}
 
 /**
  * One picture stream: a background of exactly `frames` frames with each tile
@@ -82,6 +158,7 @@ type Layer = Pick<TransitionSide, 'frames' | 'srcStart' | 'offset' | 'tiles'> & 
  * early holds its last frame; the stream never gets shorter.
  */
 function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
+  if (!isPlain(layer)) return timedLayerGraph(layer, tag, firstInput, canvas, inputFor);
   const before = layer.holdBefore ?? 0;
   const after = layer.holdAfter ?? 0;
   const shown = Math.max(1, layer.frames - before - after);

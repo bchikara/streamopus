@@ -3,6 +3,8 @@ import type { Layer, Scene } from '../../utils/sceneSchema';
 import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type Canvas } from './planTimeline';
 import type { SliceCut } from './planAudio';
 import { motionReach, moving } from '../../utils/overlayMotion';
+import { editedLength, pieceOf } from '../../utils/clipTime';
+import { isPlain, srcAtFrame } from './timing';
 
 /**
  * The overlay half of the export planner: which added layers are on screen on
@@ -58,11 +60,11 @@ export function piecesOf(doc: Pick<EditDoc, 'clips'>, start: number, end: number
   let at = 0;
   for (const clip of doc.clips) {
     const from = at;
-    at += clip.end - clip.start;
-    const a = Math.max(start, clip.start);
-    const b = Math.min(end, clip.end);
-    if (b - a <= EPS) continue;
-    const piece = { from: from + (a - clip.start), to: from + (b - clip.start) };
+    at += editedLength(clip);
+    // The clip's speed and direction counted in (utils/clipTime.ts); a freeze frame of a moment inside the span shows it.
+    const inClip = pieceOf(clip, start, end);
+    if (!inClip) continue;
+    const piece = { from: from + inClip.from, to: from + inClip.to };
     const last = out[out.length - 1];
     if (last && Math.abs(last.to - piece.from) <= EPS) last.to = piece.to; else out.push(piece);
   }
@@ -83,7 +85,16 @@ export function clockAt(pieces: Array<{ from: number; to: number }>, edited: num
 export function frameRuns(cuts: AudioCut[], start: number, end: number): FrameRun[] {
   const out: FrameRun[] = [];
   for (const c of cuts) {
-    const shows = (k: number) => { const s = c.srcStart + k / FPS; return s >= start - EPS && s < end - EPS; };
+    const shows = (k: number) => { const s = srcAtFrame(c, k); return s >= start - EPS && s < end - EPS; };
+    if (!isPlain(c)) {
+      // Another speed, backwards or a freeze frame (timing.ts): the frames showing the span, found one by one.
+      for (let k = 0; k < c.frames; k++) {
+        if (!shows(k)) continue;
+        const last = out[out.length - 1];
+        if (last && last.to === c.startFrame + k) last.to++; else out.push({ from: c.startFrame + k, to: c.startFrame + k + 1 });
+      }
+      continue;
+    }
     let a = Math.max(0, Math.ceil((start - EPS - c.srcStart) * FPS - 1e-6));
     while (a > 0 && shows(a - 1)) a--;
     while (a < c.frames && !shows(a)) a++;

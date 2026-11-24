@@ -2,12 +2,14 @@
 
 import { Plus, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { clipLength, spans, spoken } from '@/lib/edit/doc';
+import { isFreeze, isReversed, speedLabel, speedOf } from '@/lib/edit/clipTime';
 import { MAX_PX_PER_SEC, timecode } from '@/lib/edit/timeline';
 import { FOCUS, KBD } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { deleteOverlay, deleteSection } from '../overlays/ops';
 import { deleteSound, splitSoundAtPlayhead } from '../sound/ops';
 import type { TimelineView } from './useTimelineView';
+import { SpeedTools } from '../speed/SpeedMenu';
 
 /** The timeline's tools: split, delete, what is selected, and zoom. */
 
@@ -23,7 +25,9 @@ function describe(editor: Editor): string {
   if (selection.kind === 'range') return `${timecode(selection.from, true)} to ${timecode(selection.to, true)} selected (${spoken(selection.to - selection.from)})`;
   const all = spans(store.doc);
   const hit = all.find((s) => s.clip.id === selection.id);
-  return hit ? `Clip ${hit.index + 1} of ${all.length} selected (${spoken(clipLength(hit.clip))})` : '';
+  if (!hit) return '';
+  const how = isFreeze(hit.clip) ? ', freeze frame' : `${speedOf(hit.clip) !== 1 ? `, ${speedLabel(speedOf(hit.clip))}` : ''}${isReversed(hit.clip) ? ', reversed' : ''}`;
+  return `Clip ${hit.index + 1} of ${all.length} selected (${spoken(clipLength(hit.clip))}${how})`;
 }
 
 export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }) {
@@ -36,6 +40,7 @@ export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }
     <div role="toolbar" aria-label="Timeline tools" className="flex h-11 shrink-0 items-center gap-2 border-b border-[#E3E5E8] bg-white px-3">
       <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
       <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      <SpeedTools editor={editor} />
       <button type="button" onClick={editor.addSource} title="Add a title, image, video or widget at the playhead" className={TOOL}><Plus size={14} aria-hidden /> Add</button>
       <p role="status" data-testid="edit-selection" className="min-w-0 truncate text-[13px] tabular-nums text-[#4A4E55]">{describe(editor)}</p>
       <div className="ml-auto flex items-center gap-1">

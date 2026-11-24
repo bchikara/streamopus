@@ -24,6 +24,7 @@
  */
 
 import { MIN_CLIP_SEC, newClipId, rangesOf, round3, spans, SOURCE_STRIDE, type EditClip, type EditDoc } from './doc';
+import { isFreeze, isReversed, offsetAt, speedOf } from './clipTime';
 
 export interface TextWord { start: number; end: number; text: string; confidence?: number; speaker?: string }
 
@@ -64,11 +65,11 @@ export interface WordMap {
 
 export const keepOf = (opts?: TextOptions) => Math.min(KEEP_MAX_SEC, Math.max(KEEP_MIN_SEC, opts?.minKeepSec ?? DEFAULT_KEEP_SEC));
 
-interface Placed { start: number; end: number; from: number }
+interface Placed { start: number; end: number; from: number; clip: EditClip }
 
-/** The clips in take order, each with the edited time it starts at. */
+/** The clips in take order, each with the edited time it starts at. Freeze frames show no stretch of the take and are left out. */
 function placed(doc: EditDoc): Placed[] {
-  return spans(doc).map((s) => ({ start: s.clip.start, end: s.clip.end, from: s.from })).sort((a, b) => a.start - b.start);
+  return spans(doc).filter((s) => !isFreeze(s.clip)).map((s) => ({ start: s.clip.start, end: s.clip.end, from: s.from, clip: s.clip })).sort((a, b) => a.start - b.start);
 }
 
 /** Index of the last clip starting at or before `t`, or -1. */
@@ -104,7 +105,7 @@ export function mapWords(words: ReadonlyArray<TextWord>, doc: EditDoc): WordMap 
       const hi = Math.min(w.end, clip.end);
       if (hi - lo > EPS || (length <= EPS && holds)) {
         covered += Math.max(0, hi - lo);
-        if (Number.isNaN(at)) at = round3(clip.from + (lo - clip.start));
+        if (Number.isNaN(at)) at = round3(clip.from + Math.min(offsetAt(clip.clip, lo) ?? 0, offsetAt(clip.clip, hi) ?? 0));
       }
     }
     // A word with no length (transcripts have a few) has no sound of its own: it is kept
@@ -207,13 +208,16 @@ export function cutSource(doc: EditDoc, start: number, end: number): EditDoc | n
   const out: EditClip[] = [];
   let changed = false;
   for (const c of doc.clips) {
-    if (c.end <= start + EPS || c.start >= end - EPS) { out.push(c); continue; }
+    if (isFreeze(c) || c.end <= start + EPS || c.start >= end - EPS) { out.push(c); continue; }
     changed = true;
-    const head: EditClip = { id: c.id, start: c.start, end: round3(start) };
+    // The pieces keep the clip's speed and direction; a reversed clip plays its later piece first.
+    const head: EditClip = { ...c, end: round3(start) };
     const hasHead = start > c.start + EPS && keepable(head);
-    const tail: EditClip = { id: hasHead ? newClipId() : c.id, start: round3(end), end: c.end };
-    if (hasHead) out.push(head);
-    if (end < c.end - EPS && keepable(tail)) out.push(tail);
+    const tail: EditClip = { ...c, id: hasHead ? newClipId() : c.id, start: round3(end) };
+    const keepTail = end < c.end - EPS && keepable(tail);
+    const pieces = [...(hasHead ? [head] : []), ...(keepTail ? [tail] : [])];
+    if (isReversed(c)) pieces.reverse();
+    out.push(...pieces);
   }
   return changed && out.length > 0 ? { ...doc, clips: out } : null;
 }
@@ -238,9 +242,9 @@ export function deleteWords(doc: EditDoc, words: ReadonlyArray<TextWord>, from: 
  */
 function restorePiece(doc: EditDoc, start: number, end: number): EditDoc {
   const clips = [...doc.clips];
-  const i = clips.findIndex((c) => Math.abs(c.end - start) <= EPS);
-  const j = clips.findIndex((c) => Math.abs(c.start - end) <= EPS);
-  if (i >= 0 && j === i + 1) clips.splice(i, 2, { id: clips[i].id, start: clips[i].start, end: clips[j].end });
+  const i = clips.findIndex((c) => !isFreeze(c) && Math.abs(c.end - start) <= EPS);
+  const j = clips.findIndex((c) => !isFreeze(c) && Math.abs(c.start - end) <= EPS);
+  if (i >= 0 && j === i + 1 && speedOf(clips[i]) === speedOf(clips[j]) && !isReversed(clips[i]) && !isReversed(clips[j])) clips.splice(i, 2, { ...clips[i], end: clips[j].end });
   else if (i >= 0) clips[i] = { ...clips[i], end: round3(end) };
   else if (j >= 0) clips[j] = { ...clips[j], start: round3(start) };
   else {

@@ -1,5 +1,6 @@
 import { peakBetween, tickStep, timecode } from '@/lib/edit/timeline';
 import { SOURCE_STRIDE } from '@/lib/edit/doc';
+import { hasSound, sourceAt, speedOf } from '@/lib/edit/clipTime';
 import { GRIP_H, PAD_X, RULER_H, TRACK_TOP, type Block } from './geometry';
 import type { Wave } from './usePeaks';
 
@@ -47,11 +48,13 @@ function drawLane(ctx: CanvasRenderingContext2D, s: Scene, lane: Lane, top: numb
   // The clip's own source: its files are read at the time inside that source.
   const offset = Math.floor((block.span.clip.start + 0.0005) / SOURCE_STRIDE) * SOURCE_STRIDE;
   const wave = offset ? lane.waves?.get(offset) ?? null : lane.wave;
-  if (!wave || wave.peaks.length === 0) { ctx.fillRect(from, Math.round(mid), Math.max(0, to - from), 1); return; }
+  // Reversed clips and freeze frames are silent: a flat line.
+  if (!wave || wave.peaks.length === 0 || !hasSound(block.span.clip)) { if (!hasSound(block.span.clip)) ctx.fillStyle = QUIET; ctx.fillRect(from, Math.round(mid), Math.max(0, to - from), 1); return; }
   const { peaks, per, top: loudest } = wave;
-  const secPerBar = BAR_PX / s.pps;
+  // A clip at another speed covers that much more (or less) of its sound per bar.
+  const secPerBar = (BAR_PX / s.pps) * speedOf(block.span.clip);
   for (let x = from; x < to; x += BAR_PX) {
-    const source = block.span.clip.start - offset + (x + s.scrollLeft - block.x) / s.pps;
+    const source = sourceAt(block.span.clip, (x + s.scrollLeft - block.x) / s.pps) - offset;
     const h = Math.max(1, (peakBetween(peaks, per, source, source + secPerBar) / loudest) * room);
     ctx.fillRect(x, mid - h / 2, BAR_PX - 0.5, h);
   }

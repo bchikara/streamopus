@@ -9,6 +9,7 @@
 
 import { resolveLook, type CaptionLook, type EditCaptions } from './captionLook';
 import type { Cue } from './captions';
+import { editedLength, isFreeze, sourceSpan, type ClipTiming } from './clipTime';
 
 const EPS = 0.0005;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -59,14 +60,14 @@ export function unhide(c: EditCaptions, index: number): EditCaptions {
 }
 
 /** The SOURCE ranges an EDITED range covers, for hiding captions over a timeline selection. */
-export function sourceRanges(clips: ReadonlyArray<{ start: number; end: number }>, from: number, to: number): Array<{ start: number; end: number }> {
+export function sourceRanges(clips: ReadonlyArray<ClipTiming>, from: number, to: number): Array<{ start: number; end: number }> {
   const out: Array<{ start: number; end: number }> = [];
   let at = 0;
   for (const c of clips) {
-    const len = c.end - c.start;
+    const len = editedLength(c);
     const a = Math.max(from, at);
     const b = Math.min(to, at + len);
-    if (b - a > EPS) out.push({ start: round3(c.start + a - at), end: round3(c.start + b - at) });
+    if (b - a > EPS && !isFreeze(c)) { const s = sourceSpan(c, a - at, b - at); out.push({ start: round3(s.start), end: round3(s.end) }); }
     at += len;
   }
   return out;

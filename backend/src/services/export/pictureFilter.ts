@@ -77,22 +77,27 @@ export function colorFilters(p: Picture | undefined): string[] {
   return out;
 }
 
-/** How far a punch-in is in, as an expression of the piece's own clock `t` (picture.ts punchAmount). */
-function amountExpr(z: EditZoom, srcStart: number): string {
+/**
+ * How far a punch-in is in, as an expression of the piece's own clock `t` (picture.ts punchAmount). `rate`: source
+ * seconds per second of `t` (a clip at another speed; services/export/timing.ts), 1 for a plain piece.
+ */
+function amountExpr(z: EditZoom, srcStart: number, rate = 1): string {
   const e = easeOf(z);
   if (e <= 0) return '1';
-  const u = `clip(min((${num(srcStart)}+t-${num(z.start)})/${num(e)},(${num(z.end)}-${num(srcStart)}-t)/${num(e)}),0,1)`;
+  const u = rate === 1
+    ? `clip(min((${num(srcStart)}+t-${num(z.start)})/${num(e)},(${num(z.end)}-${num(srcStart)}-t)/${num(e)}),0,1)`
+    : `clip(min((${num(srcStart)}+${num(rate)}*t-${num(z.start)})/${num(e)},(${num(z.end)}-${num(srcStart)}-${num(rate)}*t)/${num(e)}),0,1)`;
   return `(${u}*${u}*(3-2*${u}))`;
 }
 
 /** Zoom and focus for the piece: numbers when they hold still, expressions of `t` when a punch-in moves. */
-export function viewExprs(t: PictureTile, srcStart: number, frames: number): { zoom: string; fx: string; fy: string; moving: boolean } {
+export function viewExprs(t: PictureTile, srcStart: number, frames: number, rate = 1): { zoom: string; fx: string; fy: string; moving: boolean } {
   const own = { zoom: t.picture?.zoom ?? 1, fx: t.picture?.fx ?? 0.5, fy: t.picture?.fy ?? 0.5 };
   const z = t.punch;
   if (!z) return { zoom: num(own.zoom), fx: num(own.fx), fy: num(own.fy), moving: false };
-  const at = (k: number) => amountAt(z, srcStart + k / FPS);
+  const at = (k: number) => amountAt(z, srcStart + (rate * k) / FPS);
   const still = at(0) === at(Math.max(0, frames - 1)) && (easeOf(z) <= 0 || frames <= 1 || at(0) === 1 || at(0) === 0);
-  const a = still ? num(at(0)) : amountExpr(z, srcStart);
+  const a = still ? num(at(0)) : amountExpr(z, srcStart, rate);
   const lerp = (from: number, to: number) => (from === to ? num(from) : `(${num(from)}+${num(to - from)}*${a})`);
   return { zoom: `(${num(own.zoom)}*(1+${num(z.scale - 1)}*${a}))`, fx: lerp(own.fx, z.fx ?? own.fx), fy: lerp(own.fy, z.fy ?? own.fy), moving: !still };
 }
@@ -110,9 +115,9 @@ function amountAt(z: EditZoom, t: number): number {
  * The filter statements that take `[from]` (the tile's frames on the 30 fps grid, starting at 0)
  * to `[to]`, exactly the tile's size. `id` keeps this tile's helper labels unique in the graph.
  */
-export function pictureFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string): string[] {
+export function pictureFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string, rate = 1): string[] {
   const p = t.picture;
-  const v = viewExprs(t, srcStart, frames);
+  const v = viewExprs(t, srcStart, frames, rate);
   const tw = t.w;
   const th = t.h;
   const k = `${t.kind === 'screen' ? 'min' : 'max'}(${tw}/iw,${th}/ih)*${v.zoom}`;

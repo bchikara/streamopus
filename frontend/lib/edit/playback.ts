@@ -5,11 +5,10 @@
  */
 
 import type { EditClip, EditDoc } from './doc';
+import { continues, editedLength, entryOf } from './clipTime';
 
-/** Two clips this close in the take play straight through (a split with nothing removed). */
-const JOIN_SEC = 0.002;
-
-export const flowsInto = (a: EditClip, b: EditClip) => Math.abs(a.end - b.start) <= JOIN_SEC;
+/** Two clips this close in the take play straight through (a split with nothing removed); a reversed clip or a freeze frame never does. A change of speed alone is not a jump. */
+export const flowsInto = (a: EditClip, b: EditClip) => continues(a, b);
 
 export interface Jump { /** EDITED time of the jump. */ at: number; /** SOURCE time playback continues from. */ to: number; /** Index of the clip that starts there. */ index: number }
 
@@ -17,8 +16,8 @@ export interface Jump { /** EDITED time of the jump. */ at: number; /** SOURCE t
 export function nextJump(doc: EditDoc, index: number): Jump | null {
   let at = 0;
   for (let i = 0; i < doc.clips.length - 1; i++) {
-    at += doc.clips[i].end - doc.clips[i].start;
-    if (i >= index && !flowsInto(doc.clips[i], doc.clips[i + 1])) return { at, to: doc.clips[i + 1].start, index: i + 1 };
+    at += editedLength(doc.clips[i]);
+    if (i >= index && !flowsInto(doc.clips[i], doc.clips[i + 1])) return { at, to: entryOf(doc.clips[i + 1]), index: i + 1 };
   }
   return null;
 }

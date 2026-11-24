@@ -25,6 +25,8 @@
  * clip cannot overlap.
  */
 
+import { continues, editedLength, entryOf, exitOf, isTimed } from './clipTime';
+
 export const TRANSITION_KINDS = ['dissolve', 'black', 'white', 'push', 'wipe'] as const;
 export type TransitionKind = (typeof TRANSITION_KINDS)[number];
 /** Into the clip `clip` from the one before it; `dur` seconds in all; `hold`: never show cut footage. */
@@ -35,8 +37,6 @@ export const TRANSITION_DEFAULT: TransitionLook = { kind: 'dissolve', dur: 0.5 }
 export const MIN_TRANSITION_SEC = 0.1;
 export const MAX_TRANSITION_SEC = 2;
 const FPS = 30;
-/** Two clips this close in the source play straight through: no cut, so no transition (planTimeline.ts JOIN_SEC). */
-const JOIN_SEC = 0.002;
 const EPS = 0.0005;
 
 /** True for the kinds that show both clips at once (and so need footage past the cut). */
@@ -71,7 +71,8 @@ export function sanitizeTransitions(raw: unknown, clips: ReadonlyArray<{ id: str
 }
 
 export interface Range { at: number; end: number }
-export interface Clip { id: string; start: number; end: number }
+/** A clip with its timing (clipTime.ts): speed, reverse and freeze frames change where its cut lands and what each side shows. */
+export interface Clip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number }
 
 /**
  * One transition where it plays. `at` is the cut in EDITED seconds, `half` half its length (whole frames at 30 fps,
@@ -98,29 +99,34 @@ export function placeTransitions(doc: { clips: ReadonlyArray<Clip>; transitions?
   if (!doc.transitions?.length) return [];
   const byClip = new Map(doc.transitions.map((t) => [t.clip, t]));
   const out: PlacedTransition[] = [];
-  let at = doc.clips[0] ? doc.clips[0].end - doc.clips[0].start : 0;
+  let at = doc.clips[0] ? editedLength(doc.clips[0]) : 0;
   for (let i = 1; i < doc.clips.length; i++) {
     const a = doc.clips[i - 1];
     const b = doc.clips[i];
     const t = byClip.get(b.id);
-    if (t && Math.abs(a.end - b.start) > JOIN_SEC) out.push(place(t, i, at, a, b, ranges));
-    at += b.end - b.start;
+    // Clips that play straight through are no cut, so no transition (clipTime.ts continues).
+    if (t && !continues(a, b)) out.push(place(t, i, at, a, b, ranges));
+    at += editedLength(b);
   }
   return out;
 }
 
 function place(t: EditTransition, index: number, at: number, a: Clip, b: Clip, ranges: ReadonlyArray<Range>): PlacedTransition {
-  const room = Math.min(a.end - a.start, b.end - b.start) / 2;
+  const room = Math.min(editedLength(a), editedLength(b)) / 2;
   // Whole frames each side: the nearest to what was asked, never more than half the shorter clip.
   const halfFrames = Math.max(0, Math.min(Math.round((t.dur / 2) * FPS), Math.floor(room * FPS + 1e-6)));
   const half = halfFrames / FPS;
   const both = showsBoth(t.kind);
-  const aLimit = both && !t.hold ? rangeOf(ranges, a.start).end : a.end;
-  const bLimit = both && !t.hold ? rangeOf(ranges, b.start).at : b.start;
-  const spareA = both ? Math.max(0, Math.min(half, aLimit - a.end)) : 0;
-  const spareB = both ? Math.max(0, Math.min(half, b.start - bLimit)) : 0;
+  // Side A ends on its exit moment and side B starts on its entry moment (a reversed clip ends on its start). A clip
+  // played at another speed, reversed or frozen shows no footage past its edge: its edge frame holds, as with `hold`.
+  const aEnd = exitOf(a);
+  const bStart = entryOf(b);
+  const aLimit = both && !t.hold && !isTimed(a) ? rangeOf(ranges, a.start).end : aEnd;
+  const bLimit = both && !t.hold && !isTimed(b) ? rangeOf(ranges, b.start).at : bStart;
+  const spareA = both ? Math.max(0, Math.min(half, aLimit - aEnd)) : 0;
+  const spareB = both ? Math.max(0, Math.min(half, bStart - bLimit)) : 0;
   return {
-    clip: b.id, index, kind: t.kind, at: round3(at), half, halfFrames, aEnd: a.end, bStart: b.start, aLimit, bLimit,
+    clip: b.id, index, kind: t.kind, at: round3(at), half, halfFrames, aEnd, bStart, aLimit, bLimit,
     requested: t.dur, clipped: room < t.dur / 2 - EPS,
     spareA: round3(spareA), spareB: round3(spareB), heldA: both ? round3(half - spareA) : 0, heldB: both ? round3(half - spareB) : 0,
   };

@@ -19,7 +19,7 @@
  *   used whole and what follows closes up (no frozen frame is made).
  */
 
-import { locate, MIN_CLIP_SEC, newClipId, rangesOf, round3, SOURCE_STRIDE, spans, splitAt, totalLength, type EditClip, type EditDoc, type EditSourceRef, type SourceRange } from './doc';
+import { clipLength, locate, MIN_CLIP_SEC, newClipId, rangesOf, round3, SOURCE_STRIDE, spans, splitAt, totalLength, type EditClip, type EditDoc, type EditSourceRef, type SourceRange } from './doc';
 import { newLayoutId } from './layouts';
 
 /** The most added sources one edit may hold (backend utils/editSchema.ts MAX_SOURCES). */
@@ -118,7 +118,8 @@ export function replaceClip(doc: EditDoc, clipId: string, id: string, dur: numbe
   const old = doc.clips[index];
   const made = withSource(doc, id, dur);
   if (!made || (old.start >= made.ref.at - EPS && old.start < made.ref.at + made.ref.dur)) return null;
-  const want = old.end - old.start;
+  // The same time in the edit (a clip at 2x or a freeze frame fills its edited length, not its source length).
+  const want = clipLength(old);
   const pieces: EditClip[] = [];
   let got = 0;
   for (const p of unusedParts(made.doc, { at: made.ref.at, end: made.ref.at + made.ref.dur })) {

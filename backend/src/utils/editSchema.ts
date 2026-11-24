@@ -6,6 +6,7 @@ import { fitMotions, sanitizeMotion, type OverlayMotion } from './overlayMotion'
 import { sanitizeBySource, sanitizePicture, sanitizeZooms } from './pictureSchema';
 import type { EditZoom, PersonPicture, Picture } from './picture';
 import { sanitizeLook, sanitizeTransitions, type EditTransition, type TransitionLook } from './editTransitions';
+import { clampFreeze, clampSpeed, editedLength } from './clipTime';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -21,7 +22,11 @@ export const EDIT_FORMATS = ['landscape', 'portrait', 'square'] as const;
 export const LAYOUT_KINDS = ['grid', 'speaker', 'solo', 'split', 'pip', 'screen'] as const;
 export const LOUDNESS = ['off', '-14', '-16'] as const;
 
-export interface EditClip { id: string; start: number; end: number }
+/**
+ * `speed` (0.25-4), `reverse` (picture only) and `hold` (a freeze frame of the moment `start`, `end` equal to it,
+ * held `hold` seconds, silent) are only stored when used (utils/clipTime.ts), so an edit without them hashes as before.
+ */
+export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number }
 export interface EditPerson {
   hidden?: boolean; muted?: boolean; volume?: number;
   /** Colour and framing of their camera and shared screen (utils/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
@@ -123,18 +128,38 @@ function span(startRaw: unknown, endRaw: unknown, max: number): { start: number;
 /** A stretch of the source axis one source covers. */
 export interface SourceRange { id: string | null; at: number; end: number }
 
+/** A clip's speed and direction, only when they are not the plain 1x forwards. */
+function timing(item: Raw): Pick<EditClip, 'speed' | 'reverse'> {
+  const speed = finite(item.speed) ? clampSpeed(item.speed) : 1;
+  return { ...(speed !== 1 ? { speed } : {}), ...(item.reverse === true ? { reverse: true } : {}) };
+}
+
+/** A freeze frame: one moment of a source (held inside it) and how long it holds. */
+function freeze(item: Raw, ranges: SourceRange[], id: string): EditClip | null {
+  if (!finite(item.start) || !finite(item.hold)) return null;
+  const r = ranges.find((x) => (item.start as number) >= x.at - 0.0005 && (item.start as number) <= x.end) ?? ((item.start as number) < 0 ? ranges[0] : undefined);
+  if (!r) return null;
+  const at = clamp(item.start, r.at, r.end);
+  return { id, start: at, end: at, hold: clampFreeze(item.hold) };
+}
+
 /** Each clip lies inside one source: the one its start is in, its end held to that source's end. */
 function clips(raw: unknown[], ranges: SourceRange[]): EditClip[] {
   const id = idMaker();
   const out: EditClip[] = [];
   for (const item of raw) {
+    if (isObject(item) && item.hold !== undefined) {
+      const f = freeze(item, ranges, id(item.id));
+      if (f) out.push(f);
+      continue;
+    }
     if (!isObject(item) || !finite(item.start) || !finite(item.end)) continue;
     // A start before 0 belongs to the take (held to 0 below), as it always has.
     const r = ranges.find((x) => (item.start as number) >= x.at - 0.0005 && (item.start as number) < x.end) ?? ((item.start as number) < 0 ? ranges[0] : undefined);
     if (!r) continue;
     const start = clamp(item.start, r.at, r.end);
     const end = clamp(item.end, r.at, r.end);
-    if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end });
+    if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end, ...timing(item) });
   }
   return out;
 }
@@ -311,7 +336,7 @@ export function defaultEditDoc(sourceDuration: number, format: EditDoc['format']
   return sanitizeEditDoc({ format, clips: [{ start: 0, end: sourceDuration }], layouts: [{ at: 0, kind: 'grid' }] }, sourceDuration);
 }
 
-/** How long the edit plays: the kept parts added up. */
+/** How long the edit plays: the kept parts added up, each at its speed (freeze frames for their hold). */
 export function editedDuration(doc: Pick<EditDoc, 'clips'>): number {
-  return round3(doc.clips.reduce((sum, c) => sum + (c.end - c.start), 0));
+  return round3(doc.clips.reduce((sum, c) => sum + editedLength(c), 0));
 }
