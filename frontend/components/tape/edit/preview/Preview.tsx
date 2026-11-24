@@ -13,6 +13,7 @@ import { TransitionLayer } from './TransitionLayer';
 import { VoiceoverOverlay } from '../voiceover/VoiceoverButton';
 import { StillTile } from '../images/StillTile';
 import { KenBurnsBoxes } from '../images/KenBurnsBoxes';
+import { TwoUp } from '../trim/TwoUp';
 
 /**
  * The preview: the take as edited, on the chosen canvas, with the transport
@@ -69,6 +70,7 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
           {captions && <div data-layer="captions" className="pointer-events-none absolute inset-0">{captions}</div>}
           <KenBurnsBoxes editor={editor} />
           <VoiceoverOverlay />
+          <TwoUp editor={editor} />
         </div>
       </div>
       <Transport editor={editor} shell={shell} />

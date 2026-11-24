@@ -4,6 +4,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { comboOf } from '@/lib/edit/keymap';
 import type { Editor } from './editor';
 import { runAction } from './keys/actions';
+import { trimKey } from './trim/session';
 import type { TimelineView } from './timeline/useTimelineView';
 
 /**
@@ -28,6 +29,8 @@ export function useEditorKeys(editor: Editor | null, view: RefObject<TimelineVie
       if (!now.editor || target.closest(TYPING) || target.closest('[role="dialog"], [role="alertdialog"]')) return;
       // A focused slider keeps its own arrow keys (volume, zoom).
       if (target.closest('input[type="range"]') && e.key.startsWith('Arrow')) return;
+      // An open trimmer has the frame-step keys, Enter and Escape (trim/session.ts).
+      if (trimKey(now.editor, e)) { e.preventDefault(); return; }
       const combo = comboOf(e);
       const action = combo ? now.editor.keys.lookup.get(combo) : undefined;
       if (action && runAction(action, { editor: now.editor, view: view.current, onHelp: now.onHelp })) e.preventDefault();
