@@ -1,41 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Flag, Scissors, Undo2 } from 'lucide-react';
-import { removedSections, SOURCE_STRIDE, sourceToEdited, spoken, type EditDoc, type Removed } from '@/lib/edit/doc';
+import { Scissors, Undo2 } from 'lucide-react';
+import { removedSections, SOURCE_STRIDE, spoken, type EditDoc, type Removed } from '@/lib/edit/doc';
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_PRIMARY_SM, FOCUS, MENU } from '@/components/tape/ui';
-import type { Editor } from '../editor';
-import { GRIP_H, PAD_X, RULER_H, TRACK_TOP, type Block } from './geometry';
+import { GRIP_H, PAD_X, TRACK_TOP, type Block } from './geometry';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
 
 /**
- * What sits on the timeline besides clips: the take's markers and chapters as
- * pins, the cut points, and the playhead.
+ * What sits on the timeline besides clips: the cut points and the playhead
+ * (markers and chapters are in marks/MarkerStrip.tsx).
  *
  * A cut point is where part of the take was removed. Clicking it says what
  * was removed and offers to bring it back, in place (Descript shows removed
  * text struck through where it was; Riverside's timeline restores a cut from
  * the cut itself), so nothing removed is ever out of reach.
  */
-
-export function Pins({ editor, pps, onSeek }: { editor: Editor; pps: number; onSeek: (edited: number) => void }) {
-  return (
-    <>
-      {editor.pins.map((p) => {
-        const at = sourceToEdited(editor.store.doc, p.at);
-        if (at === null) return null;
-        return (
-          <button key={p.id} type="button" data-role="button" data-testid="edit-pin" onClick={() => onSeek(at)} title={`${p.label} (${timecode(at)})`} aria-label={`${p.kind === 'marker' ? 'Marker' : 'Chapter'}: ${p.label}, at ${timecode(at)}`}
-            className={`absolute z-[3] grid h-[16px] -translate-x-1/2 place-items-center rounded-[5px] border border-black text-black ${p.kind === 'marker' ? 'w-[16px] bg-[#C7F000]' : 'max-w-[120px] bg-white px-1 text-[10px] font-medium leading-none'} ${FOCUS}`}
-            style={{ left: PAD_X + at * pps, top: RULER_H + 2 }}>
-            {p.kind === 'marker' ? <Flag size={9} aria-hidden /> : <span className="truncate">{p.label}</span>}
-          </button>
-        );
-      })}
-    </>
-  );
-}
 
 export interface Cut { gap: Removed; x: number }
 

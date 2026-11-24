@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { loadPins, type Edit, type EditSource, type PlacedSource, type Pin } from '@/lib/edit/api';
+import type { Edit, EditSource, PlacedSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { Splitter, useStoredSize } from '../setups/scenes/Splitter';
 import type { Editor, Selection } from './editor';
@@ -15,7 +15,13 @@ import { overlayLanes } from './timeline/Rows';
 import { punchRows } from './timeline/PunchRow';
 import { Timeline } from './timeline/Timeline';
 import type { TimelineView } from './timeline/useTimelineView';
-import { ConflictBar, ShortcutsDialog, TopBar } from './TopBar';
+import { ConflictBar, TopBar } from './TopBar';
+import { ShortcutSheet } from './keys/ShortcutSheet';
+import { useKeymap } from './keys/useKeymap';
+import { useMarks } from './marks/useMarks';
+import { placedMarkers } from '@/lib/edit/markers';
+import { itemsOf, pickedOf, stillThere } from '@/lib/edit/selection';
+import { chaptersInEdit } from '@/lib/edit/chapters';
 import { useEditDoc } from './useEditDoc';
 import { useEditorKeys } from './useEditorKeys';
 import { useEditorOps } from './useEditorOps';
@@ -76,7 +82,6 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   useEffect(() => { setLoaded([...sources.added.values()]); }, [sources.added]);
   const wordSources = useWordSources(source, store.doc);
   const [selection, setSelection] = useState<Selection>(null);
-  const [pins, setPins] = useState<Pin[]>([]);
   const [help, setHelp] = useState(false);
   const [adding, setAdding] = useState(false);
   const addSource = useCallback(() => setAdding(true), []);
@@ -87,7 +92,8 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   const ops = useEditorOps(store, player, selection, select);
   useAutoVersions(edit.id, store);
   const view = useRef<TimelineView | null>(null);
-  useEffect(() => { let alive = true; void loadPins(source.recordingId).then((p) => { if (alive) setPins(p); }); return () => { alive = false; }; }, [source.recordingId]);
+  const { marks, pins } = useMarks(source.recordingId, store.doc, store);
+  const keys = useKeymap();
 
   // A selection that no longer fits the document (after an undo, a delete) is dropped.
   const total = totalLength(store.doc);
@@ -98,13 +104,19 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
     if (selection?.kind === 'layout' && !store.doc.layouts.some((l) => l.id === selection.id)) setSelection(null);
     if (selection?.kind === 'sound' && !store.doc.sounds.some((s) => s.id === selection.id)) setSelection(null);
     if (selection?.kind === 'join' && !store.doc.clips.slice(1).some((c) => c.id === selection.id)) setSelection(null);
-  }, [selection, store.doc, total]);
+    if (selection?.kind === 'marker' || selection?.kind === 'many') {
+      const items = itemsOf(selection);
+      const kept = stillThere(store.doc, items, new Set(placedMarkers(store.doc, marks.studio).map((m) => m.id)));
+      if (kept.length !== items.length) setSelection(pickedOf(kept) as Selection);
+    }
+    if (selection?.kind === 'chapter' && !chaptersInEdit(store.doc, marks.lists).shown.some((c) => c.key === selection.key)) setSelection(null);
+  }, [selection, store.doc, total, marks]);
   const { notice, clearNotice } = store;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2400); return () => window.clearTimeout(t); }, [notice, clearNotice]);
 
   const editor: Editor | null = useMemo(
-    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, show: setPanel, addSource, sources, wordSources } : null),
-    [edit.id, source, store, player, state, selection, select, ops, pins, addSource, sources, wordSources],
+    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, marks, keys, show: setPanel, addSource, sources, wordSources } : null),
+    [edit.id, source, store, player, state, selection, select, ops, pins, marks, keys, addSource, sources, wordSources],
   );
   const toggleHelp = useCallback(() => setHelp((v) => !v), []);
   useEditorKeys(editor, view, toggleHelp, help || adding);
@@ -138,7 +150,7 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
         </>
       )}
       {editor && <AddSource editor={editor} open={adding} onClose={() => setAdding(false)} />}
-      {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
+      {help && <ShortcutSheet keymap={keys} onClose={() => setHelp(false)} />}
     </div>
   );
 }

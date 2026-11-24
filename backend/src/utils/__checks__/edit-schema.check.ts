@@ -150,5 +150,13 @@ check(upright.ok && upright.doc.format === 'portrait' && upright.doc.clips.lengt
 const plainNew = defaultEditDoc(30);
 check(plainNew.ok && plainNew.doc.format === 'landscape', 'no canvas given: 16:9');
 
+// Markers: absent stays absent (old edits hash as before); a list is cleaned and kept, empty included.
+check(!('markers' in clean({ clips: [{ start: 0, end: 10 }] })), 'no markers key: none added');
+const marked = clean({ clips: [{ start: 0, end: 10 }], markers: [{ id: 'k1', at: 250, label: '  Big   moment ', color: 'red' }, { id: 'k1', at: 5, color: 'pink' }, { at: 'x' }, 'junk'] });
+check(marked.markers?.length === 2, 'broken markers dropped', marked.markers);
+check(marked.markers?.[0].at === 5 && marked.markers?.[0].label === 'Marker' && marked.markers?.[0].color === undefined && marked.markers?.[0].id !== 'k1', 'sorted by time, unnamed gets a name, unknown colour is the default, duplicate id replaced', marked.markers);
+check(marked.markers?.[1].at === 100 && marked.markers?.[1].label === 'Big moment' && marked.markers?.[1].color === 'red', 'held to the take, label tidied, colour kept', marked.markers);
+check(clean({ clips: [{ start: 0, end: 10 }], markers: [] }).markers?.length === 0, 'an emptied list is kept');
+
 process.stdout.write(`${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

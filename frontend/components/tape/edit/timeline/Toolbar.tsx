@@ -24,6 +24,9 @@ function describe(editor: Editor): string {
   if (selection.kind === 'layout') return 'Layout section selected';
   if (selection.kind === 'sound') { const s = store.doc.sounds.find((x) => x.id === selection.id); return s ? `${s.name} selected` : ''; }
   if (selection.kind === 'range') return `${timecode(selection.from, true)} to ${timecode(selection.to, true)} selected (${spoken(selection.to - selection.from)})`;
+  if (selection.kind === 'many') return `${selection.items.length} items selected`;
+  if (selection.kind === 'marker') return 'Marker selected';
+  if (selection.kind === 'chapter') return 'Chapter selected';
   const all = spans(store.doc);
   const hit = all.find((s) => s.clip.id === selection.id);
   if (!hit) return '';

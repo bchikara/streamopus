@@ -8,6 +8,7 @@ import { laneOf, moveOverlay, overlayPieces, trimOverlay } from '@/lib/edit/over
 import { timecode } from '@/lib/edit/timeline';
 import type { Editor } from '../editor';
 import { LAYOUT_PANEL, pickOverlay } from '../overlays/ops';
+import { isPicked, pickWith } from '../selection/ops';
 import { PAD_X, ROW_H, RULER_H, rowTop } from './geometry';
 import { useRowDrag, type RowGrab } from './useRowDrag';
 import type { TimelineView } from './useTimelineView';
@@ -73,7 +74,7 @@ function OverlayBlocks({ editor, o, lane, pps, top, start, from, to }: { editor:
   const doc = store.doc;
   const parts = overlayPieces(doc, o);
   const kind = kindOf(o.layer);
-  const on = selection?.kind === 'overlay' && selection.id === o.id;
+  const on = isPicked(selection, 'overlay', o.id);
   const first = parts[0];
   const last = parts[parts.length - 1];
   const edge = (side: 'start' | 'end') => (
@@ -93,7 +94,7 @@ function OverlayBlocks({ editor, o, lane, pps, top, start, from, to }: { editor:
             onPointerDown={(e) => start(e, { kind: 'move', id: o.id })}
             onKeyDown={(e) => {
               if (e.target !== e.currentTarget) return;
-              if (e.key === 'Enter') { e.preventDefault(); pickOverlay(editor, o.id, true); }
+              if (e.key === 'Enter') { e.preventDefault(); if (!pickWith(editor, { kind: 'overlay', id: o.id }, e)) pickOverlay(editor, o.id, true); }
               arrows(e, (d) => { const next = moveOverlay(doc, o.id, first.from + d, source.duration); if (next) store.commit(next, `Moved ${o.layer.name}`); });
             }}
             className={`${BLOCK} cursor-grab touch-none active:cursor-grabbing ${on ? 'bg-[#C7F000] shadow-[0_0_0_1.5px_#000]' : 'bg-[#E8ECFF]'}`} style={{ left: x, width: Math.max(4, w), top: rowTop(top, lane), height: ROW_H }}>
