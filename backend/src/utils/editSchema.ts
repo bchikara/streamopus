@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { sanitizeLayer, type Layer } from './sceneSchema';
-import { anchoredAt } from './editSounds';
+import { anchoredAt, isKept } from './editSounds';
 import { sanitizeCaptions, type EditCaptions } from './captionSchema';
 import { fitMotions, sanitizeMotion, type OverlayMotion } from './overlayMotion';
 import { sanitizeBySource, sanitizePicture, sanitizeZooms } from './pictureSchema';
@@ -21,7 +21,9 @@ export const EDIT_FORMATS = ['landscape', 'portrait', 'square'] as const;
 export const LAYOUT_KINDS = ['grid', 'speaker', 'solo', 'split', 'pip', 'screen'] as const;
 export const LOUDNESS = ['off', '-14', '-16'] as const;
 
-export interface EditClip { id: string; start: number; end: number }
+export interface EditClip { id: string; start: number; end: number; /** The clip's own sound (utils/clipGain.ts); absent when untouched. */ audio?: ClipAudio }
+/** Volume 0..2 on everyone heard in the clip, fades at its edges (EDITED seconds), `detached` when its sound plays from a row of its own. */
+export interface ClipAudio { volume?: number; fadeIn?: number; fadeOut?: number; detached?: boolean }
 export interface EditPerson {
   hidden?: boolean; muted?: boolean; volume?: number;
   /** Colour and framing of their camera and shared screen (utils/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
@@ -36,7 +38,13 @@ export interface EditSound {
   /** Music or a sound effect (the editor's defaults differ). */ kind?: 'music' | 'effect';
   /** Kept with this SOURCE moment: `at` follows it through cuts (utils/editSounds.ts anchoredAt). */ anchor?: number;
   /** Present while muted (volume 0): the volume it returns to. */ unmuteTo?: number;
+  /** A detached clip sound (`src` TAKE_SOUND): the clip it came from. */ clip?: string;
 }
+/**
+ * `src` of a sound that is the take's own voices (a clip's detached sound): `start`/`end` are SOURCE
+ * seconds inside one source, everyone in it heard with their person mix (services/export/planClipAudio.ts).
+ */
+export const TAKE_SOUND = 'take';
 export interface EditDoc {
   v: 1;
   format: (typeof EDIT_FORMATS)[number];
@@ -134,9 +142,21 @@ function clips(raw: unknown[], ranges: SourceRange[]): EditClip[] {
     if (!r) continue;
     const start = clamp(item.start, r.at, r.end);
     const end = clamp(item.end, r.at, r.end);
-    if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end });
+    const audio = clipAudio(item.audio);
+    if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end, ...(audio ? { audio } : {}) });
   }
   return out;
+}
+
+/** A clip's sound settings with defaults left out; undefined when untouched, so an old edit is stored (and hashed) as before. */
+function clipAudio(raw: unknown): ClipAudio | undefined {
+  if (!isObject(raw)) return undefined;
+  const out: ClipAudio = {};
+  if (finite(raw.volume) && Math.abs(raw.volume - 1) > 0.0005) out.volume = clamp(raw.volume, 0, 2);
+  if (finite(raw.fadeIn) && raw.fadeIn > 0.0005) out.fadeIn = clamp(raw.fadeIn, 0, MAX_FADE_SEC);
+  if (finite(raw.fadeOut) && raw.fadeOut > 0.0005) out.fadeOut = clamp(raw.fadeOut, 0, MAX_FADE_SEC);
+  if (raw.detached === true) out.detached = true;
+  return Object.keys(out).length ? out : undefined;
 }
 
 /**
@@ -209,13 +229,24 @@ function overlays(raw: unknown[], duration: number): EditOverlay[] {
   return out;
 }
 
-function sounds(raw: unknown[], duration: number, kept: EditClip[]): EditSound[] {
+/** A detached clip sound's SOURCE range, held inside the one source its start is in. */
+function takeSpan(item: Raw, ranges: SourceRange[]): { start: number; end: number } | null {
+  if (!finite(item.start) || !finite(item.end)) return null;
+  const r = ranges.find((x) => (item.start as number) >= x.at - 0.0005 && (item.start as number) < x.end);
+  if (!r) return null;
+  const start = clamp(item.start as number, r.at, r.end);
+  const end = clamp(item.end as number, r.at, r.end);
+  return round3(end - start) >= MIN_CLIP_SEC ? { start, end } : null;
+}
+
+function sounds(raw: unknown[], duration: number, kept: EditClip[], ranges: SourceRange[]): EditSound[] {
   const id = idMaker();
   const out: EditSound[] = [];
   for (const item of raw) {
     if (!isObject(item)) continue;
-    const src = soundSrc(item.src);
-    const s = span(item.start, item.end, MAX_EDITED_SEC);
+    const take = item.src === TAKE_SOUND;
+    const src = take ? TAKE_SOUND : soundSrc(item.src);
+    const s = take ? takeSpan(item, ranges) : span(item.start, item.end, MAX_EDITED_SEC);
     if (!src || !s) continue;
     const sound: EditSound = {
       id: id(item.id), src, name: typeof item.name === 'string' ? item.name.trim().slice(0, 120) : '',
@@ -224,9 +255,15 @@ function sounds(raw: unknown[], duration: number, kept: EditClip[]): EditSound[]
     };
     if (finite(item.fadeIn)) sound.fadeIn = clamp(item.fadeIn, 0, MAX_FADE_SEC);
     if (finite(item.fadeOut)) sound.fadeOut = clamp(item.fadeOut, 0, MAX_FADE_SEC);
-    if (typeof item.duck === 'boolean') sound.duck = item.duck;
-    if (item.kind === 'music' || item.kind === 'effect') sound.kind = item.kind;
-    if (finite(item.anchor)) { sound.anchor = clamp(item.anchor, 0, duration); sound.at = anchoredAt(kept, sound.anchor); }
+    // A detached clip sound is speech: never lowered under itself, no music/effect kind.
+    if (typeof item.duck === 'boolean' && !take) sound.duck = item.duck;
+    if ((item.kind === 'music' || item.kind === 'effect') && !take) sound.kind = item.kind;
+    if (take && typeof item.clip === 'string' && /^[\w-]{1,40}$/.test(item.clip)) sound.clip = item.clip;
+    if (finite(item.anchor)) {
+      sound.anchor = clamp(item.anchor, 0, duration);
+      // A detached clip sound whose picture was cut away keeps its place (utils/editSounds.ts isKept).
+      if (!take || isKept(kept, sound.anchor)) sound.at = anchoredAt(kept, sound.anchor);
+    }
     if (sound.volume === 0 && finite(item.unmuteTo)) sound.unmuteTo = clamp(item.unmuteTo, 0, 2);
     out.push(sound);
   }
@@ -278,7 +315,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       people: people(input.people),
       layouts: layouts(list(input.layouts), extent),
       overlays: overlays(list(input.overlays), extent),
-      sounds: sounds(list(input.sounds), extent, kept),
+      sounds: sounds(list(input.sounds), extent, kept, ranges),
       captions: sanitizeCaptions(input.captions, extent),
       audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}) },
       // Only present when used, so an edit of one take is stored (and hashed) exactly as before.

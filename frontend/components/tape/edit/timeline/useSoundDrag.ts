@@ -44,7 +44,7 @@ function dragged(editor: Editor, view: TimelineView, d: Drag, e: PointerEvent): 
     const byTail = tail.to !== null && (head.to === null || Math.abs(tail.value - d.t0 - dx - d.length) < Math.abs(head.value - d.t0 - dx));
     return { doc: moveSound(base, d.id, byTail ? tail.value - d.length : head.value), snap: byTail ? tail.to : head.to };
   }
-  return { doc: trimSound(base, d.id, d.kind, Math.max(0, head.value), fileLength(s)), snap: head.to };
+  return { doc: trimSound(base, d.id, d.kind, Math.max(0, head.value), fileLength(s, editor)), snap: head.to };
 }
 
 const LABEL: Record<SoundGrab['kind'], string> = { move: 'Moved', start: 'Trimmed', end: 'Trimmed', fadeIn: 'Fade in of', fadeOut: 'Fade out of' };

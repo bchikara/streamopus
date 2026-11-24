@@ -1,4 +1,4 @@
-import type { EditDoc } from '../../utils/editSchema';
+import { TAKE_SOUND, type EditDoc } from '../../utils/editSchema';
 import { SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut } from './planTimeline';
 
 /**
@@ -53,6 +53,8 @@ export function sliceCuts(cuts: AudioCut[]): SliceCut[] {
 export function plannedSounds(doc: Pick<EditDoc, 'sounds'>, durationSec: number): Array<PlannedSound & { src: string }> {
   const out: Array<PlannedSound & { src: string }> = [];
   for (const s of doc.sounds) {
+    // A detached clip sound is the take's own voices, placed per person (planClipAudio.ts).
+    if (s.src === TAKE_SOUND) continue;
     if (s.at >= durationSec || s.volume <= 0 || s.end <= s.start) continue;
     const length = s.end - s.start;
     out.push({

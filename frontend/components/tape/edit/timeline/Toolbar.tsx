@@ -1,12 +1,12 @@
 'use client';
 
-import { Plus, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Plus, Scissors, Trash2, Volume2, ZoomIn, ZoomOut } from 'lucide-react';
 import { clipLength, spans, spoken } from '@/lib/edit/doc';
 import { MAX_PX_PER_SEC, timecode } from '@/lib/edit/timeline';
 import { FOCUS, KBD } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { deleteOverlay, deleteSection } from '../overlays/ops';
-import { deleteSound, splitSoundAtPlayhead } from '../sound/ops';
+import { deleteSound, SOUND_PANEL, splitSoundAtPlayhead } from '../sound/ops';
 import type { TimelineView } from './useTimelineView';
 
 /** The timeline's tools: split, delete, what is selected, and zoom. */
@@ -36,6 +36,7 @@ export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }
     <div role="toolbar" aria-label="Timeline tools" className="flex h-11 shrink-0 items-center gap-2 border-b border-[#E3E5E8] bg-white px-3">
       <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
       <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      {selection?.kind === 'clip' && <button type="button" data-testid="edit-clip-sound-open" onClick={() => editor.show(SOUND_PANEL)} title="Volume, fades and detach for this clip's sound" className={TOOL}><Volume2 size={14} aria-hidden /> Sound</button>}
       <button type="button" onClick={editor.addSource} title="Add a title, image, video or widget at the playhead" className={TOOL}><Plus size={14} aria-hidden /> Add</button>
       <p role="status" data-testid="edit-selection" className="min-w-0 truncate text-[13px] tabular-nums text-[#4A4E55]">{describe(editor)}</p>
       <div className="ml-auto flex items-center gap-1">

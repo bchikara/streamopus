@@ -31,3 +31,8 @@ export function anchoredAt(clips: Clip[], anchor: number): number {
   }
   return round3(at);
 }
+
+/** True when a SOURCE moment is in some clip (it plays in the edit). Mirrors frontend/lib/edit/sounds.ts `kept`. */
+export function isKept(clips: Clip[], anchor: number): boolean {
+  return clips.some((c) => anchor >= c.start - EPS && anchor < c.end - EPS);
+}

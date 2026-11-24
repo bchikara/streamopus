@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Copy, Repeat, Scissors, Trash2, Volume2, VolumeX } from 'lucide-react';
-import type { EditSound } from '@/lib/edit/doc';
+import { Copy, Link2, Repeat, Scissors, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { SOURCE_STRIDE, type EditSound } from '@/lib/edit/doc';
+import { isTakeSound } from '@/lib/edit/clipAudio';
 import { isMuted, isParked, kindOfSound, MAX_FADE_SEC, moveSound, setAnchored, setDuck, setFade, setMuted, setVolume, soundLength } from '@/lib/edit/sounds';
 import { timecode } from '@/lib/edit/timeline';
 import { FOCUS } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { change, deleteSound, duplicateSound, fileLength, loopToFill, splitSoundAtPlayhead } from './ops';
+import { reattachClipSound } from './clipOps';
 
 /**
  * Settings of the selected sound, in the order people reach for them in
@@ -62,7 +64,7 @@ function Moment({ editor, sound }: { editor: Editor; sound: EditSound }) {
     <div className="space-y-1.5">
       <label className="flex items-start gap-2 text-[13px]">
         <input type="checkbox" data-testid="edit-sound-anchor" className="mt-0.5" checked={anchored} onChange={(e) => change(editor, setAnchored(store.doc, sound.id, e.target.checked), e.target.checked ? `Kept ${sound.name} with its moment` : `Freed ${sound.name} from its moment`)} />
-        <span>Keep with this moment<span className="block text-[12px] text-[#6B6F76]">{anchored ? 'It moves with what is said here when you cut earlier, and goes quiet if this part is cut.' : 'It stays at this time in the edit when you cut (right for music).'}</span></span>
+        <span>Keep with this moment<span className="block text-[12px] text-[#6B6F76]">{isTakeSound(sound) ? (anchored ? 'It moves with this picture when you cut earlier, so it stays in sync; if this picture is cut it stays where it is.' : 'It stays at this time in the edit when you cut.') : anchored ? 'It moves with what is said here when you cut earlier, and goes quiet if this part is cut.' : 'It stays at this time in the edit when you cut (right for music).'}</span></span>
       </label>
       {isParked(store.doc, sound) && <p role="status" data-testid="edit-sound-parked" className="rounded-[8px] bg-[#F1F2F4] p-2 text-[12px] leading-snug">Silent: the moment it was kept with was cut. Bring the cut back, or untick to place it again.</p>}
     </div>
@@ -73,18 +75,21 @@ export function SoundInspector({ editor, sound }: { editor: Editor; sound: EditS
   const { store, player } = editor;
   const doc = store.doc;
   const length = soundLength(sound);
-  const file = fileLength(sound);
+  const file = fileLength(sound, editor);
+  const take = isTakeSound(sound);
+  // Its clip, or a piece of it split since, is still in the edit and silent.
+  const fromClip = take && doc.clips.some((c) => c.audio?.detached && (c.id === sound.clip || (c.start >= sound.start - 0.0005 && c.end <= sound.end + 0.0005)));
   return (
     <section aria-label={`${sound.name} settings`} data-testid="edit-sound-inspector" className="space-y-3 border-t border-[#E3E5E8] p-3">
       <div>
         <h3 className="truncate text-[14px] font-semibold">{sound.name}</h3>
-        <p data-testid="edit-sound-times" className="text-[12px] tabular-nums text-[#6B6F76]">{timecode(sound.at, true)} to {timecode(sound.at + length, true)} in the edit. Plays {timecode(sound.start)} to {timecode(sound.end)} of its {timecode(file)} file. {kindOfSound(sound) === 'music' ? 'Music' : 'Effect'}.</p>
+        <p data-testid="edit-sound-times" className="text-[12px] tabular-nums text-[#6B6F76]">{timecode(sound.at, true)} to {timecode(sound.at + length, true)} in the edit. {take ? <>The {sound.start >= SOURCE_STRIDE ? 'added file' : 'take'}&apos;s own sound from {timecode(sound.start % SOURCE_STRIDE)} to {timecode(sound.end % SOURCE_STRIDE)}, everyone in it at their own volume.</> : <>Plays {timecode(sound.start)} to {timecode(sound.end)} of its {timecode(file)} file. {kindOfSound(sound) === 'music' ? 'Music' : 'Effect'}.</>}</p>
       </div>
       <VolumeRow editor={editor} sound={sound} />
-      <label className="flex items-start gap-2 text-[13px]">
+      {!take && <label className="flex items-start gap-2 text-[13px]">
         <input type="checkbox" data-testid="edit-sound-duck" className="mt-0.5" checked={sound.duck === true} onChange={(e) => change(editor, setDuck(doc, sound.id, e.target.checked), e.target.checked ? `Lowered ${sound.name} under speech` : `Stopped lowering ${sound.name}`)} />
         <span>Lower under speech<span className="block text-[12px] text-[#6B6F76]">Turns it down while anyone talks, back up in the pauses.</span></span>
-      </label>
+      </label>}
       <div className="grid grid-cols-3 gap-2">
         <Seconds label="Fade in (s)" testId="edit-sound-fadein" value={sound.fadeIn ?? 0} max={Math.min(MAX_FADE_SEC, length)} onSet={(v) => change(editor, setFade(doc, sound.id, 'in', v), `Fade in of ${sound.name}`)} />
         <Seconds label="Fade out (s)" testId="edit-sound-fadeout" value={sound.fadeOut ?? 0} max={Math.min(MAX_FADE_SEC, length)} onSet={(v) => change(editor, setFade(doc, sound.id, 'out', v), `Fade out of ${sound.name}`)} />
@@ -93,7 +98,8 @@ export function SoundInspector({ editor, sound }: { editor: Editor; sound: EditS
       <Moment editor={editor} sound={sound} />
       <div className="flex flex-wrap gap-1.5">
         <button type="button" onClick={() => change(editor, moveSound(doc, sound.id, player.time), `Moved ${sound.name} to the playhead`)} className={SMALL}>Start at the playhead</button>
-        <button type="button" onClick={() => loopToFill(editor, sound.id)} title="Repeat it back to back up to the playhead, or to the end" className={SMALL}><Repeat size={13} aria-hidden /> Loop to fill</button>
+        {take && <button type="button" data-testid="edit-sound-reattach" disabled={!fromClip} onClick={() => reattachClipSound(editor, sound.id)} title={fromClip ? 'Put this sound back on the clip it came from' : 'The clip it came from was removed'} className={SMALL}><Link2 size={13} aria-hidden /> Put back on its clip</button>}
+        {!take && <button type="button" onClick={() => loopToFill(editor, sound.id)} title="Repeat it back to back up to the playhead, or to the end" className={SMALL}><Repeat size={13} aria-hidden /> Loop to fill</button>}
         <button type="button" onClick={() => { if (!splitSoundAtPlayhead(editor, sound.id)) store.say('Put the playhead inside the sound to split it.'); }} className={SMALL}><Scissors size={13} aria-hidden /> Split</button>
         <button type="button" onClick={() => duplicateSound(editor, sound.id)} className={SMALL}><Copy size={13} aria-hidden /> Duplicate</button>
         <button type="button" onClick={() => deleteSound(editor, sound.id)} className={SMALL}><Trash2 size={13} aria-hidden /> Delete</button>

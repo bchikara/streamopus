@@ -4,6 +4,7 @@ import { GripHorizontal } from 'lucide-react';
 import { clipLength, FRAME_SEC, SOURCE_STRIDE, spoken, trimBounds, trimClip, type ClipEdge, type EditClip } from '@/lib/edit/doc';
 import { timecode } from '@/lib/edit/timeline';
 import type { Editor } from '../editor';
+import { ClipFades } from './ClipFades';
 import { GRIP_H, TRACK_TOP, type Block } from './geometry';
 import type { Moving } from './useTimelineDrag';
 
@@ -57,6 +58,7 @@ export function Clips({ editor, blocks, moving, height, from, to }: { editor: Ed
               {b.w > 26 && <GripHorizontal size={11} aria-hidden className="shrink-0" />}
               {b.w > 76 && <span className="truncate tabular-nums">{spoken(clipLength(clip))}</span>}
             </div>
+            <ClipFades editor={editor} clip={clip} n={index + 1} width={Math.max(2, b.w)} height={height} />
             {b.w > 20 && <EdgeHandle editor={editor} clip={clip} edge="start" n={index + 1} />}
             {b.w > 20 && <EdgeHandle editor={editor} clip={clip} edge="end" n={index + 1} />}
           </div>

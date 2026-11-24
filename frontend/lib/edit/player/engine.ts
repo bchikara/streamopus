@@ -4,6 +4,7 @@ import { flowsInto, nextJump, steer, type Jump } from '../playback';
 import type { EditSource } from '../api';
 import { AudioGraph, Channel, channelsOf, type ChannelStatus } from './channel';
 import { SoundBed } from './soundBed';
+import { ClipSound } from './clipSound';
 import { TransitionDriver, type TransitionView } from './transition';
 import { showsBoth } from '../transitions';
 
@@ -65,6 +66,8 @@ export class PlayerEngine {
   private readonly channels: Channel[] = [];
   /** Added music and effects (soundBed.ts), on the same clock and graph. */
   readonly sounds: SoundBed;
+  /** Clip volume and fades, and detached clip sounds (clipSound.ts). */
+  readonly clipSound: ClipSound;
   private t = 0;
   private base = { t: 0, wall: 0 };
   private playing = false;
@@ -92,6 +95,8 @@ export class PlayerEngine {
     this.state = { playing: false, waiting: false, rate: 1, status: {} };
     this.sounds = new SoundBed(this.graph, doc);
     this.sounds.setDoc(doc, this.total);
+    this.clipSound = new ClipSound(this.graph, () => this.channels.map((c) => c.spec));
+    this.clipSound.setDoc(doc);
     this.applyMix();
     this.plan();
     const loop = () => { this.tick(); this.raf = requestAnimationFrame(loop); };
@@ -146,6 +151,7 @@ export class PlayerEngine {
     this.total = totalLength(doc);
     this.transitions.setDoc(doc, this.takeDuration);
     this.sounds.setDoc(doc, this.total);
+    this.clipSound.setDoc(doc);
     this.applyMix();
     this.moveTo(Math.min(this.t, this.total), true);
   }
@@ -182,6 +188,7 @@ export class PlayerEngine {
     this.disarm();
     for (const c of this.channels) c.destroy();
     this.sounds.destroy();
+    this.clipSound.destroy();
     this.graph.close();
     this.stateSubs.clear();
     this.timeSubs.clear();
@@ -192,7 +199,7 @@ export class PlayerEngine {
     this.t = edited;
     this.base = { t: edited, wall: performance.now() };
     this.index = locate(this.doc, edited)?.index ?? 0;
-    if (!keepSounds) this.sounds.reset();
+    if (!keepSounds) { this.sounds.reset(); this.clipSound.reset(); }
     this.disarm();
     this.plan();
   }
@@ -276,6 +283,7 @@ export class PlayerEngine {
     this.follow(locate(this.doc, this.t) ?? pos);
     this.transitions.update(this.t, this.playing && !this.holding, this.rate);
     this.sounds.update(this.t, this.playing && this.rate === 1 && !this.holding);
+    this.clipSound.update(this.t, this.playing && this.rate === 1 && !this.holding);
     this.publish();
   }
 
