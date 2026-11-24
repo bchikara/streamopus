@@ -1,0 +1,12 @@
+selfie_segmenter.tflite - MediaPipe selfie segmenter (square, 256x256, float16), used by background removal
+(backend/src/services/export/segmenter.ts). The editor preview loads the same file from
+frontend/public/mediapipe/selfie_segmenter.tflite (checked equal by export-background.check.ts).
+
+Source:   https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite
+Model card: https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square
+Licence:  Apache-2.0
+SHA-256:  191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b
+Fetched:  2026-11-24
+
+Runtime: @mediapipe/tasks-vision 0.10.14 (Apache-2.0), the version @livekit/track-processors installs;
+the export loads its WASM from node_modules, the preview from the same version on jsDelivr.

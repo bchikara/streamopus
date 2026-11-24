@@ -12,6 +12,7 @@ import { audioJoins, framedTransitions, type AudioJoin } from './planTransitions
 import { voiceInput } from './cleanVoices';
 import { clipCurve } from './planClipAudio';
 import { applyCurve, detachedVoices } from './renderClipAudio';
+import { BackgroundJob, docHasBackground } from './backgroundMasks';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
 import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
@@ -111,11 +112,13 @@ export async function videoJob(e: JobEnv): Promise<JobResult> {
   const inputs = await prepareInputs(wanted, e.workDir, e.signal, span(e.report, 0, 0.04));
   const audioPath = path.join(e.workDir, 'mix.m4a');
   const loudness = await makeMix(e, plan, inputs, 'm4a', audioPath, span(e.report, 0.04, 0.14));
+  const backgrounds = docHasBackground(e.doc) ? new BackgroundJob({ workDir: e.workDir, signal: e.signal, inputFor: (id) => (inputs.get(id) as PreparedInput).input }) : null;
   const layers = await prepareOverlayJob(e.doc, e.userId, e.sources.map((s) => ({ key: s.key, at: s.at })), plan.cuts, plan.canvas, e.workDir, e.signal);
   try {
     const parts = await renderChunks({
       name: 'v', chunks: planChunks(plan.segments), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
       inputFor: (id) => (inputs.get(id) as PreparedInput).input,
+      ...(backgrounds ? { background: { prepare: (chunk) => backgrounds.prepare(chunk), drop: (files) => backgrounds.drop(files) } } : {}),
       ...(layers ? { overlay: { prepare: (chunk, onFrames) => overlayForChunk(layers, chunk, onFrames), drop: dropChunkOverlay } } : {}),
     }, e, span(e.report, 0.14, 0.92));
     await closeOverlayJob(layers);
@@ -126,6 +129,7 @@ export async function videoJob(e: JobEnv): Promise<JobResult> {
     return { files: [{ path: out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }], durationSec: checked.durationSec, skipped, ...(loudness ? { loudness } : {}) };
   } finally {
     await closeOverlayJob(layers);
+    await backgrounds?.close();
   }
 }
 

@@ -5,6 +5,7 @@ import { colorNeutral, framingNeutral, placement, type Picture, type Placement, 
 import { filterSpec, type FilterSpec } from '@/lib/edit/pictureDisplay';
 import { usePictureUi, type PictureTool } from './pictureUi';
 import { colourAt, grab, tileToFrame } from './sample';
+import { BackgroundLayer } from '../background/BackgroundLayer';
 
 /**
  * A person's picture inside their preview tile, drawn with their colour and framing settings
@@ -95,7 +96,7 @@ function useToolPointer(tool: PictureTool | null, look: PictureLook, place: Plac
     const box = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - box.left;
     const py = e.clientY - box.top;
-    if (tool.kind === 'white') {
+    if (tool.kind === 'white' || tool.kind === 'key') {
       const v = host?.querySelector('video');
       const f = v ? grab(v, 640) : null;
       if (!f) return;
@@ -108,7 +109,7 @@ function useToolPointer(tool: PictureTool | null, look: PictureLook, place: Plac
   };
   const move = (e: PointerEvent<HTMLDivElement>, done = false) => {
     const d = drag.current;
-    if (!d || !tool || tool.kind === 'white' || !place) return;
+    if (!d || !tool || tool.kind === 'white' || tool.kind === 'key' || !place) return;
     // Dragging the picture right shows more of its left: the focus moves the other way, by the picture's own size.
     const fx = Math.min(1, Math.max(0, d.fx - (e.clientX - d.x) / place.width));
     const fy = Math.min(1, Math.max(0, d.fy - (e.clientY - d.y) / place.height));
@@ -146,8 +147,9 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
           <div ref={attach} className="absolute inset-0">{children}</div>
         </div>
       </div>
+      {look && look.kind === 'camera' && pic?.bg && <BackgroundLayer look={{ ...look, picture: pic, zoom, fx: look.fx, fy: look.fy }} host={host} />}
       {tool && (
-        <div data-testid="picture-tool" data-tool={tool.kind} className={`absolute inset-0 z-[3] touch-none ${tool.kind === 'white' ? 'cursor-crosshair' : 'cursor-move'} outline outline-2 -outline-offset-2 outline-[#C7F000]`}
+        <div data-testid="picture-tool" data-tool={tool.kind} className={`absolute inset-0 z-[3] touch-none ${tool.kind === 'white' || tool.kind === 'key' ? 'cursor-crosshair' : 'cursor-move'} outline outline-2 -outline-offset-2 outline-[#C7F000]`}
           onPointerDown={pointer.down} onPointerMove={(e) => pointer.move(e)} onPointerUp={(e) => pointer.move(e, true)} onPointerCancel={(e) => pointer.move(e, true)} />
       )}
     </div>

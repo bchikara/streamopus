@@ -219,7 +219,7 @@ function people(raw: unknown): Record<string, EditPerson> {
     if (typeof value.muted === 'boolean') p.muted = value.muted;
     if (finite(value.volume)) p.volume = clamp(value.volume, 0, 2);
     const camera = sanitizePicture(value.camera);
-    const screen = sanitizePicture(value.screen);
+    const screen = sanitizePicture(value.screen, 'screen');
     const bySource = sanitizeBySource(value.bySource);
     if (camera) p.camera = camera;
     if (screen) p.screen = screen;

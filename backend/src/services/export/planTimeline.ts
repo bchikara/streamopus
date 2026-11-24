@@ -1,3 +1,4 @@
+import type { BackgroundFiles } from './backgroundFilter';
 import type { EditSource, SourcePerson } from '../editSource';
 import type { EditDoc, EditLayout } from '../../utils/editSchema';
 import { CANVAS, seatRects, type Seat, type SeatRect } from './peopleLayout';
@@ -39,6 +40,7 @@ export interface Canvas { w: number; h: number }
 export interface Tile {
   seatId: string; personId: string; kind: Seat['kind']; trackId?: string; x: number; y: number; w: number; h: number;
   /** Colour and framing (planPicture.ts); `punch`: the punch-in on this tile. Absent when untouched. */ picture?: Picture; punch?: EditZoom;
+  /** A removed background's files (backgroundMasks.ts), set just before the chunk is drawn. */ bgFiles?: BackgroundFiles;
 }
 /**
  * A stretch of the edit that plays one stretch of one source under one layout. `srcStart` is on the

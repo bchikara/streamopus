@@ -102,3 +102,14 @@ See the scale numbers in the export agent's report (2026-11-20). In short: stati
 overlays cost almost nothing; anything that changes every frame (ticker, video overlay,
 web page, custom widget, karaoke or pop captions while a word is spoken) costs one
 screenshot per frame, about 30 to 100 ms each at 1080p.
+
+## Removed backgrounds (green screen and AI)
+
+- Green screen needs nothing extra: ffmpeg's `chromakey`, `despill`, `alphamerge` and `scale2ref` (any ffmpeg 5+).
+- AI needs the same Chromium headless shell as overlays, plus `@mediapipe/tasks-vision` resolvable from `backend/`
+  (today it comes from the workspace's root `node_modules` through `@livekit/track-processors`; add it to
+  `backend/package.json` before deploying the backend on its own) and `backend/assets/segmentation/selfie_segmenter.tflite`.
+  The page has no network; the library, WASM, model and frames are all answered by the worker (`services/export/segmenter.ts`).
+- Cost per AI person, measured on an M-series Mac: about 30 s per minute of video to segment a 720p camera, 49 s for
+  1080p (single page, CPU), plus the drawing (28 s per minute at 720p, 63 s at 1080p with a blur background).
+  Masks are written per chunk (FFV1, lossless) in the work folder and deleted once the chunk is drawn.
