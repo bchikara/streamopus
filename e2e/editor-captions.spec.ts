@@ -217,6 +217,9 @@ const stamp = (s: string) => { const [h, m, rest] = s.split(':'); return Number(
 
 /** Downloads a caption file and checks its cues: rising, not overlapping, inside the edit. */
 async function checkFile(page: Page, which: 'srt' | 'vtt', length: number): Promise<number> {
+  // The files sit in the Download card of the Text tab (components/tape/edit/captions/FileDownloads.tsx).
+  const open = page.getByTestId('caption-files-open');
+  if (await open.getAttribute('aria-expanded') !== 'true') await open.click();
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId(`caption-${which}`).click()]);
   const text = fs.readFileSync((await file.path())!, 'utf8');
   fs.writeFileSync(test.info().outputPath(`captions.${which}`), text);

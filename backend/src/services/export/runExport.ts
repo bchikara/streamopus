@@ -92,6 +92,7 @@ function optionsOf(row: ExportRow): Partial<JobEnv> {
     ...(typeof row.at === 'number' ? { at: row.at } : {}),
     ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}),
     ...(row.takeChapters?.length ? { chapters: row.takeChapters.map((c) => ({ startSec: c.startSec, title: c.title })) } : {}),
+    ...(row.subtitles && row.subtitleCues?.length ? { subtitles: { cues: row.subtitleCues.map((c) => ({ start: c.start, end: c.end, text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) })), sidecar: Boolean(row.subtitles.sidecar), track: Boolean(row.subtitles.track), ...(row.subtitles.language ? { language: row.subtitles.language } : {}) } } : {}),
   };
 }
 

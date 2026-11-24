@@ -136,6 +136,7 @@ async function insertExport(userId: string, edit: EditLean, doc: unknown, want: 
       ...(want.resolution ? { resolution: want.resolution } : {}), status: 'queued', kind: want.kind, rev: edit.rev ?? 1, doc, docHash: storedHash(edit), progress: 0, activeKey,
       ...(o.fps ? { fps: o.fps } : {}), ...(o.range ? { range: o.range } : {}), ...(o.at !== undefined ? { at: o.at } : {}), ...(o.gifWidth ? { gifWidth: o.gifWidth } : {}),
       ...(o.preset ? { preset: o.preset } : {}), ...(takeChapters.length ? { takeChapters } : {}),
+      ...(o.subtitles ? { subtitles: { sidecar: o.subtitles.sidecar, track: o.subtitles.track, ...(o.subtitles.language ? { language: o.subtitles.language } : {}) }, subtitleCues: o.subtitles.cues } : {}),
     });
     try {
       await enqueueExport(String(created._id), userId);

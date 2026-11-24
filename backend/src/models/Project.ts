@@ -157,6 +157,9 @@ export interface IExport extends Document {
   /** The take's chapters when the export was asked for (SOURCE seconds), and what was written into the file (seconds of the file). */
   takeChapters?: Array<{ startSec: number; title: string }>;
   chapters?: Array<{ start: number; title: string }>;
+  /** Captions as files: SRT and VTT next to the file, a subtitle track inside the MP4; `subtitleCues` (the editor's, EDITED seconds, not loaded unless asked for) are what is written. */
+  subtitles?: { sidecar: boolean; track: boolean; language?: string };
+  subtitleCues?: Array<{ start: number; end: number; text: string; speaker?: string }>;
   /** The edit's rev and document when the export was asked for: later saves do not change a running export. */
   rev?: number;
   doc?: unknown;
@@ -453,6 +456,8 @@ const ExportSchema = new Schema<IExport>(
     preset: { type: String },
     takeChapters: { type: [{ _id: false, startSec: Number, title: String }], default: undefined },
     chapters: { type: [{ _id: false, start: Number, title: String }], default: undefined },
+    subtitles: { type: { _id: false, sidecar: Boolean, track: Boolean, language: String }, default: undefined },
+    subtitleCues: { type: [{ _id: false, start: Number, end: Number, text: String, speaker: String }], default: undefined, select: false },
     rev: { type: Number },
     doc: { type: Schema.Types.Mixed },
     docHash: { type: String },

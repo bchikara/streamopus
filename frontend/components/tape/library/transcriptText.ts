@@ -1,7 +1,7 @@
 /**
- * Turning a take's timed words into readable lines, and into the two files
- * people download: plain text for reading and repurposing, SRT subtitles for
- * players (Riverside offers the same pair, TXT and SRT).
+ * Turning a take's timed words into readable lines and plain text for
+ * copying. Caption and transcript files are made by lib/edit/captionFiles.ts
+ * (TakeDownloads.tsx), the same rules as the editor's.
  */
 
 export interface Word { start: number; end: number; text: string; speaker?: string }
@@ -41,32 +41,9 @@ export function toText(lines: Line[]): string {
   return lines.map((l) => `[${clock(l.start)}] ${l.speaker ? `${l.speaker}: ` : ''}${l.text}`).join('\n\n');
 }
 
-function srtTime(sec: number): string {
-  const ms = Math.max(0, Math.round(sec * 1000));
-  const h = Math.floor(ms / 3600000);
-  const m = Math.floor((ms % 3600000) / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  const p = (n: number, w = 2) => String(n).padStart(w, '0');
-  return `${p(h)}:${p(m)}:${p(s)},${p(ms % 1000, 3)}`;
-}
-
-/** Subtitles: short cues (about two lines on screen), never longer than the words they hold. */
-export function toSrt(words: Word[]): string {
-  const cues: Line[] = [];
-  let cur: Word[] = [];
-  const flush = () => { if (cur.length) cues.push({ start: cur[0].start, end: cur[cur.length - 1].end, text: `${cur[0].speaker ? `${cur[0].speaker}: ` : ''}${cur.map((w) => w.text.trim()).join(' ')}` }); cur = []; };
-  for (const w of words) {
-    const prev = cur[cur.length - 1];
-    const chars = cur.reduce((n, x) => n + x.text.length + 1, 0);
-    if (prev && (w.speaker !== prev.speaker || w.start - prev.end > PAUSE_SEC || chars + w.text.length > 84 || w.end - cur[0].start > 6)) flush();
-    cur.push(w);
-  }
-  flush();
-  return cues.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.text}`).join('\n\n') + '\n';
-}
-
-export function download(name: string, body: string, type = 'text/plain'): void {
-  const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
+/** Hands a file to the browser: text (saved as UTF-8) or bytes (a .docx). */
+export function download(name: string, body: string | Uint8Array, type = 'text/plain'): void {
+  const url = URL.createObjectURL(new Blob([body as BlobPart], { type: typeof body === 'string' ? `${type};charset=utf-8` : type }));
   const a = document.createElement('a');
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();

@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { resolveLook } from '@/lib/edit/captionLook';
 import { cueAt } from '@/lib/edit/captions';
+import { chaptersInEdit } from '@/lib/edit/chapters';
 import { Switch } from '@/components/tape/settings/parts';
 import { BTN_SECONDARY, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { Editor } from '../editor';
@@ -12,7 +13,8 @@ import { FOCUS_EVENT } from './CaptionLayer';
 import { StyleTab } from './StyleTab';
 import { TextTab } from './TextTab';
 import { useCaptionActions } from './useCaptionActions';
-import { retryEditWords, useCues, useEditWords, wordsOf } from './takeWords';
+import { retryEditWords, useCues, useEditWords, wordsOf, type TakeWord } from './takeWords';
+import { useEditCuesFor } from './FileDownloads';
 import { LoadError } from '@/lib/net/loadError';
 import { isReachable } from '@/lib/net/reachability';
 import { LoadFailed } from '../../states/LoadFailed';
@@ -34,6 +36,17 @@ import { LinesSkeleton } from '../../states/Skeleton';
 
 type Tab = 'style' | 'text';
 
+/** What the caption and transcript files are made from: the edit's cues, its chapters where they play, and the people's names. */
+export function useFileInputs(editor: Editor, words: ReadonlyArray<TakeWord>) {
+  const cuesFor = useEditCuesFor(words, editor.store.doc);
+  const lists = editor.marks.lists;
+  const doc = editor.store.doc;
+  const chapters = useMemo(() => chaptersInEdit(doc, lists).shown.map((ch) => ({ start: ch.edited, title: ch.title })), [doc, lists]);
+  const people = editor.sources.people;
+  const names = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p.name])), [people]);
+  return { cuesFor, chapters, names };
+}
+
 export function CaptionsPanel({ editor }: { editor: Editor }) {
   const { store, player } = editor;
   const combined = useEditWords(editor.wordSources);
@@ -47,6 +60,7 @@ export function CaptionsPanel({ editor }: { editor: Editor }) {
   const [tab, setTab] = useState<Tab>('style');
   const [focusId, setFocusId] = useState<string | null>(null);
   const c = useCaptionActions(editor, words, cues, look, kit.brand, combined.parts);
+  const files = useFileInputs(editor, words);
   useEffect(() => {
     const onFocus = (e: Event) => { setTab('text'); setFocusId((e as CustomEvent<string>).detail); };
     window.addEventListener(FOCUS_EVENT, onFocus);
@@ -80,7 +94,7 @@ export function CaptionsPanel({ editor }: { editor: Editor }) {
           <StyleTab captions={doc.captions} e={c.lookEdit} apply={(item, style) => c.commit({ ...c.caps(), on: true, style, look: item.look }, `Caption style: ${item.name}`)} />
         ) : (
           <TextTab captions={doc.captions} cues={cues} words={words} currentId={current?.id ?? null} focusId={focusId} fixing={c.fixing} toggle={c.toggle} a={c.actions}
-            name={store.name} onCaptions={c.commit} canHideSelection={editor.selection?.kind === 'range'} hideSelection={c.hideSelection} />
+            name={store.name} onCaptions={c.commit} canHideSelection={editor.selection?.kind === 'range'} hideSelection={c.hideSelection} files={files} />
         )}
       </div>
       <div className="flex min-h-[44px] items-center gap-2 border-t border-[#E3E5E8] bg-white px-3 py-2">

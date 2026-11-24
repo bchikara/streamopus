@@ -8,6 +8,7 @@
 
 import type { EditDoc, EditFormat } from './doc';
 import { rangeText, stamp, type EditedRange, type GifRate, type GifWidth, type RateChoice } from './exportOptions';
+import type { FileCue } from './subtitleFile';
 
 export type ExportKind = 'video' | 'audio' | 'tracks' | 'still' | 'gif';
 export type ExportStatus = 'queued' | 'rendering' | 'ready' | 'error' | 'cancelled';
@@ -25,6 +26,8 @@ export interface ExportView {
   fps?: number; range?: EditedRange; at?: number; gifWidth?: number; preset?: string;
   /** Chapters written into the file, seconds of the file. */
   chapters?: Array<{ start: number; title: string }>;
+  /** Captions asked for as files next to the export (SRT and VTT) and as a track inside the MP4. */
+  subtitles?: { sidecar: boolean; track: boolean };
 }
 /** What the finished file measures. `reached` is false when the target could not be met without distortion. */
 export interface ExportLoudness { target: number; integrated: number; truePeak: number; reached?: boolean }
@@ -36,6 +39,8 @@ export interface ExportProgress { exportId: string; editId: string | null; kind:
 export interface ExportChoice {
   kind: ExportKind; resolution: Resolution; audioFormat: AudioFormat;
   rate?: RateChoice; range?: EditedRange | null; at?: number; gifRate?: GifRate; gifWidth?: GifWidth; chapters?: boolean; preset?: string;
+  /** Captions as files: the edit's cues (EDITED seconds of the whole edit; the server cuts them to the part), next to the file and/or inside the MP4. */
+  subtitles?: SubtitleChoice;
 }
 
 /** What the rules need to know of the take (lib/edit/api.ts EditSource fits). */
@@ -218,12 +223,14 @@ export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> &
   };
 }
 
-type Body = { kind: ExportKind; resolution?: Resolution; audioFormat?: AudioFormat; fps?: RateChoice | GifRate; range?: EditedRange; at?: number; gifWidth?: GifWidth; chapters?: true; preset?: string };
+export interface SubtitleChoice { cues: FileCue[]; sidecar: boolean; track: boolean; language?: string }
+type Body = { kind: ExportKind; resolution?: Resolution; audioFormat?: AudioFormat; fps?: RateChoice | GifRate; range?: EditedRange; at?: number; gifWidth?: GifWidth; chapters?: true; preset?: string; subtitles?: SubtitleChoice };
 
 /** What to send to POST /api/edits/:id/exports. Options not chosen are not sent (30 fps, the whole edit, no chapters). */
 export function bodyOf(c: ExportChoice): Body {
   const range = c.range ? { range: { from: c.range.from, to: c.range.to } } : {};
-  const extra = { ...(c.chapters ? { chapters: true as const } : {}), ...(c.preset ? { preset: c.preset } : {}) };
+  const subtitles = c.subtitles && c.subtitles.cues.length && (c.subtitles.sidecar || (c.subtitles.track && c.kind === 'video')) ? { subtitles: c.subtitles } : {};
+  const extra = { ...(c.chapters ? { chapters: true as const } : {}), ...(c.preset ? { preset: c.preset } : {}), ...subtitles };
   if (c.kind === 'video') return { kind: 'video', resolution: c.resolution, ...(c.rate && c.rate !== 30 ? { fps: c.rate } : {}), ...range, ...extra };
   if (c.kind === 'audio') return { kind: 'audio', audioFormat: c.audioFormat, ...range, ...extra };
   if (c.kind === 'still') return { kind: 'still', resolution: c.resolution, at: c.at ?? 0 };

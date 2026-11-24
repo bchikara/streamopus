@@ -11,6 +11,7 @@ import { BTN_PRIMARY, CARD_PICK } from '../../ui';
 import type { EditStore } from '../useEditDoc';
 import { Choice } from './Choice';
 import { ChaptersToggle, GifSettings, PartPicker, PresetRow, RatePicker, StillNote } from './ExportOptions';
+import { CaptionsSection, useExportCaptions, type ExportText } from './ExportCaptions';
 import type { Exports } from './useExports';
 
 /**
@@ -22,8 +23,8 @@ import type { Exports } from './useExports';
  * Presets, frame rate, a part, a still and a GIF: ExportOptions.tsx.
  */
 
-/** Where the editor was when the sheet opened: the playhead, the part picked on the timeline, how many chapters the take has. */
-export interface ExportWhere { at: number; range: EditedRange | null; chapters: number }
+/** Where the editor was when the sheet opened: the playhead, the part picked on the timeline, how many chapters the take has, and what captions and transcripts are made from. */
+export interface ExportWhere { at: number; range: EditedRange | null; chapters: number; text?: ExportText }
 
 const KINDS: Array<{ id: ExportKind; label: string; hint: string; Icon: typeof Film }> = [
   { id: 'video', label: 'Video', hint: 'One finished MP4', Icon: Film },
@@ -113,6 +114,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
   const fourK = offers4k(source);
   const fps = sourceFps(source);
   const c = useChoices(store, where, fourK);
+  const captions = useExportCaptions(where.text, store.doc);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const kind: ExportKind = PICTURE_KINDS.includes(c.picked) && !video.ok ? 'audio' : c.picked;
@@ -132,6 +134,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
     const wrong = await exports.start({
       kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
       ...(kind === 'still' ? { at: where.at } : {}), ...(kind === 'gif' ? { gifRate: c.gifRate, gifWidth: c.gifWidth } : {}), ...(withChapters ? { chapters: true } : {}), ...(preset ? { preset } : {}),
+      subtitles: captions.choice(kind),
     });
     setProblem(wrong ?? '');
     setBusy(false);
@@ -175,6 +178,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
         </div>
       )}
       {where.chapters > 0 && (kind === 'video' || (kind === 'audio' && c.audioFormat !== 'wav')) && <ChaptersToggle on={c.chapters} onChange={c.setChapters} count={where.chapters} />}
+      <CaptionsSection c={captions} kind={kind} burned={store.doc.captions.on} name={store.name} text={where.text} />
 
       <Summary source={source} store={store} kind={kind} resolution={c.resolution} lines={lines} />
       {skipped && <p data-testid="export-skipped" className="flex gap-2 rounded-[14px] border-[1.5px] border-black bg-white px-3.5 py-2.5 text-[13px] leading-snug"><Info size={15} className="mt-0.5 shrink-0" aria-hidden /><span>{skipped}</span></p>}
