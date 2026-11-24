@@ -9,7 +9,7 @@ import type { Editor } from '../editor';
 import { fileLength, pickSound } from '../sound/ops';
 import { groupName } from '@/lib/edit/groupOps';
 import { itemsOf, type Item } from '@/lib/edit/selection';
-import { groupDragged, isPicked, pickWith, setAnchor, wantsMulti } from '../selection/ops';
+import { groupDragged, isPicked, pickWith, setAnchor, wantsMulti, type Mods } from '../selection/ops';
 import type { TimelineView } from './useTimelineView';
 
 /**
@@ -25,7 +25,7 @@ const SNAP_PX = 8;
 const SLOP_PX = 3;
 
 export type SoundGrab = { kind: 'move' | 'start' | 'end' | 'fadeIn' | 'fadeOut'; id: string };
-type Drag = SoundGrab & { /** The picked items moving together, when this sound is part of a multi-selection. */ group?: Item[]; x0: number; t0: number; length: number; fade: number; points: number[]; moved: boolean; name: string };
+type Drag = SoundGrab & { /** The picked items moving together, when this sound is part of a multi-selection. */ group?: Item[]; /** Shift/Cmd held at the press: a press that does not move picks with them instead. */ mods?: Mods; x0: number; t0: number; length: number; fade: number; points: number[]; moved: boolean; name: string };
 
 function snapPoints(editor: Editor, doc: EditDoc, except: string): number[] {
   const pins = editor.pins.map((p) => sourceToEdited(doc, p.at)).filter((v): v is number => v !== null);
@@ -76,7 +76,8 @@ export function useSoundDrag(editor: Editor, view: TimelineView) {
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
     setSnapAt(null);
-    if (d?.group && !d.moved) pickSound(live.current.editor, d.id);
+    if (d?.mods && !d.moved) pickWith(live.current.editor, { kind: 'sound', id: d.id }, d.mods);
+    else if (d?.group && !d.moved) pickSound(live.current.editor, d.id);
     if (d?.moved) live.current.editor.store.settle(d.group ? `Moved ${groupName(d.group)}` : `${LABEL[d.kind]} ${d.name}`);
   }, [move]);
   const start = useCallback((e: ReactPointerEvent, grab: SoundGrab) => {
@@ -87,13 +88,14 @@ export function useSoundDrag(editor: Editor, view: TimelineView) {
     const s = doc.sounds.find((x) => x.id === grab.id);
     if (!s) return;
     const item = { kind: 'sound' as const, id: s.id };
-    if (grab.kind === 'move' && wantsMulti(e)) { pickWith(now, item, e); return; }
+    // Shift/Cmd: a click picks with them (multi-select); a drag still moves, Cmd turning snapping off as before.
+    const mods = grab.kind === 'move' && wantsMulti(e) ? { shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey } : undefined;
     // A sound that is part of a multi-selection drags the whole group.
     const group = grab.kind === 'move' && now.selection?.kind === 'many' && isPicked(now.selection, 'sound', s.id) ? itemsOf(now.selection) : undefined;
-    if (!group) { pickSound(now, s.id); setAnchor(item); }
+    if (!group && !mods) { pickSound(now, s.id); setAnchor(item); }
     const t0 = grab.kind === 'end' ? soundEnd(s) : s.at;
     const fade = grab.kind === 'fadeIn' ? s.fadeIn ?? 0 : s.fadeOut ?? 0;
-    drag.current = { ...grab, ...(group ? { group } : {}), x0: e.clientX, t0, length: soundLength(s), fade, points: snapPoints(now, doc, s.id), moved: false, name: s.name };
+    drag.current = { ...grab, ...(group ? { group } : {}), ...(mods ? { mods } : {}), x0: e.clientX, t0, length: soundLength(s), fade, points: snapPoints(now, doc, s.id), moved: false, name: s.name };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);

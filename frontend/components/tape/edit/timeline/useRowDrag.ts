@@ -9,7 +9,7 @@ import type { Editor } from '../editor';
 import { pickOverlay } from '../overlays/ops';
 import { groupName } from '@/lib/edit/groupOps';
 import { itemsOf, type Item } from '@/lib/edit/selection';
-import { groupDragged, isPicked, pickWith, setAnchor, wantsMulti } from '../selection/ops';
+import { groupDragged, isPicked, pickWith, setAnchor, wantsMulti, type Mods } from '../selection/ops';
 import type { TimelineView } from './useTimelineView';
 
 /**
@@ -26,7 +26,7 @@ const SNAP_PX = 8;
 const SLOP_PX = 3;
 
 export type RowGrab = { kind: 'move'; id: string } | { kind: 'trim'; id: string; edge: 'start' | 'end' } | { kind: 'boundary'; id: string };
-type Drag = RowGrab & { /** The picked items moving together, when this overlay is part of a multi-selection. */ group?: Item[]; x0: number; /** EDITED time of the dragged edge (the start, for a move) when the drag began. */ t0: number; length: number; points: number[]; moved: boolean; name: string };
+type Drag = RowGrab & { /** The picked items moving together, when this overlay is part of a multi-selection. */ group?: Item[]; /** Shift/Cmd held at the press: a press that does not move picks with them instead. */ mods?: Mods; x0: number; /** EDITED time of the dragged edge (the start, for a move) when the drag began. */ t0: number; length: number; points: number[]; moved: boolean; name: string };
 
 /** Where a dragged edge may land exactly: the playhead, clip edges, markers and the other overlays' ends (EDITED seconds). */
 function snapPoints(editor: Editor, doc: EditDoc, except: string): number[] {
@@ -89,7 +89,8 @@ export function useRowDrag(editor: Editor, view: TimelineView) {
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
     setSnapAt(null);
-    if (d?.group && !d.moved) pickOverlay(live.current.editor, d.id);
+    if (d?.mods && !d.moved) pickWith(live.current.editor, { kind: 'overlay', id: d.id }, d.mods);
+    else if (d?.group && !d.moved) pickOverlay(live.current.editor, d.id);
     if (d?.moved) live.current.editor.store.settle(d.kind === 'boundary' ? 'Moved a layout change' : d.group ? `Moved ${groupName(d.group)}` : d.kind === 'move' ? `Moved ${d.name}` : `Trimmed ${d.name}`);
   }, [move]);
   const start = useCallback((e: ReactPointerEvent, grab: RowGrab) => {
@@ -97,12 +98,13 @@ export function useRowDrag(editor: Editor, view: TimelineView) {
     e.stopPropagation();
     const now = live.current.editor;
     const item = { kind: 'overlay' as const, id: grab.id };
-    if (grab.kind === 'move' && wantsMulti(e)) { pickWith(now, item, e); return; }
+    // Shift/Cmd: a click picks with them (multi-select); a drag still moves, Cmd turning snapping off as before.
+    const mods = grab.kind === 'move' && wantsMulti(e) ? { shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey } : undefined;
     // A layer that is part of a multi-selection drags the whole group (Final Cut, Premiere).
     const group = grab.kind === 'move' && now.selection?.kind === 'many' && isPicked(now.selection, 'overlay', grab.id) ? itemsOf(now.selection) : undefined;
-    if (grab.kind !== 'boundary' && !group) { pickOverlay(now, grab.id); setAnchor(item); }
+    if (grab.kind !== 'boundary' && !group && !mods) { pickOverlay(now, grab.id); setAnchor(item); }
     const started = begin(now, grab, e.clientX);
-    drag.current = started && group ? { ...started, group } : started;
+    drag.current = started ? { ...started, ...(group ? { group } : {}), ...(mods ? { mods } : {}) } : started;
     if (!drag.current) return;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
