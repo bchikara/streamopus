@@ -11,16 +11,20 @@
  * Checked by lib/edit/__checks__/text.check.mjs.
  */
 
-import { MIN_CLIP_SEC, round3, spoken, totalLength, type EditDoc } from './doc';
+import { MIN_CLIP_SEC, round3, SOURCE_STRIDE, spoken, totalLength, type EditDoc } from './doc';
 import { cutSource, deleteWords, keepOf, MAX_EDIT_CLIPS, REMOVED, restoreRange, restoreWords, type TextOptions, type TextWord, type WordMap } from './text';
 
 export interface FillerSuggestion {
-  id: string; kind: 'filler' | 'repeat'; text: string; start: number; end: number; speaker?: string;
+  id: string; kind: 'filler' | 'repeat' | 'retake'; text: string; start: number; end: number; speaker?: string;
   /** First word of the filler in the transcript, and how many words it is ("you know" is 2). */
   wordIndex: number; wordCount?: number;
 }
-/** `start..end`: where nobody makes a sound. `cutStart..cutEnd`: what the server would remove for the pause it was asked to leave. */
-export interface SilenceSuggestion { id: string; start: number; end: number; cutStart: number; cutEnd: number }
+/**
+ * `start..end`: where nobody makes a sound. `cutStart..cutEnd`: what the server would remove for the pause it was asked to leave.
+ * `edgeStart` / `edgeEnd`: the stretch reaches the start or end of its source (set for every source of a multi-source
+ * edit by lib/edit/smartTools.ts placeFound; without them the take's own start and `duration` decide).
+ */
+export interface SilenceSuggestion { id: string; start: number; end: number; cutStart: number; cutEnd: number; edgeStart?: boolean; edgeEnd?: boolean }
 export type Suggestion = FillerSuggestion | SilenceSuggestion;
 export interface CleanupResult { fillers: FillerSuggestion[]; silences: SilenceSuggestion[] }
 
@@ -48,8 +52,12 @@ export function longSilences(silences: ReadonlyArray<SilenceSuggestion>, minSec:
  */
 export function silenceCut(s: SilenceSuggestion, keepPauseSec: number, opts?: TextOptions): { start: number; end: number } | null {
   const side = Math.max(Math.max(0, keepPauseSec) / 2, keepOf(opts));
-  const start = round3(s.start <= 0.01 ? 0 : s.start + side);
-  const end = round3(opts?.duration && s.end >= opts.duration - 0.01 ? opts.duration : s.end - side);
+  const atStart = s.edgeStart ?? s.start <= 0.01;
+  const atEnd = s.edgeEnd ?? Boolean(opts?.duration && s.end >= opts.duration - 0.01);
+  // At a source's very start the cut begins with the source (a stretch reported a few ms in still starts there).
+  const slot = Math.floor((s.start + EPS) / SOURCE_STRIDE) * SOURCE_STRIDE;
+  const start = round3(atStart ? (s.start - slot <= 0.01 ? slot : s.start) : s.start + side);
+  const end = round3(atEnd ? (s.edgeEnd === undefined && opts?.duration ? opts.duration : s.end) : s.end - side);
   return end - start >= MIN_CLIP_SEC ? { start, end } : null;
 }
 
@@ -113,10 +121,19 @@ export function totalsLabel(totals: { places: number; seconds: number }): string
   return `Removes ${spoken(totals.seconds)} in ${plural(totals.places, 'place', 'places')}`;
 }
 
+/** What a suggestion is called: [one, many]. A silence from the long pause finder has an id starting "b-" (backend utils/boringDetect.ts). */
+function nounOf(s: Suggestion): [string, string] {
+  if (isFiller(s)) return s.kind === 'retake' ? ['retake', 'retakes'] : ['filler word', 'filler words'];
+  return /(^|:)b-/.test(s.id) ? ['long pause', 'long pauses'] : ['silence', 'silences'];
+}
+
 /** The undo step's name: "Removed 87 silences", "Removed a filler word". */
 export function stepLabel(chosen: ReadonlyArray<Suggestion>, places: number): string {
-  const fillers = chosen.every(isFiller);
-  const silences = chosen.every((s) => !isFiller(s));
-  if (places === 1) return fillers ? 'Removed a filler word' : silences ? 'Removed a silence' : 'Removed 1 suggestion';
-  return `Removed ${places} ${fillers ? 'filler words' : silences ? 'silences' : 'suggestions'}`;
+  const nouns = new Set(chosen.map((s) => nounOf(s)[0]));
+  const [one, many] = nouns.size === 1 && chosen[0] ? nounOf(chosen[0]) : ['suggestion', 'suggestions'];
+  if (places === 1) return nouns.size === 1 ? `Removed a ${one}` : 'Removed 1 suggestion';
+  return `Removed ${places} ${many}`;
 }
+
+/** The undo step's name for bringing one back: "Restored a retake". */
+export const restoreLabel = (s: Suggestion): string => `Restored a ${nounOf(s)[0]}`;

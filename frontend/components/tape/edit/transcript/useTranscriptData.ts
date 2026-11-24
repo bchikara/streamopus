@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import type { TextWord } from '@/lib/edit/text';
+import type { SourceFound } from '@/lib/edit/smartTools';
 import type { CleanupFetcher, CleanupFound } from './useCleanup';
-import { MIN_SILENCE_FLOOR_SEC } from './useCleanup';
+import { MIN_BORING_FLOOR_SEC, MIN_SILENCE_FLOOR_SEC } from './useCleanup';
 
 /**
  * What the editor's transcript panel needs from the server: the take's words
@@ -51,14 +52,24 @@ export function useTranscript(recordingId: string): { load: TranscriptLoad; retr
   return { load, retry };
 }
 
-interface CleanupReply extends Partial<CleanupFound> { success?: boolean; status?: string | number }
+interface CleanupReply extends Partial<CleanupFound> { success?: boolean; status?: string | number; sources?: Array<SourceFound & { id: string }> }
 
-/** Asks once for everything the panel's sliders can show: every silence down to the shortest it offers; the panel does the rest. */
-export function useCleanupFetcher(editId: string): CleanupFetcher {
+/** What the server found for the take and for each added source, each in its own seconds; the caller places them (lib/edit/smartTools.ts placeFound). */
+export type PlaceFound = (main: SourceFound, added: ReadonlyArray<SourceFound & { id: string }>) => CleanupFound;
+
+/**
+ * Asks once for everything the panel's sliders can show: every silence down to the shortest it offers, retakes,
+ * long pauses down to the shortest offered, for the take and every added source (`sourceIds`); the panel does the rest.
+ * Without `place` only the take's own suggestions are used.
+ */
+export function useCleanupFetcher(editId: string, sourceIds: ReadonlyArray<string> = [], place?: PlaceFound): CleanupFetcher {
+  const ids = sourceIds.join(',');
   return useCallback(async () => {
-    const r = (await api.get(`/api/edits/${editId}/cleanup?fillers=1&silences=1&minSilence=${MIN_SILENCE_FLOOR_SEC}&keep=0`)) as CleanupReply;
+    const r = (await api.get(`/api/edits/${editId}/cleanup?fillers=1&silences=1&minSilence=${MIN_SILENCE_FLOOR_SEC}&keep=0&retakes=1&boring=1&minBoring=${MIN_BORING_FLOOR_SEC}${ids ? `&sources=${ids}` : ''}`)) as CleanupReply;
     if (r.success && r.status === 'preparing') return 'preparing';
     if (!r.success || !Array.isArray(r.fillers) || !Array.isArray(r.silences)) return null;
-    return { fillers: r.fillers, silences: r.silences, fillersSupported: r.fillersSupported, silencesSupported: r.silencesSupported };
-  }, [editId]);
+    const main: SourceFound = { fillers: r.fillers, silences: r.silences, boring: r.boring ?? [], boringState: r.boringState, fillersSupported: r.fillersSupported, silencesSupported: r.silencesSupported };
+    if (place) return place(main, Array.isArray(r.sources) ? r.sources : []);
+    return { ...main, boring: main.boring ?? [] };
+  }, [editId, ids, place]);
 }

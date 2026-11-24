@@ -12,6 +12,7 @@ import Session from '../models/Session';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { TrackPeaks } from '../models/TrackPeaks';
+import { TrackShots } from '../models/TrackShots';
 import { CleanSound } from '../models/CleanSound';
 import { FootageJob } from '../models/FootageJob';
 import { purgeExports } from './export/exportStore';
@@ -101,6 +102,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Edit.deleteMany({ recordingId }),
     deleteVersions({ recordingId }),
     TrackPeaks.deleteMany({ recordingId }),
+    TrackShots.deleteMany({ recordingId }),
     CleanSound.deleteMany({ recordingId }),
     FootageJob.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),

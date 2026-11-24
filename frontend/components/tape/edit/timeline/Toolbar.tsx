@@ -12,6 +12,7 @@ import type { TimelineView } from './useTimelineView';
 import { VoiceoverButton } from '../voiceover/VoiceoverButton';
 import { SpeedTools } from '../speed/SpeedMenu';
 import { ImageTools } from '../images/ImageTools';
+import { SplitAtShots } from './ShotTicks';
 
 /** The timeline's tools: split, delete, what is selected, and zoom. */
 
@@ -35,7 +36,7 @@ function describe(editor: Editor): string {
   return `Clip ${hit.index + 1} of ${all.length} selected (${spoken(clipLength(hit.clip))}${how})`;
 }
 
-export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }) {
+export function Toolbar({ editor, view, shots = [] }: { editor: Editor; view: TimelineView; /** Shot changes in EDITED seconds (ShotTicks.tsx useShots). */ shots?: ReadonlyArray<number> }) {
   const { ops, selection } = editor;
   // The slider works on a log scale: each step feels the same from "whole take" to "single frames".
   const lo = Math.log(view.minPps);
@@ -46,6 +47,7 @@ export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }
       <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
       <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
       {selection?.kind === 'clip' && <button type="button" data-testid="edit-clip-sound-open" onClick={() => editor.show(SOUND_PANEL)} title="Volume, fades and detach for this clip's sound" className={TOOL}><Volume2 size={14} aria-hidden /> Sound</button>}
+      <SplitAtShots editor={editor} ticks={shots} className={TOOL} />
       <SpeedTools editor={editor} />
       <ImageTools editor={editor} />
       <button type="button" onClick={editor.addSource} title="Add a title, image, video or widget at the playhead" className={TOOL}><Plus size={14} aria-hidden /> Add</button>

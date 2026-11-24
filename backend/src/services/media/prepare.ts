@@ -1,9 +1,11 @@
 import fs from 'fs/promises';
+import mongoose from 'mongoose';
 import { Recording } from '../../models/Project';
 import { Track, type ITrack } from '../../models/Track';
 import { logger } from '../../utils/logger';
 import { deleteObject, downloadFromR2, deleteTempFile, getPresignedDownloadUrl, putFileStreamed } from '../r2Service';
 import { maybeAutoTranscribe } from '../autoTranscript';
+import { analyseTrack } from '../trackShots';
 import { indexFirst, keyframeGap, measuredDuration, probeMedia, type MediaProbe } from './probe';
 import { previewPlan, type PreviewPlan } from './preview';
 import { makeProxy, proxyPath } from './proxy';
@@ -19,6 +21,8 @@ import { makeProxy, proxyPath } from './proxy';
  *    browser copy is ready. A copy made only because the file is heavy never
  *    holds editing up: the editor uses it from its next open.
  * 3. Start the transcript once the sound is ready (services/autoTranscript.ts).
+ * 4. Read a video's shots and picture activity once, in the background
+ *    (services/trackShots.ts), for the editor's shot ticks and boring finder.
  */
 
 const UNREADABLE = 'This file could not be read. Export it again as MP4 (video) or MP3 (audio) and add it again.';
@@ -138,6 +142,10 @@ export async function prepareRecording(recordingId: string): Promise<void> {
     { $set: { 'prep.state': 'ready', 'prep.step': 'done', 'prep.doneAt': new Date() }, $unset: { 'prep.progress': 1 } },
   );
   await maybeAutoTranscribe(recordingId);
+  if (read.probe.kind === 'video') {
+    void analyseTrack({ _id: track._id as mongoose.Types.ObjectId, recordingId: track.recordingId, s3Key: track.s3Key, fps: read.probe.fps })
+      .catch((error: Error) => logger.warn('Shot detection did not run', { recordingId, error: error.message }));
+  }
 }
 
 /** The job gave up (every attempt failed): say so on the recording. */

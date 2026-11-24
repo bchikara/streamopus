@@ -1,14 +1,15 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
-import { editedToSource, spans, sourceToEdited, type EditDoc } from '@/lib/edit/doc';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { editedToSource, SOURCE_STRIDE, spans, sourceToEdited, type EditDoc } from '@/lib/edit/doc';
+import { placeFound, type SourceFound } from '@/lib/edit/smartTools';
 import type { TextWord } from '@/lib/edit/text';
 import { BTN_SECONDARY } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { TranscriptPanel } from './TranscriptPanel';
 import { useCleanupFetcher } from './useTranscriptData';
-import { retryEditWords, useEditWords } from '../captions/takeWords';
+import { retryEditWords, useEditWords, type WordPart } from '../captions/takeWords';
 
 /**
  * The transcript panel inside the editor (listed in ../panels.ts): fetches
@@ -26,6 +27,27 @@ function editedFor(doc: EditDoc, source: number): number {
 }
 
 const NO_WORDS: TextWord[] = [];
+
+/**
+ * Clean-up for every source of the edit, not only the take: the added sources' ids to ask about, and how to
+ * place what comes back on the source axis (lib/edit/smartTools.ts). Changes only when the sources, their
+ * places or their words do, so the panel asks again exactly then.
+ */
+function usePlacing(editor: Editor, words: ReadonlyArray<TextWord>, parts: ReadonlyArray<WordPart>): [string[], (main: SourceFound, added: ReadonlyArray<SourceFound & { id: string }>) => ReturnType<typeof placeFound>] {
+  const refs = editor.store.doc.sources;
+  const refsKey = (refs ?? []).map((r) => `${r.id}@${r.at}:${r.dur}`).join(',');
+  const partsKey = parts.map((p) => `${p.id}:${p.from}:${p.count}`).join(',');
+  const latest = useRef({ words, parts, refs: refs ?? [] });
+  useEffect(() => { latest.current = { words, parts, refs: refs ?? [] }; });
+  const mainId = editor.source.recordingId;
+  const duration = editor.source.duration;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys stand for refs and parts; the words follow the parts.
+  const ids = useMemo(() => (refs ?? []).map((r) => r.id), [refsKey]);
+  const place = useCallback((main: SourceFound, added: ReadonlyArray<SourceFound & { id: string }>) => placeFound(main, added, { mainId, duration, ...latest.current }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-made when the sources or words move, read from `latest`.
+    [mainId, duration, refsKey, partsKey]);
+  return [ids, place];
+}
 /** Whisper (small, CPU) took about as long as the take itself on the dev machine, more when other jobs ran; plus a minute to start. */
 const TRANSCRIBE_RATIO = 1;
 
@@ -39,9 +61,10 @@ const NOTE = 'p-4 text-[14px] leading-relaxed text-[#4A4E55]';
 export function EditorTranscript({ editor }: { editor: Editor }) {
   const { source, store, player, editId } = editor;
   // The take's words, then each added source's at its place on the source axis (captions/takeWords.ts).
-  const { load } = useEditWords(editor.wordSources);
+  const { load, parts } = useEditWords(editor.wordSources);
   const retry = useCallback(() => retryEditWords(editor.wordSources), [editor.wordSources]);
-  const cleanup = useCleanupFetcher(editId);
+  const cleanup = useCleanupFetcher(editId, ...usePlacing(editor, load.state === 'ready' ? load.words : NO_WORDS, parts));
+  const sourceOf = useCallback((sec: number) => (sec >= SOURCE_STRIDE ? editor.sources.name(editor.sources.at(sec).id) : null), [editor.sources]);
   const edited = useEditedTime(player, 10);
   const doc = store.doc;
   const sourceTime = useMemo(() => editedToSource(doc, edited), [doc, edited]);
@@ -63,5 +86,5 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   }
   const none = load.state === 'none';
   const note = none ? (load.making ? transcribingNote(source.duration) :'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
-  return <TranscriptPanel words={none ? NO_WORDS : load.words} emptyNote={note} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} />;
+  return <TranscriptPanel words={none ? NO_WORDS : load.words} emptyNote={note} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} sourceOf={sourceOf} />;
 }

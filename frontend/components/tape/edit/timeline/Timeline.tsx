@@ -15,6 +15,7 @@ import { CutCard, CutPoints, cutsOf, Playhead } from './Marks';
 import { MarkerStrip } from '../marks/MarkerStrip';
 import { SelectionChip } from '../selection/SelectionChip';
 import { Toolbar } from './Toolbar';
+import { ShotTicks, useShots } from './ShotTicks';
 import { Joins } from './Joins';
 import { usePeaks } from './usePeaks';
 import { useTimelineDrag } from './useTimelineDrag';
@@ -142,6 +143,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
   const rowsTop = TRACK_TOP + trackH + ROWS_PAD + zoomRow * (ROW_H + ROW_GAP);
   const height = TRACK_TOP + trackH + rowsHeight(zoomRow + 1 + added) + soundsHeight(sounds) + 6;
   const { peaks, lanes } = useLanes(editor, view.pps);
+  const shotTimes = useShots(editor);
   const blocks = useMemo(() => blocksOf(doc, view.pps, drag.ghost), [doc, view.pps, drag.ghost]);
   const cuts = useMemo(() => cutsOf(doc, source.duration, blocks), [doc, source.duration, blocks]);
   const shift = drag.ghost ? drag.ghost.sec * view.pps : 0;
@@ -165,7 +167,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
   const shownTo = view.scrollLeft + view.viewW * 2;
   return (
     <section ref={root} aria-label="Timeline" className="relative flex min-h-0 flex-1 flex-col bg-[#F7F8F9]">
-      <Toolbar editor={editor} view={view} />
+      <Toolbar editor={editor} view={view} shots={shotTimes} />
       <div className="flex min-h-0 flex-1 overflow-y-auto">
         <Gutter editor={editor} peaks={peaks} laneH={laneH} height={height} rows={[...(zoomRow ? ['Zoom'] : []), 'Layout', ...(added ? ['Added'] : [])]} sounds={sounds} />
         <div ref={view.attach} data-testid="edit-scroller" className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden" style={{ minHeight: height }}>
@@ -178,6 +180,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             <Rows editor={editor} view={view} top={rowsTop} height={height} from={shownFrom} to={shownTo} />
             <SoundRows editor={editor} view={view} top={TRACK_TOP + trackH + rowsHeight(zoomRow + 1 + added) + ROWS_PAD} height={height} from={shownFrom} to={shownTo} />
             <MarkerStrip editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
+            <ShotTicks ticks={shotTimes} pps={view.pps} from={shownFrom} to={shownTo} />
             <Joins editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />
             <CutPoints cuts={cuts} open={openCut} from={shownFrom} to={shownTo} onOpen={(gap) => { setOpenCut(gap); if (gap) select(null); }} />
             <Playhead player={player} pps={view.pps} height={height} total={total} scroller={scroller} />
