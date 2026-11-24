@@ -126,7 +126,9 @@ async function makeMix(e: JobEnv, plan: ReturnType<typeof planTimeline>, inputs:
   const tracks = media && part ? windowTracks(media.tracks, part, fps) : media?.tracks ?? [];
   const sounds = [...added, ...(media ? await overlaySounds(tracks, media.videos, totalSamples, added.length, e) : [])];
   const mixing = path.join(e.workDir, `mixing.${AUDIO_EXT[format]}`);
-  const loudness = await mixAudio({ voices, sounds, totalSamples, quiet: quietRanges(doc, durationSec), loudness: e.doc.audio.loudness, format, outPath: mixing }, e, span(report, 0.5, 1));
+  // Each person's pan (utils/mix.ts) joins the mix; separate tracks (personFiles) stay as recorded.
+  const panned = voices.map((v) => ({ ...v, pan: e.doc.people[v.personId]?.mix?.pan }));
+  const loudness = await mixAudio({ voices: panned, sounds, totalSamples, quiet: quietRanges(doc, durationSec), loudness: e.doc.audio.loudness, duckDb: e.doc.audio.duckDb, format, outPath: mixing }, e, span(report, 0.5, 1));
   fs.renameSync(mixing, outPath);
   fs.writeFileSync(note, JSON.stringify({ loudness }));
   for (const v of voices) fs.rmSync(v.path, { force: true });

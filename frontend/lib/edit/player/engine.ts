@@ -99,6 +99,8 @@ export class PlayerEngine {
   private readonly takeDuration: number;
   /** Where a voiceover replaces the people (lib/edit/voiceover.ts), and the people's gain set for now. */
   private quiet: Range[] = [];
+  /** People soloed in the preview (setSolo). */
+  private solo: ReadonlySet<string> = new Set();
   private quietGain = 1;
 
   constructor(source: EditSource, doc: EditDoc) {
@@ -253,14 +255,30 @@ export class PlayerEngine {
 
   private disarm(): void { window.clearTimeout(this.armed); this.armed = 0; }
 
+  /**
+   * Hears only these people (none: everyone), for checking one voice. Preview only, as in every
+   * editor's solo: nothing is saved and the export is not changed. Added sounds are silent meanwhile.
+   */
+  setSolo(ids: ReadonlyArray<string>): void {
+    this.solo = new Set(ids);
+    this.clipSound.setSolo(this.solo);
+    this.applyMix();
+  }
+
   private applyMix(): void {
+    const soloing = this.solo.size > 0;
     for (const c of this.channels) {
       const mix = mixOf(this.doc, c.spec.personId);
+      const person = this.doc.people[c.spec.personId];
       const heard = c.spec.audible && !mix.muted;
       c.needed = (c.spec.visual && !mix.hidden) || heard;
-      c.setVolume(heard ? mix.volume : 0);
-      c.setVoice(this.doc.people[c.spec.personId]?.voice);
+      c.setVolume(heard && (!soloing || this.solo.has(c.spec.personId)) ? mix.volume : 0);
+      c.setVoice(person?.voice, person?.mix);
+      c.setPan(person?.mix?.pan ?? 0);
     }
+    this.graph.setDuck(this.doc.audio.duckDb);
+    const ctx = this.graph.ctx;
+    if (ctx && this.graph.sounds) this.graph.sounds.gain.setTargetAtTime(soloing ? 0 : 1, ctx.currentTime, 0.01);
   }
 
   /** Finds the next cut playback will cross and readies the decks on its far side: the waiting deck within a source, the active deck of a source that is about to start. */

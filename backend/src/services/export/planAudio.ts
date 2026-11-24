@@ -2,6 +2,7 @@ import { TAKE_SOUND, type EditDoc } from '../../utils/editSchema';
 import { rowKeys, rowPoints, type GainPoint } from '../../utils/clipGain';
 import { FPS, SAMPLE_RATE, samplesPerFrame, type AudioCut } from './planTimeline';
 import { isSilent } from './timing';
+import { duckOptions, panFilter } from '../../utils/mix';
 
 /**
  * The sound half of the export planner: where each stretch of a person's
@@ -159,6 +160,9 @@ function soundChain(s: PlannedSound, inputIndex: number, label: string): string 
   return `${parts.join(',')}[${label}]`;
 }
 
+/** Per-person pan (-1..1, by input order) and the ducking depth in dB. */
+export interface MixOptions { pans?: ReadonlyArray<number | undefined>; duckDb?: number }
+
 const mixOf = (labels: string[], out: string) => (labels.length === 1
   ? `[${labels[0]}]anull[${out}]`
   : `${labels.map((l) => `[${l}]`).join('')}amix=inputs=${labels.length}:normalize=0:dropout_transition=0[${out}]`);
@@ -172,12 +176,19 @@ const mixOf = (labels: string[], out: string) => (labels.length === 1
  * stretches with short fades, evaluated every 2 ms so the fade is smooth. The
  * result, `[mix]`, is exactly `totalSamples` long. Without voiceovers or quiet
  * stretches the graph is exactly what it was before they existed.
+ * `opts.pans`: each person's pan (utils/mix.ts panFilter) after their volume;
+ * `opts.duckDb`: how far the ducked sounds go down (absent: the automatic ducking).
+ * Without them the graph is unchanged too.
  */
-export function mixGraph(gains: number[], sounds: PlannedSound[], totalSamples: number, quiet: QuietRange[] = []): string {
+export function mixGraph(gains: number[], sounds: PlannedSound[], totalSamples: number, quiet: QuietRange[] = [], opts: MixOptions = {}): string {
   const f: string[] = [];
   const spoken = sounds.map((s, k) => (s.voice ? `s${k}` : '')).filter(Boolean);
   const people = spoken.length || quiet.length ? 'people' : 'speech';
-  const voiceLabels = gains.map((g, i) => { f.push(`[${i}:a:0]${STEREO},volume=${n3(g)}[p${i}]`); return `p${i}`; });
+  const voiceLabels = gains.map((g, i) => {
+    const pan = panFilter(opts.pans?.[i]);
+    f.push(`[${i}:a:0]${STEREO},volume=${n3(g)}${pan ? `,${pan}` : ''}[p${i}]`);
+    return `p${i}`;
+  });
   if (voiceLabels.length) f.push(mixOf(voiceLabels, people));
   else f.push(`anullsrc=r=${SAMPLE_RATE}:cl=stereo,atrim=end_sample=${totalSamples},${STEREO}[${people}]`);
   if (people === 'people') {
@@ -191,7 +202,7 @@ export function mixGraph(gains: number[], sounds: PlannedSound[], totalSamples: 
   if (ducked.length) {
     f.push('[speech]asplit=2[speechOut][key]');
     f.push(mixOf(ducked, 'toDuck'));
-    f.push('[toDuck][key]sidechaincompress=threshold=0.02:ratio=8:attack=40:release=600[ducked]');
+    f.push(`[toDuck][key]sidechaincompress=${duckOptions(opts.duckDb)}[ducked]`);
     finals.push('ducked');
   } else f.push('[speech]anull[speechOut]');
   f.push(mixOf(finals, 'sum'));

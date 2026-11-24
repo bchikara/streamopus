@@ -9,6 +9,7 @@ import { sanitizeLook, sanitizeTransitions, type EditTransition, type Transition
 import { clampFreeze, clampSpeed, editedLength } from './clipTime';
 import { MAX_KEY_GAIN, MAX_VOLUME_KEYS, type VolumeKey } from './clipGain';
 import { sanitizeVoice, type VoiceFx } from './voiceFx';
+import { sanitizeDuckDb, sanitizeMix, type PersonMix } from './mix';
 import { sanitizeImageLook, sanitizeKeys, type ImageLook, type OverlayKey } from './keyframes';
 import { EVERYONE, MAX_ANGLES, type EditAngle } from './angles';
 
@@ -42,6 +43,7 @@ export interface EditPerson {
   /** Colour and framing of their camera and shared screen (utils/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
   /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
   /** Voice EQ preset and noise gate (utils/voiceFx.ts); absent when untouched. */ voice?: VoiceFx;
+  /** Pan, three-band EQ and compressor (utils/mix.ts); absent when untouched. */ mix?: PersonMix;
 }
 export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
 /** `enter`/`exit`: entry and exit animations (utils/overlayMotion.ts), kept within the span. */
@@ -76,8 +78,11 @@ export interface EditDoc {
   sounds: EditSound[];
   /** Look, fixes and hidden words (utils/captionSchema.ts). */
   captions: EditCaptions;
-  /** `enhance`: sound clean-up on each voice (services/cleanSound/); `enhanceLevel`: how strong, light when absent. */
-  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean; enhanceLevel?: 'light' | 'strong' };
+  /**
+   * `enhance`: sound clean-up on each voice (services/cleanSound/); `enhanceLevel`: how strong, light when absent.
+   * `duckDb`: how far ducked sounds go down under speech (utils/mix.ts); absent for the automatic ducking.
+   */
+  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; duckDb?: number };
   /**
    * Other takes and added files of the same show that clips play from (absent when there are none).
    * SOURCE time is one axis for every source: the edit's own take sits at 0 and each added source at
@@ -254,6 +259,8 @@ export function sourceRanges(duration: number, sources: ReadonlyArray<EditSource
   return [{ id: null, at: 0, end: duration }, ...(sources ?? []).map((s) => ({ id: s.id, at: s.at, end: round3(s.at + s.dur) }))];
 }
 
+const duckOf = (raw: unknown): { duckDb?: number } => { const db = sanitizeDuckDb(raw); return db === undefined ? {} : { duckDb: db }; };
+
 function people(raw: unknown): Record<string, EditPerson> {
   const out: Record<string, EditPerson> = {};
   if (!isObject(raw)) return out;
@@ -271,6 +278,8 @@ function people(raw: unknown): Record<string, EditPerson> {
     if (bySource) p.bySource = bySource;
     const voice = sanitizeVoice(value.voice);
     if (voice) p.voice = voice;
+    const mix = sanitizeMix(value.mix);
+    if (mix) p.mix = mix;
     out[key.toLowerCase()] = p;
   }
   return out;
@@ -433,7 +442,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       overlays: overlays(list(input.overlays), extent),
       sounds: sounds(list(input.sounds), extent, kept, ranges),
       captions: sanitizeCaptions(input.captions, extent),
-      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}) },
+      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}), ...duckOf(audio.duckDb) },
       // Only present when used, so an edit of one take is stored (and hashed) exactly as before.
       ...(added.length ? { sources: added } : {}),
       ...withZooms(input.zooms, extent),
