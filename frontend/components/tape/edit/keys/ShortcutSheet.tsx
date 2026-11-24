@@ -88,6 +88,14 @@ export function ShortcutSheet({ keymap, onClose }: { keymap: Keymap; onClose: ()
     close.current?.focus();
     return () => before?.focus?.();
   }, []);
+  // Escape closes the sheet wherever focus is: a reset button disappears once nothing is changed, and focus then
+  // falls to the page, where the dialog's own key handler would never hear it.
+  useEffect(() => {
+    if (recording) return;
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [recording, onClose]);
   // Focus follows a row that starts recording, so its key press lands on it.
   useEffect(() => { if (recording && !recording.problem) document.querySelector<HTMLButtonElement>(`[data-action="${recording.id}"] [data-testid="shortcut-record"]`)?.focus(); }, [recording]);
   const q = query.trim().toLowerCase();
@@ -97,7 +105,6 @@ export function ShortcutSheet({ keymap, onClose }: { keymap: Keymap; onClose: ()
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-6" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" data-testid="shortcut-sheet"
-        onKeyDown={(e) => { if (e.key === 'Escape' && !recording) { e.stopPropagation(); onClose(); } }}
         className={`${DIALOG} flex max-h-full w-full max-w-[880px] flex-col p-6`}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-tape-display text-[22px] font-medium tracking-[-0.02em]">Keyboard shortcuts</h2>

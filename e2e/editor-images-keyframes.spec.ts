@@ -125,9 +125,10 @@ test('images and keyframes: picture from Media, Ken Burns boxes, keyframes on th
     await expect(page.getByTestId('kb-end')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('kb-boxes.png') });
     const b = (await start.boundingBox())!;
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    // Grab the start box by its own edge: the smaller end box sits inside it, on top, in the middle.
+    await page.mouse.move(b.x + b.width * 0.03, b.y + b.height / 2);
     await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2 - 60, b.y + b.height / 2 - 40, { steps: 8 });
+    await page.mouse.move(b.x + b.width * 0.03 - 60, b.y + b.height / 2 - 40, { steps: 8 });
     await page.mouse.up();
     // Zoom the end box in from its corner.
     const e = (await page.getByTestId('kb-end').locator('[data-handle="zoom"]').boundingBox())!;
@@ -140,7 +141,9 @@ test('images and keyframes: picture from Media, Ken Burns boxes, keyframes on th
     doc = await storedDoc(page, editId) as typeof doc;
     const look = doc.clips[1].image as { fill?: boolean; from: { x: number; y: number; z: number }; to: { z: number } };
     expect(look.fill).toBe(true);
-    expect(look.from.x).toBeLessThan(0.5);
+    // A 4:3 picture filled into 16:9 already spans the full width at the start zoom: the drag can only move it up.
+    expect(look.from.x).toBeCloseTo(0.5, 3);
+    expect(look.from.y).toBeLessThan(0.5);
     expect(look.to.z).toBeGreaterThan(1.3);
     await seek(page, 2.01);
     await expect.poll(() => stillView(page)).not.toBeNull();
@@ -210,6 +213,9 @@ test('images and keyframes: picture from Media, Ken Burns boxes, keyframes on th
       const got = redAt(out, f);
       const w = want(f);
       process.stdout.write(`[image] frame ${f}: marker ${JSON.stringify(got)} want ${JSON.stringify(w)}\n`);
+      // By the end the camera has moved past the marker: where the maths puts it off the frame, none is drawn.
+      const onFrame = w.x > 10 && w.x < 1270 && w.y > 10 && w.y < 710;
+      if (!onFrame) { expect(got).toBeNull(); continue; }
       expect(got).not.toBeNull();
       if (got) expect(Math.hypot(got.x - w.x, got.y - w.y)).toBeLessThan(3);
     }
