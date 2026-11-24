@@ -15,6 +15,7 @@ import { Preview } from './preview/Preview';
 import { timelineNeeds } from './timeline/geometry';
 import { overlayLanes } from './timeline/Rows';
 import { punchRows } from './timeline/PunchRow';
+import { angleRows } from './multicam/AngleRow';
 import { Timeline } from './timeline/Timeline';
 import type { TimelineView } from './timeline/useTimelineView';
 import { ConflictBar, TopBar } from './TopBar';
@@ -109,6 +110,7 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
     if (selection?.kind === 'range' && selection.to > total + 0.001) setSelection(null);
     if (selection?.kind === 'overlay' && !store.doc.overlays.some((o) => o.id === selection.id)) setSelection(null);
     if (selection?.kind === 'layout' && !store.doc.layouts.some((l) => l.id === selection.id)) setSelection(null);
+    if (selection?.kind === 'angle' && !(store.doc.angles ?? []).some((l) => l.id === selection.id)) setSelection(null);
     if (selection?.kind === 'sound' && !store.doc.sounds.some((s) => s.id === selection.id)) setSelection(null);
     if (selection?.kind === 'join' && !store.doc.clips.slice(1).some((c) => c.id === selection.id)) setSelection(null);
     if (selection?.kind === 'marker' || selection?.kind === 'many') {
@@ -140,7 +142,7 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   useEditorKeys(editor, view, toggleHelp, help || adding);
   const Panel = (SIDE_PANELS.find((p) => p.id === panel) ?? SIDE_PANELS[0]).Panel;
   // The timeline grows by itself for the first rows of added sources (up to four), so they are seen without scrolling; past that it scrolls.
-  const timelineShown = Math.max(timelineH, editor ? timelineNeeds(sources.people.length, Math.min(4, overlayLanes(editor).count) + punchRows(store.doc)) + soundsHeight(Math.min(2, soundLanes(store.doc).count)) : 0);
+  const timelineShown = Math.max(timelineH, editor ? timelineNeeds(sources.people.length, Math.min(4, overlayLanes(editor).count) + punchRows(store.doc) + angleRows(editor)) + soundsHeight(Math.min(2, soundLanes(store.doc).count)) : 0);
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">

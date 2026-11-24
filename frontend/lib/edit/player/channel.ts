@@ -25,12 +25,20 @@ export type ChannelStatus = 'loading' | 'buffering' | 'ready' | 'absent' | 'fail
 /** A file's channel id; an added source's files carry its id in front, since the same person can be in several sources. */
 export const channelId = (personId: string, kind: ChannelKind, src: string | null = null) => `${src ? `${src}~` : ''}${personId}:${kind}`;
 
-/** Every file the preview plays of one source. A camera file is heard only when the person has no separate voice file. */
+/** A person's other camera (multicam angle `index`, 1 and up); the main camera keeps `channelId(..., 'camera')`. */
+export const angleChannelId = (personId: string, index: number, src: string | null = null) => `${channelId(personId, 'camera', src)}${index}`;
+
+/**
+ * Every file the preview plays of one source. A camera file is heard only when the person has no separate voice file.
+ * A person's other cameras play too, silent and always in step (lib/edit/angles.ts): a switch is then a swap of
+ * pictures already playing, never a seek (Premiere and Final Cut play every angle of a multicam clip at once).
+ */
 export function channelsOf(source: EditSource, src: string | null = null, offset = 0): ChannelSpec[] {
   const out: ChannelSpec[] = [];
   const at = { src, offset };
   for (const p of source.people) {
     if (p.video) out.push({ id: channelId(p.id, 'camera', src), personId: p.id, kind: 'camera', ref: p.video, visual: true, audible: !p.audio && p.video.hasAudio === true, ...at });
+    if (p.video) (p.angles ?? []).forEach((ref, i) => out.push({ id: angleChannelId(p.id, i + 1, src), personId: p.id, kind: 'camera', ref, visual: true, audible: false, ...at }));
     if (p.screen) out.push({ id: channelId(p.id, 'screen', src), personId: p.id, kind: 'screen', ref: p.screen, visual: true, audible: p.screen.hasAudio === true, ...at });
     if (p.audio) out.push({ id: channelId(p.id, 'voice', src), personId: p.id, kind: 'voice', ref: p.audio, visual: false, audible: true, ...at });
   }

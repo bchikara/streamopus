@@ -73,6 +73,10 @@ export const ACTIONS: ReadonlyArray<Action> = [
   { id: 'view.zoomOut', group: 'Timeline', label: 'Zoom out', keys: both('-', '_') },
   { id: 'view.fit', group: 'Timeline', label: 'Show the whole edit', keys: each(['shift+z'], ['\\']) },
   { id: 'help.keys', group: 'Timeline', label: 'Keyboard shortcuts', keys: both('?') },
+  // Multicam (Final Cut, DaVinci): a number cuts to that angle at the playhead, Option+number switches the shot there with no cut.
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): Action => ({ id: `angle.cut${n}`, group: 'Multicam', label: `Cut to camera ${n} at the playhead`, keys: both(String(n)) })),
+  { id: 'angle.cut0', group: 'Multicam', label: 'Cut back to the layout at the playhead', keys: both('0') },
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): Action => ({ id: `angle.switch${n}`, group: 'Multicam', label: `Switch this shot to camera ${n} (no cut)`, keys: both(`alt+${n}`) })),
 ];
 
 export const GROUPS = [...new Set(ACTIONS.map((a) => a.group))];

@@ -10,6 +10,7 @@ import { clampFreeze, clampSpeed, editedLength } from './clipTime';
 import { MAX_KEY_GAIN, MAX_VOLUME_KEYS, type VolumeKey } from './clipGain';
 import { sanitizeVoice, type VoiceFx } from './voiceFx';
 import { sanitizeImageLook, sanitizeKeys, type ImageLook, type OverlayKey } from './keyframes';
+import { EVERYONE, MAX_ANGLES, type EditAngle } from './angles';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -87,6 +88,8 @@ export interface EditDoc {
   sources?: EditSourceRef[];
   /** Punch-ins: a zoom on a stretch of SOURCE time (utils/picture.ts); absent when there are none. */
   zooms?: EditZoom[];
+  /** Multicam switches, anchored to SOURCE time (utils/angles.ts); absent when there are none, so an old edit hashes as before. */
+  angles?: EditAngle[];
   /** Transitions at cuts (utils/editTransitions.ts), one per clip they lead into; absent when there are none. */
   transitions?: EditTransition[];
   /** The transition "Add" and "Apply to all" use, when the user chose one (else a 0.5 s cross dissolve). */
@@ -353,6 +356,26 @@ function transitionKeys(input: Raw, kept: EditClip[]): Pick<EditDoc, 'transition
   return { ...(transitions.length ? { transitions } : {}), ...(look ? { transitionDefault: look } : {}) };
 }
 
+/**
+ * Multicam switches, only when there are some: held to the source axis, a camera's track id or EVERYONE,
+ * in time order, one per moment (the last sent wins), no switch repeating the one before it.
+ */
+function withAngles(raw: unknown, extent: number): { angles?: EditAngle[] } {
+  if (!Array.isArray(raw)) return {};
+  const id = idMaker();
+  const byAt = new Map<number, EditAngle>();
+  for (const item of raw.slice(0, MAX_ANGLES)) {
+    if (!isObject(item) || !finite(item.at) || typeof item.cam !== 'string') continue;
+    const cam = item.cam === EVERYONE ? EVERYONE : PERSON_ID.test(item.cam) ? item.cam.toLowerCase() : '';
+    if (!cam) continue;
+    const at = clamp(item.at, 0, extent);
+    byAt.set(at, { id: id(item.id), at, cam });
+  }
+  const out: EditAngle[] = [];
+  for (const a of [...byAt.values()].sort((x, y) => x.at - y.at)) if (out.length ? out[out.length - 1].cam !== a.cam : a.cam !== EVERYONE) out.push(a);
+  return out.length ? { angles: out } : {};
+}
+
 /** Punch-ins, only when there are some (so an edit without them hashes as before). */
 function withZooms(raw: unknown, extent: number): { zooms?: EditZoom[] } {
   const zooms = sanitizeZooms(raw, extent);
@@ -414,6 +437,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       // Only present when used, so an edit of one take is stored (and hashed) exactly as before.
       ...(added.length ? { sources: added } : {}),
       ...withZooms(input.zooms, extent),
+      ...withAngles(input.angles, extent),
       ...transitionKeys(input, kept),
       ...withMarkers(input.markers, extent),
       ...(EXPORT_PRESETS.includes(input.exportPreset as (typeof EXPORT_PRESETS)[number]) ? { exportPreset: input.exportPreset as (typeof EXPORT_PRESETS)[number] } : {}),

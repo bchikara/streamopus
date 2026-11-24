@@ -8,6 +8,7 @@ import type { EditZoom, Picture } from '../../utils/picture';
 import { audioJoins, framedTransitions, withTransitions, type AudioJoin, type TransitionPiece } from './planTransitions';
 import { editedLength, isFreeze, sameRun, type ClipTiming } from '../../utils/clipTime';
 import { isPlain, sameTiming, srcAtFrame, timingKeys, timingOfClip, type Timing } from './timing';
+import { shotAt, sortedAngles, type EditAngle } from '../../utils/angles';
 
 /**
  * The first half of the export planner: an EditDoc and the take it edits
@@ -222,15 +223,35 @@ function tilesFor(seats: PlanSeat[], layout: EditLayout, format: EditDoc['format
   return tiles.sort((a, b) => a.z - b.z).map(({ z: _z, ...tile }) => tile);
 }
 
-/** The frames of a run where the layout changes, with the layout from there. */
-function layoutMarks(doc: EditDoc, cut: AudioCut, fps: number = FPS): Map<number, EditLayout> {
-  const marks = new Map<number, EditLayout>([[0, layoutAt(doc, cut.srcStart)]]);
+/** Each camera of a source's people shown (main camera and other angles) to its person, for multicam switches (utils/angles.ts). */
+export function cameraOwners(source: Pick<EditSource, 'people'>, doc: EditDoc): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const p of source.people) {
+    if (hidden(doc, p.id) || !p.video) continue;
+    out.set(p.video.trackId, p.id);
+    for (const a of p.angles ?? []) out.set(a.trackId, p.id);
+  }
+  return out;
+}
+
+/** What the picture is at a moment: the layout shown and each person's camera. */
+interface View { layout: EditLayout; cams: Map<string, string> }
+function viewAt(doc: EditDoc, angles: EditAngle[], owners: ReadonlyMap<string, string>, source: number): View {
+  const shot = shotAt(angles, owners, source);
+  const base = layoutAt(doc, source);
+  return { layout: shot.solo ? { id: base.id, at: base.at, kind: 'solo', focus: shot.solo } : base, cams: shot.cams };
+}
+
+/** The frames of a run where the layout or the camera changes, with the SOURCE moment whose view holds from there. */
+function viewMarks(doc: EditDoc, cut: AudioCut, fps: number = FPS): Map<number, number> {
+  const marks = new Map<number, number>([[0, cut.srcStart]]);
+  const changes = [...doc.layouts.map((l) => l.at), ...(doc.angles ?? []).map((a) => a.at)];
   if (isPlain(cut)) {
     const srcEnd = cut.srcStart + cut.frames / fps;
-    for (const l of doc.layouts) {
-      if (l.at <= cut.srcStart + EPS || l.at >= srcEnd - EPS) continue;
-      const at = Math.min(cut.frames - 1, Math.max(1, Math.round((l.at - cut.srcStart) * fps)));
-      marks.set(at, layoutAt(doc, l.at));
+    for (const t of changes) {
+      if (t <= cut.srcStart + EPS || t >= srcEnd - EPS) continue;
+      const at = Math.min(cut.frames - 1, Math.max(1, Math.round((t - cut.srcStart) * fps)));
+      marks.set(at, t);
     }
     return marks;
   }
@@ -239,26 +260,36 @@ function layoutMarks(doc: EditDoc, cut: AudioCut, fps: number = FPS): Map<number
   const lo = Math.min(cut.srcStart, end);
   const hi = Math.max(cut.srcStart, end);
   const per = Math.abs(cut.speed ?? 1);
-  for (const l of cut.still ? [] : doc.layouts) {
-    if (l.at <= lo + EPS || l.at >= hi - EPS) continue;
-    const at = Math.min(cut.frames - 1, Math.max(1, Math.round((Math.abs(l.at - cut.srcStart) / per) * fps)));
-    marks.set(at, layoutAt(doc, cut.reverse ? l.at - 2 * EPS : l.at));
+  for (const t of cut.still ? [] : changes) {
+    if (t <= lo + EPS || t >= hi - EPS) continue;
+    const at = Math.min(cut.frames - 1, Math.max(1, Math.round((Math.abs(t - cut.srcStart) / per) * fps)));
+    marks.set(at, cut.reverse ? t - 2 * EPS : t);
   }
   return marks;
 }
 
-/** A run split wherever the layout changes inside it. */
-function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: Canvas, fps: number): Segment[] {
-  const marks = layoutMarks(doc, cut, fps);
+/** The seats with each person's camera of the moment (their main camera unless a switch chose another). */
+const onCams = (seats: PlanSeat[], cams: ReadonlyMap<string, string>): PlanSeat[] => (cams.size === 0 ? seats : seats.map((s) => {
+  const cam = s.kind === 'camera' ? cams.get(s.personId) : undefined;
+  return cam && cam !== s.trackId ? { ...s, trackId: cam } : s;
+}));
+
+/** A run split wherever the layout or the camera changes inside it. */
+function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: Canvas, fps: number, owners: ReadonlyMap<string, string> = new Map()): Segment[] {
+  const marks = viewMarks(doc, cut, fps);
+  const angles = sortedAngles(doc.angles);
   const starts = [...marks.keys()].sort((a, b) => a - b);
-  return starts.map((at, i) => ({
-    startFrame: cut.startFrame + at,
-    frames: (starts[i + 1] ?? cut.frames) - at,
-    srcStart: srcAtFrame(cut, at, fps),
-    offset: cut.offset,
-    tiles: tilesFor(seats, marks.get(at) as EditLayout, doc.format, canvas),
-    ...timingKeys(cut),
-  }));
+  return starts.map((at, i) => {
+    const view = viewAt(doc, angles, owners, marks.get(at) as number);
+    return {
+      startFrame: cut.startFrame + at,
+      frames: (starts[i + 1] ?? cut.frames) - at,
+      srcStart: srcAtFrame(cut, at, fps),
+      offset: cut.offset,
+      tiles: tilesFor(onCams(seats, view.cams), view.layout, doc.format, canvas),
+      ...timingKeys(cut),
+    };
+  });
 }
 
 /** An image clip: one tile over the whole canvas drawing the picture (stillGraph.ts). */
@@ -289,13 +320,14 @@ export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resol
   const all = asSources(sources);
   const canvas = canvasFor(doc.format, resolution);
   const seats = new Map(all.map((src) => [src.key, seatsOf(src, doc, src.at > 0 ? src.key : null)]));
+  const owners = new Map(all.map((src) => [src.key, cameraOwners(src, doc)]));
   const cuts = frameCuts(doc, all, fps);
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
   const placed = framedTransitions(doc, all, cuts, fps);
   const stills = new Map(all.filter((s) => s.still).map((s) => [s.key, s.still as NonNullable<PlanSource['still']>]));
   const segments = withTransitions(splitForPunches(doc, merged(cuts.flatMap((cut) => {
     const still = stills.get(cut.source);
-    return still ? [stillSegment(cut, still, canvas, fps)] : segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas, fps);
+    return still ? [stillSegment(cut, still, canvas, fps)] : segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas, fps, owners.get(cut.source));
   }), fps), fps), placed, fps);
   return {
     canvas, totalFrames, durationSec: totalFrames / fps, segments, cuts, voices: voicesOf(all, doc), skipped: skippedOf(doc), joins: audioJoins(placed, fps),
