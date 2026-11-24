@@ -15,6 +15,9 @@ import { useCleanup, type CleanupFetcher } from './useCleanup';
 import { useFind, useFindRequest, type CorrectWords } from './useFind';
 import { useMoveWords } from './useMoveWords';
 import { plural, useWordActions } from './usePanelActions';
+import { FixBars, useTextFixes } from './TextFixes';
+import type { SpeakerTools } from './fixHistory';
+import { useFillerLookup, useRemoveFiller, useShowFillers } from './useFillers';
 
 /**
  * Edit by reading. The take's transcript, by speaker turn; deleting words
@@ -35,9 +38,13 @@ import { plural, useWordActions } from './usePanelActions';
  * Self-contained: no fetching, no player. Everything comes in as props, and
  * every change goes out through `onChange(nextDoc, label)` as one undo step.
  * Word spelling fixes go out through `onCorrect` (the take's transcript, not
- * the edit). Renaming speakers: `speakers` maps a word's speaker label to the
- * name to show. Other languages: turns, search and silences work for any
- * language; the filler list is English only (backend utils/cleanupDetect.ts).
+ * the edit), with Correct (double click, F2) for one word or all that say
+ * the same; renaming and merging speakers through `speakerTools`; both keep
+ * their own undo (TextFixes.tsx), since they change the take, not the edit.
+ * `speakers` maps a word's speaker to the name to show. "Show fillers" marks
+ * Clean up's filler words in the text with a one-click cut (useFillers.ts).
+ * Other languages: turns, search and silences work for any language; the
+ * filler list is English only (backend utils/cleanupDetect.ts).
  */
 
 export interface TranscriptPanelProps {
@@ -69,15 +76,22 @@ export interface TranscriptPanelProps {
   onPickRange?: (range: EditedRange | null) => void;
   /** Words picked on the timeline (a range there), to select here. */
   picked?: WordRange | null;
+  /** Filler words as [first word, word count] (sent with the transcript); without it there is no Show fillers. */
+  fillers?: ReadonlyArray<readonly [number, number]>;
+  /** Renaming and merging speakers; without it speaker names are plain text. */
+  speakerTools?: SpeakerTools;
 }
 
 type Tab = 'transcript' | 'cleanup';
-interface Notice { text: string; undo?: () => void }
+interface NoticeAction { label: string; run: () => void }
+interface Notice { text: string; action?: NoticeAction }
+type SayFn = (text: string, act?: (() => void) | NoticeAction) => void;
 
-function useNotice(): [Notice | null, (text: string, undo?: () => void) => void] {
+/** One line of news under the text, with at most one way back (Undo, or Redo after an undo). */
+function useNotice(): [Notice | null, SayFn] {
   const [notice, setNotice] = useState<Notice | null>(null);
-  useEffect(() => { if (!notice) return; const t = window.setTimeout(() => setNotice(null), notice.undo ? 8000 : 3200); return () => window.clearTimeout(t); }, [notice]);
-  return [notice, useCallback((text: string, undo?: () => void) => setNotice({ text, undo }), [])];
+  useEffect(() => { if (!notice) return; const t = window.setTimeout(() => setNotice(null), notice.action ? 8000 : 3200); return () => window.clearTimeout(t); }, [notice]);
+  return [notice, useCallback((text, act) => setNotice({ text, action: typeof act === 'function' ? { label: 'Undo', run: act } : act }), [])];
 }
 
 /** Keeps the timeline's selection the same as the text's: words picked here select their stretch there, and a range picked there selects its words here. */
@@ -123,6 +137,10 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
   const find = useFind({ words, doc, opts, view, select: setSelection, from: Math.max(0, range?.from ?? active), onChange, onCorrect: props.onCorrect, say });
   const { remove, restore, copy } = useWordActions({ words, doc, map, opts, range, counts, onChange, say });
   const moves = useMoveWords({ words, doc, opts, range, fallback: active, onChange, say });
+  const fixes = useTextFixes({ words, onCorrect: props.onCorrect, speakers: props.speakerTools, say });
+  const [showFillers, setShowFillers] = useShowFillers();
+  const fillers = useFillerLookup(words.length, props.fillers, showFillers);
+  const removeFiller = useRemoveFiller({ words, doc, map, opts, fillers, onChange, say });
   const focusFind = useCallback(() => { setTab('transcript'); searchInput.current?.focus(); searchInput.current?.select(); }, []);
   useFindRequest(focusFind);
   useEffect(() => setReviewing(false), [find.query, find.options]);
@@ -142,6 +160,12 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
           </div>
         )}
         {tab === 'transcript' && !empty && <FindBar find={find} input={searchInput} onLeave={() => view.current?.focus()} onReview={() => setReviewing(true)} />}
+        {tab === 'transcript' && !empty && props.fillers && props.fillers.length > 0 && (
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-[#4A4E55]">
+            <input type="checkbox" data-testid="show-fillers" checked={showFillers} onChange={(e) => setShowFillers(e.target.checked)} className="size-4 accent-black" />
+            Show fillers ({props.fillers.length})
+          </label>
+        )}
       </div>
       {tab === 'cleanup' ? (
         <CleanupView cleanup={found} words={words} doc={doc} map={map} duration={duration} minKeepSec={minKeepSec} onChange={onChange} onPlay={onPlayFrom ?? onSeek} onSay={say} sourceOf={sourceOf} />
@@ -150,15 +174,18 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
       ) : (
         <TranscriptView handle={view} words={words} turns={turns} map={map} uid={uid} nameOf={nameOf} active={active} selection={selection} onSelect={setSelection}
           matches={find.matches} current={find.matches[find.current] ?? null} onSeek={onSeek} onRemove={remove} onRestore={restore} onCopy={copy} onFind={focusFind}
-          onCut={moves.cut} onPaste={moves.paste} onMove={moves.move} onNudge={moves.nudge} jumps={jumps} />
+          onCut={moves.cut} onPaste={moves.paste} onMove={moves.move} onNudge={moves.nudge} jumps={jumps}
+          fillers={fillers?.starts ?? null} onRemoveFiller={removeFiller} onCorrectWord={props.onCorrect ? fixes.correct : undefined} onSpeaker={props.speakerTools ? fixes.editSpeaker : undefined} />
       )}
+      {tab === 'transcript' && <FixBars fixes={fixes} words={words} speakers={props.speakerTools} />}
       <div className="flex min-h-[52px] items-center gap-2 border-t border-[#E3E5E8] bg-white px-3 py-2">
         <p role="status" aria-live="polite" data-testid="transcript-status" className="min-w-0 flex-1 text-[12px] leading-snug text-[#4A4E55]">
           {notice?.text || (tab === 'transcript' && range && counts ? `${plural(range.to - range.from + 1)} · ${spoken(seconds)}${where}` : tab === 'transcript' && !empty ? 'Select words, then press Delete to remove them or drag them to move them.' : '')}
         </p>
-        {notice?.undo && <button type="button" data-testid="transcript-undo" className={`${BTN_SECONDARY} !px-3 !py-1.5 !text-[13px]`} onClick={() => { notice.undo?.(); say('Undoing…'); }}>Undo</button>}
-        {!notice?.undo && tab === 'transcript' && range && counts && (
+        {notice?.action && <button type="button" data-testid="transcript-undo" className={`${BTN_SECONDARY} !px-3 !py-1.5 !text-[13px]`} onClick={() => { notice.action?.run(); say(`${notice.action?.label === 'Redo' ? 'Redoing' : 'Undoing'}…`); }}>{notice.action.label}</button>}
+        {!notice?.action && tab === 'transcript' && range && counts && (
           <>
+            {props.onCorrect && range.from === range.to && <button type="button" data-testid="transcript-correct" className={`${BTN_SECONDARY} !px-3 !py-1.5 !text-[13px]`} onClick={() => fixes.correct(range.from)}>Correct <kbd className={KBD}>F2</kbd></button>}
             {counts.removed + counts.partial > 0 && <button type="button" className={`${BTN_SECONDARY} !px-3 !py-1.5 !text-[13px]`} onClick={restore}>Restore <kbd className={KBD}>R</kbd></button>}
             {counts.kept + counts.partial > 0 && <button type="button" className={`${BTN_PRIMARY_SM} !px-3 !text-[13px]`} onClick={remove}>Remove <kbd className={KBD}>Del</kbd></button>}
           </>

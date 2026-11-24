@@ -11,7 +11,9 @@ import type { Editor, Selection } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { TranscriptPanel } from './TranscriptPanel';
 import { useCleanupFetcher } from './useTranscriptData';
-import { correctEditWords, retryEditWords, useEditWords, type WordPart } from '../captions/takeWords';
+import { correctEditWords, retryEditWords, saveSpeakers, takeSpeakers, useEditWords, type WordPart } from '../captions/takeWords';
+import { speakerViews, type SpeakerEntry } from '@/lib/edit/speakers';
+import type { SpeakerTools } from './fixHistory';
 
 /**
  * The transcript panel inside the editor (listed in ../panels.ts): fetches
@@ -20,7 +22,9 @@ import { correctEditWords, retryEditWords, useEditWords, type WordPart } from '.
  * each source's transcript (captions/takeWords.ts). The text selection and
  * the timeline agree: words picked here select their stretch of the timeline
  * (when they play in one stretch), and a range picked on the timeline selects
- * its words here.
+ * its words here. Speaker names and merges are saved on the source the
+ * words came from (captions/takeWords.ts saveSpeakers), so captions, files
+ * and the Library show them too.
  */
 
 /** The timeline's selection and the words it covers, without echoing back what the text itself picked. */
@@ -53,6 +57,25 @@ function editedFor(doc: EditDoc, source: number): number {
 }
 
 const NO_WORDS: TextWord[] = [];
+
+/** Renaming and merging speakers, each on the transcript of the source the word belongs to; undo puts the list back as it was. */
+function useSpeakerTools(parts: ReadonlyArray<WordPart>, words: ReadonlyArray<TextWord>): SpeakerTools {
+  return useMemo(() => {
+    const partOf = (i: number) => parts.find((p) => i >= p.from && i < p.from + p.count);
+    return {
+      at: (i) => { const p = partOf(i); return p ? speakerViews(words.slice(p.from, p.from + p.count), takeSpeakers(p.id)) : []; },
+      save: async (i, change) => {
+        const p = partOf(i);
+        if (!p) return 'That word is not in a transcript.';
+        const before = takeSpeakers(p.id);
+        const after = await saveSpeakers(p.id, change);
+        if (typeof after === 'string') return after;
+        const put = async (list: SpeakerEntry[]) => { const r = await saveSpeakers(p.id, { speakers: list }); return typeof r === 'string' ? r : null; };
+        return { undo: () => put(before), redo: () => put(after) };
+      },
+    };
+  }, [parts, words]);
+}
 
 /**
  * Clean-up for every source of the edit, not only the take: the added sources' ids to ask about, and how to
@@ -103,6 +126,7 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   const onCorrect = useCallback((changes: WordChange[]) => correctEditWords(parts, changes), [parts]);
   const words = load.state === 'ready' ? load.words : NO_WORDS;
   const shared = useSharedSelection(editor, words);
+  const speakerTools = useSpeakerTools(parts, words);
 
   if (load.state === 'loading') return <p role="status" className={NOTE}>Loading the transcript…</p>;
   if (load.state === 'failed') {
@@ -115,5 +139,6 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   }
   const none = load.state === 'none';
   const note = none ? (load.making ? transcribingNote(source.duration) :'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
-  return <TranscriptPanel words={words} emptyNote={note} onCorrect={onCorrect} onPickRange={shared.onPickRange} picked={shared.picked} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} sourceOf={sourceOf} />;
+  return <TranscriptPanel words={words} emptyNote={note} onCorrect={onCorrect} onPickRange={shared.onPickRange} picked={shared.picked} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} sourceOf={sourceOf}
+    fillers={load.state === 'ready' ? load.fillers : undefined} speakerTools={speakerTools} />;
 }

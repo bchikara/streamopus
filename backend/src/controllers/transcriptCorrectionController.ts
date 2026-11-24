@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Project, Recording } from '../models/Project';
-import { Transcript } from '../models/Transcript';
+import { Transcript, type ITranscript } from '../models/Transcript';
 import { logger } from '../utils/logger';
+import { applySpeakerChange, cleanSpeakerList, readSpeakerChange, speakerLabels, type SpeakerEntry } from '../utils/speakerNames';
 
 /**
  * PATCH /api/recordings/:id/transcript/words: the owner corrects what
@@ -46,14 +47,19 @@ export function readChanges(body: unknown): Change[] | string {
   return out;
 }
 
+/** The take's transcript when the take is the caller's, else null (answered 404 the same either way). */
+async function ownedTranscript(req: Request): Promise<ITranscript | null> {
+  const id = req.params.id;
+  const recording = mongoose.Types.ObjectId.isValid(id) ? await Recording.findById(id).select('projectId') : null;
+  const owned = recording && (await Project.exists({ _id: recording.projectId, userId: req.user?.userId }));
+  return owned ? Transcript.findOne({ recordingId: recording._id }) : null;
+}
+
 export const correctTranscriptWords = async (req: Request, res: Response): Promise<void> => {
   try {
     const changes = readChanges(req.body);
     if (typeof changes === 'string') { res.status(400).json({ success: false, message: changes }); return; }
-    const id = req.params.id;
-    const recording = mongoose.Types.ObjectId.isValid(id) ? await Recording.findById(id).select('projectId') : null;
-    const owned = recording && (await Project.exists({ _id: recording.projectId, userId: req.user?.userId }));
-    const t = owned ? await Transcript.findOne({ recordingId: recording._id }) : null;
+    const t = await ownedTranscript(req);
     if (!t) { res.status(404).json({ success: false, message: 'Not found' }); return; }
 
     for (const c of changes) {
@@ -74,5 +80,34 @@ export const correctTranscriptWords = async (req: Request, res: Response): Promi
   } catch (error) {
     logger.error('correctTranscriptWords failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the correction' });
+  }
+};
+
+/**
+ * PATCH /api/recordings/:id/transcript/speakers: the owner names a speaker
+ * or says two labels are the same person (utils/speakerNames.ts). Body
+ * { id, name?, sameAs? }: `name` null goes back to the label, `sameAs` null
+ * splits a merged label off again; { speakers: [...] } puts back a whole
+ * list as it was (undo and redo). The words keep their labels (who talks
+ * when and the multitrack files still match them); every screen and file
+ * that shows the transcript shows the chosen name. Answers the full list.
+ */
+export const updateTranscriptSpeakers = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const whole = (req.body as { speakers?: unknown } | null)?.speakers;
+    const change = whole === undefined ? readSpeakerChange(req.body) : null;
+    if (typeof change === 'string') { res.status(400).json({ success: false, message: change }); return; }
+    const t = await ownedTranscript(req);
+    if (!t) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    const labels = new Set(speakerLabels(t.words));
+    const plain = (t.speakers ?? []).map((e) => ({ id: e.id, ...(e.name ? { name: e.name } : {}), ...(e.sameAs ? { sameAs: e.sameAs } : {}) }));
+    const next: SpeakerEntry[] | string = change ? applySpeakerChange(plain, labels, change) : cleanSpeakerList(whole, labels);
+    if (typeof next === 'string') { res.status(400).json({ success: false, message: next }); return; }
+    t.set('speakers', next);
+    await t.save();
+    res.json({ success: true, speakers: next });
+  } catch (error) {
+    logger.error('updateTranscriptSpeakers failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not save the speaker' });
   }
 };

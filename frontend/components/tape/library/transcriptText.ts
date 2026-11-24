@@ -4,8 +4,9 @@
  * (TakeDownloads.tsx), the same rules as the editor's.
  */
 
-export interface Word { start: number; end: number; text: string; speaker?: string }
-export interface Line { start: number; end: number; text: string; speaker?: string }
+export interface Word { start: number; end: number; text: string; speaker?: string; speakerId?: string }
+/** `from`..`to`: the line's first and last word in the words it was made from. */
+export interface Line { start: number; end: number; text: string; speaker?: string; from: number; to: number }
 
 const PAUSE_SEC = 1.2;
 const MAX_WORDS = 40;
@@ -14,18 +15,20 @@ const MAX_WORDS = 40;
 export function toLines(words: Word[]): Line[] {
   const lines: Line[] = [];
   let cur: Word[] = [];
-  const flush = () => {
-    if (!cur.length) return;
-    lines.push({ start: cur[0].start, end: cur[cur.length - 1].end, speaker: cur[0].speaker, text: cur.map((w) => w.text.trim()).join(' ').replace(/\s+([,.!?;:])/g, '$1') });
+  let first = 0;
+  const flush = (next: number) => {
+    if (cur.length) lines.push({ start: cur[0].start, end: cur[cur.length - 1].end, speaker: cur[0].speaker, from: first, to: next - 1, text: cur.map((w) => w.text.trim()).join(' ').replace(/\s+([,.!?;:])/g, '$1') });
     cur = [];
+    first = next;
   };
-  for (const w of words) {
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
     const prev = cur[cur.length - 1];
     // A new line whenever someone else starts talking.
-    if (prev && (w.speaker !== prev.speaker || w.start - prev.end > PAUSE_SEC || (cur.length >= 12 && /[.!?]$/.test(prev.text.trim())) || cur.length >= MAX_WORDS)) flush();
+    if (prev && (w.speaker !== prev.speaker || w.start - prev.end > PAUSE_SEC || (cur.length >= 12 && /[.!?]$/.test(prev.text.trim())) || cur.length >= MAX_WORDS)) flush(i);
     cur.push(w);
   }
-  flush();
+  flush(words.length);
   return lines;
 }
 

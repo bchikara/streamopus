@@ -9,7 +9,7 @@ import {
 import { completeTake, getTakeStatus } from '../controllers/takeController';
 import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
 import { generateRecordingMetadata, getRecordingMetadata, patchRecordingMetadata } from '../controllers/metadataController';
-import { correctTranscriptWords } from '../controllers/transcriptCorrectionController';
+import { correctTranscriptWords, updateTranscriptSpeakers } from '../controllers/transcriptCorrectionController';
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
 
@@ -35,6 +35,9 @@ router.get('/:id/transcript', protect, getRecordingTranscript);
 
 // PATCH /api/recordings/:id/transcript/words — the owner corrects words (applies to the whole take)
 router.patch('/:id/transcript/words', protect, editorLimiter, correctTranscriptWords);
+
+// PATCH /api/recordings/:id/transcript/speakers — name a speaker or merge two (words keep their labels)
+router.patch('/:id/transcript/speakers', protect, editorLimiter, updateTranscriptSpeakers);
 
 // GET /api/recordings/:id/markers — moments marked during the take
 router.get('/:id/markers', protect, getRecordingMarkers);

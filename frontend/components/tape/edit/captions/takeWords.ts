@@ -7,6 +7,7 @@ import type { CaptionLook } from '@/lib/edit/captionLook';
 import { buildCues, type Cue } from '@/lib/edit/captions';
 import type { WordChange } from '@/lib/edit/captionFixes';
 import type { EditDoc } from '@/lib/edit/doc';
+import { showSpeakers, type SpeakerEntry } from '@/lib/edit/speakers';
 import type { TextWord } from '@/lib/edit/text';
 import type { TranscriptLoad } from '../transcript/useTranscriptData';
 
@@ -25,7 +26,7 @@ export interface WordsEventDetail { recordingId: string; words: TakeWord[] }
 interface Entry { load: TranscriptLoad; subs: Set<(l: TranscriptLoad) => void>; started: boolean }
 const entries = new Map<string, Entry>();
 const RECHECK_MS = 20_000;
-interface Reply { success?: boolean; status?: string; transcript?: { language?: string; words?: TakeWord[] } | null }
+interface Reply { success?: boolean; status?: string; transcript?: { language?: string; words?: TakeWord[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null }
 
 function entry(id: string): Entry {
   let e = entries.get(id);
@@ -42,7 +43,9 @@ function publish(id: string, load: TranscriptLoad): void {
 function fetchWords(id: string): void {
   void (api.get(`/api/recordings/${id}/transcript`) as Promise<Reply>).then((r) => {
     if (!r.success) { publish(id, { state: 'failed' }); entry(id).started = false; return; }
-    if (r.transcript?.words) { publish(id, { state: 'ready', words: r.transcript.words, language: r.transcript.language ?? '' }); return; }
+    const t = r.transcript;
+    // Words carry the names chosen for their speakers; the stored label stays in speakerId (lib/edit/speakers.ts).
+    if (t?.words) { publish(id, { state: 'ready', words: showSpeakers(t.words, t.speakers), language: t.language ?? '', fillers: t.fillers ?? [], speakers: t.speakers ?? [] }); return; }
     const making = r.status === 'processing' || r.status === 'queued';
     publish(id, { state: 'none', making });
     if (making) window.setTimeout(() => fetchWords(id), RECHECK_MS);
@@ -91,16 +94,18 @@ export function combineWords(list: ReadonlyArray<WordSource>, loadOf: (id: strin
   if (main.state === 'loading' || main.state === 'failed') return { load: main, parts: [] };
   const words: TakeWord[] = [];
   const parts: WordPart[] = [];
+  const fillers: Array<[number, number]> = [];
   let making = main.state === 'none' && main.making;
   for (const src of [...list].sort((a, b) => a.at - b.at)) {
     const load = loadOf(src.id);
     if (load.state === 'none' && load.making) making = true;
     const own = wordsOf(load);
     parts.push({ id: src.id, from: words.length, count: own.length });
+    if (load.state === 'ready') for (const [f, n] of load.fillers ?? []) fillers.push([f + words.length, n]);
     for (const w of own) words.push(src.at ? { ...w, start: w.start + src.at, end: w.end + src.at } : w);
   }
   if (words.length === 0) return { load: { state: 'none', making }, parts };
-  return { load: { state: 'ready', words, language: main.state === 'ready' ? main.language : '' }, parts };
+  return { load: { state: 'ready', words, language: main.state === 'ready' ? main.language : '', fillers }, parts };
 }
 
 export function useEditWords(list: ReadonlyArray<WordSource>): EditWords {
@@ -154,6 +159,32 @@ export async function correctWords(recordingId: string, changes: WordChange[]): 
     window.dispatchEvent(new CustomEvent<WordsEventDetail>(WORDS_EVENT, { detail: { recordingId, words } }));
   }
   return null;
+}
+
+export type SpeakerBody = { id: string; name?: string | null; sameAs?: string | null } | { speakers: SpeakerEntry[] };
+
+/** The speakers of a take as last saved (for undo), or none. */
+export function takeSpeakers(recordingId: string): SpeakerEntry[] {
+  const l = entry(recordingId).load;
+  return l.state === 'ready' ? l.speakers ?? [] : [];
+}
+
+/**
+ * Names a speaker, merges one into another (`{ id, name }` / `{ id, sameAs }`),
+ * or puts a whole list back (`{ speakers }`, undo and redo) on the take's
+ * transcript; every screen reading these words shows it at once. The list
+ * as saved, else the reason in plain words.
+ */
+export async function saveSpeakers(recordingId: string, body: SpeakerBody): Promise<SpeakerEntry[] | string> {
+  const r = (await api.patch(`/api/recordings/${recordingId}/transcript/speakers`, body)) as { success?: boolean; message?: string; speakers?: SpeakerEntry[] };
+  if (!r.success || !Array.isArray(r.speakers)) return plain(r.message, 'Could not save the speaker. Check the connection and try again.');
+  const e = entry(recordingId);
+  if (e.load.state === 'ready') {
+    const words = showSpeakers(e.load.words as TakeWord[], r.speakers);
+    publish(recordingId, { ...e.load, words, speakers: r.speakers });
+    window.dispatchEvent(new CustomEvent<WordsEventDetail>(WORDS_EVENT, { detail: { recordingId, words } }));
+  }
+  return r.speakers;
 }
 
 /** The server's reason, or plain words when it could not be reached. */

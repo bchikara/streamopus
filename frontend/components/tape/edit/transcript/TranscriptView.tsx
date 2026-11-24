@@ -1,19 +1,20 @@
 'use client';
 
-import { useCallback, useImperativeHandle, useMemo, useState, type KeyboardEvent, type Ref } from 'react';
+import { useCallback, useImperativeHandle, useMemo, useState, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import type { TextWord, WordMap } from '@/lib/edit/text';
 import { turnOf, type Turn, type WordRange } from '@/lib/edit/textSearch';
 import { sentenceStep } from '@/lib/edit/textMove';
 import { FOCUS } from '@/components/tape/ui';
 import { TurnRow } from './TurnRow';
 import { useVirtualRows } from './useVirtualRows';
-import { useWordPointer, type WordSelection } from './useWordPointer';
+import { useWordPointer, wordUnder, type WordSelection } from './useWordPointer';
 import { useFollowPlayhead, useWordScroll, wordId } from './useWordScroll';
 import { handleWordKey } from './wordKeys';
 
 /**
  * The transcript as an editing surface. Click a word to jump there; drag or
- * Shift+arrows to select; Delete removes, R restores. The word being said is
+ * Shift+arrows to select; Delete removes, R restores; double click or F2
+ * corrects a word's spelling (never a cut). The word being said is
  * marked and kept in view while it plays, the way Descript and Riverside
  * follow the playhead, but never against the reader (useWordScroll.ts).
  * Drag selected words, or Cut and Paste them, to change where they play
@@ -49,6 +50,23 @@ interface Props {
   onNudge: (dir: -1 | 1) => void;
   jumps: ReadonlyMap<number, number>;
   handle: Ref<TranscriptViewHandle>;
+  /** Fillers shown in the text (useFillers.ts), or null. */
+  fillers: Int32Array | null;
+  /** Cuts the filler starting at word `i`. */
+  onRemoveFiller: (i: number) => void;
+  /** Double click or F2 on a word: fix its spelling (TextFixes.tsx); absent when words cannot be corrected. */
+  onCorrectWord?: (i: number) => void;
+  /** A click on a speaker's name: rename the speaker of word `i`; absent when speakers cannot be renamed. */
+  onSpeaker?: (i: number) => void;
+}
+
+/** The speaker and filler buttons inside the rows: a click lands here by its data attribute. */
+function rowButton(e: MouseEvent<HTMLDivElement>, p: Pick<Props, 'onRemoveFiller' | 'onSpeaker'>): boolean {
+  const el = (e.target as HTMLElement).closest('[data-filler-x],[data-speaker-at]');
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.dataset.fillerX !== undefined) p.onRemoveFiller(Number(el.dataset.fillerX));
+  else if (el.dataset.speakerAt !== undefined) p.onSpeaker?.(Number(el.dataset.speakerAt));
+  return true;
 }
 
 const NO_MATCHES: WordRange[] = [];
@@ -92,6 +110,7 @@ export function TranscriptView(p: Props) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' && pointer.dragging()) { pointer.cancel(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'PageDown' || e.key === 'PageUp') follow.userScrolled();
+    if (e.key === 'F2' && p.onCorrectWord && cursor >= 0) { p.onCorrectWord(cursor); e.preventDefault(); return; }
     const fallback = Math.max(0, active);
     const used = handleWordKey(e, {
       uid, count: words.length, cursor, fallback, turn: turns[Math.max(0, turnOf(turns, cursor >= 0 ? cursor : fallback))] ?? { from: 0, to: 0 }, hasSelection: selection !== null,
@@ -112,17 +131,19 @@ export function TranscriptView(p: Props) {
       active={active >= t.from && active <= t.to ? active : -1} selFrom={has ? Math.max(selFrom, t.from) : -1} selTo={has ? Math.min(selTo, t.to) : -1}
       cursor={cursor >= t.from && cursor <= t.to ? cursor : -1} matches={matchesIn(p.matches, t.from, t.to)}
       current={p.current && p.current.from <= t.to && p.current.to >= t.from ? p.current : null} measure={rows.measure}
-      drop={drop >= t.from && drop <= t.to + 1 ? drop : -1} jumps={p.jumps} />);
+      drop={drop >= t.from && drop <= t.to + 1 ? drop : -1} jumps={p.jumps} fillers={p.fillers} renamable={Boolean(p.onSpeaker)} />);
   }
   return (
     <div className="relative min-h-0 flex-1">
       <div ref={scroller} role="group" tabIndex={0} aria-label="Transcript" aria-roledescription="transcript editor" aria-describedby={`${uid}-keys`}
         aria-activedescendant={cursor >= 0 ? wordId(uid, cursor) : undefined} data-testid="transcript-words"
         onScroll={() => { rows.onScroll(); follow.onScrolled(); }} onWheel={follow.userScrolled} onTouchMove={follow.userScrolled} onKeyDown={onKeyDown} {...pointer.handlers}
+        onClick={(e) => { if (rowButton(e, p)) e.stopPropagation(); }}
+        onDoubleClick={(e) => { const i = wordUnder(e.clientX, e.clientY); if (i >= 0 && p.onCorrectWord) { onSelect({ anchor: i, focus: i }); p.onCorrectWord(i); } }}
         className={`group absolute inset-0 select-none overflow-y-auto overscroll-contain ${FOCUS} focus-visible:-outline-offset-2`}>
         <div className="relative" style={{ height: rows.total + 12 }}>{out}</div>
       </div>
-      <p id={`${uid}-keys`} className="sr-only">Arrow keys move by word, with Command or Control by sentence. Hold Shift to select. Delete removes the selected words, R restores them, Enter jumps there. Cut and paste, or drag the selection, to move words; Alt+Shift+Up or Down moves them by a sentence.</p>
+      <p id={`${uid}-keys`} className="sr-only">Arrow keys move by word, with Command or Control by sentence. Hold Shift to select. Delete removes the selected words, R restores them, Enter jumps there, F2 or a double click corrects a word's spelling without cutting it. Cut and paste, or drag the selection, to move words; Alt+Shift+Up or Down moves them by a sentence.</p>
       {follow.away && (
         <button type="button" onClick={follow.back} className={`absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[12px] font-medium shadow-[0_2px_0_0_#000] hover:bg-[#F6F7F8] ${FOCUS}`}>Back to the playhead</button>
       )}

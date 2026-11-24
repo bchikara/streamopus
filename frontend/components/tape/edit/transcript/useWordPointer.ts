@@ -6,8 +6,8 @@ import { expandToSentence } from '@/lib/edit/textSearch';
 
 /**
  * Selecting words with the pointer: click jumps there (and picks the word),
- * drag selects a range, Shift+click extends, double click takes the
- * sentence, and a click on struck-through words picks the whole cut so it
+ * drag selects a range, Shift+click extends, triple click takes the
+ * sentence (double click corrects the word: TranscriptView.tsx), and a click on struck-through words picks the whole cut so it
  * can be restored. Dragging past the top or bottom edge scrolls.
  *
  * Dragging words that are already selected moves them (Descript: drag script
@@ -122,7 +122,7 @@ export function useWordPointer({ scroller, words, map, selection, onSelect, onSe
     if (!d || d.moved) return;
     const run = removedRun(map, d.anchor);
     if (run && map.state[d.anchor] === REMOVED) onSelect({ anchor: run.from, focus: run.to });
-    else if (e.detail >= 2) { const s = expandToSentence(words, d.anchor, d.anchor); onSelect({ anchor: s.from, focus: s.to }); }
+    else if (e.detail >= 3) { const s = expandToSentence(words, d.anchor, d.anchor); onSelect({ anchor: s.from, focus: s.to }); }
     if (e.detail < 2) onSeek(words[d.anchor].start);
   };
 

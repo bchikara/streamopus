@@ -7,6 +7,7 @@ import { CHAPTER_GENERATOR_VERSION, type ChapterMark } from './chapterDetectionS
 import { checkChapterEdits, generateChapters } from './chapterGenerator';
 import { keyPhraseTitler, type ChapterTitler } from './chapterTitler';
 import { logger } from '../utils/logger';
+import { namedWords, type SpeakerEntry } from '../utils/speakerNames';
 
 /**
  * Chapters in the database: write Cue's draft once a take has a transcript,
@@ -62,12 +63,13 @@ export async function generateChaptersForRecording(recordingId: string, opts: { 
   if (!recording) return { ok: false, reason: 'no-recording' };
   const existing = await ChapterSet.findOne({ recordingId });
   if (existing?.edited && !opts.replaceEdited) return { ok: false, reason: 'edited', chapters: view(existing) };
-  const transcript = await Transcript.findOne({ recordingId }).select('words duration').lean<{ words: ITranscriptWord[]; duration: number }>();
+  const transcript = await Transcript.findOne({ recordingId }).select('words duration speakers').lean<{ words: ITranscriptWord[]; duration: number; speakers?: SpeakerEntry[] }>();
   if (!transcript) return { ok: false, reason: 'no-transcript' };
   const project = await Project.findById(recording.projectId).select('userId').lean<{ userId: unknown }>();
   if (!project?.userId) return { ok: false, reason: 'no-recording' };
 
-  const words = transcript.words ?? [];
+  // Merged speakers are one voice to the chapter finder (a "new voice" never starts a chapter between them).
+  const words = namedWords(transcript.words ?? [], transcript.speakers);
   const made = await generateChapters(words, takeLength(recording, transcript.duration, words), await marksFor(recording), titler);
   const set = await ChapterSet.findOneAndUpdate(
     { recordingId },

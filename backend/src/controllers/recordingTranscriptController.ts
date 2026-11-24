@@ -5,6 +5,7 @@ import { Transcript } from '../models/Transcript';
 import { TranslationService } from '../services/translationService';
 import { logger } from '../utils/logger';
 import Marker from '../models/Marker';
+import { FILLER_LANGS, findFillers } from '../utils/cleanupDetect';
 
 /**
  * A take's transcript over REST, for the Library session page (it replaces
@@ -20,6 +21,12 @@ async function ownedRecording(req: Request) {
   const recording = await Recording.findById(id).select('projectId transcriptStatus tempRecordingId duration prep.transcript prep.transcriptNote');
   if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) return null;
   return recording;
+}
+
+/** Filler words and stutters as [first word, word count], from the same finder as Clean up (utils/cleanupDetect.ts); English only. */
+function fillerRanges(language: string | undefined, words: ReadonlyArray<{ start: number; end: number; text: string; speaker?: string }>): Array<[number, number]> {
+  if (!FILLER_LANGS.test(language ?? '')) return [];
+  return findFillers(words).map((f) => [f.wordIndex, f.wordCount]);
 }
 
 /** GET /api/recordings/:id/transcript: status, and the words when there is a transcript. */
@@ -38,6 +45,8 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
         language: t.language,
         words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}), ...(w.original ? { original: w.original } : {}) })),
         translations: t.translations.map((x) => ({ language: x.language, text: x.fullText, at: x.translatedAt })),
+        speakers: (t.speakers ?? []).map((e) => ({ id: e.id, ...(e.name ? { name: e.name } : {}), ...(e.sameAs ? { sameAs: e.sameAs } : {}) })),
+        fillers: fillerRanges(t.language, t.words),
       },
     });
   } catch (error) {
