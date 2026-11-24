@@ -7,6 +7,7 @@ import Template from '../models/Template';
 import ChatMessage from '../models/ChatMessage';
 import { Clip } from '../models/Clip';
 import { ChapterSet } from '../models/Chapter';
+import { MetadataDraft } from '../models/MetadataDraft';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import { Edit, Export, Project, Recording } from '../models/Project';
@@ -75,6 +76,7 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     templates: await Template.find({ userId: uid }).lean(),
     clips: clipFiles,
     chapters: await ChapterSet.find({ userId: uid }).lean(),
+    publishingCopy: await MetadataDraft.find({ userId: uid }).lean(),
     edits: await Edit.find({ $or: [{ userId: uid }, { projectId: { $in: projects.map((p) => p._id) } }] }).lean(),
     exports: await exportedFiles(uid, projects.map((p) => p._id)),
     editVersions: await EditVersion.find({ userId: uid }).lean(),

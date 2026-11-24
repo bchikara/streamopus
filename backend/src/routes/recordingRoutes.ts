@@ -8,6 +8,7 @@ import {
 } from '../controllers/recordingController';
 import { completeTake, getTakeStatus } from '../controllers/takeController';
 import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
+import { generateRecordingMetadata, getRecordingMetadata, patchRecordingMetadata } from '../controllers/metadataController';
 import { correctTranscriptWords } from '../controllers/transcriptCorrectionController';
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
@@ -46,6 +47,15 @@ router.put('/:id/chapters', protect, saveRecordingChapters);
 
 // POST /api/recordings/:id/chapters/generate — make Cue's draft again
 router.post('/:id/chapters/generate', protect, generateRecordingChapters);
+
+// GET /api/recordings/:id/metadata — AI-written titles, description, tags and platform copy (and whether AI writing is on)
+router.get('/:id/metadata', protect, getRecordingMetadata);
+
+// PATCH /api/recordings/:id/metadata — the owner picks a title or edits the copy
+router.patch('/:id/metadata', protect, editorLimiter, patchRecordingMetadata);
+
+// POST /api/recordings/:id/metadata/generate — write the copy from the transcript (503 when no AI key is set)
+router.post('/:id/metadata/generate', protect, heavyWorkLimiter, generateRecordingMetadata);
 
 // POST /api/recordings/:id/transcript/translations — translate the transcript on the server and keep it
 router.post('/:id/transcript/translations', protect, heavyWorkLimiter, translateRecordingTranscript);

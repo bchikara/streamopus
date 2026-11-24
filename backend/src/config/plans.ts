@@ -19,13 +19,15 @@ export interface Plan {
   streamHours: number;
   /** Everything stored: recordings, uploads, clips. */
   storageGb: number;
+  /** AI writing (titles, descriptions) per month, as estimated model cost in US dollars. */
+  aiWritingUsd: number;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5 },
-  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100 },
-  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500 },
-  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000 },
+  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5 },
+  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3 },
+  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8 },
+  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25 },
 };
 
 export const planOf = (id: unknown): Plan => PLANS[(typeof id === 'string' && id in PLANS ? id : 'free') as PlanId];

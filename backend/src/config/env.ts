@@ -78,6 +78,8 @@ interface Env {
   TRANSLATION_SERVICE_URL: string;
   TRANSLATION_HEALTH_URL: string;
   TTS_SERVICE_URL: string;
+  /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
+  ANTHROPIC_API_KEY: string;
 
   ADMIN_USER_ID: string;
   CHUNK_RETENTION_DAYS: number;
@@ -180,6 +182,7 @@ export const env: Env = {
   TRANSLATION_SERVICE_URL: optional('TRANSLATION_SERVICE_URL', 'http://localhost:5003'),
   TRANSLATION_HEALTH_URL: optional('TRANSLATION_HEALTH_URL', 'http://localhost:5003/health'),
   TTS_SERVICE_URL: optional('TTS_SERVICE_URL', 'http://localhost:5001'),
+  ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
 
   ADMIN_USER_ID: optional('ADMIN_USER_ID', ''),
   CHUNK_RETENTION_DAYS: num('CHUNK_RETENTION_DAYS', 30),

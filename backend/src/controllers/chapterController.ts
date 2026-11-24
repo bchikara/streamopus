@@ -9,7 +9,7 @@ import { logger } from '../utils/logger';
  * read them, ask for a fresh draft, save an edited list.
  */
 
-async function ownedRecording(req: Request) {
+export async function ownedRecording(req: Request) {
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
   const recording = await Recording.findById(id).select('projectId tempRecordingId duration')
