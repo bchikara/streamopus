@@ -93,18 +93,19 @@ export class VideoFrames {
   async frameAt(frame: number, chunkEnd: number): Promise<string> {
     if (this.batch && frame >= this.batch.from && frame < this.batch.from + this.batch.files.length) return this.batch.files[frame - this.batch.from];
     this.drop();
-    const clock = clockAt(this.t.pieces, frame / FPS);
+    const fps = this.t.fps ?? FPS;
+    const clock = clockAt(this.t.pieces, frame / fps);
     const at = videoTime(clock, this.v.length, this.v.loop);
     // A batch never runs across the point where a looping file starts again: ffmpeg's -stream_loop seeks
     // every pass to -ss, so a wrap is a new batch starting near zero instead.
-    const toWrap = this.v.loop ? Math.max(1, Math.ceil((this.v.length - at) * FPS - 1e-6)) : Infinity;
+    const toWrap = this.v.loop ? Math.max(1, Math.ceil((this.v.length - at) * fps - 1e-6)) : Infinity;
     const count = Math.min(FRAME_BATCH, this.runEnd(frame, chunkEnd) - frame, toWrap);
     const size = frameSize(this.t, this.v, this.canvas);
     const stem = `vf_${this.tag}_${frame}`;
     const held = !this.v.loop && clock >= this.v.length - VIDEO_END_SEC;
     const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y',
       ...(held ? ['-sseof', '-0.5'] : ['-ss', at.toFixed(6)]), '-i', this.v.path, '-an',
-      '-vf', `fps=${FPS}:start_time=0,scale=${size.w}:${size.h}:flags=lanczos${held ? '' : ',tpad=stop_mode=clone:stop=-1'}`,
+      '-vf', `fps=${fps}:start_time=0,scale=${size.w}:${size.h}:flags=lanczos${held ? '' : ',tpad=stop_mode=clone:stop=-1'}`,
       ...(held ? ['-update', '1'] : ['-frames:v', String(count)]), '-q:v', '2',
       path.join(this.ctx.workDir, held ? `${stem}_last.jpg` : `${stem}_%05d.jpg`)];
     await runFfmpeg(args, { ...this.ctx, stallMs: 60_000 });

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { AudioLines, Download, Film, Loader2, Trash2, Users } from 'lucide-react';
+import { AudioLines, Download, Film, Image as ImageIcon, ListOrdered, Loader2, Repeat, Trash2, Users } from 'lucide-react';
+import { chaptersText } from '../../library/chapterText';
 import { choiceOf, clock, filesByPerson, isActive, isStale, loudnessNote, loudnessText, percent, settingsText, sizeText, skippedText, statusText, type ExportView, type SavedEdit } from '@/lib/edit/exports';
 import { downloadLinks } from '@/lib/edit/exportsApi';
 import { FOCUS } from '../../ui';
@@ -19,7 +20,22 @@ import type { Exports } from './useExports';
 const SMALL = `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
 const MAIN = `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold disabled:opacity-60 ${FOCUS}`;
 const ICON_BTN = `grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F1F2F4] hover:text-black disabled:opacity-40 ${FOCUS}`;
-const ICONS = { video: Film, audio: AudioLines, tracks: Users };
+const ICONS = { video: Film, audio: AudioLines, tracks: Users, still: ImageIcon, gif: Repeat };
+
+/** The chapters written into the file as "0:00 Title" lines, for a YouTube description or podcast notes. */
+function CopyChapters({ chapters }: { chapters: NonNullable<ExportView['chapters']> }) {
+  const [said, setSaid] = useState('');
+  const copy = async () => {
+    const text = chaptersText(chapters.map((c, i) => ({ id: String(i), start: c.start, title: c.title, source: 'auto', edited: false })), 'youtube');
+    try { await navigator.clipboard.writeText(text); setSaid('Copied'); } catch { setSaid('Could not copy'); }
+  };
+  return (
+    <p className="mt-1.5 flex items-center gap-2 text-[12px] leading-snug text-[#4A4E55]">
+      <span className="min-w-0 flex-1">{chapters.length} chapters are in the file.</span>
+      <button type="button" data-testid="export-copy-chapters" onClick={() => void copy()} className={SMALL}><ListOrdered size={13} aria-hidden /> {said || 'Copy as timestamps'}</button>
+    </p>
+  );
+}
 const made = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** Asks for a fresh link and hands the file to the browser. Returns what went wrong, or ''. */
@@ -113,6 +129,7 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
       {active && <Bar e={e} />}
       {e.status === 'ready' && e.kind === 'tracks' && <Files e={e} people={people} busy={saving} onSave={(i) => void download(i)} />}
       {e.status === 'ready' && e.skipped?.length ? <p data-testid="export-made-without" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{skippedText(e.skipped, true, e.kind)}</p> : null}
+      {e.status === 'ready' && e.chapters?.length ? <CopyChapters chapters={e.chapters} /> : null}
       {e.status === 'ready' && loudnessNote(e.loudness) && <p data-testid="export-loudness-note" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{loudnessNote(e.loudness)}</p>}
       {stale && (
         <p data-testid="export-stale" className="mt-2 flex items-center gap-2 rounded-[12px] bg-[#F6F7F8] px-2.5 py-1.5 text-[12px] leading-snug text-[#2B2E33]">

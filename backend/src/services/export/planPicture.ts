@@ -46,18 +46,18 @@ function withPunch<T extends TileLike>(tiles: T[], zooms: ReadonlyArray<EditZoom
 }
 
 /** Segments split at punch-in marks, each tile with its punch-in. Untouched when the edit has none. */
-export function splitForPunches<T extends TileLike, S extends SegmentLike<T>>(doc: Pick<EditDoc, 'zooms'>, segments: S[]): S[] {
+export function splitForPunches<T extends TileLike, S extends SegmentLike<T>>(doc: Pick<EditDoc, 'zooms'>, segments: S[], fps: number = FPS): S[] {
   const zooms = doc.zooms ?? [];
   if (zooms.length === 0) return segments;
   const marks = marksOf(zooms);
   return segments.flatMap((seg) => {
     // A segment at another speed or backwards (timing.ts) reaches each mark after |source distance| / speed.
     const rate = rateOf(seg);
-    const end = srcAtFrame(seg, seg.frames);
+    const end = srcAtFrame(seg, seg.frames, fps);
     const lo = Math.min(seg.srcStart, end);
     const hi = Math.max(seg.srcStart, end);
     const cuts = [0];
-    const at = (m: number) => Math.min(seg.frames - 1, Math.max(1, Math.round(isPlain(seg) ? (m - seg.srcStart) * FPS : (Math.abs(m - seg.srcStart) / Math.abs(rate)) * FPS)));
+    const at = (m: number) => Math.min(seg.frames - 1, Math.max(1, Math.round(isPlain(seg) ? (m - seg.srcStart) * fps : (Math.abs(m - seg.srcStart) / Math.abs(rate)) * fps)));
     for (const m of rate === 0 ? [] : rate < 0 ? [...marks].reverse() : marks) {
       if (m <= lo + EPS || m >= hi - EPS) continue;
       const f = at(m);
@@ -65,8 +65,8 @@ export function splitForPunches<T extends TileLike, S extends SegmentLike<T>>(do
     }
     return cuts.map((f, i) => {
       const frames = (cuts[i + 1] ?? seg.frames) - f;
-      const srcStart = srcAtFrame(seg, f);
-      return { ...seg, startFrame: seg.startFrame + f, frames, srcStart, tiles: withPunch(seg.tiles, zooms, srcAtFrame(seg, f + frames / 2)) };
+      const srcStart = srcAtFrame(seg, f, fps);
+      return { ...seg, startFrame: seg.startFrame + f, frames, srcStart, tiles: withPunch(seg.tiles, zooms, srcAtFrame(seg, f + frames / 2, fps)) };
     });
   });
 }

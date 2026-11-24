@@ -1,0 +1,167 @@
+/**
+ * Export options beyond the kind of file: platform presets, frame rate, a part
+ * of the edit, the still frame and the GIF. Pure rules and words for the export
+ * sheet (components/tape/edit/export/ExportOptions.tsx); the server checks the
+ * same rules (backend services/export/exportOptions.ts).
+ * Checked by lib/edit/__checks__/export-options.check.mjs.
+ *
+ * Why these choices (research 2026-11-24): Clipchamp exports every video at a
+ * fixed 30 fps and its users ask for 24, 25 and 60; iMovie users fight a fixed
+ * 16:9 frame and get black bars on vertical clips; Descript lets the
+ * composition pick 23.98 to 60 fps and greys out what the source cannot give;
+ * Riverside exports a constant 24 fps; CapCut's presets are one click per
+ * platform. So: a preset sets the canvas, resolution, frame rate and loudness
+ * in one click and says what it set, every detail stays editable, 30 stays the
+ * default, and 60 is offered only when something was recorded that fast (else
+ * every frame would be shown twice in a file twice the size).
+ */
+
+import { editedLength } from './clipTime';
+import type { EditDoc, EditFormat } from './doc';
+
+export type Rate = 24 | 25 | 30 | 50 | 60;
+export type RateChoice = 'source' | Rate;
+export type GifRate = 10 | 15 | 20 | 25;
+export type GifWidth = 320 | 480 | 640;
+export interface EditedRange { from: number; to: number }
+
+export const DEFAULT_RATE = 30;
+export const GIF_MAX_SEC = 15;
+export const GIF_RATES: Array<{ id: GifRate; label: string }> = [{ id: 10, label: '10' }, { id: 15, label: '15' }, { id: 20, label: '20' }, { id: 25, label: '25' }];
+export const GIF_WIDTHS: Array<{ id: GifWidth; label: string }> = [{ id: 320, label: 'Small' }, { id: 480, label: 'Medium' }, { id: 640, label: 'Large' }];
+
+interface Media { fps?: number }
+interface PersonMedia { video?: Media; screen?: Media }
+
+/** The fastest picture in the edit's sources, frames per second; null when none was measured (recorded in Cue: 30). */
+export function sourceFps(take: { people: PersonMedia[] }): number | null {
+  let best: number | null = null;
+  for (const p of take.people) for (const m of [p.video, p.screen]) if (m?.fps && m.fps > 0 && (best === null || m.fps > best)) best = m.fps;
+  return best;
+}
+
+/** The export rate that matches the source (the server's rule): 23.976 makes 24, 29.97 makes 30, 59.94 makes 60, unknown is 30. */
+export function matchRate(fps: number | null): Rate {
+  if (!fps || !Number.isFinite(fps)) return DEFAULT_RATE;
+  if (fps >= 60) return 60;
+  const rates: Rate[] = [24, 25, 30, 50, 60];
+  return rates.reduce((best, r) => (Math.abs(r - fps) < Math.abs(best - fps) ? r : best), rates[0]);
+}
+
+export const allowsHighRate = (fps: number | null): boolean => (fps ?? 0) >= 47.5;
+
+const fpsText = (fps: number) => (Number.isInteger(fps) ? String(fps) : fps.toFixed(2).replace(/0$/, ''));
+
+/** The frame-rate choices: match source (saying what that is), 24, 25, 30 and 60 (only with a fast source). */
+export function rateOptions(source: number | null): Array<{ id: RateChoice; label: string }> {
+  return [
+    { id: 'source', label: `Match source (${matchRate(source)})` },
+    { id: 24, label: '24' }, { id: 25, label: '25' }, { id: 30, label: '30' },
+    ...(allowsHighRate(source) ? [{ id: 60 as const, label: '60' }] : []),
+  ];
+}
+
+/** One line under the frame-rate choice. */
+export function rateHint(choice: RateChoice, source: number | null): string {
+  const src = source ? `Your footage is ${fpsText(source)} fps.` : 'Recorded in Cue at 30 fps.';
+  const high = allowsHighRate(source) ? '' : ' 60 is not offered: nothing here was recorded that fast, so every frame would be shown twice in a file twice the size.';
+  const rate = choice === 'source' ? matchRate(source) : choice;
+  const what = rate === 24 ? 'The film look.' : rate === 25 ? 'The European TV rate.' : rate === 30 ? 'What phones and most platforms use.' : 'Smooth motion for games and sport.';
+  return `${what} ${src}${high}`;
+}
+
+/** The rate number a choice exports at. */
+export const rateOf = (choice: RateChoice, source: number | null): Rate => (choice === 'source' ? matchRate(source) : choice);
+
+/** Where each clip plays in the edit, EDITED seconds. */
+export function clipSpan(doc: Pick<EditDoc, 'clips'>, clipId: string): EditedRange | null {
+  let at = 0;
+  for (const c of doc.clips) {
+    const len = editedLength(c); // speed, reverse and freeze frames (clipTime.ts)
+    if (c.id === clipId) return { from: at, to: at + len };
+    at += len;
+  }
+  return null;
+}
+
+/** The part the editor has picked, EDITED seconds: a selected stretch, or a selected clip. Null for nothing (or less than a frame). */
+export function pickedRange(selection: unknown, doc: Pick<EditDoc, 'clips'>): EditedRange | null {
+  const s = selection as { kind?: string; from?: number; to?: number; id?: string } | null;
+  if (!s) return null;
+  const r = s.kind === 'range' && typeof s.from === 'number' && typeof s.to === 'number' ? { from: Math.min(s.from, s.to), to: Math.max(s.from, s.to) } : s.kind === 'clip' && s.id ? clipSpan(doc, s.id) : null;
+  return r && r.to - r.from >= 0.05 ? r : null;
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+/** "0:12", "1:02:09", with tenths when asked ("0:12.4"). */
+export function stamp(sec: number, tenths = false): string {
+  const t = Math.max(0, sec);
+  const whole = Math.floor(t);
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const s = `${two(whole % 60)}${tenths ? `.${Math.floor((t - whole) * 10)}` : ''}`;
+  return h > 0 ? `${h}:${two(m)}:${s}` : `${m}:${s}`;
+}
+export const rangeText = (r: EditedRange) => `${stamp(r.from)} to ${stamp(r.to)}`;
+
+/** Why a GIF cannot be made of this part, or ''. */
+export function gifProblem(range: EditedRange | null, total: number): string {
+  const len = range ? range.to - range.from : total;
+  if (len <= GIF_MAX_SEC + 0.0005) return '';
+  return range
+    ? `A GIF can be up to ${GIF_MAX_SEC} seconds; this part is ${Math.ceil(len)}. Select a shorter part on the timeline.`
+    : `A GIF can be up to ${GIF_MAX_SEC} seconds. Select a part of the timeline first (drag across it, or click a clip).`;
+}
+
+/** A GIF's height at a width, for the canvas's shape. */
+export function gifSize(format: EditFormat, width: GifWidth): string {
+  const ratio = format === 'portrait' ? 16 / 9 : format === 'square' ? 1 : 9 / 16;
+  const h = Math.round((width * ratio) / 2) * 2;
+  return `${width} × ${h}`;
+}
+
+/** About how big a GIF will be (palette GIFs of talking footage run about 0.4 to 1.2 bits per pixel per frame); a range, never a promise. */
+export function gifEstimate(seconds: number, width: GifWidth, fps: GifRate, format: EditFormat): string {
+  const ratio = format === 'portrait' ? 16 / 9 : format === 'square' ? 1 : 9 / 16;
+  const pixels = width * width * ratio * fps * seconds;
+  const mb = (bits: number) => (pixels * bits) / 8 / 1e6;
+  const fmt = (n: number) => (n < 1 ? `${Math.max(0.1, Math.round(n * 10) / 10)}` : `${Math.round(n)}`);
+  return `about ${fmt(mb(0.4))} to ${fmt(mb(1.2))} MB`;
+}
+
+export type PresetId = 'youtube' | 'vertical' | 'square' | 'podcast';
+export interface Preset {
+  id: PresetId; label: string; short: string;
+  kind: 'video' | 'audio'; format?: EditFormat; resolution?: '1080p'; rate?: RateChoice; audioFormat?: 'mp3'; loudness: EditDoc['audio']['loudness']; chapters: boolean;
+}
+
+/** One click per place the file is going. Loudness: what each platform plays at (-14 LUFS video platforms, -16 podcast apps). */
+export const PRESETS: Preset[] = [
+  { id: 'youtube', label: 'YouTube', short: '16:9', kind: 'video', format: 'landscape', resolution: '1080p', rate: 'source', loudness: '-14', chapters: true },
+  { id: 'vertical', label: 'Shorts, Reels, TikTok', short: '9:16', kind: 'video', format: 'portrait', resolution: '1080p', rate: 30, loudness: '-14', chapters: false },
+  { id: 'square', label: 'Square', short: '1:1', kind: 'video', format: 'square', resolution: '1080p', rate: 30, loudness: '-14', chapters: false },
+  { id: 'podcast', label: 'Podcast', short: 'MP3', kind: 'audio', audioFormat: 'mp3', loudness: '-16', chapters: true },
+];
+
+const FORMAT_WORDS: Record<EditFormat, string> = { landscape: 'landscape 16:9 canvas', portrait: 'portrait 9:16 canvas', square: 'square 1:1 canvas' };
+
+/** What a preset sets, in one sentence ("Sets a landscape 16:9 canvas, 1080p, match source frame rate, -14 LUFS and chapters."). */
+export function presetText(p: Preset, chaptersExist: boolean): string {
+  const parts = p.kind === 'video'
+    ? [p.format ? FORMAT_WORDS[p.format] : '', p.resolution ?? '', p.rate === 'source' ? 'the source frame rate' : `${p.rate} fps`, 'MP4']
+    : ['audio only', 'MP3'];
+  parts.push(`${p.loudness} LUFS`);
+  if (p.chapters && chaptersExist) parts.push('chapters');
+  const list = parts.filter(Boolean);
+  return `Sets ${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}.${p.kind === 'video' && p.format ? ' Changing the canvas changes the edit, as the canvas buttons under the preview do.' : ''}`;
+}
+
+export interface Picked { kind: string; format: EditFormat; resolution: string; rate: RateChoice; audioFormat: string; loudness: string }
+
+/** The preset the current choices amount to, if any (so the row shows which one is in effect). */
+export function presetOf(c: Picked): PresetId | null {
+  const hit = PRESETS.find((p) => p.kind === c.kind && p.loudness === c.loudness && (p.kind === 'audio'
+    ? p.audioFormat === c.audioFormat
+    : p.format === c.format && p.resolution === c.resolution && p.rate === c.rate));
+  return hit?.id ?? null;
+}

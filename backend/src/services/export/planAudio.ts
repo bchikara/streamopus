@@ -1,5 +1,5 @@
 import { TAKE_SOUND, type EditDoc } from '../../utils/editSchema';
-import { SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut } from './planTimeline';
+import { FPS, SAMPLE_RATE, samplesPerFrame, type AudioCut } from './planTimeline';
 import { isSilent } from './timing';
 
 /**
@@ -47,13 +47,14 @@ export interface SliceCut { srcSample: number; samples: number; destSample: numb
 export interface PlannedSound { input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean; voice?: boolean }
 
 /** The stretches that are heard: reversed clips and freeze frames are picture only (utils/clipTime.ts). */
-export function sliceCuts(cuts: AudioCut[]): SliceCut[] {
+export function sliceCuts(cuts: AudioCut[], fps: number = FPS): SliceCut[] {
+  const spf = samplesPerFrame(fps);
   return cuts.filter((c) => !isSilent(c)).map((c) => ({
     // Samples into the source's own file: its place on the source axis taken off (planTimeline.ts AudioCut).
     srcSample: Math.round((c.srcStart - (c.offset ?? 0)) * SAMPLE_RATE),
-    samples: c.frames * SAMPLES_PER_FRAME,
-    destSample: c.startFrame * SAMPLES_PER_FRAME,
-    ...(c.speed !== undefined && c.speed !== 1 ? { speed: c.speed, srcSamples: Math.round(c.frames * SAMPLES_PER_FRAME * c.speed) } : {}),
+    samples: c.frames * spf,
+    destSample: c.startFrame * spf,
+    ...(c.speed !== undefined && c.speed !== 1 ? { speed: c.speed, srcSamples: Math.round(c.frames * spf * c.speed) } : {}),
   }));
 }
 

@@ -95,7 +95,7 @@ function rangeOf(ranges: ReadonlyArray<Range>, t: number): Range {
 }
 
 /** Every transition of the edit that sits on a real cut, in order. `ranges`: the stretch of the source axis each source covers. */
-export function placeTransitions(doc: { clips: ReadonlyArray<Clip>; transitions?: ReadonlyArray<EditTransition> }, ranges: ReadonlyArray<Range>): PlacedTransition[] {
+export function placeTransitions(doc: { clips: ReadonlyArray<Clip>; transitions?: ReadonlyArray<EditTransition> }, ranges: ReadonlyArray<Range>, fps: number = FPS): PlacedTransition[] {
   if (!doc.transitions?.length) return [];
   const byClip = new Map(doc.transitions.map((t) => [t.clip, t]));
   const out: PlacedTransition[] = [];
@@ -105,17 +105,17 @@ export function placeTransitions(doc: { clips: ReadonlyArray<Clip>; transitions?
     const b = doc.clips[i];
     const t = byClip.get(b.id);
     // Clips that play straight through are no cut, so no transition (clipTime.ts continues).
-    if (t && !continues(a, b)) out.push(place(t, i, at, a, b, ranges));
+    if (t && !continues(a, b)) out.push(place(t, i, at, a, b, ranges, fps));
     at += editedLength(b);
   }
   return out;
 }
 
-function place(t: EditTransition, index: number, at: number, a: Clip, b: Clip, ranges: ReadonlyArray<Range>): PlacedTransition {
+function place(t: EditTransition, index: number, at: number, a: Clip, b: Clip, ranges: ReadonlyArray<Range>, fps: number): PlacedTransition {
   const room = Math.min(editedLength(a), editedLength(b)) / 2;
   // Whole frames each side: the nearest to what was asked, never more than half the shorter clip.
-  const halfFrames = Math.max(0, Math.min(Math.round((t.dur / 2) * FPS), Math.floor(room * FPS + 1e-6)));
-  const half = halfFrames / FPS;
+  const halfFrames = Math.max(0, Math.min(Math.round((t.dur / 2) * fps), Math.floor(room * fps + 1e-6)));
+  const half = halfFrames / fps;
   const both = showsBoth(t.kind);
   // Side A ends on its exit moment and side B starts on its entry moment (a reversed clip ends on its start). A clip
   // played at another speed, reversed or frozen shows no footage past its edge: its edge frame holds, as with `hold`.

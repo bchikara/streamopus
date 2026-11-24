@@ -143,7 +143,7 @@ export default function ExportLayerPage() {
         cues = p.captions ? cuesOf(p.captions, p.format) : [];
       },
       show: (next, caption = null) => { flushSync(() => { setItems(next); setCaptionAt(caption ? caption.at : null); }); holdAnimations(next); holdFades(caption?.fadeMs ?? 0); },
-      captionKeys: (from, count) => (loaded?.captions ? captionKeys(cues, loaded.captions.settings, from, count) : Array.from({ length: count }, () => '')),
+      captionKeys: (from, count) => (loaded?.captions ? captionKeys(cues, loaded.captions.settings, from, count, loaded.captions.fps) : Array.from({ length: count }, () => '')),
       pending,
       broken: () => Array.from(failed),
     };

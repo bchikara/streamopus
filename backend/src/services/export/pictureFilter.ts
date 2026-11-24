@@ -91,11 +91,11 @@ function amountExpr(z: EditZoom, srcStart: number, rate = 1): string {
 }
 
 /** Zoom and focus for the piece: numbers when they hold still, expressions of `t` when a punch-in moves. */
-export function viewExprs(t: PictureTile, srcStart: number, frames: number, rate = 1): { zoom: string; fx: string; fy: string; moving: boolean } {
+export function viewExprs(t: PictureTile, srcStart: number, frames: number, rate = 1, fps: number = FPS): { zoom: string; fx: string; fy: string; moving: boolean } {
   const own = { zoom: t.picture?.zoom ?? 1, fx: t.picture?.fx ?? 0.5, fy: t.picture?.fy ?? 0.5 };
   const z = t.punch;
   if (!z) return { zoom: num(own.zoom), fx: num(own.fx), fy: num(own.fy), moving: false };
-  const at = (k: number) => amountAt(z, srcStart + (rate * k) / FPS);
+  const at = (k: number) => amountAt(z, srcStart + (rate * k) / fps);
   const still = at(0) === at(Math.max(0, frames - 1)) && (easeOf(z) <= 0 || frames <= 1 || at(0) === 1 || at(0) === 0);
   const a = still ? num(at(0)) : amountExpr(z, srcStart, rate);
   const lerp = (from: number, to: number) => (from === to ? num(from) : `(${num(from)}+${num(to - from)}*${a})`);
@@ -115,9 +115,9 @@ function amountAt(z: EditZoom, t: number): number {
  * The filter statements that take `[from]` (the tile's frames on the 30 fps grid, starting at 0)
  * to `[to]`, exactly the tile's size. `id` keeps this tile's helper labels unique in the graph.
  */
-export function pictureFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string, rate = 1): string[] {
+export function pictureFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string, rate = 1, fps: number = FPS): string[] {
   const p = t.picture;
-  const v = viewExprs(t, srcStart, frames, rate);
+  const v = viewExprs(t, srcStart, frames, rate, fps);
   const tw = t.w;
   const th = t.h;
   const k = `${t.kind === 'screen' ? 'min' : 'max'}(${tw}/iw,${th}/ih)*${v.zoom}`;
@@ -143,7 +143,7 @@ export function pictureFilters(t: PictureTile, from: string, to: string, srcStar
   const x = `if(lte(w,W),(W-w)/2,-clip(${v.fx}*w-W/2,0,w-W))`;
   const y = `if(lte(h,H),(H-h)/2,-clip(${v.fy}*h-H/2,0,h-H))`;
   return [
-    `color=c=${TILE_COLOR}:s=${tw}x${th}:r=${FPS},trim=end_frame=${frames}[${id}bg]`,
+    `color=c=${TILE_COLOR}:s=${tw}x${th}:r=${fps},trim=end_frame=${frames}[${id}bg]`,
     `[${from}]${[...pre, scale, ...(cover ? [] : color), 'setsar=1'].join(',')}[${id}pic]`,
     `[${id}bg][${id}pic]overlay=x='${x}':y='${y}':eval=frame:format=yuv444:eof_action=repeat,format=yuv420p${cover && color.length ? `,${color.join(',')}` : ''},setsar=1[${to}]`,
   ];

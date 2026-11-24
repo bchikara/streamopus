@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Check, Upload } from 'lucide-react';
 import type { EditSource } from '@/lib/edit/api';
 import { leadProgress, percent } from '@/lib/edit/exports';
 import { BTN_PRIMARY_SM } from '../../ui';
 import type { EditStore } from '../useEditDoc';
+import type { ExportWhere } from './ExportForm';
 import { ExportSheet } from './ExportSheet';
 import { useExports } from './useExports';
 
@@ -19,9 +20,14 @@ import { useExports } from './useExports';
  * `?export=1` in the address opens the sheet (the Library links here).
  */
 
-export function ExportButton({ source, store }: { source: EditSource; store: EditStore }) {
+export function ExportButton({ source, store, where }: { source: EditSource; store: EditStore; where?: () => ExportWhere }) {
   const { id } = useParams<{ id: string }>();
   const [open, setOpen] = useState(false);
+  // The playhead and the selection as they were when the sheet opened: a still and a part are of what was on screen.
+  const [at, setAt] = useState<ExportWhere | undefined>(undefined);
+  const latest = useRef(where);
+  useEffect(() => { latest.current = where; }, [where]);
+  useEffect(() => { if (open) setAt(latest.current?.()); }, [open]);
   const exports = useExports(id, store, open);
   useEffect(() => { if (new URLSearchParams(window.location.search).get('export') === '1') setOpen(true); }, []);
   const close = useCallback(() => setOpen(false), []);
@@ -38,7 +44,7 @@ export function ExportButton({ source, store }: { source: EditSource; store: Edi
         Export
       </button>
       <p role="status" aria-live="polite" className="sr-only">{exports.news}</p>
-      {open && <ExportSheet source={source} store={store} exports={exports} onClose={close} />}
+      {open && <ExportSheet source={source} store={store} exports={exports} onClose={close} where={at} />}
     </>
   );
 }

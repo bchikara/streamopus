@@ -20,17 +20,17 @@ import { FPS, SAMPLE_RATE, sourceAt, type PlanSource } from './planTimeline';
  */
 
 /** Each clip where it plays, on the frame grid, with its sound settings. */
-export function clipPieces(doc: Pick<EditDoc, 'clips'>): GainPiece[] {
+export function clipPieces(doc: Pick<EditDoc, 'clips'>, fps: number = FPS): GainPiece[] {
   let edited = 0;
   return doc.clips.map((c) => {
-    const from = Math.round(edited * FPS) / FPS;
+    const from = Math.round(edited * fps) / fps;
     edited += editedLength(c); // speed, reverse and freeze frames change how long a clip plays (utils/clipTime.ts)
-    return { from, to: Math.round(edited * FPS) / FPS, ...(c.audio ? { audio: c.audio } : {}) };
+    return { from, to: Math.round(edited * fps) / fps, ...(c.audio ? { audio: c.audio } : {}) };
   });
 }
 
 /** The level curve every voice is multiplied by; empty when no clip changes its sound (then nothing is done). */
-export const clipCurve = (doc: Pick<EditDoc, 'clips'>): GainPoint[] => gainPoints(clipPieces(doc));
+export const clipCurve = (doc: Pick<EditDoc, 'clips'>, fps: number = FPS): GainPoint[] => gainPoints(clipPieces(doc, fps));
 
 /** One file's worth of detached sounds of one source: where each is read and placed, and their gain curve (seconds). */
 export interface DetachedLayer { source: string; cuts: SliceCut[]; points: GainPoint[]; rows: string[] }

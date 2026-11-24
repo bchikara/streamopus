@@ -21,8 +21,8 @@ export interface Timing {
 /** Source seconds per edited second, signed: negative backwards, 0 held still. */
 export const rateOf = (t: Timing): number => (t.still ? 0 : (t.reverse ? -1 : 1) * (t.speed ?? 1));
 
-/** The source moment `k` frames into a stretch that starts on `srcStart`. */
-export const srcAtFrame = (t: Timing & { srcStart: number }, k: number): number => t.srcStart + (rateOf(t) * k) / FPS;
+/** The source moment `k` frames into a stretch that starts on `srcStart`, on a grid of `fps` frames a second. */
+export const srcAtFrame = (t: Timing & { srcStart: number }, k: number, fps: number = FPS): number => t.srcStart + (rateOf(t) * k) / fps;
 
 export const isPlain = (t: Timing): boolean => rateOf(t) === 1;
 /** Picture only: reversed stretches and freeze frames are silent. */
@@ -39,9 +39,9 @@ export function timingOfClip(c: ClipTiming): Timing {
 }
 
 /** The lowest and highest source moments a stretch of `frames` frames shows. */
-export function srcBounds(t: Timing & { srcStart: number }, frames: number): { lo: number; hi: number } {
+export function srcBounds(t: Timing & { srcStart: number }, frames: number, fps: number = FPS): { lo: number; hi: number } {
   const a = t.srcStart;
-  const b = srcAtFrame(t, Math.max(0, frames - 1));
+  const b = srcAtFrame(t, Math.max(0, frames - 1), fps);
   return { lo: Math.min(a, b), hi: Math.max(a, b) };
 }
 

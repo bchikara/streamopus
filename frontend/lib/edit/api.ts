@@ -5,7 +5,8 @@ import type { PeakRate } from './timeline';
 
 /** The editor's REST calls (/api/edits, /api/tracks/:id/peaks). Shapes mirror backend controllers/editController. */
 
-export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean }
+/** `fps`: the file's frame rate when it was measured (added files); recordings made in Cue have none and are 30. */
+export interface MediaRef { trackId: string; url: string; format: string; duration: number; width?: number; height?: number; hasAudio?: boolean; fps?: number }
 /** One person in the take. With no separate `audio`, their sound is inside `video` (hasAudio). */
 /** `host`: the show's owner. */
 export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef }

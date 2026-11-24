@@ -27,6 +27,13 @@ import { isPlain, sameTiming, srcAtFrame, timingKeys, timingOfClip, type Timing 
 export const FPS = 30;
 export const SAMPLE_RATE = 48000;
 export const SAMPLES_PER_FRAME = SAMPLE_RATE / FPS;
+/**
+ * The frame rates an export can be made at. The grid above is 30 fps by default; every planner function takes the
+ * rate as its last argument (default FPS), so a 24, 25 or 60 fps export is the same plan on another grid. Each rate
+ * divides 48000, so a frame is always a whole number of samples. 10, 15 and 20 are for GIFs.
+ */
+export const EXPORT_RATES = [10, 15, 20, 24, 25, 30, 50, 60] as const;
+export const samplesPerFrame = (fps: number = FPS): number => SAMPLE_RATE / fps;
 /** Two clips this close in the take play straight through (the preview's rule, frontend/lib/edit/playback.ts). */
 const JOIN_SEC = 0.002;
 const EPS = 0.0005;
@@ -71,6 +78,8 @@ export interface TimelinePlan {
   skipped: string[];
   /** Each transition's sound crossfade (planTransitions.ts). */
   joins: AudioJoin[];
+  /** The frame rate the plan is counted in; absent for 30 (FPS). */
+  fps?: number;
 }
 
 const even = (n: number, min = 0) => Math.max(min, Math.round(n / 2) * 2);
@@ -166,15 +175,15 @@ function runsOf(doc: EditDoc): Run[] {
 }
 
 /** Each run on the frame grid, with the source it plays and how. A run too short to own a frame is dropped. */
-export function frameCuts(doc: EditDoc, sources: SourcesIn = { people: [] }): AudioCut[] {
+export function frameCuts(doc: EditDoc, sources: SourcesIn = { people: [] }, fps: number = FPS): AudioCut[] {
   const all = asSources(sources);
   const cuts: AudioCut[] = [];
   let edited = 0;
   for (const run of runsOf(doc)) {
-    const startFrame = Math.round(edited * FPS);
+    const startFrame = Math.round(edited * fps);
     const timing = timingOfClip(run.clip);
     edited += isFreeze(run.clip) ? editedLength(run.clip) : (run.end - run.start) / (timing.speed ?? 1);
-    const frames = Math.round(edited * FPS) - startFrame;
+    const frames = Math.round(edited * fps) - startFrame;
     const src = sourceAt(all, run.start);
     if (frames > 0) cuts.push({ startFrame, frames, srcStart: timing.reverse ? run.end : run.start, offset: src.at, source: src.key, ...timing });
   }
@@ -201,38 +210,38 @@ function tilesFor(seats: PlanSeat[], layout: EditLayout, format: EditDoc['format
 }
 
 /** The frames of a run where the layout changes, with the layout from there. */
-function layoutMarks(doc: EditDoc, cut: AudioCut): Map<number, EditLayout> {
+function layoutMarks(doc: EditDoc, cut: AudioCut, fps: number = FPS): Map<number, EditLayout> {
   const marks = new Map<number, EditLayout>([[0, layoutAt(doc, cut.srcStart)]]);
   if (isPlain(cut)) {
-    const srcEnd = cut.srcStart + cut.frames / FPS;
+    const srcEnd = cut.srcStart + cut.frames / fps;
     for (const l of doc.layouts) {
       if (l.at <= cut.srcStart + EPS || l.at >= srcEnd - EPS) continue;
-      const at = Math.min(cut.frames - 1, Math.max(1, Math.round((l.at - cut.srcStart) * FPS)));
+      const at = Math.min(cut.frames - 1, Math.max(1, Math.round((l.at - cut.srcStart) * fps)));
       marks.set(at, layoutAt(doc, l.at));
     }
     return marks;
   }
   // Another speed or backwards: each change lands on the frame that reaches it; a freeze frame never changes.
-  const end = srcAtFrame(cut, cut.frames);
+  const end = srcAtFrame(cut, cut.frames, fps);
   const lo = Math.min(cut.srcStart, end);
   const hi = Math.max(cut.srcStart, end);
   const per = Math.abs(cut.speed ?? 1);
   for (const l of cut.still ? [] : doc.layouts) {
     if (l.at <= lo + EPS || l.at >= hi - EPS) continue;
-    const at = Math.min(cut.frames - 1, Math.max(1, Math.round((Math.abs(l.at - cut.srcStart) / per) * FPS)));
+    const at = Math.min(cut.frames - 1, Math.max(1, Math.round((Math.abs(l.at - cut.srcStart) / per) * fps)));
     marks.set(at, layoutAt(doc, cut.reverse ? l.at - 2 * EPS : l.at));
   }
   return marks;
 }
 
 /** A run split wherever the layout changes inside it. */
-function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: Canvas): Segment[] {
-  const marks = layoutMarks(doc, cut);
+function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: Canvas, fps: number): Segment[] {
+  const marks = layoutMarks(doc, cut, fps);
   const starts = [...marks.keys()].sort((a, b) => a - b);
   return starts.map((at, i) => ({
     startFrame: cut.startFrame + at,
     frames: (starts[i + 1] ?? cut.frames) - at,
-    srcStart: srcAtFrame(cut, at),
+    srcStart: srcAtFrame(cut, at, fps),
     offset: cut.offset,
     tiles: tilesFor(seats, marks.get(at) as EditLayout, doc.format, canvas),
     ...timingKeys(cut),
@@ -240,11 +249,11 @@ function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: C
 }
 
 /** Neighbours that show the same tiles and continue in the take are one segment. */
-function merged(segments: Segment[]): Segment[] {
+function merged(segments: Segment[], fps: number): Segment[] {
   const out: Segment[] = [];
   for (const s of segments) {
     const last = out[out.length - 1];
-    const flows = last && (last.offset ?? 0) === (s.offset ?? 0) && sameTiming(last, s) && Math.abs(srcAtFrame(last, last.frames) - s.srcStart) <= JOIN_SEC;
+    const flows = last && (last.offset ?? 0) === (s.offset ?? 0) && sameTiming(last, s) && Math.abs(srcAtFrame(last, last.frames, fps) - s.srcStart) <= JOIN_SEC;
     if (last && flows && JSON.stringify(last.tiles) === JSON.stringify(s.tiles)) last.frames += s.frames;
     else out.push({ ...s });
   }
@@ -257,15 +266,18 @@ export function skippedOf(_doc: EditDoc): string[] {
 }
 
 /** `sources`: the edit's take alone (`{ people }`), or it and its added sources (planSources). Each cut shows the people of the source it plays. */
-export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resolution = '1080p'): TimelinePlan {
+export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resolution = '1080p', fps: number = FPS): TimelinePlan {
   const all = asSources(sources);
   const canvas = canvasFor(doc.format, resolution);
   const seats = new Map(all.map((src) => [src.key, seatsOf(src, doc, src.at > 0 ? src.key : null)]));
-  const cuts = frameCuts(doc, all);
+  const cuts = frameCuts(doc, all, fps);
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
-  const placed = framedTransitions(doc, all, cuts);
-  const segments = withTransitions(splitForPunches(doc, merged(cuts.flatMap((cut) => segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas)))), placed);
-  return { canvas, totalFrames, durationSec: totalFrames / FPS, segments, cuts, voices: voicesOf(all, doc), skipped: skippedOf(doc), joins: audioJoins(placed) };
+  const placed = framedTransitions(doc, all, cuts, fps);
+  const segments = withTransitions(splitForPunches(doc, merged(cuts.flatMap((cut) => segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas, fps)), fps), fps), placed, fps);
+  return {
+    canvas, totalFrames, durationSec: totalFrames / fps, segments, cuts, voices: voicesOf(all, doc), skipped: skippedOf(doc), joins: audioJoins(placed, fps),
+    ...(fps !== FPS ? { fps } : {}),
+  };
 }
 
 /**
@@ -274,18 +286,18 @@ export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resol
  * With several sources, the file is as long as the edit and is black where
  * another source plays, so every track lines up from the first frame.
  */
-export function planSolo(doc: EditDoc, trackId: string, size: { width?: number; height?: number }, personId: string, sources: SourcesIn = { people: [] }, key = asSources(sources)[0].key): Pick<TimelinePlan, 'canvas' | 'totalFrames' | 'segments'> {
+export function planSolo(doc: EditDoc, trackId: string, size: { width?: number; height?: number }, personId: string, sources: SourcesIn = { people: [] }, key = asSources(sources)[0].key, fps: number = FPS): Pick<TimelinePlan, 'canvas' | 'totalFrames' | 'segments'> {
   const sw = size.width && size.width > 0 ? size.width : 1280;
   const sh = size.height && size.height > 0 ? size.height : 720;
   const k = Math.min(1, 1920 / Math.max(sw, sh));
   const canvas = { w: even(sw * k, 2), h: even(sh * k, 2) };
   const tile: Tile = { seatId: `${personId}:solo`, personId, kind: 'camera', trackId, x: 0, y: 0, w: canvas.w, h: canvas.h };
-  const cuts = frameCuts(doc, sources);
+  const cuts = frameCuts(doc, sources, fps);
   // Transitions play on each person's own file too: the side from another source is black, so they fade, push or wipe to and from it.
-  const placed = framedTransitions(doc, asSources(sources), cuts);
+  const placed = framedTransitions(doc, asSources(sources), cuts, fps);
   return {
     canvas,
     totalFrames: cuts.reduce((sum, c) => sum + c.frames, 0),
-    segments: withTransitions(cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [], ...timingKeys(c) })), placed),
+    segments: withTransitions(cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [], ...timingKeys(c) })), placed, fps),
   };
 }

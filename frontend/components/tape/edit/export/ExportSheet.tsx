@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import type { EditSource } from '@/lib/edit/api';
 import { BTN_SECONDARY, DIALOG, FOCUS, LIST_CARD } from '../../ui';
 import type { EditStore } from '../useEditDoc';
-import { ExportForm } from './ExportForm';
+import { ExportForm, type ExportWhere } from './ExportForm';
 import { ExportRow } from './ExportRow';
 import type { Exports } from './useExports';
 
@@ -38,7 +38,7 @@ function List({ source, exports }: { source: EditSource; exports: Exports }) {
   );
 }
 
-export function ExportSheet({ source, store, exports, onClose }: { source: EditSource; store: EditStore; exports: Exports; onClose: () => void }) {
+export function ExportSheet({ source, store, exports, onClose, where }: { source: EditSource; store: EditStore; exports: Exports; onClose: () => void; where?: ExportWhere }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -77,7 +77,7 @@ export function ExportSheet({ source, store, exports, onClose }: { source: EditS
           <button ref={close} type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-[10px] hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} aria-hidden /></button>
         </div>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          <ExportForm source={source} store={store} exports={exports} />
+          <ExportForm key={where ? 'where' : 'none'} source={source} store={store} exports={exports} where={where} />
           <section aria-label="Exports of this edit" className="space-y-2">
             <h3 className="text-[13px] font-semibold">Made from this edit</h3>
             <List source={source} exports={exports} />
