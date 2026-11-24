@@ -17,6 +17,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { StaleNote } from '../states/DataView';
 import { EditsView } from './EditsView';
+import { uploadQueue } from '@/lib/upload/uploadQueue';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -111,6 +112,8 @@ export function LibraryPage() {
   const [q, setQ] = useState('');
   const [view, setView] = useState<'list' | 'grid'>('list');
   const searchRef = useRef<HTMLInputElement>(null);
+  // A file finished in the upload tray (also one resumed after a reload): show it.
+  useEffect(() => uploadQueue.onFinished(() => reload()), [reload]);
   useEffect(() => { try { if (localStorage.getItem(VIEW_KEY) === 'grid') setView('grid'); } catch { /* default list */ } }, []);
   const pickView = (v: 'list' | 'grid') => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* not remembered */ } };
 

@@ -104,6 +104,10 @@ export interface InitiateUploadParams {
   fileType: 'video' | 'audio' | 'image';
   mimeType: string;
   totalParts: number;
+  /** Library files only: what the browser matches a re-picked file against to resume ("lm:<ms>;h:<sha256 of first+last MB>"). */
+  fingerprint?: string;
+  /** Library files only: bytes per part, so a resumed upload cuts the file the same way. */
+  partSize?: number;
 }
 
 /** 'wav' = a person's mic again as lossless WAV (frontend lib/recording/PcmRecorder). */

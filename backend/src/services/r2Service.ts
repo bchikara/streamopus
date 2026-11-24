@@ -20,6 +20,7 @@ import { createWriteStream } from 'fs';
 import { pipeline } from 'stream/promises';
 import { MultipartUpload } from '../models/MultipartUpload';
 import type { DirectUploadParams, InitiateUploadParams } from '../types/services';
+import { staleUploadQuery } from './multipartResume/resumable';
 import { logger } from '../utils/logger';
 
 export type { DirectUploadParams, InitiateUploadParams } from '../types/services';
@@ -155,7 +156,7 @@ const MEDIA_TYPE = /^(video|audio)\/[a-z0-9.+-]{1,60}(;\s*codecs=[a-z0-9.,"' +-]
 export const safeMediaType = (t: unknown): string => (typeof t === 'string' && MEDIA_TYPE.test(t) ? t : 'application/octet-stream');
 
 export async function initiateMultipartUpload(params: InitiateUploadParams) {
-  const { userId, projectId, sessionId, recordingClientId, fileName, fileSize, fileType, mimeType, totalParts, multitrack } = params;
+  const { userId, projectId, sessionId, recordingClientId, fileName, fileSize, fileType, mimeType, totalParts, multitrack, fingerprint, partSize } = params;
   const segment = takeSegmentFields(params);
   const key = `uploads/${fileType}/${fileType}_${uuidv4()}.${safeExt(fileName)}`;
 
@@ -164,6 +165,7 @@ export async function initiateMultipartUpload(params: InitiateUploadParams) {
 
   const upload = new MultipartUpload({
     userId, projectId, sessionId, recordingClientId, ...segment, ...(typeof multitrack === 'string' ? { multitrack } : {}),
+    ...(fingerprint ? { fingerprint } : {}), ...(partSize ? { partSize } : {}),
     uploadId: response.UploadId, key: response.Key!,
     bucket: BUCKET, fileName, fileSize, fileType, mimeType,
     totalParts, completedParts: [], status: 'uploading',
@@ -191,9 +193,17 @@ export async function completeUploadPart(uploadId: string, partNumber: number, E
   if (!upload) throw new Error('Upload not found');
 
   const alreadyDone = upload.completedParts.find((p) => p.partNumber === partNumber);
-  if (alreadyDone) return { success: true, message: 'Part already uploaded', progress: upload.getProgress() };
+  if (alreadyDone && alreadyDone.ETag === ETag) return { success: true, message: 'Part already uploaded', progress: upload.getProgress() };
 
-  upload.completedParts.push({ partNumber, ETag, size, uploadedAt: new Date() });
+  // A part sent again (a resumed upload re-sending a part whose size did not match):
+  // R2 keeps the newest copy, so the record must carry its ETag for finalize.
+  if (alreadyDone) {
+    alreadyDone.ETag = ETag;
+    alreadyDone.size = size;
+    alreadyDone.uploadedAt = new Date();
+  } else {
+    upload.completedParts.push({ partNumber, ETag, size, uploadedAt: new Date() });
+  }
   await upload.save();
 
   return {
@@ -246,7 +256,12 @@ export async function abortMultipartUpload(uploadId: string) {
   const upload = await MultipartUpload.findOne({ uploadId });
   if (!upload) throw new Error('Upload not found');
 
-  await s3.send(new AbortMultipartUploadCommand({ Bucket: BUCKET, Key: upload.key, UploadId: uploadId }));
+  try {
+    await s3.send(new AbortMultipartUploadCommand({ Bucket: BUCKET, Key: upload.key, UploadId: uploadId }));
+  } catch (error) {
+    // Already gone in R2 (its own lifecycle rule, or aborted before): discarding it is done.
+    if ((error as { name?: string }).name !== 'NoSuchUpload') throw error;
+  }
   upload.status = 'aborted';
   await upload.save();
 
@@ -272,14 +287,16 @@ export async function getUploadStatus(uploadId: string) {
 
 /**
  * Uploads a browser started and never finished (tab closed mid-upload, crash)
- * leave their parts in R2, billed, forever. After a day they are aborted; one
- * that cannot be aborted (already gone in R2) is marked failed so it is not
- * retried every hour. Runs hourly below. In production, also set the bucket's
- * lifecycle rule to abort incomplete multipart uploads (prod-storage-r2).
+ * leave their parts in R2, billed, forever. A file added in the Library can be
+ * resumed for 7 days after its last part (the upload tray lists it), so it is
+ * aborted after that; a studio take segment after a day, as before
+ * (services/multipartResume/resumable.ts staleUploadQuery). One that cannot be aborted
+ * (already gone in R2) is marked failed so it is not retried every hour. Runs
+ * hourly below. In production, also set the bucket's lifecycle rule to abort
+ * incomplete multipart uploads, no sooner than 8 days (prod-storage-r2).
  */
-export async function cleanupStaleUploads(olderThanMs = 24 * 60 * 60 * 1000) {
-  const cutoff = new Date(Date.now() - olderThanMs);
-  const staleUploads = await MultipartUpload.find({ status: { $in: ['pending', 'uploading'] }, createdAt: { $lt: cutoff } });
+export async function cleanupStaleUploads(now = Date.now()) {
+  const staleUploads = await MultipartUpload.find(staleUploadQuery(now));
   let aborted = 0;
   for (const upload of staleUploads) {
     try {

@@ -1,0 +1,85 @@
+import { apiOrigin } from '../api-config';
+import { HttpFailure } from './retry';
+
+/**
+ * The REST calls of a resumable upload (backend /api/uploads/multipart) and the
+ * one-request route for small files (POST /api/upload). Failures carry their
+ * HTTP status (lib/upload/retry decides what to try again); no answer at all
+ * stays a TypeError from fetch.
+ */
+
+const authHeaders = (): Record<string, string> => {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+export async function multipartRest<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${apiOrigin()}/api/uploads/multipart${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    credentials: 'include',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => ({}))) as { message?: string };
+  if (!res.ok) throw new HttpFailure(json.message || `Upload request failed (${res.status})`, res.status);
+  return json as T;
+}
+
+/** A stopped upload the server still holds (GET /api/uploads/multipart). */
+export interface PausedUpload {
+  uploadId: string;
+  projectId: string;
+  projectName: string;
+  multitrack: string | null;
+  fileName: string;
+  fileSize: number;
+  totalParts: number;
+  partSize: number;
+  fingerprint: string | null;
+  parts: Array<{ partNumber: number; size: number }>;
+  uploadedBytes: number;
+  updatedAt: string;
+  expiresAt: string;
+}
+
+export async function listPausedUploads(): Promise<PausedUpload[]> {
+  const r = await multipartRest<{ success?: boolean; uploads?: PausedUpload[] }>('', 'GET');
+  return Array.isArray(r.uploads) ? r.uploads : [];
+}
+
+/** Discard: the server aborts the multipart upload in R2 and forgets it. */
+export async function discardUpload(uploadId: string): Promise<void> {
+  await multipartRest(`/${encodeURIComponent(uploadId)}`, 'DELETE');
+}
+
+/** A file small enough for one request. */
+export async function sendSmallFile(file: File, projectId: string, multitrack?: string): Promise<void> {
+  const form = new FormData();
+  // Text fields before the file, so the server has them when the file arrives.
+  form.append('projectId', projectId);
+  form.append('name', file.name);
+  if (multitrack) form.append('multitrack', multitrack);
+  form.append('file', file);
+  const r = await fetch(`${apiOrigin()}/api/upload`, { method: 'POST', credentials: 'include', headers: authHeaders(), body: form });
+  if (!r.ok) throw new HttpFailure(((await r.json().catch(() => ({}))) as { message?: string }).message || 'Upload failed', r.status);
+}
+
+/** PUT one part to its presigned address; resolves with its ETag. `track` lets a pause abort it. */
+export function putPart(url: string, blob: Blob, onLoaded: (bytes: number) => void, track: (xhr: XMLHttpRequest | null) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    track(xhr);
+    const done = (fn: () => void) => { track(null); fn(); };
+    xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) onLoaded(e.loaded); });
+    xhr.addEventListener('load', () => done(() => {
+      if (xhr.status < 200 || xhr.status >= 300) { reject(new HttpFailure(`Part upload failed (${xhr.status})`, xhr.status)); return; }
+      const etag = xhr.getResponseHeader('ETag');
+      if (etag) resolve(etag.replace(/"/g, ''));
+      else reject(new HttpFailure('No ETag in response (is ETag exposed by the bucket CORS rule?)', 400));
+    }));
+    xhr.addEventListener('error', () => done(() => reject(new HttpFailure('Network error during upload', undefined))));
+    xhr.addEventListener('abort', () => done(() => reject(new HttpFailure('Upload aborted', undefined))));
+    xhr.open('PUT', url);
+    xhr.send(blob);
+  });
+}
