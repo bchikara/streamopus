@@ -76,7 +76,8 @@ const watch = (page: Page, ms: number) => page.evaluate(async (span) => {
   const out: Array<{ t: number; rate: number; pitch: boolean; paused: boolean; at: number }> = [];
   const t0 = performance.now();
   while (performance.now() - t0 < span) {
-    const v = [...document.querySelectorAll('video')].find((x) => x.style.visibility !== 'hidden' && x.readyState >= 2) as (HTMLVideoElement & { preservesPitch?: boolean }) | undefined;
+    // The element on screen: the player swaps each file's two elements by opacity (lib/edit/player/channel.ts).
+    const v = [...document.querySelectorAll('video')].find((x) => x.style.visibility !== 'hidden' && x.style.opacity !== '0' && x.readyState >= 2) as (HTMLVideoElement & { preservesPitch?: boolean }) | undefined;
     out.push({ t: p.time, rate: v?.playbackRate ?? 0, pitch: v?.preservesPitch !== false, paused: v?.paused ?? true, at: v?.currentTime ?? -1 });
     await new Promise((r) => requestAnimationFrame(r));
   }
@@ -146,11 +147,13 @@ test('speed, reverse and freeze frames: set from the panel, undo, play, reload, 
     await page.keyboard.press('Space');
     const fast = run.filter((s) => s.t > 0.3 && s.t < 0.9 && !s.paused);
     const frozen = run.filter((s) => s.t > 1.2 && s.t < 2.8);
-    const back = run.filter((s) => s.t > 4.3 && s.t < 5);
+    // Reverse is drawn by seeking a paused element; a sample taken mid-seek finds no ready element (at -1).
+    const back = run.filter((s) => s.t > 4.3 && s.t < 5 && s.at >= 0);
     process.stdout.write(`\n[play] reached ${run[run.length - 1].t.toFixed(2)} s; 2x rates ${[...new Set(fast.map((s) => s.rate.toFixed(2)))].join(',')}; freeze paused ${frozen.filter((s) => s.paused).length}/${frozen.length}; reversed times ${back.slice(0, 5).map((s) => s.at.toFixed(2)).join(',')}\n`);
     expect(run[run.length - 1].t).toBeGreaterThan(4.8);
     expect(fast.length).toBeGreaterThan(5);
-    expect(fast.every((s) => s.rate > 1.8 && s.rate < 2.2 && s.pitch)).toBe(true);
+    // 2x, plus the player's sync steering (up to 12% on a silent camera, lib/edit/playback.ts steer).
+    expect(fast.every((s) => s.rate >= 2 * 0.88 - 0.005 && s.rate <= 2 * 1.12 + 0.005 && s.pitch)).toBe(true);
     expect(frozen.filter((s) => s.paused).length).toBeGreaterThanOrEqual(frozen.length - 2);
     expect(back.length).toBeGreaterThan(3);
     expect(back[back.length - 1].at).toBeLessThan(back[0].at);
