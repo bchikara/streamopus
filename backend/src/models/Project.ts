@@ -125,6 +125,8 @@ export interface IEdit extends Document {
   rev: number;
   /** The id the editor gave its last save, so a save sent as the page closed can be told from someone else's. */
   lastSave?: string;
+  /** Fingerprint of `timeline` (utils/docHash.ts), kept with every save so lists can tell an out-of-date export without loading documents. */
+  docHash?: string;
   thumbnail?: string;
   duration: number;
   createdAt: Date;
@@ -396,6 +398,7 @@ const EditSchema = new Schema<IEdit>(
       default: 1,
     },
     lastSave: { type: String },
+    docHash: { type: String },
     thumbnail: {
       type: String,
     },
@@ -555,6 +558,7 @@ RecordingSchema.index(RECORDING_TAKE_INDEX, {
 });
 EditSchema.index({ projectId: 1, createdAt: -1 });
 EditSchema.index({ recordingId: 1, updatedAt: -1 });
+EditSchema.index({ userId: 1, updatedAt: -1 });
 ExportSchema.index({ projectId: 1, createdAt: -1 });
 ExportSchema.index({ editId: 1, createdAt: -1 });
 ExportSchema.index({ userId: 1, status: 1 });
