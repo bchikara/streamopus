@@ -1,4 +1,5 @@
 import { focusKeys, keyBefore, type FollowKey } from '../../utils/keepInFrame';
+import { lookFilter } from './lookFilter';
 import { brightnessPower, colorNeutral, contrastPower, easeOf, gainsOf, saturationMatrix, type EditZoom, type Picture } from '../../utils/picture';
 
 /**
@@ -14,7 +15,7 @@ import { brightnessPower, colorNeutral, contrastPower, easeOf, gainsOf, saturati
  *
  * Colour: the frame is turned into RGB with BT.709 (what Chrome assumes for untagged video, measured;
  * tagged BT.709 is the same), one table per channel (lutrgb, the curve as an expression), one
- * saturation matrix (colorchannelmixer), and back to BT.709 limited range.
+ * saturation matrix (colorchannelmixer), a camera's look (lut3d, lookFilter.ts), and back to BT.709 limited range.
  */
 
 /** The fields of a plan Tile this file reads (planTimeline.ts Tile). */
@@ -64,16 +65,20 @@ export function curveExpr(gain: number, brightness: number, contrast: number): s
 
 /** The colour filters, or none when the colour is untouched. */
 export function colorFilters(p: Picture | undefined): string[] {
-  if (!p || colorNeutral(p)) return [];
+  const look = lookFilter(p);
+  if (!p || (colorNeutral(p) && !look)) return [];
   const g = gainsOf(p);
   const b = p.brightness ?? 0;
   const c = p.contrast ?? 0;
-  const out = [`scale=in_color_matrix=bt709:out_color_matrix=bt709:out_range=pc:${EXACT},format=rgb24`, `lutrgb=r='${curveExpr(g[0], b, c)}':g='${curveExpr(g[1], b, c)}':b='${curveExpr(g[2], b, c)}'`];
+  const out = [`scale=in_color_matrix=bt709:out_color_matrix=bt709:out_range=pc:${EXACT},format=rgb24`];
+  if (!colorNeutral(p)) out.push(`lutrgb=r='${curveExpr(g[0], b, c)}':g='${curveExpr(g[1], b, c)}':b='${curveExpr(g[2], b, c)}'`);
   if (p.saturation) {
     const m = saturationMatrix(p.saturation);
     const names = ['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb'];
     out.push(`colorchannelmixer=${names.map((n, i) => `${n}=${num(m[i])}`).join(':')}`);
   }
+  // The look after the colour settings (lookFilter.ts), still in RGB.
+  if (look) out.push(look);
   out.push(`scale=in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv:${EXACT},format=yuv420p`);
   return out;
 }

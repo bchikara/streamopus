@@ -22,6 +22,7 @@ import { clipCurve } from './planClipAudio';
 import { detachedVoices, shapeVoice } from './renderClipAudio';
 import { voiceFxOf } from './renderVoiceFx';
 import { BackgroundJob, docHasBackground } from './backgroundMasks';
+import { resolveLooks } from './lookFilter';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
 import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
@@ -162,7 +163,9 @@ const chapterNote = (chapters: Array<{ start: number; title: string }>) => (chap
 interface PictureOptions { withSound: boolean; resolution: Resolution; file: string; encoder?: Encoder }
 
 /** The composed picture of the export's frames (with its sound when asked), joined and checked, in the work folder. */
-async function renderPicture(e: JobEnv, o: PictureOptions) {
+async function renderPicture(job: JobEnv, o: PictureOptions) {
+  // Looks are written as .cube files for lut3d first (lookFilter.ts).
+  const e: JobEnv = { ...job, doc: await resolveLooks(job.doc, job.userId, job.workDir) };
   const fps = e.fps ?? FPS;
   if (o.resolution === '4k' && !allows4k(e.sources)) throw new ExportError(NOT_4K);
   const plan = planTimeline(e.doc, e.sources, o.resolution, fps);

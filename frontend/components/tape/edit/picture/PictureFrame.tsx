@@ -12,7 +12,8 @@ import { BackgroundLayer } from '../background/BackgroundLayer';
  * (lib/edit/picture.ts) exactly as the export draws them (backend services/export/pictureFilter.ts):
  * the file's picture turned and flipped, cropped, scaled to fill (camera) or fit (screen) the tile,
  * zoomed, with the focus point kept in view; colour by an SVG filter (one table per channel and
- * one colour matrix, in sRGB) that is the export's lutrgb + colorchannelmixer.
+ * one colour matrix, in sRGB) that is the export's lutrgb + colorchannelmixer. A camera's look (a 3D LUT,
+ * lib/edit/looks.ts) and a removed background are drawn over the tile by BackgroundLayer (WebGL) instead.
  *
  * Direct manipulation on the tile, as in Riverside's editor (drag a speaker tile's picture to
  * reframe) and iMovie's white balance (click something white in the viewer): the picture inspector
@@ -147,7 +148,7 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
           <div ref={attach} className="absolute inset-0">{children}</div>
         </div>
       </div>
-      {look && look.kind === 'camera' && pic?.bg && <BackgroundLayer look={{ ...look, picture: pic, zoom, fx: look.fx, fy: look.fy }} host={host} />}
+      {look && look.kind === 'camera' && (pic?.bg || pic?.look) && <BackgroundLayer look={{ ...look, picture: pic, zoom, fx: look.fx, fy: look.fy }} host={host} />}
       {tool && (
         <div data-testid="picture-tool" data-tool={tool.kind} className={`absolute inset-0 z-[3] touch-none ${tool.kind === 'white' || tool.kind === 'key' ? 'cursor-crosshair' : 'cursor-move'} outline outline-2 -outline-offset-2 outline-[#C7F000]`}
           onPointerDown={pointer.down} onPointerMove={(e) => pointer.move(e)} onPointerUp={(e) => pointer.move(e, true)} onPointerCancel={(e) => pointer.move(e, true)} />

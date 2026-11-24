@@ -19,6 +19,7 @@
 
 import type { PictureBackground } from './background';
 import { followFocus, type FollowTrack, type SteadyStrength } from './keepInFrame';
+import type { LookRef } from './looks';
 
 export type Rotation = 90 | 180 | 270;
 export interface PictureCrop { t: number; r: number; b: number; l: number }
@@ -37,6 +38,7 @@ export interface Picture {
   /** 1..4: how far the picture is pushed in inside its tile. */ zoom?: number;
   /** The point kept in view when the picture is larger than its tile, 0..1 of the cropped picture. */ fx?: number;
   fy?: number;
+  /** Camera only: a creative look (built-in or imported .cube) after the colour above, with its intensity (looks.ts). */ look?: LookRef;
   /** Camera only: the background removed and replaced (background.ts); absent when off. */ bg?: PictureBackground;
   /** A steadied copy of the footage is shown instead of the original (keepInFrame.ts; backend services/steady/). */ steady?: SteadyStrength;
   /** Keep in frame: the focus follows the person over time (keepInFrame.ts); a punch-in with its own focus still wins. */ follow?: FollowTrack;

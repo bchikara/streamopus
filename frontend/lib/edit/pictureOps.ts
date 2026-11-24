@@ -1,6 +1,7 @@
 import { cleanBackground } from './background';
 import type { EditDoc } from './doc';
 import { cleanFollow, isSteady } from './keepInFrame';
+import { cleanLook } from './looks';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture } from './picture';
 
 /**
@@ -31,6 +32,8 @@ export function cleanPicture(p: Picture | undefined): Picture | undefined {
   if (typeof p.fy === 'number' && clamp(p.fy, [0, 1]) !== 0.5) out.fy = clamp(p.fy, [0, 1]);
   const bg = cleanBackground(p.bg);
   if (bg) out.bg = bg;
+  const look = cleanLook(p.look);
+  if (look) out.look = look;
   if (isSteady(p.steady)) out.steady = p.steady;
   const follow = cleanFollow(p.follow);
   if (follow) out.follow = follow;
@@ -55,8 +58,8 @@ export function pictureOf(doc: EditDoc, personId: string, kind: PictureKind, src
  */
 export function setPicture(doc: EditDoc, personId: string, kind: PictureKind, next: Picture | undefined, src: string | null = null): EditDoc {
   const person = { ...doc.people[personId] };
-  // A background is for a camera only (background.ts).
-  const clean = cleanPicture(kind === 'screen' && next?.bg ? { ...next, bg: undefined } : next);
+  // A background and a look are for a camera only (background.ts, looks.ts).
+  const clean = cleanPicture(kind === 'screen' && (next?.bg || next?.look) ? { ...next, bg: undefined, look: undefined } : next);
   if (src && person.bySource?.[src]) {
     const bySource = { ...person.bySource, [src]: { ...person.bySource[src], [kind]: clean } };
     if (!clean) delete bySource[src][kind];

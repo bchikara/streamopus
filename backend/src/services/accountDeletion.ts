@@ -13,6 +13,7 @@ import ChatMessage from '../models/ChatMessage';
 import Participant from '../models/Participant';
 import UserSessionScript from '../models/UserSessionScript';
 import { Clip } from '../models/Clip';
+import { LookFile } from '../models/LookFile';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { Edit, Project } from '../models/Project';
 import { purgeExports } from './export/exportStore';
@@ -104,6 +105,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Edit.deleteMany({ userId: uid }),
     deleteVersions({ userId: uid }),
     deleteSoundFiles(uid),
+    LookFile.deleteMany({ userId: uid }),
     MultipartUpload.deleteMany({ userId: uid }),
   ]);
   // Their place in other people's sessions (crew lists) goes too.

@@ -2,13 +2,15 @@
 
 import { useEffect, useRef } from 'react';
 import type { PictureLook } from '../picture/PictureFrame';
+import { onLutsChanged } from '@/lib/edit/looksApi';
 import { renderLook } from './render';
 
 /**
  * The tile's picture with the background removed (render.ts), drawn over the tile every frame while the person's
  * video plays or rests. The video element underneath keeps playing (the player holds it to the clock) and is only
  * covered; when the background cannot be drawn yet (the segmenter loading, no WebGL2) the canvas is hidden and
- * the plain picture shows. Pattern: Meet's and Zoom's background effects replace the picture in place, on the
+ * the plain picture shows. A camera with a look (and no background removed) is drawn by this layer too (render.ts).
+ * Pattern: Meet's and Zoom's background effects replace the picture in place, on the
  * person's own tile, with no separate preview.
  */
 export function BackgroundLayer({ look, host }: { look: PictureLook; host: HTMLDivElement | null }) {
@@ -43,7 +45,9 @@ export function BackgroundLayer({ look, host }: { look: PictureLook; host: HTMLD
       if (host) host.style.visibility = 'hidden';
     };
     raf = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(raf); if (host) host.style.visibility = ''; };
+    // An imported look's LUT arriving: draw again even on a paused frame.
+    const off = onLutsChanged(() => { last = ''; });
+    return () => { cancelAnimationFrame(raf); off(); if (host) host.style.visibility = ''; };
   }, [host]);
   return <canvas ref={canvas} data-testid="background-layer" aria-hidden className="pointer-events-none absolute inset-0 z-[2] h-full w-full" style={{ visibility: 'hidden' }} />;
 }

@@ -48,6 +48,7 @@ import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
 import captionStyleRoutes from './routes/captionStyleRoutes';
 import editSoundRoutes from './routes/editSoundRoutes';
+import editLookRoutes from './routes/editLookRoutes';
 import editTemplateRoutes from './routes/editTemplateRoutes';
 import trackRoutes from './routes/trackRoutes';
 import exportRoutes from './routes/exportRoutes';
@@ -175,6 +176,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/edits', editRoutes);
   app.use('/api/caption-styles', captionStyleRoutes);
   app.use('/api/edit-sounds', editSoundRoutes);
+  app.use('/api/edit-looks', editLookRoutes);
   app.use('/api/edit-templates', editTemplateRoutes);
   app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
