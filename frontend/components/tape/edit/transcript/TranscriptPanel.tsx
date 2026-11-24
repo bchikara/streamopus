@@ -17,7 +17,8 @@ import { plural, useSearch, useWordActions } from './usePanelActions';
  * cuts their time out of the edit (lib/edit/text.ts decides where the cut
  * edges go so no word is clipped), removed words stay struck through and can
  * be restored, search steps through matches, and "Clean up" offers filler
- * words and silences for review.
+ * words, retakes, silences and long still pauses for review, across every
+ * source of the edit.
  *
  * The pattern is Descript's and Riverside's text editing: the text IS the
  * timeline, a cut is never hidden, and nothing asks for confirmation because
@@ -61,6 +62,8 @@ export interface TranscriptPanelProps {
   minKeepSec?: number;
   /** Said in place of the text when there are no words (no transcript yet, or nobody speaks). Silences can still be cleaned up. */
   emptyNote?: string;
+  /** The name of the added source a moment of the source axis is in (null for the take), shown on clean-up items. */
+  sourceOf?: (sourceSec: number) => string | null;
 }
 
 type Tab = 'transcript' | 'cleanup';
@@ -71,7 +74,7 @@ function useNotice(): [string, (text: string) => void] {
   return [text, setText];
 }
 
-export function TranscriptPanel({ words, doc, onChange, currentSourceTime, onSeek, speakers, duration, cleanup, onPlayFrom, minKeepSec, emptyNote }: TranscriptPanelProps) {
+export function TranscriptPanel({ words, doc, onChange, currentSourceTime, onSeek, speakers, duration, cleanup, onPlayFrom, minKeepSec, emptyNote, sourceOf }: TranscriptPanelProps) {
   const uid = useId();
   const [tab, setTab] = useState<Tab>('transcript');
   const [selection, setSelection] = useState<WordSelection | null>(null);
@@ -111,7 +114,7 @@ export function TranscriptPanel({ words, doc, onChange, currentSourceTime, onSee
         {tab === 'transcript' && !empty && <SearchBar input={searchInput} query={search.query} onQuery={search.onQuery} count={matches.length} at={matchAt} onStep={search.step} onLeave={() => view.current?.focus()} />}
       </div>
       {tab === 'cleanup' ? (
-        <CleanupView cleanup={found} words={words} doc={doc} map={map} duration={duration} minKeepSec={minKeepSec} onChange={onChange} onPlay={onPlayFrom ?? onSeek} onSay={say} />
+        <CleanupView cleanup={found} words={words} doc={doc} map={map} duration={duration} minKeepSec={minKeepSec} onChange={onChange} onPlay={onPlayFrom ?? onSeek} onSay={say} sourceOf={sourceOf} />
       ) : empty ? note : (
         <TranscriptView handle={view} words={words} turns={turns} map={map} uid={uid} nameOf={nameOf} active={active} selection={selection} onSelect={setSelection}
           matches={matches} current={matches[matchAt] ?? null} onSeek={onSeek} onRemove={remove} onRestore={restore} onCopy={copy} onFind={find} />

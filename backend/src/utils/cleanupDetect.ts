@@ -13,7 +13,7 @@
  */
 
 export interface CleanupWord { start: number; end: number; text: string; speaker?: string }
-export interface Filler { id: string; kind: 'filler' | 'repeat'; text: string; start: number; end: number; speaker?: string; wordIndex: number; wordCount: number }
+export interface Filler { id: string; kind: 'filler' | 'repeat' | 'retake'; text: string; start: number; end: number; speaker?: string; wordIndex: number; wordCount: number }
 export interface Silence { id: string; start: number; end: number; cutStart: number; cutEnd: number }
 
 export const FILLER_LANGS = /^en\b/i;

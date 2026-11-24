@@ -9,6 +9,7 @@
 // waveform misses, a word stretched over a pause).
 
 import { findFillers, findSilences, quietLevel, type CleanupWord } from '../cleanupDetect';
+import { dropCrosstalk, findRetakes } from '../retakeDetect';
 
 let pass = 0;
 let fail = 0;
@@ -108,6 +109,27 @@ check(findSilences([host], words, { duration: 60, minSilence: 1.2, keep: 0.4 }).
 check(!shape.includes('10.1'), 'a pause while the other person talks is not a silence');
 check(findSilences([host, guest], words, { duration: 60, minSilence: 3, keep: 0.4 }).length === 2, 'minSilence filters');
 check(findSilences([], words, { duration: 60 }).length === 0, 'no tracks, no silences');
+
+// Retakes: the earlier attempt of a sentence said again is suggested, the last one kept.
+const retakeOf = (line: string) => { const { words: w } = say(line); return findRetakes(w).map((r) => r.text).join(' | '); };
+check(retakeOf('So the main thing is— So the main thing we learned is speed.') === 'So the main thing is—', 'a false start is a retake', retakeOf('So the main thing is— So the main thing we learned is speed.'));
+check(retakeOf('We shipped it in | We shipped it in two weeks.') === 'We shipped it in', 'a pause ends an attempt too');
+check(retakeOf('The idea was. The idea was. The idea was simple, really.') === 'The idea was. | The idea was.', 'two dropped attempts, the last kept');
+check(retakeOf('Never say never. Never say never.') === '', 'said twice on purpose is kept');
+check(retakeOf('I think so. I think we should go now.') === '', 'a sentence that starts alike but says something else is kept');
+check(retakeOf('A: So the plan is | B: So the plan is fine by me.') === '', 'another speaker is never a retake');
+check(retakeOf('We went to the shop. Then we went home after that.') === '', 'different sentences are not retakes');
+check(retakeOf('It was the best. | | | | | | | | | It was the best year ever.') === '', 'attempts far apart are not retakes');
+
+// Never cut into somebody else's words.
+const talk: CleanupWord[] = [
+  { start: 0, end: 0.4, text: 'So,', speaker: 'A' }, { start: 0.5, end: 0.8, text: 'um,', speaker: 'A' }, { start: 0.9, end: 1.3, text: 'yes', speaker: 'A' },
+  { start: 0.6, end: 1.0, text: 'right', speaker: 'B' }, { start: 2, end: 2.3, text: 'uh,', speaker: 'A' }, { start: 2.4, end: 2.8, text: 'okay.', speaker: 'A' },
+];
+const suggested = findFillers(talk);
+check(suggested.length === 2, 'both fillers found before the crosstalk rule', suggested.map((f) => f.text));
+const safe = dropCrosstalk(suggested, talk);
+check(safe.length === 1 && safe[0].text === 'uh,', 'a filler said while someone else talks is left out', safe.map((f) => f.text));
 
 // Two hours, four people: fast enough to answer a request.
 const long = Array.from({ length: 4 }, (_, k) => { const p = new Uint8Array(7200 * 100).fill(2); for (let i = k * 300; i < p.length; i += 1500) p.fill(110, i, Math.min(p.length, i + 280)); return p; });
