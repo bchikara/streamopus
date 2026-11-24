@@ -4,6 +4,7 @@ import { editorLimiter } from '../middleware/rateLimit';
 import { createExport, listExports } from '../controllers/editExportController';
 import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, listEdits, saveEdit } from '../controllers/editController';
 import { getEditCleanup, getEditShots } from '../controllers/editCleanupController';
+import { listAllEdits } from '../controllers/editLibraryController';
 import { getBin, getSource, imageUpload, uploadImage } from '../controllers/editSourceController';
 import { createVersion, deleteVersion, getVersion, listVersions, renameVersion, restoreVersion } from '../controllers/editVersionController';
 
@@ -12,6 +13,8 @@ const router = express.Router();
 router.use(protect, editorLimiter);
 router.post('/', editBodyLimit, createEdit);
 router.get('/', listEdits);
+// Before '/:id', so 'all' is never read as an edit id.
+router.get('/all', listAllEdits);
 router.get('/:id', getEdit);
 router.get('/:id/cleanup', getEditCleanup);
 router.get('/:id/shots', getEditShots);

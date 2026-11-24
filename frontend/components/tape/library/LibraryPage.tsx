@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { AudioLines, LayoutGrid, List, Search, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
@@ -16,6 +16,7 @@ import { EmptyState } from '../states/EmptyState';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { StaleNote } from '../states/DataView';
+import { EditsView } from './EditsView';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -82,10 +83,11 @@ function Card({ item, selected }: { item: LibraryItem; selected: boolean }) {
   );
 }
 
-function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputElement | null>) {
+function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputElement | null>, enabled = true) {
   const router = useRouter();
   const [index, setIndex] = useState(-1);
   useEffect(() => {
+    if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (e.key === '/' && !typing) { e.preventDefault(); searchRef.current?.focus(); return; }
@@ -97,7 +99,7 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [items, index, router, searchRef]);
+  }, [items, index, router, searchRef, enabled]);
   return index;
 }
 
@@ -117,7 +119,12 @@ export function LibraryPage() {
     return (data?.items ?? []).filter((i) => (!show || i.showId === show) && (!needle || `${i.name} ${i.showName} ${i.people.join(' ')}`.toLowerCase().includes(needle)));
   }, [data, show, q]);
   const shows = (data?.shows ?? []).filter((s) => s.sessions > 0);
-  const selected = useListKeys(items, searchRef);
+  // Sessions or every edit (tab=edits): one Library, two views of the work (see EditsView for why it is not its own page).
+  const router = useRouter();
+  const pathname = usePathname();
+  const tab: 'sessions' | 'edits' = params.get('tab') === 'edits' ? 'edits' : 'sessions';
+  const pickTab = (t: 'sessions' | 'edits') => router.replace(t === 'edits' ? `${pathname}?tab=edits` : pathname, { scroll: false });
+  const selected = useListKeys(items, searchRef, tab === 'sessions');
 
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
@@ -127,9 +134,16 @@ export function LibraryPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
-            {data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
+            {tab === 'edits'
+              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
+              : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div role="radiogroup" aria-label="Show in the library" className={`shrink-0 ${SEGMENTED}`}>
+            {(['sessions', 'edits'] as const).map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={SEGMENT}>{t === 'sessions' ? 'Sessions' : 'Edits'}</button>
+            ))}
+          </div>
+          {tab === 'sessions' && <div className="flex w-full items-center gap-2 sm:w-auto">
             <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
               <Search size={16} className="text-[#6B6F76]" aria-hidden />
               <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-full min-w-0 bg-transparent outline-none sm:w-[220px] placeholder:text-[#9AA0A8]" />
@@ -143,10 +157,10 @@ export function LibraryPage() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
         </div>
 
-        <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        {tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
             <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">
@@ -172,7 +186,7 @@ export function LibraryPage() {
                   ? <ul className="-mx-2 space-y-1">{items.map((i, n) => <Row key={i.key} item={i} selected={n === selected} />)}</ul>
                   : <ul className="-mx-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{items.map((i, n) => <Card key={i.key} item={i} selected={n === selected} />)}</ul>}
           </section>
-        </div>
+        </div>}
       </main>
       {adding && data && <AddRecordings shows={data.shows} defaultShow={show} onClose={() => setAdding(false)} onDone={reload} />}
     </div>

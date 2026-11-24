@@ -55,7 +55,7 @@ export function editBodyLimit(req: Request, res: Response, next: NextFunction): 
 }
 
 async function insertEdit(userId: string, recording: { _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId }, name: string, doc: EditDoc) {
-  const edit = await Edit.create({ projectId: recording.projectId, recordingId: recording._id, userId, name, timeline: doc, duration: editedDuration(doc), rev: 1 });
+  const edit = await Edit.create({ projectId: recording.projectId, recordingId: recording._id, userId, name, timeline: doc, docHash: docHashOf({ ...doc, people: doc.people ?? {} }), duration: editedDuration(doc), rev: 1 });
   return view(edit.toObject() as EditLean);
 }
 
@@ -137,7 +137,10 @@ async function changesFrom(body: { name?: unknown; doc?: unknown }, edit: EditLe
     if (!recording) return { status: 404, message: 'Not found' };
     const clean = await sanitizeForTake(body.doc, recording);
     if (!clean.ok) return { status: 400, message: clean.message };
-    set.timeline = await keepOwnSounds(clean.doc, userId);
+    const timeline = await keepOwnSounds(clean.doc, userId);
+    set.timeline = timeline;
+    // The same fingerprint GET and PUT answer with (docOf fills in people), kept so "All my edits" can compare exports without the document.
+    set.docHash = docHashOf({ ...timeline, people: timeline.people ?? {} });
     set.duration = editedDuration(clean.doc);
   }
   if (Object.keys(set).length === 0) return { status: 400, message: 'Nothing to save.' };
