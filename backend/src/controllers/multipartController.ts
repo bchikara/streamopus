@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { r2MultipartService, type InitiateUploadParams } from '../services/r2Service';
 import { MultipartUpload, type IMultipartUpload } from '../models/MultipartUpload';
 import { createRecordingFromFile } from '../services/uploadRecordingService';
+import { attachFile, parseSlot, slotOpen } from '../services/multitrack/multitrackImport';
 import { deleteObject, getPresignedDownloadUrl } from '../services/r2Service';
 import { admitFile, tooLarge } from '../services/media/admit';
 import { canUploadTo, findSessionRole } from '../services/sessionAccess';
@@ -40,7 +41,7 @@ function handle(fn: (req: Request) => Promise<unknown>) {
   };
 }
 
-const FIELDS = ['projectId', 'sessionId', 'recordingClientId', 'streamType', 'segmentIndex', 'segmentStartMs', 'fileName', 'fileSize', 'fileType', 'mimeType', 'totalParts'] as const;
+const FIELDS = ['projectId', 'sessionId', 'recordingClientId', 'streamType', 'segmentIndex', 'segmentStartMs', 'fileName', 'fileSize', 'fileType', 'mimeType', 'totalParts', 'multitrack'] as const;
 
 /** POST /api/uploads/multipart */
 export const initiate = handle(async (req) => {
@@ -67,6 +68,11 @@ export const initiate = handle(async (req) => {
   const ownsShow = Boolean(input.projectId) && Boolean(await Project.exists({ _id: input.projectId, userId: me(req) }));
   const isTakeSegment = Boolean(input.sessionId && input.recordingClientId && input.streamType) && Number.isInteger(Number(input.segmentIndex));
   if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
+  // One file of several imported together: only into an empty slot of a take in this person's show.
+  if (input.multitrack !== undefined) {
+    const slot = parseSlot(input.multitrack);
+    if (isTakeSegment || !slot || !(await slotOpen(me(req), slot.recordingId, slot.slot))) throw new HttpError(409, 'This file is not expected for that recording.');
+  }
   // Size and storage limits apply to added files, never to studio takes (those carry a session).
   if (!input.sessionId) {
     const large = tooLarge(Number(input.fileSize) || 0);
@@ -125,6 +131,12 @@ async function addWholeFile(upload: IMultipartUpload, key: string) {
   const hint = { kind: upload.fileType === 'audio' ? 'audio' as const : 'video' as const, mimeType: upload.mimeType || 'application/octet-stream' };
   const admitted = await admitFile(await getPresignedDownloadUrl(key, 900), hint);
   if (!admitted.ok) return refuse(admitted.status, admitted.message);
+  const slot = parseSlot(upload.multitrack);
+  if (slot) {
+    // The slot was taken or the take went away meanwhile: the file is not kept.
+    if (!(await slotOpen(String(upload.userId), slot.recordingId, slot.slot))) return refuse(409, 'This file is not expected for that recording.');
+    return attachFile({ userId: String(upload.userId), recordingId: slot.recordingId, slot: slot.slot, r2Key: key, size, probe: admitted.probe });
+  }
   return createRecordingFromFile({ userId: String(upload.userId), projectId: String(upload.projectId), ...(upload.sessionId ? { sessionId: String(upload.sessionId) } : {}), name: upload.fileName, size, r2Key: key, probe: admitted.probe });
 }
 

@@ -17,15 +17,17 @@ import { logger } from '../utils/logger';
  */
 
 type Id = mongoose.Types.ObjectId;
-interface RecLean { _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; status?: string; thumbnail?: string; audioOnly?: boolean; createdAt: Date; prep?: IRecordingPrep }
+interface RecLean { _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; status?: string; thumbnail?: string; audioOnly?: boolean; createdAt: Date; prep?: IRecordingPrep; participants?: Array<{ participantId?: Id; participantName?: string }>; multitrack?: { state?: string } }
 interface TrackLean { _id: Id; recordingId: Id; participantId?: Id; type: string; sourceType?: string; status: string; duration?: number; size?: number; format?: string; waveformData?: number[]; width?: number; height?: number; proxy?: { status?: string } }
 
 /** An added file on its way to the editor (services/media/prepare.ts); absent on studio takes. */
-function prepOf(r: RecLean): { state: string; editable: boolean; progress?: number; error?: string; transcript?: string; transcriptNote?: string } | undefined {
+function prepOf(r: RecLean): { state: string; editable: boolean; step?: string; multitrack?: string; progress?: number; error?: string; transcript?: string; transcriptNote?: string } | undefined {
   const p = r.prep;
   if (!p) return undefined;
   return {
     state: p.state, editable: Boolean(p.editable),
+    // Files imported together: 'uploading' / 'syncing' steps, and the sync's own state (services/multitrack/).
+    ...(r.multitrack ? { multitrack: r.multitrack.state, ...(p.step ? { step: p.step } : {}) } : {}),
     ...(p.progress !== undefined ? { progress: p.progress } : {}), ...(p.error ? { error: p.error } : {}),
     ...(p.transcript ? { transcript: p.transcript } : {}), ...(p.transcriptNote ? { transcriptNote: p.transcriptNote } : {}),
   };
@@ -59,9 +61,13 @@ function clipOutOfDate(c: { status: string; startSec: number; endSec: number; ad
   return c.status === 'ready' && Boolean(cut) && (cut?.startSec !== now.startSec || cut?.endSec !== now.endSec || cut?.cropBias !== now.cropBias);
 }
 
-async function namesFor(ids: Id[]): Promise<Map<string, string>> {
+/** Users by their names; people named when files were imported together (services/multitrack/) are not users. */
+async function namesFor(ids: Id[], recs: RecLean[] = []): Promise<Map<string, string>> {
   const users = await User.find({ _id: { $in: ids } }).select('name').lean<{ _id: Id; name: string }[]>();
-  return new Map(users.map((u) => [String(u._id), u.name]));
+  const names = new Map<string, string>();
+  for (const r of recs) for (const p of r.participants ?? []) if (p.participantId && p.participantName) names.set(String(p.participantId), p.participantName);
+  for (const u of users) names.set(String(u._id), u.name);
+  return names;
 }
 
 function itemKey(r: RecLean): string {
@@ -73,7 +79,7 @@ async function loadLibrary(userId: string, showId?: string) {
   const showName = new Map(projects.map((p) => [String(p._id), p.name]));
   const projectIds = showId ? projects.filter((p) => String(p._id) === showId).map((p) => p._id) : projects.map((p) => p._id);
   const recs = await Recording.find({ projectId: { $in: projectIds } })
-    .select('projectId sessionId name duration status thumbnail audioOnly createdAt prep')
+    .select('projectId sessionId name duration status thumbnail audioOnly createdAt prep participants.participantId participants.participantName multitrack.state')
     .sort({ createdAt: -1 }).limit(MAX_RECORDINGS).lean<RecLean[]>();
   const recIds = recs.map((r) => r._id);
   const [tracks, clips, sessions] = await Promise.all([
@@ -91,7 +97,7 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const { projects, showName, recs, tracks, clips, sessions } = await loadLibrary(userId, showId);
     const sessionName = new Map(sessions.map((s) => [String(s._id), s.name]));
-    const names = await namesFor(Array.from(new Set(tracks.map((t) => String(t.participantId)).filter((x) => mongoose.Types.ObjectId.isValid(x)))).map((x) => new mongoose.Types.ObjectId(x)));
+    const names = await namesFor(Array.from(new Set(tracks.map((t) => String(t.participantId)).filter((x) => mongoose.Types.ObjectId.isValid(x)))).map((x) => new mongoose.Types.ObjectId(x)), recs);
     const clipsBy = new Map(clips.map((c) => [String(c._id), c.n]));
 
     const items = new Map<string, {
@@ -150,7 +156,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     const projects = await Project.find({ userId }).select('name').lean<{ _id: Id; name: string }[]>();
     const owned = new Set(projects.map((p) => String(p._id)));
     const recs = (await Recording.find(recId ? { _id: recId } : { sessionId: id })
-      .select('projectId sessionId name duration status thumbnail audioOnly createdAt prep').sort({ createdAt: 1 }).lean<RecLean[]>())
+      .select('projectId sessionId name duration status thumbnail audioOnly createdAt prep participants.participantId participants.participantName multitrack.state').sort({ createdAt: 1 }).lean<RecLean[]>())
       .filter((r) => owned.has(String(r.projectId)));
     if (recs.length === 0) { res.status(404).json({ success: false, message: 'Not found in your library' }); return; }
 
@@ -160,7 +166,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
       Clip.find({ recordingId: { $in: recIds } }).select('recordingId title startSec endSec adjustedStartSec adjustedEndSec cropBias rendered score status hostMarked').sort({ score: -1 }).lean<Array<{ _id: Id; recordingId: Id; title?: string; startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number; rendered?: { startSec: number; endSec: number; cropBias: number }; score?: number; status: string; hostMarked?: boolean }>>(),
       recId ? null : Session.findById(id).select('name date startTime').lean<{ name: string; date: Date; startTime: string } | null>(),
     ]);
-    const names = await namesFor(tracks.map((t) => t.participantId).filter((x): x is Id => Boolean(x)));
+    const names = await namesFor(tracks.map((t) => t.participantId).filter((x): x is Id => Boolean(x)), recs);
     const show = projects.find((p) => String(p._id) === String(recs[0].projectId));
 
     res.json({

@@ -6,6 +6,9 @@ import { Check, Loader2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { addFileToShow, DIRECT_LIMIT, looksLikeMedia, MAX_GB, MEDIA_ACCEPT, sizeText } from '@/lib/upload/addFiles';
+import { createTake, planFiles, planProblem, type PlannedFile } from '@/lib/upload/multitrack';
+import { MultitrackFiles } from './MultitrackFiles';
+import { MultitrackSync } from './MultitrackSync';
 import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { VoiceoverMaker } from './VoiceoverMaker';
@@ -17,9 +20,23 @@ import type { LibraryShow } from './data';
  * audio, choose the show or name a new one, and each file shows its own
  * progress. Large files go up in resumable parts (lib/upload/ChunkUploader),
  * small ones in one request. Moved here from the old show page.
+ *
+ * Two or more files: "One after another" (each its own recording, as before)
+ * or "Together, same moment" (Riverside's "combine into one multitrack
+ * recording"): one take, a person per file, synced by sound on the server
+ * (backend services/multitrack/), then shown with a nudge per file.
  */
 
 const NEW = '__new__';
+
+/** The take's name: the files' common start ("Episode 12 - Alice.wav", "Episode 12 - Bob.wav" -> "Episode 12"), else the first file's. */
+function newTakeName(names: string[]): string {
+  const bases = names.map((n) => n.replace(/\.[^.]+$/, ''));
+  let common = bases[0] ?? '';
+  for (const b of bases) while (common && !b.startsWith(common)) common = common.slice(0, -1);
+  const tidy = common.replace(/[\s_\-.]+$/, '').trim();
+  return (tidy.length >= 3 ? tidy : bases[0] || 'Recording').slice(0, 200);
+}
 
 interface Item { file: File; progress: number; state: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
 
@@ -32,6 +49,11 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
   const [mode, setMode] = useState<'files' | 'voice'>('files');
+  const [arrange, setArrange] = useState<'after' | 'together'>('after');
+  const [plan, setPlan] = useState<PlannedFile[]>([]);
+  const [takeId, setTakeId] = useState('');
+  const slots = useRef<string[]>([]);
+  const together = arrange === 'together' && items.length >= 2;
   const input = useRef<HTMLInputElement>(null);
   const done = items.length > 0 && items.every((i) => i.state === 'done');
 
@@ -55,8 +77,11 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
     if (media.length < all.length) setError('Only video and audio files can be added.');
     else if (files.length < media.length) setError(`Files can be up to ${MAX_GB} GB each.`);
     else setError('');
-    setItems((cur) => [...cur, ...files.filter((f) => !cur.some((c) => c.file.name === f.name && c.file.size === f.size)).map((file) => ({ file, progress: 0, state: 'waiting' as const }))]);
+    const fresh = files.filter((f) => !items.some((c) => c.file.name === f.name && c.file.size === f.size));
+    setItems((cur) => [...cur, ...fresh.map((file) => ({ file, progress: 0, state: 'waiting' as const }))]);
+    setPlan((cur) => [...cur, ...planFiles(fresh)]);
   };
+  const remove = (n: number) => { setItems((c) => c.filter((_, i) => i !== n)); setPlan((c) => c.filter((_, i) => i !== n)); };
   const patch = (n: number, p: Partial<Item>) => setItems((cur) => cur.map((it, i) => (i === n ? { ...it, ...p } : it)));
 
   const start = async () => {
@@ -70,13 +95,22 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
       setMade({ id: projectId, name: newName.trim(), sessions: 0 });
       setShow(projectId);
     }
+    if (together && !slots.current.length) {
+      const problem = planProblem(plan);
+      if (problem) { setError(problem); return; }
+      try {
+        const take = await createTake(projectId, newTakeName(items.map((i) => i.file.name)), items.map((it, n) => ({ name: it.file.name, size: it.file.size, ...plan[n] })));
+        slots.current = take.slots;
+        setTakeId(take.recordingId);
+      } catch (e) { setError(e instanceof Error ? e.message : 'Could not start the recording.'); return; }
+    }
     setBusy(true);
     for (let n = 0; n < items.length; n++) {
       if (items[n].state === 'done') continue;
       const { file } = items[n];
       patch(n, { state: 'uploading', progress: 0, error: undefined });
       try {
-        await addFileToShow(file, projectId, (p) => patch(n, { progress: p }));
+        await addFileToShow(file, projectId, (p) => patch(n, { progress: p }), slots.current[n]);
         patch(n, { state: 'done', progress: 100 });
       } catch (e) {
         logger.error('Library upload failed', e);
@@ -124,6 +158,15 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           </div>
           )}
 
+          {items.length >= 2 && mode === 'files' && (
+            <div role="radiogroup" aria-label="How these files go together" className={`${SEGMENTED} w-fit flex-wrap`}>
+              <button type="button" role="radio" aria-checked={arrange === 'after'} disabled={busy || Boolean(takeId)} onClick={() => setArrange('after')} className={SEGMENT}>One after another</button>
+              <button type="button" role="radio" aria-checked={arrange === 'together'} disabled={busy || Boolean(takeId)} onClick={() => setArrange('together')} className={SEGMENT}>Together, same moment</button>
+            </div>
+          )}
+          {together && !done && <MultitrackFiles names={items.map((i) => i.file.name)} plan={plan} disabled={busy || Boolean(takeId)} onChange={(n, p) => setPlan((c) => c.map((x, i) => (i === n ? { ...x, ...p } : x)))} />}
+          {together && done && takeId && <MultitrackSync recordingId={takeId} />}
+
           {items.length > 0 && (
             <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files">
               {items.map((it, n) => (
@@ -133,7 +176,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
                     <span className="shrink-0 text-[13px] tabular-nums text-[#6B6F76]">{sizeText(it.file.size)}</span>
                     {it.state === 'done' && <Check size={16} aria-label="Added" />}
                     {it.state === 'uploading' && <Loader2 size={16} className="animate-spin" aria-label="Uploading" />}
-                    {it.state === 'waiting' && !busy && <button type="button" onClick={() => setItems((c) => c.filter((_, i) => i !== n))} aria-label={`Remove ${it.file.name}`} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={14} /></button>}
+                    {it.state === 'waiting' && !busy && !takeId && <button type="button" onClick={() => remove(n)} aria-label={`Remove ${it.file.name}`} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={14} /></button>}
                   </div>
                   {it.state === 'uploading' && it.file.size > DIRECT_LIMIT && (
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E3E5E8]" role="progressbar" aria-valuenow={Math.round(it.progress)} aria-valuemin={0} aria-valuemax={100} aria-label={`${it.file.name} upload`}>
@@ -149,10 +192,10 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E3E5E8] px-6 py-4">
-          <p className="text-[13px] text-[#6B6F76]">{busy ? 'Keep this tab open until every file is in.' : done ? 'All in. Each file is being prepared for editing, and its transcript starts by itself.' : ' '}</p>
+          <p className="text-[13px] text-[#6B6F76]">{busy ? 'Keep this tab open until every file is in.' : done && together ? 'All in. They are synced into one recording; you can close this, it carries on.' : done ? 'All in. Each file is being prepared for editing, and its transcript starts by itself.' : ' '}</p>
           {done
             ? <button type="button" onClick={onClose} className={BTN_PRIMARY}>Done</button>
-            : <button type="button" onClick={() => void start()} disabled={busy || items.length === 0} className={BTN_PRIMARY}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {items.some((i) => i.state === 'failed') ? 'Try again' : `Add ${items.length || ''} ${items.length === 1 ? 'file' : 'files'}`.replace('  ', ' ')}</button>}
+            : <button type="button" onClick={() => void start()} disabled={busy || items.length === 0} className={BTN_PRIMARY}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {items.some((i) => i.state === 'failed') ? 'Try again' : together ? `Add as one recording` : `Add ${items.length || ''} ${items.length === 1 ? 'file' : 'files'}`.replace('  ', ' ')}</button>}
         </div>
       </div>
     </div>,

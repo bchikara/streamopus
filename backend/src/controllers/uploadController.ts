@@ -9,6 +9,7 @@ import { canUploadTo } from '../services/sessionAccess';
 import { refuseStorage } from '../services/usage';
 import { admitFile, tooLarge } from '../services/media/admit';
 import { createRecordingFromFile } from '../services/uploadRecordingService';
+import { attachFile, parseSlot, slotOpen } from '../services/multitrack/multitrackImport';
 
 /** Track files are reachable only by the owner of the project they belong to. */
 async function ownsRecordingProject(projectId: unknown, userId: string): Promise<boolean> {
@@ -33,6 +34,11 @@ export class UploadController {
         res.status(403).json({ error: 'You cannot upload into this project', message: 'You cannot add files to this show.' }); return;
       }
       if (!req.file) { res.status(400).json({ error: 'No file uploaded', message: 'Choose a file to add.' }); return; }
+      // One file of several imported together (services/multitrack/): it lands in its slot of that take.
+      const slot = req.body.multitrack === undefined ? null : parseSlot(req.body.multitrack);
+      if (req.body.multitrack !== undefined && (!slot || !(await slotOpen(userId, slot.recordingId, slot.slot)))) {
+        res.status(409).json({ error: 'Unexpected file', message: 'This file is not expected for that recording.' }); return;
+      }
       const large = tooLarge(req.file.size);
       if (large) { res.status(413).json({ error: large, message: large }); return; }
       const refusedStorage = await refuseStorage(userId, req.file.size);
@@ -44,7 +50,9 @@ export class UploadController {
       const name = (typeof req.body.name === 'string' && req.body.name.trim()) || req.file.originalname || 'Added file';
       const { key: r2Key } = await R2FileManager.uploadToR2(req.file.path, admitted.probe.kind);
       await deleteUploadedFile(req.file.path);
-      const recording = await createRecordingFromFile({ userId, projectId, name, size: req.file.size, r2Key, probe: admitted.probe });
+      const recording = slot
+        ? await attachFile({ userId, recordingId: slot.recordingId, slot: slot.slot, r2Key, size: req.file.size, probe: admitted.probe })
+        : await createRecordingFromFile({ userId, projectId, name, size: req.file.size, r2Key, probe: admitted.probe });
       res.json({ success: true, message: 'File uploaded successfully', recording: { id: recording._id, name: recording.name }, recordingId: String(recording._id) });
     } catch (error) {
       logger.error('Upload error', error as Error);

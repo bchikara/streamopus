@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import type { IMultitrack } from './Multitrack';
 
 export interface ITrack {
   id: string;
@@ -56,7 +57,8 @@ export interface IRecordingParticipant {
 export interface IRecordingPrep {
   state: 'preparing' | 'ready' | 'error';
   editable: boolean;
-  step?: 'reading' | 'preview' | 'done';
+  /** 'uploading' and 'syncing': files imported together (services/multitrack/). */
+  step?: 'reading' | 'preview' | 'done' | 'uploading' | 'syncing';
   /** 0..100 while the browser copy is being made. */
   progress?: number;
   /** Plain words for the Library when the file cannot be used. */
@@ -94,6 +96,8 @@ export interface IRecording extends Document {
   transcriptProgress?: number;
   status: 'processing' | 'ready' | 'error';
   prep?: IRecordingPrep;
+  /** Files imported together as one take, synced by their sound (services/multitrack/). */
+  multitrack?: IMultitrack;
   /** Studio takes: each participant's assembly, keyed by user id (services/takeParts.ts). */
   takeParts?: Record<string, { status: 'assembling' | 'ready' | 'error'; error?: string; at: Date; streams?: Record<string, { durationSec: number }> }>;
 
@@ -325,11 +329,15 @@ const RecordingSchema = new Schema<IRecording>(
       type: Schema.Types.Mixed,
       default: undefined,
     },
+    multitrack: {
+      type: Schema.Types.Mixed,
+      default: undefined,
+    },
     prep: {
       type: new Schema({
         state: { type: String, enum: ['preparing', 'ready', 'error'], required: true },
         editable: { type: Boolean, default: false },
-        step: { type: String, enum: ['reading', 'preview', 'done'] },
+        step: { type: String, enum: ['reading', 'preview', 'done', 'uploading', 'syncing'] },
         progress: Number, error: String, startedAt: Date, editableAt: Date, doneAt: Date,
         transcript: { type: String, enum: ['waiting', 'started', 'refused', 'skipped', 'failed'] },
         transcriptNote: String,

@@ -155,7 +155,7 @@ const MEDIA_TYPE = /^(video|audio)\/[a-z0-9.+-]{1,60}(;\s*codecs=[a-z0-9.,"' +-]
 export const safeMediaType = (t: unknown): string => (typeof t === 'string' && MEDIA_TYPE.test(t) ? t : 'application/octet-stream');
 
 export async function initiateMultipartUpload(params: InitiateUploadParams) {
-  const { userId, projectId, sessionId, recordingClientId, fileName, fileSize, fileType, mimeType, totalParts } = params;
+  const { userId, projectId, sessionId, recordingClientId, fileName, fileSize, fileType, mimeType, totalParts, multitrack } = params;
   const segment = takeSegmentFields(params);
   const key = `uploads/${fileType}/${fileType}_${uuidv4()}.${safeExt(fileName)}`;
 
@@ -163,7 +163,7 @@ export async function initiateMultipartUpload(params: InitiateUploadParams) {
   if (!response.UploadId) throw new Error('Failed to get upload ID from R2');
 
   const upload = new MultipartUpload({
-    userId, projectId, sessionId, recordingClientId, ...segment,
+    userId, projectId, sessionId, recordingClientId, ...segment, ...(typeof multitrack === 'string' ? { multitrack } : {}),
     uploadId: response.UploadId, key: response.Key!,
     bucket: BUCKET, fileName, fileSize, fileType, mimeType,
     totalParts, completedParts: [], status: 'uploading',
