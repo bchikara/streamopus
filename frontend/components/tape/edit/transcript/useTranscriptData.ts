@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import type { SpeakerEntry } from '@/lib/edit/speakers';
 import type { TextWord } from '@/lib/edit/text';
 import type { SourceFound } from '@/lib/edit/smartTools';
 import type { CleanupFetcher, CleanupFound } from './useCleanup';
@@ -15,7 +16,8 @@ import { MIN_BORING_FLOOR_SEC, MIN_SILENCE_FLOOR_SEC } from './useCleanup';
 
 export type TranscriptLoad =
   | { state: 'loading' }
-  | { state: 'ready'; words: TextWord[]; language: string }
+  /** `fillers`: filler words as [first word, word count] (Clean up's finder); `speakers`: the names and merges chosen (one take only; lib/edit/speakers.ts). */
+  | { state: 'ready'; words: TextWord[]; language: string; fillers?: Array<[number, number]>; speakers?: SpeakerEntry[] }
   /** No transcript: `making` when one is on its way. */
   | { state: 'none'; making: boolean }
   | { state: 'failed' };

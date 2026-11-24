@@ -9,6 +9,12 @@ export interface ITranscriptWord {
   original?: string;   // What speech-to-text heard, when the owner corrected the text
 }
 
+export interface ISpeakerEntry {
+  id: string;       // The label on the words
+  name?: string;    // What to show for it
+  sameAs?: string;  // Another label that is the same person
+}
+
 export interface ITranslation {
   language: string;           // Language code (e.g., 'es', 'fr', 'zh-CN')
   fullText: string;          // Complete translated text
@@ -23,6 +29,7 @@ export interface ITranscript extends Document {
   fullText: string;            // Complete original transcript text
   duration: number;            // Total audio duration
   translations: ITranslation[]; // Array of translations to different languages
+  speakers: ISpeakerEntry[];   // Names and merges the owner chose (utils/speakerNames.ts); words keep their labels
   generatedAt: Date;           // When transcript was created
   createdAt: Date;
   updatedAt: Date;
@@ -44,6 +51,12 @@ const TranslationSchema = new Schema<ITranslation>({
   fullText: { type: String, required: true },
   translatedAt: { type: Date, default: Date.now },
   audioTrackId: { type: String },
+}, { _id: false });
+
+const SpeakerEntrySchema = new Schema<ISpeakerEntry>({
+  id: { type: String, required: true },
+  name: { type: String },
+  sameAs: { type: String },
 }, { _id: false });
 
 // Transcript Schema
@@ -77,6 +90,10 @@ const TranscriptSchema = new Schema<ITranscript>(
     },
     translations: {
       type: [TranslationSchema],
+      default: [],
+    },
+    speakers: {
+      type: [SpeakerEntrySchema],
       default: [],
     },
     generatedAt: {

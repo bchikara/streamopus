@@ -12,6 +12,7 @@ import { CHUNK_FRAMES, type Chunk } from './planChunks';
 import { Transcript } from '../../models/Transcript';
 import { captionRuns, overlayTracks, paintedRect, phasedRuns, planStretches, TRANSITION_FRAMES, withCaptions, type CaptionRun, type OverlayTrack, type Stretch } from './planOverlays';
 import { FPS, type AudioCut, type Canvas } from './planTimeline';
+import { namedWords, type SpeakerEntry } from '../../utils/speakerNames';
 
 /**
  * Draws an export's added layers and captions chunk by chunk (the people are drawn by
@@ -74,8 +75,9 @@ async function captionWords(from: WordSources): Promise<Array<{ start: number; e
   const out: Array<{ start: number; end: number; text: string; speaker?: string }> = [];
   for (const { key, at } of [...from].sort((a, b) => a.at - b.at)) {
     if (!/^[0-9a-f]{24}$/i.test(key)) continue;
-    const t = await Transcript.findOne({ recordingId: key }).select('words').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }> }>();
-    for (const w of t?.words ?? []) out.push({ start: w.start + at, end: w.end + at, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) });
+    const t = await Transcript.findOne({ recordingId: key }).select('words speakers').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }>; speakers?: SpeakerEntry[] }>();
+    // Speakers as the owner named and merged them (merged people read as one voice: no caption break between them).
+    for (const w of namedWords(t?.words ?? [], t?.speakers)) out.push({ start: w.start + at, end: w.end + at, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) });
   }
   return out;
 }

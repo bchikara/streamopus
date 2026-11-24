@@ -14,19 +14,24 @@ import { TakeMarks } from './TakeMarks';
 import { TakeMetadata } from './TakeMetadata';
 import { clock, download, languageName, LANGUAGES, toLines, toText, type Line, type Word } from './transcriptText';
 import { TakeDownloads } from './TakeDownloads';
+import { TakeTranscriptText } from './TakeTranscriptText';
+import type { WordChange } from '@/lib/edit/captionFixes';
+import { showSpeakers, type SpeakerEntry } from '@/lib/edit/speakers';
 
 /**
  * A take's transcript beside its video (Loom and Riverside put it on the
  * right): click a line to jump there, the line being spoken is marked, search,
  * copy, download (captions as SRT or VTT, the transcript as text, Markdown or
- * Word: TakeDownloads.tsx), and read it in another language.
+ * Word: TakeDownloads.tsx), and read it in another language. Speaker names,
+ * merges and spelling fixes are made in the text (TakeTranscriptText.tsx) and
+ * every copy and download shows them.
  * Translations are whole text without timings, so they read as paragraphs
  * rather than pretending to line up word by word.
  */
 
 interface Translation { language: string; text: string }
 /** `automatic`/`note`: an added file's automatic transcript, and why it did not start (plan or AI minutes) when it did not. */
-interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[] } | null; automatic?: string; note?: string; progress?: number }
+interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null; automatic?: string; note?: string; progress?: number }
 
 function useTranscript(takeId: string) {
   const q = useApiData<Data>(`transcript:${takeId}`, async () => {
@@ -106,7 +111,16 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
   const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.status === 'ready' && (t.type === 'video' || t.type === 'audio'));
 
   const t = data?.transcript;
-  const lines = useMemo<Line[]>(() => (t ? toLines(t.words) : []), [t]);
+  // Speakers as the owner named and merged them; the stored labels stay on each word (speakerId).
+  const shownWords = useMemo<Word[]>(() => (t ? showSpeakers(t.words, t.speakers) : []), [t]);
+  const lines = useMemo<Line[]>(() => toLines(shownWords), [shownWords]);
+  const onWords = useCallback((changes: ReadonlyArray<WordChange>) => setData((d) => {
+    if (!d?.transcript) return d;
+    const words = [...d.transcript.words];
+    for (const c of changes) if (words[c.i]) words[c.i] = { ...words[c.i], text: c.to };
+    return { ...d, transcript: { ...d.transcript, words } };
+  }), [setData]);
+  const onSpeakers = useCallback((list: SpeakerEntry[]) => setData((d) => (d?.transcript ? { ...d, transcript: { ...d.transcript, speakers: list } } : d)), [setData]);
   const translation = t?.translations.find((x) => x.language === lang);
   const shown = q ? lines.filter((l) => l.text.toLowerCase().includes(q.toLowerCase())) : lines;
   const current = lines.findIndex((l) => now >= l.start && now < l.end + 0.6);
@@ -157,7 +171,7 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
                 ? <button type="button" onClick={() => download(`${base}-${lang}.txt`, translation.text)} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Text</button>
                 : <button type="button" data-testid="take-files-open" aria-expanded={files} onClick={() => setFiles((v) => !v)} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Download</button>}
             </div>
-            {files && !translation && <div className="mt-3"><TakeDownloads takeId={take.id} name={take.name} words={t.words} /></div>}
+            {files && !translation && <div className="mt-3"><TakeDownloads takeId={take.id} name={take.name} words={shownWords} /></div>}
             {people > 1 && !lines.some((l) => l.speaker) && <p className="mt-3 text-[13px] text-[#6B6F76]">Made before Cue transcribed each person separately, so other voices may be missing. Make it again to get everyone with names.</p>}
 
             {t.words.length === 0 ? (
@@ -172,21 +186,20 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
                   <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search what was said" className={`${INPUT} pl-9`} />
                 </label>
                 {q && <p className="mt-2 text-[13px] text-[#6B6F76]" role="status">{shown.length} {shown.length === 1 ? 'line' : 'lines'} with “{q}”</p>}
-                <ol className="mt-3 max-h-[62vh] space-y-1 overflow-y-auto pr-1">
-                  {shown.map((l, i) => {
-                    const on = !q && lines[current] === l;
-                    const newSpeaker = Boolean(l.speaker) && l.speaker !== shown[i - 1]?.speaker;
-                    return (
-                      <li key={`${l.start}-${l.speaker ?? ''}`}>
-                        {newSpeaker && <p className="mt-3 px-3 text-[13px] font-semibold text-black">{l.speaker}</p>}
-                        <button type="button" onClick={() => seek(l.start)} aria-current={on ? 'true' : undefined} className={`grid w-full grid-cols-[52px_minmax(0,1fr)] gap-3 rounded-[12px] px-3 py-2 text-left text-[15px] leading-relaxed ${on ? 'bg-[#F6F7F8]' : 'hover:bg-[#F6F7F8]'} ${FOCUS}`}>
-                          <span className={`pt-0.5 text-[13px] tabular-nums ${on ? 'font-semibold text-black' : 'text-[#6B6F76]'}`}>{clock(l.start)}</span>
-                          <span>{mark(l.text, q)}</span>
+                {q ? (
+                  <ol className="mt-3 max-h-[62vh] space-y-1 overflow-y-auto pr-1">
+                    {shown.map((l) => (
+                      <li key={`${l.start}-${l.from}`}>
+                        <button type="button" onClick={() => seek(l.start)} className={`grid w-full grid-cols-[52px_minmax(0,1fr)] gap-3 rounded-[12px] px-3 py-2 text-left text-[15px] leading-relaxed hover:bg-[#F6F7F8] ${FOCUS}`}>
+                          <span className="pt-0.5 text-[13px] tabular-nums text-[#6B6F76]">{clock(l.start)}</span>
+                          <span>{l.speaker && <b className="font-semibold">{l.speaker}: </b>}{mark(l.text, q)}</span>
                         </button>
                       </li>
-                    );
-                  })}
-                </ol>
+                    ))}
+                  </ol>
+                ) : (
+                  <TakeTranscriptText takeId={take.id} words={shownWords} lines={lines} speakers={t.speakers ?? []} fillers={t.fillers} current={current} onSeek={seek} onWords={onWords} onSpeakers={onSpeakers} />
+                )}
               </>
             )}
           </>

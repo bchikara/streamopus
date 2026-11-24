@@ -26,7 +26,7 @@
 import { MIN_CLIP_SEC, newClipId, rangesOf, round3, spans, SOURCE_STRIDE, withPieceAudio, joinClips, type EditClip, type EditDoc } from './doc';
 import { isFreeze, isReversed, offsetAt, speedOf } from './clipTime';
 
-export interface TextWord { start: number; end: number; text: string; confidence?: number; speaker?: string }
+export interface TextWord { start: number; end: number; text: string; confidence?: number; speaker?: string; /** The stored speaker label when `speaker` is the name shown (lib/edit/speakers.ts). */ speakerId?: string }
 
 export interface TextOptions {
   /** Silence left beside a kept word, seconds. Held to 0.03..0.08. */

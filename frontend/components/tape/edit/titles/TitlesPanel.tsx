@@ -86,8 +86,10 @@ export function TitlesPanel({ editor }: { editor: Editor }) {
   const load = useTakeWords(source.recordingId);
   const words = wordsOf(load);
   const talks = useMemo(() => {
-    const speakers = Array.from(new Set(words.map((w) => w.speaker).filter((s): s is string => Boolean(s))));
-    return talksFromWords(words, matchSpeakers(speakers, source.people));
+    // People are matched by the stored speaker label, not a name the owner gave it in the transcript.
+    const spoken = words.map((w) => ({ start: w.start, end: w.end, speaker: w.speakerId ?? w.speaker }));
+    const speakers = Array.from(new Set(spoken.map((w) => w.speaker).filter((s): s is string => Boolean(s))));
+    return talksFromWords(spoken, matchSpeakers(speakers, source.people));
   }, [words, source.people]);
   const ctx: TitleContext = { words, talks };
   return (
