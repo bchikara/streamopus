@@ -4,6 +4,8 @@ import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import { CleanSound } from '../models/CleanSound';
 import { isCurrent } from './cleanSound/chain';
+import { storedSteady } from './footage/store';
+import type { FootageKind } from '../models/FootageJob';
 import { S3Client, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
 import fs from 'fs';
@@ -283,6 +285,15 @@ class StreamService {
       const row = await CleanSound.findOne({ trackId, strength: cleanWanted[1] }).select('status engine sourceKey key previewKey').lean<{ status: string; engine: string; sourceKey: string; key?: string; previewKey?: string }>();
       if (!row?.previewKey || !isCurrent(row, String(access.s3Key))) { res.status(404).json({ error: 'No clean copy yet' }); return; }
       await this.sendKey(res, row.previewKey, range, 'audio/mp4');
+      return;
+    }
+
+    // ?v=steady-light|steady-strong: the steadied picture (services/footage/), never the original in its place.
+    const steadyWanted = /^steady-(light|strong)$/.exec(String(req.query.v ?? ''));
+    if (steadyWanted) {
+      const key = await storedSteady(trackId, String(access.s3Key), steadyWanted[0] as FootageKind);
+      if (!key) { res.status(404).json({ error: 'No steady copy yet' }); return; }
+      await this.sendKey(res, key, range, 'video/mp4');
       return;
     }
 

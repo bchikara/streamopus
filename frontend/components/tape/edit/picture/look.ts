@@ -12,6 +12,8 @@ import type { PictureLook } from './PictureFrame';
 export function lookOf(doc: EditDoc, seat: { personId: string; kind: 'camera' | 'screen' | 'voice' }, src: string | null, at: number): PictureLook | null {
   if (seat.kind === 'voice') return null;
   const picture = pictureOf(doc, seat.personId, seat.kind, src);
-  const v = viewAt(picture, doc.zooms, seat.personId, at);
+  // Keep in frame's keyframes are in seconds of the person's own file: `at` less where their source starts on the axis.
+  const local = at - (src ? doc.sources?.find((s) => s.id === src)?.at ?? 0 : 0);
+  const v = viewAt(picture, doc.zooms, seat.personId, at, local);
   return { picture, zoom: v.zoom, fx: v.fx, fy: v.fy, personId: seat.personId, kind: seat.kind, src };
 }

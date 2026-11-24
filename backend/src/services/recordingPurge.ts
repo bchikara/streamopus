@@ -13,6 +13,7 @@ import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { TrackPeaks } from '../models/TrackPeaks';
 import { CleanSound } from '../models/CleanSound';
+import { FootageJob } from '../models/FootageJob';
 import { purgeExports } from './export/exportStore';
 import { deleteVersions } from './editVersions';
 
@@ -47,16 +48,19 @@ function storageKey(raw: string | undefined | null): string | null {
 }
 
 async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
-  const [tracks, clips, cleaned] = await Promise.all([
+  const [tracks, clips, cleaned, steadied] = await Promise.all([
     Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
     Clip.find({ recordingId }).select('s3Key').lean<{ s3Key?: string }[]>(),
     CleanSound.find({ recordingId }).select('key previewKey').lean<{ key?: string; previewKey?: string }[]>(),
+    FootageJob.find({ recordingId, key: { $exists: true } }).select('key').lean<{ key?: string }[]>(),
   ]);
   const trackKeys = tracks.flatMap((t) => [storageKey(t.s3Key), storageKey(t.url)]);
   // Browser copies of added files (uploads/proxies/), not originals: never matched to an upload row below.
   const proxyKeys = tracks.map((t) => storageKey(t.proxy?.key));
   // Sound clean-up copies (uploads/clean-sound/).
   const cleanKeys = cleaned.flatMap((c) => [storageKey(c.key), storageKey(c.previewKey)]);
+  // Steadied copies (uploads/steady/).
+  cleanKeys.push(...steadied.map((c) => storageKey(c.key)));
   const uploadQuery = target.tempRecordingId
     ? { $or: [{ recordingClientId: target.tempRecordingId }, { key: { $in: trackKeys.filter(Boolean) } }] }
     : { key: { $in: trackKeys.filter(Boolean) } };
@@ -98,6 +102,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     deleteVersions({ recordingId }),
     TrackPeaks.deleteMany({ recordingId }),
     CleanSound.deleteMany({ recordingId }),
+    FootageJob.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),

@@ -15,6 +15,7 @@ import type { GainPoint } from '../../utils/clipGain';
 import { mixAudio, slicePerson, type Loudness } from './renderAudio';
 import { audioJoins, framedTransitions, type AudioJoin } from './planTransitions';
 import { voiceInput } from './cleanVoices';
+import { steadyInputs } from './steadyInputs';
 import { clipCurve } from './planClipAudio';
 import { detachedVoices, shapeVoice } from './renderClipAudio';
 import { voiceFxOf } from './renderVoiceFx';
@@ -171,11 +172,13 @@ async function renderPicture(e: JobEnv, o: PictureOptions) {
   const inputs = await prepareInputs(wanted, e.workDir, e.signal, span(e.report, 0, 0.04));
   const audioPath = o.withSound ? path.join(e.workDir, 'mix.m4a') : null;
   const loudness = audioPath ? await makeMix(e, plan, inputs, 'm4a', audioPath, span(e.report, 0.04, 0.14), w) : undefined;
+  // Steady picture: tiles that ask for it read the steadied copy (steadyInputs.ts).
+  const steady = await steadyInputs(drawn, inputs, e);
   const layers = await prepareOverlayJob(e.doc, e.userId, e.sources.map((s) => ({ key: s.key, at: s.at })), plan.cuts, plan.canvas, e.workDir, e.signal, { fps, ...(whole ? {} : { window: w }) });
   try {
     const parts = await renderChunks({
       name: 'v', chunks: planChunks(segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
-      inputFor: (id) => (inputs.get(id) as PreparedInput).input, ...(o.encoder ? { encoder: o.encoder } : {}),
+      inputFor: (id) => steady.get(id) ?? (inputs.get(id) as PreparedInput).input, ...(o.encoder ? { encoder: o.encoder } : {}),
       ...(layers ? { overlay: { prepare: (chunk, onFrames) => overlayForChunk(layers, chunk, onFrames), drop: dropChunkOverlay } } : {}),
     }, e, span(e.report, 0.14, 0.92));
     await closeOverlayJob(layers);

@@ -56,6 +56,8 @@ interface Env {
   /** A source file up to this size is copied to local disk for an export; a larger one is read from storage in ranges. */
   EXPORT_LOCAL_INPUT_MAX_MB: number;
   EXPORT_BROWSER_PATH: string;
+  /** The Python with numpy and OpenCV that finds people for Keep in frame (assets/subject/detect.py). */
+  SUBJECT_PYTHON: string;
   EXPORT_LAYER_URL: string;
   EXPORT_OVERLAY_LOAD_MS: number;
 
@@ -158,6 +160,7 @@ export const env: Env = {
   EXPORT_LOCAL_INPUT_MAX_MB: Math.max(0, num('EXPORT_LOCAL_INPUT_MAX_MB', 512)),
   // The headless browser that draws added layers (docs/editor/EXPORT_WORKER.md); empty: Playwright's own chromium-headless-shell.
   EXPORT_BROWSER_PATH: optional('EXPORT_BROWSER_PATH', ''),
+  SUBJECT_PYTHON: optional('SUBJECT_PYTHON', 'python3'),
   // Where the export's layer page is served (frontend app/export-layer); empty: FRONTEND_URL.
   EXPORT_LAYER_URL: optional('EXPORT_LAYER_URL', ''),
   EXPORT_OVERLAY_LOAD_MS: Math.max(2000, num('EXPORT_OVERLAY_LOAD_MS', 15000)),

@@ -31,6 +31,7 @@ import { soundLanes, soundsHeight } from './timeline/SoundRows';
 import { useAutoVersions } from './versions/useAutoVersions';
 import { usePlayer } from './usePlayer';
 import { useCleanSound } from './sound/useCleanSound';
+import { useSteady } from './picture/useSteady';
 import { useSources, useWordSources } from './sources/useSources';
 import { SELECTED, FOCUS } from '../ui';
 
@@ -78,9 +79,12 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   const [loaded, setLoaded] = useState<EditSource[]>([]);
   const voices = useMemo(() => [source, ...loaded], [source, loaded]);
   const { clean } = useCleanSound(voices, store.doc);
-  const heard = useMemo(() => clean(source), [clean, source]);
+  // Steady picture: cameras set to steady play their steadied copy once the server has made it (picture/useSteady.ts).
+  const { steady } = useSteady(voices, source.recordingId, store.doc);
+  const prepared = useCallback((s: EditSource) => steady(clean(s)), [steady, clean]);
+  const heard = useMemo(() => prepared(source), [prepared, source]);
   const { player, state } = usePlayer(heard, store.doc);
-  const sources = useSources(edit.id, source, added, store.doc, player, clean);
+  const sources = useSources(edit.id, source, added, store.doc, player, prepared);
   useEffect(() => { setLoaded([...sources.added.values()]); }, [sources.added]);
   const wordSources = useWordSources(source, store.doc);
   const [selection, setSelection] = useState<Selection>(null);

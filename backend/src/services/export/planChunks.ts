@@ -142,7 +142,7 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
     inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, r.local - pre / fps)), '-t', sec((pre + r.need) / fps + 1), '-i', input);
     filters.push(`[${firstInput + n}:v:0]fps=${fps}:start_time=0,${take}[r${tag}_${k}]`);
     const framed = `f${tag}_${k}`;
-    if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate, fps));
+    if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate, fps, layer.offset ?? 0));
     else filters.push(`[r${tag}_${k}]${fitFilter(t)}[${framed}]`);
     filters.push(`[${framed}]null${r.turn}${hold}[t${tag}_${k}]`);
     filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
@@ -185,7 +185,7 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
     inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / fps)), '-t', sec((pre + shown) / fps + 1), '-i', input);
     const read = `[${firstInput + n}:v:0]fps=${fps}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS,${hold}`;
     // Colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
-    if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, 1, fps));
+    if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, 1, fps, layer.offset ?? 0));
     else filters.push(`${read}${fitFilter(t)}[t${tag}_${k}]`);
     filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
     base = next;

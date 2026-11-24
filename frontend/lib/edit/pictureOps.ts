@@ -1,4 +1,5 @@
 import type { EditDoc } from './doc';
+import { cleanFollow, isSteady } from './keepInFrame';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture } from './picture';
 
 /**
@@ -27,6 +28,9 @@ export function cleanPicture(p: Picture | undefined): Picture | undefined {
   if (typeof p.zoom === 'number' && clamp(p.zoom, LIMITS.zoom) !== 1) out.zoom = clamp(p.zoom, LIMITS.zoom);
   if (typeof p.fx === 'number' && clamp(p.fx, [0, 1]) !== 0.5) out.fx = clamp(p.fx, [0, 1]);
   if (typeof p.fy === 'number' && clamp(p.fy, [0, 1]) !== 0.5) out.fy = clamp(p.fy, [0, 1]);
+  if (isSteady(p.steady)) out.steady = p.steady;
+  const follow = cleanFollow(p.follow);
+  if (follow) out.follow = follow;
   return Object.keys(out).length ? out : undefined;
 }
 

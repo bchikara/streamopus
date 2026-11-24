@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { cleanFollow, isSteady } from './keepInFrame';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture, type PersonPicture, type PictureCrop } from './picture';
 
 /**
@@ -46,6 +47,9 @@ export function sanitizePicture(v: unknown): Picture | undefined {
   if (finite(v.zoom) && clamp(v.zoom, LIMITS.zoom) !== 1) p.zoom = clamp(v.zoom, LIMITS.zoom);
   if (finite(v.fx) && clamp(v.fx, [0, 1]) !== 0.5) p.fx = clamp(v.fx, [0, 1]);
   if (finite(v.fy) && clamp(v.fy, [0, 1]) !== 0.5) p.fy = clamp(v.fy, [0, 1]);
+  if (isSteady(v.steady)) p.steady = v.steady;
+  const follow = cleanFollow(v.follow);
+  if (follow) p.follow = follow;
   return Object.keys(p).length ? p : undefined;
 }
 
