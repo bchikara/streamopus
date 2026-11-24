@@ -18,7 +18,7 @@
 
 import { isFreeze, isReversed, speedOf } from './clipTime';
 import { round3, spans, TAKE_SOUND, type ClipAudio, type EditClip, type EditDoc, type EditSound } from './doc';
-import { fittedFades, gainPoints, MAX_CLIP_FADE_SEC, MAX_CLIP_VOLUME, type GainPiece, type GainPoint } from './clipGain';
+import { clipKeys, fittedFades, gainPoints, MAX_CLIP_FADE_SEC, MAX_CLIP_VOLUME, type GainPiece, type GainPoint } from './clipGain';
 import { MAX_SOUNDS, newSoundId } from './sounds';
 
 const EPS = 0.0005;
@@ -28,7 +28,7 @@ export const isTakeSound = (s: Pick<EditSound, 'src'>) => s.src === TAKE_SOUND;
 
 /** Every clip as heard, in playback order. */
 export function clipPieces(doc: EditDoc): GainPiece[] {
-  return spans(doc).map((s) => ({ from: s.from, to: s.to, ...(s.clip.audio ? { audio: s.clip.audio } : {}) }));
+  return spans(doc).map((s) => { const keys = clipKeys(s.clip, s.from); return { from: s.from, to: s.to, ...(s.clip.audio ? { audio: s.clip.audio } : {}), ...(keys ? { keys } : {}) }; });
 }
 
 /** The edit's clip level curve (empty when no clip changes its sound). */
@@ -41,6 +41,7 @@ function tidyAudio(a: ClipAudio): ClipAudio | undefined {
   if (typeof a.fadeIn === 'number' && a.fadeIn > EPS) out.fadeIn = round3(clamp(a.fadeIn, 0, MAX_CLIP_FADE_SEC));
   if (typeof a.fadeOut === 'number' && a.fadeOut > EPS) out.fadeOut = round3(clamp(a.fadeOut, 0, MAX_CLIP_FADE_SEC));
   if (a.detached) out.detached = true;
+  if (a.keys && a.keys.length) out.keys = a.keys;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -94,7 +95,7 @@ export function detachSound(doc: EditDoc, clipId: string): { doc: EditDoc; id: s
   const row: EditSound = {
     id: newSoundId(), src: TAKE_SOUND, name: `Sound of clip ${clipNumber(doc, clipId)}`, at: round3(hit.from), start: hit.clip.start, end: hit.clip.end,
     volume: round3(clamp(a.volume ?? 1, 0, MAX_CLIP_VOLUME)), ...(f.fadeIn > 0 ? { fadeIn: round3(f.fadeIn) } : {}), ...(f.fadeOut > 0 ? { fadeOut: round3(f.fadeOut) } : {}),
-    anchor: hit.clip.start, clip: clipId,
+    anchor: hit.clip.start, clip: clipId, ...(a.keys?.length ? { keys: a.keys } : {}),
   };
   const clips = doc.clips.map((c) => (c.id === clipId ? withAudio(c, { detached: true }) : c));
   return { doc: { ...doc, clips, sounds: [...doc.sounds, row] }, id: row.id };
@@ -114,7 +115,7 @@ export function reattachSound(doc: EditDoc, id: string): EditDoc | null {
   const clips = doc.clips.map((c) => {
     if (!c.audio?.detached || (c.id !== clipId && !inRow(c))) return c;
     changed = true;
-    const back: ClipAudio = row ? { volume: row.volume, ...(c.id === clipId && row.fadeIn ? { fadeIn: row.fadeIn } : {}), ...(c.id === clipId && row.fadeOut ? { fadeOut: row.fadeOut } : {}) } : {};
+    const back: ClipAudio = row ? { volume: row.volume, ...(c.id === clipId && row.fadeIn ? { fadeIn: row.fadeIn } : {}), ...(c.id === clipId && row.fadeOut ? { fadeOut: row.fadeOut } : {}), ...(row.keys?.length ? { keys: row.keys } : {}) } : {};
     return withAudio(c, tidyAudio(back));
   });
   if (!changed && !row) return null;

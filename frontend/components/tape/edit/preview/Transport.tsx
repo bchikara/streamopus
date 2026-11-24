@@ -8,8 +8,9 @@ import { timecode } from '@/lib/edit/timeline';
 import { FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
+import { MixMeter } from './MixMeter';
 
-/** Play, the time, the canvas shape and fullscreen, under the canvas. */
+/** Play, the time, the mix meter, the canvas shape and fullscreen, under the canvas. */
 
 const FORMATS: Array<{ id: EditFormat; label: string; title: string }> = [
   { id: 'landscape', label: '16:9', title: 'Landscape (YouTube, podcasts)' },
@@ -45,6 +46,7 @@ export function Transport({ editor, shell }: { editor: Editor; shell: RefObject<
         <span data-testid="edit-time" className="font-semibold text-black">{timecode(t, true)}</span> / <span data-testid="edit-total">{timecode(total, true)}</span>
       </p>
       <span role="status" className="w-16 text-[12px] font-medium text-[#4A4E55]">{playing.waiting ? 'Loading…' : speed}</span>
+      <MixMeter editor={editor} />
       <div role="radiogroup" aria-label="Canvas shape" className={`${SEGMENTED} ml-auto !p-0.5`}>
         {FORMATS.map((f) => (
           <button key={f.id} type="button" role="radio" aria-checked={store.doc.format === f.id} title={f.title}

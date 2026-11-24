@@ -6,6 +6,7 @@ import { FOCUS, LIST_CARD } from '@/components/tape/ui';
 import type { Editor } from './editor';
 import { PicturePanel } from './picture/PicturePanel';
 import { pictureUi, usePictureUi } from './picture/pictureUi';
+import { useVoiceLevels, VoiceRow } from './sound/VoiceRow';
 
 /**
  * Everyone in the take: show or hide their picture, mute them, set how loud
@@ -14,6 +15,7 @@ import { pictureUi, usePictureUi } from './picture/pictureUi';
  * Dragging the volume is heard live and becomes one undo step on release.
  * Picture opens that person's colour, framing and punch-ins (picture/PicturePanel.tsx) in place
  * of the list, the way Riverside opens a speaker's settings from their row.
+ * Under the volume: their voice EQ preset and noise gate (sound/VoiceRow.tsx).
  */
 
 const TOGGLE = `grid h-8 w-8 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
@@ -22,6 +24,7 @@ export function PeoplePanel({ editor }: { editor: Editor }) {
   const { store } = editor;
   const { open } = usePictureUi();
   const setOpen = pictureUi.setOpen;
+  const levels = useVoiceLevels(editor.player, editor.playing.playing);
   if (open && editor.sources.people.some((p) => p.id === open)) return <PicturePanel editor={editor} personId={open} onBack={() => setOpen(null)} />;
   // Everyone in the take and in each added source, once: a person is shown, muted and set by person, in every source they are in.
   const people = editor.sources.people;
@@ -69,6 +72,7 @@ export function PeoplePanel({ editor }: { editor: Editor }) {
                 <span className="w-10 shrink-0 text-right tabular-nums">{percent}%</span>
               </label>
             ) : <p className="text-[12px] text-[#6B6F76]">No sound was recorded for {p.name}.</p>}
+            {hasSound && !mix.muted && <VoiceRow editor={editor} personId={p.id} name={p.name} level={levels[p.id]} />}
           </li>
         );
       })}

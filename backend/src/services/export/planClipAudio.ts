@@ -1,6 +1,6 @@
 import { editedLength } from '../../utils/clipTime';
 import { TAKE_SOUND, type EditDoc, type EditSound } from '../../utils/editSchema';
-import { gainPoints, rowPoints, type GainPiece, type GainPoint } from '../../utils/clipGain';
+import { clipKeys, gainPoints, rowKeys, rowPoints, type GainPiece, type GainPoint } from '../../utils/clipGain';
 import type { SliceCut } from './planAudio';
 import { FPS, SAMPLE_RATE, sourceAt, type PlanSource } from './planTimeline';
 
@@ -25,7 +25,9 @@ export function clipPieces(doc: Pick<EditDoc, 'clips'>): GainPiece[] {
   return doc.clips.map((c) => {
     const from = Math.round(edited * FPS) / FPS;
     edited += editedLength(c); // speed, reverse and freeze frames change how long a clip plays (utils/clipTime.ts)
-    return { from, to: Math.round(edited * FPS) / FPS, ...(c.audio ? { audio: c.audio } : {}) };
+    // Volume points are SOURCE seconds: placed on the edit from the clip's frame-aligned start (utils/clipGain.ts clipKeys).
+    const keys = clipKeys(c, from);
+    return { from, to: Math.round(edited * FPS) / FPS, ...(c.audio ? { audio: c.audio } : {}), ...(keys ? { keys } : {}) };
   });
 }
 
@@ -58,7 +60,7 @@ export function detachedLayers(doc: Pick<EditDoc, 'sounds'>, sources: ReadonlyAr
     if (!layer) { layer = { source: src.key, cuts: [], points: [], rows: [] }; out.push(layer); }
     layer.cuts.push({ srcSample: Math.round((s.start - src.at) * SAMPLE_RATE), samples, destSample });
     const length = samples / SAMPLE_RATE;
-    layer.points.push(...rowPoints(destSample / SAMPLE_RATE, length, s.volume, Math.min(s.fadeIn ?? 0, length), Math.min(s.fadeOut ?? 0, length)));
+    layer.points.push(...rowPoints(destSample / SAMPLE_RATE, length, s.volume, Math.min(s.fadeIn ?? 0, length), Math.min(s.fadeOut ?? 0, length), rowKeys(destSample / SAMPLE_RATE, s.start, s.keys)));
     layer.rows.push(s.id);
     ends.set(layer, destSample + samples);
   }

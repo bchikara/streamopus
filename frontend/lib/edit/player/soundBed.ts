@@ -3,6 +3,7 @@ import { logger } from '@/lib/logger';
 import type { EditDoc, EditSound } from '../doc';
 import { steer } from '../playback';
 import { gainAt, heardSounds, soundLength } from '../sounds';
+import { gainOn, rowKeys, rowPoints } from '../clipGain';
 import type { AudioGraph } from './channel';
 
 /**
@@ -196,6 +197,14 @@ export class SoundBed {
     const begin = Math.max(ctx.currentTime, this.at(Math.max(t, s.at)));
     const into = Math.max(0, t - s.at);
     g.cancelScheduledValues(0);
+    if (s.keys?.length) {
+      // Volume points: the export's own curve for this sound (backend planAudio.ts soundChain), written as ramps.
+      const points = rowPoints(s.at, length, s.volume, s.fadeIn ?? 0, s.fadeOut ?? 0, rowKeys(s.at, s.start, s.keys));
+      const from = Math.max(t, s.at);
+      g.setValueAtTime(gainOn(points, from), begin);
+      for (const [pt, level] of points) if (pt > from) g.linearRampToValueAtTime(level, this.at(pt));
+      return;
+    }
     g.setValueAtTime(gainAt(s, Math.min(into, length)), begin);
     const fi = s.fadeIn ?? 0;
     const fo = s.fadeOut ?? 0;

@@ -15,6 +15,8 @@ import type { EditCaptions } from './captionLook';
 import type { EditZoom, PersonPicture, Picture } from './picture';
 import type { EditTransition, TransitionLook } from './transitions';
 import { clampFreeze, editedLength, isFreeze, isReversed, offsetAt, partOf, sourceAt, speedOf } from './clipTime';
+import { keysWithin, type VolumeKey } from './clipGain';
+import type { VoiceFx } from './voiceFx';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
@@ -27,13 +29,15 @@ export interface EditClip { id: string; start: number; end: number; speed?: numb
 /**
  * A clip's sound: `volume` 0..2 (1 when not set) on everyone heard in it, fades in and out at its
  * edges in EDITED seconds, and `detached` when its sound was turned into a row of its own (a sound
- * with `src` TAKE_SOUND); the clip then plays its picture only.
+ * with `src` TAKE_SOUND); the clip then plays its picture only. `keys`: volume points
+ * [SOURCE seconds, multiplier] (lib/edit/clipGain.ts, lib/edit/volumeKeys.ts); absent when there are none.
  */
-export interface ClipAudio { volume?: number; fadeIn?: number; fadeOut?: number; detached?: boolean }
+export interface ClipAudio { volume?: number; fadeIn?: number; fadeOut?: number; detached?: boolean; keys?: VolumeKey[] }
 export interface EditPerson {
   hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number;
   /** Colour and framing of their camera and shared screen (lib/edit/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
   /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
+  /** Voice EQ preset and noise gate (lib/edit/voiceFx.ts); absent when untouched. */ voice?: VoiceFx;
 }
 export interface EditLayout { id: string; at: number; kind: LayoutKind; focus?: string }
 export type MotionKind = 'fade' | 'rise' | 'slide' | 'pop' | 'wipe' | 'typewriter';
@@ -51,6 +55,7 @@ export interface EditSound {
   kind?: 'music' | 'effect' | 'voice'; anchor?: number; unmuteTo?: number;
   /** A detached clip sound (src TAKE_SOUND): the clip it came from. */ clip?: string;
   /** A voiceover (kind 'voice') that mutes the people while it plays (lib/edit/voiceover.ts). */ replace?: boolean;
+  /** Volume points [seconds on the same clock as `start`/`end`, multiplier] (lib/edit/volumeKeys.ts); absent when there are none. */ keys?: VolumeKey[];
 }
 /**
  * `src` of a sound that is the take's own voices (a clip's detached sound): `start`/`end` are then
@@ -190,7 +195,15 @@ export function pieceAudio(a: ClipAudio | undefined, keepsStart: boolean, keepsE
 /** A piece of a clip (its timing already cut, lib/edit/clipTime.ts partOf) with the sound settings that piece keeps. */
 export function withPieceAudio<T extends EditClip>(piece: T, a: ClipAudio | undefined, keepsStart: boolean, keepsEnd: boolean): T {
   const { audio: _whole, ...rest } = piece;
-  return { ...rest, ...pieceAudio(a, keepsStart, keepsEnd) } as T;
+  const kept = pieceAudio(a, keepsStart, keepsEnd);
+  // Volume points: the piece keeps those over its own stretch of the take, and the level at each cut edge.
+  if (kept.audio?.keys) {
+    const keys = isFreeze(piece) ? undefined : keysWithin(kept.audio.keys, piece.start, piece.end);
+    const { keys: _all, ...other } = kept.audio;
+    kept.audio = keys ? { ...other, keys } : other;
+    if (Object.keys(kept.audio).length === 0) delete kept.audio;
+  }
+  return { ...rest, ...kept } as T;
 }
 
 /** Cuts the clip under an edited time in two. Null when that would leave a piece too short to keep (at or beside an edge). */
@@ -326,6 +339,9 @@ export function joinClips(a: EditClip, b: EditClip): EditClip {
   const out: ClipAudio = { ...a.audio };
   delete out.fadeOut;
   if (b.audio?.fadeOut !== undefined) out.fadeOut = b.audio.fadeOut;
+  // Volume points of both pieces, in take order (a point both kept at the join is kept once).
+  const keys = [...(a.audio?.keys ?? []), ...(b.audio?.keys ?? []).filter((k) => !(a.audio?.keys ?? []).some((x) => Math.abs(x[0] - k[0]) < EPS))].sort((x, y) => x[0] - y[0]);
+  if (keys.length) out.keys = keys; else delete out.keys;
   return { ...rest, end: b.end, ...(Object.keys(out).length ? { audio: out } : {}) };
 }
 

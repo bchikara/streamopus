@@ -5,6 +5,8 @@ import type { EditSource } from '../api';
 import { AudioGraph, Channel, channelsOf, type ChannelStatus } from './channel';
 import { SoundBed } from './soundBed';
 import { ClipSound } from './clipSound';
+import { MixMeter } from './meter';
+import type { MeterReading } from '../loudness';
 import { TransitionDriver, type TransitionView } from './transition';
 import { showsBoth } from '../transitions';
 import { peopleGainAt, quietRanges, type Range } from '../voiceover';
@@ -77,6 +79,8 @@ export class PlayerEngine {
   readonly sounds: SoundBed;
   /** Clip volume and fades, and detached clip sounds (clipSound.ts). */
   readonly clipSound: ClipSound;
+  /** The mix meter on the monitor bus (meter.ts). */
+  private readonly meter: MixMeter;
   private t = 0;
   private base = { t: 0, wall: 0 };
   private playing = false;
@@ -111,6 +115,9 @@ export class PlayerEngine {
     this.clipSound.setDoc(doc);
     this.quiet = quietRanges(doc);
     this.applyMix();
+    this.meter = new MixMeter(this.graph);
+    // The noise gates wait for the worklet; set them once it runs.
+    void this.graph.ready.then((ok) => { if (ok) this.applyMix(); });
     this.plan();
     const loop = () => { this.tick(); this.raf = requestAnimationFrame(loop); };
     this.raf = requestAnimationFrame(loop);
@@ -132,6 +139,19 @@ export class PlayerEngine {
   probe(): Array<{ id: string; error: number; status: ChannelStatus }> {
     const pos = locate(this.doc, this.t);
     return this.channels.filter((c) => !pos || here(c, pos.source)).map((c) => ({ id: c.spec.id, error: pos ? c.deck.el.currentTime - (pos.source - c.spec.offset) : 0, status: c.status }));
+  }
+
+  /** The mix meter's latest reading (null while nothing plays or before the worklet runs). */
+  readMeter(): MeterReading | null { return this.meter.read(); }
+
+  /** The level each person's gate sees now, dBFS RMS (their loudest file of the sources playing). */
+  voiceLevels(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const c of this.channels) {
+      const v = c.voiceLevel();
+      if (v !== null && c.needed) out[c.spec.personId] = Math.max(out[c.spec.personId] ?? -Infinity, v);
+    }
+    return out;
   }
 
   /** Plays an added source's files too (its place `at` on the source axis). Once per source. */
@@ -213,6 +233,7 @@ export class PlayerEngine {
     for (const c of this.channels) c.destroy();
     this.sounds.destroy();
     this.clipSound.destroy();
+    this.meter.destroy();
     this.graph.close();
     this.stateSubs.clear();
     this.timeSubs.clear();
@@ -236,6 +257,7 @@ export class PlayerEngine {
       const heard = c.spec.audible && !mix.muted;
       c.needed = (c.spec.visual && !mix.hidden) || heard;
       c.setVolume(heard ? mix.volume : 0);
+      c.setVoice(this.doc.people[c.spec.personId]?.voice);
     }
   }
 

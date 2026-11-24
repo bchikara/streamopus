@@ -11,6 +11,7 @@ import { setReplace } from '@/lib/edit/voiceover';
 import type { Editor } from '../editor';
 import { change, deleteSound, duplicateSound, fileLength, loopToFill, splitSoundAtPlayhead } from './ops';
 import { reattachClipSound } from './clipOps';
+import { SoundVolumePoints } from './VolumePoints';
 
 /**
  * Settings of the selected sound, in the order people reach for them in
@@ -101,6 +102,7 @@ export function SoundInspector({ editor, sound }: { editor: Editor; sound: EditS
         <p data-testid="edit-sound-times" className="text-[12px] tabular-nums text-[#6B6F76]">{timecode(sound.at, true)} to {timecode(sound.at + length, true)} in the edit. {take ? <>The {sound.start >= SOURCE_STRIDE ? 'added file' : 'take'}&apos;s own sound from {timecode(sound.start % SOURCE_STRIDE)} to {timecode(sound.end % SOURCE_STRIDE)}, everyone in it at their own volume.</> : <>Plays {timecode(sound.start)} to {timecode(sound.end)} of its {timecode(file)} file. {KIND_LABEL[kindOfSound(sound)]}.</>}</p>
       </div>
       <VolumeRow editor={editor} sound={sound} />
+      <SoundVolumePoints editor={editor} sound={sound} length={soundLength(sound)} />
       {take ? null : sound.kind === 'voice' ? <VoiceRow editor={editor} sound={sound} /> : <label className="flex items-start gap-2 text-[13px]">
         <input type="checkbox" data-testid="edit-sound-duck" className="mt-0.5" checked={sound.duck === true} onChange={(e) => change(editor, setDuck(doc, sound.id, e.target.checked), e.target.checked ? `Lowered ${sound.name} under speech` : `Stopped lowering ${sound.name}`)} />
         <span>Lower under speech<span className="block text-[12px] text-[#6B6F76]">Turns it down while anyone talks, back up in the pauses.</span></span>

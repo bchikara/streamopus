@@ -11,7 +11,8 @@ import { mixAudio, slicePerson, type Loudness } from './renderAudio';
 import { audioJoins, framedTransitions, type AudioJoin } from './planTransitions';
 import { voiceInput } from './cleanVoices';
 import { clipCurve } from './planClipAudio';
-import { applyCurve, detachedVoices } from './renderClipAudio';
+import { detachedVoices, shapeVoice } from './renderClipAudio';
+import { voiceFxOf } from './renderVoiceFx';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
 import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
@@ -54,9 +55,11 @@ async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: numb
     // A person can be in several sources: each source's sound of them is its own file, silent where another source plays.
     const file = path.join(e.workDir, `voice_${v.source}_${v.personId}.pcm`);
     if (!fs.existsSync(file)) {
-      const raw = curve.length ? `${file}.cut` : file;
+      // Their voice EQ and gate (renderVoiceFx.ts), then the clip level curve, each a pass over the raw file.
+      const fx = voiceFxOf(e.doc, v.personId);
+      const raw = curve.length || fx ? `${file}.cut` : file;
       if (!fs.existsSync(raw)) await slicePerson(input.input, channels, sliceCuts(cutsOfSource(cuts, v.source)), totalSamples, raw, e, span(report, i / voices.length, (i + 1) / voices.length), input.probe.audio?.leadSec ?? 0, joins);
-      if (raw !== file) { await applyCurve(raw, file, channels, curve, e); fs.rmSync(raw, { force: true }); }
+      if (raw !== file) await shapeVoice(raw, file, channels, fx, curve, e);
     }
     out.push({ path: file, channels, gain: v.gain, personId: v.personId });
   }

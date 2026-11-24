@@ -1,5 +1,8 @@
 import { mediaUrl, type EditSource, type MediaRef } from '../api';
 import { WORKLET_SOURCE } from './duck';
+import { FX_WORKLET_SOURCE } from './fxWorklet';
+import { VoiceChain } from './voiceChain';
+import type { VoiceFx } from '../voiceFx';
 
 /**
  * One media file of the take in the preview (a person's camera, screen or
@@ -46,6 +49,8 @@ export interface Deck { el: HTMLMediaElement; gain: GainNode | null; /** Where i
  * `speech` and `sounds` meet in `monitor`, which only recording a voiceover
  * turns down (so the edit's sound does not bleed into the microphone).
  * Every source is made stereo the way the export makes it (`route`).
+ * A person's voice EQ and gate (voiceChain.ts) sit between a channel's decks and its volume.
+ * The mix meter (`cue-meter`, lib/edit/loudness.ts) listens to `monitor` once the worklets run.
  */
 export class AudioGraph {
   readonly ctx: AudioContext | null;
@@ -60,6 +65,8 @@ export class AudioGraph {
   /** Resolves true once the worklet is running (until then sounds are not lowered and mono is not -3 dB). */
   readonly ready: Promise<boolean>;
   private live = false;
+  /** True once the worklets run: the gate and the meter exist only then. */
+  get worklets(): boolean { return this.live; }
   private routes: Array<{ from: AudioNode; to: AudioNode; up: AudioNode | null }> = [];
   constructor() {
     const Ctor = typeof window !== 'undefined' ? window.AudioContext : undefined;
@@ -85,7 +92,7 @@ export class AudioGraph {
 
   private async loadWorklet(ctx: AudioContext): Promise<boolean> {
     if (!ctx.audioWorklet) return false;
-    const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
+    const url = URL.createObjectURL(new Blob([WORKLET_SOURCE, FX_WORKLET_SOURCE], { type: 'application/javascript' }));
     try {
       await ctx.audioWorklet.addModule(url);
       if (ctx.state === 'closed' || !this.speech || !this.ducked || !this.sounds) return false;
@@ -143,11 +150,17 @@ export class Channel {
   away = false;
   private host: HTMLElement | null = null;
   private out: GainNode | null = null;
+  /** The person's voice EQ and gate, before `out` (a shared screen's sound has none, as in the export). */
+  private voice: VoiceChain | null = null;
   private volume = 1;
 
   constructor(readonly spec: ChannelSpec, private graph: AudioGraph, private onError: () => void) {
-    // Clip volume and fades (clips), then muted under a replacing voiceover (people), then speech.
-    if (graph.ctx && graph.clips && spec.audible) { this.out = graph.ctx.createGain(); graph.route(this.out, graph.clips); }
+    // Voice EQ and gate, then their volume, then clip volume and fades (clips), then muted under a replacing voiceover (people), then speech.
+    if (graph.ctx && graph.clips && spec.audible) {
+      this.out = graph.ctx.createGain();
+      graph.route(this.out, graph.clips);
+      if (spec.kind !== 'screen') this.voice = new VoiceChain(graph.ctx, this.out);
+    }
     this.decks.push(this.makeDeck(true));
   }
 
@@ -171,7 +184,7 @@ export class Channel {
     else if (this.graph.ctx && this.out) {
       gain = this.graph.ctx.createGain();
       gain.gain.value = live ? 1 : 0;
-      this.graph.ctx.createMediaElementSource(el).connect(gain).connect(this.out);
+      this.graph.ctx.createMediaElementSource(el).connect(gain).connect(this.voice?.input ?? this.out);
     }
     el.src = mediaUrl(this.spec.ref);
     if (this.host && this.spec.visual) this.host.appendChild(el);
@@ -194,6 +207,12 @@ export class Channel {
     if (this.out && this.graph.ctx) this.out.gain.setTargetAtTime(volume, this.graph.ctx.currentTime, 0.01);
     else for (const d of this.decks) { d.el.volume = Math.min(1, volume); }
   }
+
+  /** The person's voice EQ and gate (applied once the worklet runs; the EQ at once). */
+  setVoice(fx: VoiceFx | undefined): void { this.voice?.set(fx, this.graph.worklets); }
+
+  /** The level the gate sees, dBFS RMS; null for a channel without a voice chain. */
+  voiceLevel(): number | null { return this.voice ? this.voice.level() : null; }
 
   seek(deck: Deck, source: number): void {
     deck.target = source;
@@ -276,6 +295,7 @@ export class Channel {
 
   destroy(): void {
     for (const d of this.decks) { d.el.pause(); d.el.removeAttribute('src'); d.el.load(); d.el.remove(); d.gain?.disconnect(); }
+    this.voice?.destroy();
     if (this.out) this.graph.unroute(this.out);
   }
 }

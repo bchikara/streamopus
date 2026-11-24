@@ -1,7 +1,8 @@
 import { mediaUrl } from '../api';
 import { mixOf, SOURCE_STRIDE, type EditDoc, type EditSound } from '../doc';
 import { clipCurve, heardTakeSounds } from '../clipAudio';
-import { gainOn, rowPoints, type GainPoint } from '../clipGain';
+import { gainOn, rowKeys, rowPoints, type GainPoint } from '../clipGain';
+import { VoiceChain } from './voiceChain';
 import { steer } from '../playback';
 import { soundLength } from '../sounds';
 import type { AudioGraph, ChannelSpec } from './channel';
@@ -35,7 +36,7 @@ function writeCurve(param: AudioParam, ctx: AudioContext, t: number, points: Rea
   param.linearRampToValueAtTime(gainOn(points, t + LOOK_SEC) * scale, now + LOOK_SEC);
 }
 
-interface Voice { key: string; row: EditSound; spec: ChannelSpec; el: HTMLAudioElement; node: MediaElementAudioSourceNode; gain: GainNode; steering: boolean }
+interface Voice { key: string; row: EditSound; spec: ChannelSpec; el: HTMLAudioElement; node: MediaElementAudioSourceNode; gain: GainNode; fx: VoiceChain | null; steering: boolean }
 
 const slotOf = (source: number) => Math.floor((source + 0.0005) / SOURCE_STRIDE) * SOURCE_STRIDE;
 
@@ -99,9 +100,11 @@ export class ClipSound {
     const gain = ctx.createGain();
     gain.gain.value = 0;
     const node = ctx.createMediaElementSource(el);
-    node.connect(gain);
+    // The person's voice EQ and gate, as on their own sound (voiceChain.ts; the export does the same).
+    const fx = spec.kind === 'screen' ? null : new VoiceChain(ctx, gain);
+    node.connect(fx?.input ?? gain);
     if (this.graph.speech) this.graph.route(gain, this.graph.speech);
-    const v: Voice = { key, row, spec, el, node, gain, steering: false };
+    const v: Voice = { key, row, spec, el, node, gain, fx, steering: false };
     this.voices.set(key, v);
     return v;
   }
@@ -116,7 +119,8 @@ export class ClipSound {
     const inside = t >= row.at && t < row.at + len && want < v.spec.ref.duration;
     const mix = mixOf(this.doc as EditDoc, v.spec.personId);
     const level = mix.muted ? 0 : mix.volume;
-    writeCurve(v.gain.gain, ctx, t, rowPoints(row.at, len, row.volume, row.fadeIn ?? 0, row.fadeOut ?? 0), level, running && inside);
+    v.fx?.set(this.doc?.people[v.spec.personId]?.voice, this.graph.worklets);
+    writeCurve(v.gain.gain, ctx, t, rowPoints(row.at, len, row.volume, row.fadeIn ?? 0, row.fadeOut ?? 0, rowKeys(row.at, row.start, row.keys)), level, running && inside);
     if (!running || !inside || level === 0) {
       if (!el.paused) el.pause();
       v.steering = false;
@@ -142,6 +146,7 @@ export class ClipSound {
     v.el.removeAttribute('src');
     v.el.load();
     v.node.disconnect();
+    v.fx?.destroy();
     this.graph.unroute(v.gain);
   }
 }

@@ -6,6 +6,8 @@ import type { PreparedInput } from './inputs';
 import { detachedLayers, type DetachedLayer } from './planClipAudio';
 import { SAMPLE_RATE, type PlanSource, type Voice } from './planTimeline';
 import { slicePerson, type AudioContext } from './renderAudio';
+import { applyVoiceFx, voiceFxOf } from './renderVoiceFx';
+import type { VoiceFx } from '../../utils/voiceFx';
 
 /**
  * The per-clip sound of an export, rendered (planned in planClipAudio.ts): a person's edited raw
@@ -71,6 +73,21 @@ function levelAt(points: ReadonlyArray<GainPoint>, k: number, t: number): number
   return t1 - t0 < 1e-12 ? g1 : g0 + ((g1 - g0) * (t - t0)) / (t1 - t0);
 }
 
+/**
+ * A person's sliced raw sound (`raw`) made final at `file`: through their voice EQ and gate when they have
+ * one, then multiplied by `points` when there are any. `raw` is removed after.
+ */
+export async function shapeVoice(raw: string, file: string, channels: number, fx: VoiceFx | undefined, points: ReadonlyArray<GainPoint>, ctx: { signal: AbortSignal }): Promise<void> {
+  let at = raw;
+  if (fx) {
+    const next = points.length ? `${file}.fx` : file;
+    await applyVoiceFx(at, next, channels, fx, ctx);
+    fs.rmSync(at, { force: true });
+    at = next;
+  }
+  if (points.length) { await applyCurve(at, file, channels, points, ctx); fs.rmSync(at, { force: true }); }
+}
+
 export interface SlicedVoice { path: string; channels: number; gain: number; personId: string }
 type Env = CleanEnv & AudioContext & { sources: PlanSource[] };
 
@@ -82,8 +99,7 @@ async function sliceLayer(v: Voice, layer: DetachedLayer, index: number, totalSa
   if (!fs.existsSync(file)) {
     const raw = `${file}.cut`;
     if (!fs.existsSync(raw)) await slicePerson(input.input, channels, layer.cuts, totalSamples, raw, e, undefined, input.probe.audio?.leadSec ?? 0);
-    await applyCurve(raw, file, channels, layer.points, e);
-    fs.rmSync(raw, { force: true });
+    await shapeVoice(raw, file, channels, voiceFxOf(e.doc, v.personId), layer.points, e);
   }
   return { path: file, channels, gain: v.gain, personId: v.personId };
 }
