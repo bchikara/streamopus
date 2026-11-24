@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { mongo, signIn } from './support/helpers';
 import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/editor';
 
 /**
@@ -20,7 +20,22 @@ import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/e
  */
 
 const NAME = 'E2E caption files';
-const VIDEO_TAKE = process.env.E2E_VIDEO_TAKE ?? '6afe33ed08a40795a0b2897d';
+/** A test-account take with a camera and at least 100 transcribed words: E2E_VIDEO_TAKE, else the shortest such take. */
+function spokenVideoTake(): string {
+  if (process.env.E2E_VIDEO_TAKE) return process.env.E2E_VIDEO_TAKE;
+  return mongo(`
+    const u=db.users.findOne({email:"e2e-host@test.local"})._id;
+    const ps=db.projects.find({userId:u}).toArray().map(p=>p._id);
+    let hit="";
+    db.recordings.find({projectId:{$in:ps},status:"ready",transcriptId:{$exists:true}}).sort({duration:1}).forEach(r=>{
+      if (hit) return;
+      const t=db.transcripts.findOne({_id:r.transcriptId},{words:1});
+      if (!t||!t.words||t.words.length<100) return;
+      if (db.tracks.countDocuments({recordingId:r._id,type:"video",status:"ready"})>0) hit=r._id.toString();
+    });
+    print(hit)`).trim();
+}
+const VIDEO_TAKE = spokenVideoTake();
 const RENDER_MS = 480_000;
 test.use({ actionTimeout: 20_000 });
 
@@ -64,7 +79,7 @@ test('caption files: SRT, VTT and transcripts from the Captions panel, and capti
   await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page);
   const transcript = (await api(page, 'GET', `/api/recordings/${VIDEO_TAKE}/transcript`)).body as unknown as { transcript?: { words?: Array<{ text: string }> } } | null;
-  test.skip(!transcript?.transcript?.words?.length, 'the video take has no transcript');
+  test.skip(!transcript?.transcript?.words?.length, 'no test-account video take has a transcript with words');
   await removeEditsNamed(page, VIDEO_TAKE, NAME);
   const made = await api(page, 'POST', '/api/edits', { recordingId: VIDEO_TAKE, name: NAME });
   expect(made.status).toBe(201);
