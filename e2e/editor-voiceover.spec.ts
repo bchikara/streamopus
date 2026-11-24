@@ -75,7 +75,9 @@ test('voiceover: record at the playhead, retake, replace a selection, failed upl
     // Mic set up: the picker lists the fake device and the meter moves with its beeps.
     await page.getByTestId('edit-voiceover-start').click();
     await expect(page.getByTestId('edit-voiceover-mic')).toBeVisible();
-    await expect.poll(async () => Number(await page.getByTestId('edit-voiceover-meter').getAttribute('data-level')), { timeout: 10_000 }).toBeGreaterThan(0);
+    // Chrome's fake mic beeps once a second, so the meter moves for about 0.2 s of each second: read it often (the
+    // default poll slows to once a second and can keep landing between beeps).
+    await expect.poll(async () => Number(await page.getByTestId('edit-voiceover-meter').getAttribute('data-level')), { timeout: 10_000, intervals: [50] }).toBeGreaterThan(0);
     await page.screenshot({ path: test.info().outputPath('voiceover-ready.png') });
 
     // A take at 2 s, about 3 s long: the video plays while recording; the row lands at 2 s as a voice.
@@ -149,7 +151,8 @@ test('voiceover: record at the playhead, retake, replace a selection, failed upl
 
     // Reload mid-take: the take is offered back and lands where it was recorded.
     await page.getByTestId('edit-voiceover-start').click();
-    await seek(page, 15);
+    // The test take is 13 s long; 6.2-8.7 s is free between the earlier takes.
+    await seek(page, 6.2);
     await page.getByTestId('edit-voiceover-record').click();
     await expect(page.getByTestId('edit-voiceover-live')).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(2500);
@@ -159,7 +162,7 @@ test('voiceover: record at the playhead, retake, replace a selection, failed upl
     await expect(page.getByTestId('edit-voiceover-recovered')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('edit-voiceover-recovered').getByRole('button', { name: /^Add it/ }).click();
     await expect.poll(async () => (await voices(page, id)).length, { timeout: 60_000 }).toBe(5);
-    expect((await voices(page, id)).some((s) => Math.abs(s.at - 15) < 0.01)).toBe(true);
+    expect((await voices(page, id)).some((s) => Math.abs(s.at - 6.2) < 0.01)).toBe(true);
   } finally {
     await api(page, 'DELETE', `/api/edits/${id}`);
     for (const sid of await soundIds(page)) if (!before.has(sid)) await api(page, 'DELETE', `/api/edit-sounds/${sid}`);
