@@ -10,7 +10,9 @@ import { FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { ClipPlayer, type ClipPlayerHandle } from './ClipPlayer';
 import { ClipTrim, ClipWords } from './ClipTrim';
 import { useClipReview, type ReviewClip } from './useClipReview';
-import { setEdgeAt, type Edge } from '@/lib/clips/adjust';
+import { lengthOf, setEdgeAt, type Edge } from '@/lib/clips/adjust';
+import { ASPECTS, DEFAULT_TARGETS, aspectsOf, safeZoneFor, type AspectId } from '@/lib/clips/platformFormats';
+import { LengthNote, PlatformPicker } from './ClipFormats';
 
 /**
  * Watch a suggested clip and fix it before it is made: play it in place, move
@@ -22,6 +24,10 @@ import { setEdgeAt, type Edge } from '@/lib/clips/adjust';
  * judge before rendering (the player), whole sentences (ClipTrim), a preview
  * that matches the file (ClipPlayer), one crop for the whole take ("Use for
  * every moment"), and no lost edits (useClipReview saves each change).
+ *
+ * Platforms are chosen per clip (ClipFormats, Opus Clip / Riverside Magic
+ * Clips): the preview switches between the shapes they need, with a safe-zone
+ * guide on vertical ones, and Keep makes one file per shape.
  */
 
 export interface ClipReviewHandle {
@@ -64,6 +70,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
   const [canCrop, setCanCrop] = useState<boolean | null>(null);
   const [spread, setSpread] = useState('');
   const [unfolded, setUnfolded] = useState(false);
+  const [picked, setPicked] = useState<AspectId | null>(null);
   const locked = r.data?.clip.status === 'rendering';
   const words = r.data?.words ?? [];
 
@@ -90,8 +97,11 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
 
   if (r.failed) return <LoadFailed error={new LoadError(isReachable() ? 'server' : 'offline')} what="this moment" onRetry={r.retry} compact />;
   if (!r.data) return <div role="status" aria-busy="true" aria-label="Loading the preview" className="space-y-2"><Bone className="aspect-video w-full rounded-[14px]" /><Bone className="h-3 w-2/3" /></div>;
-  const { clip, source, output } = r.data;
-  const aspect = { w: output.aspectW, h: output.aspectH, label: output.aspect };
+  const { clip, source } = r.data;
+  const targets = clip.targets?.length ? clip.targets : [...DEFAULT_TARGETS];
+  const shapes = aspectsOf(targets);
+  const shown = picked && shapes.includes(picked) ? picked : shapes[0] ?? '9:16';
+  const aspect = { w: ASPECTS[shown].w, h: ASPECTS[shown].h, label: shown };
 
   return (
     <div
@@ -104,8 +114,9 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       }}
     >
       {source
-        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} />
+        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} />
         : <p className="rounded-[14px] bg-[#1B1D21] p-6 text-center text-[14px] text-white/80">This take has no video to play yet.</p>}
+      <LengthNote lengthSec={lengthOf(r.range)} targets={targets} locked={Boolean(locked)} onTrim={r.trimToFit} />
       <ClipWords words={words} range={r.range} limits={r.limits} now={now} locked={Boolean(locked)} onRange={r.setRange} onSeek={(sec) => player.current?.playFrom(sec)} />
       {folded && (
         <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded((u) => !u)} className={`rounded px-1 text-[14px] font-medium underline underline-offset-4 ${FOCUS}`}>
@@ -114,6 +125,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       )}
       {(!folded || unfolded) && (
         <>
+        <PlatformPicker targets={targets} locked={Boolean(locked)} onTargets={(next) => { void r.setTargets(next); }} />
         <ClipTrim words={words} range={r.range} limits={r.limits} locked={Boolean(locked)} onRange={r.setRange} suggested={clip.suggested} onReset={() => { void r.reset(); }} canReset={clip.adjusted || r.bias !== 0.5 || r.range.startSec !== clip.suggested.startSec || r.range.endSec !== clip.suggested.endSec} />
         {canCrop === true && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
         {canCrop === false && <p className="text-[13px] text-[#4A4E55]">This video is already upright, so nothing is cut from the sides.</p>}
@@ -122,7 +134,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       <p className="text-[13px]" role="status" data-testid="clip-save">
         {r.save === 'error' ? <span className="text-[#C42A14]">{r.problem}</span>
           : locked ? <span className="text-[#4A4E55]">Being made now. You can change it once that finishes.</span>
-          : <span className="text-[#6B6F76]">{r.save === 'saving' ? 'Saving…' : r.save === 'saved' ? 'Saved' : `Clips are made upright (${aspect.label}).`}</span>}
+          : <span className="text-[#6B6F76]">{r.save === 'saving' ? 'Saving…' : r.save === 'saved' ? 'Saved' : `Made as ${shapes.join(', ')} on Keep.`}</span>}
       </p>
     </div>
   );

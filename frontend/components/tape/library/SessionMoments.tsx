@@ -24,6 +24,9 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
   const [openId, setOpenId] = useState<string | null>(null);
   /** Start and end changed here, and whether a made clip is older than the last change. */
   const [edits, setEdits] = useState<Record<string, { startSec: number; endSec: number; stale: boolean }>>({});
+  /** Shapes each made clip can be downloaded in, once a render here has finished. */
+  const [files, setFiles] = useState<Record<string, string[]>>({});
+  const madeShapes = (c: { formats?: Array<{ aspect: string; made: boolean }> }) => (c.formats ?? []).filter((f) => f.made).map((f) => f.aspect);
   const review = useRef<ClipReviewHandle>(null);
   const takeNo = (id: string) => takes.findIndex((t) => t.id === id) + 1;
   const keep = async (m: Moment) => {
@@ -36,7 +39,10 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
   };
   const skip = (m: Moment) => { if (openId === m.id) setOpenId(null); onChange(m.id, 'discarded'); void api.patch(`/api/clips/${m.id}`, { status: 'discarded' }); };
   const undo = (m: Moment) => { onChange(m.id, 'suggested'); void api.patch(`/api/clips/${m.id}`, { status: 'suggested' }); };
-  useRenderWatch(clips.filter((c) => c.status === 'rendering').map((c) => c.id), (c) => onChange(c.id, c.status));
+  useRenderWatch(clips.filter((c) => c.status === 'rendering').map((c) => c.id), (c) => {
+    if (c.formats) setFiles((f) => ({ ...f, [c.id]: madeShapes(c) }));
+    onChange(c.id, c.status);
+  });
 
   if (clips.length === 0) {
     return <p className="rounded-[16px] bg-[#F6F7F8] p-5 text-[15px] text-[#4A4E55]">No moments yet. Cue looks for them once the transcript is ready.</p>;
@@ -68,7 +74,7 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
                   {m.status === 'ready' && <>
                     <span className="rounded-full bg-[#C7F000] px-3 py-1 text-[13px] font-medium">{stale ? 'Cut before your last change' : 'Kept and cut'}</span>
                     {stale && <button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>Cut it again</button>}
-                    <ClipDownload clipId={m.id} />
+                    <ClipDownload clipId={m.id} shapes={files[m.id] ?? m.files} />
                   </>}
                   {m.status === 'error' && <><span className="text-[14px] font-medium text-[#C42A14]">Couldn’t cut this one</span><button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>Try again</button></>}
                 </span>

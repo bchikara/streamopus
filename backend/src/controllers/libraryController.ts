@@ -4,7 +4,7 @@ import { Project, Recording, type IRecordingPrep } from '../models/Project';
 import Session from '../models/Session';
 import { Track } from '../models/Track';
 import { Clip } from '../models/Clip';
-import { effectiveClip } from '../services/clipAdjustService';
+import { formatState, renderUpToDate, type ClipFormatFields } from '../services/clipFormatService';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 
@@ -54,12 +54,10 @@ function peaksOf(t: TrackLean): number[] | undefined {
 
 const MAX_RECORDINGS = 300;
 
-/** A made clip whose file was cut before the last change to its start, end or crop (review sheet). */
-function clipOutOfDate(c: { status: string; startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number; rendered?: { startSec: number; endSec: number; cropBias: number } }): boolean {
-  const now = effectiveClip(c);
-  const cut = c.rendered;
-  return c.status === 'ready' && Boolean(cut) && (cut?.startSec !== now.startSec || cut?.endSec !== now.endSec || cut?.cropBias !== now.cropBias);
-}
+/** A made clip with a shape it needs missing, or cut before the last change to its start, end or crop (review sheet). */
+const clipOutOfDate = (c: ClipFormatFields): boolean => !renderUpToDate(c);
+/** The shapes a made clip can be downloaded in now. */
+const clipFiles = (c: ClipFormatFields): string[] => formatState(c).filter((f) => f.made).map((f) => f.aspect);
 
 /** Users by their names; people named when files were imported together (services/multitrack/) are not users. */
 async function namesFor(ids: Id[], recs: RecLean[] = []): Promise<Map<string, string>> {
@@ -164,7 +162,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     const recIds = recs.map((r) => r._id);
     const [tracks, clips, session] = await Promise.all([
       Track.find({ recordingId: { $in: recIds }, isTranslatedTrack: { $ne: true } }).select('recordingId participantId type sourceType status duration size format waveformData width height proxy.status').lean<TrackLean[]>(),
-      Clip.find({ recordingId: { $in: recIds } }).select('recordingId title startSec endSec adjustedStartSec adjustedEndSec cropBias rendered score status hostMarked').sort({ score: -1 }).lean<Array<{ _id: Id; recordingId: Id; title?: string; startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number; rendered?: { startSec: number; endSec: number; cropBias: number }; score?: number; status: string; hostMarked?: boolean }>>(),
+      Clip.find({ recordingId: { $in: recIds } }).select('recordingId title startSec endSec adjustedStartSec adjustedEndSec cropBias rendered score status hostMarked targets renders s3Key aspectRatio rendererVersion').sort({ score: -1 }).lean<Array<{ _id: Id; recordingId: Id; title?: string; startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number; rendered?: { startSec: number; endSec: number; cropBias: number }; score?: number; status: string; hostMarked?: boolean } & Pick<ClipFormatFields, 'targets' | 'renders' | 's3Key' | 'aspectRatio' | 'rendererVersion'>>>(),
       recId ? null : Session.findById(id).select('name date startTime').lean<{ name: string; date: Date; startTime: string } | null>(),
     ]);
     const names = await namesFor(tracks.map((t) => t.participantId).filter((x): x is Id => Boolean(x)), recs);
@@ -190,7 +188,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
             })),
           };
         }),
-        clips: clips.map((c) => ({ id: String(c._id), takeId: String(c.recordingId), title: c.title ?? 'Untitled moment', startSec: c.adjustedStartSec ?? c.startSec, endSec: c.adjustedEndSec ?? c.endSec, score: c.score ?? null, status: c.status, marked: Boolean(c.hostMarked), outOfDate: clipOutOfDate(c) })),
+        clips: clips.map((c) => ({ id: String(c._id), takeId: String(c.recordingId), title: c.title ?? 'Untitled moment', startSec: c.adjustedStartSec ?? c.startSec, endSec: c.adjustedEndSec ?? c.endSec, score: c.score ?? null, status: c.status, marked: Boolean(c.hostMarked), outOfDate: clipOutOfDate(c), files: clipFiles(c) })),
       },
     });
   } catch (error) {

@@ -26,7 +26,7 @@ export interface LibraryShow { id: string; name: string; sessions: number }
 export interface FileTrack { id: string; type: string; source: string; status: string; person: string; duration: number; size: number; format: string; peaks?: number[]; preview?: boolean; width?: number; height?: number }
 export interface SessionTake extends LibraryTake { tracks: FileTrack[] }
 /** `marked`: the moment holds a point the host marked while recording (K in the studio). */
-export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** A made clip cut before the last change to its start, end or crop. */ outOfDate?: boolean }
+export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** A made clip cut before the last change to its start, end, crop or formats. */ outOfDate?: boolean; /** Shapes it can be downloaded in (clip formats). */ files?: string[] }
 export interface SessionDetail { key: string; name: string; showId: string; showName: string; at: string; takes: SessionTake[]; clips: Moment[] }
 
 export const frameUrl = (takeId: string) => `${API_BASE_URL}/api/stream/thumbnail/${takeId}`;

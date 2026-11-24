@@ -24,7 +24,7 @@ const END_TOLERANCE_SEC = 0.25;
 export const CONTEXT_SEC = 45;
 
 export const DEFAULT_CROP_BIAS = 0.5;
-/** The only shape the renderer makes today. */
+/** The default shape (no platforms chosen); utils/platformFormats has the others. */
 export const OUTPUT_ASPECT = { w: 9, h: 16, label: '9:16' } as const;
 
 export interface ClipRangeFields {
