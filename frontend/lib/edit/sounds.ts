@@ -39,7 +39,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 
 /** A sound in the person's library, as the editor offers it. */
 export interface SoundAsset { src: string; name: string; duration: number }
-export type SoundKind = 'music' | 'effect';
+export type SoundKind = 'music' | 'effect' | 'voice';
 
 let counter = 0;
 export const newSoundId = () => `s${Date.now().toString(36)}${(counter++).toString(36)}`;

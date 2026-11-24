@@ -10,6 +10,7 @@ import { Tile } from './Tile';
 import { lookOf } from '../picture/look';
 import { Transport } from './Transport';
 import { TransitionLayer } from './TransitionLayer';
+import { VoiceoverOverlay } from '../voiceover/VoiceoverButton';
 
 /**
  * The preview: the take as edited, on the chosen canvas, with the transport
@@ -62,6 +63,7 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
           </div>
           {overlay && <div data-layer="overlay" className="pointer-events-none absolute inset-0">{overlay}</div>}
           {captions && <div data-layer="captions" className="pointer-events-none absolute inset-0">{captions}</div>}
+          <VoiceoverOverlay />
         </div>
       </div>
       <Transport editor={editor} shell={shell} />

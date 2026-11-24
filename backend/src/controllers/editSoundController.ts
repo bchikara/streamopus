@@ -52,11 +52,13 @@ export const uploadSound = async (req: Request, res: Response): Promise<void> =>
     if (!file) { res.status(400).json({ success: false, message: 'Choose a sound file.' }); return; }
     const checked = await checkSound(file.buffer);
     if (!checked.ok) { res.status(400).json({ success: false, message: checked.message }); return; }
-    const stored = await storeSound(file.buffer, checked.format);
+    // A take recorded in the editor arrives as WebM or MP4 and is stored as the M4A made from it.
+    const bytes = checked.buffer ?? file.buffer;
+    const stored = await storeSound(bytes, checked.format);
     const name = cleanName((req.body as { name?: unknown } | undefined)?.name) || cleanName(file.originalname) || 'Sound';
     const row = await SoundFile.create({
       userId: userIdOf(req), file: stored, name, format: checked.format, mime: SOUND_MIME[checked.format],
-      sizeBytes: file.size, duration: checked.duration, peaks: checked.peaks,
+      sizeBytes: bytes.length, duration: checked.duration, peaks: checked.peaks,
     });
     res.status(201).json({ success: true, sound: view(row.toObject() as SoundLean) });
   } catch (error) {

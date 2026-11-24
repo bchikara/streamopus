@@ -80,14 +80,57 @@ function readPeaks(file: string): Promise<Buffer> {
   });
 }
 
-export type CheckedSound = { ok: true; format: SoundFormat; duration: number; peaks: Buffer } | { ok: false; message: string };
+/** `buffer`: present when the upload was converted (a take recorded in the browser); store these bytes instead. */
+export type CheckedSound = { ok: true; format: SoundFormat; duration: number; peaks: Buffer; buffer?: Buffer } | { ok: false; message: string };
 
 const REFUSED = 'Use an MP3, WAV, M4A, AAC or OGG sound file.';
 
-/** Decides whether an uploaded file is a sound Cue can use, by its content. */
+/**
+ * What a browser's MediaRecorder writes for a sound-only take: WebM (Chrome,
+ * Firefox, Edge; EBML magic) or MP4 with a brand the M4A list does not name
+ * (Safari). Pure (checked by __checks__/sound-files.check.ts).
+ */
+export function sniffRecorded(head: Buffer): 'webm' | 'mp4' | null {
+  if (head.length < 12) return null;
+  if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'webm';
+  if (ascii(head, 4, 8) === 'ftyp' && !M4A_BRANDS.test(ascii(head, 8, 12))) return 'mp4';
+  return null;
+}
+
+/**
+ * A voiceover recorded in the editor, made into an M4A (AAC 192 kbps, index at
+ * the front). MediaRecorder files carry no length and no seek index, so they
+ * would play and seek badly; converted, the take is stored and handled like
+ * any uploaded M4A. Anything with a picture is refused first. Null when it is
+ * not a sound ffmpeg can read.
+ */
+async function convertRecorded(buffer: Buffer, kind: 'webm' | 'mp4'): Promise<Buffer | null> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-take-'));
+  const input = path.join(dir, `in.${kind}`);
+  const output = path.join(dir, 'out.m4a');
+  try {
+    fs.writeFileSync(input, buffer);
+    const streams = (await probe(input))?.streams ?? [];
+    if (!streams.some((s) => s.codec_type === 'audio') || streams.some((s) => s.codec_type === 'video')) return null;
+    await execFileAsync('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', input, '-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { timeout: 300_000 });
+    return fs.readFileSync(output);
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Decides whether an uploaded file is a sound Cue can use, by its content. A take recorded in the browser is converted first. */
 export async function checkSound(buffer: Buffer): Promise<CheckedSound> {
   const format = sniffAudio(buffer.subarray(0, 64));
-  if (!format) return { ok: false, message: REFUSED };
+  if (!format) {
+    const recorded = sniffRecorded(buffer.subarray(0, 64));
+    const converted = recorded ? await convertRecorded(buffer, recorded) : null;
+    if (!converted) return { ok: false, message: REFUSED };
+    const checked = await checkSound(converted);
+    return checked.ok ? { ...checked, buffer: converted } : checked;
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-sound-'));
   const file = path.join(dir, `in.${format}`);
   try {

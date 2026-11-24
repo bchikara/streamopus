@@ -39,13 +39,19 @@ export interface Deck { el: HTMLMediaElement; gain: GainNode | null; /** Where i
 /**
  * The Web Audio side: one context; a gain per deck (for the short fades at a
  * cut) into a gain per channel (the person's volume, up to 2x) into the
- * `speech` bus. Added sounds (sounds.ts) go to `ducked` (lowered under the
+ * `people` bus, which goes quiet under a voiceover that replaces them
+ * (lib/edit/voiceover.ts), into the `speech` bus. Voiceovers join `speech`
+ * directly. Added sounds (sounds.ts) go to `ducked` (lowered under the
  * speech by the `cue-duck` worklet, duck.ts) or `plain`, both into `sounds`.
+ * `speech` and `sounds` meet in `monitor`, which only recording a voiceover
+ * turns down (so the edit's sound does not bleed into the microphone).
  * Every source is made stereo the way the export makes it (`route`).
  */
 export class AudioGraph {
   readonly ctx: AudioContext | null;
   readonly speech: GainNode | null = null;
+  readonly people: GainNode | null = null;
+  readonly monitor: GainNode | null = null;
   readonly ducked: GainNode | null = null;
   readonly plain: GainNode | null = null;
   readonly sounds: GainNode | null = null;
@@ -59,11 +65,15 @@ export class AudioGraph {
     const ctx = this.ctx;
     if (!ctx) { this.ready = Promise.resolve(false); return; }
     this.speech = ctx.createGain();
+    this.people = ctx.createGain();
+    this.monitor = ctx.createGain();
     this.ducked = ctx.createGain();
     this.plain = ctx.createGain();
     this.sounds = ctx.createGain();
-    this.speech.connect(ctx.destination);
-    this.sounds.connect(ctx.destination);
+    this.people.connect(this.speech);
+    this.monitor.connect(ctx.destination);
+    this.speech.connect(this.monitor);
+    this.sounds.connect(this.monitor);
     this.plain.connect(this.sounds);
     this.ducked.connect(this.sounds);
     this.ready = this.loadWorklet(ctx);
@@ -132,7 +142,7 @@ export class Channel {
   private volume = 1;
 
   constructor(readonly spec: ChannelSpec, private graph: AudioGraph, private onError: () => void) {
-    if (graph.ctx && graph.speech && spec.audible) { this.out = graph.ctx.createGain(); graph.route(this.out, graph.speech); }
+    if (graph.ctx && graph.people && spec.audible) { this.out = graph.ctx.createGain(); graph.route(this.out, graph.people); }
     this.decks.push(this.makeDeck(true));
   }
 

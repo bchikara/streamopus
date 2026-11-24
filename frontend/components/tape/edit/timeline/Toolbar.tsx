@@ -8,6 +8,7 @@ import type { Editor } from '../editor';
 import { deleteOverlay, deleteSection } from '../overlays/ops';
 import { deleteSound, splitSoundAtPlayhead } from '../sound/ops';
 import type { TimelineView } from './useTimelineView';
+import { VoiceoverButton } from '../voiceover/VoiceoverButton';
 
 /** The timeline's tools: split, delete, what is selected, and zoom. */
 
@@ -37,6 +38,7 @@ export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }
       <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
       <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
       <button type="button" onClick={editor.addSource} title="Add a title, image, video or widget at the playhead" className={TOOL}><Plus size={14} aria-hidden /> Add</button>
+      <VoiceoverButton editor={editor} />
       <p role="status" data-testid="edit-selection" className="min-w-0 truncate text-[13px] tabular-nums text-[#4A4E55]">{describe(editor)}</p>
       <div className="ml-auto flex items-center gap-1">
         <button type="button" onClick={() => view.zoomBy(1 / 1.5)} aria-label="Zoom out" title="Zoom out (-)" className={ICON}><ZoomOut size={16} aria-hidden /></button>

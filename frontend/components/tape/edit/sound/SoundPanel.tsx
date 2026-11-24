@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { Loader2, Music, Pause, Play, Upload, VolumeX, Zap } from 'lucide-react';
+import { Loader2, Mic, Music, Pause, Play, Upload, VolumeX, Zap } from 'lucide-react';
 import type { LibrarySound } from '@/lib/edit/soundsApi';
 import { ACCEPT_AUDIO, deleteSound as deleteFromLibrary } from '@/lib/edit/soundsApi';
 import { isMuted, isParked, kindOfSound, soundLength } from '@/lib/edit/sounds';
@@ -16,6 +16,7 @@ import { LoadFailed } from '../../states/LoadFailed';
 import { addAsBookend, addAtPlayhead, pickSound } from './ops';
 import { SoundInspector } from './SoundInspector';
 import { CleanSoundCard } from './CleanSoundCard';
+import { VoiceoverCard } from '../voiceover/VoiceoverCard';
 
 /**
  * Music and sound effects. One panel with the person's own sounds and what
@@ -81,7 +82,7 @@ function InEdit({ editor }: { editor: Editor }) {
       <ul className={`${LIST_CARD} overflow-hidden !rounded-[16px]`}>
         {[...doc.sounds].sort((a, b) => a.at - b.at).map((s) => {
           const on = selection?.kind === 'sound' && selection.id === s.id;
-          const Icon = kindOfSound(s) === 'music' ? Music : Zap;
+          const Icon = kindOfSound(s) === 'voice' ? Mic : kindOfSound(s) === 'music' ? Music : Zap;
           const parked = isParked(doc, s);
           return (
             <li key={s.id}>
@@ -116,6 +117,7 @@ export function SoundPanel({ editor }: { editor: Editor }) {
   return (
     <div className="flex min-h-full flex-col" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <div className="space-y-3 p-3">
+        <VoiceoverCard editor={editor} />
         <CleanSoundCard editor={editor} />
         <input ref={input} type="file" multiple accept={ACCEPT_AUDIO} data-testid="edit-sound-file" className="sr-only" tabIndex={-1} onChange={(e) => { send(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         <button type="button" onClick={() => input.current?.click()} className={`${BTN_PRIMARY_SM} w-full`}><Upload size={15} aria-hidden /> Upload music or a sound</button>

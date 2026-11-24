@@ -34,7 +34,7 @@ export interface EditOverlay { id: string; start: number; end: number; layer: La
  * An added sound (lib/edit/sounds.ts): `at` is EDITED seconds, `start`/`end` are seconds inside its file.
  * `anchor` (SOURCE seconds) keeps it with that moment of the take; `unmuteTo` is present while muted (volume 0).
  */
-export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean; kind?: 'music' | 'effect'; anchor?: number; unmuteTo?: number }
+export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean; kind?: 'music' | 'effect' | 'voice'; anchor?: number; unmuteTo?: number; /** A voiceover (kind 'voice') that mutes the people while it plays (lib/edit/voiceover.ts). */ replace?: boolean }
 export interface EditDoc {
   v: 1;
   format: EditFormat;

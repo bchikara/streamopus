@@ -17,6 +17,9 @@ import type { AudioGraph } from './channel';
  * media element held to the clock like the take's own files (steer).
  * Sounds play at normal speed only; while shuttling at 2x or 4x, scrubbing
  * backwards or waiting for a file, they are silent.
+ * A voiceover (kind 'voice', lib/edit/voiceover.ts) is speech: it goes to the
+ * speech bus, so it lowers the ducked music as a person does. While a take is
+ * re-recorded the take it replaces is held silent (`hold`).
  */
 
 const BUFFER_MAX_SEC = 180;
@@ -46,12 +49,16 @@ export class SoundBed {
   /** The audio-clock time at which the editor's clock showed `t0`. */
   private epoch: { t0: number; c0: number } | null = null;
   private checked = 0;
+  private held = new Set<string>();
 
   constructor(private readonly graph: AudioGraph, doc: EditDoc) {
     this.doc = doc;
   }
 
   setDoc(doc: EditDoc, total: number): void { this.doc = doc; this.total = total; }
+
+  /** Keeps these sounds silent (a take being recorded again); an empty list lets them play. */
+  hold(ids: string[]): void { this.held = new Set(ids); }
 
   /** For the timeline and tests: how each file is doing. */
   status(src: string): 'loading' | 'ready' | 'failed' {
@@ -63,7 +70,7 @@ export class SoundBed {
   update(t: number, running: boolean): void {
     const ctx = this.graph.ctx;
     if (!ctx) return;
-    const heard = heardSounds(this.doc);
+    const heard = heardSounds(this.doc).filter((s) => !this.held.has(s.id));
     for (const s of heard) this.load(s);
     if (!running) { if (this.epoch) this.stopAll(); return; }
     const now = this.renderTime(ctx);
@@ -165,15 +172,21 @@ export class SoundBed {
       if (stopAt > when && offset < s.end) { node.start(when, offset, s.end - offset); node.stop(stopAt); }
       v.node = node;
     }
-    this.graph.route(gain, s.duck ? (this.graph.ducked as GainNode) : (this.graph.plain as GainNode));
+    this.graph.route(gain, this.busOf(s));
     this.shape(v, s, t, ctx);
     return v;
   }
 
+  /** A voiceover is speech; anything else is lowered under speech or plays as it is. */
+  private busOf(s: EditSound): GainNode {
+    if (s.kind === 'voice') return this.graph.speech as GainNode;
+    return s.duck ? (this.graph.ducked as GainNode) : (this.graph.plain as GainNode);
+  }
+
   private bus(v: Voice, s: EditSound): void {
-    if ((v.sound.duck === true) === (s.duck === true)) return;
+    if (this.busOf(v.sound) === this.busOf(s)) return;
     this.graph.unroute(v.gain);
-    this.graph.route(v.gain, s.duck ? (this.graph.ducked as GainNode) : (this.graph.plain as GainNode));
+    this.graph.route(v.gain, this.busOf(s));
   }
 
   /** Writes the volume and fades as gain ramps on the audio clock (linear, as ffmpeg's afade). */

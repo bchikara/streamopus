@@ -4,7 +4,7 @@ import { env } from '../../config/env';
 import type { EditSource, SourcePerson } from '../editSource';
 import type { EditDoc } from '../../utils/editSchema';
 import { ExportError, prepareInputs, prepareSounds, type InputRole, type PreparedInput } from './inputs';
-import { AUDIO_EXT, AUDIO_MIME, plannedSounds, sliceCuts, type AudioFormat } from './planAudio';
+import { AUDIO_EXT, AUDIO_MIME, plannedSounds, quietRanges, sliceCuts, type AudioFormat } from './planAudio';
 import { planChunks } from './planChunks';
 import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
 import { mixAudio, slicePerson, type Loudness } from './renderAudio';
@@ -75,7 +75,7 @@ async function makeMix(e: JobEnv, plan: ReturnType<typeof planTimeline>, inputs:
   const media = await videoOverlays(e, plan.cuts);
   const sounds = [...added, ...(media ? await overlaySounds(media.tracks, media.videos, totalSamples, added.length, e) : [])];
   const part = path.join(e.workDir, `mixing.${AUDIO_EXT[format]}`);
-  const loudness = await mixAudio({ voices, sounds, totalSamples, loudness: e.doc.audio.loudness, format, outPath: part }, e, span(report, 0.5, 1));
+  const loudness = await mixAudio({ voices, sounds, totalSamples, quiet: quietRanges(e.doc, plan.durationSec), loudness: e.doc.audio.loudness, format, outPath: part }, e, span(report, 0.5, 1));
   fs.renameSync(part, outPath);
   fs.writeFileSync(note, JSON.stringify({ loudness }));
   for (const v of voices) fs.rmSync(v.path, { force: true });

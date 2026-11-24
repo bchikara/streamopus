@@ -6,6 +6,7 @@ import { AudioGraph, Channel, channelsOf, type ChannelStatus } from './channel';
 import { SoundBed } from './soundBed';
 import { TransitionDriver, type TransitionView } from './transition';
 import { showsBoth } from '../transitions';
+import { peopleGainAt, quietRanges, type Range } from '../voiceover';
 
 /**
  * Plays the take as edited.
@@ -81,6 +82,9 @@ export class PlayerEngine {
   private readonly timeSubs = new Set<(t: number) => void>();
   private readonly transitions: TransitionDriver;
   private readonly takeDuration: number;
+  /** Where a voiceover replaces the people (lib/edit/voiceover.ts), and the people's gain set for now. */
+  private quiet: Range[] = [];
+  private quietGain = 1;
 
   constructor(source: EditSource, doc: EditDoc) {
     this.doc = doc;
@@ -92,6 +96,7 @@ export class PlayerEngine {
     this.state = { playing: false, waiting: false, rate: 1, status: {} };
     this.sounds = new SoundBed(this.graph, doc);
     this.sounds.setDoc(doc, this.total);
+    this.quiet = quietRanges(doc);
     this.applyMix();
     this.plan();
     const loop = () => { this.tick(); this.raf = requestAnimationFrame(loop); };
@@ -146,8 +151,19 @@ export class PlayerEngine {
     this.total = totalLength(doc);
     this.transitions.setDoc(doc, this.takeDuration);
     this.sounds.setDoc(doc, this.total);
+    this.quiet = quietRanges(doc);
     this.applyMix();
     this.moveTo(Math.min(this.t, this.total), true);
+  }
+
+  /**
+   * Recording a voiceover: how loud the edit plays meanwhile (0 muted, 1 as it is; the mic would pick up
+   * speakers), and which sounds stay silent (the take being recorded again). Called with (1, []) after.
+   */
+  monitor(level: number, hold: string[] = []): void {
+    const ctx = this.graph.ctx;
+    if (ctx && this.graph.monitor) this.graph.monitor.gain.setTargetAtTime(Math.max(0, Math.min(1, level)), ctx.currentTime, 0.01);
+    this.sounds.hold(hold);
   }
 
   play(): void {
@@ -276,7 +292,19 @@ export class PlayerEngine {
     this.follow(locate(this.doc, this.t) ?? pos);
     this.transitions.update(this.t, this.playing && !this.holding, this.rate);
     this.sounds.update(this.t, this.playing && this.rate === 1 && !this.holding);
+    this.quieten();
     this.publish();
+  }
+
+  /** The people's sound under a voiceover that replaces them: down to nothing, with the export's short fade. */
+  private quieten(): void {
+    const g = this.graph.people;
+    const ctx = this.graph.ctx;
+    if (!g || !ctx) return;
+    const want = peopleGainAt(this.quiet, this.t);
+    if (Math.abs(want - this.quietGain) < 0.001) return;
+    this.quietGain = want;
+    g.gain.setTargetAtTime(want, ctx.currentTime, 0.005);
   }
 
   /** Close to a cut: set a timer for the exact moment instead of waiting for the next frame. */

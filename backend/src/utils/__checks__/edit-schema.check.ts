@@ -109,6 +109,20 @@ const s = clean({
 check(s.length === 2, 'sounds with a bad address or no length dropped', s);
 check(s[0].name === 'Intro' && s[0].at === 3.333 && s[0].volume === 2 && s[0].fadeIn === 30 && s[0].fadeOut === 0 && s[0].duck === true && !('loop' in s[0]), 'sound cleaned', s[0]);
 check(s[1].name === '' && s[1].at === 0 && s[1].volume === 1 && s[1].fadeIn === undefined && s[1].duck === undefined, 'sound defaults', s[1]);
+// Voiceovers recorded in the editor: kind 'voice'; `replace` (mute the people under it) only on a voice, only when true.
+const v = clean({
+  clips: many(1),
+  sounds: [
+    { src: '/api/setups/assets/v.m4a', start: 0.04, end: 6, at: 2, kind: 'voice', replace: true },
+    { src: '/api/setups/assets/w.m4a', start: 0, end: 3, at: 9, kind: 'voice', replace: 'yes' },
+    { src: '/api/setups/assets/m.mp3', start: 0, end: 3, at: 1, kind: 'music', replace: true },
+    { src: '/api/setups/assets/x.mp3', start: 0, end: 3, at: 1, kind: 'speech' },
+  ],
+}).sounds;
+check(v[0].kind === 'voice' && v[0].replace === true && v[0].start === 0.04, 'a voiceover that replaces the people is kept', v[0]);
+check(v[1].kind === 'voice' && !('replace' in v[1]), 'replace is only kept when it is true', v[1]);
+check(v[2].kind === 'music' && !('replace' in v[2]), 'only a voiceover can replace the people', v[2]);
+check(v[3].kind === undefined, 'an unknown kind is dropped', v[3]);
 
 // Top-level fields.
 const t = clean({ v: 9, format: 'portrait', clips: many(1), captions: { on: true, style: 'bold-pop', font: 'x' }, audio: { loudness: '-14', enhance: true, gain: 4 }, $where: 'x', secret: 1 });
