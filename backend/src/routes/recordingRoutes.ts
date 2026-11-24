@@ -10,6 +10,7 @@ import { completeTake, getTakeStatus } from '../controllers/takeController';
 import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
 import { correctTranscriptWords } from '../controllers/transcriptCorrectionController';
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
+import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
 
 const router = Router();
 
@@ -18,6 +19,15 @@ router.post('/takes/:clientId/complete', protect, completeTake);
 
 // GET /api/recordings/takes/:clientId/status — the caller's part of a take: assembling, ready or error
 router.get('/takes/:clientId/status', protect, getTakeStatus);
+
+// POST /api/recordings/multitrack — several files of one moment as one take (a slot per file, then each upload)
+router.post('/multitrack', protect, editorLimiter, createMultitrackTake);
+
+// GET /api/recordings/:id/multitrack — where each file went and how sure
+router.get('/:id/multitrack', protect, getMultitrack);
+
+// POST /api/recordings/:id/multitrack/nudge — move files by hand; the take is built again
+router.post('/:id/multitrack/nudge', protect, heavyWorkLimiter, nudgeMultitrack);
 
 // GET /api/recordings/:id/transcript — status and words (Library session page)
 router.get('/:id/transcript', protect, getRecordingTranscript);

@@ -34,20 +34,22 @@ export function sizeText(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 }
 
-async function sendSmall(file: File, projectId: string): Promise<void> {
+async function sendSmall(file: File, projectId: string, multitrack?: string): Promise<void> {
   const form = new FormData();
-  form.append('file', file);
+  // Text fields before the file, so the server has them when the file arrives.
   form.append('projectId', projectId);
   form.append('name', file.name);
+  if (multitrack) form.append('multitrack', multitrack);
+  form.append('file', file);
   const token = localStorage.getItem('token');
   const r = await fetch(`${apiOrigin()}/api/upload`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
   if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { message?: string }).message || 'Upload failed');
 }
 
-function sendLarge(file: File, projectId: string, onProgress: (p: number) => void): Promise<void> {
+function sendLarge(file: File, projectId: string, onProgress: (p: number) => void, multitrack?: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const up = new ChunkUploader({
-      file, projectId,
+      file, projectId, multitrack,
       onProgress: (p) => onProgress(p.progress),
       onComplete: () => resolve(),
       onError: (e) => reject(e),
@@ -58,8 +60,11 @@ function sendLarge(file: File, projectId: string, onProgress: (p: number) => voi
   });
 }
 
-/** Sends one file to a show. `onProgress` (0-100) is called for files sent in parts. */
-export async function addFileToShow(file: File, projectId: string, onProgress: (percent: number) => void = () => undefined): Promise<void> {
-  if (file.size <= DIRECT_LIMIT) await sendSmall(file, projectId);
-  else await sendLarge(file, projectId, onProgress);
+/**
+ * Sends one file to a show. `onProgress` (0-100) is called for files sent in parts.
+ * `multitrack`: the file's slot in a take of several files imported together (lib/upload/multitrack.ts).
+ */
+export async function addFileToShow(file: File, projectId: string, onProgress: (percent: number) => void = () => undefined, multitrack?: string): Promise<void> {
+  if (file.size <= DIRECT_LIMIT) await sendSmall(file, projectId, multitrack);
+  else await sendLarge(file, projectId, onProgress, multitrack);
 }

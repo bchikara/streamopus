@@ -102,6 +102,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-transitions.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/cleanSound/__checks__/clean-chain.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/media/__checks__/media-preview.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/multitrack/__checks__/multitrack-sync.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/multitrack/__checks__/multitrack-ffmpeg.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/caption-schema.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/cleanup-detect.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/shot-detect.check.ts']],

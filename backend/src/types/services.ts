@@ -97,6 +97,8 @@ export interface InitiateUploadParams {
   segmentIndex?: number;
   /** Where this segment starts, in ms from the start of the take. */
   segmentStartMs?: number;
+  /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/). */
+  multitrack?: string;
   fileName: string;
   fileSize: number;
   fileType: 'video' | 'audio' | 'image';

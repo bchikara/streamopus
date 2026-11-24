@@ -10,6 +10,8 @@ import type { LibraryTake, TakePrep } from './data';
  */
 
 function preparingText(p: TakePrep): string {
+  if (p.multitrack === 'uploading') return 'Waiting for every file to arrive…';
+  if (p.multitrack === 'syncing') return 'Syncing by sound…';
   return p.progress !== undefined && p.progress > 0 ? `Preparing for editing… ${p.progress}%` : 'Preparing for editing…';
 }
 

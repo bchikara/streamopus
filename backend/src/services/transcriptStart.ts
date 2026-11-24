@@ -15,26 +15,30 @@ import { refuseAi } from './usage';
 
 export type StartResult = { ok: true } | { ok: false; status: number; message: string; limit?: 'ai' };
 
-type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string };
+type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string; format?: string };
 
 /** Each person's own voice: their mic track, else their camera's sound. Screens and desktop sound are left out. */
 async function voices(recordingId: unknown): Promise<Map<string, SoundTrack>> {
   const studio = await Track.find({ recordingId, status: 'ready', hasAudio: { $ne: false }, isTranslatedTrack: { $ne: true }, sourceType: { $nin: ['screen', 'system-audio'] } })
-    .select('participantId type sourceType s3Key').lean<SoundTrack[]>();
+    .select('participantId type sourceType s3Key format').lean<SoundTrack[]>();
   const byPerson = new Map<string, SoundTrack>();
   for (const t of studio) {
     if (!t.s3Key) continue;
     const who = String(t.participantId ?? 'unknown');
     const have = byPerson.get(who);
-    const better = !have || (t.sourceType === 'mic' && have.sourceType !== 'mic') || (t.type === 'audio' && have.type !== 'audio' && have.sourceType !== 'mic');
+    // Between two mic sound files, the one recorded as sound over the MP3 taken out of a camera's video.
+    const own = t.sourceType === 'mic' && t.type === 'audio' && !/mpeg|mp3/i.test(t.format ?? '') && have?.sourceType === 'mic' && have.type === 'audio' && /mpeg|mp3/i.test(have.format ?? '');
+    const better = !have || own || (t.sourceType === 'mic' && have.sourceType !== 'mic') || (t.type === 'audio' && have.type !== 'audio' && have.sourceType !== 'mic');
     if (better) byPerson.set(who, t);
   }
   return byPerson;
 }
 
-async function partsFor(byPerson: Map<string, SoundTrack>): Promise<Array<{ audioPath: string; speaker: string }>> {
+async function partsFor(byPerson: Map<string, SoundTrack>, recording: IRecording): Promise<Array<{ audioPath: string; speaker: string }>> {
   const people = await User.find({ _id: { $in: Array.from(byPerson.keys()).filter((id) => mongoose.Types.ObjectId.isValid(id)) } }).select('name').lean<Array<{ _id: mongoose.Types.ObjectId; name?: string }>>();
-  const nameOf = (id: string) => people.find((u) => String(u._id) === id)?.name || 'Speaker';
+  // Files imported together name their people (services/multitrack/), who are not users.
+  const given = (id: string) => (recording.participants ?? []).find((p) => String(p.participantId) === id)?.participantName;
+  const nameOf = (id: string) => people.find((u) => String(u._id) === id)?.name || given(id) || 'Speaker';
   const parts: Array<{ audioPath: string; speaker: string }> = [];
   for (const [who, t] of byPerson) parts.push({ audioPath: await downloadFromR2(t.s3Key as string), speaker: nameOf(who) });
   // Same first names would read as one person: number them.
@@ -63,7 +67,7 @@ export async function startTranscription(recording: IRecording, ownerId: string)
     if (legacy?.s3Key) {
       await addTranscriptionJob(id, await downloadFromR2(legacy.s3Key), undefined, ownerId);
     } else {
-      const parts = await partsFor(byPerson);
+      const parts = await partsFor(byPerson, recording);
       await addTranscriptionJob(id, parts[0].audioPath, undefined, ownerId, parts.length > 1 ? parts : undefined);
     }
     return { ok: true };

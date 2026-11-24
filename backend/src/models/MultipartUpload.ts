@@ -16,6 +16,8 @@ export interface IMultipartUpload extends Document {
   streamType?: 'camera' | 'screen' | 'audio' | 'wav';
   segmentIndex?: number;
   segmentStartMs?: number;
+  /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/multitrackImport.ts). */
+  multitrack?: string;
   uploadId: string; // R2 multipart upload ID
   key: string; // R2 object key (path in bucket)
   bucket: string; // R2 bucket name
@@ -53,6 +55,7 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     streamType: { type: String, enum: ['camera', 'screen', 'audio', 'wav'] },
     segmentIndex: { type: Number, min: 0 },
     segmentStartMs: { type: Number, min: 0 },
+    multitrack: { type: String, maxlength: 40 },
     uploadId: { type: String, required: true, unique: true, index: true },
     key: { type: String, required: true },
     bucket: { type: String, required: true, default: 'opus' },

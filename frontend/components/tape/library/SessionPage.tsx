@@ -16,6 +16,7 @@ import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
 import { canEdit, length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
 import { PrepStatus } from './PrepNote';
+import { MultitrackSync } from './MultitrackSync';
 import { LoadFailed } from '../states/LoadFailed';
 import { SessionSkeleton } from '../states/Skeleton';
 
@@ -41,7 +42,7 @@ function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: str
   );
 }
 
-function Overview({ item, takeId, onTake, onMode }: { item: SessionDetail; takeId: string; onTake: (id: string) => void; onMode: (m: Mode) => void }) {
+function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDetail; takeId: string; onTake: (id: string) => void; onMode: (m: Mode) => void; onSynced: () => void }) {
   const take = item.takes.find((t) => t.id === takeId) ?? item.takes[0];
   // Studio takes keep their picture as a track; play the camera (or screen) track that's ready.
   const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.type === 'video' && t.status === 'ready');
@@ -63,13 +64,19 @@ function Overview({ item, takeId, onTake, onMode }: { item: SessionDetail; takeI
           <div><dt className="text-[13px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'Added' : 'Recorded'}</dt><dd>{when(item.at)}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
-          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p></dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{take.prep?.multitrack ? 'The files you added together, lined up by their sound.' : item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p></dd></div>
         </dl>
         <div className="space-y-2">
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
           {canEdit(take) ? <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} /> : take.prep && <PrepStatus prep={take.prep} />}
           <button type="button" onClick={() => onMode('files')} className={`w-full ${BTN_SECONDARY}`}>Get the files</button>
         </div>
+        {take.prep?.multitrack && take.prep.multitrack !== 'error' && (
+          <div>
+            <h2 className="mb-2 text-[15px] font-semibold">Sync</h2>
+            <MultitrackSync key={take.id} recordingId={take.id} onReady={onSynced} />
+          </div>
+        )}
       </aside>
     </div>
   );
@@ -116,7 +123,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               ))}
             </div>
             <div role="tabpanel" className="mt-8">
-              {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} />}
+              {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onSynced={q.retry} />}
               {mode === 'transcript' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />

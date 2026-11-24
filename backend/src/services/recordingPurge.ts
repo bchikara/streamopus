@@ -49,13 +49,16 @@ function storageKey(raw: string | undefined | null): string | null {
 }
 
 async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
-  const [tracks, clips, cleaned, steadied] = await Promise.all([
+  const [tracks, clips, cleaned, steadied, multi] = await Promise.all([
     Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
     Clip.find({ recordingId }).select('s3Key').lean<{ s3Key?: string }[]>(),
     CleanSound.find({ recordingId }).select('key previewKey').lean<{ key?: string; previewKey?: string }[]>(),
     FootageJob.find({ recordingId, key: { $exists: true } }).select('key').lean<{ key?: string }[]>(),
+    Recording.findById(recordingId).select('multitrack.files.r2Key multitrack.files.alignedKey').lean<{ multitrack?: { files?: Array<{ r2Key?: string; alignedKey?: string }> } }>(),
   ]);
-  const trackKeys = tracks.flatMap((t) => [storageKey(t.s3Key), storageKey(t.url)]);
+  // Files imported together: the originals as they were added, besides the copies placed on the take (services/multitrack/).
+  const multiKeys = (multi?.multitrack?.files ?? []).flatMap((f) => [storageKey(f.r2Key), storageKey(f.alignedKey)]);
+  const trackKeys = [...tracks.flatMap((t) => [storageKey(t.s3Key), storageKey(t.url)]), ...multiKeys];
   // Browser copies of added files (uploads/proxies/), not originals: never matched to an upload row below.
   const proxyKeys = tracks.map((t) => storageKey(t.proxy?.key));
   // Sound clean-up copies (uploads/clean-sound/).

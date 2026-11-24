@@ -63,6 +63,7 @@ import './queues/clipRenderQueue';
 import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
 import './queues/mediaPrepareQueue';
+import './queues/multitrackSyncQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 

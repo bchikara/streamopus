@@ -11,7 +11,7 @@ import { API_BASE_URL } from '@/lib/api-config';
  * An added file on its way to the editor (backend services/media/prepare.ts). Absent on studio takes.
  * `editable` turns true as soon as the editor can play it; `transcript` is the automatic transcript's state.
  */
-export interface TakePrep { state: 'preparing' | 'ready' | 'error'; editable: boolean; progress?: number; error?: string; transcript?: 'waiting' | 'started' | 'refused' | 'skipped' | 'failed'; transcriptNote?: string }
+export interface TakePrep { state: 'preparing' | 'ready' | 'error'; editable: boolean; step?: string; /** Files imported together: the sync's state (backend services/multitrack/). */ multitrack?: 'uploading' | 'syncing' | 'ready' | 'error'; progress?: number; error?: string; transcript?: 'waiting' | 'started' | 'refused' | 'skipped' | 'failed'; transcriptNote?: string }
 /** `audioOnly`: the take has sound and no picture (recorded in audio-only mode, or nobody had a camera on). */
 export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; audioOnly?: boolean; createdAt: string; prep?: TakePrep }
 /** Whether the editor can open this take: it has a length, and an added file has been read and can play. */

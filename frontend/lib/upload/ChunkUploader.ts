@@ -47,6 +47,8 @@ export interface SavedUploadState {
 export interface ChunkUploaderOptions {
   file: File;
   projectId: string;
+  /** One file of several imported together: its slot, "<recordingId>:<slot>" (backend services/multitrack/). */
+  multitrack?: string;
   onProgress?: (progress: UploadProgress) => void;
   onComplete?: (result: { recordingId: string; key: string }) => void;
   onError?: (error: Error) => void;
@@ -63,6 +65,7 @@ const RETRY_DELAY_BASE = 1000; // 1 second
 export class ChunkUploader {
   private file: File;
   private projectId: string;
+  private multitrack?: string;
   private chunkSize: number;
   private maxConcurrent: number;
   private uploadId: string | null = null;
@@ -84,6 +87,7 @@ export class ChunkUploader {
   constructor(options: ChunkUploaderOptions) {
     this.file = options.file;
     this.projectId = options.projectId;
+    this.multitrack = options.multitrack;
     this.chunkSize = options.chunkSize || CHUNK_SIZE;
     this.maxConcurrent = options.maxConcurrent || MAX_CONCURRENT_UPLOADS;
     this.onProgress = options.onProgress;
@@ -186,6 +190,7 @@ export class ChunkUploader {
       fileType: this.getFileType(),
       mimeType: this.file.type || 'application/octet-stream',
       totalParts: this.chunks.length,
+      ...(this.multitrack ? { multitrack: this.multitrack } : {}),
     });
     if (!data.success) throw new Error(data.message || 'Could not start the upload');
     this.uploadId = data.uploadId;
