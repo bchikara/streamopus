@@ -120,6 +120,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-template.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/sound-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/transcribe-long.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/llm/__checks__/llm-client.check.ts']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],

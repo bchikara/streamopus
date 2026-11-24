@@ -11,6 +11,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { trackUrl, type SessionTake } from './data';
 import { TakeChapters } from './TakeChapters';
 import { TakeMarks } from './TakeMarks';
+import { TakeMetadata } from './TakeMetadata';
 import { clock, download, languageName, LANGUAGES, toLines, toText, type Line, type Word } from './transcriptText';
 import { TakeDownloads } from './TakeDownloads';
 
@@ -126,6 +127,7 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
         {player}
         <TakeMarks takeId={take.id} onSeek={seek} />
         <TakeChapters takeId={take.id} now={now} transcriptStatus={data?.status ?? 'none'} onSeek={seek} />
+        <TakeMetadata takeId={take.id} transcriptStatus={data?.status ?? 'none'} />
       </div>
       <section aria-label="Transcript" className="min-w-0">
         {!data && !txQ.error && <LinesSkeleton label="Loading the transcript" lines={10} />}

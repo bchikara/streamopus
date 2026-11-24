@@ -25,6 +25,7 @@ import { logger } from '../utils/logger';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
+import { MetadataDraft } from '../models/MetadataDraft';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -102,6 +103,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Background.deleteMany({ userId: uid }),
     Clip.deleteMany({ userId: uid }),
     ChapterSet.deleteMany({ userId: uid }),
+    MetadataDraft.deleteMany({ userId: uid }),
     Edit.deleteMany({ userId: uid }),
     deleteVersions({ userId: uid }),
     deleteSoundFiles(uid),

@@ -11,6 +11,7 @@ import { Transcript } from '../models/Transcript';
 import Session from '../models/Session';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
+import { MetadataDraft } from '../models/MetadataDraft';
 import { TrackPeaks } from '../models/TrackPeaks';
 import { TrackShots } from '../models/TrackShots';
 import { CleanSound } from '../models/CleanSound';
@@ -101,6 +102,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Track.deleteMany({ recordingId }),
     Clip.deleteMany({ recordingId }),
     ChapterSet.deleteMany({ recordingId }),
+    MetadataDraft.deleteMany({ recordingId }),
     // The video editor's edits of this take and its detailed waveforms.
     Edit.deleteMany({ recordingId }),
     deleteVersions({ recordingId }),
