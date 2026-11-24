@@ -9,7 +9,8 @@ import { kindOf } from '@/components/tape/setups/scenes/sources';
 import { alignLayers } from '@/components/tape/setups/scenes/useWorkspace';
 import { Look, Txt, WidgetFields } from '@/components/tape/setups/scenes/WidgetFields';
 import type { EditOverlay } from '@/lib/edit/doc';
-import { patchOverlay } from '@/lib/edit/overlays';
+import { overlayClock } from '@/lib/edit/overlays';
+import { keyedLayer, patchAt } from '@/lib/edit/overlayKeys';
 import type { Layer } from '@/lib/stage/scene';
 import { FOCUS } from '@/components/tape/ui';
 import type { Editor } from '../editor';
@@ -17,6 +18,8 @@ import type { EditorKit } from './kit';
 import { deleteOverlay, duplicateOverlay, orderOverlay } from './ops';
 import { fitToMedia, Timing } from './Timing';
 import { Animation } from './Animation';
+import { Keyframes } from './Keyframes';
+import { useEditedTime } from '../usePlayer';
 import { TitleFields } from '../titles/TitleFields';
 import { isTitle } from '@/lib/edit/titles';
 
@@ -114,7 +117,11 @@ export function OverlayInspector({ editor, overlay, kit }: { editor: Editor; ove
   const layer = overlay.layer;
   const kind = kindOf(layer);
   const at = store.doc.overlays.indexOf(overlay);
-  const preview: Edit = (patch) => { const next = patchOverlay(store.current(), overlay.id, patch); if (next) store.preview(next); };
+  // With keyframes, Layout shows and changes the keyframe at the playhead (lib/edit/overlayKeys.ts patchAt).
+  const t = useEditedTime(editor.player, overlay.keys?.length ? 15 : 1);
+  const clockNow = () => { const doc = store.current(); const o = doc.overlays.find((x) => x.id === overlay.id); return o ? overlayClock(doc, o, editor.player.time) : null; };
+  const preview: Edit = (patch) => { const next = patchAt(store.current(), overlay.id, patch, clockNow()); if (next) store.preview(next); };
+  const placed = overlay.keys?.length ? keyedLayer(overlay, overlayClock(store.doc, overlay, t) ?? 0) : layer;
   const commit: Edit = (patch) => {
     preview(patch);
     store.settle(`Changed ${layer.name}`);
@@ -134,11 +141,12 @@ export function OverlayInspector({ editor, overlay, kit }: { editor: Editor; ove
         </div>
         <Section title="When it shows"><Timing editor={editor} overlay={overlay} /></Section>
         <Section title="Animation"><Animation editor={editor} overlay={overlay} /></Section>
+        <Section title="Keyframes"><Keyframes editor={editor} overlay={overlay} /></Section>
         <Section title={`${kind.label} settings`}>
           {isTitle(layer) ? <TitleFields layer={layer} format={store.doc.format} preview={preview} commit={commit} /> : timed ? <TimedWidgetFields layer={layer} preview={preview} commit={commit} /> : layer.type === 'widget' ? <WidgetFields layer={layer} preview={preview} commit={commit} /> : <SourceFields layer={layer} preview={preview} commit={commit} onTest={noTest} scenes={kit.scenes} />}
         </Section>
         {layer.type === 'video' && <Sound layer={layer} preview={preview} commit={commit} />}
-        <Place layer={layer} preview={preview} commit={commit} />
+        <Place layer={placed} preview={preview} commit={commit} />
       </div>
     </BrandContext.Provider>
   );

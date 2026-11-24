@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { layoutAt, type EditDoc } from '@/lib/edit/doc';
+import { clipLength, layoutAt, spans, type EditDoc, type Span } from '@/lib/edit/doc';
 import { seatRects } from '@/lib/edit/layout';
 import { showsBoth } from '@/lib/edit/transitions';
 import type { SideView, TransitionView } from '@/lib/edit/player/transition';
@@ -9,6 +9,8 @@ import type { Editor } from '../editor';
 import { seatsOf } from './seats';
 import { drawLook } from '../picture/draw';
 import { lookOf } from '../picture/look';
+import { drawStill } from '../images/StillTile';
+import { stillImage, stillUrl } from '../images/imageUi';
 
 /**
  * Draws a transition over the people while one plays (or the playhead rests in one), from the player's own
@@ -25,13 +27,18 @@ const TILE = '#2B2E33';
 
 type Sources = Editor['sources'];
 
-/** One side drawn on its own canvas, the way the export draws a canvas: tiles in the layout of the moment it shows. */
-function drawSide(ctx: CanvasRenderingContext2D, side: SideView, doc: EditDoc, sources: Sources): void {
+/**
+ * One side drawn on its own canvas, the way the export draws a canvas: tiles in the layout of the moment it shows.
+ * A picture (image clip, `span` the clip of this side) is drawn at its framing of the moment `t`.
+ */
+function drawSide(ctx: CanvasRenderingContext2D, side: SideView, doc: EditDoc, sources: Sources, span?: Span, t = 0): void {
   const { width: W, height: H } = ctx.canvas;
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, W, H);
   const here = sources.at(side.source);
   if (!here.source) return;
+  const still = here.source.still;
+  if (still) { if (span) drawStill(ctx, stillImage(stillUrl(still)), still, doc.format, span.clip.image, t - span.from, clipLength(span.clip)); return; }
   const seats = seatsOf(here.source, doc, here.id);
   const layout = layoutAt(doc, side.source);
   const rects = seatRects(seats, { kind: layout.kind, focus: layout.focus }, doc.format);
@@ -108,7 +115,11 @@ export function TransitionLayer({ editor }: { editor: Editor }) {
       const ca = a.getContext('2d');
       const cb = b.getContext('2d');
       if (!out || !ca || !cb) return;
-      if (showsBoth(v.placed.kind)) { drawSide(ca, v.a, store.doc, sources); drawSide(cb, v.b, store.doc, sources); }
+      if (showsBoth(v.placed.kind)) {
+        const all = spans(store.doc);
+        drawSide(ca, v.a, store.doc, sources, all[v.placed.index - 1], player.time);
+        drawSide(cb, v.b, store.doc, sources, all[v.placed.index], player.time);
+      }
       compose(out, v, a, b);
       el.style.visibility = 'visible';
     };

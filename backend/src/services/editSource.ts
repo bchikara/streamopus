@@ -29,12 +29,16 @@ export interface EditSource {
   hasTranscript: boolean;
   people: SourcePerson[];
   program?: MediaRef;
+  /** A picture (services/stillRecording.ts): its file and size; no people. Its clips are image clips (utils/keyframes.ts). */
+  still?: MediaRef & { width: number; height: number };
 }
 
 export interface OwnedRecording {
   _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; audioOnly?: boolean; transcriptId?: Id;
   /** Added files only: false until the editor can play it (services/media/prepare.ts). */
   prep?: { state?: string; editable?: boolean };
+  /** A picture added for the editor (services/stillRecording.ts). */
+  still?: { width: number; height: number };
   participants?: Array<{ participantId?: Id; participantName?: string }>;
 }
 interface TrackLean {
@@ -46,7 +50,7 @@ interface TrackLean {
 export async function ownedRecording(recordingId: unknown, userId: string): Promise<OwnedRecording | null> {
   if (typeof recordingId !== 'string' || !mongoose.Types.ObjectId.isValid(recordingId) || !mongoose.Types.ObjectId.isValid(userId)) return null;
   const recording = await Recording.findById(recordingId)
-    .select('projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable').lean<OwnedRecording>();
+    .select('projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable still').lean<OwnedRecording>();
   if (!recording || !(await Project.exists({ _id: recording.projectId, userId }))) return null;
   return recording;
 }
@@ -103,8 +107,20 @@ async function namesFor(ids: string[], recording: OwnedRecording): Promise<Map<s
   return names;
 }
 
+/** A picture as the editor plays it: no people, one image file, on a slot of its own. */
+async function stillSource(recording: OwnedRecording & { still: { width: number; height: number } }, tracks: TrackLean[]): Promise<EditSource> {
+  const image = tracks.find((t) => t.type === 'video');
+  const show = await Project.findById(recording.projectId).select('name').lean<{ name?: string }>();
+  return {
+    recordingId: String(recording._id), sessionKey: `rec-${recording._id}`, title: recording.name, ...(show?.name ? { show: show.name } : {}),
+    duration: longest(tracks) || recording.duration || 1, audioOnly: false, hasTranscript: false, people: [],
+    ...(image ? { still: { trackId: String(image._id), url: `/api/stream/track/${image._id}`, format: image.format ?? 'image/jpeg', duration: 0, width: recording.still.width, height: recording.still.height } } : {}),
+  };
+}
+
 export async function buildEditSource(recording: OwnedRecording): Promise<EditSource> {
   const tracks = await playableTracks(recording._id);
+  if (recording.still) return stillSource({ ...recording, still: recording.still }, tracks);
   const program = tracks.find((t) => t.sourceType === 'program');
   const personal = tracks.filter((t) => t.sourceType !== 'program' && t.participantId);
   const ids = Array.from(new Set(personal.map((t) => String(t.participantId))));

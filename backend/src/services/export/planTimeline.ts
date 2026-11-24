@@ -1,5 +1,6 @@
 import type { EditSource, SourcePerson } from '../editSource';
-import type { EditDoc, EditLayout } from '../../utils/editSchema';
+import type { EditClip, EditDoc, EditLayout } from '../../utils/editSchema';
+import type { StillTile } from './stillGraph';
 import { CANVAS, seatRects, type Seat, type SeatRect } from './peopleLayout';
 import { pictureFor, splitForPunches } from './planPicture';
 import type { EditZoom, Picture } from '../../utils/picture';
@@ -46,6 +47,7 @@ export interface Canvas { w: number; h: number }
 export interface Tile {
   seatId: string; personId: string; kind: Seat['kind']; trackId?: string; x: number; y: number; w: number; h: number;
   /** Colour and framing (planPicture.ts); `punch`: the punch-in on this tile. Absent when untouched. */ picture?: Picture; punch?: EditZoom;
+  /** An image clip's picture (stillGraph.ts): drawn from `trackId` with its framing of each frame. */ image?: StillTile;
 }
 /**
  * A stretch of the edit that plays one stretch of one source under one layout. `srcStart` is on the
@@ -58,14 +60,20 @@ export interface Segment extends Timing {
   transition?: TransitionPiece;
 }
 /** A stretch of one source's sound and where it lands in the edit. `source` is the source's key (planSources). */
-export interface AudioCut extends Timing { startFrame: number; frames: number; srcStart: number; offset: number; source: string }
+export interface AudioCut extends Timing {
+  startFrame: number; frames: number; srcStart: number; offset: number; source: string;
+  /** A clip of a picture: where it starts and how long it is (EDITED seconds) and how it frames the picture. */ image?: Pick<StillTile, 'from' | 'len' | 'look'>;
+}
 /** Someone who is heard, the file their sound is in, and how loud. `source`: whose people they are (a person can be in several sources). */
 export interface Voice { personId: string; name: string; trackId: string; gain: number; source: string }
 /**
  * A take or added file the edit plays from, where it sits on the source axis. The edit's own take is
  * the first, at 0; added ones follow in the order of `doc.sources`.
  */
-export interface PlanSource { key: string; at: number; title: string; people: SourcePerson[]; /** The take's length, seconds (the edit's own take; added ones are in doc.sources). */ dur?: number }
+export interface PlanSource {
+  key: string; at: number; title: string; people: SourcePerson[]; /** The take's length, seconds (the edit's own take; added ones are in doc.sources). */ dur?: number;
+  /** A picture (services/stillRecording.ts): its image file and size. */ still?: { trackId: string; width: number; height: number };
+}
 export interface PlanSeat extends Seat { trackId?: string; picture?: Picture }
 export interface TimelinePlan {
   canvas: Canvas;
@@ -93,10 +101,10 @@ export function canvasFor(format: EditDoc['format'], resolution: Resolution): Ca
 const MAIN = 'main';
 
 /** The edit's own take and its added sources, ready for the planner. */
-export function planSources(main: Pick<EditSource, 'people'> & Partial<Pick<EditSource, 'recordingId' | 'title' | 'duration'>>, added: ReadonlyArray<Pick<EditSource, 'people' | 'recordingId' | 'title'> & { at: number }> = []): PlanSource[] {
+export function planSources(main: Pick<EditSource, 'people'> & Partial<Pick<EditSource, 'recordingId' | 'title' | 'duration'>>, added: ReadonlyArray<Pick<EditSource, 'people' | 'recordingId' | 'title'> & Partial<Pick<EditSource, 'still'>> & { at: number }> = []): PlanSource[] {
   return [
     { key: main.recordingId ?? MAIN, at: 0, title: main.title ?? '', people: main.people, ...(main.duration ? { dur: main.duration } : {}) },
-    ...added.map((a) => ({ key: a.recordingId, at: a.at, title: a.title, people: a.people })),
+    ...added.map((a) => ({ key: a.recordingId, at: a.at, title: a.title, people: a.people, ...(a.still ? { still: { trackId: a.still.trackId, width: a.still.width, height: a.still.height } } : {}) })),
   ];
 }
 
@@ -185,7 +193,10 @@ export function frameCuts(doc: EditDoc, sources: SourcesIn = { people: [] }, fps
     edited += isFreeze(run.clip) ? editedLength(run.clip) : (run.end - run.start) / (timing.speed ?? 1);
     const frames = Math.round(edited * fps) - startFrame;
     const src = sourceAt(all, run.start);
-    if (frames > 0) cuts.push({ startFrame, frames, srcStart: timing.reverse ? run.end : run.start, offset: src.at, source: src.key, ...timing });
+    const len = isFreeze(run.clip) ? editedLength(run.clip) : (run.end - run.start) / (timing.speed ?? 1);
+    // A picture's clip carries its own place and look (a freeze frame is always a run of its own).
+    const image = src.still ? { image: { from: edited - len, len, ...((run.clip as EditClip).image ? { look: (run.clip as EditClip).image } : {}) } } : {};
+    if (frames > 0) cuts.push({ startFrame, frames, srcStart: timing.reverse ? run.end : run.start, offset: src.at, source: src.key, ...timing, ...image });
   }
   return cuts;
 }
@@ -248,6 +259,12 @@ function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: C
   }));
 }
 
+/** An image clip: one tile over the whole canvas drawing the picture (stillGraph.ts). */
+function stillSegment(cut: AudioCut, still: NonNullable<PlanSource['still']>, canvas: Canvas, fps: number = FPS): Segment {
+  const image: StillTile = { w: still.width, h: still.height, from: cut.image?.from ?? cut.startFrame / fps, len: cut.image?.len ?? cut.frames / fps, ...(cut.image?.look ? { look: cut.image.look } : {}) };
+  return { startFrame: cut.startFrame, frames: cut.frames, srcStart: cut.srcStart, offset: cut.offset, tiles: [{ seatId: 'still', personId: '', kind: 'camera', trackId: still.trackId, x: 0, y: 0, w: canvas.w, h: canvas.h, image }], ...timingKeys(cut) };
+}
+
 /** Neighbours that show the same tiles and continue in the take are one segment. */
 function merged(segments: Segment[], fps: number): Segment[] {
   const out: Segment[] = [];
@@ -273,7 +290,11 @@ export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resol
   const cuts = frameCuts(doc, all, fps);
   const totalFrames = cuts.reduce((sum, c) => sum + c.frames, 0);
   const placed = framedTransitions(doc, all, cuts, fps);
-  const segments = withTransitions(splitForPunches(doc, merged(cuts.flatMap((cut) => segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas, fps)), fps), fps), placed, fps);
+  const stills = new Map(all.filter((s) => s.still).map((s) => [s.key, s.still as NonNullable<PlanSource['still']>]));
+  const segments = withTransitions(splitForPunches(doc, merged(cuts.flatMap((cut) => {
+    const still = stills.get(cut.source);
+    return still ? [stillSegment(cut, still, canvas, fps)] : segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas, fps);
+  }), fps), fps), placed, fps);
   return {
     canvas, totalFrames, durationSec: totalFrames / fps, segments, cuts, voices: voicesOf(all, doc), skipped: skippedOf(doc), joins: audioJoins(placed, fps),
     ...(fps !== FPS ? { fps } : {}),

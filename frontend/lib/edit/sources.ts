@@ -73,7 +73,7 @@ export function unusedParts(doc: EditDoc, range: Pick<SourceRange, 'at' | 'end'>
 }
 
 /** Where in the clip list something inserted at an edited time goes, with the clip under it split when the time is inside it. */
-function openAt(doc: EditDoc, edited: number): { doc: EditDoc; index: number; at: number } {
+export function openAt(doc: EditDoc, edited: number): { doc: EditDoc; index: number; at: number } {
   const all = spans(doc);
   const total = totalLength(doc);
   if (all.length === 0 || edited >= total - NEAR_EDGE_SEC) return { doc, index: doc.clips.length, at: total };

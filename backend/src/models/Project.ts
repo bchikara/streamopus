@@ -94,6 +94,8 @@ export interface IRecording extends Document {
   transcriptProgress?: number;
   status: 'processing' | 'ready' | 'error';
   prep?: IRecordingPrep;
+  /** A picture added for the editor (services/stillRecording.ts): its size; one image track, no sound. Not listed in the Library. */
+  still?: { width: number; height: number };
   /** Studio takes: each participant's assembly, keyed by user id (services/takeParts.ts). */
   takeParts?: Record<string, { status: 'assembling' | 'ready' | 'error'; error?: string; at: Date; streams?: Record<string, { durationSec: number }> }>;
 
@@ -323,6 +325,10 @@ const RecordingSchema = new Schema<IRecording>(
     },
     takeParts: {
       type: Schema.Types.Mixed,
+      default: undefined,
+    },
+    still: {
+      type: new Schema({ width: { type: Number, required: true }, height: { type: Number, required: true } }, { _id: false }),
       default: undefined,
     },
     prep: {

@@ -11,6 +11,7 @@ import { LAYOUT_PANEL, pickOverlay } from '../overlays/ops';
 import { isPicked, pickWith } from '../selection/ops';
 import { PAD_X, ROW_H, RULER_H, rowTop } from './geometry';
 import { useRowDrag, type RowGrab } from './useRowDrag';
+import { KeyDiamonds } from './KeyDiamonds';
 import type { TimelineView } from './useTimelineView';
 
 /**
@@ -100,6 +101,7 @@ function OverlayBlocks({ editor, o, lane, pps, top, start, from, to }: { editor:
             className={`${BLOCK} cursor-grab touch-none active:cursor-grabbing ${on ? 'bg-[#C7F000] shadow-[0_0_0_1.5px_#000]' : 'bg-[#E8ECFF]'}`} style={{ left: x, width: Math.max(4, w), top: rowTop(top, lane), height: ROW_H }}>
             {w > 22 && <kind.Icon size={11} aria-hidden className="ml-1 shrink-0" />}
             {w > 56 && <span className="truncate">{o.layer.name}</span>}
+            <KeyDiamonds editor={editor} o={o} part={p} pps={pps} />
             {k === 0 && w > 18 && edge('start')}
             {k === parts.length - 1 && w > 18 && edge('end')}
           </div>

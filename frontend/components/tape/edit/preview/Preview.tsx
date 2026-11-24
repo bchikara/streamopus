@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { editedToSource, layoutAt, type EditFormat } from '@/lib/edit/doc';
+import { clipLength, layoutAt, locate, type EditFormat } from '@/lib/edit/doc';
 import { canvasOf, seatRects } from '@/lib/edit/layout';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
@@ -11,6 +11,8 @@ import { lookOf } from '../picture/look';
 import { Transport } from './Transport';
 import { TransitionLayer } from './TransitionLayer';
 import { VoiceoverOverlay } from '../voiceover/VoiceoverButton';
+import { StillTile } from '../images/StillTile';
+import { KenBurnsBoxes } from '../images/KenBurnsBoxes';
 
 /**
  * The preview: the take as edited, on the chosen canvas, with the transport
@@ -45,7 +47,8 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
   const shell = useRef<HTMLDivElement>(null);
   // Fast enough that a layout change (Follow the speaker cuts just before a word) shows within two frames.
   const t = useEditedTime(player, 30);
-  const at = editedToSource(store.doc, t);
+  const pos = locate(store.doc, t);
+  const at = pos?.source ?? 0;
   // The people of the source playing now: the take's, or an added take's or file's (sources/useSources.ts).
   const here = editor.sources.at(at);
   const seats = useMemo(() => (here.source ? seatsOf(here.source, store.doc, here.id) : []), [here.source, here.id, store.doc]);
@@ -57,12 +60,14 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
       <div ref={fit.ref} className="grid min-h-0 flex-1 place-items-center overflow-hidden p-3">
         <div data-canvas={format} className="relative overflow-hidden rounded-[10px] bg-[#121316]" style={{ width: fit.w || undefined, aspectRatio: `${canvas.w} / ${canvas.h}`, containerType: 'inline-size' }}>
           <div data-layer="people" className="absolute inset-0 isolate">
+            {here.source?.still && pos && <StillTile still={here.source.still} format={format} look={pos.clip.image} offset={t - pos.from} len={clipLength(pos.clip)} />}
             {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} look={lookOf(store.doc, seat, here.id, at)} />)}
             <TransitionLayer editor={editor} />
-            {seats.length === 0 && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">{here.source ? 'Everyone is hidden. Show someone in People.' : editor.sources.gone(here.id) ? 'This part comes from a file that is no longer in the show. Delete it or replace it from Media.' : `Opening ${editor.sources.name(here.id)}…`}</p>}
+            {seats.length === 0 && !here.source?.still && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">{here.source ? 'Everyone is hidden. Show someone in People.' : editor.sources.gone(here.id) ? 'This part comes from a file that is no longer in the show. Delete it or replace it from Media.' : `Opening ${editor.sources.name(here.id)}…`}</p>}
           </div>
           {overlay && <div data-layer="overlay" className="pointer-events-none absolute inset-0">{overlay}</div>}
           {captions && <div data-layer="captions" className="pointer-events-none absolute inset-0">{captions}</div>}
+          <KenBurnsBoxes editor={editor} />
           <VoiceoverOverlay />
         </div>
       </div>

@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, AudioLines, Film, Loader2, Plus, Replace, Search, Upload } from 'lucide-react';
+import { AlertTriangle, AudioLines, Film, ImageIcon, Loader2, Plus, Replace, Search, Upload } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
-import { loadBin, type BinItem } from '@/lib/edit/api';
+import { loadBin, uploadImage, type BinItem } from '@/lib/edit/api';
 import { timecode } from '@/lib/edit/timeline';
 import { clipSource } from '@/lib/edit/sources';
 import { logger } from '@/lib/logger';
@@ -27,6 +27,13 @@ import { addFromBin, BIN_DRAG, replaceFromBin } from './ops';
  * line on its row, a failed one a red line on its row only.
  */
 
+/**
+ * Pictures (JPG, PNG, WebP, HEIC) go to the editor's own route (backend POST /api/edits/:id/images) and land
+ * as 5 s image clips (Clipchamp's and Premiere's still default; lib/edit/images.ts); everything else to the show's uploads.
+ */
+const IMAGE_EXT = /\.(jpe?g|png|webp|heic|heif|avif)$/i;
+const isImage = (f: File) => f.type.startsWith('image/') || IMAGE_EXT.test(f.name);
+const ACCEPT = `${MEDIA_ACCEPT},image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif`;
 const POLL_MS = 4000;
 const ROW_BTN = `inline-flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white px-2.5 py-1 text-[12px] font-medium hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`;
 
@@ -54,13 +61,14 @@ function useBin(editId: string) {
 
 function StateLine({ item }: { item: BinItem }) {
   if (item.state === 'error') return <span className="flex items-center gap-1 text-[#C42A14]"><AlertTriangle size={12} aria-hidden /> {item.error || 'Could not be read'}</span>;
+  if (item.still) return <span className="tabular-nums">Picture, {item.still.width} × {item.still.height}</span>;
   if (item.state === 'preparing') return <span role="status" className="flex items-center gap-1"><Loader2 size={12} className="animate-spin" aria-hidden /> Preparing for editing{item.progress ? `… ${item.progress}%` : '…'}</span>;
   return <span className="tabular-nums">{timecode(item.duration)}</span>;
 }
 
 function Thumb({ item }: { item: BinItem }) {
   const [broken, setBroken] = useState(false);
-  const Icon = item.audioOnly ? AudioLines : Film;
+  const Icon = item.still ? ImageIcon : item.audioOnly ? AudioLines : Film;
   return (
     <span className="relative grid h-[40px] w-[64px] shrink-0 place-items-center overflow-hidden rounded-[8px] bg-[#2B2E33] text-white/80">
       {item.thumbnail && !broken
@@ -102,20 +110,23 @@ function Row({ editor, item, used }: { editor: Editor; item: BinItem; used: bool
 }
 
 /** The file picker and the rows of files on their way up. */
-function useUploads(showId: string, onDone: () => void) {
+function useUploads(showId: string, editId: string, onDone: () => void) {
   const [ups, setUps] = useState<Upload[]>([]);
   const [note, setNote] = useState('');
   const patch = (key: string, p: Partial<Upload>) => setUps((all) => all.map((u) => (u.key === key ? { ...u, ...p } : u)));
   const send = async (list: FileList | null) => {
     const all = Array.from(list ?? []);
-    const files = all.filter((f) => looksLikeMedia(f) && f.size <= MAX_GB * 1024 ** 3);
-    setNote(files.length < all.length ? `Only video and audio files up to ${MAX_GB} GB can be added.` : '');
+    const files = all.filter((f) => isImage(f) || (looksLikeMedia(f) && f.size <= MAX_GB * 1024 ** 3));
+    setNote(files.length < all.length ? `Only pictures, and video and audio files up to ${MAX_GB} GB, can be added.` : '');
     if (!showId || files.length === 0) return;
     const rows = files.map((f) => ({ key: `${f.name}-${f.size}-${Date.now()}`, name: f.name, progress: 0, state: 'sending' as const }));
     setUps((cur) => [...rows, ...cur]);
     for (const [k, file] of files.entries()) {
       try {
-        await addFileToShow(file, showId, (p) => patch(rows[k].key, { progress: p }));
+        if (isImage(file)) {
+          const r = await uploadImage(editId, file);
+          if ('message' in r) throw new Error(r.message);
+        } else await addFileToShow(file, showId, (p) => patch(rows[k].key, { progress: p }));
         setUps((cur) => cur.filter((u) => u.key !== rows[k].key));
         onDone();
       } catch (e) {
@@ -131,7 +142,7 @@ export function MediaPanel({ editor }: { editor: Editor }) {
   const { items, showId, failed, refresh } = useBin(editor.editId);
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const uploads = useUploads(showId, () => { void refresh(); });
+  const uploads = useUploads(showId, editor.editId, () => { void refresh(); });
   const doc = editor.store.doc;
   const used = useMemo(() => new Set(doc.clips.map((c) => clipSource(doc, c)).filter((x): x is string => Boolean(x))), [doc]);
   const shown = (items ?? []).filter((i) => !query.trim() || i.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -139,9 +150,9 @@ export function MediaPanel({ editor }: { editor: Editor }) {
   return (
     <div className="space-y-3 p-3" data-testid="media-panel">
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 text-[13px] leading-snug text-[#4A4E55]">Takes and files of this show. Add one at the playhead, at the end, or drag it onto the timeline.</p>
+        <p className="min-w-0 flex-1 text-[13px] leading-snug text-[#4A4E55]">Takes, files and pictures of this show. Add one at the playhead, at the end, or drag it onto the timeline.</p>
         <button type="button" onClick={() => input.current?.click()} disabled={!showId} className={`${BTN_SECONDARY} shrink-0 !px-3 !py-1.5 !text-[13px]`}><Upload size={14} aria-hidden /> Add files</button>
-        <input ref={input} type="file" accept={MEDIA_ACCEPT} multiple hidden data-testid="bin-file-input" onChange={(e) => { void uploads.send(e.target.files); e.target.value = ''; }} />
+        <input ref={input} type="file" accept={ACCEPT} multiple hidden data-testid="bin-file-input" onChange={(e) => { void uploads.send(e.target.files); e.target.value = ''; }} />
       </div>
       {uploads.note && <p role="alert" className="text-[13px] text-[#C42A14]">{uploads.note}</p>}
       {(items?.length ?? 0) > 5 && (

@@ -77,7 +77,7 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
     const userId = new mongoose.Types.ObjectId(String(req.user?.userId));
     const projects = await Project.find({ userId }).sort({ lastViewedAt: -1, updatedAt: -1 })
       .select('name thumbnail lastViewedAt').lean<Array<{ _id: mongoose.Types.ObjectId; name: string; thumbnail?: string; lastViewedAt?: Date }>>();
-    const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) } }).sort({ createdAt: -1 })
+    const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) }, still: { $exists: false } }).sort({ createdAt: -1 })
       .select('projectId name duration status thumbnail createdAt tracks').lean<Array<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; duration?: number; status?: string; thumbnail?: string; createdAt: Date; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
     const tracks = await Track.find({ recordingId: { $in: recs.map((r) => r._id) } }).select('recordingId type status')
       .lean<Array<{ _id: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; type: string; status: string }>>();

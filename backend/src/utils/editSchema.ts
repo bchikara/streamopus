@@ -9,6 +9,7 @@ import { sanitizeLook, sanitizeTransitions, type EditTransition, type Transition
 import { clampFreeze, clampSpeed, editedLength } from './clipTime';
 import { MAX_KEY_GAIN, MAX_VOLUME_KEYS, type VolumeKey } from './clipGain';
 import { sanitizeVoice, type VoiceFx } from './voiceFx';
+import { sanitizeImageLook, sanitizeKeys, type ImageLook, type OverlayKey } from './keyframes';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -29,7 +30,7 @@ export const LOUDNESS = ['off', '-14', '-16'] as const;
  * held `hold` seconds, silent) are only stored when used (utils/clipTime.ts), so an edit without them hashes as before.
  * `audio`: the clip's own sound (utils/clipGain.ts); absent when untouched.
  */
-export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio }
+export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio; /** Fit or Fill and Ken Burns of an image clip (utils/keyframes.ts); freeze-frame clips only, absent when untouched. */ image?: ImageLook }
 /**
  * Volume 0..2 on everyone heard in the clip, fades at its edges (EDITED seconds), `detached` when its sound plays from a row of its own,
  * `keys`: volume points [SOURCE seconds, multiplier] (utils/clipGain.ts), absent when there are none.
@@ -43,7 +44,7 @@ export interface EditPerson {
 }
 export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
 /** `enter`/`exit`: entry and exit animations (utils/overlayMotion.ts), kept within the span. */
-export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion }
+export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion; /** Keyframes on its own clock (utils/keyframes.ts); absent when there are none. */ keys?: OverlayKey[] }
 export interface EditSound {
   id: string; src: string; name: string; at: number; start: number; end: number; volume: number;
   fadeIn?: number; fadeOut?: number; duck?: boolean;
@@ -165,7 +166,8 @@ function freeze(item: Raw, ranges: SourceRange[], id: string): EditClip | null {
   const r = ranges.find((x) => (item.start as number) >= x.at - 0.0005 && (item.start as number) <= x.end) ?? ((item.start as number) < 0 ? ranges[0] : undefined);
   if (!r) return null;
   const at = clamp(item.start, r.at, r.end);
-  return { id, start: at, end: at, hold: clampFreeze(item.hold) };
+  const image = sanitizeImageLook(item.image);
+  return { id, start: at, end: at, hold: clampFreeze(item.hold), ...(image ? { image } : {}) };
 }
 
 /** Each clip lies inside one source: the one its start is in, its end held to that source's end. */
@@ -289,7 +291,8 @@ function overlays(raw: unknown[], duration: number): EditOverlay[] {
     const layer = sanitizeLayer(item.layer);
     if (!s || !layer) continue;
     const motions = fitMotions(sanitizeMotion(item.enter, layer.type), sanitizeMotion(item.exit, layer.type), s.end - s.start);
-    out.push({ id: id(item.id), ...s, layer, ...motions });
+    const keys = sanitizeKeys(item.keys, MAX_EDITED_SEC);
+    out.push({ id: id(item.id), ...s, layer, ...motions, ...(keys ? { keys } : {}) });
   }
   return out;
 }

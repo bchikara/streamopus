@@ -9,6 +9,7 @@ import type { EditDoc, EditFormat, EditOverlay } from '@/lib/edit/doc';
 import { canvasOf } from '@/lib/edit/layout';
 import { overlayClock, overlayPieces, overlaysAt } from '@/lib/edit/overlays';
 import { typed } from '@/lib/edit/overlayMotion';
+import { keyedLayer } from '@/lib/edit/overlayKeys';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { useEditorKit } from './kit';
@@ -62,7 +63,8 @@ export function OverlayStage({ editor }: { editor: Editor }) {
   const t = useEditedTime(player, 30);
   useOverlayClock(host, editor);
   if (doc.overlays.length === 0) return null;
-  const shown = overlaysAt(doc, t);
+  // Keyframes say where each one is at this moment (lib/edit/overlayKeys.ts); the animation is drawn on top of that.
+  const shown = overlaysAt(doc, t).map((o) => (o.keys?.length ? { ...o, layer: keyedLayer(o, overlayClock(doc, o, t) ?? 0) } : o));
   const fonts = doc.overlays.map((o) => String(o.layer.props.font ?? '')).filter((f) => f && !f.startsWith('@'));
   return (
     <div ref={host} data-testid="edit-overlays" className="absolute inset-0">

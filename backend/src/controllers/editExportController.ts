@@ -87,7 +87,7 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
     if (want.kind === 'video' || want.kind === 'still' || want.kind === 'gif') {
-      if (!sources.some((src) => seatsOf(src, clean.doc).some((s) => s.trackId))) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
+      if (!sources.some((src) => src.still || seatsOf(src, clean.doc).some((s) => s.trackId))) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
       if (want.resolution === '4k' && !allows4k(sources)) { res.status(409).json({ success: false, message: 'These recordings are not sharp enough for 4K. Choose 1080p.' }); return; }
     }
     const options = optionsFor(req.body ?? {}, want, clean.doc.clips, sources);
