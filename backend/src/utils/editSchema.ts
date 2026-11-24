@@ -7,6 +7,8 @@ import { sanitizeBySource, sanitizePicture, sanitizeZooms } from './pictureSchem
 import type { EditZoom, PersonPicture, Picture } from './picture';
 import { sanitizeLook, sanitizeTransitions, type EditTransition, type TransitionLook } from './editTransitions';
 import { clampFreeze, clampSpeed, editedLength } from './clipTime';
+import { MAX_KEY_GAIN, MAX_VOLUME_KEYS, type VolumeKey } from './clipGain';
+import { sanitizeVoice, type VoiceFx } from './voiceFx';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -28,12 +30,16 @@ export const LOUDNESS = ['off', '-14', '-16'] as const;
  * `audio`: the clip's own sound (utils/clipGain.ts); absent when untouched.
  */
 export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio }
-/** Volume 0..2 on everyone heard in the clip, fades at its edges (EDITED seconds), `detached` when its sound plays from a row of its own. */
-export interface ClipAudio { volume?: number; fadeIn?: number; fadeOut?: number; detached?: boolean }
+/**
+ * Volume 0..2 on everyone heard in the clip, fades at its edges (EDITED seconds), `detached` when its sound plays from a row of its own,
+ * `keys`: volume points [SOURCE seconds, multiplier] (utils/clipGain.ts), absent when there are none.
+ */
+export interface ClipAudio { volume?: number; fadeIn?: number; fadeOut?: number; detached?: boolean; keys?: VolumeKey[] }
 export interface EditPerson {
   hidden?: boolean; muted?: boolean; volume?: number;
   /** Colour and framing of their camera and shared screen (utils/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
   /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
+  /** Voice EQ preset and noise gate (utils/voiceFx.ts); absent when untouched. */ voice?: VoiceFx;
 }
 export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
 /** `enter`/`exit`: entry and exit animations (utils/overlayMotion.ts), kept within the span. */
@@ -46,6 +52,7 @@ export interface EditSound {
   /** Kept with this SOURCE moment: `at` follows it through cuts (utils/editSounds.ts anchoredAt). */ anchor?: number;
   /** Present while muted (volume 0): the volume it returns to. */ unmuteTo?: number;
   /** A detached clip sound (`src` TAKE_SOUND): the clip it came from. */ clip?: string;
+  /** Volume points [seconds on the clock of `start`/`end`, multiplier] (utils/clipGain.ts rowKeys); absent when there are none. */ keys?: VolumeKey[];
 }
 /**
  * `src` of a sound that is the take's own voices (a clip's detached sound): `start`/`end` are SOURCE
@@ -177,21 +184,39 @@ function clips(raw: unknown[], ranges: SourceRange[]): EditClip[] {
     if (!r) continue;
     const start = clamp(item.start, r.at, r.end);
     const end = clamp(item.end, r.at, r.end);
-    const audio = clipAudio(item.audio);
+    const audio = clipAudio(item.audio, r.at, r.end);
     if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end, ...timing(item), ...(audio ? { audio } : {}) });
   }
   return out;
 }
 
 /** A clip's sound settings with defaults left out; undefined when untouched, so an old edit is stored (and hashed) as before. */
-function clipAudio(raw: unknown): ClipAudio | undefined {
+function clipAudio(raw: unknown, min: number, max: number): ClipAudio | undefined {
   if (!isObject(raw)) return undefined;
   const out: ClipAudio = {};
   if (finite(raw.volume) && Math.abs(raw.volume - 1) > 0.0005) out.volume = clamp(raw.volume, 0, 2);
   if (finite(raw.fadeIn) && raw.fadeIn > 0.0005) out.fadeIn = clamp(raw.fadeIn, 0, MAX_FADE_SEC);
   if (finite(raw.fadeOut) && raw.fadeOut > 0.0005) out.fadeOut = clamp(raw.fadeOut, 0, MAX_FADE_SEC);
   if (raw.detached === true) out.detached = true;
+  const keys = volumeKeys(raw.keys, min, max);
+  if (keys) out.keys = keys;
   return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Volume points as stored: finite [time, multiplier] pairs, the time held to `min`..`max` and rounded to a
+ * millisecond, the multiplier to 0..MAX_KEY_GAIN, in time order, one per time (the last given wins), at most
+ * MAX_VOLUME_KEYS. Undefined when none are left, so an item without points is stored (and hashed) as before.
+ */
+export function volumeKeys(raw: unknown, min: number, max: number): VolumeKey[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const byTime = new Map<number, number>();
+  for (const k of raw.slice(0, MAX_VOLUME_KEYS * 2)) {
+    if (!Array.isArray(k) || !finite(k[0]) || !finite(k[1])) continue;
+    byTime.set(round3(Math.min(max, Math.max(min, k[0]))), clamp(k[1], 0, MAX_KEY_GAIN));
+  }
+  const out = [...byTime.entries()].sort((a, b) => a[0] - b[0]).slice(0, MAX_VOLUME_KEYS).map(([t, g]): VolumeKey => [t, g]);
+  return out.length ? out : undefined;
 }
 
 /**
@@ -211,6 +236,9 @@ function sourceRefs(raw: unknown, known: ReadonlyMap<string, number>, mainId: st
   }
   return out;
 }
+
+/** The end of the last source on the source axis. */
+const extentOf = (ranges: SourceRange[]): number => ranges[ranges.length - 1].end;
 
 /** The edit's own take and each added source as stretches of the source axis. */
 export function sourceRanges(duration: number, sources: ReadonlyArray<EditSourceRef> | undefined): SourceRange[] {
@@ -232,6 +260,8 @@ function people(raw: unknown): Record<string, EditPerson> {
     if (camera) p.camera = camera;
     if (screen) p.screen = screen;
     if (bySource) p.bySource = bySource;
+    const voice = sanitizeVoice(value.voice);
+    if (voice) p.voice = voice;
     out[key.toLowerCase()] = p;
   }
   return out;
@@ -301,6 +331,8 @@ function sounds(raw: unknown[], duration: number, kept: EditClip[], ranges: Sour
       if (!take || isKept(kept, sound.anchor)) sound.at = anchoredAt(kept, sound.anchor);
     }
     if (sound.volume === 0 && finite(item.unmuteTo)) sound.unmuteTo = clamp(item.unmuteTo, 0, 2);
+    const keys = volumeKeys(item.keys, 0, take ? extentOf(ranges) : MAX_EDITED_SEC);
+    if (keys) sound.keys = keys;
     out.push(sound);
   }
   return out;

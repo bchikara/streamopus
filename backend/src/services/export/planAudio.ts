@@ -1,4 +1,5 @@
 import { TAKE_SOUND, type EditDoc } from '../../utils/editSchema';
+import { rowKeys, rowPoints, type GainPoint } from '../../utils/clipGain';
 import { FPS, SAMPLE_RATE, samplesPerFrame, type AudioCut } from './planTimeline';
 import { isSilent } from './timing';
 
@@ -44,7 +45,11 @@ export function crossfadeGains(n: number, total: number): { out: number; in: num
  */
 export interface SliceCut { srcSample: number; samples: number; destSample: number; speed?: number; srcSamples?: number }
 /** `voice`: a voiceover recorded in the editor; it is speech, so it lowers the ducked sounds as a person does and is never ducked itself. */
-export interface PlannedSound { input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean; voice?: boolean }
+export interface PlannedSound {
+  input: number; start: number; end: number; at: number; volume: number; fadeIn: number; fadeOut: number; duck: boolean; voice?: boolean;
+  /** Volume points as seconds from the sound's own start, multipliers (utils/clipGain.ts rowKeys with `at` 0); absent when there are none. */
+  keys?: GainPoint[];
+}
 
 /** The stretches that are heard: reversed clips and freeze frames are picture only (utils/clipTime.ts). */
 export function sliceCuts(cuts: AudioCut[], fps: number = FPS): SliceCut[] {
@@ -70,6 +75,7 @@ export function plannedSounds(doc: Pick<EditDoc, 'sounds'>, durationSec: number)
       input: out.length, src: s.src, start: s.start, end: s.end, at: s.at, volume: s.volume,
       fadeIn: Math.min(s.fadeIn ?? 0, length), fadeOut: Math.min(s.fadeOut ?? 0, length),
       ...(s.kind === 'voice' ? { duck: false, voice: true } : { duck: s.duck === true }),
+      ...(s.keys?.length ? { keys: rowKeys(0, s.start, s.keys) } : {}),
     });
   }
   return out;
@@ -119,9 +125,34 @@ export function quietExpr(ranges: QuietRange[]): string {
 const exactly = (totalSamples: number) => `apad=whole_len=${totalSamples},atrim=end_sample=${totalSamples},asetnsamples=n=1024:p=0`;
 const STEREO = 'aformat=sample_fmts=fltp:channel_layouts=stereo';
 
+/**
+ * A level curve (straight lines between points, seconds from 0) as an ffmpeg expression in `t`: the first
+ * level plus one clipped ramp per stretch, so it stays flat and short however many points there are. `t` is
+ * taken at the middle of each 96-sample frame (1 ms in), so the steps it is evaluated in sit on the line.
+ */
+export function curveExpr(points: ReadonlyArray<GainPoint>): string {
+  if (points.length === 0) return '1';
+  const T = '(t+0.001)';
+  const terms = [points[0][1].toFixed(6)];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [t0, g0] = points[i];
+    const [t1, g1] = points[i + 1];
+    const dg = g1 - g0;
+    if (Math.abs(dg) < 1e-9) continue;
+    terms.push(t1 - t0 < 1e-6 ? `${dg.toFixed(6)}*gte(${T},${t0.toFixed(6)})` : `${dg.toFixed(6)}*clip((${T}-${t0.toFixed(6)})/${(t1 - t0).toFixed(6)},0,1)`);
+  }
+  return terms.join('+');
+}
+
 function soundChain(s: PlannedSound, inputIndex: number, label: string): string {
   const length = s.end - s.start;
   const parts = [`[${inputIndex}:a:0]atrim=start=${n3(s.start)}:end=${n3(s.end)}`, 'asetpts=PTS-STARTPTS', `aresample=${SAMPLE_RATE}`, STEREO];
+  if (s.keys && s.keys.length) {
+    // With volume points the whole level (volume, points, fades) is the preview's own curve (utils/clipGain.ts rowPoints).
+    const curve = rowPoints(0, length, s.volume, s.fadeIn, s.fadeOut, s.keys);
+    parts.push('asetnsamples=n=96:p=0', `volume='${curveExpr(curve)}':eval=frame`, `adelay=${Math.round(s.at * 1000)}:all=1`);
+    return `${parts.join(',')}[${label}]`;
+  }
   if (s.fadeIn > 0) parts.push(`afade=t=in:st=0:d=${n3(s.fadeIn)}`);
   if (s.fadeOut > 0) parts.push(`afade=t=out:st=${n3(Math.max(0, length - s.fadeOut))}:d=${n3(s.fadeOut)}`);
   parts.push(`volume=${n3(s.volume)}`, `adelay=${Math.round(s.at * 1000)}:all=1`);

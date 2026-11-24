@@ -14,6 +14,14 @@ import { isPicked, pickWith } from '../selection/ops';
 import { PAD_X, ROW_GAP, ROWS_PAD, RULER_H } from './geometry';
 import { useSoundDrag, type SoundGrab } from './useSoundDrag';
 import type { TimelineView } from './useTimelineView';
+import { addSoundKey, moveSoundKey, removeSoundKey, soundKeyViews, soundLine } from '@/lib/edit/volumeKeys';
+import { LevelLine, type LevelOps } from './LevelLine';
+
+/** A sound's volume line and points (lib/edit/volumeKeys.ts). */
+const soundOps = (s: EditSound): LevelOps => ({
+  line: (offset) => soundLine(s, offset), points: soundKeyViews(s),
+  add: (doc, offset) => addSoundKey(doc, s.id, offset), move: (doc, i, offset, level) => moveSoundKey(doc, s.id, i, offset, level), remove: (doc, i) => removeSoundKey(doc, s.id, i),
+});
 
 /**
  * The sound lanes, under the overlay lanes: one block per added sound on
@@ -114,6 +122,7 @@ function SoundBlock({ editor, s, top, pps, start, peaks }: { editor: Editor; s: 
       style={{ left: x, width: w, top, height: SOUND_H }}>
       <Wave s={s} width={w} peaks={peaks} />
       <Fades s={s} pps={pps} width={w} />
+      {!muted && <LevelLine editor={editor} ops={soundOps(s)} name={s.name} length={soundLength(s)} width={w} height={SOUND_H - 4} top={2} shown={on} />}
       {w > 30 && <span className={`relative z-[1] mt-[3px] flex min-w-0 items-center gap-1 px-1.5 text-[11px] font-medium leading-none ${muted ? 'text-[#6B6F76] line-through' : ''}`}><Icon size={11} aria-hidden className="ml-2 shrink-0" />{w > 64 && <span className="truncate">{s.name}</span>}</span>}
       {w > 18 && edge('start')}
       {w > 18 && edge('end')}

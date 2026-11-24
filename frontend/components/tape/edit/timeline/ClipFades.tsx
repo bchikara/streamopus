@@ -9,6 +9,9 @@ import type { Editor } from '../editor';
 import { volumeText } from '../sound/ClipSoundCard';
 import { SOUND_PANEL } from '../sound/ops';
 import { GRIP_H } from './geometry';
+import { clipLength } from '@/lib/edit/doc';
+import { addClipKey, clipKeyable, clipKeyViews, clipLine, moveClipKey, removeClipKey } from '@/lib/edit/volumeKeys';
+import { LevelLine, type LevelOps } from './LevelLine';
 
 /**
  * A clip's own sound on its block: the fade ramps over the people's rows, a square handle at each top
@@ -24,6 +27,12 @@ const HANDLE = `absolute z-[4] h-[9px] w-[9px] -translate-x-1/2 cursor-ew-resize
 const INSET = 12;
 
 interface Drag { which: 'in' | 'out'; x0: number; fade0: number; pps: number; moved: boolean }
+
+/** The clip's volume line and points (lib/edit/volumeKeys.ts). */
+const clipOps = (clip: EditClip): LevelOps => ({
+  line: (offset) => clipLine(clip, offset), points: clipKeyViews(clip),
+  add: (doc, offset) => addClipKey(doc, clip.id, offset), move: (doc, i, offset, level) => moveClipKey(doc, clip.id, i, offset, level), remove: (doc, i) => removeClipKey(doc, clip.id, i),
+});
 
 export function ClipFades({ editor, clip, n, width, height }: { editor: Editor; clip: EditClip; n: number; /** px of the block */ width: number; height: number }) {
   const { store } = editor;
@@ -99,6 +108,8 @@ export function ClipFades({ editor, clip, n, width, height }: { editor: Editor; 
       {!detached && volume !== 1 && width > 60 && (
         <span data-testid="edit-clip-level" className="pointer-events-none absolute right-1 z-[2] rounded-full bg-white/90 px-1.5 py-[1px] text-[10px] font-medium tabular-nums text-[#4A4E55]" style={{ bottom: 3 }}>{volumeText(volume)}</span>
       )}
+      {!detached && clipKeyable(clip) && <LevelLine editor={editor} ops={clipOps(clip)} name={`clip ${n}`} length={clipLength(clip)} width={width} height={body} top={GRIP_H}
+        shown={(editor.selection?.kind === 'clip' && editor.selection.id === clip.id) || volume !== 1} />}
       {!detached && width > 48 && handle('in')}
       {!detached && width > 48 && handle('out')}
     </>
