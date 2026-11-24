@@ -88,7 +88,9 @@ test('choose platforms, see each shape, trim to fit, then download one file per 
     // Before anyone chooses: the three vertical apps, one 9:16 shape, no warning (80 s fits them all).
     for (const name of ['TikTok', 'YouTube Shorts', 'Instagram Reels']) await expect(platforms.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(shapes.locator('[data-shape]')).toHaveCount(1);
-    await expect(review.getByTestId('clip-length-note')).toHaveCount(0);
+    // 80 s fits every limit: no warning and no Trim to fit; only TikTok's length tip may show.
+    await expect(review.getByRole('button', { name: /Trim to fit/ })).toHaveCount(0);
+    await expect(review.getByTestId('clip-length-note').getByRole('status')).toHaveCount(0);
 
     // Instagram feed: 4:5 by default, 1:1 on request; over its 60 s limit, one calm line.
     await platforms.getByRole('button', { name: 'Instagram feed', exact: true }).click();
