@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useImperativeHandle, useMemo, type KeyboardEvent, type Ref } from 'react';
+import { useCallback, useImperativeHandle, useMemo, useState, type KeyboardEvent, type Ref } from 'react';
 import type { TextWord, WordMap } from '@/lib/edit/text';
 import { turnOf, type Turn, type WordRange } from '@/lib/edit/textSearch';
+import { sentenceStep } from '@/lib/edit/textMove';
 import { FOCUS } from '@/components/tape/ui';
 import { TurnRow } from './TurnRow';
 import { useVirtualRows } from './useVirtualRows';
@@ -15,6 +16,8 @@ import { handleWordKey } from './wordKeys';
  * Shift+arrows to select; Delete removes, R restores. The word being said is
  * marked and kept in view while it plays, the way Descript and Riverside
  * follow the playhead, but never against the reader (useWordScroll.ts).
+ * Drag selected words, or Cut and Paste them, to change where they play
+ * (textMove.ts); Cmd+arrows go by sentence, Cmd+Up/Down by paragraph.
  * One focus stop for the whole text (aria-activedescendant names the word),
  * so Tab does not walk through twenty thousand words. Only the turns near
  * the viewport are in the page (useVirtualRows.ts).
@@ -39,6 +42,12 @@ interface Props {
   onRestore: () => void;
   onCopy: () => void;
   onFind: () => void;
+  onCut: () => void;
+  onPaste: () => void;
+  /** The selected words go to play before word `target` (word count: after the last). */
+  onMove: (target: number) => void;
+  onNudge: (dir: -1 | 1) => void;
+  jumps: ReadonlyMap<number, number>;
   handle: Ref<TranscriptViewHandle>;
 }
 
@@ -67,7 +76,8 @@ export function TranscriptView(p: Props) {
   const scroller = rows.scroller;
   const { visible, scrollToWord } = useWordScroll(uid, scroller, rows.top, turns);
   const follow = useFollowPlayhead(active, () => pointer.dragging(), visible, scrollToWord);
-  const pointer = useWordPointer({ scroller, words, map, selection, onSelect, onSeek, onScrollbar: follow.userScrolled });
+  const [drop, setDrop] = useState(-1);
+  const pointer = useWordPointer({ scroller, words, map, selection, onSelect, onSeek, onScrollbar: follow.userScrolled, onMove: p.onMove, onDropAt: setDrop });
   const cursor = selection ? selection.focus : -1;
   const { userScrolled } = follow;
   // Going somewhere on purpose (a search match, the keyboard) counts as the reader's own scrolling: the playhead does not pull the view back.
@@ -80,12 +90,14 @@ export function TranscriptView(p: Props) {
     goTo(to);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && pointer.dragging()) { pointer.cancel(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'PageDown' || e.key === 'PageUp') follow.userScrolled();
     const fallback = Math.max(0, active);
     const used = handleWordKey(e, {
       uid, count: words.length, cursor, fallback, turn: turns[Math.max(0, turnOf(turns, cursor >= 0 ? cursor : fallback))] ?? { from: 0, to: 0 }, hasSelection: selection !== null,
       moveTo, selectAll: () => onSelect({ anchor: 0, focus: words.length - 1 }), clear: () => onSelect(null), seek: (i) => onSeek(words[i].start),
       remove: p.onRemove, restore: p.onRestore, copy: p.onCopy, find: p.onFind,
+      cut: p.onCut, paste: p.onPaste, nudge: p.onNudge, sentence: (i, dir) => sentenceStep(words, i, dir),
     });
     if (used) { e.preventDefault(); e.stopPropagation(); }
   };
@@ -99,7 +111,8 @@ export function TranscriptView(p: Props) {
     out.push(<TurnRow key={r} row={r} turn={t} top={rows.top(r)} words={words} state={map.state} uid={uid} name={p.nameOf(t.speaker)}
       active={active >= t.from && active <= t.to ? active : -1} selFrom={has ? Math.max(selFrom, t.from) : -1} selTo={has ? Math.min(selTo, t.to) : -1}
       cursor={cursor >= t.from && cursor <= t.to ? cursor : -1} matches={matchesIn(p.matches, t.from, t.to)}
-      current={p.current && p.current.from <= t.to && p.current.to >= t.from ? p.current : null} measure={rows.measure} />);
+      current={p.current && p.current.from <= t.to && p.current.to >= t.from ? p.current : null} measure={rows.measure}
+      drop={drop >= t.from && drop <= t.to + 1 ? drop : -1} jumps={p.jumps} />);
   }
   return (
     <div className="relative min-h-0 flex-1">
@@ -109,7 +122,7 @@ export function TranscriptView(p: Props) {
         className={`group absolute inset-0 select-none overflow-y-auto overscroll-contain ${FOCUS} focus-visible:-outline-offset-2`}>
         <div className="relative" style={{ height: rows.total + 12 }}>{out}</div>
       </div>
-      <p id={`${uid}-keys`} className="sr-only">Arrow keys move by word. Hold Shift to select. Delete removes the selected words, R restores them, Enter jumps there.</p>
+      <p id={`${uid}-keys`} className="sr-only">Arrow keys move by word, with Command or Control by sentence. Hold Shift to select. Delete removes the selected words, R restores them, Enter jumps there. Cut and paste, or drag the selection, to move words; Alt+Shift+Up or Down moves them by a sentence.</p>
       {follow.away && (
         <button type="button" onClick={follow.back} className={`absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[12px] font-medium shadow-[0_2px_0_0_#000] hover:bg-[#F6F7F8] ${FOCUS}`}>Back to the playhead</button>
       )}

@@ -27,6 +27,13 @@ export interface KeyContext {
   restore: () => void;
   copy: () => void;
   find: () => void;
+  /** Cut the selected words to move them; Paste puts them before the cursor word. */
+  cut: () => void;
+  paste: () => void;
+  /** The word at the end (1) or start (-1) of the sentence from word `i` (lib/edit/textMove.ts sentenceStep). */
+  sentence: (i: number, dir: -1 | 1) => number;
+  /** Alt+Shift+Up/Down: move the selected words before the previous sentence or after the next one. */
+  nudge: (dir: -1 | 1) => void;
 }
 
 /** The word one line up or down, by where it is on screen. */
@@ -41,10 +48,22 @@ function lineFrom(uid: string, i: number, dir: -1 | 1): number {
   return i + dir * 10;
 }
 
-function withModifier(key: string, c: KeyContext): boolean {
+/**
+ * Cmd/Ctrl keys. Cmd+arrows go by sentence (with Shift they select), Cmd+Up and Down
+ * by paragraph: the keyboard text editors use for bigger steps, so a whole
+ * sentence is selected without the mouse and the selection is exactly its words.
+ */
+function withModifier(e: KeyboardEvent, key: string, c: KeyContext): boolean {
+  const at = c.cursor >= 0 ? c.cursor : c.fallback;
   if (key === 'a') c.selectAll();
   else if (key === 'c') c.copy();
+  else if (key === 'x') c.cut();
+  else if (key === 'v') c.paste();
   else if (key === 'f') c.find();
+  else if (key === 'ArrowRight') c.moveTo(c.sentence(at, 1), e.shiftKey);
+  else if (key === 'ArrowLeft') c.moveTo(c.sentence(at, -1), e.shiftKey);
+  else if (key === 'ArrowDown') c.moveTo(at < c.turn.to ? c.turn.to : at + 1, e.shiftKey);
+  else if (key === 'ArrowUp') c.moveTo(at > c.turn.from ? c.turn.from : at - 1, e.shiftKey);
   else return false;
   return true;
 }
@@ -52,7 +71,8 @@ function withModifier(key: string, c: KeyContext): boolean {
 export function handleWordKey(e: KeyboardEvent, c: KeyContext): boolean {
   if (c.count === 0) return false;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (e.metaKey || e.ctrlKey) return withModifier(key, c);
+  if (e.metaKey || e.ctrlKey) return withModifier(e, key, c);
+  if (e.altKey && e.shiftKey && (key === 'ArrowUp' || key === 'ArrowDown')) { if (c.hasSelection) c.nudge(key === 'ArrowUp' ? -1 : 1); return c.hasSelection; }
   if (e.altKey) return false;
   const at = c.cursor >= 0 ? c.cursor : c.fallback;
   switch (key) {

@@ -1,12 +1,10 @@
 'use client';
 
-import { useCallback, useMemo, useState, type RefObject } from 'react';
 import type { EditDoc } from '@/lib/edit/doc';
 import { deleteWords, MAX_EDIT_CLIPS, restoreWords, wordsCut, type TextOptions, type TextWord, type WordMap } from '@/lib/edit/text';
-import { findMatches, matchFrom, type TextIndex, type WordRange } from '@/lib/edit/textSearch';
-import type { TranscriptViewHandle, WordSelection } from './TranscriptView';
+import type { WordRange } from '@/lib/edit/textSearch';
 
-/** What the transcript panel does with the selected words, and its search. Each change is one named undo step. */
+/** What the transcript panel does with the selected words. Each change is one named undo step. Find is useFind.ts, moving words useMoveWords.ts. */
 
 export const plural = (n: number) => `${n} ${n === 1 ? 'word' : 'words'}`;
 
@@ -46,25 +44,4 @@ export function useWordActions({ words, doc, map, opts, range, counts, onChange,
     void navigator.clipboard?.writeText(words.slice(range.from, range.to + 1).map((w) => w.text.trim()).join(' ')).then(() => say('Copied.'), () => undefined);
   };
   return { remove, restore, copy };
-}
-
-/** Find in the transcript: the matches, which one is shown, and stepping. Showing a match selects it, so Remove acts on it. */
-export function useSearch(index: TextIndex, view: RefObject<TranscriptViewHandle | null>, select: (s: WordSelection) => void, from: number) {
-  const [query, setQuery] = useState('');
-  const [matchAt, setMatchAt] = useState(-1);
-  const matches = useMemo(() => findMatches(index, query), [index, query]);
-  const show = useCallback((i: number, list: ReadonlyArray<WordRange>) => {
-    setMatchAt(i);
-    const m = list[i];
-    if (!m) return;
-    select({ anchor: m.from, focus: m.to });
-    view.current?.scrollToWord(m.from);
-  }, [select, view]);
-  const onQuery = (q: string) => {
-    setQuery(q);
-    const list = findMatches(index, q);
-    if (list.length) show(matchFrom(list, from), list); else setMatchAt(-1);
-  };
-  const step = (dir: -1 | 1) => { if (matches.length) show((Math.max(0, matchAt) + dir + matches.length) % matches.length, matches); };
-  return { query, matches, matchAt, onQuery, step };
 }

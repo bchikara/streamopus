@@ -36,6 +36,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/export-options.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/clean-sound.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/text.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/text-edit.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/sources.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/smart-tools.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/transitions.check.mjs']],
