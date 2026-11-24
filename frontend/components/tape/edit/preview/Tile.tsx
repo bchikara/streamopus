@@ -39,7 +39,8 @@ export function Tile({ seat, rect, status, player, look = null }: { seat: TileSe
   const busy = useLasting(status === 'buffering' || status === 'loading', 350);
   return (
     <div data-seat={seat.id} data-status={status ?? 'idle'} className="absolute overflow-hidden bg-[#2B2E33] transition-[left,top,width,height,opacity] duration-200 ease-out motion-reduce:transition-none"
-      style={{ ...box(rect), borderRadius: rect.w >= 100 && rect.h >= 100 ? 0 : '1.2cqw', opacity: shown ? 1 : 0, visibility: shown ? 'visible' : 'hidden', zIndex: rect.z, boxShadow: rect.z ? '0 0.3cqw 1.2cqw rgba(0,0,0,0.45)' : undefined }}>
+      // A camera whose background is the canvas shows the canvas through its tile.
+      style={{ ...box(rect), ...(look?.kind === 'camera' && look.picture?.bg?.mode === 'canvas' ? { background: 'transparent' } : {}), borderRadius: rect.w >= 100 && rect.h >= 100 ? 0 : '1.2cqw', opacity: shown ? 1 : 0, visibility: shown ? 'visible' : 'hidden', zIndex: rect.z, boxShadow: rect.z ? '0 0.3cqw 1.2cqw rgba(0,0,0,0.45)' : undefined }}>
       <div className="absolute inset-0" style={{ visibility: noPicture ? 'hidden' : 'visible' }}><PictureFrame look={look} hostRef={host} /></div>
       {noPicture && (
         <div className="absolute inset-0 grid place-items-center">

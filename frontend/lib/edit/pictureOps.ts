@@ -1,3 +1,4 @@
+import { cleanBackground } from './background';
 import type { EditDoc } from './doc';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture } from './picture';
 
@@ -27,6 +28,8 @@ export function cleanPicture(p: Picture | undefined): Picture | undefined {
   if (typeof p.zoom === 'number' && clamp(p.zoom, LIMITS.zoom) !== 1) out.zoom = clamp(p.zoom, LIMITS.zoom);
   if (typeof p.fx === 'number' && clamp(p.fx, [0, 1]) !== 0.5) out.fx = clamp(p.fx, [0, 1]);
   if (typeof p.fy === 'number' && clamp(p.fy, [0, 1]) !== 0.5) out.fy = clamp(p.fy, [0, 1]);
+  const bg = cleanBackground(p.bg);
+  if (bg) out.bg = bg;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -48,7 +51,8 @@ export function pictureOf(doc: EditDoc, personId: string, kind: PictureKind, src
  */
 export function setPicture(doc: EditDoc, personId: string, kind: PictureKind, next: Picture | undefined, src: string | null = null): EditDoc {
   const person = { ...doc.people[personId] };
-  const clean = cleanPicture(next);
+  // A background is for a camera only (background.ts).
+  const clean = cleanPicture(kind === 'screen' && next?.bg ? { ...next, bg: undefined } : next);
   if (src && person.bySource?.[src]) {
     const bySource = { ...person.bySource, [src]: { ...person.bySource[src], [kind]: clean } };
     if (!clean) delete bySource[src][kind];

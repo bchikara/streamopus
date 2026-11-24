@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { cleanBackground } from './background';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture, type PersonPicture, type PictureCrop } from './picture';
 
 /**
@@ -27,7 +28,7 @@ function cropOf(v: unknown): PictureCrop | undefined {
 }
 
 /** A clean picture, or undefined when nothing in it changes the picture. */
-export function sanitizePicture(v: unknown): Picture | undefined {
+export function sanitizePicture(v: unknown, kind: 'camera' | 'screen' = 'camera'): Picture | undefined {
   if (!isObject(v)) return undefined;
   const p: Picture = {};
   for (const k of COLOR_KEYS) {
@@ -46,6 +47,9 @@ export function sanitizePicture(v: unknown): Picture | undefined {
   if (finite(v.zoom) && clamp(v.zoom, LIMITS.zoom) !== 1) p.zoom = clamp(v.zoom, LIMITS.zoom);
   if (finite(v.fx) && clamp(v.fx, [0, 1]) !== 0.5) p.fx = clamp(v.fx, [0, 1]);
   if (finite(v.fy) && clamp(v.fy, [0, 1]) !== 0.5) p.fy = clamp(v.fy, [0, 1]);
+  // A background is for a camera only (utils/background.ts).
+  const bg = kind === 'camera' ? cleanBackground(v.bg) : undefined;
+  if (bg) p.bg = bg;
   return Object.keys(p).length ? p : undefined;
 }
 
@@ -53,7 +57,7 @@ export function sanitizePicture(v: unknown): Picture | undefined {
 export function sanitizePersonPicture(v: unknown): PersonPicture | undefined {
   if (!isObject(v)) return undefined;
   const camera = sanitizePicture(v.camera);
-  const screen = sanitizePicture(v.screen);
+  const screen = sanitizePicture(v.screen, 'screen');
   return camera || screen ? { ...(camera ? { camera } : {}), ...(screen ? { screen } : {}) } : undefined;
 }
 

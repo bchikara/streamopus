@@ -12,6 +12,7 @@ import type { PictureKind } from '@/lib/edit/pictureOps';
 
 export type PictureTool =
   | { kind: 'white'; personId: string; picture: PictureKind; src: string | null; onPick: (rgb: [number, number, number]) => void }
+  | { kind: 'key'; personId: string; picture: PictureKind; src: string | null; onPick: (rgb: [number, number, number]) => void }
   | { kind: 'frame'; personId: string; picture: PictureKind; src: string | null; onFocus: (fx: number, fy: number, done: boolean) => void }
   | { kind: 'punch'; personId: string; picture: PictureKind; src: string | null; zoomId: string; onFocus: (fx: number, fy: number, done: boolean) => void };
 

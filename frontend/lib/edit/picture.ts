@@ -17,6 +17,8 @@
  * going green.
  */
 
+import type { PictureBackground } from './background';
+
 export type Rotation = 90 | 180 | 270;
 export interface PictureCrop { t: number; r: number; b: number; l: number }
 export interface Picture {
@@ -34,6 +36,7 @@ export interface Picture {
   /** 1..4: how far the picture is pushed in inside its tile. */ zoom?: number;
   /** The point kept in view when the picture is larger than its tile, 0..1 of the cropped picture. */ fx?: number;
   fy?: number;
+  /** Camera only: the background removed and replaced (background.ts); absent when off. */ bg?: PictureBackground;
 }
 /** What a person's picture settings hold: their camera and their shared screen. */
 export interface PersonPicture { camera?: Picture; screen?: Picture }

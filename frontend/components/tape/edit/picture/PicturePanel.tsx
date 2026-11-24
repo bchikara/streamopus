@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { setOwnFor, type PictureKind } from '@/lib/edit/pictureOps';
 import { FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { Editor } from '../editor';
+import { BackgroundSection } from './BackgroundSection';
 import { ColorSection } from './ColorSection';
 import { TOOL_BTN, usePictureTarget } from './controls';
 import { FramingSection } from './FramingSection';
@@ -70,6 +71,7 @@ export function PicturePanel({ editor, personId, onBack }: { editor: Editor; per
       )}
       <ColorSection editor={editor} target={target} />
       <FramingSection editor={editor} target={target} />
+      <BackgroundSection editor={editor} target={target} />
       <PunchSection editor={editor} target={target} />
     </div>
   );

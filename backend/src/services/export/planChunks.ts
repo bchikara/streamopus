@@ -1,5 +1,6 @@
 import { FPS, type Canvas, type Segment, type Tile } from './planTimeline';
 import type { TransitionPiece, TransitionSide } from './planTransitions';
+import { backgroundGraph, backgroundOf } from './backgroundFilter';
 import { hasPicture, pictureFilters } from './pictureFilter';
 import { isPlain, rateOf, srcAtFrame, timingKeys, type Timing } from './timing';
 import { stillFilters } from './stillGraph';
@@ -124,6 +125,30 @@ export function timedRead(layer: Layer, shown: number, fps: number = FPS): Timed
 }
 
 /**
+ * Where a layer reads its pictures and the chain (after the input's own `[i:v:0]`) that gives the frames it shows,
+ * before framing; every tile reads the same stretch of its own file. The background masks (backgroundMasks.ts)
+ * read the same frames through it.
+ */
+export function layerRead(layer: Layer, fps: number = FPS): { seek: number; dur: number; chain: string } {
+  const before = layer.holdBefore ?? 0;
+  const after = layer.holdAfter ?? 0;
+  if (isPlain(layer)) {
+    const shown = Math.max(1, layer.frames - before - after);
+    const local = Math.max(0, layer.srcStart + before / fps - (layer.offset ?? 0));
+    const pre = Math.min(PREROLL_FRAMES, Math.floor(local * fps + 1e-6));
+    return { seek: Math.max(0, local - pre / fps), dur: (pre + shown) / fps + 1, chain: `fps=${fps}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS` };
+  }
+  const still = rateOf(layer) === 0;
+  const shown = still ? layer.frames : Math.max(1, layer.frames - before - after);
+  const r = timedRead(layer, shown, fps);
+  const pre = Math.min(PREROLL_FRAMES, Math.floor(r.local * fps + 1e-6));
+  const take = still
+    ? `trim=start_frame=${pre}:end_frame=${pre + 1},setpts=PTS-STARTPTS,tpad=stop=${layer.frames - 1}:stop_mode=clone`
+    : `trim=start_frame=${pre}:end_frame=${pre + r.need},setpts=PTS-STARTPTS,${r.retime}trim=end_frame=${shown},setpts=PTS-STARTPTS`;
+  return { seek: Math.max(0, r.local - pre / fps), dur: (pre + r.need) / fps + 1, chain: `fps=${fps}:start_time=0,${take}` };
+}
+
+/**
  * layerGraph for a layer played at another speed, backwards or held (timing.ts). Each tile: read from a little
  * before, put on the export's frame grid, take the source frames needed, retime them to the layer's speed and back onto
  * the grid, cut to the frames shown, scale and frame them, turn a reversed piece round, then hold the edge
@@ -135,10 +160,7 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
   const still = rateOf(layer) === 0;
   const shown = still ? layer.frames : Math.max(1, layer.frames - before - after);
   const r = timedRead(layer, shown, fps);
-  const pre = Math.min(PREROLL_FRAMES, Math.floor(r.local * fps + 1e-6));
-  const take = still
-    ? `trim=start_frame=${pre}:end_frame=${pre + 1},setpts=PTS-STARTPTS,tpad=stop=${layer.frames - 1}:stop_mode=clone`
-    : `trim=start_frame=${pre}:end_frame=${pre + r.need},setpts=PTS-STARTPTS,${r.retime}trim=end_frame=${shown},setpts=PTS-STARTPTS`;
+  const read = layerRead(layer, fps);
   const hold = !still && (before > 0 || after > 0) ? `,tpad=start=${before}:stop=${Math.max(0, layer.frames - before - shown)}:start_mode=clone:stop_mode=clone` : '';
   const inputArgs: string[] = [];
   const filters: string[] = [`color=c=${BACKGROUND}:s=${canvas.w}x${canvas.h}:r=${fps},trim=end_frame=${layer.frames}[bg${tag}]`];
@@ -153,10 +175,16 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
     }
     const input = inputFor(t.trackId);
     if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next, fps)) { base = next; n++; return; }
-    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, r.local - pre / fps)), '-t', sec((pre + r.need) / fps + 1), '-i', input);
-    filters.push(`[${firstInput + n}:v:0]fps=${fps}:start_time=0,${take}[r${tag}_${k}]`);
+    inputArgs.push(...inputOptions(input), '-ss', sec(read.seek), '-t', sec(read.dur), '-i', input);
+    filters.push(`[${firstInput + n}:v:0]${read.chain}[r${tag}_${k}]`);
     const framed = `f${tag}_${k}`;
-    if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate, fps));
+    if (backgroundOf(t)) {
+      // Background removed (backgroundFilter.ts): its mask file and image are extra inputs after this tile's own.
+      const g = backgroundGraph(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `g${tag}_${k}`, r.pic.rate, firstInput + n + 1, '', fps);
+      inputArgs.push(...g.inputArgs);
+      filters.push(...g.filters);
+      n += g.inputs;
+    } else if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate, fps));
     else filters.push(`[r${tag}_${k}]${fitFilter(t)}[${framed}]`);
     filters.push(`[${framed}]null${r.turn}${hold}[t${tag}_${k}]`);
     filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
@@ -179,8 +207,7 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
   const after = layer.holdAfter ?? 0;
   const shown = Math.max(1, layer.frames - before - after);
   // Where the stream starts inside its own source's files.
-  const local = Math.max(0, layer.srcStart + before / fps - (layer.offset ?? 0));
-  const pre = Math.min(PREROLL_FRAMES, Math.floor(local * fps + 1e-6));
+  const r = layerRead(layer, fps);
   const hold = before > 0 || after > 0 ? `tpad=start=${before}:stop=${Math.max(0, layer.frames - before - shown)}:start_mode=clone:stop_mode=clone,` : '';
   const inputArgs: string[] = [];
   const filters: string[] = [];
@@ -197,10 +224,16 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
     }
     const input = inputFor(t.trackId);
     if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next, fps)) { base = next; n++; return; }
-    inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / fps)), '-t', sec((pre + shown) / fps + 1), '-i', input);
-    const read = `[${firstInput + n}:v:0]fps=${fps}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS,${hold}`;
-    // Colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
-    if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, 1, fps));
+    inputArgs.push(...inputOptions(input), '-ss', sec(r.seek), '-t', sec(r.dur), '-i', input);
+    const read = `[${firstInput + n}:v:0]${r.chain},${hold}`;
+    // Background removed (backgroundFilter.ts; its mask file and image are extra inputs after this tile's own);
+    // colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
+    if (backgroundOf(t)) {
+      const g = backgroundGraph(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `g${tag}_${k}`, 1, firstInput + n + 1, hold, fps);
+      filters.push(`${read}null[p${tag}_${k}]`, ...g.filters);
+      inputArgs.push(...g.inputArgs);
+      n += g.inputs;
+    } else if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, 1, fps));
     else filters.push(`${read}${fitFilter(t)}[t${tag}_${k}]`);
     filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
     base = next;

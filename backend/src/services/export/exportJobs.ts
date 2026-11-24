@@ -18,6 +18,7 @@ import { voiceInput } from './cleanVoices';
 import { clipCurve } from './planClipAudio';
 import { detachedVoices, shapeVoice } from './renderClipAudio';
 import { voiceFxOf } from './renderVoiceFx';
+import { BackgroundJob, docHasBackground } from './backgroundMasks';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
 import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
@@ -171,11 +172,13 @@ async function renderPicture(e: JobEnv, o: PictureOptions) {
   const inputs = await prepareInputs(wanted, e.workDir, e.signal, span(e.report, 0, 0.04));
   const audioPath = o.withSound ? path.join(e.workDir, 'mix.m4a') : null;
   const loudness = audioPath ? await makeMix(e, plan, inputs, 'm4a', audioPath, span(e.report, 0.04, 0.14), w) : undefined;
+  const backgrounds = docHasBackground(e.doc) ? new BackgroundJob({ workDir: e.workDir, signal: e.signal, inputFor: (id) => (inputs.get(id) as PreparedInput).input }) : null;
   const layers = await prepareOverlayJob(e.doc, e.userId, e.sources.map((s) => ({ key: s.key, at: s.at })), plan.cuts, plan.canvas, e.workDir, e.signal, { fps, ...(whole ? {} : { window: w }) });
   try {
     const parts = await renderChunks({
       name: 'v', chunks: planChunks(segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
       inputFor: (id) => (inputs.get(id) as PreparedInput).input, ...(o.encoder ? { encoder: o.encoder } : {}),
+      ...(backgrounds ? { background: { prepare: (chunk) => backgrounds.prepare(chunk), drop: (files) => backgrounds.drop(files) } } : {}),
       ...(layers ? { overlay: { prepare: (chunk, onFrames) => overlayForChunk(layers, chunk, onFrames), drop: dropChunkOverlay } } : {}),
     }, e, span(e.report, 0.14, 0.92));
     await closeOverlayJob(layers);
@@ -185,6 +188,7 @@ async function renderPicture(e: JobEnv, o: PictureOptions) {
     return { out, plan, w, checked, skipped: [...plan.skipped, ...readSkips(e.workDir)], ...(loudness ? { loudness } : {}) };
   } finally {
     await closeOverlayJob(layers);
+    await backgrounds?.close();
   }
 }
 

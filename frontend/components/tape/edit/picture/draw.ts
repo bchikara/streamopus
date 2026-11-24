@@ -1,5 +1,6 @@
 import { colorNeutral, placement } from '@/lib/edit/picture';
 import type { PictureLook } from './PictureFrame';
+import { renderLook } from '../background/render';
 
 /**
  * Draws a person's picture into a 2D canvas tile the way their preview tile shows it (PictureFrame.tsx):
@@ -9,6 +10,11 @@ import type { PictureLook } from './PictureFrame';
  */
 export function drawLook(ctx: CanvasRenderingContext2D, el: HTMLVideoElement, look: PictureLook | null, x: number, y: number, w: number, h: number): boolean {
   if (!look || !el.videoWidth || !el.videoHeight) return false;
+  // A removed background (background/render.ts): drawn whole, colour included, at the tile's size.
+  if (look.kind === 'camera' && look.picture?.bg) {
+    const out = renderLook(el, look, Math.round(w), Math.round(h));
+    if (out) { ctx.drawImage(out, x, y, w, h); return true; }
+  }
   const p = look.picture;
   const place = placement(p, { w: el.videoWidth, h: el.videoHeight }, { w, h }, look.kind === 'screen' ? 'contain' : 'cover', look.zoom, { fx: look.fx, fy: look.fy });
   ctx.save();

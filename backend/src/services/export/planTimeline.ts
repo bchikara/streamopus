@@ -1,3 +1,4 @@
+import type { BackgroundFiles } from './backgroundFilter';
 import type { EditSource, SourcePerson } from '../editSource';
 import type { EditClip, EditDoc, EditLayout } from '../../utils/editSchema';
 import type { StillTile } from './stillGraph';
@@ -48,6 +49,7 @@ export interface Tile {
   seatId: string; personId: string; kind: Seat['kind']; trackId?: string; x: number; y: number; w: number; h: number;
   /** Colour and framing (planPicture.ts); `punch`: the punch-in on this tile. Absent when untouched. */ picture?: Picture; punch?: EditZoom;
   /** An image clip's picture (stillGraph.ts): drawn from `trackId` with its framing of each frame. */ image?: StillTile;
+  /** A removed background's files (backgroundMasks.ts), set just before the chunk is drawn. */ bgFiles?: BackgroundFiles;
 }
 /**
  * A stretch of the edit that plays one stretch of one source under one layout. `srcStart` is on the
