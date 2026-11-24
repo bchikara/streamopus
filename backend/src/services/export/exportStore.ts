@@ -31,7 +31,7 @@ export async function claimExport(exportId: string, claim: string): Promise<Expo
     { _id: exportId, $or: [{ status: 'queued' }, { status: 'rendering', heartbeatAt: { $lt: quiet } }, { status: 'rendering', heartbeatAt: { $exists: false } }] },
     { $set: { status: 'rendering', claim, heartbeatAt: new Date() } },
     { new: true },
-  ).lean<ExportRow>();
+  ).select('+subtitleCues').lean<ExportRow>();
 }
 
 /** What the finished file measures. `reached` is false when the target could not be met without distortion. */
@@ -45,6 +45,7 @@ export interface ExportRow {
   startedAt?: Date; heartbeatAt?: Date; readyAt?: Date; createdAt: Date; updatedAt: Date;
   fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; preset?: string;
   takeChapters?: Array<{ startSec: number; title: string }>; chapters?: Array<{ start: number; title: string }>;
+  subtitles?: { sidecar: boolean; track: boolean; language?: string }; subtitleCues?: Array<{ start: number; end: number; text: string; speaker?: string }>;
 }
 
 export type ExportKind = 'video' | 'audio' | 'tracks' | 'still' | 'gif';
@@ -55,6 +56,8 @@ export interface ExportView {
   fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; preset?: string;
   /** Chapters written into the file, seconds of the file. */
   chapters?: Array<{ start: number; title: string }>;
+  /** Captions asked for as files next to the export, and as a track inside the MP4. */
+  subtitles?: { sidecar: boolean; track: boolean };
   rev: number; status: ExportStatus; progress: number; etaSec?: number; sizeBytes?: number; durationSec?: number; skipped?: string[]; error?: string;
   /** Fingerprint of the document the export was made from; absent on exports made before it was kept. */
   docHash?: string;
@@ -73,6 +76,7 @@ export function viewOf(row: ExportRow): ExportView {
     ...(row.resolution ? { resolution: row.resolution } : {}),
     ...(row.fps ? { fps: row.fps } : {}), ...(row.range ? { range: { from: row.range.from, to: row.range.to } } : {}),
     ...(typeof row.at === 'number' ? { at: row.at } : {}), ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}), ...(row.preset ? { preset: row.preset } : {}),
+    ...(row.subtitles ? { subtitles: { sidecar: Boolean(row.subtitles.sidecar), track: Boolean(row.subtitles.track) } } : {}),
     ...(status === 'ready' && row.chapters?.length ? { chapters: row.chapters.map((c) => ({ start: c.start, title: c.title })) } : {}),
     rev: row.rev ?? 1, ...(row.docHash ? { docHash: row.docHash } : {}), status, progress: status === 'ready' ? 1 : Math.min(1, Math.max(0, row.progress ?? 0)),
     ...(status === 'rendering' && typeof row.etaSec === 'number' ? { etaSec: row.etaSec } : {}),

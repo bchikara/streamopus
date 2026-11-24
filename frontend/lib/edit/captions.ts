@@ -69,6 +69,7 @@
 
 import { applyCase, lineCapacity, resolveLook, widthOf, type CaptionFormat, type CaptionLook, type EditCaptions } from './captionLook';
 import { editedLength, hasSound, sameRun, speedOf } from './clipTime';
+import { srtOf, vttOf, type FileCue } from './subtitleFile';
 
 export interface CaptionWordIn { start: number; end: number; text: string; speaker?: string }
 /** A clip with its timing (lib/edit/clipTime.ts): captions follow its speed; reversed clips and freeze frames are silent and have none. */
@@ -316,11 +317,13 @@ function time(cues: Cue[], runEnd: number): void {
 /**
  * The cues of an edit. `words`: the take's transcript (SOURCE seconds);
  * `clips`: EditDoc.clips in play order; `captions`: EditDoc.captions;
- * `format`: the canvas, which sets how much fits on a line.
+ * `format`: the canvas, which sets how much fits on a line. `capacity`, when
+ * given, is a line's width units instead of what fits the canvas (caption
+ * files use the subtitle standard, captionFiles.ts).
  */
-export function buildCues(words: ReadonlyArray<CaptionWordIn>, clips: ReadonlyArray<CaptionClipIn>, captions: EditCaptions, format: CaptionFormat): Cue[] {
+export function buildCues(words: ReadonlyArray<CaptionWordIn>, clips: ReadonlyArray<CaptionClipIn>, captions: EditCaptions, format: CaptionFormat, capacity?: number): Cue[] {
   const look = resolveLook(captions);
-  const cap = lineCapacity(look, format);
+  const cap = capacity ?? lineCapacity(look, format);
   const order = words.map((_, i) => i).sort((x, y) => words[x].start - words[y].start || x - y);
   const out: Cue[] = [];
   runsOf(clips).forEach((run, r) => {
@@ -354,21 +357,16 @@ export function cueAt(cues: ReadonlyArray<Cue>, t: number): Cue | null {
   return null;
 }
 
-function stamp(sec: number, sep: ',' | '.'): string {
-  const ms = Math.max(0, Math.round(sec * 1000));
-  const p = (n: number, w = 2) => String(n).padStart(w, '0');
-  return `${p(Math.floor(ms / 3600000))}:${p(Math.floor((ms % 3600000) / 60000))}:${p(Math.floor((ms % 60000) / 1000))}${sep}${p(ms % 1000, 3)}`;
-}
-
 /** File text of a cue: the transcript's words (no case styling), on the cue's lines. */
 const fileText = (c: Cue) => c.lines.map((l) => l.words.map((w) => w.gap + w.raw).join('')).join('\n');
 
-/** SubRip subtitles of the cues (edited times). */
-export function cuesToSrt(cues: ReadonlyArray<Cue>): string {
-  return cues.map((c, i) => `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${fileText(c)}\n`).join('\n');
+/** The cues as file cues (subtitleFile.ts); with `names`, each carries its speaker's name (a label with no entry stays as it is). */
+export function fileCuesOf(cues: ReadonlyArray<Cue>, names?: Readonly<Record<string, string>>): FileCue[] {
+  return cues.map((c) => ({ start: c.start, end: c.end, text: fileText(c), ...(names && c.speaker ? { speaker: names[c.speaker] ?? c.speaker } : {}) }));
 }
 
-/** WebVTT subtitles of the cues (edited times). */
-export function cuesToVtt(cues: ReadonlyArray<Cue>): string {
-  return `WEBVTT\n\n${cues.map((c) => `${c.id}\n${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${fileText(c).replace(/-->/g, '->')}\n`).join('\n')}`;
-}
+/** SubRip subtitles of the cues (edited times); `names` adds speaker names. */
+export const cuesToSrt = (cues: ReadonlyArray<Cue>, names?: Readonly<Record<string, string>>): string => srtOf(fileCuesOf(cues, names));
+
+/** WebVTT subtitles of the cues (edited times); `names` adds speaker names. */
+export const cuesToVtt = (cues: ReadonlyArray<Cue>, names?: Readonly<Record<string, string>>): string => vttOf(fileCuesOf(cues, names));

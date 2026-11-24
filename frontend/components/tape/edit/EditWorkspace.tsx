@@ -131,7 +131,12 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   // What the export sheet starts from: the playhead (a still), the picked part (a range), the take's chapters.
   const exportWhere = useCallback((): ExportWhere => ({
     at: player?.time ?? 0, range: pickedRange(selection, store.doc), chapters: pins.filter((p) => p.kind === 'chapter').length,
-  }), [player, selection, store.doc, pins]);
+    // Captions and transcripts as files: the words' sources, the chapters where they play, the people's names.
+    text: {
+      sources: wordSources, chapters: chaptersInEdit(store.doc, marks.lists).shown.map((ch) => ({ start: ch.edited, title: ch.title })),
+      names: Object.fromEntries(sources.people.map((p) => [p.id, p.name])),
+    },
+  }), [player, selection, store.doc, pins, wordSources, marks.lists, sources.people]);
   useEditorKeys(editor, view, toggleHelp, help || adding);
   const Panel = (SIDE_PANELS.find((p) => p.id === panel) ?? SIDE_PANELS[0]).Panel;
   // The timeline grows by itself for the first rows of added sources (up to four), so they are seen without scrolling; past that it scrolls.

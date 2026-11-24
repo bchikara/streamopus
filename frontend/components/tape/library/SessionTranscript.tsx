@@ -11,12 +11,14 @@ import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { trackUrl, type SessionTake } from './data';
 import { TakeChapters } from './TakeChapters';
 import { TakeMarks } from './TakeMarks';
-import { clock, download, languageName, LANGUAGES, toLines, toSrt, toText, type Line, type Word } from './transcriptText';
+import { clock, download, languageName, LANGUAGES, toLines, toText, type Line, type Word } from './transcriptText';
+import { TakeDownloads } from './TakeDownloads';
 
 /**
  * A take's transcript beside its video (Loom and Riverside put it on the
  * right): click a line to jump there, the line being spoken is marked, search,
- * copy, download as text or SRT subtitles, and read it in another language.
+ * copy, download (captions as SRT or VTT, the transcript as text, Markdown or
+ * Word: TakeDownloads.tsx), and read it in another language.
  * Translations are whole text without timings, so they read as paragraphs
  * rather than pretending to line up word by word.
  */
@@ -99,6 +101,7 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
   const [q, setQ] = useState('');
   const [lang, setLang] = useState('');
   const [copied, setCopied] = useState(false);
+  const [files, setFiles] = useState(false);
   const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.status === 'ready' && (t.type === 'video' || t.type === 'audio'));
 
   const t = data?.transcript;
@@ -148,9 +151,11 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
               </span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => download(`${base}${translation ? `-${lang}` : ''}.txt`, translation ? translation.text : toText(lines))} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Text</button>
-              {!translation && <button type="button" onClick={() => download(`${base}.srt`, toSrt(t.words), 'application/x-subrip')} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Subtitles (SRT)</button>}
+              {translation
+                ? <button type="button" onClick={() => download(`${base}-${lang}.txt`, translation.text)} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Text</button>
+                : <button type="button" data-testid="take-files-open" aria-expanded={files} onClick={() => setFiles((v) => !v)} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Download</button>}
             </div>
+            {files && !translation && <div className="mt-3"><TakeDownloads takeId={take.id} name={take.name} words={t.words} /></div>}
             {people > 1 && !lines.some((l) => l.speaker) && <p className="mt-3 text-[13px] text-[#6B6F76]">Made before Cue transcribed each person separately, so other voices may be missing. Make it again to get everyone with names.</p>}
 
             {t.words.length === 0 ? (

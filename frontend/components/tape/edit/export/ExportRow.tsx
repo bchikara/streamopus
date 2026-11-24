@@ -80,6 +80,20 @@ function Files({ e, people, busy, onSave }: { e: ExportView; people: Array<{ id:
   );
 }
 
+/** Files made next to the main one (captions as SRT and VTT), each downloaded on its own. */
+function SideFiles({ e, busy, onSave }: { e: ExportView; busy: number; onSave: (index: number) => void }) {
+  return (
+    <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-snug text-[#4A4E55]">
+      <span className="mr-auto">Captions files next to it:</span>
+      {(e.files ?? []).slice(1).map((f, k) => (
+        <button key={f.name} type="button" data-testid="export-side-file" onClick={() => onSave(k + 1)} disabled={busy >= 0} aria-label={`Download ${f.name}`} title={f.name} className={SMALL}>
+          {busy === k + 1 ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />} {(f.name.split('.').pop() ?? '').toUpperCase()}
+        </button>
+      ))}
+    </p>
+  );
+}
+
 interface RowProps { e: ExportView; saved: SavedEdit | null; people: Array<{ id: string; name: string }>; exports: Exports }
 
 export function ExportRow({ e, saved, people, exports }: RowProps) {
@@ -128,6 +142,8 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
       </div>
       {active && <Bar e={e} />}
       {e.status === 'ready' && e.kind === 'tracks' && <Files e={e} people={people} busy={saving} onSave={(i) => void download(i)} />}
+      {e.status === 'ready' && e.kind !== 'tracks' && (e.files?.length ?? 0) > 1 && <SideFiles e={e} busy={saving} onSave={(i) => void download(i)} />}
+      {e.status === 'ready' && e.subtitles?.track && <p data-testid="export-caption-track-note" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">The MP4 has a subtitle track; players list it under subtitles.</p>}
       {e.status === 'ready' && e.skipped?.length ? <p data-testid="export-made-without" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{skippedText(e.skipped, true, e.kind)}</p> : null}
       {e.status === 'ready' && e.chapters?.length ? <CopyChapters chapters={e.chapters} /> : null}
       {e.status === 'ready' && loudnessNote(e.loudness) && <p data-testid="export-loudness-note" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{loudnessNote(e.loudness)}</p>}

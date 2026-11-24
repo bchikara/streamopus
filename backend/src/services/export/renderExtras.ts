@@ -5,7 +5,8 @@ import { ffmetadata, type FileChapter } from './planChapters';
 /**
  * The last steps of the small exports, each from a file the export pipeline
  * already made (so they show exactly what a video export shows): chapters
- * written into a finished MP4, M4A or MP3, a still frame as PNG, and a GIF.
+ * written into a finished MP4, M4A or MP3, a subtitle track in an MP4, a
+ * still frame as PNG, and a GIF.
  */
 
 export interface ExtraContext { signal: AbortSignal; workDir: string }
@@ -29,6 +30,31 @@ export async function addChapters(file: string, chapters: FileChapter[], format:
     fs.renameSync(part, file);
   } finally {
     fs.rmSync(meta, { force: true });
+    fs.rmSync(part, { force: true });
+  }
+}
+
+/**
+ * Adds a subtitle track to the MP4 `file` in place, the way chapters are added: picture, sound and
+ * chapters copied, the SRT turned into MP4's own text format (mov_text, tx3g), which QuickTime, VLC, the
+ * iOS and Android players and most TVs list under subtitles. ffmpeg marks the only text track as
+ * enabled (MP4 has no way to say "present but off" that players agree on); whether it shows at once is
+ * the player's choice. `language`: ISO 639-2 (subtitleFile.ts trackLanguage).
+ */
+export async function addSubtitles(file: string, srt: string, language: string, ctx: ExtraContext): Promise<void> {
+  if (!srt.trim()) return;
+  const subs = `${file}.subs.srt`;
+  const part = `${file}.subtitled`;
+  fs.writeFileSync(subs, srt);
+  try {
+    await runFfmpeg([
+      ...BASE, '-i', file, '-f', 'srt', '-i', subs, '-map', '0:v?', '-map', '0:a?', '-map', '1:0', '-map_metadata', '0', '-map_chapters', '0',
+      '-c', 'copy', '-c:s', 'mov_text', '-metadata:s:s:0', `language=${language}`, '-metadata:s:s:0', 'handler_name=Captions',
+      '-movflags', '+faststart', '-f', 'mp4', part,
+    ], ctx);
+    fs.renameSync(part, file);
+  } finally {
+    fs.rmSync(subs, { force: true });
     fs.rmSync(part, { force: true });
   }
 }

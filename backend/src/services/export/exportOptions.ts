@@ -1,4 +1,5 @@
 import type { PlanSource } from './planTimeline';
+import { cleanCues, type FileCue } from '../../utils/subtitleFile';
 
 /**
  * What an export may be asked for beyond its kind (POST /api/edits/:id/exports):
@@ -38,7 +39,9 @@ export function matchRate(fps: number | null): number {
 /** 50 and 60 are offered only when something on the canvas was recorded that fast: otherwise each frame would just be shown twice, in a file twice the size. */
 export const allowsHighRate = (source: number | null): boolean => (source ?? 0) >= 47.5;
 
-export interface ExportOptions { fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; chapters?: boolean; preset?: string }
+/** Captions as files: `sidecar` writes SRT and VTT next to the file, `track` a subtitle track inside the MP4. `cues`: the editor's, EDITED seconds of the whole edit. */
+export interface SubtitleOptions { cues: FileCue[]; sidecar: boolean; track: boolean; language?: string }
+export interface ExportOptions { fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; chapters?: boolean; preset?: string; subtitles?: SubtitleOptions }
 type Kind = 'video' | 'audio' | 'tracks' | 'still' | 'gif';
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -95,10 +98,32 @@ export function exportOptions(body: Record<string, unknown>, kind: Kind, lengthS
   }
   if (body.chapters === true && (kind === 'video' || (kind === 'audio' && audioFormat !== 'wav'))) out.chapters = true;
   if (typeof body.preset === 'string' && (PRESETS as readonly string[]).includes(body.preset)) out.preset = body.preset;
+  const subtitles = subtitlesOf(body.subtitles, kind);
+  if (typeof subtitles === 'string') return subtitles;
+  if (subtitles) out.subtitles = subtitles;
   return out;
+}
+
+/**
+ * Captions files asked for with the export (the editor sends its cues, made by the same engine that draws
+ * the burned-in captions): next to a video or an audio file, and as a track inside an MP4. Nothing is
+ * stored when neither is asked for, or when the edit has no captions to write.
+ */
+function subtitlesOf(raw: unknown, kind: Kind): SubtitleOptions | null | string {
+  if (raw === undefined || raw === null || (kind !== 'video' && kind !== 'audio')) return null;
+  const r = raw as { cues?: unknown; sidecar?: unknown; track?: unknown; language?: unknown };
+  const sidecar = r.sidecar === true;
+  const track = r.track === true && kind === 'video';
+  if (!sidecar && !track) return null;
+  const cues = cleanCues(r.cues);
+  if (typeof cues === 'string') return cues;
+  if (cues.length === 0) return null;
+  const language = typeof r.language === 'string' && /^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,8})?$/.test(r.language) ? r.language : undefined;
+  return { cues, sidecar, track, ...(language ? { language } : {}) };
 }
 
 /** What makes two requests the same export (the controller's activeKey): two different ones may run side by side. */
 export function optionsKey(o: ExportOptions): string {
-  return [o.fps ?? '', o.range ? `${o.range.from}-${o.range.to}` : '', o.at ?? '', o.gifWidth ?? '', o.chapters ? 'ch' : ''].join(':');
+  const key = [o.fps ?? '', o.range ? `${o.range.from}-${o.range.to}` : '', o.at ?? '', o.gifWidth ?? '', o.chapters ? 'ch' : ''].join(':');
+  return o.subtitles ? `${key}:cc${o.subtitles.sidecar ? 'f' : ''}${o.subtitles.track ? 't' : ''}` : key;
 }

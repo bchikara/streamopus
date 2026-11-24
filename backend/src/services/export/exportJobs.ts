@@ -9,7 +9,9 @@ import { planChunks, type Encoder } from './planChunks';
 import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planTimeline, samplesPerFrame, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
 import { rangeWindow, stillWindow, windowCuts, windowCurve, windowJoins, windowSegments, windowSounds, windowTracks, type FrameWindow } from './planRange';
 import { fileChapters, type TakeChapter } from './planChapters';
-import { addChapters, gifFrom, stillFrom } from './renderExtras';
+import { addChapters, addSubtitles, gifFrom, stillFrom } from './renderExtras';
+import { srtOf, trackLanguage, vttOf, windowCues } from '../../utils/subtitleFile';
+import type { SubtitleOptions } from './exportOptions';
 import { GIF_MAX_SEC } from './exportOptions';
 import type { GainPoint } from '../../utils/clipGain';
 import { mixAudio, slicePerson, type Loudness } from './renderAudio';
@@ -50,6 +52,8 @@ export interface JobEnv {
   gifWidth?: number;
   /** The take's chapters, to write into the file (MP4, M4A, MP3). */
   chapters?: TakeChapter[];
+  /** Captions as files (exportOptions.ts): SRT and VTT next to the file, a subtitle track inside the MP4. */
+  subtitles?: SubtitleOptions;
 }
 export interface LocalFile { path: string; name: string; contentType: string; personId?: string }
 /** `chapters`: what was written into the file, EDITED seconds of the file. */
@@ -195,12 +199,35 @@ async function renderPicture(e: JobEnv, o: PictureOptions) {
   }
 }
 
+/**
+ * The captions of the export's frames (the editor's cues cut to the part exported and to the file's
+ * length): written into the MP4 as a subtitle track when asked, and returned as SRT and VTT files to
+ * store next to it when asked. None when the part has no captions.
+ */
+async function captionFiles(e: JobEnv, w: FrameWindow, durationSec: number, mp4: string | null): Promise<LocalFile[]> {
+  const s = e.subtitles;
+  if (!s) return [];
+  const fps = e.fps ?? FPS;
+  const cues = windowCues(s.cues, w.from / fps, Math.min(w.to / fps, w.from / fps + durationSec));
+  if (cues.length === 0) return [];
+  if (s.track && mp4) await addSubtitles(mp4, srtOf(cues), trackLanguage(s.language), e);
+  if (!s.sidecar) return [];
+  const files: LocalFile[] = [];
+  for (const [ext, text, contentType] of [['srt', srtOf(cues), 'application/x-subrip'], ['vtt', vttOf(cues), 'text/vtt']] as const) {
+    const out = path.join(e.workDir, `captions.${ext}`);
+    fs.writeFileSync(out, text);
+    files.push({ path: out, name: `${fileName(e.name)}.${ext}`, contentType });
+  }
+  return files;
+}
+
 export async function videoJob(e: JobEnv): Promise<JobResult> {
   const r = await renderPicture(e, { withSound: true, resolution: e.resolution, file: 'export.mp4' });
   const chapters = chaptersOf(e, r.plan, r.w);
   await addChapters(r.out, chapters, 'mp4', e);
+  const captions = await captionFiles(e, r.w, r.checked.durationSec, r.out);
   return {
-    files: [{ path: r.out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }], durationSec: r.checked.durationSec, skipped: r.skipped,
+    files: [{ path: r.out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }, ...captions], durationSec: r.checked.durationSec, skipped: r.skipped,
     ...(r.loudness ? { loudness: r.loudness } : {}), ...chapterNote(chapters),
   };
 }
@@ -238,10 +265,11 @@ export async function audioJob(e: JobEnv): Promise<JobResult> {
   const loudness = await makeMix(e, plan, inputs, e.audioFormat, out, span(e.report, 0.1, 0.95), w);
   const chapters = e.audioFormat === 'wav' ? [] : chaptersOf(e, plan, w);
   if (e.audioFormat !== 'wav') await addChapters(out, chapters, e.audioFormat, e);
+  const captions = await captionFiles(e, w, (w.to - w.from) / fps, null);
   // Overlays and captions are only ever seen; video overlays' sound is in the mix.
   const skipped = plan.skipped;
   return {
-    files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }], durationSec: (w.to - w.from) / fps, skipped,
+    files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }, ...captions], durationSec: (w.to - w.from) / fps, skipped,
     ...(loudness ? { loudness } : {}), ...chapterNote(chapters),
   };
 }

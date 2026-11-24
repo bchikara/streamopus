@@ -86,7 +86,10 @@ test('transcript: speakers by name, search, and names in the subtitles', async (
     await panel.getByPlaceholder('Search what was said').fill('having');
     await expect(panel.getByRole('status')).toHaveText(/1 line with/);
     await panel.getByPlaceholder('Search what was said').fill('');
-    const [file] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: /Subtitles/ }).click()]);
+    // Files: the Download card (components/tape/edit/captions/FileDownloads.tsx), with speaker names asked for.
+    await panel.getByTestId('take-files-open').click();
+    await panel.getByTestId('caption-speakers').check();
+    const [file] = await Promise.all([page.waitForEvent('download'), panel.getByTestId('caption-srt').click()]);
     const srt = readFileSync(await file.path(), 'utf8');
     expect(srt).toContain('Maya: Welcome to the show.');
     expect(srt).toContain('Sam: Thanks for having me.');
