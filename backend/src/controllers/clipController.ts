@@ -5,6 +5,8 @@ import { Transcript } from '../models/Transcript';
 import { addClipDetectionJob } from '../queues/clipDetectionQueue';
 import { addClipRenderJob } from '../queues/clipRenderQueue';
 import { validateCropBias } from '../services/clipAdjustService';
+import { renderFor } from '../services/clipFormatService';
+import { isAspect } from '../utils/platformFormats';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { logger } from '../utils/logger';
 
@@ -128,7 +130,7 @@ export const updateClip = async (req: Request, res: Response): Promise<void> => 
 };
 
 /**
- * POST /api/clips/:id/render — cut the clip to a real 9:16 file.
+ * POST /api/clips/:id/render — cut the clip in every shape its platforms need.
  *
  * This is the "keep" action. Detection proposes; rendering costs real compute,
  * so it runs only once a human has chosen the clip. Async trigger returning 202,
@@ -189,7 +191,8 @@ export const renderClipById = async (req: Request, res: Response): Promise<void>
 };
 
 /**
- * GET /api/clips/:id/download — a short-lived signed URL for the rendered file.
+ * GET /api/clips/:id/download?aspect= — a short-lived signed URL for a made
+ * file: the shape asked for, else the main file (9:16 when made).
  *
  * The stored `url` is a bare bucket path and is not publicly readable, so the
  * UI cannot link to it directly. Presigning here keeps the bucket private.
@@ -197,25 +200,33 @@ export const renderClipById = async (req: Request, res: Response): Promise<void>
 export const getClipDownloadUrl = async (req: Request, res: Response): Promise<void> => {
   try {
     const user = req.user!;
-    const clip = await Clip.findOne({ _id: req.params.id, userId: user.userId }).select('status s3Key title');
+    const asked = req.query.aspect;
+    if (asked !== undefined && !isAspect(asked)) {
+      res.status(400).json({ success: false, message: 'Choose 9:16, 1:1, 4:5 or 16:9.' });
+      return;
+    }
+    const clip = await Clip.findOne({ _id: req.params.id, userId: user.userId })
+      .select('status s3Key url size title renders rendered aspectRatio rendererVersion startSec endSec adjustedStartSec adjustedEndSec cropBias');
 
     if (!clip) {
       res.status(404).json({ success: false, message: 'Clip not found' });
       return;
     }
-    if (clip.status !== 'ready' || !clip.s3Key) {
+    const file = clip.status === 'ready' ? renderFor(clip, asked) : null;
+    if (!file) {
       res.status(409).json({
         success: false,
-        message: 'This clip has not been rendered yet.',
+        message: asked ? `This clip has not been made in ${asked} yet.` : 'This clip has not been rendered yet.',
         status: clip.status,
       });
       return;
     }
 
-    // Named after the clip so it saves as a file rather than opening in a tab.
-    const name = `${clip.title.replace(/[^\w -]/g, '').trim().slice(0, 60) || 'clip'}.mp4`;
-    const url = await getPresignedDownloadUrl(clip.s3Key, 3600, name);
-    res.json({ success: true, url, expiresIn: 3600, title: clip.title });
+    // Named after the clip and its shape so it saves as a file rather than opening in a tab.
+    const base = clip.title.replace(/[^\w -]/g, '').trim().slice(0, 60) || 'clip';
+    const name = asked ? `${base} ${asked.replace(':', 'x')}.mp4` : `${base}.mp4`;
+    const url = await getPresignedDownloadUrl(file.s3Key, 3600, name);
+    res.json({ success: true, url, expiresIn: 3600, title: clip.title, aspect: file.aspect });
   } catch (error) {
     logger.error('GET /api/clips/:id/download failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not create download link' });

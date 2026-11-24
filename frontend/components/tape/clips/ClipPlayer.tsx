@@ -1,10 +1,12 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Pause, Play, Repeat } from 'lucide-react';
+import { Pause, Play, Repeat, Smartphone } from 'lucide-react';
 import { trackUrl } from '../library/data';
 import { FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { canMoveCrop, cropFrame, lengthLabel, positionFromPointer, type CropFrame, type Range } from '@/lib/clips/adjust';
+import type { AspectId, SafeZone } from '@/lib/clips/platformFormats';
+import { SafeZoneOverlay } from './ClipFormats';
 
 /**
  * Plays the source take from the clip's start to its end, in place, with the
@@ -15,6 +17,11 @@ import { canMoveCrop, cropFrame, lengthLabel, positionFromPointer, type CropFram
  * video cropped by the browser with the same offset, so what is shown is what
  * gets made (research need: "after downloading the clip, it looks entirely
  * different"). Reference: Riverside and CapCut's draggable crop frame.
+ *
+ * One button per shape the clip is made in (Opus Clip's aspect toggle above
+ * its preview), and a safe-zone guide over vertical shapes (CapCut's and
+ * Riverside Magic Clips' guide): it outlines where TikTok, Shorts and Reels
+ * put their buttons and caption, and never blocks the picture.
  */
 
 export interface ClipPlayerHandle { toggle: () => void; playFrom: (sec: number) => void; time: () => number }
@@ -25,6 +32,10 @@ interface Props {
   /** Size from the server when it knows it; the video's own size is used once loaded. */
   size: { width: number | null; height: number | null };
   locked: boolean;
+  /** Every shape the clip is made in; `aspect` is the one shown. */
+  shapes: AspectId[]; onShape: (shape: AspectId) => void;
+  /** Where the chosen platforms' buttons sit over the shape shown; null when none. */
+  safe: SafeZone | null;
   onBias: (next: number) => void; onTime: (sec: number) => void; onCanCrop: (can: boolean | null) => void;
 }
 
@@ -57,10 +68,11 @@ function CropOverlay({ frame: f, bias, label, locked, onBias }: { frame: CropFra
 
 interface BarProps {
   playing: boolean; played: number; length: number; loop: boolean; view: View; label: string;
-  onToggle: () => void; onSeek: (frac: number) => void; onLoop: () => void; onView: (v: View) => void;
+  shapes: AspectId[]; guide: boolean | null;
+  onToggle: () => void; onSeek: (frac: number) => void; onLoop: () => void; onView: (v: View, shape?: AspectId) => void; onGuide: () => void;
 }
 
-function PlayerBar({ playing, played, length, loop, view, label, onToggle, onSeek, onLoop, onView }: BarProps) {
+function PlayerBar({ playing, played, length, loop, view, label, shapes, guide, onToggle, onSeek, onLoop, onView, onGuide }: BarProps) {
   const round = `grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black hover:bg-[#F6F7F8] ${FOCUS}`;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -77,15 +89,22 @@ function PlayerBar({ playing, played, length, loop, view, label, onToggle, onSee
       <button type="button" onClick={onLoop} aria-pressed={loop} aria-label="Repeat the clip" title="Repeat" className={`${round} aria-pressed:bg-black aria-pressed:text-white`}>
         <Repeat size={15} aria-hidden />
       </button>
-      <div role="group" aria-label="Preview" className={SEGMENTED}>
+      <div role="group" aria-label="Preview" className={`${SEGMENTED} flex-wrap`} data-testid="clip-shapes">
         <button type="button" aria-pressed={view === 'frame'} onClick={() => onView('frame')} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>Whole picture</button>
-        <button type="button" aria-pressed={view === 'result'} onClick={() => onView('result')} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{label}</button>
+        {shapes.map((s) => (
+          <button key={s} type="button" data-shape={s} aria-pressed={view === 'result' && label === s} onClick={() => onView('result', s)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{s}</button>
+        ))}
       </div>
+      {guide !== null && (
+        <button type="button" onClick={onGuide} aria-pressed={guide} title="Show where the app's buttons and caption sit" className={`${round} !w-auto gap-1.5 px-3 text-[13px] font-medium aria-pressed:bg-black aria-pressed:text-white`}>
+          <Smartphone size={14} aria-hidden /> Safe zone
+        </button>
+      )}
     </div>
   );
 }
 
-export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias, aspect, size, locked, onBias, onTime, onCanCrop }, ref) {
+export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const first = useRef(range.startSec);
@@ -96,6 +115,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
   const [loop, setLoop] = useState(false);
   const [view, setView] = useState<View>('frame');
   const [broken, setBroken] = useState(false);
+  const [guide, setGuide] = useState(true);
   live.current = { range, loop };
 
   const can = dims.w > 0 ? canMoveCrop(dims.w, dims.h, aspect.w, aspect.h) : null;
@@ -156,7 +176,9 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
         <div
           ref={stage} data-testid="clip-stage"
           className={`relative ${showFrame && !locked ? 'cursor-ew-resize touch-none' : ''}`}
-          style={view === 'frame' ? { width: '100%', aspectRatio: dims.w > 0 ? `${dims.w} / ${dims.h}` : '16 / 9' } : { height: 320, aspectRatio: `${aspect.w} / ${aspect.h}` }}
+          data-shape={view === 'result' ? aspect.label : 'whole'}
+          style={view === 'frame' ? { width: '100%', aspectRatio: dims.w > 0 ? `${dims.w} / ${dims.h}` : '16 / 9' }
+            : aspect.w > aspect.h ? { width: '100%', aspectRatio: `${aspect.w} / ${aspect.h}` } : { height: 320, maxWidth: '100%', aspectRatio: `${aspect.w} / ${aspect.h}` }}
           onPointerDown={showFrame ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); } : undefined}
           onPointerMove={showFrame ? (e) => { if (e.buttons === 1) drag(e); } : undefined}
         >
@@ -169,10 +191,13 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}
           />
           {showFrame && <CropOverlay frame={f} bias={bias} label={aspect.label} locked={locked} onBias={onBias} />}
+          {view === 'result' && safe && guide && <SafeZoneOverlay zone={safe} />}
           {broken && <p className="absolute inset-0 grid place-items-center p-4 text-center text-[14px] text-white/80">This take cannot be played here.</p>}
         </div>
       </div>
-      <PlayerBar playing={playing} played={played} length={length} loop={loop} view={view} label={aspect.label} onToggle={toggle} onSeek={(frac) => seek(range.startSec + frac * length)} onLoop={() => setLoop((l) => !l)} onView={setView} />
+      <PlayerBar playing={playing} played={played} length={length} loop={loop} view={view} label={aspect.label} shapes={shapes} guide={view === 'result' && safe ? guide : null}
+        onToggle={toggle} onSeek={(frac) => seek(range.startSec + frac * length)} onLoop={() => setLoop((l) => !l)} onGuide={() => setGuide((g) => !g)}
+        onView={(v, shape) => { setView(v); if (shape) onShape(shape); }} />
     </div>
   );
 });

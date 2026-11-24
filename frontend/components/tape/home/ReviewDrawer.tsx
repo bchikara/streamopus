@@ -27,6 +27,10 @@ interface Moment {
   _id: string; title: string; startSec: number; endSec: number; score: number; status: string;
   adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number;
   rendered?: { startSec: number; endSec: number; cropBias: number };
+  /** One made file per shape (clip formats). */
+  renders?: Array<{ aspect: string }>;
+  /** From the server once known: false when a chosen shape is missing or cut before the last change. */
+  upToDate?: boolean;
   signals?: { questionCount?: number; hookCount?: number; paceRatio?: number };
 }
 
@@ -34,6 +38,7 @@ interface Moment {
 const span = (m: Moment) => ({ startSec: m.adjustedStartSec ?? m.startSec, endSec: m.adjustedEndSec ?? m.endSec });
 /** A made clip whose file was cut before the last change. */
 const outOfDate = (m: Moment) => {
+  if (m.upToDate !== undefined) return m.status === 'ready' && !m.upToDate;
   const now = span(m);
   return m.status === 'ready' && Boolean(m.rendered) && (m.rendered!.startSec !== now.startSec || m.rendered!.endSec !== now.endSec || m.rendered!.cropBias !== (m.cropBias ?? 0.5));
 };
@@ -88,7 +93,11 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
   }, [patch]);
   // A clip that just finished was cut with the values it has now (changes are refused while it is being made).
   useRenderWatch((list ?? []).filter((m) => m.status === 'rendering').map((m) => m._id), (c) => {
-    setList((l) => l?.map((x) => (x._id === c.id ? { ...x, status: c.status, rendered: c.status === 'ready' ? { ...span(x), cropBias: x.cropBias ?? 0.5 } : x.rendered } : x)) ?? l);
+    setList((l) => l?.map((x) => (x._id === c.id ? {
+      ...x, status: c.status, upToDate: c.renderUpToDate,
+      rendered: c.status === 'ready' ? { ...span(x), cropBias: x.cropBias ?? 0.5 } : x.rendered,
+      renders: c.formats ? c.formats.filter((f) => f.made).map((f) => ({ aspect: f.aspect })) : x.renders,
+    } : x)) ?? l);
   });
   const skip = useCallback((m?: Moment) => {
     if (!m || m.status !== 'suggested') return;
@@ -177,14 +186,14 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                       <div className="mt-3 rounded-[14px] bg-white p-3">
                         <ClipReview
                           ref={review} clipId={m._id} others={list.length - 1} folded
-                          onClip={(c) => patch(c.id, { adjustedStartSec: c.adjusted ? c.startSec : undefined, adjustedEndSec: c.adjusted ? c.endSec : undefined, cropBias: c.cropBias })}
+                          onClip={(c) => patch(c.id, { adjustedStartSec: c.adjusted ? c.startSec : undefined, adjustedEndSec: c.adjusted ? c.endSec : undefined, cropBias: c.cropBias, upToDate: c.renderUpToDate })}
                         />
                       </div>
                     )}
                     {kept ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-[14px] font-semibold">
                         <span className="flex items-center gap-2">{m.status === 'ready' ? <Check size={16} /> : <Loader2 size={16} className="animate-spin" />} {m.status === 'ready' ? (outOfDate(m) ? 'Clip ready, made before your last change' : 'Clip ready') : 'Making the clip'}</span>
-                        {m.status === 'ready' && <ClipDownload clipId={m._id} />}
+                        {m.status === 'ready' && <ClipDownload clipId={m._id} shapes={m.renders?.map((r) => r.aspect)} />}
                         {outOfDate(m) && <button type="button" onClick={() => { void keep(m); }} className={`rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Make it again</button>}
                       </div>
                     ) : m.status === 'error' ? (

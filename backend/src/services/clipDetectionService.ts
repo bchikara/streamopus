@@ -28,6 +28,8 @@ export const DETECTOR_VERSION = 'heuristic-v1';
 /** Short-form platforms cap around 60s; below ~12s there is no story. */
 const MIN_CLIP_SEC = 12;
 const MAX_CLIP_SEC = 60;
+/** The length short-form does best at; the score tapers away from it. */
+const IDEAL_CLIP_SEC = 30;
 /** Candidate windows are generated at these target lengths. */
 const TARGET_LENGTHS_SEC = [20, 30, 45, 60];
 /** Slide the window by this much when scanning. */
@@ -128,7 +130,7 @@ function scoreWindow(signals: IClipSignals, baselineWpm: number, windowWpm: numb
   const confidenceScore = signals.meanConfidence * 15;
 
   // Length fit: 30s is the sweet spot for short-form; taper toward the bounds.
-  const ideal = 30;
+  const ideal = IDEAL_CLIP_SEC;
   const lengthScore = (1 - Math.min(1, Math.abs(signals.durationSec - ideal) / ideal)) * 10;
 
   return Math.round(paceScore + hookScore + questionScore + confidenceScore + lengthScore);
@@ -204,6 +206,31 @@ function candidateFor(
     hostMarked: hit.marked,
     ...(hit.markSec !== undefined ? { markSec: hit.markSec } : {}),
   };
+}
+
+/**
+ * Score of any part of a take by the same rules, without the 12-60 s window
+ * detection uses. Trim to fit (clipFormatService) ranks the parts of a long
+ * clip with it, so the part kept is the one detection would have liked best.
+ * `ignoreLength` leaves the length out, for comparing parts that all fill one limit.
+ */
+export function scoreSpan(
+  words: ITranscriptWord[], duration: number, startSec: number, endSec: number, marks: number[] = [], ignoreLength = false,
+): number {
+  const inside = wordsInWindow(words, startSec, endSec);
+  const durationSec = endSec - startSec;
+  if (inside.length === 0 || durationSec <= 0) return 0;
+  const text = joinText(inside);
+  const baselineWpm = medianWpm(words, duration);
+  const windowWpm = (inside.length / durationSec) * 60;
+  const signals: IClipSignals = {
+    paceRatio: baselineWpm > 0 ? windowWpm / baselineWpm : 1,
+    hookCount: countHooks(text.toLowerCase()),
+    questionCount: (text.match(/\?/g) ?? []).length,
+    meanConfidence: meanConfidence(inside),
+    durationSec: ignoreLength ? IDEAL_CLIP_SEC : durationSec,
+  };
+  return Math.min(100, scoreWindow(signals, baselineWpm, windowWpm) + markHit(startSec, endSec, marks).boost);
 }
 
 /**

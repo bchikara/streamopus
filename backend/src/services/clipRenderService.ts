@@ -5,6 +5,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
+import { ASPECTS, type AspectId } from '../utils/platformFormats';
 
 // No shell: paths and file names are arguments, never parsed as commands.
 const execFileAsync = promisify(execFile);
@@ -26,9 +27,8 @@ const execFileAsync = promisify(execFile);
 
 export const RENDERER_VERSION = 'clip-render-1';
 
-/** Vertical short-form target: 1080x1920 (Shorts / Reels / TikTok). */
-const TARGET_WIDTH = 1080;
-const TARGET_HEIGHT = 1920;
+/** Shape made when none is asked for: 1080x1920 (Shorts / Reels / TikTok). */
+const DEFAULT_ASPECT: AspectId = '9:16';
 
 /** Encode settings: veryfast keeps a 60s clip well under the job timeout. */
 const VIDEO_CRF = 20;
@@ -45,6 +45,8 @@ export interface RenderClipParams {
    * 1 = flush right. Anything outside [0,1] is clamped.
    */
   cropBias?: number;
+  /** Output shape (utils/platformFormats): 9:16 1080x1920, 1:1 1080x1080, 4:5 1080x1350, 16:9 1920x1080. */
+  aspect?: AspectId;
 }
 
 /**
@@ -59,28 +61,30 @@ export interface RenderedClip {
   size: number;
   width: number;
   height: number;
+  aspect: AspectId;
 }
 
 /**
- * Builds the crop+scale filter for a 9:16 cut.
+ * Builds the crop+scale filter for a cut in one shape (9:16 by default).
  *
- * Two cases, and the second is the one that bites: a source NARROWER than 9:16
+ * Two cases, and the second is the one that bites: a source NARROWER than the shape
  * (a portrait phone capture, or a screen share cropped oddly) has no horizontal
  * slack to crop, so cropping by width would fail. There we crop height instead
  * and accept the full width.
  */
-export function buildCropFilter(cropBias = 0.5): string {
+export function buildCropFilter(cropBias = 0.5, aspect: AspectId = DEFAULT_ASPECT): string {
   const bias = Math.min(Math.max(cropBias, 0), 1);
+  const { width, height } = ASPECTS[aspect];
 
-  // ih*9/16 is the widest 9:16 window the source height allows. When that
-  // exceeds the source width the input is already narrower than 9:16, so the
+  // ih*w/h is the widest window of the shape the source height allows. When that
+  // exceeds the source width the input is already narrower than the shape, so the
   // min() falls back to full width and we crop vertically instead.
   //
   // The commas MUST be escaped: inside a filtergraph an unescaped comma ends
   // the current filter, so `min(iw,ih*9/16)` parses as a filter named
   // `min(iw` followed by garbage. ffmpeg fails with "No such filter".
-  const cropW = `min(iw\\,ih*${TARGET_WIDTH}/${TARGET_HEIGHT})`;
-  const cropH = `min(ih\\,iw*${TARGET_HEIGHT}/${TARGET_WIDTH})`;
+  const cropW = `min(iw\\,ih*${width}/${height})`;
+  const cropH = `min(ih\\,iw*${height}/${width})`;
 
   // Offset the window by the bias across whatever slack exists. With no slack
   // (iw - cropW == 0) this is 0 regardless of bias, which is correct.
@@ -89,8 +93,8 @@ export function buildCropFilter(cropBias = 0.5): string {
 
   return [
     `crop=${cropW}:${cropH}:${x}:${y}`,
-    `scale=${TARGET_WIDTH}:${TARGET_HEIGHT}:force_original_aspect_ratio=increase`,
-    `crop=${TARGET_WIDTH}:${TARGET_HEIGHT}`,
+    `scale=${width}:${height}:force_original_aspect_ratio=increase`,
+    `crop=${width}:${height}`,
     // Odd dimensions are fatal for yuv420p; this is cheap insurance.
     'setsar=1',
   ].join(',');
@@ -146,13 +150,14 @@ async function assertUsableOutput(outputPath: string, requestedSec: number): Pro
 }
 
 /**
- * Cuts [startSec, endSec) out of `sourcePath` and writes a 9:16 MP4.
+ * Cuts [startSec, endSec) out of `sourcePath` and writes an MP4 in the asked shape.
  *
  * `-ss` before `-i` seeks the input (fast), and because we re-encode, the cut
  * still lands on the exact frame rather than the previous keyframe.
  */
 export async function renderClip(params: RenderClipParams): Promise<RenderedClip> {
   const { sourcePath, startSec, endSec, cropBias } = params;
+  const aspect = params.aspect ?? DEFAULT_ASPECT;
 
   if (!fs.existsSync(sourcePath)) {
     throw new Error(`Clip source not found: ${sourcePath}`);
@@ -164,9 +169,9 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
 
   const outDir = path.join(os.tmpdir(), 'cue-clips');
   fs.mkdirSync(outDir, { recursive: true });
-  const outputPath = path.join(outDir, `clip_${uuidv4()}.mp4`);
+  const outputPath = path.join(outDir, `clip_${uuidv4()}_${aspect.replace(':', 'x')}.mp4`);
 
-  const filter = buildCropFilter(cropBias);
+  const filter = buildCropFilter(cropBias, aspect);
   const args = [
     '-hide_banner', '-loglevel', 'error', '-y',
     '-ss', startSec.toFixed(3),
@@ -195,9 +200,10 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
 
   logger.info('Clip rendered', {
     durationSec: Number(durationSec.toFixed(2)),
+    aspect,
     size,
     elapsedMs: Date.now() - startedAt,
   });
 
-  return { outputPath, durationSec, size, width: TARGET_WIDTH, height: TARGET_HEIGHT };
+  return { outputPath, durationSec, size, width: ASPECTS[aspect].width, height: ASPECTS[aspect].height, aspect };
 }

@@ -1,7 +1,8 @@
 import Queue from 'bull';
 
-import { Clip } from '../models/Clip';
+import { Clip, type IClip, type IClipRender } from '../models/Clip';
 import { effectiveClip, type EffectiveClip } from '../services/clipAdjustService';
+import { aspectsFor, primaryRender, renderMatches, rendersOf } from '../services/clipFormatService';
 import { renderClip, RENDERER_VERSION } from '../services/clipRenderService';
 import { findClipSourceTrack } from '../services/clipSource';
 import { R2FileManager, deleteObject } from '../services/r2Service';
@@ -14,16 +15,15 @@ import type { ClipRenderJob } from '../types/jobs';
 export type { ClipRenderJob } from '../types/jobs';
 
 /**
- * Renders a kept clip to a real 9:16 file.
+ * Renders a kept clip to a real file in every shape its platforms need
+ * (utils/platformFormats; 9:16 alone when none were chosen). A shape already
+ * made with the current start, end and crop is kept, not cut again.
  *
  * Deliberately NOT part of the post-recording cascade. Detection proposes ten
  * clips per recording and most are discarded; cutting all of them would spend
  * the expensive step on work nobody asked for. This queue is triggered by a
  * human keeping a clip, which is the first moment we know the cut is wanted.
  */
-
-/** 9:16 is the only target today. Landscape/square are a later slice. */
-const ASPECT_RATIO = '9:16';
 
 export const clipRenderQueue = new Queue<ClipRenderJob>('clip-render', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
@@ -41,29 +41,32 @@ function emitToUser(userId: string | undefined, event: string, data: unknown): v
   }
 }
 
-/** Attach the rendered media to the clip and tell the UI it can offer it. */
+/**
+ * Attach the made files to the clip and tell the UI it can offer them. The old
+ * single-file fields mirror the main file (9:16 when made) so older readers work.
+ */
 async function finalizeRenderSuccess(
   clipId: string,
   userId: string | undefined,
   bucket: string,
-  rendered: { outputPath: string; size: number; durationSec: number },
-  key: string,
-  url: string,
-  cut: EffectiveClip,
+  renders: IClipRender[],
 ): Promise<void> {
+  const main = primaryRender(renders);
+  if (!main) throw new Error('No file was made for this clip');
   const updated = await Clip.findByIdAndUpdate(
     clipId,
     {
       $set: {
         status: 'ready',
-        s3Key: key,
+        renders,
+        s3Key: main.s3Key,
         s3Bucket: bucket,
-        url,
-        size: rendered.size,
-        aspectRatio: ASPECT_RATIO,
+        url: main.url,
+        size: main.size,
+        aspectRatio: main.aspect,
         rendererVersion: RENDERER_VERSION,
-        // What this file was cut with, so the sheet can tell when it is out of date.
-        rendered: { startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias },
+        // What the main file was cut with, so the sheet can tell when it is out of date.
+        rendered: { startSec: main.startSec, endSec: main.endSec, cropBias: main.cropBias },
       },
       // A successful re-render must clear the previous failure.
       $unset: { error: '' },
@@ -72,8 +75,32 @@ async function finalizeRenderSuccess(
   );
 
   emitToUser(userId, 'clip-render-complete', {
-    clipId, url: updated?.url, size: rendered.size, aspectRatio: ASPECT_RATIO,
+    clipId, url: updated?.url, size: main.size, aspectRatio: main.aspect, aspects: renders.map((r) => r.aspect),
   });
+}
+
+/**
+ * Cuts every shape the clip needs from one downloaded source, keeping files
+ * already made with the same values. `made` collects temp files and new keys, for cleanup.
+ */
+async function renderAllShapes(
+  clip: IClip, sourcePath: string, cut: EffectiveClip, made: { paths: string[]; keys: string[] },
+): Promise<IClipRender[]> {
+  const existing = rendersOf(clip);
+  const renders: IClipRender[] = [];
+  for (const aspect of aspectsFor(clip)) {
+    const old = existing.find((r) => r.aspect === aspect);
+    if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION) { renders.push(old); continue; }
+    const rendered = await renderClip({ sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect });
+    made.paths.push(rendered.outputPath);
+    const { key, url } = await R2FileManager.uploadToR2(rendered.outputPath, 'video');
+    made.keys.push(key);
+    renders.push({
+      aspect, s3Key: key, url, size: rendered.size, width: rendered.width, height: rendered.height,
+      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION,
+    });
+  }
+  return renders;
 }
 
 /**
@@ -116,40 +143,31 @@ clipRenderQueue.process(async (job) => {
   // The person's adjusted start, end and crop when they set them, else the
   // suggestion. Read from the clip at run time, so a retry cuts the saved values.
   const cut = effectiveClip(clip);
-  const previousKey: string | undefined = clip.s3Key;
+  const previousKeys = rendersOf(clip).map((r) => r.s3Key);
 
   let localSource: string | null = null;
-  let renderedPath: string | null = null;
+  const made = { paths: [] as string[], keys: [] as string[] };
 
   try {
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'downloading' });
     localSource = await R2FileManager.downloadFromR2(track.s3Key);
 
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
-    const rendered = await renderClip({
-      sourcePath: localSource,
-      startSec: cut.startSec,
-      endSec: cut.endSec,
-      cropBias: cut.cropBias,
-    });
-    renderedPath = rendered.outputPath;
-
-    emitToUser(userId, 'clip-render-progress', { clipId, status: 'uploading' });
-    const { key, url } = await R2FileManager.uploadToR2(rendered.outputPath, 'video');
-    await finalizeRenderSuccess(clipId, userId, track.s3Bucket, rendered, key, url, cut);
-    // Made again after an adjustment: the earlier file is no longer reachable.
-    if (previousKey && previousKey !== key) {
-      await deleteObject(previousKey);
-    }
+    const renders = await renderAllShapes(clip, localSource, cut, made);
+    await finalizeRenderSuccess(clipId, userId, track.s3Bucket, renders);
+    // Made again after an adjustment, or a shape no longer chosen: the earlier files are no longer reachable.
+    const keep = new Set(renders.map((r) => r.s3Key));
+    for (const key of previousKeys) if (!keep.has(key)) await deleteObject(key);
 
     logger.info('Clip render complete', {
-      jobId: job.id, clipId, key, size: rendered.size,
+      jobId: job.id, clipId, aspects: renders.map((r) => r.aspect),
       startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias,
-      durationSec: Number(rendered.durationSec.toFixed(2)),
     });
-    return { success: true, clipId, key, size: rendered.size };
+    return { success: true, clipId, keys: renders.map((r) => r.s3Key) };
   } catch (error) {
     const message = (error as Error).message;
+    // Shapes uploaded before a later one failed are not attached to the clip; a retry makes them again.
+    for (const key of made.keys) await deleteObject(key);
     const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
     await handleRenderFailure(clipId, userId, message, isFinalAttempt);
     logger.error('Clip render failed', {
@@ -158,7 +176,7 @@ clipRenderQueue.process(async (job) => {
     throw error;
   } finally {
     if (localSource) await R2FileManager.deleteTempFile(localSource);
-    if (renderedPath) await R2FileManager.deleteTempFile(renderedPath);
+    for (const temp of made.paths) await R2FileManager.deleteTempFile(temp);
   }
 });
 

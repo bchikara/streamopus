@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { Limits, Range, Word } from '@/lib/clips/adjust';
+import type { AspectId, Target } from '@/lib/clips/platformFormats';
 
 /**
  * One clip in the review sheet: what to play, the words around it, and the
@@ -15,6 +16,9 @@ export interface ReviewClip {
   id: string; recordingId: string; title: string; status: string;
   suggested: Range; startSec: number; endSec: number; cropBias: number;
   adjusted: boolean; renderUpToDate: boolean;
+  /** Where it will be posted, and each shape it is made in (lib/clips/platformFormats). */
+  targets: Target[];
+  formats: Array<{ aspect: AspectId; made: boolean; upToDate: boolean }>;
 }
 export interface ReviewSource { trackId: string; width: number | null; height: number | null; durationSec: number }
 interface ReviewData {
@@ -22,7 +26,7 @@ interface ReviewData {
   limits: { minSec: number; maxSec: number };
   output: { aspect: string; aspectW: number; aspectH: number };
 }
-type Reply = { success?: boolean; message?: string; clip?: ReviewClip };
+type Reply = { success?: boolean; message?: string; clip?: ReviewClip; kept?: 'all' | 'start' | 'best' };
 type Patch = { startSec?: number; endSec?: number; cropBias?: number };
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -108,6 +112,31 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
     } else { setProblem(r.message ?? 'Could not reset this clip.'); setSave('error'); }
   }, [clipId, accept]);
 
+  /** New platforms: saved at once (a choice, not a drag), after any change still waiting. */
+  const setTargets = useCallback(async (targets: Target[]) => {
+    setData((d) => (d ? { ...d, clip: { ...d.clip, targets } } : d));
+    await send();
+    setSave('saving');
+    const r = (await api.patch(`/api/clips/${clipId}/formats`, { targets })) as Reply;
+    if (r.success && r.clip) { accept(r.clip); setProblem(''); setSave('saved'); }
+    else { setProblem(r.message ?? 'Could not save the formats.'); setSave('error'); }
+  }, [clipId, accept, send]);
+
+  /** Trim to fit the tightest chosen platform. Returns which part was kept, or null when it failed. */
+  const trimToFit = useCallback(async (): Promise<Reply['kept'] | null> => {
+    if (!(await send())) return null;
+    setSave('saving');
+    const r = (await api.post(`/api/clips/${clipId}/fit`, {})) as Reply;
+    if (r.success && r.clip) {
+      accept(r.clip);
+      setRangeState({ startSec: r.clip.startSec, endSec: r.clip.endSec });
+      setProblem(''); setSave('saved');
+      return r.kept ?? 'all';
+    }
+    setProblem(r.message ?? 'Could not trim this clip.'); setSave('error');
+    return null;
+  }, [clipId, accept, send]);
+
   const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data?.limits.maxSec ?? 180, takeSec: data?.source?.durationSec ?? 0 };
-  return { data, failed, retry, range, bias, save, problem, limits, setRange, setBias, reset, flush: send };
+  return { data, failed, retry, range, bias, save, problem, limits, setRange, setBias, reset, flush: send, setTargets, trimToFit };
 }

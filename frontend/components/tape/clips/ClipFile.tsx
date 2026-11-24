@@ -5,24 +5,34 @@ import { Download } from 'lucide-react';
 import { api } from '@/lib/api';
 import { BTN_SECONDARY } from '../ui';
 
-/** A made clip's file: asks for a short-lived link and saves it under the clip's name. */
-export function ClipDownload({ clipId, className = BTN_SECONDARY }: { clipId: string; className?: string }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
-  const get = async () => {
-    setState('busy');
-    const r = (await api.get(`/api/clips/${clipId}/download`)) as { success?: boolean; url?: string };
-    if (!r.success || !r.url) { setState('failed'); return; }
-    setState('idle');
+/**
+ * A made clip's files: asks for a short-lived link and saves it under the
+ * clip's name. One button per shape when it was made in several (Opus Clip
+ * and Riverside Magic Clips download each format on its own).
+ */
+export function ClipDownload({ clipId, shapes = [], className = BTN_SECONDARY }: { clipId: string; shapes?: string[]; className?: string }) {
+  const [state, setState] = useState<{ busy: string | null; failed: string | null }>({ busy: null, failed: null });
+  const get = async (shape: string) => {
+    setState({ busy: shape, failed: null });
+    const query = shape ? `?aspect=${encodeURIComponent(shape)}` : '';
+    const r = (await api.get(`/api/clips/${clipId}/download${query}`)) as { success?: boolean; url?: string };
+    if (!r.success || !r.url) { setState({ busy: null, failed: shape }); return; }
+    setState({ busy: null, failed: null });
     window.location.assign(r.url);
   };
+  const each = shapes.length > 1 ? shapes : [''];
   return (
-    <button type="button" onClick={() => { void get(); }} disabled={state === 'busy'} className={className}>
-      <Download size={14} aria-hidden /> {state === 'failed' ? 'Try the download again' : 'Download'}
-    </button>
+    <>
+      {each.map((shape) => (
+        <button key={shape || 'main'} type="button" data-shape={shape || undefined} onClick={() => { void get(shape); }} disabled={state.busy !== null} className={className}>
+          <Download size={14} aria-hidden /> {state.failed === shape ? 'Try the download again' : shape ? `Download ${shape}` : 'Download'}
+        </button>
+      ))}
+    </>
   );
 }
 
-export interface WatchedClip { id: string; status: string; startSec: number; endSec: number; renderUpToDate: boolean }
+export interface WatchedClip { id: string; status: string; startSec: number; endSec: number; renderUpToDate: boolean; formats?: Array<{ aspect: string; made: boolean }> }
 
 /**
  * While clips are being made, asks every few seconds how they are doing and

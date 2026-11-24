@@ -2,8 +2,10 @@ import { Request, Response } from 'express';
 import { Clip, type IClip } from '../models/Clip';
 import { Transcript } from '../models/Transcript';
 import { findClipSourceTrack } from '../services/clipSource';
+import { formatState, renderUpToDate, targetsOf } from '../services/clipFormatService';
+import { ASPECTS } from '../utils/platformFormats';
 import {
-  CLIP_MAX_SEC, CLIP_MIN_SEC, CONTEXT_SEC, OUTPUT_ASPECT,
+  CLIP_MAX_SEC, CLIP_MIN_SEC, CONTEXT_SEC,
   effectiveClip, validateCropBias, validateRange, wordsBetween,
 } from '../services/clipAdjustService';
 import { logger } from '../utils/logger';
@@ -18,12 +20,9 @@ import { logger } from '../utils/logger';
 
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{24}$/.test(v);
 
-/** The clip as the review sheet needs it: suggestion, current values, state of the file. */
-function present(clip: IClip) {
+/** The clip as the review sheet needs it: suggestion, current values, state of each file. */
+export function present(clip: IClip) {
   const now = effectiveClip(clip);
-  const r = clip.rendered;
-  const upToDate = clip.status !== 'ready' || !r
-    || (r.startSec === now.startSec && r.endSec === now.endSec && r.cropBias === now.cropBias);
   return {
     id: String(clip._id),
     recordingId: String(clip.recordingId),
@@ -36,8 +35,12 @@ function present(clip: IClip) {
     cropBias: now.cropBias,
     adjusted: now.adjusted,
     /** False when a ready file was cut with older values than the ones shown. */
-    renderUpToDate: upToDate,
+    renderUpToDate: renderUpToDate(clip),
     aspectRatio: clip.aspectRatio ?? null,
+    /** Where it will be posted and in which shape (the vertical default when never chosen). */
+    targets: targetsOf(clip),
+    /** Each shape it needs: made yet, and cut with the current values. */
+    formats: formatState(clip),
   };
 }
 
@@ -92,7 +95,8 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
         : null,
       words,
       limits: { minSec: CLIP_MIN_SEC, maxSec: CLIP_MAX_SEC },
-      output: { aspect: OUTPUT_ASPECT.label, aspectW: OUTPUT_ASPECT.w, aspectH: OUTPUT_ASPECT.h },
+      // The main shape; `clip.formats` lists every shape it is made in.
+      output: (() => { const a = ASPECTS[formatState(clip)[0]?.aspect ?? '9:16']; return { aspect: a.id, aspectW: a.w, aspectH: a.h }; })(),
     });
   } catch (error) {
     logger.error('GET /api/clips/:id/review failed', { error: (error as Error).message });

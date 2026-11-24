@@ -8,6 +8,7 @@ import {
   renderClipById,
   getClipDownloadUrl,
 } from '../controllers/clipController';
+import { fitClipToFormats, setClipFormats } from '../controllers/clipFormatController';
 import { adjustClip, getClip, getClipReview, resetClipAdjust, setCropForRecording } from '../controllers/clipAdjustController';
 
 const router = Router();
@@ -36,10 +37,16 @@ router.patch('/:id/adjust', protect, adjustClip);
 // DELETE /api/clips/:id/adjust — back to the suggestion
 router.delete('/:id/adjust', protect, resetClipAdjust);
 
-// POST /api/clips/:id/render — cut the kept clip to a real 9:16 file
+// PATCH /api/clips/:id/formats — the platforms it will be posted to, and their shapes
+router.patch('/:id/formats', protect, setClipFormats);
+
+// POST /api/clips/:id/fit — Trim to fit the tightest chosen platform
+router.post('/:id/fit', protect, fitClipToFormats);
+
+// POST /api/clips/:id/render — cut the kept clip in every shape its platforms need
 router.post('/:id/render', protect, heavyWorkLimiter, renderClipById);
 
-// GET /api/clips/:id/download — short-lived signed URL for a rendered clip
+// GET /api/clips/:id/download?aspect=1:1 — short-lived signed URL for a rendered clip (the main file without aspect)
 router.get('/:id/download', protect, getClipDownloadUrl);
 
 export default router;

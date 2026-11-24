@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { ASPECT_ORDER, PLATFORMS, type Target } from '../utils/platformFormats';
 
 /**
  * A candidate short-form cut detected inside a Recording.
@@ -33,6 +34,20 @@ export interface IClipSignals {
   durationSec: number;
   /** Points added because the host marked a moment in or beside this window. Absent when none. */
   markBoost?: number;
+}
+
+/** One made file of a clip, in one shape, and what it was cut with. */
+export interface IClipRender {
+  aspect: string;
+  s3Key: string;
+  url: string;
+  size: number;
+  width: number;
+  height: number;
+  startSec: number;
+  endSec: number;
+  cropBias: number;
+  rendererVersion: string;
 }
 
 export interface IClip extends Document {
@@ -85,6 +100,10 @@ export interface IClip extends Document {
   size?: number;
   /** Aspect the clip was rendered for, e.g. '9:16' (Shorts/Reels/TikTok). */
   aspectRatio?: string;
+  /** Where the person will post it and in which shape (utils/platformFormats). Absent: the vertical default. */
+  targets?: Target[];
+  /** One file per shape the targets need. `s3Key`/`url`/`rendered` above mirror the main one. */
+  renders?: IClipRender[];
 
   error?: string;
 
@@ -147,6 +166,28 @@ const ClipSchema = new Schema<IClip>(
     url: { type: String },
     size: { type: Number },
     aspectRatio: { type: String },
+    targets: {
+      type: [new Schema({
+        platform: { type: String, enum: PLATFORMS.map((p) => p.id), required: true },
+        aspect: { type: String, enum: [...ASPECT_ORDER], required: true },
+      }, { _id: false })],
+      default: undefined,
+    },
+    renders: {
+      type: [new Schema({
+        aspect: { type: String, enum: [...ASPECT_ORDER], required: true },
+        s3Key: { type: String, required: true },
+        url: { type: String, required: true },
+        size: { type: Number, required: true },
+        width: { type: Number, required: true },
+        height: { type: Number, required: true },
+        startSec: { type: Number, required: true },
+        endSec: { type: Number, required: true },
+        cropBias: { type: Number, required: true },
+        rendererVersion: { type: String, required: true },
+      }, { _id: false })],
+      default: undefined,
+    },
 
     error: { type: String },
 
