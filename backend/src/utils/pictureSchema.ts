@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { cleanBackground } from './background';
 import { cleanFollow, isSteady } from './keepInFrame';
+import { cleanLook } from './looks';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture, type PersonPicture, type PictureCrop } from './picture';
 
 /**
@@ -51,6 +52,9 @@ export function sanitizePicture(v: unknown, kind: 'camera' | 'screen' = 'camera'
   // A background is for a camera only (utils/background.ts).
   const bg = kind === 'camera' ? cleanBackground(v.bg) : undefined;
   if (bg) p.bg = bg;
+  // A look is for a camera only (utils/looks.ts): a screen's text and slides keep their own colours.
+  const look = kind === 'camera' ? cleanLook(v.look) : undefined;
+  if (look) p.look = look;
   if (isSteady(v.steady)) p.steady = v.steady;
   const follow = cleanFollow(v.follow);
   if (follow) p.follow = follow;
