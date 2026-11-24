@@ -46,6 +46,8 @@ export interface Deck { el: HTMLMediaElement; gain: GainNode | null; /** Where i
 export class AudioGraph {
   readonly ctx: AudioContext | null;
   readonly speech: GainNode | null = null;
+  /** The people's channels, before `speech`: clip volume and fades are written on its gain (clipSound.ts). */
+  readonly clips: GainNode | null = null;
   readonly ducked: GainNode | null = null;
   readonly plain: GainNode | null = null;
   readonly sounds: GainNode | null = null;
@@ -59,6 +61,8 @@ export class AudioGraph {
     const ctx = this.ctx;
     if (!ctx) { this.ready = Promise.resolve(false); return; }
     this.speech = ctx.createGain();
+    this.clips = ctx.createGain();
+    this.clips.connect(this.speech);
     this.ducked = ctx.createGain();
     this.plain = ctx.createGain();
     this.sounds = ctx.createGain();
@@ -132,7 +136,7 @@ export class Channel {
   private volume = 1;
 
   constructor(readonly spec: ChannelSpec, private graph: AudioGraph, private onError: () => void) {
-    if (graph.ctx && graph.speech && spec.audible) { this.out = graph.ctx.createGain(); graph.route(this.out, graph.speech); }
+    if (graph.ctx && graph.speech && spec.audible) { this.out = graph.ctx.createGain(); graph.route(this.out, graph.clips ?? graph.speech); }
     this.decks.push(this.makeDeck(true));
   }
 

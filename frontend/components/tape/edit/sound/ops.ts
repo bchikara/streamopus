@@ -1,4 +1,5 @@
-import type { EditDoc, EditSound } from '@/lib/edit/doc';
+import { rangeAt, type EditDoc, type EditSound } from '@/lib/edit/doc';
+import { isTakeSound } from '@/lib/edit/clipAudio';
 import { addBookend, addSound, copySound, loopUntil, MAX_SOUNDS, removeSound, splitSound, type SoundAsset } from '@/lib/edit/sounds';
 import { timecode } from '@/lib/edit/timeline';
 import type { Editor } from '../editor';
@@ -14,8 +15,14 @@ export const SOUND_PANEL = 'sound';
 const FULL = `An edit can hold up to ${MAX_SOUNDS} sounds. Delete one first.`;
 
 export const findSound = (editor: Editor, id: string) => editor.store.doc.sounds.find((s) => s.id === id);
-/** How long the sound's file is (for trimming): from the library, else as far as it is used. */
-export const fileLength = (s: EditSound) => soundBySrc(s.src)?.duration ?? s.end;
+/**
+ * How long the sound's file is (for trimming): from the library, else as far as it is used. A detached
+ * clip sound (lib/edit/clipAudio.ts) may reach to the end of its source, given the editor.
+ */
+export function fileLength(s: EditSound, editor?: Editor): number {
+  if (isTakeSound(s)) return editor ? rangeAt(editor.store.doc, editor.source.duration, s.start).end : s.end;
+  return soundBySrc(s.src)?.duration ?? s.end;
+}
 
 export function pickSound(editor: Editor, id: string, seek = false): void {
   editor.select({ kind: 'sound', id });

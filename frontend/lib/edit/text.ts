@@ -23,7 +23,7 @@
  * Checked by lib/edit/__checks__/text.check.mjs.
  */
 
-import { MIN_CLIP_SEC, newClipId, rangesOf, round3, spans, SOURCE_STRIDE, type EditClip, type EditDoc } from './doc';
+import { joinClips, MIN_CLIP_SEC, newClipId, pieceAudio, rangesOf, round3, spans, SOURCE_STRIDE, type EditClip, type EditDoc } from './doc';
 
 export interface TextWord { start: number; end: number; text: string; confidence?: number; speaker?: string }
 
@@ -209,9 +209,9 @@ export function cutSource(doc: EditDoc, start: number, end: number): EditDoc | n
   for (const c of doc.clips) {
     if (c.end <= start + EPS || c.start >= end - EPS) { out.push(c); continue; }
     changed = true;
-    const head: EditClip = { id: c.id, start: c.start, end: round3(start) };
+    const head: EditClip = { id: c.id, start: c.start, end: round3(start), ...pieceAudio(c.audio, true, false) };
     const hasHead = start > c.start + EPS && keepable(head);
-    const tail: EditClip = { id: hasHead ? newClipId() : c.id, start: round3(end), end: c.end };
+    const tail: EditClip = { id: hasHead ? newClipId() : c.id, start: round3(end), end: c.end, ...pieceAudio(c.audio, !hasHead, true) };
     if (hasHead) out.push(head);
     if (end < c.end - EPS && keepable(tail)) out.push(tail);
   }
@@ -240,7 +240,7 @@ function restorePiece(doc: EditDoc, start: number, end: number): EditDoc {
   const clips = [...doc.clips];
   const i = clips.findIndex((c) => Math.abs(c.end - start) <= EPS);
   const j = clips.findIndex((c) => Math.abs(c.start - end) <= EPS);
-  if (i >= 0 && j === i + 1) clips.splice(i, 2, { id: clips[i].id, start: clips[i].start, end: clips[j].end });
+  if (i >= 0 && j === i + 1) clips.splice(i, 2, joinClips(clips[i], clips[j]));
   else if (i >= 0) clips[i] = { ...clips[i], end: round3(end) };
   else if (j >= 0) clips[j] = { ...clips[j], start: round3(start) };
   else {

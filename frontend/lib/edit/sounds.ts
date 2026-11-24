@@ -17,7 +17,7 @@
  * Checked by lib/edit/__checks__/sounds.check.mjs.
  */
 
-import { editedToSource, round3, spans, totalLength, MIN_CLIP_SEC, type EditDoc, type EditSound } from './doc';
+import { editedToSource, round3, spans, totalLength, MIN_CLIP_SEC, SOURCE_STRIDE, TAKE_SOUND, type EditDoc, type EditSound } from './doc';
 
 export const MUSIC_VOLUME = 0.15;
 export const EFFECT_VOLUME = 1;
@@ -49,8 +49,11 @@ export const soundEnd = (s: EditSound) => round3(s.at + s.end - s.start);
 export const isMuted = (s: EditSound) => s.volume === 0 && s.unmuteTo !== undefined;
 export const kindOfSound = (s: EditSound): SoundKind => s.kind ?? (soundLength(s) >= MUSIC_FROM_SEC ? 'music' : 'effect');
 export const kindForLength = (sec: number): SoundKind => (sec >= MUSIC_FROM_SEC ? 'music' : 'effect');
-/** True when the sound is kept with a moment that was cut (it is silent). */
-export const isParked = (doc: EditDoc, s: EditSound) => s.anchor !== undefined && s.at >= totalLength(doc) - EPS;
+/** True when the sound is kept with a moment that was cut (it is silent). A detached clip sound is never parked (lib/edit/clipAudio.ts). */
+export const isParked = (doc: EditDoc, s: EditSound) => s.src !== TAKE_SOUND && s.anchor !== undefined && s.at >= totalLength(doc) - EPS;
+
+/** True when a SOURCE moment is in some clip. */
+const kept = (doc: EditDoc, anchor: number) => doc.clips.some((c) => anchor >= c.start - EPS && anchor < c.end - EPS);
 
 /** Where a SOURCE moment plays (EDITED seconds); the end of the edit when it was cut. Mirrors the server's `anchoredAt`. */
 export function anchoredAt(doc: EditDoc, anchor: number): number {
@@ -64,6 +67,8 @@ export function reanchor(doc: EditDoc): EditDoc {
   let changed = false;
   const sounds = doc.sounds.map((s) => {
     if (s.anchor === undefined) return s;
+    // A detached clip sound whose picture was cut away stays where it is (it is the sound being kept).
+    if (s.src === TAKE_SOUND && !kept(doc, s.anchor)) return s;
     const at = anchoredAt(doc, s.anchor);
     if (Math.abs(at - s.at) < EPS) return s;
     changed = true;
@@ -119,7 +124,8 @@ export function trimSound(doc: EditDoc, id: string, edge: 'start' | 'end', edite
   if (!s) return null;
   let next: EditSound;
   if (edge === 'start') {
-    const lo = Math.max(0, s.start - s.at);
+    // A detached clip sound never starts before its own source (lib/edit/doc.ts SOURCE_STRIDE slots).
+    const lo = Math.max(s.src === TAKE_SOUND ? Math.floor((s.start + EPS) / SOURCE_STRIDE) * SOURCE_STRIDE : 0, s.start - s.at);
     const start = round3(clamp(s.start + (edited - s.at), lo, s.end - MIN_CLIP_SEC));
     const at = round3(s.at + (start - s.start));
     next = { ...s, start, at, ...(s.anchor !== undefined ? { anchor: round3(editedToSource(doc, at)) } : {}) };
@@ -170,7 +176,7 @@ export function setMuted(doc: EditDoc, id: string, muted: boolean): EditDoc | nu
   if (!s || muted === isMuted(s)) return null;
   if (muted) return replace(doc, id, { ...s, volume: 0, unmuteTo: s.volume });
   const { unmuteTo, ...rest } = s;
-  return replace(doc, id, { ...rest, volume: unmuteTo && unmuteTo > 0 ? unmuteTo : kindOfSound(s) === 'music' ? MUSIC_VOLUME : EFFECT_VOLUME });
+  return replace(doc, id, { ...rest, volume: unmuteTo && unmuteTo > 0 ? unmuteTo : s.src !== TAKE_SOUND && kindOfSound(s) === 'music' ? MUSIC_VOLUME : EFFECT_VOLUME });
 }
 
 export function setFade(doc: EditDoc, id: string, which: 'in' | 'out', sec: number): EditDoc | null {
@@ -261,8 +267,8 @@ export function gainAt(s: EditSound, into: number): number {
   return Math.max(0, g) * s.volume;
 }
 
-/** The sounds heard at all, as the exporter decides (backend/src/services/export/planAudio.ts plannedSounds). */
+/** The added sounds heard at all, as the exporter decides (backend/src/services/export/planAudio.ts plannedSounds). Detached clip sounds are played apart (clipAudio.ts heardTakeSounds). */
 export function heardSounds(doc: EditDoc): EditSound[] {
   const total = totalLength(doc);
-  return doc.sounds.filter((s) => s.at < total && s.volume > 0 && s.end > s.start);
+  return doc.sounds.filter((s) => s.src !== TAKE_SOUND && s.at < total && s.volume > 0 && s.end > s.start);
 }

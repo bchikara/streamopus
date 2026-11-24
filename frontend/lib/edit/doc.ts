@@ -17,7 +17,13 @@ import type { EditTransition, TransitionLook } from './transitions';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
-export interface EditClip { id: string; start: number; end: number }
+export interface EditClip { id: string; start: number; end: number; /** The clip's own sound (lib/edit/clipAudio.ts); absent when untouched. */ audio?: ClipAudio }
+/**
+ * A clip's sound: `volume` 0..2 (1 when not set) on everyone heard in it, fades in and out at its
+ * edges in EDITED seconds, and `detached` when its sound was turned into a row of its own (a sound
+ * with `src` TAKE_SOUND); the clip then plays its picture only.
+ */
+export interface ClipAudio { volume?: number; fadeIn?: number; fadeOut?: number; detached?: boolean }
 export interface EditPerson {
   hidden?: boolean; muted?: boolean; /** 0..2, 1 when not set. */ volume?: number;
   /** Colour and framing of their camera and shared screen (lib/edit/picture.ts); absent when untouched. */ camera?: Picture; screen?: Picture;
@@ -34,7 +40,12 @@ export interface EditOverlay { id: string; start: number; end: number; layer: La
  * An added sound (lib/edit/sounds.ts): `at` is EDITED seconds, `start`/`end` are seconds inside its file.
  * `anchor` (SOURCE seconds) keeps it with that moment of the take; `unmuteTo` is present while muted (volume 0).
  */
-export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean; kind?: 'music' | 'effect'; anchor?: number; unmuteTo?: number }
+export interface EditSound { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean; kind?: 'music' | 'effect'; anchor?: number; unmuteTo?: number; /** A detached clip sound (src TAKE_SOUND): the clip it came from. */ clip?: string }
+/**
+ * `src` of a sound that is the take's own voices (a clip's detached sound): `start`/`end` are then
+ * SOURCE seconds, everyone in that source heard with their person mix (lib/edit/clipAudio.ts).
+ */
+export const TAKE_SOUND = 'take';
 export interface EditDoc {
   v: 1;
   format: EditFormat;
@@ -150,7 +161,19 @@ export function sourceToEdited(doc: EditDoc, source: number): number | null {
 
 const withClips = (doc: EditDoc, clips: EditClip[]): EditDoc => ({ ...doc, clips });
 const keepable = (c: EditClip) => round3(c.end - c.start) >= MIN_CLIP_SEC;
-const tidy = (c: EditClip): EditClip => ({ id: c.id, start: round3(c.start), end: round3(c.end) });
+const tidy = (c: EditClip): EditClip => ({ id: c.id, start: round3(c.start), end: round3(c.end), ...(c.audio ? { audio: c.audio } : {}) });
+
+/**
+ * A clip's sound settings for one piece of it after a cut: the volume and a detached state go to
+ * every piece; the fade in stays on the piece that keeps the start, the fade out on the one that keeps the end.
+ */
+export function pieceAudio(a: ClipAudio | undefined, keepsStart: boolean, keepsEnd: boolean): { audio?: ClipAudio } {
+  if (!a) return {};
+  const out: ClipAudio = { ...a };
+  if (!keepsStart) delete out.fadeIn;
+  if (!keepsEnd) delete out.fadeOut;
+  return Object.keys(out).length ? { audio: out } : {};
+}
 
 /** Cuts the clip under an edited time in two. Null when that would leave a piece too short to keep (at or beside an edge). */
 export function splitAt(doc: EditDoc, edited: number): EditDoc | null {
@@ -159,7 +182,7 @@ export function splitAt(doc: EditDoc, edited: number): EditDoc | null {
   const at = round3(hit.source);
   if (at - hit.clip.start < MIN_CLIP_SEC || hit.clip.end - at < MIN_CLIP_SEC) return null;
   const clips = [...doc.clips];
-  clips.splice(hit.index, 1, { id: hit.clip.id, start: hit.clip.start, end: at }, { id: newClipId(), start: at, end: hit.clip.end });
+  clips.splice(hit.index, 1, { id: hit.clip.id, start: hit.clip.start, end: at, ...pieceAudio(hit.clip.audio, true, false) }, { id: newClipId(), start: at, end: hit.clip.end, ...pieceAudio(hit.clip.audio, false, true) });
   return withClips(doc, clips);
 }
 
@@ -175,8 +198,8 @@ export function deleteRange(doc: EditDoc, from: number, to: number): EditDoc | n
   const out: EditClip[] = [];
   for (const s of spans(doc)) {
     if (s.to <= a + EPS || s.from >= b - EPS) { out.push(s.clip); continue; }
-    const head = { id: s.clip.id, start: s.clip.start, end: s.clip.start + (a - s.from) };
-    const tail = { id: a > s.from + EPS ? newClipId() : s.clip.id, start: s.clip.start + (b - s.from), end: s.clip.end };
+    const head = { id: s.clip.id, start: s.clip.start, end: s.clip.start + (a - s.from), ...pieceAudio(s.clip.audio, true, false) };
+    const tail = { id: a > s.from + EPS ? newClipId() : s.clip.id, start: s.clip.start + (b - s.from), end: s.clip.end, ...pieceAudio(s.clip.audio, !(a > s.from + EPS), true) };
     if (a > s.from + EPS && keepable(head)) out.push(tidy(head));
     if (b < s.to - EPS && keepable(tail)) out.push(tidy(tail));
   }
@@ -265,7 +288,7 @@ export function restoreSection(doc: EditDoc, start: number, end: number): EditDo
   const i = doc.clips.findIndex((c) => Math.abs(c.end - start) <= EPS);
   const j = doc.clips.findIndex((c) => Math.abs(c.start - end) <= EPS);
   const clips = [...doc.clips];
-  if (i >= 0 && j === i + 1) clips.splice(i, 2, { id: clips[i].id, start: clips[i].start, end: clips[j].end });
+  if (i >= 0 && j === i + 1) clips.splice(i, 2, joinClips(clips[i], clips[j]));
   else if (i >= 0) clips[i] = { ...clips[i], end: round3(end) };
   else if (j >= 0) clips[j] = { ...clips[j], start: round3(start) };
   else {
@@ -273,6 +296,15 @@ export function restoreSection(doc: EditDoc, start: number, end: number): EditDo
     clips.splice(at < 0 ? clips.length : at, 0, { id: newClipId(), start: round3(start), end: round3(end) });
   }
   return withClips(doc, clips);
+}
+
+/** Two pieces of a clip joined again (`b` follows `a` in the take): one clip with the first's sound settings and the second's fade out. */
+export function joinClips(a: EditClip, b: EditClip): EditClip {
+  const { audio: _a, ...rest } = a;
+  const out: ClipAudio = { ...a.audio };
+  delete out.fadeOut;
+  if (b.audio?.fadeOut !== undefined) out.fadeOut = b.audio.fadeOut;
+  return { ...rest, end: b.end, ...(Object.keys(out).length ? { audio: out } : {}) };
 }
 
 /** The layout showing at a source time: the last entry at or before it (a grid when there is none). */

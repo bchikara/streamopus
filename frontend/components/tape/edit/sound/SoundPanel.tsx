@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { Loader2, Music, Pause, Play, Upload, VolumeX, Zap } from 'lucide-react';
+import { Loader2, Mic, Music, Pause, Play, Upload, VolumeX, Zap } from 'lucide-react';
+import { isTakeSound } from '@/lib/edit/clipAudio';
+import { ClipSoundCard } from './ClipSoundCard';
 import type { LibrarySound } from '@/lib/edit/soundsApi';
 import { ACCEPT_AUDIO, deleteSound as deleteFromLibrary } from '@/lib/edit/soundsApi';
 import { isMuted, isParked, kindOfSound, soundLength } from '@/lib/edit/sounds';
@@ -81,7 +83,7 @@ function InEdit({ editor }: { editor: Editor }) {
       <ul className={`${LIST_CARD} overflow-hidden !rounded-[16px]`}>
         {[...doc.sounds].sort((a, b) => a.at - b.at).map((s) => {
           const on = selection?.kind === 'sound' && selection.id === s.id;
-          const Icon = kindOfSound(s) === 'music' ? Music : Zap;
+          const Icon = isTakeSound(s) ? Mic : kindOfSound(s) === 'music' ? Music : Zap;
           const parked = isParked(doc, s);
           return (
             <li key={s.id}>
@@ -107,6 +109,7 @@ export function SoundPanel({ editor }: { editor: Editor }) {
   const [open, setOpen] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const picked = selection?.kind === 'sound' ? store.doc.sounds.find((s) => s.id === selection.id) : undefined;
+  const clip = selection?.kind === 'clip' ? store.doc.clips.find((c) => c.id === selection.id) : undefined;
   const send = (files: File[]) => {
     if (files.length === 0) return;
     setProblem('');
@@ -116,6 +119,7 @@ export function SoundPanel({ editor }: { editor: Editor }) {
   return (
     <div className="flex min-h-full flex-col" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={drop}>
       <div className="space-y-3 p-3">
+        {clip && <ClipSoundCard key={clip.id} editor={editor} clip={clip} />}
         <CleanSoundCard editor={editor} />
         <input ref={input} type="file" multiple accept={ACCEPT_AUDIO} data-testid="edit-sound-file" className="sr-only" tabIndex={-1} onChange={(e) => { send(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         <button type="button" onClick={() => input.current?.click()} className={`${BTN_PRIMARY_SM} w-full`}><Upload size={15} aria-hidden /> Upload music or a sound</button>
