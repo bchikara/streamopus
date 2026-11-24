@@ -11,6 +11,7 @@ import { deleteSound, SOUND_PANEL, splitSoundAtPlayhead } from '../sound/ops';
 import type { TimelineView } from './useTimelineView';
 import { VoiceoverButton } from '../voiceover/VoiceoverButton';
 import { SpeedTools } from '../speed/SpeedMenu';
+import { ImageTools } from '../images/ImageTools';
 
 /** The timeline's tools: split, delete, what is selected, and zoom. */
 
@@ -27,7 +28,7 @@ function describe(editor: Editor): string {
   const all = spans(store.doc);
   const hit = all.find((s) => s.clip.id === selection.id);
   if (!hit) return '';
-  const how = isFreeze(hit.clip) ? ', freeze frame' : `${speedOf(hit.clip) !== 1 ? `, ${speedLabel(speedOf(hit.clip))}` : ''}${isReversed(hit.clip) ? ', reversed' : ''}`;
+  const how = editor.sources.at(hit.clip.start).source?.still ? ', picture' : isFreeze(hit.clip) ? ', freeze frame' : `${speedOf(hit.clip) !== 1 ? `, ${speedLabel(speedOf(hit.clip))}` : ''}${isReversed(hit.clip) ? ', reversed' : ''}`;
   return `Clip ${hit.index + 1} of ${all.length} selected (${spoken(clipLength(hit.clip))}${how})`;
 }
 
@@ -43,6 +44,7 @@ export function Toolbar({ editor, view }: { editor: Editor; view: TimelineView }
       <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
       {selection?.kind === 'clip' && <button type="button" data-testid="edit-clip-sound-open" onClick={() => editor.show(SOUND_PANEL)} title="Volume, fades and detach for this clip's sound" className={TOOL}><Volume2 size={14} aria-hidden /> Sound</button>}
       <SpeedTools editor={editor} />
+      <ImageTools editor={editor} />
       <button type="button" onClick={editor.addSource} title="Add a title, image, video or widget at the playhead" className={TOOL}><Plus size={14} aria-hidden /> Add</button>
       <VoiceoverButton editor={editor} />
       <p role="status" data-testid="edit-selection" className="min-w-0 truncate text-[13px] tabular-nums text-[#4A4E55]">{describe(editor)}</p>

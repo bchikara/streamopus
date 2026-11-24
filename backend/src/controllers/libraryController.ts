@@ -72,7 +72,8 @@ async function loadLibrary(userId: string, showId?: string) {
   const projects = await Project.find({ userId }).select('name').lean<{ _id: Id; name: string }[]>();
   const showName = new Map(projects.map((p) => [String(p._id), p.name]));
   const projectIds = showId ? projects.filter((p) => String(p._id) === showId).map((p) => p._id) : projects.map((p) => p._id);
-  const recs = await Recording.find({ projectId: { $in: projectIds } })
+  // Pictures added in the editor (Recording.still) are editor media, not takes.
+  const recs = await Recording.find({ projectId: { $in: projectIds }, still: { $exists: false } })
     .select('projectId sessionId name duration status thumbnail audioOnly createdAt prep')
     .sort({ createdAt: -1 }).limit(MAX_RECORDINGS).lean<RecLean[]>();
   const recIds = recs.map((r) => r._id);

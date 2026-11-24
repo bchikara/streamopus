@@ -9,6 +9,7 @@ import type { Setup } from '@/components/tape/setups/api';
 import { kitFrom, type EditorKit } from '@/components/tape/edit/overlays/kit';
 import { OverlayLayer, drawn } from '@/components/tape/edit/overlays/OverlayStage';
 import { frameOf, MotionBox } from '@/components/tape/edit/overlays/MotionBox';
+import { keyedLayer } from '@/lib/edit/overlayKeys';
 import { typed, type MotionFrame } from '@/lib/edit/overlayMotion';
 import { captionKeys, cuesOf, ExportCaptions, type CaptionPayload } from './captions';
 
@@ -113,8 +114,10 @@ function Canvas({ payload, kit, items, captionAt }: { payload: Payload; kit: Edi
       <link rel="stylesheet" href={fontsHref(kit.brand, fonts)} />
       <div className="absolute inset-0">
         {items.map((item) => {
-          const o = byId.get(item.id);
-          if (!o) return null;
+          const found = byId.get(item.id);
+          if (!found) return null;
+          // Keyframes place it at the planned clock (the preview's OverlayStage rule); its animation is drawn on top.
+          const o = found.keys?.length ? { ...found, layer: keyedLayer(found, item.anim?.at ?? item.clockMs / 1000) } : found;
           return (
             <div key={`${item.id}:${item.run}`} data-export-item={item.id} className="absolute inset-0">
               <Moving o={o} item={item} format={payload.format}>{(frame) => <OverlayLayer layer={typed(layerOf(o, item), frame)} tenths={item.tenths} brand={kit.brand} scenes={scenesAt(kit.drawable, item.tenths / 10)} format={payload.format} mode="live" />}</Moving>

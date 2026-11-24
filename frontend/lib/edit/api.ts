@@ -12,6 +12,8 @@ export interface SourcePerson { id: string; name: string; host?: boolean; video?
 export interface EditSource {
   recordingId: string; sessionKey: string; title: string; /** The show's name. */ show?: string; /** Length of the take, seconds. */ duration: number;
   audioOnly: boolean; hasTranscript: boolean; people: SourcePerson[]; program?: MediaRef;
+  /** A picture added for the editor: its file and size; it has no people (backend services/stillRecording.ts). */
+  still?: MediaRef & { width: number; height: number };
 }
 /** `docHash` changes only when the document does (a rename keeps it); `lastSave` is the id the editor gave the save that stored this. */
 export interface Edit { id: string; name: string; recordingId: string; rev: number; docHash: string; doc: EditDoc; updatedAt: string; lastSave?: string }
@@ -37,12 +39,28 @@ export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSo
 export interface BinItem {
   id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; audioOnly: boolean; own: boolean;
   state: 'preparing' | 'editable' | 'error'; progress?: number; error?: string;
+  /** A picture: its size. */ still?: { width: number; height: number };
 }
 
 /** The show's takes and files, newest first; null when they could not be loaded. */
 export async function loadBin(editId: string): Promise<{ showId: string; items: BinItem[] } | null> {
   const r = (await api.get(`/api/edits/${editId}/bin`)) as Reply<{ showId: string; items: BinItem[] }>;
   return r.success && Array.isArray(r.items) && r.showId ? { showId: r.showId, items: r.items } : null;
+}
+
+/** Adds a picture (JPG, PNG, WebP, HEIC) to the edit's show; its bin row, or why it was refused. */
+export async function uploadImage(editId: string, file: File): Promise<{ item: BinItem } | { message: string }> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('name', file.name);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/edits/${editId}/images`, { method: 'POST', credentials: 'include', body: form });
+    const r = (await res.json().catch(() => ({}))) as Reply<{ item: BinItem }>;
+    if (res.ok && r.success && r.item) return { item: r.item };
+    return { message: r.message || 'The picture did not upload. Try again.' };
+  } catch {
+    return { message: 'The picture did not upload. Check the connection and try again.' };
+  }
 }
 
 /** What a take or file of the show plays, to add it to the edit; a reason when it cannot be added (yet). */

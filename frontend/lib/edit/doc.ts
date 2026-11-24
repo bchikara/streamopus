@@ -15,6 +15,7 @@ import type { EditCaptions } from './captionLook';
 import type { EditZoom, PersonPicture, Picture } from './picture';
 import type { EditTransition, TransitionLook } from './transitions';
 import { clampFreeze, editedLength, isFreeze, isReversed, offsetAt, partOf, sourceAt, speedOf } from './clipTime';
+import type { ImageLook, OverlayKey } from './keyframes';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
@@ -22,8 +23,9 @@ export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen
  * A kept stretch of a source. `speed` (0.25-4), `reverse` and `hold` (a freeze frame of the moment `start`,
  * `end` equal to it, held `hold` seconds) are only present when used: lib/edit/clipTime.ts.
  * `audio`: the clip's own sound (lib/edit/clipAudio.ts); absent when untouched.
+ * `image`: on a clip of an image source (a `hold` clip on its slot), Fit or Fill and Ken Burns (lib/edit/keyframes.ts); absent when Fit and still.
  */
-export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio }
+export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio; image?: ImageLook }
 /**
  * A clip's sound: `volume` 0..2 (1 when not set) on everyone heard in it, fades in and out at its
  * edges in EDITED seconds, and `detached` when its sound was turned into a row of its own (a sound
@@ -41,7 +43,8 @@ export type MotionKind = 'fade' | 'rise' | 'slide' | 'pop' | 'wipe' | 'typewrite
 export type MotionDir = 'left' | 'right' | 'top' | 'bottom';
 /** An entry or exit animation (lib/edit/overlayMotion.ts): `sec` long, `dir` for slide and wipe. */
 export interface OverlayMotion { kind: MotionKind; sec: number; dir?: MotionDir }
-export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion }
+/** `keys`: keyframes of its place, size, rotation and opacity on its own clock (lib/edit/keyframes.ts); absent when there are none. */
+export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion; keys?: OverlayKey[] }
 /**
  * An added sound (lib/edit/sounds.ts): `at` is EDITED seconds, `start`/`end` are seconds inside its file.
  * `anchor` (SOURCE seconds) keeps it with that moment of the take; `unmuteTo` is present while muted (volume 0).
@@ -193,6 +196,19 @@ export function withPieceAudio<T extends EditClip>(piece: T, a: ClipAudio | unde
   return { ...rest, ...pieceAudio(a, keepsStart, keepsEnd) } as T;
 }
 
+/**
+ * The part of an image clip's Ken Burns a piece of it shows (`from`..`to` EDITED seconds into it), so a split or a
+ * cut inside a moving image does not start its motion again. A still image is unchanged.
+ */
+export function withPieceImage<T extends EditClip>(piece: T, whole: EditClip, from: number, to: number): T {
+  const look = whole.image;
+  const len = clipLength(whole);
+  if (!look?.from || !look.to || !(len > 0)) return piece;
+  const [a, b] = look.part ?? [0, 1];
+  const at = (x: number) => Math.round((a + ((b - a) * Math.min(len, Math.max(0, x))) / len) * 1e6) / 1e6;
+  return { ...piece, image: { ...look, part: [at(from), at(to)] } };
+}
+
 /** Cuts the clip under an edited time in two. Null when that would leave a piece too short to keep (at or beside an edge). */
 export function splitAt(doc: EditDoc, edited: number): EditDoc | null {
   const hit = locate(doc, edited);
@@ -203,7 +219,7 @@ export function splitAt(doc: EditDoc, edited: number): EditDoc | null {
   const tail = { ...partOf(hit.clip, off, len), id: newClipId() };
   if (!keepable(head) || !keepable(tail) || off < MIN_CLIP_SEC - EPS || len - off < MIN_CLIP_SEC - EPS) return null;
   const clips = [...doc.clips];
-  clips.splice(hit.index, 1, withPieceAudio(head, hit.clip.audio, true, false), withPieceAudio(tail, hit.clip.audio, false, true));
+  clips.splice(hit.index, 1, withPieceImage(withPieceAudio(head, hit.clip.audio, true, false), hit.clip, 0, off), withPieceImage(withPieceAudio(tail, hit.clip.audio, false, true), hit.clip, off, len));
   return withClips(doc, clips);
 }
 
@@ -219,8 +235,8 @@ export function deleteRange(doc: EditDoc, from: number, to: number): EditDoc | n
   const out: EditClip[] = [];
   for (const s of spans(doc)) {
     if (s.to <= a + EPS || s.from >= b - EPS) { out.push(s.clip); continue; }
-    const head = withPieceAudio(partOf(s.clip, 0, a - s.from), s.clip.audio, true, false);
-    const tail = withPieceAudio({ ...partOf(s.clip, b - s.from, s.to - s.from), id: a > s.from + EPS ? newClipId() : s.clip.id }, s.clip.audio, !(a > s.from + EPS), true);
+    const head = withPieceImage(withPieceAudio(partOf(s.clip, 0, a - s.from), s.clip.audio, true, false), s.clip, 0, a - s.from);
+    const tail = withPieceImage(withPieceAudio({ ...partOf(s.clip, b - s.from, s.to - s.from), id: a > s.from + EPS ? newClipId() : s.clip.id }, s.clip.audio, !(a > s.from + EPS), true), s.clip, b - s.from, s.to - s.from);
     if (a > s.from + EPS && keepable(head)) out.push(tidy(head));
     if (b < s.to - EPS && keepable(tail)) out.push(tidy(tail));
   }

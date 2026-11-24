@@ -2,6 +2,7 @@ import { FPS, type Canvas, type Segment, type Tile } from './planTimeline';
 import type { TransitionPiece, TransitionSide } from './planTransitions';
 import { hasPicture, pictureFilters } from './pictureFilter';
 import { isPlain, rateOf, srcAtFrame, timingKeys, type Timing } from './timing';
+import { stillFilters } from './stillGraph';
 
 /**
  * The second half of the export planner: the frame-exact timeline is cut into
@@ -79,6 +80,18 @@ function fitFilter(t: Tile): string {
 
 interface PieceGraph { inputArgs: string[]; filters: string[]; out: string; inputs: number }
 
+/**
+ * An image clip's tile (stillGraph.ts): the picture read once and framed per frame; `at` is the edit's frame the
+ * layer starts on. Answers false for any other tile.
+ */
+function stillTile(t: Tile, k: number, tag: string, input: string, inputIndex: number, frames: number, at: number, g: PieceGraph, base: string, next: string): boolean {
+  if (!t.image) return false;
+  g.inputArgs.push(...inputOptions(input), '-i', input);
+  g.filters.push(...stillFilters(t.image, `${inputIndex}:v:0`, `t${tag}_${k}`, `s${tag}_${k}`, frames, at, { w: t.w, h: t.h }, BACKGROUND));
+  g.filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
+  return true;
+}
+
 /** What one picture stream draws: `frames` frames from `srcStart`, the first `holdBefore` and last `holdAfter` holding the edge frame. */
 type Layer = Pick<TransitionSide, 'frames' | 'srcStart' | 'offset' | 'tiles'> & Partial<Pick<TransitionSide, 'holdBefore' | 'holdAfter'>> & Timing;
 
@@ -114,7 +127,7 @@ export function timedRead(layer: Layer, shown: number): TimedRead {
  * the grid, cut to the frames shown, scale and frame them, turn a reversed piece round, then hold the edge
  * frames. A freeze frame reads its one frame and repeats it for the whole layer.
  */
-function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
+function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string, at = 0): PieceGraph {
   const before = layer.holdBefore ?? 0;
   const after = layer.holdAfter ?? 0;
   const still = rateOf(layer) === 0;
@@ -137,6 +150,7 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
       return;
     }
     const input = inputFor(t.trackId);
+    if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next)) { base = next; n++; return; }
     inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, r.local - pre / FPS)), '-t', sec((pre + r.need) / FPS + 1), '-i', input);
     filters.push(`[${firstInput + n}:v:0]fps=${FPS}:start_time=0,${take}[r${tag}_${k}]`);
     const framed = `f${tag}_${k}`;
@@ -157,8 +171,8 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
  * long as planned whatever the file's own frame timing is. A file that ends
  * early holds its last frame; the stream never gets shorter.
  */
-function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
-  if (!isPlain(layer)) return timedLayerGraph(layer, tag, firstInput, canvas, inputFor);
+function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string, at = 0): PieceGraph {
+  if (!isPlain(layer)) return timedLayerGraph(layer, tag, firstInput, canvas, inputFor, at);
   const before = layer.holdBefore ?? 0;
   const after = layer.holdAfter ?? 0;
   const shown = Math.max(1, layer.frames - before - after);
@@ -180,6 +194,7 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
       return;
     }
     const input = inputFor(t.trackId);
+    if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next)) { base = next; n++; return; }
     inputArgs.push(...inputOptions(input), '-ss', sec(Math.max(0, local - pre / FPS)), '-t', sec((pre + shown) / FPS + 1), '-i', input);
     const read = `[${firstInput + n}:v:0]fps=${FPS}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS,${hold}`;
     // Colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
@@ -200,9 +215,10 @@ const XFADE: Record<string, string> = { dissolve: 'fade', push: 'slideleft', wip
  * the whole window; a dip fades side A out to the colour over its frames and side B in from it (ffmpeg fade's factor
  * per frame is the preview's `level`).
  */
-function transitionGraph(t: TransitionPiece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
-  const a = layerGraph(t.a, `${p}a`, firstInput, canvas, inputFor);
-  const b = layerGraph(t.b, `${p}b`, firstInput + a.inputs, canvas, inputFor);
+function transitionGraph(t: TransitionPiece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string, at = 0): PieceGraph {
+  const a = layerGraph(t.a, `${p}a`, firstInput, canvas, inputFor, at);
+  // Side B of a dip follows side A; for the others both sides cover the whole window.
+  const b = layerGraph(t.b, `${p}b`, firstInput + a.inputs, canvas, inputFor, XFADE[t.kind] ? at : at + t.halfFrames);
   const filters = [...a.filters, ...b.filters];
   const out = `x${p}`;
   const xfade = XFADE[t.kind];
@@ -216,8 +232,9 @@ function transitionGraph(t: TransitionPiece, p: number, firstInput: number, canv
   return { inputArgs: [...a.inputArgs, ...b.inputArgs], filters, out, inputs: a.inputs + b.inputs };
 }
 
-function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string): PieceGraph {
-  return piece.transition ? transitionGraph(piece.transition, p, firstInput, canvas, inputFor) : layerGraph(piece, String(p), firstInput, canvas, inputFor);
+/** `at`: the edit's frame the piece starts on (image clips frame each frame by it). */
+function pieceGraph(piece: Piece, p: number, firstInput: number, canvas: Canvas, inputFor: (trackId: string) => string, at = 0): PieceGraph {
+  return piece.transition ? transitionGraph(piece.transition, p, firstInput, canvas, inputFor, at) : layerGraph(piece, String(p), firstInput, canvas, inputFor, at);
 }
 
 /** The chunk's added layers (renderOverlays.ts): a concat list of transparent PNGs, laid over the people at (x, y). */
@@ -229,8 +246,10 @@ export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: stri
   const filters: string[] = [];
   const outs: string[] = [];
   let inputs = 0;
+  let at = chunk.startFrame;
   chunk.pieces.forEach((piece, p) => {
-    const g = pieceGraph(piece, p, inputs, canvas, inputFor);
+    const g = pieceGraph(piece, p, inputs, canvas, inputFor, at);
+    at += piece.frames;
     args.push(...g.inputArgs);
     filters.push(...g.filters);
     outs.push(`[${g.out}]`);

@@ -3,6 +3,7 @@ import type { Layer, Scene } from '../../utils/sceneSchema';
 import { FPS, SAMPLE_RATE, SAMPLES_PER_FRAME, type AudioCut, type Canvas } from './planTimeline';
 import type { SliceCut } from './planAudio';
 import { motionReach, moving } from '../../utils/overlayMotion';
+import { keyedBox, keysMoving, keyValuesAt, type OverlayKey } from '../../utils/keyframes';
 import { editedLength, pieceOf } from '../../utils/clipTime';
 import { isPlain, srcAtFrame } from './timing';
 
@@ -197,11 +198,14 @@ export function planStretches(tracks: OverlayTrack[], startFrame: number, frames
       const clock = clockAt(t.pieces, f / FPS);
       const tenths = Math.floor(clock * 10 + 1e-9);
       const item: StretchItem = { id: t.overlay.id, index: t.index, run: at.run, tenths, clockMs: Math.round(clock * 1000), liveMs: Math.round((at.since * 1000) / FPS) };
-      // An entry or exit animation changes every frame it runs: those frames are drawn one by one, the rest held.
-      const animated = Boolean(t.overlay.enter || t.overlay.exit);
+      // An entry or exit animation, or keyframes, change every frame they run: those frames are drawn one by one, the rest held.
+      const animated = Boolean(t.overlay.enter || t.overlay.exit || t.overlay.keys?.length);
       if (animated) item.anim = { at: clock, total: t.seen };
       items.push(item);
-      keys.push(`${t.index}:${at.run}:${animated && moving(t.overlay, clock, t.seen) ? `m${f}` : stateKey(t, f, tenths)}`);
+      const busy = animated && (moving(t.overlay, clock, t.seen) || keysMoving(t.overlay.keys, clock));
+      // Held stretches of a keyframed overlay are keyed by where it is, so a hold before and after a move is not one stretch.
+      const place = t.overlay.keys?.length ? `@${heldKey(t.overlay.keys, clock)}` : '';
+      keys.push(`${t.index}:${at.run}:${busy ? `m${f}` : `${stateKey(t, f, tenths)}${place}`}`);
     }
     const key = keys.join('|');
     const last = out[out.length - 1];
@@ -209,6 +213,12 @@ export function planStretches(tracks: OverlayTrack[], startFrame: number, frames
     else out.push({ startFrame: f, frames: 1, key, items });
   }
   return out;
+}
+
+/** Where a keyframed overlay is held at a clock (when it is not moving), as a key: equal places draw the same. */
+function heldKey(keys: OverlayKey[], clock: number): string {
+  const v = keyValuesAt(keys, clock);
+  return v ? [v.x, v.y, v.s, v.r, v.o].map((n) => n.toFixed(4)).join(',') : '';
 }
 
 /** Per-frame caption keys as runs (empty keys, no caption, are left out). */
@@ -280,14 +290,32 @@ export function layerBounds(layer: Layer, canvas: Canvas): { x0: number; y0: num
  * The part of the canvas a set of layers can paint, on even pixels, or null when it is empty.
  * `overlays` (optional, same order as `layers`): their entry and exit animations widen the area (a slide sweeps in from the edge).
  */
-export function paintedRect(layers: Layer[], canvas: Canvas, overlays?: Array<Pick<EditOverlay, 'enter' | 'exit'>>): { x: number; y: number; w: number; h: number } | null {
+export function paintedRect(layers: Layer[], canvas: Canvas, overlays?: Array<Pick<EditOverlay, 'enter' | 'exit' | 'keys'>>): { x: number; y: number; w: number; h: number } | null {
   if (layers.length === 0) return null;
-  const b = layers.map((l, i) => motionReach(layerBounds(l, canvas), [overlays?.[i]?.enter, overlays?.[i]?.exit], canvas)).reduce((u, r) => ({ x0: Math.min(u.x0, r.x0), y0: Math.min(u.y0, r.y0), x1: Math.max(u.x1, r.x1), y1: Math.max(u.y1, r.y1) }));
+  const b = layers.flatMap((l, i) => keyedLayers(l, overlays?.[i]?.keys).map((k) => motionReach(layerBounds(k, canvas), [overlays?.[i]?.enter, overlays?.[i]?.exit], canvas))).reduce((u, r) => ({ x0: Math.min(u.x0, r.x0), y0: Math.min(u.y0, r.y0), x1: Math.max(u.x1, r.x1), y1: Math.max(u.y1, r.y1) }));
   const x = Math.max(0, Math.floor(b.x0 / 2) * 2 - 2);
   const y = Math.max(0, Math.floor(b.y0 / 2) * 2 - 2);
   const x1 = Math.min(canvas.w, Math.ceil(b.x1 / 2) * 2 + 2);
   const y1 = Math.min(canvas.h, Math.ceil(b.y1 / 2) * 2 + 2);
   return x1 - x >= 2 && y1 - y >= 2 ? { x, y, w: x1 - x, h: y1 - y } : null;
+}
+
+/**
+ * Every place a keyframed layer passes through (each keyframe and points between, where a rotation can reach past
+ * both ends), for the area it can paint; the layer alone when it has no keyframes.
+ */
+export function keyedLayers(layer: Layer, keys: OverlayKey[] | undefined): Layer[] {
+  if (!keys?.length) return [layer];
+  const out: Layer[] = [];
+  const steps = 12;
+  for (let i = 0; i < keys.length; i++) {
+    const last = i === keys.length - 1;
+    for (let k = 0; k < (last ? 1 : steps); k++) {
+      const t = last ? keys[i].t : keys[i].t + ((keys[i + 1].t - keys[i].t) * k) / steps;
+      out.push({ ...layer, ...keyedBox(layer, keys, t) });
+    }
+  }
+  return out;
 }
 
 /** Where a video overlay's own file is at a clock (useOverlayClock.ts `wanted`): looped, or held on its end. */

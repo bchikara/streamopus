@@ -14,7 +14,7 @@ import { sanitizeEditDoc, type EditDoc, type EditSourceRef, type SanitizedEdit }
 
 interface RecordingLean extends OwnedRecording { createdAt?: Date; thumbnail?: string; status?: string; prep?: { state?: string; editable?: boolean; progress?: number; error?: string } }
 
-const RECORDING_FIELDS = 'projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable prep.progress prep.error thumbnail status createdAt';
+const RECORDING_FIELDS = 'projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable prep.progress prep.error thumbnail status createdAt still';
 const validIds = (ids: unknown[]): string[] => Array.from(new Set(ids.filter((x): x is string => typeof x === 'string' && mongoose.Types.ObjectId.isValid(x)))).slice(0, 60);
 const editable = (r: RecordingLean) => !r.prep || r.prep.editable === true;
 
@@ -72,6 +72,7 @@ export async function oneSource(main: OwnedRecording, recordingId: unknown): Pro
 export interface BinItem {
   id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; audioOnly: boolean;
   /** This edit's own take. */ own: boolean;
+  /** A picture (services/stillRecording.ts): its size. */ still?: { width: number; height: number };
   /** preparing / editable / error (studio takes are editable once recorded). */ state: 'preparing' | 'editable' | 'error';
   progress?: number; error?: string;
 }
@@ -92,7 +93,7 @@ export async function binOf(main: OwnedRecording): Promise<BinItem[]> {
     return {
       id: String(r._id), name: r.name, duration: s.state === 'editable' ? await sourceDuration(r) : r.duration ?? 0,
       createdAt: (r.createdAt ?? new Date(0)).toISOString(), thumbnail: Boolean(r.thumbnail), audioOnly: Boolean(r.audioOnly),
-      own: String(r._id) === String(main._id), ...s,
+      own: String(r._id) === String(main._id), ...(r.still ? { still: { width: r.still.width, height: r.still.height } } : {}), ...s,
     };
   }));
 }

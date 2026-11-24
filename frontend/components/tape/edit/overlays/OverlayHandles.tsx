@@ -5,7 +5,8 @@ import { RotateCw } from 'lucide-react';
 import { cropped, HANDLES, POS, resized, type Handle } from '@/components/tape/setups/scenes/EditorCanvas';
 import { snapLines, snapMove } from '@/components/tape/setups/scenes/snap';
 import type { EditOverlay } from '@/lib/edit/doc';
-import { patchOverlay } from '@/lib/edit/overlays';
+import { overlayClock } from '@/lib/edit/overlays';
+import { patchAt } from '@/lib/edit/overlayKeys';
 import type { Layer } from '@/lib/stage/scene';
 import type { Editor } from '../editor';
 import { pickOverlay } from './ops';
@@ -19,7 +20,15 @@ import { pickOverlay } from './ops';
  * to crop, Cmd/Ctrl to place freely. The knob above the box rotates it,
  * landing on every 45 degrees. A drag is shown live and is one undo step.
  * Keys, with the box focused: arrows nudge (Shift for more).
+ * With keyframes, the boxes are where the source is at the playhead and a change goes to the keyframe there
+ * (lib/edit/overlayKeys.ts patchAt).
  */
+
+/** The change to an overlay made with the playhead where it is now (its keyframe there, when it has keyframes). */
+function patchNow(editor: Editor, doc: Parameters<typeof patchAt>[0], id: string, patch: Partial<Layer>) {
+  const o = doc.overlays.find((x) => x.id === id);
+  return patchAt(doc, id, patch, o ? overlayClock(doc, o, editor.player.time) : null);
+}
 
 type Kind = 'move' | 'rotate' | Handle;
 interface Drag { id: string; kind: Kind; crop: boolean; x0: number; y0: number; orig: Layer; moved: boolean }
@@ -67,7 +76,7 @@ function useCanvasDrag(editor: Editor, shown: EditOverlay[], box: RefObject<HTML
     d.moved = true;
     const { store } = live.current.editor;
     const c = change(d, e, r, live.current.shown.map((o) => o.layer));
-    store.preview(patchOverlay(store.base(), d.id, c.patch) ?? store.base());
+    store.preview(patchNow(live.current.editor, store.base(), d.id, c.patch) ?? store.base());
     setGuides(c.guides);
   }, [box]);
   const end = useCallback(() => {
@@ -100,7 +109,7 @@ function nudge(editor: Editor, o: EditOverlay, e: KeyboardEvent): void {
   if (!patch) return;
   e.preventDefault();
   e.stopPropagation();
-  const next = patchOverlay(editor.store.doc, o.id, patch);
+  const next = patchNow(editor, editor.store.doc, o.id, patch);
   if (next) editor.store.commit(next, `Moved ${o.layer.name}`);
 }
 
