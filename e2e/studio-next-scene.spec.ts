@@ -64,7 +64,7 @@ test('host lines up a scene, the producer sees it and transitions, the guest nev
     await host.getByRole('button', { name: /Studio Mode off/ }).click();
     await sceneRow(host, 'Interview').click();
     await expect(sceneRow(host, 'Interview')).toContainText('Next', { timeout: 15_000 });
-    await expect(host.getByText('Lined up by you')).toBeVisible();
+    await expect(host.getByText('Lined up by you').first()).toBeVisible();
     expect(await liveScene()).toBe('one');
 
     // Producer (Studio Mode off, their own view setting) still sees the shared pick and who made it.
