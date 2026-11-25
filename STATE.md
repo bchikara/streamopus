@@ -6,7 +6,8 @@ _Last updated: 2026-11-24 (overnight autopilot merges pushed; see 2026-11-24 ent
 
 ---
 
-## START HERE (handoff updated 2026-11-12, end of day; owner resumes on the weekend)
+## START HERE
+- 2026-11-25 (pushed e87a8726f): studio roles reworked after research (docs/research/reports/Cue studio roles and flow.md; decisions in tracker items studio-*). Studio opens on People ("Stream view" only when a stream/setup is in play); producer link needs a real account; one sign-in per tab (testing several roles needs separate browser profiles/incognito); producer = mic-only push-to-talk (Space) to host/one guest/everyone, never on air or recorded, listed Not recorded, can go live with the host's setups while the host is in, keeps the show running if the host drops (End for everyone after 180 s); scenes only for streams/program recording; one status line per role; 4 P0 bugs fixed (private talk on stream, producer Record not starting host recorder, socket-only reconnect, Go-live panel after refresh; live-state pushed). Known local test limits: Playwright WebKit (safari.spec, mobile iPhone) crashes on this Mac in the green room (also on older commits); guest link rate limit (30/h per link in Redis) trips during long e2e runs. (handoff updated 2026-11-12, end of day; owner resumes on the weekend)
 
 **Weekend pick-up, in order:**
 1. Owner reviews the studio (green room → studio → Scenes, Go live, Settings, Sounds, chat). Fix what they flag first; they send screenshots. Build, do not ask design-option questions (memory: cue-build-dont-ask-design).
