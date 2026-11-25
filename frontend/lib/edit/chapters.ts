@@ -154,3 +154,34 @@ export function youtubeText(list: ReadonlyArray<{ edited: number; title: string 
   const hours = sorted.some((c) => c.edited >= 3600);
   return sorted.map((c, i) => `${stamp(i === 0 ? 0 : c.edited, hours)} ${c.title.replace(/\s+/g, ' ').trim()}`).join('\n');
 }
+
+/** "1:05", "01:02:03", "75" or "75.5" as seconds; null when it is not a time. */
+export function parseStamp(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+(?:\.\d+)?$|^\d{1,3}(?::\d{1,2}){1,2}(?:\.\d+)?$/.test(t)) return null;
+  const parts = t.split(':').map(Number);
+  if (parts.slice(1).some((p) => p >= 60)) return null;
+  return round3(parts.reduce((sum, p) => sum * 60 + p, 0));
+}
+
+/**
+ * A take's list with chapters added at `points` (seconds of that take, e.g. the moments marked with K
+ * while recording), each kept only when it is 10 s or more from every chapter already there or added
+ * before it, so the list stays one YouTube and podcast apps accept. A take with no chapters gets an
+ * "Introduction" at 0:00 first, since a list starts at the beginning. `added` counts the points used.
+ */
+export function addPoints(chapters: ReadonlyArray<TakeChapter>, points: ReadonlyArray<{ start: number; title: string }>): ListChange & { added?: number } {
+  const next: TakeChapter[] = [...chapters];
+  let added = 0;
+  for (const p of [...points].sort((a, b) => a.start - b.start)) {
+    const start = round3(Math.max(0, p.start));
+    const title = p.title.replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!next.length && start >= CHAPTER_GAP_SEC) next.push({ id: NEW_CHAPTER_ID, start: 0, title: 'Introduction' });
+    if (!title || next.some((c) => Math.abs(c.start - start) < CHAPTER_GAP_SEC)) continue;
+    next.push({ id: NEW_CHAPTER_ID, start, title });
+    added++;
+  }
+  if (!added) return { ok: false, message: 'Every marker is within 10 seconds of a chapter already, so none were added.' };
+  const checked = checkTakeList(next);
+  return checked.ok ? { ...checked, added } : checked;
+}

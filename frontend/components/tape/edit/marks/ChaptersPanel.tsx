@@ -1,14 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, Flag, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Flag, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { chaptersInEdit, youtubeProblems, youtubeText } from '@/lib/edit/chapters';
 import { totalLength } from '@/lib/edit/doc';
 import { markerHex, placedMarkers } from '@/lib/edit/markers';
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, LIST_CARD } from '@/components/tape/ui';
 import type { Editor } from '../editor';
-import { addChapterHere, addMarkerHere, deleteChapter, deleteMarker, renameChapter, setMarker } from './ops';
+import { addChapterHere, addMarkerHere, chaptersFromMarkers, deleteChapter, deleteMarker, renameChapter, setChapterStart, setMarker } from './ops';
 
 /**
  * Chapters and markers of the edit, in the order the result plays them.
@@ -33,6 +33,56 @@ function Name({ value, label, onSave }: { value: string; label: string; onSave: 
     <input aria-label={label} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text.trim() && text.trim() !== value) onSave(text); else setText(value); }}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setText(value); e.currentTarget.blur(); } }}
       className={`${INPUT} min-w-0 flex-1 !border-transparent !px-1.5 !py-1 !text-[13px] hover:!border-[#C9CDD2] focus:!border-black`} />
+  );
+}
+
+/** A chapter's start in this edit, typed ("12:30"). Focus jumps the playhead there; Enter or leaving saves. */
+function Start({ value, title, onFocus, onSave }: { value: number; title: string; onFocus: () => void; onSave: (text: string) => Promise<boolean> }) {
+  const shown = timecode(value);
+  const [text, setText] = useState(shown);
+  const [was, setWas] = useState(shown);
+  if (was !== shown) { setWas(shown); setText(shown); }
+  const commit = async () => { if (text.trim() === shown) return; if (!(await onSave(text))) setText(shown); };
+  return (
+    <input aria-label={`Start of the chapter ${title}`} value={text} inputMode="numeric" onFocus={onFocus} onChange={(e) => setText(e.target.value)} onBlur={() => void commit()}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setText(shown); e.currentTarget.blur(); } }}
+      className={`${INPUT} w-[64px] shrink-0 !border-transparent !px-1.5 !py-1 !text-[12px] tabular-nums text-[#4A4E55] hover:!border-[#C9CDD2] focus:!border-black`} />
+  );
+}
+
+/**
+ * Where a list comes from: Cue's draft from the transcript and the moments marked with K (the
+ * Library's "Make again"), or the edit's markers turned into chapters. A draft over a list someone
+ * changed asks first, the way the Library does (Riverside and Descript both keep hand edits).
+ */
+function Seed({ editor }: { editor: Editor }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const mainId = editor.source.recordingId;
+  const draft = async (replace: boolean) => {
+    setBusy(true);
+    const r = await editor.marks.redraft(mainId, replace);
+    setBusy(false);
+    setAsking(r === 'edited');
+  };
+  if (asking) {
+    return (
+      <div role="group" aria-label="Draft the chapters again" className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-[#4A4E55]">
+        <span className="min-w-0 flex-1">This take&apos;s chapters were changed by hand. A new draft replaces them.</span>
+        <button type="button" data-testid="edit-chapters-replace" disabled={busy} onClick={() => void draft(true)} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>Replace</button>
+        <button type="button" onClick={() => setAsking(false)} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>Keep mine</button>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      <button type="button" data-testid="edit-chapters-draft" disabled={busy} onClick={() => void draft(false)} title="Cue finds where topics change in the transcript, starting from the moments marked with K" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>
+        <Sparkles size={13} aria-hidden /> Draft from transcript
+      </button>
+      <button type="button" data-testid="edit-chapters-from-markers" onClick={() => void chaptersFromMarkers(editor)} title="Each marker becomes a chapter named after it" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>
+        <Flag size={13} aria-hidden /> Markers to chapters
+      </button>
+    </div>
   );
 }
 
@@ -74,7 +124,7 @@ export function ChaptersPanel({ editor }: { editor: Editor }) {
           <ol className={`${LIST_CARD} mt-2`} data-testid="edit-chapter-list">
             {shown.map((c) => (
               <li key={c.key} className={`${ROW} ${selection?.kind === 'chapter' && selection.key === c.key ? 'bg-[#F4FBD3]' : ''}`}>
-                <button type="button" onClick={() => { player.seek(c.edited); editor.select({ kind: 'chapter', key: c.key }); }} className={`w-[52px] shrink-0 text-left text-[12px] tabular-nums text-[#4A4E55] hover:text-black ${FOCUS}`}>{timecode(c.edited)}</button>
+                <Start value={c.edited} title={c.title} onFocus={() => { player.seek(c.edited); editor.select({ kind: 'chapter', key: c.key }); }} onSave={(t) => setChapterStart(editor, c.key, t)} />
                 <Name value={c.title} label={`Name of the chapter at ${timecode(c.edited)}`} onSave={(v) => void renameChapter(editor, c.key, v)} />
                 <button type="button" onClick={() => void deleteChapter(editor, c.key)} aria-label={`Delete chapter ${c.title}`} className={ICON}><Trash2 size={14} aria-hidden /></button>
               </li>
@@ -82,6 +132,7 @@ export function ChaptersPanel({ editor }: { editor: Editor }) {
           </ol>
         ) : <p className="mt-2 rounded-[14px] bg-[#F6F7F8] p-3 text-[13px] text-[#4A4E55]">No chapters yet. Move the playhead to where a topic starts and add one.</p>}
         {hidden > 0 && <p className="mt-1.5 text-[12px] text-[#6B6F76]">{hidden === 1 ? '1 chapter is' : `${hidden} chapters are`} in parts this edit cuts, so not listed.</p>}
+        <Seed editor={editor} />
         <CopyChapters editor={editor} />
       </section>
       <section aria-labelledby="mk-h" className="mt-5">

@@ -24,6 +24,11 @@ export interface Marks {
   lists: ChapterList[];
   /** Applies a change to one take's chapter list and saves it; false when refused or not saved (the reason is said). */
   change: (recordingId: string, make: (list: TakeChapter[]) => ListChange, label: string) => Promise<boolean>;
+  /**
+   * Cue's draft for a take again, from its transcript and the moments marked with K (POST .../chapters/generate,
+   * the Library's "Make again"). 'edited' when the list was changed by hand and `replace` was not set.
+   */
+  redraft: (recordingId: string, replace: boolean) => Promise<'ok' | 'edited' | 'failed'>;
 }
 
 const toList = (r: ChaptersReply): TakeChapter[] => (r.chapters ?? []).map((c) => ({ id: c.id, start: c.start, title: c.title }));
@@ -73,11 +78,24 @@ export function useMarks(mainId: string, doc: EditDoc, store: EditStore): { mark
     return true;
   }, [say]);
 
+  const redraft = useCallback(async (recordingId: string, replace: boolean): Promise<'ok' | 'edited' | 'failed'> => {
+    const r = (await api.post(`/api/recordings/${recordingId}/chapters/generate`, { replace })) as ChaptersReply & { code?: string };
+    if (r.success) {
+      const chapters = toList(r);
+      setLists((all) => all.map((l) => (l.recordingId === recordingId ? { ...l, chapters } : l)));
+      say(chapters.length ? `Cue drafted ${chapters.length} chapters from the transcript and your marks.` : 'Cue found no clear change of topic in this take.');
+      return 'ok';
+    }
+    if (r.code === 'edited') return 'edited';
+    say(r.message || 'Could not make the chapters. Try again.');
+    return 'failed';
+  }, [say]);
+
   const pins = useMemo<Pin[]>(() => [
     ...markersOf(doc, studio).map((m) => ({ id: `m-${m.id}`, at: m.at, label: m.label, kind: 'marker' as const })),
     ...lists.flatMap((l) => l.chapters.map((c) => ({ id: `c-${l.recordingId}-${c.id}`, at: l.at + c.start, label: c.title, kind: 'chapter' as const }))),
   ].sort((a, b) => a.at - b.at), [doc, studio, lists]);
 
-  const marks = useMemo(() => ({ studio, lists, change }), [studio, lists, change]);
+  const marks = useMemo(() => ({ studio, lists, change, redraft }), [studio, lists, change, redraft]);
   return { marks, pins };
 }
