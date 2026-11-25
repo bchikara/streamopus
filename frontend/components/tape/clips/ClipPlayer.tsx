@@ -5,6 +5,7 @@ import { Pause, Play, Repeat, Smartphone } from 'lucide-react';
 import { trackUrl } from '../library/data';
 import { FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { canMoveCrop, cropFrame, lengthLabel, positionFromPointer, type CropFrame, type Range } from '@/lib/clips/adjust';
+import { biasAt, type CropKey } from '@/lib/clips/follow';
 import type { AspectId, SafeZone } from '@/lib/clips/platformFormats';
 import { SafeZoneOverlay } from './ClipFormats';
 
@@ -22,6 +23,10 @@ import { SafeZoneOverlay } from './ClipFormats';
  * its preview), and a safe-zone guide over vertical shapes (CapCut's and
  * Riverside Magic Clips' guide): it outlines where TikTok, Shorts and Reels
  * put their buttons and caption, and never blocks the picture.
+ *
+ * With Follow the speaker the crop moves with time (`followKeys`, the same
+ * curve the renderer writes): the frame and the cropped view are redrawn
+ * every frame while playing, and the frame cannot be dragged.
  */
 
 export interface ClipPlayerHandle { toggle: () => void; playFrom: (sec: number) => void; time: () => number }
@@ -37,16 +42,18 @@ interface Props {
   /** Where the chosen platforms' buttons sit over the shape shown; null when none. */
   safe: SafeZone | null;
   onBias: (next: number) => void; onTime: (sec: number) => void; onCanCrop: (can: boolean | null) => void;
+  /** Follow the speaker: where the crop sits over the take, SOURCE seconds; null for the fixed crop. */
+  followKeys?: CropKey[] | null;
 }
 
 const pct = (n: number) => `${(n * 100).toFixed(3)}%`;
 
 /** The part that will be kept, outlined; the rest dimmed. Drag it, or use the arrow keys. */
-function CropOverlay({ frame: f, bias, label, locked, onBias }: { frame: CropFrame; bias: number; label: string; locked: boolean; onBias: (next: number) => void }) {
+function CropOverlay({ frame: f, bias, label, locked, onBias, moving }: { frame: CropFrame; bias: number; label: string; locked: boolean; onBias: (next: number) => void; moving: boolean }) {
   const onKey = (e: React.KeyboardEvent) => {
     const step = e.shiftKey ? 0.1 : 0.02;
     const to = e.key === 'ArrowLeft' ? bias - step : e.key === 'ArrowRight' ? bias + step : e.key === 'Home' ? 0 : e.key === 'End' ? 1 : null;
-    if (to === null || locked) return;
+    if (to === null || locked || moving) return;
     e.preventDefault(); e.stopPropagation();
     onBias(Math.round(Math.min(1, Math.max(0, to)) * 1000) / 1000);
   };
@@ -55,10 +62,10 @@ function CropOverlay({ frame: f, bias, label, locked, onBias }: { frame: CropFra
       <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-black/60" style={{ width: pct(f.left) }} />
       <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-black/60" style={{ width: pct(1 - f.left - f.width) }} />
       <div
-        role="slider" tabIndex={locked ? -1 : 0} aria-label={`Crop position for ${label}`} aria-orientation="horizontal"
+        role="slider" tabIndex={locked || moving ? -1 : 0} aria-label={moving ? `Crop for ${label}, following the speaker` : `Crop position for ${label}`} aria-orientation="horizontal" aria-readonly={moving || undefined}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(bias * 100)}
         aria-valuetext={bias === 0 ? 'Left' : bias === 1 ? 'Right' : bias === 0.5 ? 'Centre' : `${Math.round(bias * 100)} percent from the left`}
-        onKeyDown={onKey} data-testid="crop-frame"
+        onKeyDown={onKey} data-testid="crop-frame" data-following={moving ? 'true' : undefined} data-bias={bias.toFixed(3)}
         className="absolute border-2 border-[#C7F000] outline-none focus-visible:shadow-[0_0_0_3px_#fff]"
         style={{ left: pct(f.left), width: pct(f.width), top: pct(f.top), height: pct(f.height) }}
       />
@@ -104,7 +111,7 @@ function PlayerBar({ playing, played, length, loop, view, label, shapes, guide, 
   );
 }
 
-export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop }, ref) {
+export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias: fixedBias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop, followKeys = null }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const first = useRef(range.startSec);
@@ -117,6 +124,10 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
   const [broken, setBroken] = useState(false);
   const [guide, setGuide] = useState(true);
   live.current = { range, loop };
+  const moving = Boolean(followKeys && followKeys.length > 1);
+  const bias = moving && followKeys ? biasAt(followKeys, now, fixedBias) : fixedBias;
+  const follows = useRef(moving);
+  follows.current = moving;
 
   const can = dims.w > 0 ? canMoveCrop(dims.w, dims.h, aspect.w, aspect.h) : null;
   useEffect(() => { onCanCrop(can); }, [can, onCanCrop]);
@@ -142,6 +153,8 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
         if (live.current.loop) v.currentTime = live.current.range.startSec;
         else { v.pause(); v.currentTime = live.current.range.startSec; }
       }
+      // A following crop is redrawn every frame; timeupdate alone would step it a few times a second.
+      if (v && follows.current) setNow(v.currentTime);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -162,7 +175,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
 
   const drag = (e: React.PointerEvent) => {
     const box = stage.current?.getBoundingClientRect();
-    if (!box || locked) return;
+    if (!box || locked || moving) return;
     onBias(positionFromPointer((e.clientX - box.left) / box.width, cropFrame(dims.w, dims.h, bias, aspect.w, aspect.h).width));
   };
   const f = cropFrame(dims.w, dims.h, bias, aspect.w, aspect.h);
@@ -175,12 +188,12 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
       <div className="grid place-items-center overflow-hidden rounded-[14px] bg-[#1B1D21]">
         <div
           ref={stage} data-testid="clip-stage"
-          className={`relative ${showFrame && !locked ? 'cursor-ew-resize touch-none' : ''}`}
-          data-shape={view === 'result' ? aspect.label : 'whole'}
+          className={`relative ${showFrame && !locked && !moving ? 'cursor-ew-resize touch-none' : ''}`}
+          data-shape={view === 'result' ? aspect.label : 'whole'} data-bias={bias.toFixed(3)} data-following={moving ? 'true' : undefined}
           style={view === 'frame' ? { width: '100%', aspectRatio: dims.w > 0 ? `${dims.w} / ${dims.h}` : '16 / 9' }
             : aspect.w > aspect.h ? { width: '100%', aspectRatio: `${aspect.w} / ${aspect.h}` } : { height: 320, maxWidth: '100%', aspectRatio: `${aspect.w} / ${aspect.h}` }}
-          onPointerDown={showFrame ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); } : undefined}
-          onPointerMove={showFrame ? (e) => { if (e.buttons === 1) drag(e); } : undefined}
+          onPointerDown={showFrame && !moving ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); } : undefined}
+          onPointerMove={showFrame && !moving ? (e) => { if (e.buttons === 1) drag(e); } : undefined}
         >
           <video
             ref={video} src={`${trackUrl(trackId)}#t=${first.current.toFixed(2)}`} preload="metadata" playsInline
@@ -190,7 +203,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
             onTimeUpdate={(e) => { setNow(e.currentTarget.currentTime); onTime(e.currentTarget.currentTime); }}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}
           />
-          {showFrame && <CropOverlay frame={f} bias={bias} label={aspect.label} locked={locked} onBias={onBias} />}
+          {showFrame && <CropOverlay frame={f} bias={bias} label={aspect.label} locked={locked} onBias={onBias} moving={moving} />}
           {view === 'result' && safe && guide && <SafeZoneOverlay zone={safe} />}
           {broken && <p className="absolute inset-0 grid place-items-center p-4 text-center text-[14px] text-white/80">This take cannot be played here.</p>}
         </div>

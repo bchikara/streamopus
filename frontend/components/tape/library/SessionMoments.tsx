@@ -26,6 +26,7 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
   const [edits, setEdits] = useState<Record<string, { startSec: number; endSec: number; stale: boolean }>>({});
   /** Shapes each made clip can be downloaded in, once a render here has finished. */
   const [files, setFiles] = useState<Record<string, string[]>>({});
+  const [made, setMade] = useState<Record<string, number>>({});
   const madeShapes = (c: { formats?: Array<{ aspect: string; made: boolean }> }) => (c.formats ?? []).filter((f) => f.made).map((f) => f.aspect);
   const review = useRef<ClipReviewHandle>(null);
   const takeNo = (id: string) => takes.findIndex((t) => t.id === id) + 1;
@@ -42,7 +43,7 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
   useRenderWatch(clips.filter((c) => c.status === 'rendering').map((c) => c.id), (c) => {
     if (c.formats) setFiles((f) => ({ ...f, [c.id]: madeShapes(c) }));
     onChange(c.id, c.status);
-  });
+  }, (id, fraction) => setMade((p) => ({ ...p, [id]: fraction })));
 
   if (clips.length === 0) {
     return <p className="rounded-[16px] bg-[#F6F7F8] p-5 text-[15px] text-[#4A4E55]">No moments yet. Cue looks for them once the transcript is ready.</p>;
@@ -70,7 +71,7 @@ export function SessionMoments({ clips, takes, onChange }: { clips: Moment[]; ta
                     <button type="button" onClick={() => { void keep(m); }} className={BTN_PRIMARY_SM}>Keep</button>
                   </>}
                   {m.status === 'discarded' && <><span className="text-[14px] text-[#6B6F76]">Skipped</span><button type="button" onClick={() => undo(m)} className={`rounded-full px-3 py-1.5 text-[14px] font-medium underline ${FOCUS}`}>Undo</button></>}
-                  {(m.status === 'rendering' || m.status === 'queued') && <span className="text-[14px] text-[#4A4E55]">Kept, cutting it now</span>}
+                  {(m.status === 'rendering' || m.status === 'queued') && <span className="text-[14px] text-[#4A4E55]">Kept, cutting it now{made[m.id] !== undefined ? ` (${Math.round(made[m.id] * 100)}%)` : ''}</span>}
                   {m.status === 'ready' && <>
                     <span className="rounded-full bg-[#C7F000] px-3 py-1 text-[13px] font-medium">{stale ? 'Cut before your last change' : 'Kept and cut'}</span>
                     {stale && <button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>Cut it again</button>}

@@ -135,6 +135,27 @@ export function lengthTip(lengthSec: number, targets: readonly Target[]): string
   return null;
 }
 
+/** Longest clip for short-form places: Shorts and Reels take 3 min. */
+export const CLIP_SHORT_MAX_SEC = 180;
+/** Longest clip at all, when every chosen place takes 10 min or more (YouTube, TikTok, LinkedIn). */
+export const CLIP_LONG_MAX_SEC = 600;
+/** Shapes whose crop can follow the speaker: the narrow ones cut from a wide picture. */
+export const FOLLOW_ASPECTS: readonly AspectId[] = ['9:16', '1:1', '4:5'];
+
+/**
+ * The longest a clip may be with these targets: 10 min when every one of them
+ * takes that long (YouTube, TikTok, LinkedIn), else the short-form 3 min. A
+ * platform under 3 min (Instagram feed, X) is a length warning with Trim to
+ * fit, not a refusal, as before.
+ */
+export function clipMaxSec(targets: readonly Target[]): number {
+  const long = targets.length > 0 && targets.every((t) => {
+    const max = platformOf(t.platform)?.maxSec;
+    return max === null || (max !== undefined && max >= CLIP_LONG_MAX_SEC);
+  });
+  return long ? CLIP_LONG_MAX_SEC : CLIP_SHORT_MAX_SEC;
+}
+
 /**
  * The part of a clip kept to fit `maxSec`. With a `score` it is the
  * highest-scoring part (ties go to the earliest); without one, the start.

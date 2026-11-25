@@ -48,6 +48,10 @@ export interface IClipRender {
   endSec: number;
   cropBias: number;
   rendererVersion: string;
+  /** Cut with Follow the speaker wanted; absent on files made before it existed. */
+  follow?: boolean;
+  /** Where the crop went, [SOURCE seconds, crop position] (utils/clipFollow); empty or absent: the fixed crop. */
+  followKeys?: number[][];
 }
 
 export interface IClip extends Document {
@@ -70,6 +74,10 @@ export interface IClip extends Document {
   adjustedEndSec?: number;
   /** Where the crop sits across the source: 0 left, 0.5 centre, 1 right. */
   cropBias?: number;
+  /** Follow the speaker in the narrow shapes; absent: on where the take allows it (more than one person). */
+  follow?: boolean;
+  /** How far the render in flight is, 0..1. */
+  renderProgress?: number;
   /** What the file at `s3Key` was actually cut with, to tell when it is out of date. */
   rendered?: { startSec: number; endSec: number; cropBias: number };
 
@@ -137,6 +145,8 @@ const ClipSchema = new Schema<IClip>(
     adjustedStartSec: { type: Number, min: 0 },
     adjustedEndSec: { type: Number, min: 0 },
     cropBias: { type: Number, min: 0, max: 1 },
+    follow: { type: Boolean },
+    renderProgress: { type: Number, min: 0, max: 1 },
     rendered: {
       type: new Schema({
         startSec: { type: Number, required: true },
@@ -185,6 +195,8 @@ const ClipSchema = new Schema<IClip>(
         endSec: { type: Number, required: true },
         cropBias: { type: Number, required: true },
         rendererVersion: { type: String, required: true },
+        follow: { type: Boolean },
+        followKeys: { type: [[Number]], default: undefined },
       }, { _id: false })],
       default: undefined,
     },

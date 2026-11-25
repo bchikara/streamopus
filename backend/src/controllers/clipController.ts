@@ -4,8 +4,8 @@ import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { addClipDetectionJob } from '../queues/clipDetectionQueue';
 import { addClipRenderJob } from '../queues/clipRenderQueue';
-import { validateCropBias } from '../services/clipAdjustService';
-import { renderFor } from '../services/clipFormatService';
+import { effectiveClip, validateCropBias } from '../services/clipAdjustService';
+import { aspectsFor, renderFor } from '../services/clipFormatService';
 import { isAspect } from '../utils/platformFormats';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { logger } from '../utils/logger';
@@ -173,7 +173,9 @@ export const renderClipById = async (req: Request, res: Response): Promise<void>
 
     let job: Awaited<ReturnType<typeof addClipRenderJob>>;
     try {
-      job = await addClipRenderJob(String(clip._id), String(user.userId));
+      // Long clips in several shapes get a longer job time limit (a 10-minute clip takes minutes per shape).
+      const cut = effectiveClip(clip);
+      job = await addClipRenderJob(String(clip._id), String(user.userId), { lengthSec: cut.endSec - cut.startSec, shapes: aspectsFor(clip).length });
     } catch (queueError) {
       // If queueing fails (Redis down, connection reset) the row is already
       // 'rendering' with no job to ever move it, and the duplicate-press guard

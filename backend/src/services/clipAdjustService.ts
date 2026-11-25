@@ -1,4 +1,5 @@
 import type { ITranscriptWord } from '../models/Transcript';
+import { CLIP_LONG_MAX_SEC, lengthWords } from '../utils/platformFormats';
 
 /**
  * Pure rules for adjusting a clip before it is rendered: which range and crop
@@ -16,8 +17,8 @@ import type { ITranscriptWord } from '../models/Transcript';
 
 /** Shortest clip a person may make. Below this there is no complete thought. */
 export const CLIP_MIN_SEC = 3;
-/** Longest clip: the three-minute ceiling Shorts, Reels and TikTok share. */
-export const CLIP_MAX_SEC = 180;
+/** Longest clip at all (10 min); the targets may set less (utils/platformFormats clipMaxSec). */
+export const CLIP_MAX_SEC = CLIP_LONG_MAX_SEC;
 /** Slack for a range that ends a few frames past the measured length of a take. */
 const END_TOLERANCE_SEC = 0.25;
 /** How much transcript to send either side of the clip for extending it. */
@@ -33,6 +34,8 @@ export interface ClipRangeFields {
   adjustedStartSec?: number | null;
   adjustedEndSec?: number | null;
   cropBias?: number | null;
+  /** Follow the speaker; absent means the default (on where it can be done). */
+  follow?: boolean | null;
 }
 
 export interface EffectiveClip {
@@ -41,6 +44,10 @@ export interface EffectiveClip {
   cropBias: number;
   /** True when the person moved the start or end away from the suggestion. */
   adjusted: boolean;
+  /** Follow the speaker is wanted (on unless the person turned it off). */
+  follow: boolean;
+  /** The person chose it themselves, rather than the default. */
+  followSet: boolean;
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -56,6 +63,8 @@ export function effectiveClip(clip: ClipRangeFields): EffectiveClip {
     endSec,
     cropBias: isNum(clip.cropBias) ? clamp01(clip.cropBias) : DEFAULT_CROP_BIAS,
     adjusted: startSec !== clip.startSec || endSec !== clip.endSec,
+    follow: clip.follow !== false,
+    followSet: typeof clip.follow === 'boolean',
   };
 }
 
@@ -64,14 +73,15 @@ export type RangeCheck =
   | { ok: false; message: string };
 
 /**
- * Checks a requested range against the take and the length limits.
+ * Checks a requested range against the take and the length limits (`maxSec`:
+ * the clip's targets allow, utils/platformFormats clipMaxSec).
  *
  * Refuses rather than clamps: a range the person did not choose must never be
  * rendered as if they had. `takeDurationSec` of 0 means the length is unknown
  * (an old upload), and then only the limits are checked; the renderer still
  * refuses a cut that lands past the end of the file.
  */
-export function validateRange(startSec: unknown, endSec: unknown, takeDurationSec: number): RangeCheck {
+export function validateRange(startSec: unknown, endSec: unknown, takeDurationSec: number, maxSec: number = CLIP_MAX_SEC): RangeCheck {
   if (!isNum(startSec) || !isNum(endSec)) return { ok: false, message: 'Start and end must be numbers.' };
   const start = round3(startSec);
   const end = round3(endSec);
@@ -79,7 +89,7 @@ export function validateRange(startSec: unknown, endSec: unknown, takeDurationSe
   if (end <= start) return { ok: false, message: 'The end must be after the start.' };
   const length = round3(end - start);
   if (length < CLIP_MIN_SEC) return { ok: false, message: `A clip must be at least ${CLIP_MIN_SEC} seconds.` };
-  if (length > CLIP_MAX_SEC) return { ok: false, message: `A clip can be at most ${CLIP_MAX_SEC / 60} minutes.` };
+  if (length > maxSec) return { ok: false, message: `A clip can be at most ${lengthWords(maxSec)} for these platforms.` };
   if (takeDurationSec > 0 && end > takeDurationSec + END_TOLERANCE_SEC) {
     return { ok: false, message: 'The clip cannot end after the recording does.' };
   }

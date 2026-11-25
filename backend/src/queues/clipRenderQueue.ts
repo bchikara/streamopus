@@ -3,7 +3,11 @@ import Queue from 'bull';
 import { Clip, type IClip, type IClipRender } from '../models/Clip';
 import { effectiveClip, type EffectiveClip } from '../services/clipAdjustService';
 import { aspectsFor, primaryRender, renderMatches, rendersOf } from '../services/clipFormatService';
-import { renderClip, RENDERER_VERSION } from '../services/clipRenderService';
+import { renderClip, renderTimeoutMs, RENDERER_VERSION } from '../services/clipRenderService';
+import { followPlanFor, type FollowPlan } from '../services/clipFollowPlan';
+import { probeMedia } from '../services/media/probe';
+import { clipKeys, type CropKey } from '../utils/clipFollow';
+import { FOLLOW_ASPECTS, type AspectId } from '../utils/platformFormats';
 import { findClipSourceTrack } from '../services/clipSource';
 import { R2FileManager, deleteObject } from '../services/r2Service';
 import { getIOSafe } from '../services/socketService';
@@ -69,7 +73,7 @@ async function finalizeRenderSuccess(
         rendered: { startSec: main.startSec, endSec: main.endSec, cropBias: main.cropBias },
       },
       // A successful re-render must clear the previous failure.
-      $unset: { error: '' },
+      $unset: { error: '', renderProgress: '' },
     },
     { new: true },
   );
@@ -79,28 +83,65 @@ async function finalizeRenderSuccess(
   });
 }
 
+/** How often the share done is written to the clip for the sheet to show. */
+const PROGRESS_EVERY_MS = 2000;
+
+/** Writes how far the render is (0..1) to the clip and the job, at most every PROGRESS_EVERY_MS. */
+function progressWriter(job: Queue.Job<ClipRenderJob>, clipId: string, userId: string | undefined): (fraction: number) => void {
+  let last = 0;
+  return (fraction) => {
+    if (Date.now() - last < PROGRESS_EVERY_MS && fraction < 1) return;
+    last = Date.now();
+    const value = Math.round(Math.min(1, Math.max(0, fraction)) * 100) / 100;
+    void Clip.updateOne({ _id: clipId, status: 'rendering' }, { $set: { renderProgress: value } }).catch(() => undefined);
+    void job.progress(Math.round(value * 100)).catch(() => undefined);
+    emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting', progress: value });
+  };
+}
+
+/** The crop keys of one shape of this cut, CLIP seconds; empty for the fixed crop. */
+function followFor(aspect: AspectId, cut: EffectiveClip, plan: FollowPlan, size: { w: number; h: number }): CropKey[] {
+  if (!cut.follow || plan.from === 'none' || !FOLLOW_ASPECTS.includes(aspect)) return [];
+  return clipKeys(plan.keysFor(aspect, size.w, size.h), cut.startSec, cut.endSec);
+}
+
+interface ShapeContext { sourcePath: string; cut: EffectiveClip; plan: FollowPlan; size: { w: number; h: number }; onProgress: (f: number) => void }
+
 /**
  * Cuts every shape the clip needs from one downloaded source, keeping files
  * already made with the same values. `made` collects temp files and new keys, for cleanup.
  */
-async function renderAllShapes(
-  clip: IClip, sourcePath: string, cut: EffectiveClip, made: { paths: string[]; keys: string[] },
-): Promise<IClipRender[]> {
+async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: string[]; keys: string[] }): Promise<IClipRender[]> {
+  const { cut } = ctx;
   const existing = rendersOf(clip);
   const renders: IClipRender[] = [];
-  for (const aspect of aspectsFor(clip)) {
+  const shapes = aspectsFor(clip);
+  for (const [i, aspect] of shapes.entries()) {
     const old = existing.find((r) => r.aspect === aspect);
     if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION) { renders.push(old); continue; }
-    const rendered = await renderClip({ sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect });
+    const keys = followFor(aspect, cut, ctx.plan, ctx.size);
+    const rendered = await renderClip({
+      sourcePath: ctx.sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect,
+      followKeys: keys,
+      onProgress: (f) => ctx.onProgress((i + f) / shapes.length),
+    });
     made.paths.push(rendered.outputPath);
     const { key, url } = await R2FileManager.uploadToR2(rendered.outputPath, 'video');
     made.keys.push(key);
     renders.push({
       aspect, s3Key: key, url, size: rendered.size, width: rendered.width, height: rendered.height,
       startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION,
+      ...(FOLLOW_ASPECTS.includes(aspect) ? { follow: cut.follow, followKeys: keys } : {}),
     });
   }
   return renders;
+}
+
+/** The source picture's size as shown, for the crop's width; the track's stored size when probing fails. */
+async function sourceSize(localPath: string, track: { width?: number; height?: number }): Promise<{ w: number; h: number }> {
+  const probed = await probeMedia(localPath);
+  if (probed.ok && probed.probe.width && probed.probe.height) return { w: probed.probe.width, h: probed.probe.height };
+  return { w: track.width ?? 0, h: track.height ?? 0 };
 }
 
 /**
@@ -116,7 +157,7 @@ async function handleRenderFailure(
   isFinalAttempt: boolean,
 ): Promise<void> {
   if (!isFinalAttempt) return;
-  await Clip.findByIdAndUpdate(clipId, { $set: { status: 'error', error: message } });
+  await Clip.findByIdAndUpdate(clipId, { $set: { status: 'error', error: message }, $unset: { renderProgress: '' } });
   emitToUser(userId, 'clip-render-failed', { clipId, error: message });
 }
 
@@ -153,7 +194,9 @@ clipRenderQueue.process(async (job) => {
     localSource = await R2FileManager.downloadFromR2(track.s3Key);
 
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
-    const renders = await renderAllShapes(clip, localSource, cut, made);
+    const [plan, size] = await Promise.all([followPlanFor(track), sourceSize(localSource, track)]);
+    const ctx = { sourcePath: localSource, cut, plan, size, onProgress: progressWriter(job, clipId, userId) };
+    const renders = await renderAllShapes(clip, ctx, made);
     await finalizeRenderSuccess(clipId, userId, track.s3Bucket, renders);
     // Made again after an adjustment, or a shape no longer chosen: the earlier files are no longer reachable.
     const keep = new Set(renders.map((r) => r.s3Key));
@@ -161,7 +204,7 @@ clipRenderQueue.process(async (job) => {
 
     logger.info('Clip render complete', {
       jobId: job.id, clipId, aspects: renders.map((r) => r.aspect),
-      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias,
+      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, follow: cut.follow ? plan.from : 'off',
     });
     return { success: true, clipId, keys: renders.map((r) => r.s3Key) };
   } catch (error) {
@@ -188,13 +231,22 @@ clipRenderQueue.on('stalled', (job) => {
   logger.warn('Clip render job stalled', { jobId: job.id });
 });
 
+/** Downloading the take and uploading the files, on top of the cuts themselves. */
+const JOB_TRANSFER_MS = 600_000;
+
+/** The job's time limit: every shape of a clip this long, plus the transfers. A 10-minute clip in 4 shapes gets about 3 hours. */
+export function clipJobTimeoutMs(lengthSec: number, shapes: number): number {
+  return JOB_TRANSFER_MS + Math.max(1, shapes) * renderTimeoutMs(lengthSec);
+}
+
 export async function addClipRenderJob(
   clipId: string,
   userId?: string,
+  size: { lengthSec: number; shapes: number } = { lengthSec: 60, shapes: 1 },
 ): Promise<Queue.Job<ClipRenderJob>> {
   const job = await clipRenderQueue.add(
     { clipId, userId },
-    { attempts: 2, backoff: { type: 'exponential', delay: 10000 }, timeout: 600000 },
+    { attempts: 2, backoff: { type: 'exponential', delay: 10000 }, timeout: clipJobTimeoutMs(size.lengthSec, size.shapes) },
   );
   logger.info('Clip render job queued', { jobId: job.id, clipId });
   return job;
