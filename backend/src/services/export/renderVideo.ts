@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger';
 import { CancelledError, probeMedia, runFfmpeg } from './ffmpegRun';
 import { chunkArgs, concatList, type Chunk, type Encoder } from './planChunks';
 import { FPS, type Canvas } from './planTimeline';
+import { audioCodecArgs, containerArgs, containerOf, DEFAULT_CODEC, type Codec } from './codecs';
 
 /**
  * The picture of an export: each chunk is rendered to its own file and
@@ -34,7 +35,7 @@ export interface VideoJob {
   background?: { prepare: (chunk: Chunk) => Promise<{ chunk: Chunk; files: string[] }>; drop: (files: string[]) => void };
 }
 
-const chunkPath = (ctx: RenderContext, job: VideoJob, c: Chunk) => path.join(ctx.workDir, `${job.name}_${String(c.index).padStart(5, '0')}.mp4`);
+const chunkPath = (ctx: RenderContext, job: VideoJob, c: Chunk) => path.join(ctx.workDir, `${job.name}_${String(c.index).padStart(5, '0')}.${containerOf(job.encoder?.codec)}`);
 
 async function renderChunk(job: VideoJob, chunk: Chunk, ctx: RenderContext, onFrame: (frames: number) => void): Promise<void> {
   const out = chunkPath(ctx, job, chunk);
@@ -52,7 +53,7 @@ async function renderChunk(job: VideoJob, chunk: Chunk, ctx: RenderContext, onFr
       await runFfmpeg(chunkArgs(bg?.chunk ?? chunk, job.canvas, job.inputFor, part, job.encoder, overlay), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, Math.floor(chunk.frames * half + f * (1 - half)))) });
       job.overlay?.drop(layer);
       if (bg) job.background?.drop(bg.files);
-      const probe = await probeMedia(part);
+      const probe = await probeMedia(part, true);
       if (probe.video?.frames !== chunk.frames) throw new Error(`Chunk ${chunk.index} holds ${probe.video?.frames} frames, planned ${chunk.frames}`);
       fs.renameSync(part, out);
       onFrame(chunk.frames);
@@ -90,15 +91,19 @@ export async function renderChunks(job: VideoJob, ctx: RenderContext, onProgress
   return job.chunks.map((c) => ({ path: chunkPath(ctx, job, c), frames: c.frames }));
 }
 
-/** Joins the chunk files, with the sound when there is one, into `outPath`. Nothing is encoded again. */
-export async function joinVideo(files: Array<{ path: string; frames: number }>, audioPath: string | null, outPath: string, ctx: RenderContext, onProgress?: (fraction: number) => void, fps: number = FPS): Promise<void> {
+/**
+ * Joins the chunk files, with the sound when there is one, into `outPath`. The picture is never encoded again (the
+ * chunks are all one codec in the finished file's container); the AAC mix is copied into MP4 and made PCM for
+ * ProRes or Opus for WebM (codecs.ts audioCodecArgs).
+ */
+export async function joinVideo(files: Array<{ path: string; frames: number }>, audioPath: string | null, outPath: string, ctx: RenderContext, onProgress?: (fraction: number) => void, fps: number = FPS, codec: Codec = DEFAULT_CODEC): Promise<void> {
   const listPath = `${outPath}.txt`;
   fs.writeFileSync(listPath, concatList(files, fps));
   const seconds = files.reduce((sum, f) => sum + f.frames, 0) / fps;
   const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y', '-f', 'concat', '-safe', '0', '-i', listPath];
   if (audioPath) args.push('-i', audioPath, '-map', '0:v:0', '-map', '1:a:0');
   else args.push('-map', '0:v:0');
-  args.push('-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', outPath);
+  args.push('-c:v', 'copy', ...(audioPath ? audioCodecArgs(codec) : []), ...(codec === 'hevc' ? ['-tag:v', 'hvc1'] : []), ...containerArgs(containerOf(codec), true), outPath);
   try {
     await runFfmpeg(args, { ...ctx, onTime: (sec) => onProgress?.(Math.min(1, sec / Math.max(0.001, seconds))) });
   } finally {
@@ -116,7 +121,7 @@ export interface Checked { frames: number; durationSec: number; audioSec?: numbe
 export async function assertVideo(outPath: string, totalFrames: number, canvas: Canvas, withAudio: boolean, fps: number = FPS): Promise<Checked> {
   // One frame of slack, and never less than one AAC block (21.3 ms): at 50 and 60 fps a frame is shorter than a block.
   const FRAME_SEC = Math.max(1 / fps, 1024 / 48000 + 0.001);
-  const probe = await probeMedia(outPath);
+  const probe = await probeMedia(outPath, true);
   const v = probe.video;
   if (!v) throw new Error('The export has no picture');
   if (v.frames !== totalFrames) throw new Error(`The export holds ${v.frames} frames, planned ${totalFrames}`);

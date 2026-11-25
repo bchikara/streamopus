@@ -16,6 +16,7 @@ import { TrackPeaks } from '../models/TrackPeaks';
 import { TrackShots } from '../models/TrackShots';
 import { CleanSound } from '../models/CleanSound';
 import { FootageJob } from '../models/FootageJob';
+import { MediaFolder } from '../models/MediaFolder';
 import { purgeExports } from './export/exportStore';
 import { deleteVersions } from './editVersions';
 
@@ -114,6 +115,8 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     WaveformChunk.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),
     MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),
+    // Out of the editor's media bin folders (the folders themselves stay).
+    MediaFolder.updateMany({ recordingIds: recordingId }, { $pull: { recordingIds: recordingId } }),
   ]);
 
   logger.info('Recording storage purged', { recordingId: String(recordingId), files: keys.size - failed, failed });
@@ -143,6 +146,7 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
     Recording.deleteMany({ projectId }),
     Edit.deleteMany({ projectId }),
     deleteVersions({ editIdIn: editIds }),
+    MediaFolder.deleteMany({ projectId }),
   ]);
   await Project.deleteOne({ _id: projectId });
   logger.info('Show deleted with its recordings', { projectId, recordings: recordings.length });

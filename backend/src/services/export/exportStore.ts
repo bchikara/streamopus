@@ -44,7 +44,7 @@ export interface ExportRow {
   rev?: number; doc?: unknown; docHash?: string; progress?: number; etaSec?: number; sizeBytes?: number; durationSec?: number; skipped?: string[]; error?: string;
   files?: IExportFile[]; loudness?: ExportLoudness; jobId?: string; claim?: string; recoveries?: number;
   startedAt?: Date; heartbeatAt?: Date; readyAt?: Date; createdAt: Date; updatedAt: Date;
-  fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; preset?: string;
+  fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; preset?: string; codec?: string; quality?: string;
   takeChapters?: Array<{ startSec: number; title: string }>; chapters?: Array<{ start: number; title: string }>;
   withMedia?: boolean;
   subtitles?: { sidecar: boolean; track: boolean; language?: string }; subtitleCues?: Array<{ start: number; end: number; text: string; speaker?: string }>;
@@ -56,6 +56,8 @@ export interface ExportView {
   id: string; editId: string | null; recordingId: string; name: string; kind: ExportKind; format: string; resolution?: string;
   /** Frame rate (absent: 30, every export from before it could be chosen); part of the edit (EDITED seconds); a still's time; a GIF's width; the preset it was made with. */
   fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; preset?: string;
+  /** A video's codec and quality (absent: H.264, standard). */
+  codec?: string; quality?: string;
   /** Chapters written into the file, seconds of the file. */
   chapters?: Array<{ start: number; title: string }>;
   /** Captions asked for as files next to the export, and as a track inside the MP4. */
@@ -76,11 +78,11 @@ export function viewOf(row: ExportRow): ExportView {
   const status = statusOf(row);
   return {
     id: String(row._id), editId: row.editId ? String(row.editId) : null, recordingId: String(row.recordingId), name: row.name,
-    kind: row.kind ?? (row.format === 'mp4' || row.format === 'mov' ? 'video' : 'audio'), format: row.format,
+    kind: row.kind ?? (row.format === 'mp4' || row.format === 'mov' || row.format === 'webm' ? 'video' : 'audio'), format: row.format,
     ...(row.resolution ? { resolution: row.resolution } : {}),
     ...(row.fps ? { fps: row.fps } : {}), ...(row.range ? { range: { from: row.range.from, to: row.range.to } } : {}),
     ...(typeof row.at === 'number' ? { at: row.at } : {}), ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}), ...(row.preset ? { preset: row.preset } : {}),
-    ...(row.withMedia ? { withMedia: true } : {}),
+    ...(row.withMedia ? { withMedia: true } : {}), ...(row.codec ? { codec: row.codec } : {}), ...(row.quality ? { quality: row.quality } : {}),
     ...(row.subtitles ? { subtitles: { sidecar: Boolean(row.subtitles.sidecar), track: Boolean(row.subtitles.track) } } : {}),
     ...(status === 'ready' && row.chapters?.length ? { chapters: row.chapters.map((c) => ({ start: c.start, title: c.title })) } : {}),
     rev: row.rev ?? 1, ...(row.docHash ? { docHash: row.docHash } : {}), status, progress: status === 'ready' ? 1 : Math.min(1, Math.max(0, row.progress ?? 0)),

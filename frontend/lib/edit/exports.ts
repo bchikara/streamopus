@@ -7,7 +7,7 @@
  */
 
 import type { EditDoc, EditFormat } from './doc';
-import { rangeText, stamp, type EditedRange, type GifRate, type GifWidth, type RateChoice } from './exportOptions';
+import { CODECS, QUALITIES, rangeText, stamp, type Codec, type EditedRange, type GifRate, type GifWidth, type Quality, type RateChoice } from './exportOptions';
 import type { FileCue } from './subtitleFile';
 
 export type ExportKind = 'video' | 'audio' | 'tracks' | 'still' | 'gif' | 'timeline';
@@ -32,6 +32,8 @@ export interface ExportView {
   subtitles?: { sidecar: boolean; track: boolean };
   /** A timeline export with the original media copied into it (otherwise linked for 7 days). */
   withMedia?: boolean;
+  /** A video's codec and quality (absent: H.264, standard). */
+  codec?: Codec; quality?: Quality;
 }
 /** What the finished file measures. `reached` is false when the target could not be met without distortion. */
 export interface ExportLoudness { target: number; integrated: number; truePeak: number; reached?: boolean }
@@ -47,6 +49,8 @@ export interface ExportChoice {
   subtitles?: SubtitleChoice;
   /** A timeline: which file, and whether the original media is copied into the export too. */
   timelineFormat?: TimelineFormat; withMedia?: boolean;
+  /** A video's codec and quality; H.264 at standard quality is not sent. */
+  codec?: Codec; quality?: Quality;
 }
 
 /** What the rules need to know of the take (lib/edit/api.ts EditSource fits). */
@@ -100,6 +104,12 @@ const CANVAS: Record<EditFormat, { w: number; h: number; name: string }> = {
 };
 const SCALE: Record<Resolution, number> = { '720p': 2 / 3, '1080p': 1, '4k': 2 };
 const even = (n: number) => Math.round(n / 2) * 2;
+
+/** Pixels in each frame of the video export (for the size estimate). */
+export function canvasPixels(format: EditFormat, resolution: Resolution): number {
+  const c = CANVAS[format];
+  return even(c.w * SCALE[resolution]) * even(c.h * SCALE[resolution]);
+}
 
 /** "Landscape 16:9, 1280 × 720": the picture the video export will have. */
 export function canvasText(format: EditFormat, resolution: Resolution): string {
@@ -189,13 +199,15 @@ const KIND_WORDS: Record<ExportKind, string> = { video: 'Video', audio: 'Audio',
 const resolutionLabel = (r: string | undefined) => RESOLUTIONS.find((x) => x.id === r)?.label ?? r ?? '';
 
 /** "Video · 720p · MP4", "Video · 1080p · 25 fps · MP4 · 0:12 to 0:40", "Audio · MP3", "Separate tracks", "Still frame · 1080p · PNG · at 0:12.4", "GIF · 480 px · 15 fps". */
-export function settingsText(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> & Partial<Pick<ExportView, 'fps' | 'range' | 'at' | 'gifWidth'>>): string {
+export function settingsText(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> & Partial<Pick<ExportView, 'fps' | 'range' | 'at' | 'gifWidth' | 'codec' | 'quality'>>): string {
   if (e.kind === 'tracks') return KIND_WORDS.tracks;
   if (e.kind === 'timeline') return [KIND_WORDS.timeline, e.format === 'xml' ? 'Premiere XML' : 'FCPXML'].join(' · ');
   const picture = e.kind === 'video' || e.kind === 'still' ? resolutionLabel(e.resolution) : e.kind === 'gif' && e.gifWidth ? `${e.gifWidth} px` : '';
   const rate = (e.kind === 'video' || e.kind === 'gif') && e.fps ? `${e.fps} fps` : '';
   const part = e.kind === 'still' && typeof e.at === 'number' ? `at ${stamp(e.at, true)}` : e.range ? rangeText(e.range) : '';
-  return [KIND_WORDS[e.kind], picture, rate, e.kind === 'gif' ? '' : e.format.toUpperCase(), part].filter(Boolean).join(' · ');
+  const codec = e.kind === 'video' && e.codec ? CODECS.find((c) => c.id === e.codec)?.label ?? '' : '';
+  const quality = e.kind === 'video' && e.quality ? QUALITIES.find((q) => q.id === e.quality)?.label ?? '' : '';
+  return [KIND_WORDS[e.kind], picture, rate, e.kind === 'gif' ? '' : e.format.toUpperCase(), codec, quality, part].filter(Boolean).join(' · ');
 }
 
 /** The status in plain words: Waiting, Rendering 42%, about 3 min left, Ready, Could not be made: reason, Cancelled. */
@@ -231,7 +243,7 @@ export function isStale(e: Pick<ExportView, 'rev' | 'docHash' | 'status'>, saved
 }
 
 /** The choice that makes this export again (same rate, same part, same frame). */
-export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> & Partial<Pick<ExportView, 'fps' | 'range' | 'at' | 'gifWidth' | 'chapters' | 'preset' | 'withMedia'>>): ExportChoice {
+export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> & Partial<Pick<ExportView, 'fps' | 'range' | 'at' | 'gifWidth' | 'chapters' | 'preset' | 'withMedia' | 'codec' | 'quality'>>): ExportChoice {
   const resolution = RESOLUTIONS.some((r) => r.id === e.resolution) ? (e.resolution as Resolution) : '1080p';
   const audioFormat = AUDIO_FORMATS.some((f) => f.id === e.format) ? (e.format as AudioFormat) : 'mp3';
   const rate = e.kind === 'video' && e.fps ? (e.fps as RateChoice) : undefined;
@@ -239,18 +251,20 @@ export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> &
     kind: e.kind, resolution, audioFormat, ...(rate ? { rate } : {}), ...(e.range ? { range: e.range } : {}), ...(typeof e.at === 'number' ? { at: e.at } : {}),
     ...(e.kind === 'gif' ? { gifRate: (e.fps ?? 15) as GifRate, gifWidth: (e.gifWidth ?? 480) as GifWidth } : {}), ...(e.chapters?.length ? { chapters: true } : {}), ...(e.preset ? { preset: e.preset } : {}),
     ...(e.kind === 'timeline' ? { timelineFormat: e.format === 'xml' ? 'xml' as const : 'fcpxml' as const, ...(e.withMedia ? { withMedia: true } : {}) } : {}),
+    ...(e.kind === 'video' && e.codec ? { codec: e.codec } : {}), ...(e.kind === 'video' && e.quality ? { quality: e.quality } : {}),
   };
 }
 
 export interface SubtitleChoice { cues: FileCue[]; sidecar: boolean; track: boolean; language?: string }
-type Body = { kind: ExportKind; timelineFormat?: TimelineFormat; withMedia?: true; resolution?: Resolution; audioFormat?: AudioFormat; fps?: RateChoice | GifRate; range?: EditedRange; at?: number; gifWidth?: GifWidth; chapters?: true; preset?: string; subtitles?: SubtitleChoice };
+type Body = { kind: ExportKind; timelineFormat?: TimelineFormat; withMedia?: true; resolution?: Resolution; audioFormat?: AudioFormat; fps?: RateChoice | GifRate; range?: EditedRange; at?: number; gifWidth?: GifWidth; chapters?: true; preset?: string; subtitles?: SubtitleChoice; codec?: Codec; quality?: Quality };
 
 /** What to send to POST /api/edits/:id/exports. Options not chosen are not sent (30 fps, the whole edit, no chapters). */
 export function bodyOf(c: ExportChoice): Body {
   const range = c.range ? { range: { from: c.range.from, to: c.range.to } } : {};
   const subtitles = c.subtitles && c.subtitles.cues.length && (c.subtitles.sidecar || (c.subtitles.track && c.kind === 'video')) ? { subtitles: c.subtitles } : {};
   const extra = { ...(c.chapters ? { chapters: true as const } : {}), ...(c.preset ? { preset: c.preset } : {}), ...subtitles };
-  if (c.kind === 'video') return { kind: 'video', resolution: c.resolution, ...(c.rate && c.rate !== 30 ? { fps: c.rate } : {}), ...range, ...extra };
+  const coded = { ...(c.codec && c.codec !== 'h264' ? { codec: c.codec } : {}), ...(c.quality && c.quality !== 'standard' ? { quality: c.quality } : {}) };
+  if (c.kind === 'video') return { kind: 'video', resolution: c.resolution, ...(c.rate && c.rate !== 30 ? { fps: c.rate } : {}), ...range, ...extra, ...coded };
   if (c.kind === 'audio') return { kind: 'audio', audioFormat: c.audioFormat, ...range, ...extra };
   if (c.kind === 'still') return { kind: 'still', resolution: c.resolution, at: c.at ?? 0 };
   if (c.kind === 'gif') return { kind: 'gif', fps: c.gifRate ?? 15, gifWidth: c.gifWidth ?? 480, ...range };

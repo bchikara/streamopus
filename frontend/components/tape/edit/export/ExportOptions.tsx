@@ -1,7 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { GIF_RATES, GIF_WIDTHS, PRESETS, presetText, rangeText, rateHint, rateOptions, stamp, type EditedRange, type GifRate, type GifWidth, type Preset, type PresetId, type RateChoice } from '@/lib/edit/exportOptions';
+import { CODECS, codecsOffered, GIF_RATES, GIF_WIDTHS, PRESETS, presetText, QUALITIES, qualityHint, rangeText, rateHint, rateOptions, stamp, type Codec, type EditedRange, type GifRate, type GifWidth, type Preset, type PresetId, type Quality, type RateChoice } from '@/lib/edit/exportOptions';
 import { clock, TIMELINE_FORMATS, type TimelineFormat } from '@/lib/edit/exports';
 import { FOCUS } from '../../ui';
 import { Choice } from './Choice';
@@ -59,6 +59,28 @@ export function RatePicker({ value, onPick, source }: { value: RateChoice; onPic
       <Choice label="Frame rate" value={value} options={rateOptions(source)} onPick={onPick} />
       <p data-testid="export-rate-hint" className={HINT}>{rateHint(value, source)}</p>
     </div>
+  );
+}
+
+/**
+ * Codec and quality of a video (lib/edit/exportOptions.ts has the research). Premiere's and Resolve's delivery
+ * pages: the format first with what it is for, then one quality word, then the size it will come to.
+ */
+export function CodecPicker({ codec, quality, onCodec, onQuality, offered, estimate }: { codec: Codec; quality: Quality; onCodec: (c: Codec) => void; onQuality: (q: Quality) => void; offered: Codec[] | null; estimate: string }) {
+  const options = codecsOffered(offered);
+  return (
+    <>
+      <div className="space-y-1.5">
+        <p className={LABEL}>Format</p>
+        <Choice label="Format" value={codec} options={options.map((c) => ({ id: c.id, label: c.label }))} onPick={onCodec} />
+        <p data-testid="export-codec-hint" className={HINT}>{CODECS.find((c) => c.id === codec)?.hint}</p>
+      </div>
+      <div className="space-y-1.5">
+        <p className={LABEL}>Quality</p>
+        <Choice label="Quality" value={quality} options={QUALITIES} onPick={onQuality} />
+        <p data-testid="export-quality-hint" className={HINT}>{qualityHint(codec, quality)} <span data-testid="export-size-estimate">Size: {estimate}.</span></p>
+      </div>
+    </>
   );
 }
 

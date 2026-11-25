@@ -5,7 +5,8 @@ import { createExport, getExportSharpness, listExports } from '../controllers/ed
 import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, listEdits, saveEdit } from '../controllers/editController';
 import { getEditCleanup, getEditShots } from '../controllers/editCleanupController';
 import { listAllEdits } from '../controllers/editLibraryController';
-import { getBin, getSource, imageUpload, uploadImage } from '../controllers/editSourceController';
+import { getSource, imageUpload, uploadImage } from '../controllers/editSourceController';
+import { createBinFolder, deleteBinFolder, getBin, listBinShows, moveBinItem, removeBinItem, renameBinFolder, renameBinItem } from '../controllers/mediaBinController';
 import { createVersion, deleteVersion, getVersion, listVersions, renameVersion, restoreVersion } from '../controllers/editVersionController';
 
 const router = express.Router();
@@ -19,6 +20,13 @@ router.get('/:id', getEdit);
 router.get('/:id/cleanup', getEditCleanup);
 router.get('/:id/shots', getEditShots);
 router.get('/:id/bin', getBin);
+router.get('/:id/bin/shows', listBinShows);
+router.post('/:id/bin/folders', createBinFolder);
+router.patch('/:id/bin/folders/:folderId', renameBinFolder);
+router.delete('/:id/bin/folders/:folderId', deleteBinFolder);
+router.put('/:id/bin/items/:recordingId/folder', moveBinItem);
+router.patch('/:id/bin/items/:recordingId', renameBinItem);
+router.delete('/:id/bin/items/:recordingId', removeBinItem);
 router.get('/:id/sources/:recordingId', getSource);
 router.post('/:id/images', imageUpload, uploadImage);
 router.put('/:id', editBodyLimit, saveEdit);

@@ -19,23 +19,11 @@ const userIdOf = (req: Request) => String(req.user?.userId);
 const notFound = (res: Response) => { res.status(404).json({ success: false, message: 'Not found' }); };
 
 /** The take of the caller's edit, or null. */
-async function takeOf(editId: unknown, userId: string) {
+export async function takeOf(editId: unknown, userId: string) {
   if (typeof editId !== 'string' || !mongoose.Types.ObjectId.isValid(editId) || !mongoose.Types.ObjectId.isValid(userId)) return null;
   const edit = await Edit.findOne({ _id: editId, userId }).select('recordingId').lean<{ recordingId: mongoose.Types.ObjectId }>();
   return edit ? ownedRecording(String(edit.recordingId), userId) : null;
 }
-
-/** GET /api/edits/:id/bin: the show's takes and files, newest first, with length, picture and state (preparing / editable / error). */
-export const getBin = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const take = await takeOf(req.params.id, userIdOf(req));
-    if (!take) { notFound(res); return; }
-    res.json({ success: true, showId: String(take.projectId), items: await binOf(take) });
-  } catch (error) {
-    logger.error('getBin failed', error as Error);
-    res.status(500).json({ success: false, message: 'Could not load the show’s media' });
-  }
-};
 
 /** GET /api/edits/:id/sources/:recordingId: what a take or file of the same show plays (people and files), to add it to the edit. 409 while it is still being prepared. */
 export const getSource = async (req: Request, res: Response): Promise<void> => {

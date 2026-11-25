@@ -80,7 +80,7 @@ export function CaptionsSection({ c, kind, burned, name, text }: { c: Captions; 
           <Check id="export-caption-file" on={c.sidecar} onChange={c.setSidecar} title={`Captions file next to the ${noun}`}
             hint="(SRT and VTT). Upload it with the video to YouTube, LinkedIn or Vimeo: viewers can turn captions on or off, and search reads them." />
           {kind === 'video' && (
-            <Check id="export-caption-track" on={c.track} onChange={c.setTrack} title="Subtitle track inside the MP4"
+            <Check id="export-caption-track" on={c.track} onChange={c.setTrack} title="Subtitle track inside the video file"
               hint="QuickTime, VLC, phones and TVs list it under subtitles. Social sites ignore it; give them the file." />
           )}
           <p className={HINT}>Both are timed to this edit at 42 characters a line, with your fixes; hidden words are left out.</p>

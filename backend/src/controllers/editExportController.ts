@@ -10,6 +10,7 @@ import { planSources, seatsOf, type PlanSource } from '../services/export/planTi
 import { fourKGate } from '../services/export/fourK';
 import { fillPictureSizes } from '../services/export/trackSizes';
 import { exportOptions, optionsKey, sourceRate, type ExportOptions } from '../services/export/exportOptions';
+import { availableCodecs, containerOf } from '../services/export/codecs';
 import { ChapterSet } from '../models/Chapter';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { docHashOf } from '../utils/docHash';
@@ -51,7 +52,7 @@ async function ownedExport(id: unknown, userId: string, withDoc = false): Promis
   return (await Project.exists({ _id: row.projectId, userId })) ? row : null;
 }
 
-interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'wav' | 'mp3' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml' }
+interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'mov' | 'webm' | 'wav' | 'mp3' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml' }
 
 /** What the body asks for, or the reason it cannot be used. */
 function asked(body: Record<string, unknown>): Asked | string {
@@ -101,6 +102,9 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     }
     const options = optionsFor(req.body ?? {}, want, clean.doc.clips, sources);
     if (typeof options === 'string') { res.status(400).json({ success: false, message: options }); return; }
+    if (options.codec && !(await availableCodecs()).includes(options.codec)) { res.status(409).json({ success: false, message: 'This server cannot make that kind of file right now. Choose H.264 (MP4).' }); return; }
+    // The file type follows the codec: MP4 for H.264 and HEVC, MOV for ProRes, WebM for VP9.
+    if (want.kind === 'video') want.format = containerOf(options.codec);
     const extra = optionsKey(options);
     const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format, ...(extra.replace(/:/g, '') ? [extra] : [])].join(':');
     const running = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();
@@ -126,7 +130,7 @@ async function sharpness(sources: PlanSource[], doc: EditDoc) {
 
 /**
  * GET /api/edits/:id/exports/sharpness: whether the saved edit can be exported in 4K, with the reason when not
- * (`{ fourK: { ok, why? } }`). Reads and keeps picture sizes not known yet, so the export sheet asks it once when opened.
+ * (`{ fourK: { ok, why? }, codecs }`, codecs: what this server's ffmpeg can make, services/export/codecs.ts). Reads and keeps picture sizes not known yet, so the export sheet asks it once when opened.
  */
 export const getExportSharpness = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -137,7 +141,7 @@ export const getExportSharpness = async (req: Request, res: Response): Promise<v
     const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
-    res.json({ success: true, fourK: await sharpness(sources, clean.doc) });
+    res.json({ success: true, fourK: await sharpness(sources, clean.doc), codecs: await availableCodecs() });
   } catch (error) {
     logger.error('getExportSharpness failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not check the picture sizes' });
@@ -171,6 +175,7 @@ async function insertExport(userId: string, edit: EditLean, doc: unknown, want: 
       ...(want.resolution ? { resolution: want.resolution } : {}), status: 'queued', kind: want.kind, rev: edit.rev ?? 1, doc, docHash: storedHash(edit), progress: 0, activeKey,
       ...(o.fps ? { fps: o.fps } : {}), ...(o.range ? { range: o.range } : {}), ...(o.at !== undefined ? { at: o.at } : {}), ...(o.gifWidth ? { gifWidth: o.gifWidth } : {}),
       ...(o.preset ? { preset: o.preset } : {}), ...(o.withMedia ? { withMedia: true } : {}), ...(takeChapters.length ? { takeChapters } : {}),
+      ...(o.codec ? { codec: o.codec } : {}), ...(o.quality ? { quality: o.quality } : {}),
       ...(o.subtitles ? { subtitles: { sidecar: o.subtitles.sidecar, track: o.subtitles.track, ...(o.subtitles.language ? { language: o.subtitles.language } : {}) }, subtitleCues: o.subtitles.cues } : {}),
     });
     try {

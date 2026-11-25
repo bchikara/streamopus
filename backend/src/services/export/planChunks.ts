@@ -4,11 +4,12 @@ import { backgroundGraph, backgroundOf } from './backgroundFilter';
 import { hasPicture, pictureFilters } from './pictureFilter';
 import { isPlain, rateOf, srcAtFrame, timingKeys, type Timing } from './timing';
 import { stillFilters } from './stillGraph';
+import { containerArgs, containerOf, pixFmtOf, videoCodecArgs, type Encoder } from './codecs';
 
 /**
  * The second half of the export planner: the frame-exact timeline is cut into
  * chunks, and each chunk becomes one ffmpeg command that writes a picture-only
- * MP4. Pure, no I/O (checked by __checks__/export-plan.check.ts).
+ * file in the export's container (MP4 for H.264 and HEVC, MOV for ProRes, WebM for VP9). Pure, no I/O (checked by __checks__/export-plan.check.ts).
  *
  * Why chunks: a two-hour edit with hundreds of cuts would otherwise be one
  * filtergraph with over a thousand inputs. A chunk is at most two minutes of
@@ -37,7 +38,7 @@ export const REVERSE_FRAMES = 2 * FPS;
 export interface Piece extends Timing { frames: number; srcStart: number; offset: number; tiles: Tile[]; /** A transition, drawn whole from its two sides (planTransitions.ts). */ transition?: TransitionPiece }
 /** `fps`: the frame rate the chunk is rendered at; absent for 30 (FPS). */
 export interface Chunk { index: number; startFrame: number; frames: number; pieces: Piece[]; fps?: number }
-export interface Encoder { crf: number; preset: string }
+export type { Encoder } from './codecs';
 export const ENCODER: Encoder = { crf: 20, preset: 'veryfast' };
 
 const pictures = (tiles: Tile[]) => tiles.filter((t) => t.trackId).length;
@@ -286,6 +287,7 @@ export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: stri
   const outs: string[] = [];
   let inputs = 0;
   const fps = chunk.fps ?? FPS;
+  const pix = pixFmtOf(encoder.codec);
   let at = chunk.startFrame;
   chunk.pieces.forEach((piece, p) => {
     const g = pieceGraph(piece, p, inputs, canvas, inputFor, fps, at);
@@ -302,13 +304,12 @@ export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: stri
     args.push('-f', 'concat', '-safe', '0', '-i', overlay.list);
     filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0[people]`);
     filters.push(`[${inputs}:v:0]format=yuva420p,fps=${fps}:start_time=0,trim=end_frame=${chunk.frames},setpts=PTS-STARTPTS[layer]`);
-    filters.push(`[people][layer]overlay=x=${overlay.x}:y=${overlay.y}:eof_action=repeat,format=yuv420p[v]`);
-  } else filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0,format=yuv420p[v]`);
+    filters.push(`[people][layer]overlay=x=${overlay.x}:y=${overlay.y}:eof_action=repeat,format=${pix}[v]`);
+  } else filters.push(`${outs.join('')}concat=n=${outs.length}:v=1:a=0,format=${pix}[v]`);
+  // The chunk is in the finished file's own container (codecs.ts), so the join copies it as it is.
   args.push(
-    '-filter_complex', filters.join(';'), '-map', '[v]', '-an',
-    '-c:v', 'libx264', '-preset', encoder.preset, '-crf', String(encoder.crf), '-pix_fmt', 'yuv420p',
-    '-r', String(fps), '-fps_mode', 'cfr', '-g', String(fps * 2), '-video_track_timescale', '15360',
-    '-frames:v', String(chunk.frames), '-f', 'mp4', outPath,
+    '-filter_complex', filters.join(';'), '-map', '[v]', '-an', ...videoCodecArgs(encoder, fps),
+    '-r', String(fps), '-fps_mode', 'cfr', '-frames:v', String(chunk.frames), ...containerArgs(containerOf(encoder.codec)), outPath,
   );
   return args;
 }

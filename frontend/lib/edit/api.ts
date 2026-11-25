@@ -39,14 +39,22 @@ export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSo
 /** One take or added file of the show, as the media bin lists it. `own`: the take this edit was made from. */
 export interface BinItem {
   id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; audioOnly: boolean; own: boolean;
+  /** A file someone added (not a studio take): it can be renamed and removed from the bin. */ upload?: boolean;
   state: 'preparing' | 'editable' | 'error'; progress?: number; error?: string;
   /** A picture: its size. */ still?: { width: number; height: number };
 }
 
-/** The show's takes and files, newest first; null when they could not be loaded. */
-export async function loadBin(editId: string): Promise<{ showId: string; items: BinItem[] } | null> {
-  const r = (await api.get(`/api/edits/${editId}/bin`)) as Reply<{ showId: string; items: BinItem[] }>;
-  return r.success && Array.isArray(r.items) && r.showId ? { showId: r.showId, items: r.items } : null;
+/** A folder of the show's media bin (backend models/MediaFolder.ts): its name and the ids of what is in it. */
+export interface BinFolder { id: string; name: string; items: string[]; createdAt: string }
+
+/**
+ * A show's takes and files, newest first, and its folders; null when they could not be loaded. `show`: another of
+ * the owner's shows to browse (no folders then); `showId` is always the edit's own show, `viewing` the one listed.
+ */
+export async function loadBin(editId: string, show?: string): Promise<{ showId: string; viewing: string; items: BinItem[]; folders: BinFolder[] } | null> {
+  const r = (await api.get(`/api/edits/${editId}/bin${show ? `?show=${encodeURIComponent(show)}` : ''}`)) as Reply<{ showId: string; viewing: string; items: BinItem[]; folders: BinFolder[] }>;
+  if (!(r.success && Array.isArray(r.items) && r.showId)) return null;
+  return { showId: r.showId, viewing: r.viewing ?? r.showId, items: r.items, folders: Array.isArray(r.folders) ? r.folders : [] };
 }
 
 /** Adds a picture (JPG, PNG, WebP, HEIC) to the edit's show; its bin row, or why it was refused. */

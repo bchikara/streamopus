@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import type { ExportChoice, ExportFile, ExportView } from './exports';
 import { bodyOf } from './exports';
+import { CODECS, type Codec } from './exportOptions';
 
 /**
  * The export calls (backend controllers/editExportController.ts). Each
@@ -45,11 +46,15 @@ export async function downloadLinks(exportId: string): Promise<{ files: Download
   return { message: r.status === 0 ? 'No connection to Cue. Check your internet and try again.' : 'The download could not be started. Try again.' };
 }
 
-/** Whether the saved edit can be exported in 4K, with the reason when not; null when the server did not answer. */
-export async function fourKCheck(editId: string): Promise<{ ok: boolean; why?: string } | null> {
-  const r = await call<{ fourK: { ok: boolean; why?: string } }>('GET', `/api/edits/${editId}/exports/sharpness`);
+/**
+ * Whether the saved edit can be exported in 4K, with the reason when not, and the codecs this server can make
+ * (absent from an older server); null when the server did not answer.
+ */
+export async function fourKCheck(editId: string): Promise<{ ok: boolean; why?: string; codecs?: Codec[] } | null> {
+  const r = await call<{ fourK: { ok: boolean; why?: string }; codecs: unknown }>('GET', `/api/edits/${editId}/exports/sharpness`);
   const answer = r.body?.fourK;
-  return r.status === 200 && answer && typeof answer.ok === 'boolean' ? { ok: answer.ok, ...(typeof answer.why === 'string' ? { why: answer.why } : {}) } : null;
+  const codecs = Array.isArray(r.body?.codecs) ? (r.body.codecs as unknown[]).filter((c): c is Codec => CODECS.some((k) => k.id === c)) : undefined;
+  return r.status === 200 && answer && typeof answer.ok === 'boolean' ? { ok: answer.ok, ...(typeof answer.why === 'string' ? { why: answer.why } : {}), ...(codecs ? { codecs } : {}) } : null;
 }
 
 export async function cancelExport(exportId: string): Promise<ExportView | null> {
