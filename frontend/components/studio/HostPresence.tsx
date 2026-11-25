@@ -6,6 +6,7 @@ import type { Socket } from 'socket.io-client';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { logger } from '@/lib/logger';
+import { BTN_PRIMARY } from '@/components/tape/ui';
 
 /**
  * What guests and producers see when the host drops out or the show ends
@@ -32,6 +33,8 @@ interface HostPresenceProps {
   toggleMic: () => void;
   toggleCamera: () => void;
   notify: (message: string) => void;
+  /** A producer: they keep running the show while the host reconnects, and recorded nothing themselves. */
+  runsShow?: boolean;
 }
 
 /** Obeys the host's mute: off only, never on. */
@@ -108,17 +111,17 @@ export function HostPresence(props: HostPresenceProps) {
     return (
       <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-white px-4">
         <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-8 text-center shadow-[0_6px_0_0_#000]">
-          <h1 id="show-ended-title" className="mb-2 font-display text-2xl font-medium tracking-tight text-cue-text">{ended === 'removed' ? 'You were removed' : 'The show has ended'}</h1>
-          <p className="mb-6 text-sm text-cue-muted">
+          <h1 id="show-ended-title" className="mb-2 font-tape-display text-[26px] font-medium tracking-tight text-black">{ended === 'removed' ? 'You were removed' : 'The show has ended'}</h1>
+          <p className="mb-6 text-[15px] text-[#4A4E55]">
             {ended === 'removed' ? 'The host removed you from this session.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
           </p>
           {uploading !== null && (
-            <p role="status" className={`mb-6 text-sm font-medium ${uploading ? 'text-cue-text' : 'text-cue-lime'}`}>
+            <p role="status" className="mb-6 text-[15px] font-medium text-black">
               {uploading ? 'Your recording is still uploading. Keep this tab open until it finishes.' : 'Your recording is saved.'}
             </p>
           )}
           <Link href="/" aria-disabled={uploading === true} onClick={(e) => { if (uploading) e.preventDefault(); }}
-            className={`inline-flex rounded-full px-6 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-text/40 ${uploading ? 'cursor-not-allowed bg-cue-hover text-cue-muted' : 'bg-cue-lime text-black hover:bg-cue-lime/90'}`}>
+            className={`${BTN_PRIMARY} ${uploading ? 'pointer-events-none opacity-60' : ''}`}>
             Close
           </Link>
         </div>
@@ -128,10 +131,10 @@ export function HostPresence(props: HostPresenceProps) {
 
   if (awayUntil === null) return null;
   return (
-    <div role="status" className="pointer-events-none fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-cue-hair bg-cue-surface/95 px-5 py-2.5 text-sm text-cue-text shadow-cue-panel backdrop-blur">
-      <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-cue-lime align-middle" aria-hidden="true" />
-      The host is reconnecting. Everyone is still recording.
-      <span className="ml-2 text-cue-muted">The show ends in {mmss(awayUntil - now)} if they do not come back.</span>
+    <div role="status" className="pointer-events-none fixed left-1/2 top-20 z-50 max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-full border-2 border-black bg-white px-5 py-2.5 text-[14px] text-black shadow-[0_3px_0_0_#000]">
+      <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-[#C7F000] align-middle ring-1 ring-black" aria-hidden="true" />
+      {props.runsShow ? 'The host is reconnecting. Recording goes on and you can keep running the show.' : 'The host is reconnecting. Everyone is still recording.'}
+      <span className="ml-2 text-[#4A4E55]">The show ends in {mmss(awayUntil - now)} if they do not come back.</span>
     </div>
   );
 }

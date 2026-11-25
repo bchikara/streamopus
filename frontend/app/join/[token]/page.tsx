@@ -19,6 +19,8 @@ interface JoinSession {
   timezone: string;
   status: string;
   audioOnly?: boolean;
+  /** Opened through the producer link: they run the show off camera. */
+  asProducer?: boolean;
 }
 
 /**
@@ -128,19 +130,21 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
             </div>
           ) : session ? (
             <>
-              <span className="inline-block rounded-full border-[1.5px] border-black bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-semibold">You&apos;re invited</span>
+              <span className="inline-block rounded-full border-[1.5px] border-black bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-semibold">{session.asProducer ? <>You&apos;re invited as a producer</> : <>You&apos;re invited</>}</span>
               <h1 className="mt-3 font-tape-display text-[30px] font-medium leading-tight tracking-[-0.01em]">{session.name}</h1>
               {(when || session.startTime) && (
                 <p className="mt-1 text-[14px] text-[#4A4E55]">{[when, session.startTime ? `${session.startTime}${session.endTime ? `–${session.endTime}` : ''}` : ''].filter(Boolean).join(' · ')}</p>
               )}
-              {session.audioOnly && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Audio only.</span> Only your voice is recorded, never your camera.</p>}
+              {/* Riverside's producer invite: what a producer does, and that they are not on camera or recorded. */}
+              {session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">You help run the show.</span> Scenes, guests and recording, from off stage. You are not seen by viewers and not recorded.</p>}
+              {session.audioOnly && !session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Audio only.</span> Only your voice is recorded, never your camera.</p>}
 
               {user ? (
                 <div className="mt-6 space-y-2">
                   <button type="button" onClick={joinAsMember} disabled={entering} className={PRIMARY}>
                     {entering ? 'Joining…' : `Continue as ${user.name}`}
                   </button>
-                  <p className="text-center text-[13px] text-[#4A4E55]">You&apos;ll join with the role the host gave you.</p>
+                  <p className="text-center text-[13px] text-[#4A4E55]">{session.asProducer ? 'You join as a producer.' : <>You&apos;ll join with the role the host gave you.</>}</p>
                 </div>
               ) : (
                 <div className="mt-6 space-y-3">

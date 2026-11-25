@@ -9,6 +9,7 @@ import { useRecording } from '@/contexts/RecordingContext';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
 
 /**
  * The studio's top line (docs/redesign/STUDIO_RESEARCH.md). Users' top
@@ -19,9 +20,6 @@ import { useAudioOnly } from '@/lib/studio/recordingModeStore';
  * streams the server is actually sending (useLiveStatus). Same wordmark as home.
  */
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-const OUTLINE = `rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black transition-colors hover:bg-[#F6F7F8] ${FOCUS}`;
-const LIME = `rounded-full border-[1.5px] border-black bg-[#C7F000] px-4 py-2 text-[14px] font-semibold text-black shadow-[0_2px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-none ${FOCUS}`;
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -138,29 +136,32 @@ export function StudioTopBar(p: StudioTopBarProps) {
               <span className="h-2 w-2 animate-pulse rounded-full bg-current" aria-hidden="true" />
               {live.failing ? `Live · ${live.failing} of ${live.destinations} failing` : `Live · ${live.destinations} ${live.destinations === 1 ? 'destination' : 'destinations'}`}
             </button>
-          ) : p.isHost && (
-            <button type="button" onClick={p.onLiveStream} className={`inline-flex items-center gap-2 ${OUTLINE}`}><Radio size={15} /> Go live</button>
+          ) : p.isHost ? (
+            <button type="button" onClick={p.onLiveStream} className={BTN_SECONDARY}><Radio size={15} /> Go live</button>
+          ) : p.canRun && (
+            // Producers: going live uses the host's destinations and stream keys, so it stays with the host (StreamYard's producer seat); they still see the state.
+            <span className={`${CHIP} hidden sm:inline-block`} title="The host starts the stream. You see here when it is live.">Not live</span>
           )}
           <div ref={menuRef} className="relative">
             <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}>
               <MoreHorizontal size={17} />
             </button>
             {menu && (
-              <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-52 overflow-hidden rounded-[16px] border-2 border-black bg-white py-1 shadow-[0_4px_0_0_#000]">
-                <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onSettings(); }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8]"><Settings size={16} /> Settings</button>
-                <a role="menuitem" href="/contact" target="_blank" rel="noreferrer" className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8]"><HelpCircle size={16} /> Get help</a>
+              <div role="menu" className={`absolute right-0 top-full z-50 mt-2 w-52 ${MENU}`}>
+                <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onSettings(); }} className={MENU_ITEM}><Settings size={16} /> Settings</button>
+                <a role="menuitem" href="/contact" target="_blank" rel="noreferrer" className={MENU_ITEM}><HelpCircle size={16} /> Get help</a>
               </div>
             )}
           </div>
-          {p.canRun && <button type="button" onClick={p.onInvite} className={LIME}>Invite</button>}
+          {p.canRun && <button type="button" onClick={p.onInvite} className={BTN_PRIMARY_SM}>Invite</button>}
         </div>
       </header>
 
       {live.dropped && (
         <div role="alert" className="relative z-20 mx-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[14px] font-medium text-white sm:mx-6">
-          <span className="flex-1">Your stream stopped. Viewers are no longer seeing the show.</span>
-          {p.isHost && <button type="button" onClick={() => { live.dismiss(); p.onLiveStream(); }} className="rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-semibold text-black">Go live again</button>}
-          <button type="button" onClick={live.dismiss} className="rounded-full px-2 py-1 text-[13px] underline">Dismiss</button>
+          <span className="flex-1">Your stream stopped. Viewers are no longer seeing the show.{!p.isHost && ' Ask the host to go live again.'}</span>
+          {p.isHost && <button type="button" onClick={() => { live.dismiss(); p.onLiveStream(); }} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] font-semibold`}>Go live again</button>}
+          <button type="button" onClick={live.dismiss} className={`rounded-full px-2 py-1 text-[13px] underline ${FOCUS}`}>Dismiss</button>
         </div>
       )}
     </>

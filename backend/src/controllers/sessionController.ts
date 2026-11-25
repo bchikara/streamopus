@@ -7,6 +7,7 @@ import { Project } from '../models/Project';
 import { logger } from '../utils/logger';
 import { roleInSession } from '../services/sessionAccess';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
+import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -88,7 +89,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       return;
     }
     const session = await Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] }).select(
-      'name date startTime endTime timezone status projectId audioOnly'
+      'name date startTime endTime timezone status projectId audioOnly producerToken'
     );
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
@@ -106,6 +107,8 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
         status: session.status,
         // So an invited guest knows before joining that their camera is not recorded.
         audioOnly: Boolean(session.audioOnly),
+        // The producer link: the page tells them they run the show off camera.
+        asProducer: isProducerLink(session.producerToken, token),
       },
     });
   } catch (error) {
@@ -175,14 +178,12 @@ export const getSession = async (req: Request, res: Response): Promise<void> => 
       res.status(200).json({ success: true, session, role });
       return;
     }
-    // Crew see the room, not the host's invite list or stream settings.
-    const visible = session.toObject() as unknown as Record<string, unknown>;
+    // Crew see the room; producers also the invite list they manage (utils/sessionVisibility.ts).
     // Join links are credentials (the producer link promotes whoever opens
     // it); producers get them from /invite-links, guests never.
-    for (const field of ['invitees', 'streamDestinations', 'activeStreams', 'shareToken', 'producerToken', 'removed', 'participants', 'programRecording', 'audioOnlyTakeIds']) {
-      delete visible[field];
-    }
-    if (Array.isArray(visible.crew)) {
+    const visible = session.toObject() as unknown as Record<string, unknown>;
+    for (const field of hiddenSessionFields(role)) delete visible[field];
+    if (Array.isArray(visible.crew) && !seesCrewEmails(role)) {
       visible.crew = (visible.crew as Array<Record<string, unknown>>).map(({ email: _email, ...rest }) => rest);
     }
     res.status(200).json({ success: true, session: visible, role });

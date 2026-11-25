@@ -39,13 +39,16 @@ import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSceneSources } from '@/components/studio/backstage/useSceneSources';
 import { isHoldingScene } from '@/components/studio/modals/GoLiveChecks';
-import { listSpeakers, setSpeakerOutput } from '@/lib/media/speaker';
+import { BTN_PRIMARY } from '@/components/tape/ui';
 import '../../../app/studio/script-editor.css';
 import { StudioShortcuts, useMarks } from '@/components/studio/StudioShortcuts';
 import { ShowPanel } from '@/components/studio/show/ShowPanel';
 import { useStudioShow } from '@/components/studio/show/useStudioShow';
 import { SHOW_KEY_ROWS, useShowKeys } from '@/components/studio/show/useShowKeys';
 import { useShowScene } from '@/lib/stage/useShow';
+import { useSpeakerChoice, useStudioReactions } from './hostViewHooks';
+import { StageHeader, type StageView } from './StageHeader';
+import { ProducerSelf } from './ProducerSelf';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -56,17 +59,45 @@ interface HostViewProps {
   role?: 'host' | 'guest' | 'producer';
 }
 
+function JoinFailed({ error }: { error: string }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-white px-6 text-black">
+      <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-8 text-center shadow-[0_6px_0_0_#000]">
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[#FFF1EE]">
+          <AlertTriangle className="h-6 w-6 text-[#C42A14]" />
+        </div>
+        <p className="mb-1 text-[17px] font-semibold">Couldn&apos;t join the studio</p>
+        <p className="mb-6 break-words text-[15px] text-[#4A4E55]">{error}</p>
+        <button type="button" onClick={() => window.location.reload()} className={BTN_PRIMARY}>Try again</button>
+      </div>
+    </div>
+  );
+}
+
+/** The stage with nobody on it (a producer before the host is back): say so instead of a blank box. */
+function EmptyStage() {
+  return (
+    <div className="grid h-full w-full place-items-center rounded-[20px] bg-[#111] px-6 text-center text-white">
+      <div className="max-w-sm">
+        <p className="font-tape-display text-[20px] font-medium">Nobody is on stage</p>
+        <p className="mt-1.5 text-[14px] text-[#C9CDD2]">The host is on stage once they join. Bring guests on from backstage below.</p>
+      </div>
+    </div>
+  );
+}
+
 export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const isHost = role === 'host';
-  // Producers run the show with the host: record, invite, manage the room.
-  // Going live and ending the session for everyone stay with the host.
+  const isProducer = role === 'producer';
+  // Producers run the show with the host: record, invite, scenes, Show panel, manage guests.
+  // Going live (the host's destinations and stream keys) and ending the session for everyone stay with the host.
   const canRun = role !== 'guest';
   const router = useRouter();
 
   // Hide-self-view (Jitsi #8477, 25 reactions: a top 'Zoom fatigue' fix). You stay on stage for everyone else.
   const [selfViewHidden, setSelfViewHidden] = useState(false);
   // Program (the on-air scene, as viewers see it) or People (the plain grid).
-  const [stageView, setStageView] = useState<'program' | 'people'>('program');
+  const [stageView, setStageView] = useState<StageView>('program');
   const session = useHostSession(sessionId, role);
   const {
     user, isJoined, error, joinRequests,
@@ -117,6 +148,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     handleScriptChange, handleOpenTeleprompter, handleCloseTeleprompter,
     applyFormat, increaseFontSize, decreaseFontSize,
   } = script;
+  const openTeleprompter = () => handleOpenTeleprompter(() => undefined, () => undefined);
 
   const { showShareMenu, setShowShareMenu, startScreenShare: rawStartScreenShare, stopScreenShare } = useScreenShare({
     socket,
@@ -141,104 +173,16 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   useEffect(() => { if (showScriptEditor) setPanel(null); }, [showScriptEditor]);
   const closePanel = () => setPanel(null);
 
-
-  // Element sidebar states
-
-  // Session state
-
-  // Speaker selection state
-  const [showSpeakerMenu, setShowSpeakerMenu] = useState(false);
-  const [audioOutputDevices, setAudioOutputDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedSpeaker, setSelectedSpeaker] = useState<string>('default');
-
-  // Reaction picker state
+  const speaker = useSpeakerChoice(localStream);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
-
-  // Reaction state - map of participantId -> array of active reactions
-  const [participantReactions, setParticipantReactions] = useState<Map<string, Array<{ id: string; emoji: string; timestamp: number }>>>(new Map());
-
-  // Pin state
-  const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
-  const [, setCarouselPage] = useState(0);
-
-  // Reset carousel page when pinned participant changes
-  useEffect(() => {
-    setCarouselPage(0);
-  }, [pinnedParticipantId]);
+  const { reactions: participantReactions, remove: removeReaction } = useStudioReactions(socket);
 
   // Reset invite card when participants join
   useEffect(() => {
-    if (participants.size > 0) {
-      setShowInviteCard(true);
-    }
+    if (participants.size > 0) setShowInviteCard(true);
   }, [participants.size]);
 
-  // Speakers this browser can switch to; listed again once media is running, when labels and ids exist.
-  useEffect(() => {
-    const load = () => void listSpeakers().then(setAudioOutputDevices);
-    load();
-    navigator.mediaDevices.addEventListener('devicechange', load);
-    return () => navigator.mediaDevices.removeEventListener('devicechange', load);
-  }, [localStream]);
-
-  // Listen for reactions from all participants
-  useEffect(() => {
-    if (!socket) return;
-    const MAX_REACTIONS_PER_PARTICIPANT = 15;
-    const handleReaction = (data: { socketId: string; emoji: string }) => {
-      const participantId = data.socketId === socket.id ? 'local' : data.socketId;
-      const reactionId = `${Date.now()}-${Math.random()}`;
-      const newReaction = { id: reactionId, emoji: data.emoji, timestamp: Date.now() };
-      setParticipantReactions((prev) => {
-        const updated = new Map(prev);
-        const existing = updated.get(participantId) || [];
-        const limitedReactions = existing.length >= MAX_REACTIONS_PER_PARTICIPANT
-          ? existing.slice(-(MAX_REACTIONS_PER_PARTICIPANT - 1))
-          : existing;
-        updated.set(participantId, [...limitedReactions, newReaction]);
-        return updated;
-      });
-      setTimeout(() => {
-        setParticipantReactions((prev) => {
-          const updated = new Map(prev);
-          const reactions = updated.get(participantId) || [];
-          updated.set(participantId, reactions.filter(r => r.id !== reactionId));
-          return updated;
-        });
-      }, 21000);
-    };
-    socket.on('participant-reaction', handleReaction);
-    return () => { socket.off('participant-reaction', handleReaction); };
-  }, [socket]);
-
-  const handleSelectSpeaker = async (deviceId: string) => {
-    setSelectedSpeaker(deviceId);
-    // Voices play from <audio> elements; this covers those and any that mount later.
-    await setSpeakerOutput(deviceId);
-    setShowSpeakerMenu(false);
-  };
-
-
-
-  if (error) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white px-6 text-black">
-        <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-8 text-center shadow-[0_6px_0_0_#000]">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[#FFF1EE]">
-            <AlertTriangle className="h-6 w-6 text-[#C42A14]" />
-          </div>
-          <p className="mb-1 text-[17px] font-semibold">Couldn&apos;t join the studio</p>
-          <p className="mb-6 text-[15px] text-[#4A4E55] break-words">{error}</p>
-          <button
-            onClick={() => window.location.reload()}
-            className="rounded-full border-2 border-black bg-[#C7F000] px-6 py-2.5 text-[15px] font-semibold shadow-[0_4px_0_0_#000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
-          >
-            Try again
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <JoinFailed error={error} />;
 
   if (!isJoined) {
     return (
@@ -250,6 +194,13 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     );
   }
 
+  const myName = user?.name || (isHost ? 'Host' : 'You');
+  const me = { id: backstage.me, name: myName, stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' };
+  const showSelf = backstage.place === 'stage' && !selfViewHidden;
+  const programOn = canRun && stageView === 'program' && Boolean(backstage.liveScene?.active);
+  // Only a producer can face an empty stage: the host is always on it, a backstage guest sees their own screen.
+  const stageEmpty = !programOn && isProducer && backstage.onStage.size === 0;
+  const liveScene = backstage.liveScene;
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-white font-tape text-black">
@@ -273,11 +224,10 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           />
         ))}
 
-
-      {canRun && <SceneHotkeys scene={backstage.liveScene} socket={socket} sessionId={sessionId} studio={studio} />}
+      {canRun && <SceneHotkeys scene={liveScene} socket={socket} sessionId={sessionId} studio={studio} />}
 
       <StudioTopBar
-        holdingScene={isHoldingScene(backstage.liveScene?.active?.name) ? backstage.liveScene?.active?.name : undefined}
+        holdingScene={isHoldingScene(liveScene?.active?.name) ? liveScene?.active?.name : undefined}
         sessionId={sessionId}
         title={sessionName}
         isHost={isHost}
@@ -289,158 +239,138 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onLiveStream={() => setShowLiveStreamPanel(true)}
       />
 
-      {/* Stage, then the open panel (docked, nothing covered), then the rail. */}
+      {/* Stage column (stage, backstage, dock), then the open panel (docked, nothing covered), then the rail. */}
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 pb-2 sm:pb-4 sm:pl-4 sm:pr-3">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-
-          {/* Video Area */}
-          <div className="flex-1 flex flex-col min-h-0">
-            <div className="flex-1 relative flex items-center justify-center px-0 pb-3 min-h-0">
-              <div className={`relative w-full h-full max-w-full max-h-full mx-auto transition-all duration-300`}>
-                <GuestBackstage
-                  place={role === 'guest' ? backstage.place : null}
-                  hostName={backstage.hostName}
-                  talkingWith={role === 'guest' ? backstage.talk?.name ?? null : null}
-                  localStream={localStream}
-                  isCameraOn={isCameraOn}
-                  upload={backstage.upload}
-                />
-                <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
-                {backstage.talk?.mine && (
-                  <div role="status" className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border-2 border-black bg-[#C7F000] py-1.5 pl-4 pr-1.5 text-sm font-semibold text-black shadow-[0_3px_0_0_#000]">
-                    Talking privately with {backstage.talk.name}
-                    <button type="button" onClick={backstage.endTalk} className="rounded-full bg-black px-3 py-1 text-xs font-semibold text-white">End talk</button>
-                  </div>
-                )}
-                {/* Off-air editing (OBS Studio Mode): edits to the scene on air wait here until sent. */}
-                {canRun && backstage.liveScene?.pending && (
-                  <div role="status" className="absolute left-1/2 top-3 z-30 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center gap-3 rounded-full border-2 border-black bg-white py-1.5 pl-4 pr-1.5 text-[13px] text-black shadow-[0_3px_0_0_#000]">
-                    <span className="min-w-0">You changed <b>{backstage.liveScene.active.name}</b> while on air. Viewers still see the earlier version.</span>
-                    <button type="button" onClick={() => socket?.emit('scene:publish', { sessionId })} className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold">Send to air</button>
-                  </div>
-                )}
-                {canRun && backstage.liveScene?.active && (
-                  <div role="radiogroup" aria-label="Stage shows" className="absolute left-3 top-3 z-20 flex rounded-full border-[1.5px] border-black bg-white p-0.5">
-                    {([['program', 'Program'], ['people', 'People']] as const).map(([v, label]) => (
-                      <button key={v} type="button" role="radio" aria-checked={stageView === v} onClick={() => setStageView(v)}
-                        title={v === 'program' ? 'What viewers see: the on-air scene' : 'Everyone on stage as tiles, to manage people'}
-                        className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${stageView === v ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>{label}</button>
-                    ))}
-                  </div>
-                )}
-                {canRun && stageView === 'program' && backstage.liveScene?.active && <SlideControls scene={backstage.liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
-                {canRun && stageView === 'program' && backstage.liveScene?.active ? (
-                  <ProgramStage
-                    scene={onAirScene ?? backstage.liveScene.active}
-                    brand={backstage.liveScene.brand}
-                    sources={sceneSources.streams}
-                    failed={sceneSources.failed}
-                    cameraOffDevice={isCameraOn ? null : callCamDevice.current}
-                    onStage={backstage.onStage}
-                    stageOrder={backstage.stageOrder}
-                    looks={backstage.looks}
-                    me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
-                    hostId={backstage.hostId}
-                  />
-                ) : (
-                  <ParticipantGrid
-                    participants={backstage.onStage}
-                    showSelf={backstage.place === 'stage' && !selfViewHidden}
-                    renderTileActions={backstage.renderTileActions}
-                    looks={backstage.looks}
-                    localStream={localStream}
-                    localScreenStream={localScreenStream}
-                    user={user}
-                    isHost={canRun}
-                    isScreenSharing={isScreenSharing}
-                    isCameraOn={isCameraOn}
-                    isMicOn={isMicOn}
-                    hasRaisedHand={hasRaisedHand}
-                    showInviteCard={showInviteCard && participants.size === 0}
-                    participantReactions={participantReactions}
-                    onReactionComplete={(participantId, reactionId) => {
-                      setParticipantReactions((prev) => {
-                        const updated = new Map(prev);
-                        const existing = updated.get(participantId) || [];
-                        updated.set(participantId, existing.filter(r => r.id !== reactionId));
-                        return updated;
-                      });
-                    }}
-                    onHideInviteCard={() => setShowInviteCard(false)}
-                    sessionId={sessionId}
-                  />
-                )}
-                <Teleprompter
-                  isOpen={showTeleprompter}
-                  onClose={handleCloseTeleprompter}
-                  scriptContent={scriptContent}
-                  onEdit={() => { handleCloseTeleprompter(); setShowScriptEditor(true); }}
-                />
-              </div>
-            </div>
-
+          {/* The stage sits on a grey panel with its state line above it (StreamYard, Riverside producer mode). */}
+          <section aria-label="Stage" className={`flex min-h-0 flex-1 flex-col ${canRun ? 'md:rounded-[24px] md:bg-[#F6F7F8] md:p-3' : ''}`}>
             {canRun && (
-              <BackstageStrip
-                sessionId={sessionId}
-                socket={socket}
-                me={backstage.me}
-                isHost={isHost}
-                roomRecording={isRecording}
-                participants={participants}
-                crew={backstage.crew}
-                invitees={backstage.invitees}
-                onInvite={() => setShowInvitePeople(true)}
+              <StageHeader
+                sceneName={liveScene?.active ? liveScene.active.name : undefined}
+                onStageCount={backstage.onStage.size + (backstage.place === 'stage' ? 1 : 0)}
+                view={stageView}
+                onView={setStageView}
+                pending={liveScene?.pending ? { onSend: () => socket?.emit('scene:publish', { sessionId }) } : undefined}
+                talk={backstage.talk?.mine ? { name: backstage.talk.name, onEnd: backstage.endTalk } : undefined}
+                self={isProducer ? <ProducerSelf name={myName} stream={localStream} micStream={localMicStream} cameraOn={isCameraOn} micOn={isMicOn} /> : undefined}
               />
             )}
+            <div className="relative min-h-0 flex-1">
+              <GuestBackstage
+                place={role === 'guest' ? backstage.place : null}
+                hostName={backstage.hostName}
+                talkingWith={role === 'guest' ? backstage.talk?.name ?? null : null}
+                localStream={localStream}
+                isCameraOn={isCameraOn}
+                upload={backstage.upload}
+              />
+              <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
+              {programOn && liveScene?.active && <SlideControls scene={liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
+              {programOn && liveScene?.active ? (
+                <ProgramStage
+                  scene={onAirScene ?? liveScene.active}
+                  brand={liveScene.brand}
+                  sources={sceneSources.streams}
+                  failed={sceneSources.failed}
+                  cameraOffDevice={isCameraOn ? null : callCamDevice.current}
+                  onStage={backstage.onStage}
+                  stageOrder={backstage.stageOrder}
+                  looks={backstage.looks}
+                  me={me}
+                  hostId={backstage.hostId}
+                />
+              ) : stageEmpty ? <EmptyStage /> : (
+                <ParticipantGrid
+                  participants={backstage.onStage}
+                  showSelf={showSelf}
+                  renderTileActions={backstage.renderTileActions}
+                  looks={backstage.looks}
+                  localStream={localStream}
+                  localScreenStream={localScreenStream}
+                  user={user}
+                  isHost={canRun}
+                  isScreenSharing={isScreenSharing}
+                  isCameraOn={isCameraOn}
+                  isMicOn={isMicOn}
+                  hasRaisedHand={hasRaisedHand}
+                  showInviteCard={showInviteCard && participants.size === 0}
+                  participantReactions={participantReactions}
+                  onReactionComplete={removeReaction}
+                  onHideInviteCard={() => setShowInviteCard(false)}
+                  sessionId={sessionId}
+                />
+              )}
+              <Teleprompter
+                isOpen={showTeleprompter}
+                onClose={handleCloseTeleprompter}
+                scriptContent={scriptContent}
+                onEdit={() => { handleCloseTeleprompter(); setShowScriptEditor(true); }}
+              />
+            </div>
+          </section>
 
-            <StudioControlBar
-              isHost={isHost}
-              canRecord={canRun}
+          {canRun && (
+            <BackstageStrip
               sessionId={sessionId}
-              isRecording={beingRecorded}
-              isRecordingTransitioning={isRecordingTransitioning}
-              recordingDuration={recordingDuration}
-              micStream={localMicStream}
-              selfViewHidden={selfViewHidden}
-              onToggleSelfView={() => setSelfViewHidden((v) => !v)}
-              onStartRecording={handleStartRecording}
-              onStopRecording={handleStopRecording}
-              onMark={canRun ? marks.mark : undefined}
-              markCount={marks.count}
-              isMicOn={isMicOn}
-              isCameraOn={isCameraOn}
-              hasRaisedHand={hasRaisedHand}
-              onToggleMic={toggleMic}
-              onToggleCamera={toggleCamera}
-              onToggleRaiseHand={toggleRaiseHand}
-              showSpeakerMenu={showSpeakerMenu}
-              setShowSpeakerMenu={setShowSpeakerMenu}
-              audioOutputDevices={audioOutputDevices}
-              selectedSpeaker={selectedSpeaker}
-              onSelectSpeaker={handleSelectSpeaker}
-              showReactionPicker={showReactionPicker}
-              setShowReactionPicker={setShowReactionPicker}
-              onSendReaction={sendReaction}
-              showScriptMenu={showScriptMenu}
-              setShowScriptMenu={setShowScriptMenu}
-              showScriptEditor={showScriptEditor}
-              setShowScriptEditor={setShowScriptEditor}
-              showTeleprompter={showTeleprompter}
-              setShowTeleprompter={setShowTeleprompter}
-              onOpenTeleprompter={() => handleOpenTeleprompter(setPinnedParticipantId, setCarouselPage)}
-              isScreenSharing={isScreenSharing}
-              showShareMenu={showShareMenu}
-              setShowShareMenu={setShowShareMenu}
-              onStartScreenShare={startScreenShare}
-              onStopScreenShare={stopScreenShare}
-              onShowToast={showToast}
-              connectionQuality={connectionQuality}
-              connectionState={connectionState}
-              connectionMetrics={connectionMetrics}
               socket={socket}
-              leaveSession={leaveSession}
+              me={backstage.me}
+              isHost={isHost}
+              roomRecording={isRecording}
+              participants={participants}
+              crew={backstage.crew}
+              invitees={backstage.invitees}
+              onInvite={() => setShowInvitePeople(true)}
             />
-          </div>
+          )}
+
+          <StudioControlBar
+            isHost={isHost}
+            canRecord={canRun}
+            offStage={isProducer}
+            sessionId={sessionId}
+            isRecording={beingRecorded}
+            isRecordingTransitioning={isRecordingTransitioning}
+            recordingDuration={recordingDuration}
+            micStream={localMicStream}
+            selfViewHidden={selfViewHidden}
+            onToggleSelfView={isProducer ? undefined : () => setSelfViewHidden((v) => !v)}
+            onStartRecording={handleStartRecording}
+            onStopRecording={handleStopRecording}
+            onMark={canRun ? marks.mark : undefined}
+            markCount={marks.count}
+            isMicOn={isMicOn}
+            isCameraOn={isCameraOn}
+            hasRaisedHand={hasRaisedHand}
+            onToggleMic={toggleMic}
+            onToggleCamera={toggleCamera}
+            onToggleRaiseHand={toggleRaiseHand}
+            showSpeakerMenu={speaker.open}
+            setShowSpeakerMenu={speaker.setOpen}
+            audioOutputDevices={speaker.devices}
+            selectedSpeaker={speaker.selected}
+            onSelectSpeaker={speaker.select}
+            showReactionPicker={showReactionPicker}
+            setShowReactionPicker={setShowReactionPicker}
+            onSendReaction={sendReaction}
+            showScriptMenu={showScriptMenu}
+            setShowScriptMenu={setShowScriptMenu}
+            showScriptEditor={showScriptEditor}
+            setShowScriptEditor={setShowScriptEditor}
+            showTeleprompter={showTeleprompter}
+            setShowTeleprompter={setShowTeleprompter}
+            onOpenTeleprompter={openTeleprompter}
+            isScreenSharing={isScreenSharing}
+            showShareMenu={showShareMenu}
+            setShowShareMenu={setShowShareMenu}
+            onStartScreenShare={startScreenShare}
+            onStopScreenShare={stopScreenShare}
+            onShowToast={showToast}
+            connectionQuality={connectionQuality}
+            connectionState={connectionState}
+            connectionMetrics={connectionMetrics}
+            socket={socket}
+            leaveSession={leaveSession}
+          />
         </div>
 
       <ScriptEditorPanel
@@ -452,7 +382,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onDecreaseFontSize={decreaseFontSize}
         onIncreaseFontSize={increaseFontSize}
         onApplyFormat={applyFormat}
-        onOpenTeleprompter={() => handleOpenTeleprompter(setPinnedParticipantId, setCarouselPage)}
+        onOpenTeleprompter={openTeleprompter}
       />
       <ParticipantsSidebar
         isOpen={panel === 'people'}
@@ -468,7 +398,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onRejectRequest={handleRejectJoinRequest}
         onInvite={() => setShowInvitePeople(true)}
         onMuteAll={canRun ? () => {
-          Array.from(participants.values()).forEach((p) => { if (p.isMicOn) socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
+          Array.from(participants.values()).forEach((p) => { if (p.isMicOn && p.role === 'guest') socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
         } : undefined}
         guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
       />
@@ -482,16 +412,16 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           looks={backstage.looks}
           onSwap={backstage.swapSeats}
           onLook={backstage.setLook}
-          me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
+          me={me}
           hostId={backstage.hostId}
           scene={onAirScene}
-          brand={backstage.liveScene?.brand}
+          brand={liveScene?.brand}
           sources={sceneSources.streams}
-          next={studioOn && nextScene ? backstage.liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
-          onTransition={() => { const ls = backstage.liveScene; if (ls && nextScene) socket?.emit('scene:set', { sessionId, setupId: ls.setupId, sceneId: nextScene }); setNextScene(null); }}
-          programOnStage={stageView === 'program' && Boolean(backstage.liveScene?.active)}
+          next={studioOn && nextScene ? liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
+          onTransition={() => { if (liveScene && nextScene) socket?.emit('scene:set', { sessionId, setupId: liveScene.setupId, sceneId: nextScene }); setNextScene(null); }}
+          programOnStage={programOn}
         >
-          <SceneList scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />
+          <SceneList scene={liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />
         </StreamPreviewPanel>
       )}
       {canRun && <ShowPanel isOpen={panel === 'show'} onClose={closePanel} studio={showCtl} />}
@@ -514,27 +444,23 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       />
       </div>
 
-
       {/* Modals — mounted unconditionally and driven by `isOpen`. Do NOT wrap
           these in `{showX && ...}`: each one owns an AnimatePresence keyed on
           isOpen, and an outer gate unmounts that wrapper the instant the flag
           flips, so the exit animation never plays and the modal hard-cuts out. */}
       <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
-      <StudioSettings isOpen={showStudioSettings} onClose={() => setShowStudioSettings(false)} />
-      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={requestedSetup ?? backstage.liveScene?.setupId}
+      <StudioSettings isOpen={showStudioSettings} onClose={() => setShowStudioSettings(false)} offStage={isProducer} />
+      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={requestedSetup ?? liveScene?.setupId}
         preflight={canRun ? {
-          micOn: isMicOn, cameraOn: isCameraOn, micStream: localMicStream ?? null, scene: backstage.liveScene ?? null,
+          micOn: isMicOn, cameraOn: isCameraOn, micStream: localMicStream ?? null, scene: liveScene ?? null,
           failed: sceneSources.failed, needs: sceneSources.needs,
-          onScene: (sceneId) => { const ls = backstage.liveScene; if (ls) socket?.emit('scene:set', { sessionId, setupId: ls.setupId, sceneId }); },
+          onScene: (sceneId) => { if (liveScene) socket?.emit('scene:set', { sessionId, setupId: liveScene.setupId, sceneId }); },
         } : undefined} />
-
-
-
 
       <DeviceNotice />
       <StudioShortcuts
         isMicOn={isMicOn} toggleMic={toggleMic} toggleCamera={toggleCamera}
-        toggleRaiseHand={isHost ? undefined : toggleRaiseHand}
+        toggleRaiseHand={role === 'guest' ? toggleRaiseHand : undefined}
         mark={canRun && isRecording ? marks.mark : undefined} undoMark={marks.undo}
         sceneKeys={sceneKeys}
         extraRows={canRun ? SHOW_KEY_ROWS : undefined}
@@ -545,6 +471,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           socket={socket} sessionId={sessionId} onLeave={leaveSession}
           isMicOn={isMicOn} isCameraOn={isCameraOn} toggleMic={toggleMic} toggleCamera={toggleCamera}
           notify={(m) => showToast('info', m, 5000)}
+          runsShow={isProducer}
         />
       )}
 

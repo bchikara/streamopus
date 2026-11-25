@@ -59,7 +59,8 @@ const SMALL = 'inline-flex items-center gap-1.5 rounded-full border-[1.5px] bord
 export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }: SceneControlProps & { canEdit: boolean; screen?: PickedSources }) {
   const [note, setNote] = useState<string | null>(null);
   const { goLive, pick } = useScenePick({ scene, socket, sessionId, studio });
-  if (!scene) return <p className="text-[13px] text-[#4A4E55]">No setup is live. Pick one when you go live, or open Setups to make scenes.</p>;
+  // Producers cannot go live or open the host's setups, so they are told who picks one.
+  if (!scene) return <p className="text-[13px] text-[#4A4E55]">{canEdit ? 'No setup is live. Pick one when you go live, or open Setups to make scenes.' : 'No setup is live yet. The host picks one when they go live; its scenes show up here.'}</p>;
   return (
     <section aria-label="Scenes" className="space-y-3">
       <div className="flex items-center justify-between">

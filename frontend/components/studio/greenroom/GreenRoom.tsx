@@ -337,7 +337,13 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
               Joining {studioName} as <span className="font-medium capitalize text-black">{userRole}</span>.
             </p>
             {/* Guests are told up front what is recorded (podcast guests are advised to ask the host; here they need not). */}
-            {sessionData?.session.audioOnly && (
+            {/* Producers (Riverside's producer seat, StreamYard's producer mode): off stage, never recorded. */}
+            {userRole === 'producer' && (
+              <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
+                <span className="font-semibold">You run the show from off stage.</span> Viewers never see you and you are not recorded. The host and other producers hear you; a guest sees and hears you only when you talk to them privately.
+              </p>
+            )}
+            {sessionData?.session.audioOnly && userRole !== 'producer' && (
               <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
                 <span className="font-semibold">Audio only.</span> Only your mic is recorded. Your camera is optional and is never recorded.
               </p>

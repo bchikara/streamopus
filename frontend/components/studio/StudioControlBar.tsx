@@ -137,6 +137,8 @@ interface StudioControlBarProps {
   /** Hide your own tile from your view (you stay on stage for everyone else). */
   selfViewHidden?: boolean;
   onToggleSelfView?: () => void;
+  /** Producers: off stage with no tile, so nobody would see a screen share, a reaction or a raised hand (lib/studio/routing.ts). */
+  offStage?: boolean;
 }
 
 const SIGNAL: Record<string, { bars: number; label: string }> = {
@@ -310,15 +312,17 @@ export function StudioControlBar(p: StudioControlBarProps) {
         <span className="mx-1 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <MicControl {...p} />
         <CameraControl {...p} />
-        {(canShare || p.isScreenSharing) && <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
+        {(canShare || p.isScreenSharing) && !p.offStage && <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
           onClick={p.isScreenSharing ? p.onStopScreenShare : p.onStartScreenShare} title={p.isScreenSharing ? 'Stop sharing your screen' : 'Share your screen'}
           icon={p.isScreenSharing ? <MonitorOff size={19} /> : <Monitor size={19} />} />}
-        {!p.isHost && (
+        {!p.isHost && !p.offStage && (
           <DockButton label={p.hasRaisedHand ? 'Lower hand' : 'Raise hand'} active={p.hasRaisedHand} pressed={p.hasRaisedHand} onClick={p.onToggleRaiseHand} icon={<Hand size={19} />} />
         )}
-        <DockButton label="React" icon={<Smile size={19} />} onClick={() => p.setShowReactionPicker(!p.showReactionPicker)} active={p.showReactionPicker}>
-          <EmojiReactionPicker isOpen={p.showReactionPicker} onClose={() => p.setShowReactionPicker(false)} onSelectEmoji={p.onSendReaction} />
-        </DockButton>
+        {!p.offStage && (
+          <DockButton label="React" icon={<Smile size={19} />} onClick={() => p.setShowReactionPicker(!p.showReactionPicker)} active={p.showReactionPicker}>
+            <EmojiReactionPicker isOpen={p.showReactionPicker} onClose={() => p.setShowReactionPicker(false)} onSelectEmoji={p.onSendReaction} />
+          </DockButton>
+        )}
         <MoreControl {...p} />
         <span className="mx-1 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <Signal quality={p.connectionQuality} state={p.connectionState} rtt={p.connectionMetrics?.rtt} loss={p.connectionMetrics?.packetLoss} />

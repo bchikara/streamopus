@@ -26,20 +26,20 @@ interface Props {
   askUnmute?: { asked: boolean; onAsk: () => void };
 }
 
-const BTN = 'flex h-9 items-center gap-1.5 rounded-full bg-black/70 px-3 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/60 disabled:cursor-not-allowed disabled:opacity-50';
+const BTN = 'flex h-9 items-center gap-1.5 rounded-full bg-black/70 px-3 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C7F000] disabled:cursor-not-allowed disabled:opacity-50';
 
 export function StageTileActions({ name, talkingWithMe, talkBlockedReason, onSendBackstage, onTalk, onEndTalk, micOn, camOn, onMute, onRemove, askUnmute }: Props) {
   return (
     <div className="absolute right-16 top-3 z-10 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
       {talkingWithMe
-        ? <button type="button" onClick={onEndTalk} className={`${BTN} !bg-cue-lime !text-black`}><PhoneOff className="h-3.5 w-3.5" /> End talk</button>
+        ? <button type="button" onClick={onEndTalk} className={`${BTN} !bg-[#C7F000] !text-black`}><PhoneOff className="h-3.5 w-3.5" /> End talk</button>
         : <button type="button" onClick={onTalk} disabled={Boolean(talkBlockedReason)} title={talkBlockedReason ?? `Talk privately to ${name}. The rest of the stage won’t hear you.`} className={BTN}><MessageCircle className="h-3.5 w-3.5" /> Talk</button>}
       <button type="button" onClick={onSendBackstage} title={`Send ${name} backstage. Their recording stops until they’re back.`} className={BTN}><ArrowDown className="h-3.5 w-3.5" /> Backstage</button>
       {askUnmute && !micOn
         ? <button type="button" onClick={askUnmute.onAsk} disabled={askUnmute.asked} title={askUnmute.asked ? `${name} can unmute now` : `Let ${name} unmute. They turn the mic on themselves.`} className={BTN}><Mic className="h-3.5 w-3.5" /> {askUnmute.asked ? 'Asked' : 'Ask to unmute'}</button>
         : <button type="button" onClick={() => onMute('mic')} disabled={!micOn} aria-label={`Mute ${name}`} title={micOn ? `Mute ${name}. ${askUnmute ? 'They stay muted until you ask them to unmute.' : 'Only they can unmute.'}` : `${name} is muted`} className={BTN}><MicOff className="h-3.5 w-3.5" /></button>}
       <button type="button" onClick={() => onMute('camera')} disabled={!camOn} aria-label={`Turn off ${name}'s camera`} title={camOn ? `Turn off ${name}'s camera. Only they can turn it back on.` : `${name}'s camera is off`} className={BTN}><VideoOff className="h-3.5 w-3.5" /></button>
-      <RemoveButton name={name} onRemove={onRemove} className={`${BTN} hover:!bg-cue-danger`} />
+      <RemoveButton name={name} onRemove={onRemove} className={`${BTN} hover:!bg-[#FF3B1F]`} />
     </div>
   );
 }

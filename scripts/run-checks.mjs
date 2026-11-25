@@ -82,6 +82,7 @@ const CHECKS = [
   ['backend', 'node', ['src/services/__checks__/clip-formats-render.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/platform-formats.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/show-state.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/session-visibility.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-adjust.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/setup-assets.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-detection.check.ts']],
