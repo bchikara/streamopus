@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
 import { getVoiceOptions, getVoiceOptionsByGender, generateAIVoice, generateVoicePreview } from '../services/aiVoiceService';
 import { logger } from '../utils/logger';
+import { SPEECH_UNAVAILABLE, ttsAvailable } from '../services/speechServices';
 
 export const listVoices = async (_req: Request, res: Response): Promise<void> => {
   try {
     const voices = getVoiceOptions();
-    res.status(200).json({ success: true, voices });
+    // `available`: the speech service answers; when it does not, screens say AI voices are not set up.
+    res.status(200).json({ success: true, voices, available: await ttsAvailable() });
   } catch (error: unknown) {
     logger.error('listVoices error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to fetch voices' });
@@ -33,6 +35,10 @@ export const generateVoice = async (req: Request, res: Response): Promise<void> 
     const text = (req.body as { text?: unknown })?.text;
     if (typeof text !== 'string' || !text.trim() || text.length > 20_000) {
       res.status(400).json({ success: false, message: 'Text must be between 1 and 20,000 characters' });
+      return;
+    }
+    if (!(await ttsAvailable())) {
+      res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'AI voices are not set up on this server.' });
       return;
     }
     const result = await generateAIVoice(req.body);

@@ -15,6 +15,8 @@ import { TakeMetadata } from './TakeMetadata';
 import { clock, download, languageName, LANGUAGES, toLines, toText, type Line, type Word } from './transcriptText';
 import { TakeDownloads } from './TakeDownloads';
 import { TakeTranscriptText } from './TakeTranscriptText';
+import { TakeDub } from './TakeDub';
+import { UNAVAILABLE } from './voicesData';
 import type { WordChange } from '@/lib/edit/captionFixes';
 import { showSpeakers, type SpeakerEntry } from '@/lib/edit/speakers';
 
@@ -22,7 +24,8 @@ import { showSpeakers, type SpeakerEntry } from '@/lib/edit/speakers';
  * A take's transcript beside its video (Loom and Riverside put it on the
  * right): click a line to jump there, the line being spoken is marked, search,
  * copy, download (captions as SRT or VTT, the transcript as text, Markdown or
- * Word: TakeDownloads.tsx), and read it in another language. Speaker names,
+ * Word: TakeDownloads.tsx), read it in another language and hear the
+ * translation in an AI voice (TakeDub.tsx). Speaker names,
  * merges and spelling fixes are made in the text (TakeTranscriptText.tsx) and
  * every copy and download shows them.
  * Translations are whole text without timings, so they read as paragraphs
@@ -31,14 +34,14 @@ import { showSpeakers, type SpeakerEntry } from '@/lib/edit/speakers';
 
 interface Translation { language: string; text: string }
 /** `automatic`/`note`: an added file's automatic transcript, and why it did not start (plan or AI minutes) when it did not. */
-interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null; automatic?: string; note?: string; progress?: number }
+interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null; automatic?: string; note?: string; progress?: number; /** False when translation is not set up on this server. */ canTranslate?: boolean }
 
 function useTranscript(takeId: string) {
   const q = useApiData<Data>(`transcript:${takeId}`, async () => {
     const r = await api.get(`/api/recordings/${takeId}/transcript`);
     if (!r.success) throw failureOf(r);
     const b = r as { success?: boolean } & Partial<Data>;
-    return { status: b.status ?? 'none', transcript: b.transcript ?? null, automatic: b.automatic, note: b.note, progress: b.progress };
+    return { status: b.status ?? 'none', transcript: b.transcript ?? null, automatic: b.automatic, note: b.note, progress: b.progress, canTranslate: b.canTranslate };
   });
   const data = q.data ?? null;
   const load = q.retry;
@@ -80,14 +83,16 @@ function Start({ takeId, status, note, onStarted }: { takeId: string; status: st
   );
 }
 
-function TranslateTo({ takeId, have, onDone }: { takeId: string; have: string[]; onDone: (t: Translation) => void }) {
-  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+/** Translate on the server; when translation is not set up there, one calm grey line instead of the picker (as AI writing does without a key). */
+function TranslateTo({ takeId, have, ready, onDone }: { takeId: string; have: string[]; ready: boolean; onDone: (t: Translation) => void }) {
+  const [state, setState] = useState<{ busy: boolean; error?: string; off?: boolean }>({ busy: false });
   const go = async (language: string) => {
     if (!language) return;
     setState({ busy: true });
-    const r = (await api.post(`/api/recordings/${takeId}/transcript/translations`, { language })) as { success?: boolean; message?: string; translation?: Translation };
-    if (r.translation) { setState({ busy: false }); onDone(r.translation); } else setState({ busy: false, error: r.message || 'Could not translate it.' });
+    const r = (await api.post(`/api/recordings/${takeId}/transcript/translations`, { language })) as { success?: boolean; code?: string; message?: string; translation?: Translation };
+    if (r.translation) { setState({ busy: false }); onDone(r.translation); } else if (r.code === UNAVAILABLE) setState({ busy: false, off: true }); else setState({ busy: false, error: r.message || 'Could not translate it.' });
   };
+  if (!ready || state.off) return <span data-testid="translate-unavailable" className="text-[13px] text-[#4A4E55]">Translation is not set up on this server yet.</span>;
   return (
     <span className="inline-flex items-center gap-2">
       <select aria-label="Translate to" value="" disabled={state.busy} onChange={(e) => void go(e.target.value)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[14px] ${FOCUS}`}>
@@ -99,7 +104,7 @@ function TranslateTo({ takeId, have, onDone }: { takeId: string; have: string[];
   );
 }
 
-export function SessionTranscript({ take, people }: { take: SessionTake; people: number }) {
+export function SessionTranscript({ take, people, showId }: { take: SessionTake; people: number; /** Where an AI voice is kept when added. */ showId: string }) {
   const { data, setData, load, q: txQ } = useTranscript(take.id);
   const video = useRef<HTMLMediaElement | null>(null);
   const setMedia = (el: HTMLMediaElement | null) => { video.current = el; };
@@ -161,7 +166,7 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
                 <option value="">{languageName(t.language)} (spoken)</option>
                 {t.translations.map((x) => <option key={x.language} value={x.language}>{languageName(x.language)}</option>)}
               </select>
-              <TranslateTo takeId={take.id} have={[t.language, ...t.translations.map((x) => x.language)]} onDone={(tr) => { setData((d) => d && d.transcript ? { ...d, transcript: { ...d.transcript, translations: [...d.transcript.translations.filter((x) => x.language !== tr.language), tr] } } : d); setLang(tr.language); }} />
+              <TranslateTo takeId={take.id} ready={data?.canTranslate !== false} have={[t.language, ...t.translations.map((x) => x.language)]} onDone={(tr) => { setData((d) => d && d.transcript ? { ...d, transcript: { ...d.transcript, translations: [...d.transcript.translations.filter((x) => x.language !== tr.language), tr] } } : d); setLang(tr.language); }} />
               <span className="ml-auto flex gap-2">
                 <button type="button" onClick={copy} className={BTN_SECONDARY}>{copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? 'Copied' : 'Copy'}</button>
               </span>
@@ -177,7 +182,10 @@ export function SessionTranscript({ take, people }: { take: SessionTake; people:
             {t.words.length === 0 ? (
               <p className="mt-5 rounded-[20px] bg-[#F6F7F8] p-5 text-[15px] text-[#4A4E55]">No speech was found in this take.</p>
             ) : translation ? (
-              <div className="mt-5 whitespace-pre-wrap rounded-[20px] bg-[#F6F7F8] p-5 text-[16px] leading-relaxed">{translation.text}</div>
+              <>
+                <div className="mt-5 whitespace-pre-wrap rounded-[20px] bg-[#F6F7F8] p-5 text-[16px] leading-relaxed">{translation.text}</div>
+                <TakeDub key={`${take.id}-${lang}`} takeName={take.name} language={lang} text={translation.text} showId={showId} />
+              </>
             ) : (
               <>
                 <label className="relative mt-5 block">

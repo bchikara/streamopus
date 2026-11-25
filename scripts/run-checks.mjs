@@ -23,6 +23,7 @@ const STRIP = ['--experimental-strip-types', '--no-warnings'];
 /** cwd, command, args, and what it needs running: 'db' (Mongo + Redis) or 'r2' (also R2 keys). */
 const CHECKS = [
   ['frontend', 'node', ['components/tape/library/__checks__/chapterText.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/nav/__checks__/old-routes.check.mjs']],
   ['frontend', 'node', [...STRIP, 'components/studio/guest/__checks__/viewer-feed.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/local-devices.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/voice-follow.check.mjs']],
