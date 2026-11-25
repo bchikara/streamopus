@@ -35,6 +35,8 @@ export interface BackstageCardProps {
   /** Same name as a guest whose seat on stage is empty (a rejoin from a new device): give them that seat back. */
   onTakeSeat?: () => void;
   onRemove: () => void;
+  /** Asked onto the stage, still to agree to be recorded (backend utils/recordingConsent.ts). */
+  waitingConsent?: boolean;
 }
 
 const BTN = 'flex items-center gap-1.5 rounded-full px-3 py-1 max-sm:min-h-11 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50';
@@ -70,9 +72,12 @@ export function BackstageCard(p: BackstageCardProps) {
             : <button type="button" onClick={p.onTalk} disabled={p.talk === 'with-other' || Boolean(p.talkBlockedReason)} title={p.talkBlockedReason ?? (p.talk === 'with-other' ? `Talking with ${p.talkPartner}` : 'Talk privately. Not recorded, not heard on stage.')} className={`${BTN} border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8]`}><MessageCircle className="h-3 w-3" /> Talk</button>}
           {p.onTakeSeat
             ? <button type="button" onClick={p.onTakeSeat} data-testid="backstage-take-seat" title={`If this is ${p.name} again on another device, they go back to their seat on stage`} className={`${BTN} border-[1.5px] border-black bg-[#C7F000] text-black`}><ArrowUp className="h-3 w-3" /> Back to their seat</button>
-            : <button type="button" onClick={p.onBringOn} className={`${BTN} border-[1.5px] border-black bg-[#C7F000] text-black`}><ArrowUp className="h-3 w-3" /> Bring on</button>}
+            : p.waitingConsent
+              ? <button type="button" disabled className={`${BTN} border-[1.5px] border-black bg-white text-black`}><ArrowUp className="h-3 w-3" /> Asked</button>
+              : <button type="button" onClick={p.onBringOn} className={`${BTN} border-[1.5px] border-black bg-[#C7F000] text-black`}><ArrowUp className="h-3 w-3" /> Bring on</button>}
           <RemoveButton name={p.name} onRemove={p.onRemove} className={`${BTN} text-[#4A4E55] hover:bg-[#FF3B1F] hover:text-white`} />
         </div>
+        {p.waitingConsent && <p className="mt-1.5 text-[12px] text-[#4A4E55]" role="status">Waiting for {p.name} to agree to be recorded.</p>}
         {p.onTakeSeat && <p className="mt-1.5 text-[12px] text-[#4A4E55]">{p.name} rejoined from another device. Their seat on stage is empty.</p>}
         {p.talk !== 'none' && (
           <p className="mt-1.5 text-[12px] font-medium text-black" role="status">

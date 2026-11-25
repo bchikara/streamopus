@@ -1,0 +1,69 @@
+# Cue data retention schedule
+
+**Draft, needs legal review.** Written from the code as of 2026-11-25 (branch `redesign-foundation`). Every period below names where the code applies it, so it can be re-checked when code changes. This is not legal advice; the owner's lawyer should confirm the periods, the legal bases and the wording before launch. The privacy policy (`frontend/components/tape/legal-content.tsx`, section "How long we keep it") summarises this page and must change with it.
+
+## How deletion works
+
+- **Deleting something** (a recording, show, edit, export, clip, sound) removes its database rows and its stored files at once (`services/recordingPurge.ts`, `services/export/exportStore.ts purgeExports`).
+- **Deleting the account** (Settings > Privacy & data, `DELETE /api/user/profile`, `services/accountDeletion.ts`) removes everything the person owns at once: shows with their recordings and files, sessions they host with their chat and participant rows, setups (stream keys included), brands, templates, uploaded images and backgrounds, clips, edits and versions, exports, sounds and looks, unfinished uploads (aborted in storage), notifications, AI writing usage, usage counters and stream runs, their seat in other people's sessions, and the account itself. Recording consent records are handled as described below.
+- **Backups** keep a copy of deleted data until the backup itself ages out (see Backups). Restoring a backup must re-apply deletions made since it was taken.
+- **Data export** (Settings > Privacy & data, `GET /api/user/export`, `services/accountExport.ts`) gives one JSON file with everything the account owns, recording consents and AI writing usage included. File links in it work for 7 days.
+
+## Schedule
+
+| Data | Kept for | Enforced by |
+|---|---|---|
+| Account (name, email, password hash, profile, settings) | Until the person deletes the account | `services/accountDeletion.ts` |
+| Name-only guest accounts (made by a join link, no email, no password) | Deleted after **90 days unused** (no sign-in renewal, no session entered, no change), **only when nothing of theirs was recorded**. A guest who is in a recording stays as long as that recording, so the host's show keeps naming them. | Retention sweep every 6 h: `services/retention.ts`, rules in `utils/retention.ts` (check: `utils/__checks__/retention.check.ts`), started in `server.ts` |
+| Recordings, tracks, transcripts, translations, chapters, clips, edits, exports, publishing copy | Until the owner deletes them or the account | Owner action; `services/recordingPurge.ts`, `services/accountDeletion.ts` |
+| A guest's own tracks in a host's recording | As long as the host keeps the recording (the host owns it). The guest's account deletion does not remove them. | By design; see "Open decisions" |
+| Automatic edit versions | Thinned as they age: all from the last hour, one per hour for a day, one per day for 30 days, one per week after, never more than 60 automatic ones. Named versions until deleted. | `utils/versionThin.ts`, `services/editVersions.ts` |
+| Sessions (bookings), invitee emails, crew list, green-room device check results (camera on, mic on, headphones, upload speed) | Until the host deletes the session or the account | `controllers/sessionController.ts`, `services/accountDeletion.ts` |
+| Studio chat messages and participant rows | Until the host's account is deleted (or the sender's account) | `services/accountDeletion.ts` (gap: deleting a single session leaves them; see "Gaps") |
+| Live device reports and upload progress shown backstage | Not stored: relayed live to the host and producers only | `socket/handlers/stageHandlers.ts` |
+| Private talks and push-to-talk state | Up to 6 hours in Redis, ended when either side leaves | `services/talkStore.ts` (`TALK_TTL_SECONDS`) |
+| Recording consent records | See "Recording consent" below | `models/Consent.ts`, `services/recordingConsent.ts` |
+| In-app notifications | **90 days**, then removed by the database | TTL index, `models/Notification.ts` (`NOTIFICATION_TTL_SECONDS`) |
+| Data export download links | **7 days** (signed links expire) | `services/accountExport.ts` (`LINK_SECONDS`) |
+| Unfinished uploads of added files (resumable) | Aborted **7 days** after their last activity | Hourly `cleanupStaleUploads` in `services/r2Service.ts`, `services/multipartResume/resumable.ts` (`RESUME_DAYS`) |
+| Unfinished take segment uploads | Aborted **1 day** after they started | same as above |
+| Storage-side incomplete multipart uploads | Keep any R2 lifecycle rule at 8+ days (after the app's own cleanup) | R2 bucket settings (ops) |
+| Recording parts waiting to upload in the browser | Deleted from the device once they reach Cue | `frontend/lib/recording/` (IndexedDB) |
+| Server temp files (media processing) | About **1 hour** | `services/r2Service.ts cleanupOldTempFiles` |
+| Waveform cache | **7 days** | TTL index, `models/WaveformChunk.ts` |
+| Sign-in (refresh tokens) | Ends after **30 days** unused; removed by the database at expiry | `services/signInSession.ts`, TTL index `models/RefreshToken.ts` |
+| Email verification link | **24 hours** | `controllers/authController.ts` |
+| Password reset link | **1 hour** | `controllers/passwordController.ts` |
+| AI writing usage (tokens, estimated cost per call) | Until the account is deleted (needed for the monthly plan cap) | `models/LlmUsage.ts`, `services/accountDeletion.ts` |
+| Usage counters and stream runs | Until the account is deleted | `models/Usage.ts`, `services/accountDeletion.ts` |
+| Contact form messages | Not stored by Cue: emailed to the contact inbox; kept as long as that mailbox keeps them | `controllers/contactController.ts` (ops: set a mailbox retention, suggested 180 days) |
+| Test email outbox (development only, `EMAIL_MODE=outbox`) | Until the developer clears the folder; never used in production | `services/emailOutbox.ts` |
+| Server logs | Written to standard output only; how long they are kept is the hosting provider's setting (suggested 30 days) | `utils/logger.ts` (ops) |
+| Error reports (only when `SENTRY_DSN` is set) | Sentry's plan retention (90 days by default). Cookies, request bodies and auth headers are removed before sending; only the user id is kept. | `services/monitoring.ts` |
+| Database backups (when `BACKUP_ENABLED`) | **30 days** (`BACKUP_KEEP_DAYS`), daily at 03:00 UTC, restore check weekly | `services/backup.ts`, `queues/backupQueue.ts` |
+
+## Recording consent
+
+Every person who is recorded agrees first, once per session (`utils/recordingConsent.ts`):
+
+- **Guests** see "This show is recorded. By joining the stage you agree to be recorded and to *host*'s use of the recording." (plus the host's own terms link, if they set one in Settings > Privacy & data). Pressing Join in the green room records the agreement. A guest who has not agreed and is brought on stage stays backstage with the same line and a "Join the stage" button; the host sees "Waiting for Sam to agree to be recorded". A take does not start while anyone on stage has not agreed.
+- **The host** agrees by starting a take in their own session (they accepted the Terms, which make them responsible for their guests' consent); the record is made at that moment.
+- **What is stored** (`models/Consent.ts`): who (user id and name at the time), which session and its host, the exact text and its version, the host's terms link if any, the takes recorded while they were on stage, where they agreed (green room, stage prompt, take start), the time, and the country a CDN reported if one is in front of the server. **No IP address.**
+- **Kept** as long as the host's account, because it is the host's evidence for recordings they own.
+- **Guest deletes their account:** their records stay for the host, **anonymised** (user id and name removed, country dropped; session, text, version, time and takes kept).
+- **Host deletes their account:** every consent record of their sessions is deleted (the recordings go with the account).
+- **Export:** a person's export lists the agreements they gave and, for a host, a minimal log of who agreed in their sessions (name, text, version, time, takes).
+
+## Gaps (known, not yet built)
+
+1. Deleting a single session does not delete its chat messages and participant rows; they go only with the account.
+2. A guest who deletes their account still appears in hosts' recordings (tracks, transcript speaker names). This is the host's content; the policy says so, but a lawyer should confirm.
+3. No automatic deletion of inactive *full* accounts (with email). Only name-only guests expire.
+4. Log and mailbox retention depend on hosting and email settings, not code.
+
+## Open decisions for the owner (and lawyer)
+
+- The 90-day period for unused name-only guests.
+- Keeping anonymised consent records for the host after a guest deletes their account (vs deleting them).
+- Treating the host's Record press as their consent (no separate prompt for the host).
+- Whether to state a period for full-account inactivity.

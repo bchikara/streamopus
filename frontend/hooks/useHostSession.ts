@@ -8,6 +8,7 @@ import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useDistributedRecording } from '@/hooks/useDistributedRecording';
+import { useConsentGate } from '@/hooks/useConsentGate';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
@@ -222,6 +223,14 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const stopRecordingRef = useRef(stopRecording);
   stopRecordingRef.current = stopRecording;
   const hostStoppingRef = useRef(false);
+  // Everyone on stage agrees to be recorded before a take starts (hooks/useConsentGate.ts).
+  const takeMustWait = useConsentGate({
+    socket, participants, notify: (m) => showToast('info', m, 5000),
+    onRefused: (id) => {
+      if (role !== 'host' || !localRecordingRef.current || recordingOrchestrator.getCurrentRecordingId() !== id) return;
+      stopRecordingRef.current().catch((err: unknown) => logger.error('[Host] stop after a refused take failed', err as Error));
+    },
+  });
 
   // The room's current recording id, so a producer can stop what the host started,
   // and when it began, so a producer's timer shows the room's time.
@@ -262,6 +271,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   // Producers run the recording but are never recorded themselves (off camera).
   const producerRecording = (start: boolean) => {
     if (start) {
+      if (takeMustWait()) return;
       const recordingId = `rec-${Date.now()}-${resolveUserId(user) ?? 'producer'}`;
       socket?.emit('start-recording', {
         sessionId, recordingId,
@@ -274,6 +284,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
   const handleStartRecording = async () => {
     if (role === 'producer') { producerRecording(true); return; }
+    if (takeMustWait()) return;
     setIsRecordingTransitioning(true);
     try {
       // Audio only: the mic alone, whatever the camera is doing (lib/recording/takeStreams.ts).

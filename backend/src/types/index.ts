@@ -51,6 +51,7 @@ export interface UserProfileUpdate {
   youtube?: string;
   tiktok?: string;
   facebook?: string;
+  recordingTermsUrl?: string | null;
 }
 
 // ─── GraphQL ──────────────────────────────────────────────────────────────────

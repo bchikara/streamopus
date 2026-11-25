@@ -9,6 +9,9 @@ import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { useBackstage } from '@/components/studio/backstage/useBackstage';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
+import { ConsentPrompt } from '@/components/studio/backstage/ConsentPrompt';
+import { useStage } from '@/lib/studio/stageStore';
+import { askedToJoin, showConsentPrompt } from '@/lib/studio/consentRules';
 import { useGuestRules } from '@/components/studio/GuestRules';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
@@ -147,9 +150,13 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const { getRoom, watchSceneSources } = useResilientStudio();
   const feed = useViewerFeed({ sessionId, room: getRoom(), recording: s.isRecording });
   const viewer = useViewerToggle(feed);
+  // Recording consent: asked onto the stage (still backstage), or on stage without a record (backend utils/recordingConsent.ts).
+  const { state } = useStage();
+  const consent = showConsentPrompt(state, r.myId) ? <ConsentPrompt sessionId={sessionId} asked={askedToJoin(state, r.myId)} /> : null;
   return (
     <section aria-label="Stage" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
-      <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} />
+      <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} notice={consent} />
+      {backstage.place === 'stage' && consent}
       <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
       {alone && (
         <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000]">

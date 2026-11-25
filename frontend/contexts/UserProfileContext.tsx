@@ -29,6 +29,8 @@ interface User {
   useCase?: 'podcasting' | 'gaming' | 'education' | 'business' | 'content' | 'other';
   teamSize?: 'solo' | 'SMALL' | 'MEDIUM' | 'LARGE' | 'XLARGE';
   socialLinks?: SocialLinks;
+  /** Linked under the recording consent line guests see. */
+  recordingTermsUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }

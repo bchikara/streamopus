@@ -1,7 +1,9 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import Session, { ISession } from '../../models/Session';
-import { broadcastStage, endTalksOf } from '../../services/stageState';
+import { broadcastStage, endTalksOf, readStageState } from '../../services/stageState';
+import { attachTake, recordHostConsent } from '../../services/recordingConsent';
+import { blockingTake, waitingMessage } from '../../utils/recordingConsent';
 import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
 import { rememberAudioOnlyTake } from '../../services/recordingMode';
 import { roleIn, runsSession } from './access';
@@ -25,6 +27,20 @@ export function recordingSyncPayload(session: ISession, sessionId: string) {
   };
 }
 
+/**
+ * Everyone on stage must have agreed to be recorded (utils/recordingConsent.ts).
+ * Answers who on stage still has to agree (empty when the take may start) and
+ * who is on stage. The host's own record is made by the caller once the take
+ * may start: starting a take in their session is their agreement.
+ */
+async function consentGate(session: ISession, sessionId: string): Promise<{ ids: string[]; names: string[]; stage: string[] }> {
+  const state = await readStageState(sessionId);
+  const stage = state?.stage ?? [];
+  const ids = blockingTake(stage, state?.needConsent ?? []);
+  const crew = new Map((session.crew ?? []).map((c) => [String(c.userId), c.name]));
+  return { ids, names: ids.map((id) => crew.get(id) ?? 'a guest'), stage };
+}
+
 export function registerRecordingHandlers(io: Server, socket: Socket): void {
   socket.on('start-recording', async (data: {
     sessionId: string;
@@ -43,6 +59,16 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         return;
       }
 
+      const gate = await consentGate(session, sessionId);
+      if (gate.ids.length) {
+        // Calm, not an error: the take starts once they agree (their screen shows the line).
+        socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: gate.ids, message: waitingMessage(gate.names) });
+        // Everyone's stage state catches up, so the guest sees the line and the next Record press is checked locally.
+        await broadcastStage(io, sessionId);
+        return;
+      }
+      await recordHostConsent(session);
+
       session.recordingActive = true;
       session.recordingStartTime = new Date();
       session.activeRecordingId = recordingId;
@@ -51,6 +77,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       // The mode comes from the session, never from the caller: every client records what the server says.
       const audioOnly = Boolean(session.audioOnly);
       if (audioOnly) await rememberAudioOnlyTake(sessionId, recordingId);
+      await attachTake(sessionId, gate.stage, recordingId);
 
       // The host's mic is now on tape: a private talk they were in has to end. Broadcasting also
       // pins the on-air scene now (off-air editing), before any edit can slip into the take.

@@ -18,6 +18,8 @@ export interface UserProfileData {
   youtube?: string;
   tiktok?: string;
   facebook?: string;
+  /** The host's own terms for guests, linked under the recording consent line (https only; empty clears it). */
+  recordingTermsUrl?: string | null;
 }
 
 export interface SignupData {

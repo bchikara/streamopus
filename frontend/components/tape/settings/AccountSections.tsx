@@ -208,3 +208,35 @@ export function AccountRows() {
     </Group>
   );
 }
+
+/** The host's own terms for guests: linked under the "This show is recorded" line guests agree to. */
+export function TermsLinkField() {
+  const { user, refetchUser } = useUserProfile();
+  const saved = user?.recordingTermsUrl ?? '';
+  const [url, setUrl] = useState(saved);
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  useEffect(() => { setUrl(saved); }, [saved]);
+  const dirty = url.trim() !== saved;
+  const save = async (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    if (!dirty) return;
+    setState('saving');
+    const r = await userApi.updateProfile({ recordingTermsUrl: url.trim() || null });
+    if (!r.success) { setState('error'); return; }
+    await refetchUser();
+    setState('saved');
+  };
+  return (
+    <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+      <label className="min-w-[240px] flex-1">
+        <span className="sr-only">Link to your terms for guests</span>
+        <input type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => { setUrl(e.target.value); setState('idle'); }} maxLength={300} className={`w-full rounded-[12px] border-[1.5px] border-black px-3 py-2.5 text-[16px] ${FOCUS}`} />
+      </label>
+      <button type="submit" disabled={!dirty || state === 'saving'} className={PILL}>
+        {state === 'saving' ? <Loader2 size={15} className="animate-spin" /> : state === 'saved' ? <Check size={15} /> : null}
+        {state === 'saved' ? 'Saved' : 'Save'}
+      </button>
+      {state === 'error' && <p role="alert" className="w-full text-[14px] text-[#4A4E55]">Use a full https:// link, or leave it empty.</p>}
+    </form>
+  );
+}

@@ -21,7 +21,8 @@ import type { NextScene } from '../utils/nextScene';
  *   who they are talking to is nobody else's business;
  * - push-to-talk only when it reaches them (to them, or to everyone);
  * - whether they themselves were asked to unmute, not the list of others;
- * - never the crew's lined-up next scene (Studio Mode, utils/nextScene.ts).
+ * - never the crew's lined-up next scene (Studio Mode, utils/nextScene.ts);
+ * - whether they themselves still have to agree to be recorded, not who else does.
  *
  * Pure (types only), so a check can run it with nothing started
  * (services/__checks__/stage-view.check.ts).
@@ -80,6 +81,7 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
     show: onAirShow(state.show),
     serverNow: state.serverNow,
     next: null,
+    needConsent: state.needConsent.filter((id) => id === me),
   };
 }
 

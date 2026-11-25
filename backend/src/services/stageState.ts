@@ -15,6 +15,8 @@ import { talksOf, type Talk } from './talkStore';
 import { emitStage, roomMirror } from './stageView';
 import { liveNextScene } from './nextSceneStore';
 import type { NextScene } from '../utils/nextScene';
+import { needingConsent } from '../utils/recordingConsent';
+import { consentedAmong } from './recordingConsent';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -74,6 +76,12 @@ export interface StageState {
   serverNow: number;
   /** Studio Mode's lined-up scene, shared by the crew (utils/nextScene.ts). Never sent to guests. */
   next: NextScene | null;
+  /**
+   * Guests who have to agree to be recorded first (utils/recordingConsent.ts):
+   * asked onto the stage and held backstage until they agree, or on stage
+   * without a record, which stops a take from starting. A guest sees only themselves.
+   */
+  needConsent: string[];
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -82,7 +90,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show');
+  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -100,6 +108,10 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
+  const guests = (s.crew ?? []).filter((c) => c.role === 'guest').map((c) => String(c.userId));
+  const asked = (s.stageAsk ?? []).map(String);
+  const consented = await consentedAmong(sessionId, [...asked, ...stage].filter((id) => id !== hostId));
+  const needConsent = needingConsent({ hostId, stage, asked, guests, consented });
   const next = await liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes: live.scenes } : null);
   return {
     sessionId,
@@ -115,6 +127,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     show,
     serverNow: Date.now(),
     next,
+    needConsent,
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId) } : null,
   };
 }

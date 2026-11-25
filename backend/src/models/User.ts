@@ -30,6 +30,8 @@ export interface IUser extends Document {
   youtube?: string;
   tiktok?: string;
   facebook?: string;
+  /** The host's own terms for guests, linked under the recording consent line (https only). */
+  recordingTermsUrl?: string | null;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
@@ -149,6 +151,7 @@ const userSchema = new Schema<IUser>(
       trim: true,
       default: null,
     },
+    recordingTermsUrl: { type: String, trim: true, default: null, maxlength: 300 },
   },
   {
     timestamps: true,

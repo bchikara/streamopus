@@ -107,6 +107,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
               onBringOn={() => emit('stage:set', { userId: p.userId, on: true })}
               onTakeSeat={norm(p.userName) && emptySeatFor(p) ? () => emit('stage:take-seat', { userId: p.userId }) : undefined}
               onRemove={() => emit('participant:remove', { userId: p.userId })}
+              waitingConsent={(state.needConsent ?? []).includes(p.userId)}
             />
           );
         })}

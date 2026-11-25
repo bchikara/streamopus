@@ -43,6 +43,8 @@ export interface StageState {
   talkback?: Talkback[];
   /** The crew's lined-up next scene (host and producers only). */
   next?: NextScene | null;
+  /** Guests who still have to agree to be recorded (backend utils/recordingConsent.ts); a guest gets only themselves. */
+  needConsent?: string[];
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
