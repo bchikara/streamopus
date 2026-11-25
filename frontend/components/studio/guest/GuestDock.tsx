@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { Eye, EyeOff, Hand, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video } from 'lucide-react';
+import { Eye, EyeOff, Hand, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video, Vote } from 'lucide-react';
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import {
@@ -19,7 +19,7 @@ import type { Place } from '@/lib/studio/routing';
  * scenes. The look matches the host's dock so the studio reads as one product.
  */
 
-export type GuestPanel = 'people' | 'chat';
+export type GuestPanel = 'people' | 'chat' | 'interact';
 
 interface GuestDockProps {
   sessionId: string;
@@ -40,6 +40,8 @@ interface GuestDockProps {
   onPanel: (p: GuestPanel) => void;
   peopleCount: number;
   unread: number;
+  /** An open poll this guest has not answered: a dot on the Q&A tab instead of a pop-up over the stage. */
+  pollWaiting?: boolean;
   leave: () => void;
   notify: (type: 'success' | 'error' | 'info' | 'warning', message: string, duration?: number) => void;
 }
@@ -47,18 +49,19 @@ interface GuestDockProps {
 const TABS: ReadonlyArray<{ id: GuestPanel; label: string; Icon: typeof Users }> = [
   { id: 'people', label: 'People', Icon: Users },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
+  { id: 'interact', label: 'Q&A', Icon: Vote },
 ];
 
 /** People and Chat. `compact` is the phone version, a small row over the stage's corner (Meet's mobile call screen). */
-export function GuestPanelTabs({ panel, onPanel, peopleCount, unread, compact = false }: Pick<GuestDockProps, 'panel' | 'onPanel' | 'peopleCount' | 'unread'> & { compact?: boolean }) {
+export function GuestPanelTabs({ panel, onPanel, peopleCount, unread, pollWaiting = false, compact = false }: Pick<GuestDockProps, 'panel' | 'onPanel' | 'peopleCount' | 'unread' | 'pollWaiting'> & { compact?: boolean }) {
   return (
     <div role="tablist" aria-label="Studio panels" className={compact ? 'flex gap-1 rounded-full border-2 border-black bg-white p-1' : 'flex items-end gap-2'}>
       {TABS.map(({ id, label, Icon }) => {
         const on = panel === id;
-        const badge = id === 'chat' && unread > 0 ? String(Math.min(unread, 9)) + (unread > 9 ? '+' : '') : null;
+        const badge = id === 'chat' && unread > 0 ? String(Math.min(unread, 9)) + (unread > 9 ? '+' : '') : id === 'interact' && pollWaiting && !on ? '1' : null;
         return (
           <button key={id} type="button" role="tab" aria-selected={on} aria-label={label} onClick={() => onPanel(id)}
-            title={id === 'people' ? `People (${peopleCount})` : unread > 0 ? `Chat, ${unread} new` : 'Chat'}
+            title={id === 'people' ? `People (${peopleCount})` : id === 'interact' ? (pollWaiting ? 'Polls and Q&A, a poll is open' : 'Polls and Q&A') : unread > 0 ? `Chat, ${unread} new` : 'Chat'}
             className={`relative flex flex-col items-center gap-1 rounded-full ${FOCUS} ${compact ? `p-2 ${on ? 'bg-black text-white' : 'text-black'}` : ''}`}>
             <span className={compact ? '' : `grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-colors ${on ? 'border-black bg-black text-white' : 'border-black/15 bg-white text-black hover:border-black'}`}>
               <Icon size={compact ? 18 : 19} aria-hidden="true" />
@@ -134,7 +137,7 @@ export function GuestDock(p: GuestDockProps) {
           onOpenMic={() => p.speakers.setMenuOpen(true)} onOpenCamera={() => setCamMenu(true)} />
         {/* People and Chat sit in the bar itself (Zoom, Meet's bar), never in a screen corner where other UI can cover them. */}
         <span className="hidden sm:contents">
-          <GuestPanelTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} />
+          <GuestPanelTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} pollWaiting={p.pollWaiting} />
         </span>
         <span className="mx-0.5 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <span className="lg:hidden"><Signal quality={p.connection.quality} state={p.connection.state} rtt={p.connection.rtt} loss={p.connection.loss} /></span>

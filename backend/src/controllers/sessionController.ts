@@ -7,6 +7,7 @@ import UserSessionScript from '../models/UserSessionScript';
 import { Project } from '../models/Project';
 import { logger } from '../utils/logger';
 import { roleInSession } from '../services/sessionAccess';
+import { deleteInteract } from '../services/interactStore';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
 
@@ -334,6 +335,7 @@ export const deleteSession = async (req: Request, res: Response): Promise<void> 
     }
 
     await Session.findByIdAndDelete(id);
+    await deleteInteract([id]);
     afterBookingDeleted(session);
     res.status(200).json({ success: true, message: 'Session deleted successfully' });
   } catch (error) {

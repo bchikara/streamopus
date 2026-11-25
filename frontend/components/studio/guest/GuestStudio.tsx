@@ -37,6 +37,9 @@ import { ViewerProgram, ViewerToggle } from './WhatViewersSee';
 import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { GuestPrompter } from '@/components/studio/prompter/GuestPrompter';
+import { useInteract } from '@/components/studio/interact/useInteract';
+import { InteractPanel } from '@/components/studio/interact/InteractPanel';
+import { needsMe } from '@/lib/studio/interact';
 
 /**
  * The guest's studio (desktop and tablet first, still usable on a phone).
@@ -95,6 +98,7 @@ function useGuestRoom(sessionId: string, s: Session) {
   return {
     backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, myId, unread, leaveToHome,
     reactions: useReactions(s.socket),
+    interact: useInteract(s.socket, sessionId),
     speakers: useSpeakers(s.localStream),
     togglePanel: (next: GuestPanel) => setPanel((cur) => (cur === next ? null : next)),
     // A guest backstage is in the room but not being recorded.
@@ -125,7 +129,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
         speakers={r.speakers} onReact={s.sendReaction}
         selfHidden={r.selfHidden} onToggleSelf={() => r.setSelfHidden((v) => !v)} onSettings={() => r.setSettingsOpen(true)}
         connection={{ quality: s.connectionQuality, state: s.connectionState, rtt: s.connectionMetrics?.rtt, loss: s.connectionMetrics?.packetLoss }}
-        panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread}
+        panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)}
         leave={s.leaveSession} notify={s.showToast}
       />
       <GuestOverlays session={s} room={r} sessionId={sessionId} />
@@ -189,7 +193,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       {/* Producers are never seen or recorded, but guests know who is listening (Descript's "Not recorded"). */}
       <ProducersLine participants={s.participants} />
       <div className="absolute right-2 top-2 z-30 sm:hidden">
-        <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} />
+        <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)} />
       </div>
     </section>
   );
@@ -211,6 +215,7 @@ function GuestPanels({ session: s, room: r, sessionId }: { session: Session; roo
         currentUserId={r.myId} currentUserName={resolveUserName(s.user, 'Guest')} socket={s.socket}
         canSend={r.rules.can.chat} quick={GUEST_QUICK}
       />
+      <InteractPanel isOpen={r.panel === 'interact'} onClose={close} interact={r.interact} crew={false} sessionId={sessionId} />
     </>
   );
 }

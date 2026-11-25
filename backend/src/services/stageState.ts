@@ -18,6 +18,7 @@ import type { NextScene } from '../utils/nextScene';
 import { needingConsent } from '../utils/recordingConsent';
 import { consentedAmong } from './recordingConsent';
 import { emitOverlayFromStage } from './overlayFeed';
+import { interactAirOf } from './interactStore';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -105,7 +106,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
   const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
   activeBrands.set(sessionId, brand);
-  const show = normalizeShow(s.show);
+  // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer.
+  const show: ShowState = { ...normalizeShow(s.show), interact: await interactAirOf(sessionId) };
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };

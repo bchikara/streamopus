@@ -1,4 +1,5 @@
 import { heardOnly, type Layer, type Scene } from './scene';
+import { interactLayers } from './interactAir';
 
 /**
  * The live show on top of the on-air scene (StreamYard banners, vMix/OBS
@@ -18,6 +19,8 @@ export interface ShowState {
   ticker: { on: boolean; text: string };
   lowerThird: { id: string; title: string; subtitle: string; seconds: number; until: number | null; on: boolean } | null;
   lastMoment: string;
+  /** The poll or question on stream (lib/stage/interactAir.ts), added by the server's stage state. */
+  interact?: unknown;
 }
 
 /** A fired moment as this client holds it: `until` is on the local clock (it arrived as a data message). */
@@ -107,6 +110,7 @@ function extraLayers(scene: Scene, show: ShowState, live: Partial<Record<string,
   if (live.ticker && !hasKind(scene, 'ticker')) out.push(showLayer('show-ticker', 'ticker', { x: 0, y: 93, w: 100, h: 7 }, { ...live.ticker, size: 2.2 }));
   const lt = show.lowerThird;
   if (lt && lowerThirdVisible(show, serverNow)) out.push(showLayer(`show-lt-${lt.id}`, 'lowerThird', { x: 4, y: 74, w: 42, h: 13 }, { title: lt.title, subtitle: lt.subtitle, size: 2.6, enter: true }));
+  out.push(...interactLayers(show.interact, lowerThirdVisible(show, serverNow)));
   if (moment && now < moment.until) out.push(showLayer(`show-moment-${moment.id}`, 'moment', { x: 10, y: 34, w: 80, h: 32 }, { text: moment.text, size: 7, enter: true }));
   return out;
 }

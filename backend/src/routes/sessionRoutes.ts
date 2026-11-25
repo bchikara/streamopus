@@ -22,6 +22,7 @@ import { getHostSetups } from '../controllers/hostSetupsController';
 import { getProgram } from '../controllers/programViewController';
 import { getConsent, postConsent } from '../controllers/consentController';
 import { getRoles, postRole } from '../controllers/sessionRoleController';
+import { exportInteract } from '../controllers/interactController';
 
 const router = express.Router();
 
@@ -58,6 +59,8 @@ router.put('/:id/recording-mode', protect, putRecordingMode);
 // The live Show panel: lower third, moment, countdown, goal, ticker, clean feed (host and producers).
 router.get('/:id/show', protect, getShow);
 router.post('/:id/show', protect, postShowAction);
+// Polls and Q&A as CSV after the show (host and producers).
+router.get('/:id/interact/export', protect, exportInteract);
 // The host's saved setups for a producer's Go-live panel (only while the host is in the studio).
 router.get('/:id/host-setups', protect, getHostSetups);
 // Is a composed program on air (stream or finished-show recording)? Guests' "What viewers see" asks.

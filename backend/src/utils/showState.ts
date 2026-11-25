@@ -1,3 +1,5 @@
+import type { InteractAir } from './interactState';
+
 /**
  * The live show state a session runs on air (StreamYard banners, vMix/OBS
  * title controls, the Streamlabs control panel): a fired lower third, the
@@ -39,6 +41,8 @@ export interface ShowState {
   lowerThird: ShowLowerThird | null;
   /** The last moment fired, so the F key can fire it again. */
   lastMoment: string;
+  /** The poll or question on stream (utils/interactState.ts airGraphic); filled in by the stage state, never stored on the session. */
+  interact?: InteractAir | null;
 }
 
 export type ShowAction =

@@ -1,6 +1,7 @@
 import Session, { ISession } from '../models/Session';
 import Participant, { IParticipant } from '../models/Participant';
 import { logger } from '../utils/logger';
+import { persistInteract } from './interactStore';
 
 const SESSION_EMPTY_GRACE_MS = 10 * 60 * 1000;
 
@@ -19,6 +20,8 @@ export class SessionStateService {
     if (!session) throw new Error('Session not found');
 
     logger.debug(`[SessionState] Session ${sessionId} status → ${status}`);
+    // Polls and questions are kept for the export after the show.
+    if (status === 'ended') void persistInteract(sessionId);
     return session;
   }
 
