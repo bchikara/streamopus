@@ -10,6 +10,7 @@ import { broadcastStage } from '../services/stageState';
 import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
 import { guestSources } from '../services/guestPermissions';
 import { guestCanOf } from '../services/stageState';
+import { guestLiveView } from '../services/liveView';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -205,8 +206,8 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
     const { EgressClient, EgressStatus } = await import('livekit-server-sdk');
     const roomName = String((req.query as { roomName?: string }).roomName ?? '');
     const access = await findSessionRole(roomName, req.user?.userId);
-    if (access?.role !== 'host' && access?.role !== 'producer') {
-      res.status(403).json({ error: 'Only the host or a producer can see the stream state' });
+    if (!access) {
+      res.status(403).json({ error: 'You are not on this session' });
       return;
     }
     const { apiKey, apiSecret, host } = livekitConfig();
@@ -225,6 +226,8 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
         failing: e.streamResults.filter((r) => Number(r.status) === STREAM_FAILED).length,
         error: e.error || undefined,
       }));
+    // Guests learn only whether the show is live (services/liveView.ts); stream details stay with the crew.
+    if (access.role !== 'host' && access.role !== 'producer') { res.json(guestLiveView(streams)); return; }
     res.json({ streams });
   } catch (error) {
     logger.error('LiveKit egress list failed', error as Error);

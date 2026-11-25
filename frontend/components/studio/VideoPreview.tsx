@@ -11,6 +11,16 @@ const VisualEffectsModal = dynamic(() => import('./VisualEffectsModal'), { ssr: 
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import type { VideoEffect } from '@/types/media';
 import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
+import { useSelfMirror } from '@/hooks/useSelfMirror';
+
+function PreviewToggle({ on, onClick, label, icon }: { on: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} title={label} aria-label={label} aria-pressed={!on}
+      className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${on ? 'bg-white text-black hover:bg-[#F6F7F8]' : 'bg-[#FF3B1F] text-white'}`}>
+      {icon}
+    </button>
+  );
+}
 
 interface VideoPreviewProps {
   stream: MediaStream | null;
@@ -32,6 +42,8 @@ export default function VideoPreview({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [showEffectsModal, setShowEffectsModal] = useState(false);
   const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
+  // Same choice as in the studio (camera menu > Mirror my view), so the preview never disagrees with the call.
+  const [mirror] = useSelfMirror();
 
   const currentEffect: VideoEffect = mediaSettings.videoEffect ?? { type: 'blur', value: '0' };
 
@@ -79,64 +91,40 @@ export default function VideoPreview({
   return (
     <div className="relative w-full">
       {/* Video Preview - Dynamic aspect ratio based on camera */}
-      <div className="relative aspect-video w-full flex items-center justify-center bg-cue-raised rounded-cue-xl overflow-hidden border border-cue-hair">
+      {/* The picture stays dark like every video tile; the buttons on it match the studio dock (off = red), as in Meet's pre-join. */}
+      <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-[#14161A]">
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover scale-x-[-1] ${!cameraEnabled || !stream ? 'hidden' : ''}`}
+          className={`h-full w-full object-cover ${mirror ? 'scale-x-[-1]' : ''} ${!cameraEnabled || !stream ? 'hidden' : ''}`}
         />
         {(!cameraEnabled || !stream) && (
-          <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center">
-            <div className="w-20 h-20 rounded-full bg-cue-soft border border-cue-hair flex items-center justify-center mb-3">
-              <VideoOff className="w-9 h-9 text-cue-faint" strokeWidth={1.5} />
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <div className="mb-3 grid h-20 w-20 place-items-center rounded-full bg-white/10">
+              <VideoOff className="h-9 w-9 text-white/70" strokeWidth={1.5} aria-hidden="true" />
             </div>
-            <p className="text-cue-muted text-sm font-medium">Camera is off</p>
+            <p className="text-[14px] font-medium text-white/80">Camera is off</p>
           </div>
         )}
 
-        {/* Quality & Effects Badges */}
         {cameraEnabled && stream && (
-          <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-            <div className="px-2.5 py-1 bg-black/45 backdrop-blur-md border border-cue-hair rounded-cue text-xs font-medium text-white">
-              {quality}
-            </div>
-            <button
-              onClick={() => setShowEffectsModal(true)}
-              className="px-3 py-1.5 bg-black/45 backdrop-blur-md border border-cue-hair hover:bg-black/65 transition-all rounded-cue text-xs font-medium text-white flex items-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
+          <div className="absolute left-3 right-3 top-3 flex items-center justify-between">
+            <span className="rounded-full bg-black/75 px-2.5 py-1 text-[12px] font-medium text-white">{quality}</span>
+            <button type="button" onClick={() => setShowEffectsModal(true)}
+              className="flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               Effects
             </button>
           </div>
         )}
 
-        {/* Camera and Mic Controls — neutral glass; muted = lime ring (on-theme,
-            not a harsh red), off-camera = subtle filled, never bright red */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3">
-          <button
-            onClick={onToggleMicrophone}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-all backdrop-blur-md border ${
-              microphoneEnabled
-                ? 'bg-black/45 border-cue-hair-strong text-white hover:bg-black/60'
-                : 'bg-white/90 border-transparent text-black hover:bg-white'
-            }`}
-            title={microphoneEnabled ? 'Mute microphone' : 'Unmute microphone'}
-          >
-            {microphoneEnabled ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
-          </button>
-          <button
-            onClick={onToggleCamera}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-all backdrop-blur-md border ${
-              cameraEnabled
-                ? 'bg-black/45 border-cue-hair-strong text-white hover:bg-black/60'
-                : 'bg-white/90 border-transparent text-black hover:bg-white'
-            }`}
-            title={cameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-          >
-            {cameraEnabled ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
-          </button>
+        <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3">
+          <PreviewToggle on={microphoneEnabled} onClick={onToggleMicrophone} label={microphoneEnabled ? 'Mute your mic' : 'Unmute your mic'}
+            icon={microphoneEnabled ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />} />
+          <PreviewToggle on={cameraEnabled} onClick={onToggleCamera} label={cameraEnabled ? 'Turn off your camera' : 'Turn on your camera'}
+            icon={cameraEnabled ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />} />
         </div>
       </div>
 

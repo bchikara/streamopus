@@ -1,12 +1,12 @@
 'use client';
 
-import { BTN_PRIMARY } from '@/components/tape/ui';
+import { BTN_PRIMARY, FOCUS } from '@/components/tape/ui';
 import { API_BASE_URL } from '@/lib/api-config';
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { MessageCircle, HelpCircle } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
@@ -98,7 +98,6 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   const [userName, setUserName] = useState(guestNameParam);
   const [nameError, setNameError] = useState(false);
   const [userRole, setUserRole] = useState<'host' | 'producer' | 'guest'>('guest');
-  const [showHelpDropdown, setShowHelpDropdown] = useState(false);
   const [sessionData, setSessionData] = useState<{ session: LobbySession } | null>(null);
   const [sessionLoading, setSessionLoading] = useState(!!sessionId);
   // 'signin': nobody is signed in. 'denied': signed in but not on this
@@ -288,23 +287,10 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
           <span className="text-[18px] text-black/25" aria-hidden="true">/</span>
           <span className="truncate text-[15px] text-[#4A4E55]">{studioName}</span>
         </div>
-        <div className="relative shrink-0">
-          <button onClick={() => setShowHelpDropdown((s) => !s)} className="flex items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
-            <HelpCircle className="h-4 w-4" /> Need help?
-          </button>
-          <AnimatePresence>
-            {showHelpDropdown && (
-              <>
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-40" onClick={() => setShowHelpDropdown(false)} />
-                <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-                  className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-[16px] border-2 border-black bg-white shadow-[0_4px_0_0_#000]">
-                  <button className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F6F7F8]"><MessageCircle className="h-5 w-5 text-[#4A4E55]" /> Chat support</button>
-                  <button className="flex w-full items-center gap-3 border-t border-black/10 px-4 py-3 text-left transition-colors hover:bg-[#F6F7F8]"><HelpCircle className="h-5 w-5 text-[#4A4E55]" /> How to connect</button>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-        </div>
+        {/* One real place to ask (the old menu's "Chat support" and "How to connect" did nothing). */}
+        <a href="/contact" target="_blank" rel="noreferrer" className={`flex shrink-0 items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black ${FOCUS}`}>
+          <HelpCircle className="h-4 w-4" aria-hidden="true" /> Need help?
+        </a>
       </header>
 
       <div className="flex min-h-[calc(100vh-5rem)] items-center justify-center px-4 pb-10 sm:px-6">

@@ -1,0 +1,203 @@
+'use client';
+
+import { useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useHostSession } from '@/hooks/useHostSession';
+import { useScreenShare } from '@/hooks/useScreenShare';
+import { resolveUserId, resolveUserName } from '@/lib/auth/user';
+import { useBackstage } from '@/components/studio/backstage/useBackstage';
+import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
+import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
+import { useGuestRules } from '@/components/studio/GuestRules';
+import { StudioSettings } from '@/components/studio/modals/StudioSettings';
+import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
+import ChatSidebar from '@/components/studio/ChatSidebar';
+import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
+import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
+import { HostPresence } from '@/components/studio/HostPresence';
+import { DeviceNotice } from '@/components/studio/DeviceNotice';
+import { StudioLoading } from '@/components/studio/StudioLoading';
+import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
+import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
+import { StudioShortcuts } from '@/components/studio/StudioShortcuts';
+import { BTN_PRIMARY, CARD, DIALOG } from '@/components/tape/ui';
+import { GuestTopBar } from './GuestTopBar';
+import { GuestDock, GuestPanelTabs, type GuestPanel } from './GuestDock';
+import { useChatUnread, useReactions, useSpeakers } from './useGuestRoom';
+
+/**
+ * The guest's studio (desktop and tablet first, still usable on a phone).
+ * Modelled on Riverside's guest view and Google Meet's participant view: a
+ * quiet top line that says whether you are recorded or live, the stage as
+ * large as the window allows, and one bar at the bottom with only your own
+ * controls plus People and Chat. Nothing the host runs (recording, scenes,
+ * invites, the show) is mounted here, so a guest can never reach a control
+ * that the server would refuse. Host and producer keep views/HostView.
+ */
+
+type Session = ReturnType<typeof useHostSession>;
+
+/** Chat one-taps for a guest; show cues ("You're on next") belong to the crew. */
+const GUEST_QUICK = ['Can you hear me?', 'Ready when you are', 'Be right back'];
+
+export function GuestStudio({ sessionId }: { sessionId: string }) {
+  const session = useHostSession(sessionId, 'guest');
+  if (session.error) return <JoinFailed message={session.error} />;
+  if (!session.isJoined) {
+    return <StudioLoading label="Joining the studio" detail="Setting up your camera and mic" slowHint="Still connecting. Anything you already recorded is kept." />;
+  }
+  return <GuestRoom sessionId={sessionId} session={session} />;
+}
+
+function JoinFailed({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-white px-6 font-tape text-black">
+      <div role="alert" className={`w-full max-w-md p-8 text-center ${DIALOG}`}>
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[#FFF1EE]"><AlertTriangle className="h-6 w-6 text-[#C42A14]" aria-hidden="true" /></div>
+        <p className="mb-1 text-[17px] font-semibold">Couldn&apos;t join the studio</p>
+        <p className="mb-6 break-words text-[15px] text-[#4A4E55]">{message}</p>
+        <button type="button" onClick={() => window.location.reload()} className={BTN_PRIMARY}>Try again</button>
+      </div>
+    </div>
+  );
+}
+
+function useGuestRoom(sessionId: string, s: Session) {
+  const router = useRouter();
+  const backstage = useBackstage({
+    sessionId, socket: s.socket, role: 'guest', user: s.user, participants: s.participants, isRecording: s.isRecording,
+    localStream: s.localStream, localMicStream: s.localMicStream, isCameraOn: s.isCameraOn, isMicOn: s.isMicOn,
+  });
+  const share = useScreenShare({ socket: s.socket, contextStartScreenShare: s.contextStartScreenShare, contextStopScreenShare: s.contextStopScreenShare, showToast: s.showToast });
+  const rules = useGuestRules({
+    role: 'guest', socket: s.socket, sessionId, me: backstage.me, isMicOn: s.isMicOn, isScreenSharing: s.contextIsScreenSharing,
+    toggleMic: s.toggleMic, startScreenShare: share.startScreenShare, stopScreenShare: share.stopScreenShare, notify: (m) => s.showToast('info', m, 5000),
+  });
+  const [panel, setPanel] = useState<GuestPanel | null>(null);
+  const [selfHidden, setSelfHidden] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const myId = resolveUserId(s.user) || '';
+  const unread = useChatUnread(s.socket, panel === 'chat', myId);
+  const leaveToHome = () => { s.leaveSession(); router.push('/dashboard'); };
+  return {
+    backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, myId, unread, leaveToHome,
+    reactions: useReactions(s.socket),
+    speakers: useSpeakers(s.localStream),
+    togglePanel: (next: GuestPanel) => setPanel((cur) => (cur === next ? null : next)),
+    // A guest backstage is in the room but not being recorded.
+    recorded: s.isRecording && backstage.place === 'stage',
+  };
+}
+
+type Room = ReturnType<typeof useGuestRoom>;
+
+function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Session }) {
+  const r = useGuestRoom(sessionId, s);
+  return (
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
+      <RoomAudio session={s} />
+      <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} durationMs={s.recordingDuration} />
+      <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
+        <GuestStage session={s} room={r} sessionId={sessionId} />
+        <GuestPanels session={s} room={r} sessionId={sessionId} />
+      </div>
+      <GuestDock
+        sessionId={sessionId} socket={s.socket} place={r.backstage.place} recording={r.recorded}
+        mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: r.rules.toggleMic }}
+        camera={{ on: s.isCameraOn, toggle: s.toggleCamera }}
+        share={{ on: s.contextIsScreenSharing, start: () => void r.rules.startScreenShare(), stop: r.share.stopScreenShare }}
+        hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
+        speakers={r.speakers} onReact={s.sendReaction}
+        selfHidden={r.selfHidden} onToggleSelf={() => r.setSelfHidden((v) => !v)} onSettings={() => r.setSettingsOpen(true)}
+        connection={{ quality: s.connectionQuality, state: s.connectionState, rtt: s.connectionMetrics?.rtt, loss: s.connectionMetrics?.packetLoss }}
+        panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread}
+        leave={s.leaveSession} notify={s.showToast}
+      />
+      <GuestOverlays session={s} room={r} sessionId={sessionId} />
+    </div>
+  );
+}
+
+/** Everyone's voice and shared-screen sound, which the tiles do not play themselves. */
+function RoomAudio({ session: s }: { session: Session }) {
+  const people = Array.from(s.participants.values());
+  return (
+    <>
+      <MediaAudioReceiver />
+      {people.map((p) => <ParticipantAudioControl key={`audio-camera-${p.userId}`} sourceId={`${p.userId}-camera`} stream={p.stream} isMicOn={p.isMicOn} />)}
+      {people.filter((p) => p.isScreenSharing && p.screenStream).map((p) => <ParticipantAudioControl key={`audio-screen-${p.userId}`} sourceId={`${p.userId}-screen`} stream={p.screenStream} />)}
+    </>
+  );
+}
+
+function GuestStage({ session: s, room: r, sessionId }: { session: Session; room: Room; sessionId: string }) {
+  const { backstage } = r;
+  const showSelf = backstage.place === 'stage' && !r.selfHidden;
+  const emptyStage = backstage.onStage.size === 0 && !showSelf;
+  // Alone on stage: say who they are waiting for instead of a lone tile with no context (Riverside's "waiting for the host").
+  const alone = backstage.place === 'stage' && s.participants.size === 0;
+  return (
+    <section aria-label="Stage" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
+      <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} upload={backstage.upload} />
+      <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
+      {alone && (
+        <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000]">
+          You&apos;re the first one here. The others will show up as they join.
+        </p>
+      )}
+      {emptyStage ? (
+        <div className={`grid flex-1 place-items-center ${CARD}`}>
+          <p className="max-w-xs text-center text-[15px] text-[#4A4E55]">Nobody is on stage yet. The show appears here when it starts.</p>
+        </div>
+      ) : (
+        <ParticipantGrid
+          participants={backstage.onStage} showSelf={showSelf} looks={backstage.looks}
+          localStream={s.localStream} localScreenStream={s.localScreenStream} user={{ name: resolveUserName(s.user, 'You') }}
+          isHost={false} isScreenSharing={s.contextIsScreenSharing} isCameraOn={s.isCameraOn} isMicOn={s.isMicOn} hasRaisedHand={s.hasRaisedHand}
+          showInviteCard={false} onHideInviteCard={() => undefined} sessionId={sessionId}
+          participantReactions={r.reactions.reactions} onReactionComplete={r.reactions.remove}
+        />
+      )}
+      <div className="absolute right-2 top-2 z-30 sm:hidden">
+        <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} />
+      </div>
+    </section>
+  );
+}
+
+function GuestPanels({ session: s, room: r, sessionId }: { session: Session; room: Room; sessionId: string }) {
+  const close = () => r.setPanel(null);
+  // An account-free guest's address is made up (guest-…@guest.cue.invalid): never show it.
+  const me = s.user ? { name: s.user.name, email: s.user.provider === 'guest' ? undefined : s.user.email } : null;
+  return (
+    <>
+      <ParticipantsSidebar
+        isOpen={r.panel === 'people'} onClose={close} isHost={false} role="guest" user={me}
+        participants={s.participants} isMicOn={s.isMicOn} isCameraOn={s.isCameraOn}
+        joinRequests={[]} onApproveRequest={() => undefined} onRejectRequest={() => undefined} onInvite={() => undefined}
+      />
+      <ChatSidebar
+        isOpen={r.panel === 'chat'} onClose={close} sessionId={sessionId}
+        currentUserId={r.myId} currentUserName={resolveUserName(s.user, 'Guest')} socket={s.socket}
+        canSend={r.rules.can.chat} quick={GUEST_QUICK}
+      />
+    </>
+  );
+}
+
+function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; room: Room; sessionId: string }) {
+  return (
+    <>
+      <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
+      <DeviceNotice />
+      <StudioShortcuts isMicOn={s.isMicOn} toggleMic={r.rules.toggleMic} toggleCamera={s.toggleCamera} toggleRaiseHand={s.toggleRaiseHand} sceneKeys={[]} />
+      <HostPresence
+        socket={s.socket} sessionId={sessionId} onLeave={s.leaveSession}
+        isMicOn={s.isMicOn} isCameraOn={s.isCameraOn} toggleMic={r.rules.toggleMic} toggleCamera={s.toggleCamera}
+        notify={(m) => s.showToast('info', m, 5000)}
+      />
+      <ReconnectingOverlay isVisible={s.isReconnecting} attempt={s.reconnectAttempt} maxAttempts={s.maxRetries} onCancel={r.leaveToHome} />
+    </>
+  );
+}

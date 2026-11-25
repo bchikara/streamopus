@@ -32,7 +32,7 @@ import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
-function DockButton({ label, icon, onClick, active, danger, title, disabled, pressed, children, level = 0 }: {
+export function DockButton({ label, icon, onClick, active, danger, title, disabled, pressed, children, level = 0 }: {
   label: string; icon: ReactNode; onClick?: () => void; active?: boolean; danger?: boolean; title?: string; disabled?: boolean; pressed?: boolean; children?: ReactNode;
   /** 0..1: a lime ring grows while you talk (Meet's speaking mic). */
   level?: number;
@@ -51,7 +51,7 @@ function DockButton({ label, icon, onClick, active, danger, title, disabled, pre
   );
 }
 
-function Popover({ open, onClose, children, align = 'center' }: { open: boolean; onClose: () => void; children: ReactNode; align?: 'center' | 'right' }) {
+export function Popover({ open, onClose, children, align = 'center' }: { open: boolean; onClose: () => void; children: ReactNode; align?: 'center' | 'right' }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -70,7 +70,7 @@ function Popover({ open, onClose, children, align = 'center' }: { open: boolean;
   );
 }
 
-const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8]';
+export const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8]';
 
 function GuestRecIndicator({ isRecording }: { isRecording: boolean }) {
   const audioOnly = useAudioOnly();
@@ -144,9 +144,9 @@ const SIGNAL: Record<string, { bars: number; label: string }> = {
 };
 
 /** Your connection as four bars with a word, in the dock's style; red only when it is really poor. */
-function Signal({ quality, state, rtt, loss }: { quality: string; state: string; rtt?: number; loss?: number }) {
+export function Signal({ quality, state, rtt, loss }: { quality: string; state: string; rtt?: number; loss?: number }) {
   const reconnecting = state === 'reconnecting' || state === 'connecting';
-  const s = reconnecting ? { bars: 0, label: 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
+  const s = reconnecting ? { bars: 0, label: state === 'reconnecting' ? 'Reconnecting' : 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
   const bad = !reconnecting && s.bars <= 1;
   // Calm by default (Meet/Zoom): nothing to see while the connection is fine.
   if (!reconnecting && s.bars >= 3) return null;
@@ -163,7 +163,12 @@ function Signal({ quality, state, rtt, loss }: { quality: string; state: string;
   );
 }
 
-function MicControl(p: StudioControlBarProps) {
+/** What each shared dock control reads, so the guest dock (components/studio/guest) can use them without the host's props. */
+export type MicControlProps = Pick<StudioControlBarProps, 'micStream' | 'isMicOn' | 'onToggleMic' | 'showSpeakerMenu' | 'setShowSpeakerMenu' | 'isRecording' | 'audioOutputDevices' | 'selectedSpeaker' | 'onSelectSpeaker'>;
+export type CameraControlProps = Pick<StudioControlBarProps, 'isCameraOn' | 'onToggleCamera' | 'isRecording'>;
+export type LeaveControlProps = Pick<StudioControlBarProps, 'isHost' | 'leaveSession' | 'socket' | 'sessionId' | 'onShowToast'>;
+
+export function MicControl(p: MicControlProps) {
   const level = useAudioLevel(p.micStream, p.isMicOn);
   const nudge = useMutedSpeech(!p.isMicOn);
   return (
@@ -194,7 +199,7 @@ function MicControl(p: StudioControlBarProps) {
   );
 }
 
-function CameraControl(p: StudioControlBarProps) {
+export function CameraControl(p: CameraControlProps) {
   const [open, setOpen] = useState(false);
   const [mirror, setMirror] = useSelfMirror();
   const [effects, setEffects] = useState(false);
@@ -249,7 +254,7 @@ function MoreControl(p: StudioControlBarProps) {
   );
 }
 
-function LeaveControl(p: StudioControlBarProps) {
+export function LeaveControl(p: LeaveControlProps) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState(false);
@@ -277,7 +282,7 @@ function LeaveControl(p: StudioControlBarProps) {
 }
 
 /** Phone browsers cannot share a screen (no getDisplayMedia), so the button is left out there. */
-function useCanShareScreen(): boolean {
+export function useCanShareScreen(): boolean {
   const [can, setCan] = useState(true);
   useEffect(() => { setCan(typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'); }, []);
   return can;

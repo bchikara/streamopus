@@ -198,15 +198,17 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   }, [socket, user, router, showToast]);
 
   useEffect(() => {
+    // A guest leaving never ends the session: they are only asked while their own take is recording or saving.
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (participants.size > 0) {
+      const guestTakeOpen = isRecording || recordingOrchestrator.getStats().uploading > 0;
+      if (role === 'guest' ? guestTakeOpen : participants.size > 0) {
         e.preventDefault();
-        e.returnValue = 'If you leave, the session will end for all participants. Are you sure?';
+        e.returnValue = role === 'guest' ? 'Your recording is still saving. Leave anyway?' : 'If you leave, the session will end for all participants. Are you sure?';
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [participants.size]);
+  }, [participants.size, role, isRecording]);
 
   const handleApproveJoinRequest = (socketId: string) => {
     socket?.emit('approve-join-request', { sessionId, socketId });
@@ -238,8 +240,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   // and when it began, so a producer's timer shows the room's time.
   const roomRecordingIdRef = useRef<string | null>(null);
   const [roomStartedAt, setRoomStartedAt] = useState<number | null>(null);
+  // Guests run the room's clock too: their own recorder does not drive RecordingContext, so its timer stayed at 0:00.
   useEffect(() => {
-    if (role !== 'producer' || roomStartedAt === null) return;
+    if (role === 'host' || roomStartedAt === null) return;
     const tick = () => setRecordingDuration(Date.now() - roomStartedAt);
     tick();
     const id = setInterval(tick, 1000);

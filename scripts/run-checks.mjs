@@ -134,6 +134,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/llm/__checks__/llm-client.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/invite-ics.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/email-outbox.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/guest-live-view.check.ts']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notifications.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],

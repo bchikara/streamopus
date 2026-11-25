@@ -23,9 +23,11 @@ export function RecordingStartsNotice({ isRecording, place }: { isRecording: boo
   const text = place === 'stage' ? 'Recording starts now. You’re being recorded.'
     : place === 'backstage' ? 'Recording started on stage. You’re backstage, so you’re not recorded.'
       : 'Recording starts now.';
+  // Red only for the person actually being recorded; backstage it is news, not a warning.
+  const recorded = place !== 'backstage';
   return (
-    <div role="status" aria-live="assertive" className="pointer-events-none absolute left-1/2 top-4 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-cue-danger px-4 py-2 text-sm font-semibold text-white shadow-cue-panel">
-      <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden="true" /> {text}
+    <div role="status" aria-live="assertive" className={`pointer-events-none absolute left-1/2 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border-2 border-black px-4 py-2 text-[14px] font-semibold shadow-[0_3px_0_0_#000] ${recorded ? 'top-4 bg-[#FF3B1F] text-white' : 'bottom-4 bg-white text-black'}`}>
+      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${recorded ? 'bg-white' : 'bg-[#FF3B1F]'}`} aria-hidden="true" /> {text}
     </div>
   );
 }

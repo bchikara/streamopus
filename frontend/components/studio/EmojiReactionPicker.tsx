@@ -52,27 +52,25 @@ export default function EmojiReactionPicker({
   if (!isOpen) return null;
 
   return (
+    // Above its button on wide screens; on phones a full-width row above the dock, so it never runs off the edge.
     <div
       ref={pickerRef}
-      className="absolute bottom-full left-1/2 z-[100] mb-3 -translate-x-1/2 rounded-[18px] border-2 border-black bg-white p-2 shadow-[0_4px_0_0_#000] animate-scale-in"
-      style={{
-        animation: 'scaleIn 0.2s ease-out',
-      }}
+      className="absolute bottom-full left-1/2 z-[100] mb-3 -translate-x-1/2 max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] max-sm:translate-x-0"
     >
       <style jsx>{`
         @keyframes scaleIn {
           0% {
-            transform: translate(-50%, 10px) scale(0.8);
+            transform: translateY(10px) scale(0.8);
             opacity: 0;
           }
           100% {
-            transform: translate(-50%, 0) scale(1);
+            transform: translateY(0) scale(1);
             opacity: 1;
           }
         }
       `}</style>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 rounded-[18px] border-2 border-black bg-white p-2 shadow-[0_4px_0_0_#000] max-sm:flex-wrap max-sm:justify-center" style={{ animation: 'scaleIn 0.2s ease-out' }}>
         {REACTION_EMOJIS.map((reaction) => (
           <button
             key={reaction.emoji}

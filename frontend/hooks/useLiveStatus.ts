@@ -65,11 +65,13 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
           credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) return;
-        const body = await res.json() as { streams?: { active: boolean; destinations: number; failing: number }[] };
+        // Guests get only { live } (backend services/liveView.ts): no destinations, and no "stream stopped" alarm, which is the crew's to act on.
+        const body = await res.json() as { live?: boolean; streams?: { active: boolean; destinations: number; failing: number }[] };
+        const guestView = typeof body.live === 'boolean';
         const active = (body.streams ?? []).filter((x) => x.active);
-        const live = active.length > 0;
+        const live = guestView ? body.live === true : active.length > 0;
         const deliberate = Date.now() - stoppedAt.current < 30000;
-        const dropped = wasLive.current && !live && !deliberate;
+        const dropped = !guestView && wasLive.current && !live && !deliberate;
         if (dropped) chime();
         wasLive.current = live;
         if (!alive) return;

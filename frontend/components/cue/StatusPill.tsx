@@ -91,7 +91,7 @@ export function StatusPill({
             {action && (
               <button
                 onClick={action.onClick}
-                className="pointer-events-auto ml-1 rounded-full px-2 py-0.5 text-xs font-medium text-cue-muted transition-colors hover:bg-white/[0.08] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40"
+                className="pointer-events-auto ml-1 rounded-full px-2 py-0.5 text-xs font-medium text-cue-muted transition-colors hover:bg-white/[0.08] hover:text-cue-text focus:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/40 [.tape-studio_&]:border-[1.5px] [.tape-studio_&]:border-black [.tape-studio_&]:px-3 [.tape-studio_&]:text-black [.tape-studio_&]:hover:bg-[#F6F7F8] [.tape-studio_&]:focus-visible:ring-black"
               >
                 {action.label}
               </button>

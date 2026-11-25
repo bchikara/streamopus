@@ -29,6 +29,8 @@ interface ChatSidebarProps {
   socket: Socket | null;
   /** False for a guest while the host has chat off for guests: they read but cannot write. */
   canSend?: boolean;
+  /** One-tap messages under the box; guests get their own set (cues like "You're on next" are the crew's). */
+  quick?: ReadonlyArray<string>;
 }
 
 const MESSAGES_PER_PAGE = 20;
@@ -44,6 +46,7 @@ export default function ChatSidebar({
   currentUserName,
   socket,
   canSend = true,
+  quick = QUICK,
 }: ChatSidebarProps) {
   const { sessionMessages, setSessionMessages, appendMessage, prependMessages, updateMessage } = useChatContext();
   const { showToast } = useToast();
@@ -702,11 +705,11 @@ export default function ChatSidebar({
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
           {!canSend && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-center text-[14px] text-black">The host has turned off chat for guests. You can still read it.</p>}
-          {canSend && !inputValue && (
+          {canSend && !inputValue && quick.length > 0 && (
             <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Quick messages">
-              {QUICK.map((q) => (
+              {quick.map((q) => (
                 <button key={q} type="button" onClick={() => handleSendMessage(q)}
-                  className="shrink-0 rounded-full border-[1.5px] border-black/20 bg-white px-3 py-1 text-[13px] text-black transition-colors hover:border-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+                  className="shrink-0 rounded-full border-[1.5px] border-black/20 bg-white px-3 py-1 text-[13px] text-black [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:px-4 transition-colors hover:border-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
                   {q}
                 </button>
               ))}
@@ -722,6 +725,7 @@ export default function ChatSidebar({
                 onChange={handleInputChange}
                 onKeyPress={handleKeyPress}
                 placeholder="Message the studio"
+                aria-label="Message the studio"
                 className="flex-1 bg-transparent text-black outline-none placeholder:text-[#4A4E55]"
                 style={{ fontSize: '16px' }}
               />
