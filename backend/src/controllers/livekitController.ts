@@ -10,7 +10,7 @@ import { broadcastStage } from '../services/stageState';
 import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
 import { guestSources } from '../services/guestPermissions';
 import { guestCanOf } from '../services/stageState';
-import { guestLiveView } from '../services/liveView';
+import { guestLiveView, platformOf } from '../services/liveView';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -229,6 +229,8 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
         destinations: e.streamResults.length,
         failing: e.streamResults.filter((r) => Number(r.status) === STREAM_FAILED).length,
         error: e.error || undefined,
+        platforms: [...new Set(e.streamResults.map((r) => platformOf(r.url)))],
+        startedAt: e.startedAt ? Number(BigInt(e.startedAt) / BigInt(1_000_000)) : undefined,
       }));
     // Guests learn only whether the show is live (services/liveView.ts); stream details stay with the crew.
     if (access.role !== 'host' && access.role !== 'producer') { res.json(guestLiveView(streams)); return; }

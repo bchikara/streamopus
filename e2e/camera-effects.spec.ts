@@ -112,7 +112,7 @@ test('blur from the green room is on the published camera and in the local recor
 
   // A few seconds of recording: the recorder got processed frames.
   await page.getByRole('button', { name: /^Record$/ }).click();
-  await expect(page.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   // Switching blur strength mid-take keeps the same track: the recorder must not open a new segment.
   const recordersBefore = await page.evaluate(() => window.__cue.recorders.length);
   await page.getByRole('button', { name: 'Camera settings' }).click();

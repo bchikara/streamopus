@@ -22,6 +22,8 @@ interface SidebarIconRailProps {
   active: StudioPanel | null;
   joinRequestCount: number;
   onToggle: (panel: StudioPanel) => void;
+  /** Scenes only when something composed is made (lib/studio/sceneVisibility.ts); default shown. */
+  showScenes?: boolean;
 }
 
 const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; runOnly?: boolean }> = [
@@ -32,7 +34,7 @@ const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; 
   { id: 'show', label: 'Show', Icon: Clapperboard, runOnly: true },
 ];
 
-export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onToggle }: SidebarIconRailProps) {
+export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onToggle, showScenes = true }: SidebarIconRailProps) {
   return (
     <div
       role="tablist"
@@ -40,7 +42,7 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
       aria-orientation="vertical"
       className="flex w-16 shrink-0 flex-col items-center gap-1 self-start rounded-[22px] border-2 border-black bg-white py-2 max-sm:order-first max-sm:w-auto max-sm:flex-row max-sm:self-end max-sm:rounded-full max-sm:px-1 max-sm:py-1"
     >
-      {TABS.filter((t) => canRun || !t.runOnly).map(({ id, label, Icon }) => {
+      {TABS.filter((t) => (canRun || !t.runOnly) && (showScenes || t.id !== 'stream')).map(({ id, label, Icon }) => {
         const on = active === id;
         return (
           <button
