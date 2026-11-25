@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { HelpCircle, MonitorPlay, MoreHorizontal, Radio, Settings } from 'lucide-react';
 
 import { Wordmark } from '@/components/tape/SiteChrome';
-import { useRecording } from '@/contexts/RecordingContext';
+import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
+import { useMyUpload } from '@/lib/recording/uploadProgressStore';
+import { selfUploadLine } from '@/lib/recording/uploadProgress';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import type { LiveStatus } from '@/hooks/useLiveStatus';
 import { crewStatus, PRODUCER_NOTE, type StatusTone } from '@/lib/studio/statusLine';
@@ -32,28 +34,6 @@ function useSince(startedAt: number | null): number | null {
   return startedAt === null ? null : Math.max(0, now - startedAt);
 }
 
-/** After a take: saving, a failure, or "saved" for a few seconds. Null when there is nothing to say. */
-function useSaveState(roomRecording: boolean) {
-  const { uploadStats } = useRecording();
-  const [savedAt, setSavedAt] = useState(0);
-  const wasSaving = useRef(false);
-  const saving = !roomRecording && uploadStats.uploading > 0;
-  useEffect(() => {
-    if (wasSaving.current && !saving && uploadStats.failed === 0) setSavedAt(Date.now());
-    wasSaving.current = saving;
-  }, [saving, uploadStats.failed]);
-  const [, tick] = useState(0);
-  useEffect(() => { if (!savedAt) return; const t = setTimeout(() => tick((n) => n + 1), 6000); return () => clearTimeout(t); }, [savedAt]);
-  if (roomRecording) return null;
-  if (saving) {
-    const pct = uploadStats.totalSize ? Math.min(99, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100)) : 0;
-    return { kind: 'saving' as const, text: `Saving your recording · ${pct}% · keep this tab open` };
-  }
-  if (uploadStats.failed > 0) return { kind: 'failed' as const, text: 'Part of your recording did not save' };
-  if (savedAt && Date.now() - savedAt < 6000) return { kind: 'saved' as const, text: 'Recording saved' };
-  return null;
-}
-
 const DOT: Record<StatusTone, string> = {
   recording: 'h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]',
   live: 'h-2.5 w-2.5 animate-pulse rounded-full bg-black',
@@ -69,15 +49,16 @@ const DOT: Record<StatusTone, string> = {
 function StatusLine({ roomRecording, durationMs, live, producer }: { roomRecording: boolean; durationMs: number; live: LiveStatus; producer: boolean }) {
   const health = useCaptureHealth();
   const audioOnly = useAudioOnly();
-  const save = useSaveState(roomRecording);
+  // After a take, your own upload replaces the idle line until it is safe to close (components/studio/upload/MyUploadLine.tsx).
+  const upload = useMyUpload();
+  const save = roomRecording ? null : selfUploadLine(upload);
   const liveMs = useSince(live.live ? live.startedAt : null);
   const note = producer ? <span className="text-[13px] font-normal text-[#4A4E55]"> · {PRODUCER_NOTE}</span> : null;
 
   if (roomRecording && health.state === 'stalled') {
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
-  if (save?.kind === 'failed') return <span role="alert" className="text-[14px] font-medium text-[#C42A14]">{save.text}{note}</span>;
-  if (save && !live.live) return <span role="status" className={`text-[14px] tabular-nums ${save.kind === 'saved' ? 'font-medium' : 'text-[#4A4E55]'}`}>{save.text}{note}</span>;
+  if (save && (save.tone === 'failed' || !live.live)) return <MyUploadLine />;
   const st = crewStatus({ recording: roomRecording, recordingMs: durationMs, live: live.live, platforms: live.platforms, liveMs, audioOnly });
   const text = roomRecording && health.state === 'starting' ? 'Starting to record…' : st.text;
   return (

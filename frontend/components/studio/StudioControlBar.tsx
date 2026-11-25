@@ -17,6 +17,7 @@ import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
+import { endSessionUploadWarning } from '@/lib/recording/uploadProgress';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
 
@@ -136,6 +137,8 @@ interface StudioControlBarProps {
   connectionMetrics: { rtt: number; packetLoss: number; bitrate: number } | null;
   socket: Socket | null;
   leaveSession: () => void;
+  /** Host: names of people whose recording is still uploading, said before ending for everyone. */
+  stillUploading?: readonly string[];
   /** Your own mic, for the level on the mic button. */
   micStream?: MediaStream | null;
   /** Hide your own tile from your view (you stay on stage for everyone else). */
@@ -174,7 +177,7 @@ export function Signal({ quality, state, rtt, loss }: { quality: string; state: 
 /** What each shared dock control reads, so the guest dock (components/studio/guest) can use them without the host's props. */
 export type MicControlProps = Pick<StudioControlBarProps, 'micStream' | 'isMicOn' | 'onToggleMic' | 'showSpeakerMenu' | 'setShowSpeakerMenu' | 'isRecording' | 'audioOutputDevices' | 'selectedSpeaker' | 'onSelectSpeaker'>;
 export type CameraControlProps = Pick<StudioControlBarProps, 'isCameraOn' | 'onToggleCamera' | 'isRecording'>;
-export type LeaveControlProps = Pick<StudioControlBarProps, 'isHost' | 'leaveSession' | 'socket' | 'sessionId' | 'onShowToast'>;
+export type LeaveControlProps = Pick<StudioControlBarProps, 'isHost' | 'stillUploading' | 'leaveSession' | 'socket' | 'sessionId' | 'onShowToast'>;
 
 export function MicControl(p: MicControlProps) {
   const level = useAudioLevel(p.micStream, p.isMicOn);
@@ -283,7 +286,8 @@ export function LeaveControl(p: LeaveControlProps) {
   };
   const end = async () => {
     setOpen(false);
-    const ok = await confirm({ title: 'End this session for everyone?', body: 'This closes the room for everyone and stops any recording. Footage already captured keeps uploading.', confirmLabel: 'End session' });
+    const waiting = endSessionUploadWarning(p.stillUploading ?? []);
+    const ok = await confirm({ title: 'End this session for everyone?', body: waiting ?? 'This closes the room for everyone and stops any recording. Footage already captured keeps uploading.', confirmLabel: 'End session' });
     if (ok) { p.socket?.emit('end-session', p.sessionId); p.leaveSession(); router.push('/dashboard'); p.onShowToast('success', 'Session ended for everyone'); }
   };
   return (

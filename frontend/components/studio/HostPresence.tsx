@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Check } from 'lucide-react';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG } from '@/components/tape/ui';
 import type { Socket } from 'socket.io-client';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { useMyUpload } from '@/lib/recording/uploadProgressStore';
+import { uploadInFlight } from '@/lib/recording/uploadProgress';
+import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
 import { logger } from '@/lib/logger';
 
 /**
@@ -62,18 +64,6 @@ function useHostMute(p: HostPresenceProps): void {
   }, [p.socket, p.sessionId]);
 }
 
-/** null = this person recorded nothing, so there is nothing to report. */
-function useUploadsPending(active: boolean): boolean | null {
-  const [pending, setPending] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    const read = (s: { uploading: number; completed: number; failed: number }) => setPending(s.uploading > 0 ? true : s.completed + s.failed > 0 ? false : null);
-    read(recordingOrchestrator.getStats());
-    return recordingOrchestrator.onStatsChange(read);
-  }, [active]);
-  return pending;
-}
-
 function mmss(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -85,7 +75,6 @@ export function HostPresence(props: HostPresenceProps) {
   const [away, setAway] = useState<Away | null>(null);
   const [ended, setEnded] = useState<EndReason | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const uploading = useUploadsPending(ended !== null);
 
   useEffect(() => {
     if (!socket) return;
@@ -117,7 +106,7 @@ export function HostPresence(props: HostPresenceProps) {
   }, [away]);
 
   if (ended) {
-    return <EndScreen ended={ended} uploading={uploading} />;
+    return <EndScreen ended={ended} />;
   }
 
   if (away === null) return null;
@@ -148,8 +137,13 @@ function AwayNotice({ away, now, runsShow, onEnd }: { away: Away; now: number; r
   );
 }
 
-/** The end of the show takes over the screen (Meet/Zoom), but stays until this person's own take has uploaded. */
-function EndScreen({ ended, uploading }: { ended: EndReason; uploading: boolean | null }) {
+/**
+ * The end of the show takes over the screen (Meet/Zoom), but stays useful until this person's own take has
+ * uploaded: progress and time left, then "Safe to close" (Riverside's post-recording upload screen).
+ */
+function EndScreen({ ended }: { ended: EndReason }) {
+  const upload = useMyUpload();
+  const busy = uploadInFlight(upload) || upload.phase === 'recording';
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-white px-4 font-tape text-black">
       <div className={`w-full max-w-md p-8 text-center ${DIALOG}`}>
@@ -157,13 +151,8 @@ function EndScreen({ ended, uploading }: { ended: EndReason; uploading: boolean 
         <p className="mb-6 text-[15px] text-[#4A4E55]">
           {ended === 'removed' ? 'The host removed you from this session.' : ended === 'producer-ended' ? 'The host did not come back, so the producer ended the show and the recording was saved.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
         </p>
-        {uploading !== null && (
-          <p role="status" className="mb-6 flex items-center justify-center gap-2 text-[14px] font-medium">
-            {uploading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/15 border-t-black" aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
-            {uploading ? 'Your recording is still uploading. Keep this tab open until it finishes.' : 'Your recording is saved.'}
-          </p>
-        )}
-        {uploading
+        <p className="mb-6 flex justify-center empty:hidden"><MyUploadLine wrap /></p>
+        {busy
           ? <button type="button" disabled className={BTN_SECONDARY}>Close</button>
           : <Link href="/dashboard" className={BTN_PRIMARY}>Close</Link>}
       </div>

@@ -3,6 +3,7 @@ import type { Socket } from 'socket.io-client';
 import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
 import { canHear, canSee, type StageState, type Talkback } from '@/lib/studio/routing';
 import { stageStore, type GuestStatus } from '@/lib/studio/stageStore';
+import { parseReport } from '@/lib/recording/uploadProgress';
 
 /**
  * Keeps this client's LiveKit subscriptions in line with the backstage rules.
@@ -33,16 +34,22 @@ export function useStageRouting(options: {
     if (!socket) return;
     const onState = (state: StageState) => stageStore.setState(state);
     const onStatus = ({ userId, status, at }: { userId: string; status: Omit<GuestStatus, 'at'>; at: number }) => stageStore.setStatus(userId, { ...status, at });
+    const onUpload = ({ userId, report, at }: { userId: string; report: unknown; at: number }) => {
+      const parsed = parseReport(report);
+      if (parsed && typeof userId === 'string') stageStore.setUpload(userId, { ...parsed, at: typeof at === 'number' ? at : Date.now() });
+    };
     const onStageError = ({ message }: { message: string }) => onError(message);
     const onTalkback = ({ sessionId, talkback }: { sessionId: string; talkback: Talkback[] }) => stageStore.setTalkback(sessionId, talkback);
     socket.on('stage-state', onState);
     socket.on('talkback-state', onTalkback);
     socket.on('backstage-status', onStatus);
+    socket.on('upload-status', onUpload);
     socket.on('stage-error', onStageError);
     return () => {
       socket.off('stage-state', onState);
       socket.off('talkback-state', onTalkback);
       socket.off('backstage-status', onStatus);
+      socket.off('upload-status', onUpload);
       socket.off('stage-error', onStageError);
     };
   }, [socket, onError]);

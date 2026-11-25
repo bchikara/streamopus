@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import type { StageState, Talkback } from './routing';
+import type { UploadReport } from '@/lib/recording/uploadProgress';
 
 /**
  * The room's stage state (from the server's `stage-state` event) and the
  * latest device report from each guest (`backstage-status`, host and
- * producers only). A tiny external store so the studio context, the
+ * producers only), and each recorded person's upload (`upload-status`). A tiny external store so the studio context, the
  * recording trigger and the UI all read one copy.
  */
 
@@ -20,14 +21,13 @@ export interface GuestStatus {
   micPermission: 'granted' | 'denied' | 'prompt' | 'unknown';
   camPermission: 'granted' | 'denied' | 'prompt' | 'unknown';
   device: string;
-  /** Their recording's upload, so the host knows when they're safe to leave. */
-  upload?: { pending: number; percent: number | null; failed: number; completed: number };
   at: number;
 }
 
-interface Snapshot { state: StageState | null; statuses: Record<string, GuestStatus> }
+export interface PersonUploadReport extends UploadReport { at: number }
+interface Snapshot { state: StageState | null; statuses: Record<string, GuestStatus>; uploads: Record<string, PersonUploadReport> }
 
-let snapshot: Snapshot = { state: null, statuses: {} };
+let snapshot: Snapshot = { state: null, statuses: {}, uploads: {} };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -40,7 +40,8 @@ export const stageStore = {
     snapshot = { ...snapshot, state: { ...snapshot.state, talkback } }; emit();
   },
   setStatus(userId: string, status: GuestStatus) { snapshot = { ...snapshot, statuses: { ...snapshot.statuses, [userId]: status } }; emit(); },
-  reset() { snapshot = { state: null, statuses: {} }; emit(); },
+  setUpload(userId: string, report: PersonUploadReport) { snapshot = { ...snapshot, uploads: { ...snapshot.uploads, [userId]: report } }; emit(); },
+  reset() { snapshot = { state: null, statuses: {}, uploads: {} }; emit(); },
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 };
 

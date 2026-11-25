@@ -32,6 +32,20 @@ async function isGuestOnCrew(sessionId: string, userId: string): Promise<boolean
   return Boolean(found);
 }
 
+const UPLOAD_PHASES = new Set(['none', 'recording', 'uploading', 'finishing', 'saved', 'failed']);
+const MAX_SECONDS_LEFT = 86_400;
+
+interface UploadReport { phase: string; percent: number | null; secondsLeft: number | null }
+
+/** Only the three fields the People panel reads, bounded; anything else is dropped. */
+function parseUploadReport(value: unknown): UploadReport | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.phase !== 'string' || !UPLOAD_PHASES.has(v.phase)) return null;
+  const num = (n: unknown, max: number): number | null => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.min(max, Math.round(n)) : null);
+  return { phase: v.phase, percent: num(v.percent, 100), secondsLeft: num(v.secondsLeft, MAX_SECONDS_LEFT) };
+}
+
 export function registerStageHandlers(io: Server, socket: Socket): void {
   socket.on('stage:get', async ({ sessionId }: { sessionId: string }) => {
     if (!(await findSessionRole(sessionId, me(socket)))) return;
@@ -169,6 +183,14 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     const id = me(socket);
     if (!id || !socket.rooms.has(`studio:${sessionId}`)) return;
     io.to(`studio:${sessionId}:control`).emit('backstage-status', { userId: id, status, at: Date.now() });
+  });
+
+  // Each recorded person's own upload (host and guests), so the people running the show see who is still saving.
+  socket.on('upload:status', ({ sessionId, report }: { sessionId: string; report: unknown }) => {
+    const id = me(socket);
+    if (!id || typeof sessionId !== 'string' || !socket.rooms.has(`studio:${sessionId}`)) return;
+    const parsed = parseUploadReport(report);
+    if (parsed) io.to(`studio:${sessionId}:control`).emit('upload-status', { userId: id, report: parsed, at: Date.now() });
   });
 
   // 'disconnecting', not 'disconnect': rooms are still known at this point.

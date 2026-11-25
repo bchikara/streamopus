@@ -49,7 +49,7 @@ function useCopyGuestLink(sessionId: string) {
 }
 
 export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, participants, crew, invitees, onInvite }: Props) {
-  const { state, statuses } = useStage();
+  const { state, statuses, uploads } = useStage();
   const { copied, copy } = useCopyGuestLink(sessionId);
   if (!state) return null;
 
@@ -95,7 +95,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
               stream={p.stream}
               camOn={p.isCameraOn}
               micLevel={statuses[p.userId]?.micLevel ?? 0}
-              checks={deviceChecks(statuses[p.userId], p.connectionQuality, now)}
+              checks={deviceChecks(statuses[p.userId], p.connectionQuality, now, uploads[p.userId])}
               talk={!talk ? 'none' : partner === me ? 'with-me' : 'with-other'}
               talkPartner={partner ? nameOf(partner) : undefined}
               talkBlockedReason={blocked}

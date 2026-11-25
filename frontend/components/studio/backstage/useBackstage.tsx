@@ -6,9 +6,9 @@ import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { resolveUserId } from '@/lib/auth/user';
 import { placeOf, type Place, type SeatLook } from '@/lib/studio/routing';
 import { useStage } from '@/lib/studio/stageStore';
-import { useRecording } from '@/contexts/RecordingContext';
 import { useSessionInfo } from '@/hooks/useSessionInfo';
 import { useBackstageStatusReport } from '@/hooks/useBackstageStatusReport';
+import { useUploadStatusReport } from '@/hooks/useUploadStatusReport';
 import { useOnStageAnnouncement } from './GuestBackstage';
 import { StageTileActions } from './StageTileActions';
 
@@ -45,16 +45,12 @@ export function useBackstage(o: {
   const partnerId = myTalk ? (myTalk.by === me ? myTalk.with : myTalk.by) : null;
   const nameOf = useCallback((id: string | null) => (id ? participants.get(id)?.userName ?? 'someone' : null), [participants]);
 
-  const { uploadStats } = useRecording();
-  const upload = useMemo(() => {
-    const pending = uploadStats.queued + uploadStats.uploading;
-    const percent = uploadStats.totalSize > 0 ? Math.min(100, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100)) : null;
-    return { pending, percent, failed: uploadStats.failed, completed: uploadStats.completed };
-  }, [uploadStats]);
   useBackstageStatusReport({
     socket, sessionId, enabled: role === 'guest',
-    micStream: o.localMicStream, camStream: o.localStream, micOn: o.isMicOn, camOn: o.isCameraOn, upload,
+    micStream: o.localMicStream, camStream: o.localStream, micOn: o.isMicOn, camOn: o.isCameraOn,
   });
+  // Everyone who records (host and guests) tells the control room how their upload is going; producers record nothing.
+  useUploadStatusReport(socket, sessionId, role !== 'producer');
   useOnStageAnnouncement(role === 'guest' ? place : null);
 
   const emit = useCallback((event: string, payload: Record<string, unknown> = {}) => socket?.emit(event, { sessionId, ...payload }), [socket, sessionId]);
@@ -100,8 +96,6 @@ export function useBackstage(o: {
     /** The person I'm in a private talk with, and whether I started it. */
     talk: partnerId ? { name: nameOf(partnerId) ?? 'someone', mine: myTalk?.by === me, userId: partnerId } : null,
     endTalk: () => emit('talk:end'),
-    /** My own recording's upload (guests see "safe to leave" from this). */
-    upload,
     renderTileActions,
   };
 }
