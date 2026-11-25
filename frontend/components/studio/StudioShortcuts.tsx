@@ -71,9 +71,11 @@ interface Props {
   undoMark?: () => void;
   /** Keys taken by scene hotkeys. */
   sceneKeys: string[];
+  /** More keys handled elsewhere (the Show panel's), listed here too. */
+  extraRows?: Array<[string, string]>;
 }
 
-export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys }: Props) {
+export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, extraRows = [] }: Props) {
   const [open, setOpen] = useState(false);
   const live = useRef({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys });
   live.current = { isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys };
@@ -117,6 +119,7 @@ export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseH
     ['Space (hold)', 'Talk while muted'],
     ...(toggleRaiseHand ? [['H', 'Raise or lower your hand'] as [string, string]] : []),
     ...(mark ? [['K', 'Mark this moment of the recording'], ['Shift + K', 'Take back your last mark']] as Array<[string, string]> : []),
+    ...extraRows,
     ['?', 'Show this list'],
   ];
   return (

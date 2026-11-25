@@ -1,3 +1,4 @@
+import type { ShowState } from '@/lib/stage/show';
 /**
  * Who sees and hears whom in the studio, from the shared stage state. Every
  * client runs the same rules, and the LiveKit layer only subscribes to what
@@ -28,6 +29,8 @@ export interface StageState {
   order?: string[]; looks?: Record<string, SeatLook>;
   /** What guests may do, and the guests the host asked to unmute while `unmute` is off. */
   guestCan?: GuestCan; mayUnmute?: string[];
+  /** The live show (lib/stage/show.ts) and the server clock when this was sent. */
+  show?: ShowState | null; serverNow?: number;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }

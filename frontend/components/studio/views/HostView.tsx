@@ -42,6 +42,10 @@ import { isHoldingScene } from '@/components/studio/modals/GoLiveChecks';
 import { listSpeakers, setSpeakerOutput } from '@/lib/media/speaker';
 import '../../../app/studio/script-editor.css';
 import { StudioShortcuts, useMarks } from '@/components/studio/StudioShortcuts';
+import { ShowPanel } from '@/components/studio/show/ShowPanel';
+import { useStudioShow } from '@/components/studio/show/useStudioShow';
+import { SHOW_KEY_ROWS, useShowKeys } from '@/components/studio/show/useShowKeys';
+import { useShowScene } from '@/lib/stage/useShow';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -94,6 +98,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const camDev = localStream?.getVideoTracks()[0]?.getSettings().deviceId;
   if (camDev) callCamDevice.current = camDev;
   const sceneSources = useSceneSources({ getRoom, scene: backstage.liveScene?.active ?? null, enabled: role === 'host' && isJoined && backstage.place === 'stage', cameraOffDevice: isCameraOn ? null : callCamDevice.current });
+  // The live show (Show panel): drawn over the on-air scene here and on the stream, never saved into it.
+  const showCtl = useStudioShow({ sessionId, room: isJoined ? getRoom() : null, notify: (m) => showToast('warning', m, 4000) });
+  const onAirScene = useShowScene(backstage.liveScene?.active ?? null, showCtl.show, showCtl.offset, showCtl.moment);
+  const sceneKeys = canRun ? (backstage.liveScene?.scenes ?? []).flatMap((x) => (x.hotkey ? [x.hotkey.toLowerCase()] : [])) : [];
+  useShowKeys({ enabled: canRun && isJoined, show: showCtl.show, sceneKeys, run: showCtl.run });
   // A guest backstage is in the room but not being recorded.
   const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
 
@@ -322,7 +331,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 {canRun && stageView === 'program' && backstage.liveScene?.active && <SlideControls scene={backstage.liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
                 {canRun && stageView === 'program' && backstage.liveScene?.active ? (
                   <ProgramStage
-                    scene={backstage.liveScene.active}
+                    scene={onAirScene ?? backstage.liveScene.active}
                     brand={backstage.liveScene.brand}
                     sources={sceneSources.streams}
                     failed={sceneSources.failed}
@@ -475,7 +484,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           onLook={backstage.setLook}
           me={{ id: backstage.me, name: user?.name || 'Host', stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' }}
           hostId={backstage.hostId}
-          scene={backstage.liveScene?.active ?? null}
+          scene={onAirScene}
           brand={backstage.liveScene?.brand}
           sources={sceneSources.streams}
           next={studioOn && nextScene ? backstage.liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
@@ -485,6 +494,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           <SceneList scene={backstage.liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />
         </StreamPreviewPanel>
       )}
+      {canRun && <ShowPanel isOpen={panel === 'show'} onClose={closePanel} studio={showCtl} />}
       <ChatSidebar
         isOpen={panel === 'chat'}
         onClose={closePanel}
@@ -526,7 +536,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         isMicOn={isMicOn} toggleMic={toggleMic} toggleCamera={toggleCamera}
         toggleRaiseHand={isHost ? undefined : toggleRaiseHand}
         mark={canRun && isRecording ? marks.mark : undefined} undoMark={marks.undo}
-        sceneKeys={canRun ? (backstage.liveScene?.scenes ?? []).flatMap((x) => (x.hotkey ? [x.hotkey.toLowerCase()] : [])) : []}
+        sceneKeys={sceneKeys}
+        extraRows={canRun ? SHOW_KEY_ROWS : undefined}
       />
 
       {role !== 'host' && (

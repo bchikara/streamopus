@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_LOOK, SceneRenderer } from '@/components/stage/SceneRenderer';
 import { useStageRoom } from '@/lib/stage/useStageRoom';
+import { useShowScene } from '@/lib/stage/useShow';
 import { assetUrl } from '@/lib/stage/assets';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
 
@@ -41,6 +42,8 @@ function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>): Array
 function Template() {
   const params = useSearchParams();
   const view = useStageRoom(params.get('url'), params.get('token'));
+  // The live show (lower third, moment, countdown, goal, ticker, clean feed) on top of the scene. Egress runs on synced servers, so no clock offset.
+  const scene = useShowScene(view.scene, view.show, 0, view.moment);
   // LiveKit passes the egress `layout`: 'portrait' is the 9:16 stream (1080x1920), 'square' the 1:1 one (1080x1080).
   const asked = params.get('layout') ?? params.get('format');
   const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
@@ -58,7 +61,7 @@ function Template() {
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
       <div className="w-full">
-        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={view.scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} />
+        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} />
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
       {sceneSound(view.scene, view.sources.audio).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}

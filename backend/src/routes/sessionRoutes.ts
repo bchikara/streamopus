@@ -17,6 +17,7 @@ import {
 import { getRecordProgram, putRecordProgram } from '../controllers/programRecordingController';
 import { getRecordingMode, putRecordingMode } from '../controllers/recordingModeController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { getShow, postShowAction } from '../controllers/showController';
 
 const router = express.Router();
 
@@ -45,5 +46,9 @@ router.put('/:id/record-program', protect, putRecordProgram);
 // GET/PUT /api/sessions/:id/recording-mode — the "Audio only" switch
 router.get('/:id/recording-mode', protect, getRecordingMode);
 router.put('/:id/recording-mode', protect, putRecordingMode);
+
+// The live Show panel: lower third, moment, countdown, goal, ticker, clean feed (host and producers).
+router.get('/:id/show', protect, getShow);
+router.post('/:id/show', protect, postShowAction);
 
 export default router;

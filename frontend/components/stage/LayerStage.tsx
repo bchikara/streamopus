@@ -179,7 +179,8 @@ export function roomForOverlays(scene: Scene, canvasH = CANVAS.landscape.h): Map
     if (g.type !== 'grid' || !g.visible || g.props.avoid === false) return;
     let top = g.y, bottom = g.y + g.h;
     const gapY = (16 / canvasH) * 100;
-    for (const o of scene.layers.slice(gi + 1).filter(OVERLAY)) {
+    // Fired show graphics (lib/stage/show.ts) float over people for a few seconds; moving everyone for them would jolt the stream.
+    for (const o of scene.layers.slice(gi + 1).filter((l) => OVERLAY(l) && !/^show-(lt|moment)-/.test(l.id))) {
       const across = Math.min(g.x + g.w, o.x + o.w) - Math.max(g.x, o.x);
       const down = Math.min(bottom, o.y + o.h) - Math.max(top, o.y);
       if (across < g.w * 0.3 || down <= 0) continue;
