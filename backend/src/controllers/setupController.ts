@@ -8,6 +8,7 @@ import Brand from '../models/Brand';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
+import { refreshOverlay } from '../services/overlayLink';
 
 /**
  * Setups: saved go-live kits (destinations + quality). Keys are encrypted at
@@ -152,7 +153,10 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       setup.set('destinations', destinations);
     }
     await setup.save();
-    if (req.body?.scenes !== undefined || req.body?.brandId !== undefined) await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+    if (req.body?.scenes !== undefined || req.body?.brandId !== undefined) {
+      await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+      if (setup.overlayHash) await refreshOverlay(String(setup._id));
+    }
     res.json({ success: true, setup: listed(setup) });
   } catch (error) {
     logger.error('Update setup failed', error as Error);

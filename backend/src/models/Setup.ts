@@ -37,6 +37,10 @@ export interface ISetup extends Document {
   /** The brand kit its scenes are drawn with (models/Brand); none = Cue's default look. */
   brandId?: mongoose.Types.ObjectId;
   lastUsedAt?: Date;
+  /** Overlay link (OBS browser source, services/overlayLink.ts): SHA-256 of the secret for lookup, the secret sealed so its owner can copy it again, and when it was made. */
+  overlayHash?: string;
+  overlayCipher?: string;
+  overlayAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -60,6 +64,11 @@ const SetupSchema = new Schema<ISetup>({
   scenesRev: { type: Number, default: 0 },
   brandId: { type: Schema.Types.ObjectId, ref: 'Brand' },
   lastUsedAt: { type: Date },
+  overlayHash: { type: String },
+  overlayCipher: { type: String },
+  overlayAt: { type: Date },
 }, { timestamps: true });
+
+SetupSchema.index({ overlayHash: 1 }, { unique: true, sparse: true });
 
 export default mongoose.model<ISetup>('Setup', SetupSchema);

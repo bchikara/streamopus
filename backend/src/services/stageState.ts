@@ -17,6 +17,7 @@ import { liveNextScene } from './nextSceneStore';
 import type { NextScene } from '../utils/nextScene';
 import { needingConsent } from '../utils/recordingConsent';
 import { consentedAmong } from './recordingConsent';
+import { emitOverlayFromStage } from './overlayFeed';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -217,6 +218,8 @@ export async function broadcastStage(io: Server, sessionId: string): Promise<voi
   // The crew get it all, each guest a projection of it (services/stageView.ts).
   await emitStage(io, state);
   await mirrorStageToRoom(state);
+  // The setup's overlay link pages (OBS browser sources) follow the same change.
+  await emitOverlayFromStage(io, state);
 }
 
 /** People whose sockets are in the room right now (user ids). */

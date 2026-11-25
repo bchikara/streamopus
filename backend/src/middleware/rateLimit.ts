@@ -195,3 +195,17 @@ export const supportTeamLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
+
+/**
+ * Overlay links (/api/overlay/:token): read with the secret alone, no account.
+ * An OBS browser source loads once and then listens on the socket, so a few
+ * reloads a minute is plenty; the ceiling is per address, also against guessing.
+ */
+export const overlayLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many overlay requests. Try again in a few minutes.' },
+});

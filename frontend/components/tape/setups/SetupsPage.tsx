@@ -13,6 +13,7 @@ import { SetupGallery, usedText, type CardActions } from './SetupGallery';
 import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import type { SceneTemplate } from './scenes/templates';
 import { BrandPanel } from './BrandPanel';
+import { OverlayLinkPanel } from './OverlayLinkPanel';
 import { useStartLive } from '../golive/useStartLive';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import type { Brand } from '@/lib/stage/brand';
@@ -30,7 +31,7 @@ import { StaleNote } from '../states/DataView';
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-type Mode = 'scenes' | 'destinations' | 'brand';
+type Mode = 'scenes' | 'destinations' | 'brand' | 'overlay';
 
 /** Loading, failure, Try again and refresh-on-reconnect from lib/net/useApiData (components/tape/states). */
 function useSetups() {
@@ -87,14 +88,14 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
         <span className="text-[13px] text-[#6B6F76]">{setup.destinations.length ? `Streams to ${setup.destinations.length} destination${setup.destinations.length === 1 ? '' : 's'}` : 'Add destinations below, or when you go live'}</span>
       </div>
       <div role="tablist" aria-label="Setup" className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
-        {(['scenes', 'brand', 'destinations'] as const).map((m) => (
+        {(['scenes', 'brand', 'destinations', 'overlay'] as const).map((m) => (
           <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
-            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : m === 'brand' ? 'Brand' : `Destinations (${setup.destinations.length})`}
+            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : m === 'brand' ? 'Brand' : m === 'overlay' ? 'Overlay link' : `Destinations (${setup.destinations.length})`}
           </button>
         ))}
       </div>
       <div className="mt-6">
-        {mode === 'brand' ? <BrandPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} brand={brandOf(setup, brands)} /> : (
+        {mode === 'overlay' ? <OverlayLinkPanel setupId={setup.id} /> : mode === 'brand' ? <BrandPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} brand={brandOf(setup, brands)} /> : (
           <div className="max-w-[820px]">
             {confirmDel && (
               <div role="alertdialog" aria-label={`Delete ${setup.name}?`} className="mb-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
@@ -122,7 +123,7 @@ export function SetupsPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const selectedId = params.get('setup');
   const asked = params.get('mode');
-  const mode: Mode = asked === 'destinations' || asked === 'brand' ? asked : 'scenes';
+  const mode: Mode = asked === 'destinations' || asked === 'brand' || asked === 'overlay' ? asked : 'scenes';
   const [brands, setBrands] = useState<Brand[]>([]);
   const [templates, setTemplates] = useState<UserTemplate[]>([]);
   useEffect(() => { void listBrands().then(setBrands); void listTemplates().then(setTemplates); }, []);

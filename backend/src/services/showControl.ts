@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { getIOSafe } from './socketService';
 import { broadcastStage, mirrorStageToRoom, readStageState } from './stageState';
+import { emitOverlayMoment } from './overlayFeed';
 import { normalizeShow, reduceShow, type ShowAction, type ShowCue, type ShowState } from '../utils/showState';
 
 /**
@@ -55,6 +56,9 @@ export async function runShowAction(sessionId: string, action: ShowAction): Prom
     const state = await readStageState(sessionId);
     if (state) await mirrorStageToRoom(state);
   }
-  if (out.cue) await sendCue(sessionId, out.cue);
+  if (out.cue) {
+    await sendCue(sessionId, out.cue);
+    if (io) emitOverlayMoment(io, sessionId, out.cue);
+  }
   return { ok: true, show: out.show, serverNow: out.serverNow };
 }

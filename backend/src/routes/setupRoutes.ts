@@ -4,6 +4,7 @@ import { sceneAssetLimiter } from '../middleware/rateLimit';
 import { createSetup, deleteSetup, listSetups, makeDefault, duplicateSetup, updateSetup, useSetup } from '../controllers/setupController';
 import { assetUpload, serveSetupAsset, slidesUpload, uploadSetupAsset, uploadSlides } from '../controllers/setupAssetController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { createOverlay, deleteOverlay, getOverlayLink } from '../controllers/overlayController';
 
 const router = express.Router();
 
@@ -18,5 +19,9 @@ router.delete('/:id', protect, deleteSetup);
 router.post('/:id/default', protect, makeDefault);
 router.post('/:id/duplicate', protect, fullAccountOnly, duplicateSetup);
 router.post('/:id/use', protect, useSetup);
+// Overlay link (OBS browser source): see it, make or regenerate it, turn it off.
+router.get('/:id/overlay', protect, getOverlayLink);
+router.post('/:id/overlay', protect, createOverlay);
+router.delete('/:id/overlay', protect, deleteOverlay);
 
 export default router;
