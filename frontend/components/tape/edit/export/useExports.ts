@@ -121,7 +121,7 @@ export function useExports(editId: string, store: Pick<EditStore, 'flush' | 'sav
     return gone;
   }, [put, shown]);
 
-  return { list, failed, news, /** The edit as saved now, for "made from an earlier version". */ saved, refresh, start, cancel, remove, badge: badgeOf(list ?? [], seenAt) };
+  return { editId, list, failed, news, /** The edit as saved now, for "made from an earlier version". */ saved, refresh, start, cancel, remove, badge: badgeOf(list ?? [], seenAt) };
 }
 
 export type Exports = ReturnType<typeof useExports>;

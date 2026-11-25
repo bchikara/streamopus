@@ -1,16 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { AudioLines, Film, Image as ImageIcon, Info, Loader2, Repeat, Users } from 'lucide-react';
+import { AudioLines, Clapperboard, Film, Image as ImageIcon, Info, Loader2, Repeat, Users } from 'lucide-react';
 import type { EditSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { withFormat } from '@/lib/edit/overlays';
-import { AUDIO_FORMATS, canvasText, clock, LOUDNESS, offers4k, peopleLines, RESOLUTIONS, skippedText, videoOffer, willSkip, type AudioFormat, type ExportKind, type Loudness, type Resolution } from '@/lib/edit/exports';
+import { AUDIO_FORMATS, canvasText, clock, LOUDNESS, offers4k, peopleLines, RESOLUTIONS, skippedText, videoOffer, willSkip, type AudioFormat, type ExportKind, type Loudness, type Resolution, type TimelineFormat } from '@/lib/edit/exports';
 import { gifEstimate, gifProblem, gifSize, presetOf, PRESETS, rangeText, rateOf, sourceFps, stamp, type EditedRange, type GifRate, type GifWidth, type Preset, type RateChoice } from '@/lib/edit/exportOptions';
 import { BTN_PRIMARY, CARD_PICK } from '../../ui';
 import type { EditStore } from '../useEditDoc';
 import { Choice } from './Choice';
-import { ChaptersToggle, GifSettings, PartPicker, PresetRow, RatePicker, StillNote } from './ExportOptions';
+import { ChaptersToggle, GifSettings, PartPicker, PresetRow, RatePicker, StillNote, TimelineSettings } from './ExportOptions';
+import { useFourK } from './useFourK';
 import { CaptionsSection, useExportCaptions, type ExportText } from './ExportCaptions';
 import type { Exports } from './useExports';
 
@@ -32,15 +33,18 @@ const KINDS: Array<{ id: ExportKind; label: string; hint: string; Icon: typeof F
   { id: 'tracks', label: 'Separate tracks', hint: 'One file per person', Icon: Users },
   { id: 'still', label: 'Still frame', hint: 'PNG at the playhead', Icon: ImageIcon },
   { id: 'gif', label: 'GIF', hint: 'Up to 15 seconds', Icon: Repeat },
+  { id: 'timeline', label: 'Timeline', hint: 'For Premiere, Resolve or Final Cut', Icon: Clapperboard },
 ];
 const PICTURE_KINDS: ExportKind[] = ['video', 'still', 'gif'];
 const LABEL = 'text-[13px] font-semibold text-black';
 const HINT = 'text-[13px] leading-snug text-[#4A4E55]';
-const GO: Record<ExportKind, string> = { video: 'Export video', audio: 'Export audio', tracks: 'Export separate tracks', still: 'Export still frame', gif: 'Export GIF' };
+const GO: Record<ExportKind, string> = { video: 'Export video', audio: 'Export audio', tracks: 'Export separate tracks', still: 'Export still frame', gif: 'Export GIF', timeline: 'Export timeline' };
+/** Who is in it: in a timeline everyone gets their own tracks, as in separate tracks. */
+const peopleKind = (kind: ExportKind): ExportKind => (PICTURE_KINDS.includes(kind) ? 'video' : kind === 'timeline' ? 'tracks' : kind);
 const NO_WHERE: ExportWhere = { at: 0, range: null, chapters: 0 };
 
 function Summary({ source, store, kind, resolution, lines }: { source: EditSource; store: EditStore; kind: ExportKind; resolution: Resolution; lines: Array<[string, string]> }) {
-  const people = peopleLines(source, store.doc, PICTURE_KINDS.includes(kind) ? 'video' : kind);
+  const people = peopleLines(source, store.doc, peopleKind(kind));
   return (
     <dl data-testid="export-summary" className="grid grid-cols-[76px_1fr] gap-x-3 gap-y-1.5 rounded-[14px] bg-[#F6F7F8] px-3.5 py-3 text-[13px]">
       {lines.map(([k, v]) => <div key={k} className="contents"><dt className="text-[#6B6F76]">{k}</dt><dd data-testid={k === 'Length' ? 'export-length' : undefined} className="font-medium tabular-nums">{v}</dd></div>)}
@@ -89,6 +93,8 @@ function useChoices(store: EditStore, where: ExportWhere, fourK: boolean) {
   const [gifRate, setGifRate] = useState<GifRate>(15);
   const [gifWidth, setGifWidth] = useState<GifWidth>(480);
   const [chapters, setChapters] = useState(where.chapters > 0);
+  const [timelineFormat, setTimelineFormat] = useState<TimelineFormat>('xml');
+  const [withMedia, setWithMedia] = useState(false);
   const setLoudness = (next: Loudness) => {
     if (next === store.doc.audio.loudness) return;
     store.commit({ ...store.doc, audio: { ...store.doc.audio, loudness: next } }, next === 'off' ? 'Turned loudness matching off' : `Set loudness to ${next} LUFS`);
@@ -108,12 +114,14 @@ function useChoices(store: EditStore, where: ExportWhere, fourK: boolean) {
   return {
     picked, setPicked, resolution: resolution === '4k' && !fourK ? '1080p' as Resolution : resolution, setResolution, audioFormat, setAudioFormat, rate, setRate,
     part: part && where.range !== null, setPart, gifRate, setGifRate, gifWidth, setGifWidth, chapters, setChapters, setLoudness, applyPreset,
+    timelineFormat, setTimelineFormat, withMedia, setWithMedia,
   };
 }
 
 export function ExportForm({ source, store, exports, where = NO_WHERE }: { source: EditSource; store: EditStore; exports: Exports; where?: ExportWhere }) {
   const video = videoOffer(source, store.doc);
-  const fourK = offers4k(source);
+  const sharp = useFourK(exports.editId, exports.saved?.rev, offers4k(source, store.doc));
+  const fourK = sharp.ok;
   const fps = sourceFps(source);
   const c = useChoices(store, where, fourK);
   const captions = useExportCaptions(where.text, store.doc);
@@ -127,7 +135,8 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
   const skipped = skippedText(willSkip(store.doc, kind), false, kind);
   const unsaved = store.save !== 'saved';
   const preset = presetOf({ kind, format: store.doc.format, resolution: c.resolution, rate: c.rate, audioFormat: c.audioFormat, loudness });
-  const withChapters = c.chapters && where.chapters > 0 && (kind === 'video' || (kind === 'audio' && c.audioFormat !== 'wav'));
+  const chapterKind = kind === 'video' || kind === 'timeline' || (kind === 'audio' && c.audioFormat !== 'wav');
+  const withChapters = c.chapters && where.chapters > 0 && chapterKind;
   const length = range ? range.to - range.from : total;
 
   const go = async () => {
@@ -136,6 +145,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
     const wrong = await exports.start({
       kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
       ...(kind === 'still' ? { at: where.at } : {}), ...(kind === 'gif' ? { gifRate: c.gifRate, gifWidth: c.gifWidth } : {}), ...(withChapters ? { chapters: true } : {}), ...(preset ? { preset } : {}),
+      ...(kind === 'timeline' ? { timelineFormat: c.timelineFormat, withMedia: c.withMedia } : {}),
       subtitles: captions.choice(kind),
     });
     setProblem(wrong ?? '');
@@ -155,7 +165,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
         <div className="space-y-1.5">
           <p className={LABEL}>Resolution</p>
           <Choice label="Resolution" value={c.resolution} options={RESOLUTIONS.filter((r) => r.id !== '4k' || fourK)} onPick={c.setResolution} />
-          {!fourK && <p className={HINT}>4K is not offered: nobody in this take was recorded sharper than 1080p.</p>}
+          {!fourK && <p data-testid="export-4k-hint" className={HINT}>{sharp.why ?? '4K needs every picture in the edit at 1440p or sharper.'}</p>}
         </div>
       )}
       {kind === 'video' && <RatePicker value={c.rate} onPick={c.setRate} source={fps} />}
@@ -179,7 +189,8 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
           <p data-testid="export-loudness-hint" className={HINT}>{LOUDNESS.find((l) => l.id === loudness)?.hint} {loudness !== 'off' && 'The whole export is brought to one even level.'}</p>
         </div>
       )}
-      {where.chapters > 0 && (kind === 'video' || (kind === 'audio' && c.audioFormat !== 'wav')) && <ChaptersToggle on={c.chapters} onChange={c.setChapters} count={where.chapters} />}
+      {kind === 'timeline' && <TimelineSettings format={c.timelineFormat} onFormat={c.setTimelineFormat} withMedia={c.withMedia} onMedia={c.setWithMedia} />}
+      {where.chapters > 0 && chapterKind && <ChaptersToggle on={c.chapters} onChange={c.setChapters} count={where.chapters} />}
       <CaptionsSection c={captions} kind={kind} burned={store.doc.captions.on} name={store.name} text={where.text} />
 
       <Summary source={source} store={store} kind={kind} resolution={c.resolution} lines={lines} />

@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { AudioLines, Download, Film, Image as ImageIcon, ListOrdered, Loader2, Repeat, Trash2, Users } from 'lucide-react';
+import { AudioLines, Clapperboard, Download, Film, Image as ImageIcon, ListOrdered, Loader2, Repeat, Trash2, Users } from 'lucide-react';
 import { chaptersText } from '../../library/chapterText';
 import { choiceOf, clock, filesByPerson, isActive, isStale, loudnessNote, loudnessText, percent, settingsText, sizeText, skippedText, statusText, type ExportView, type SavedEdit } from '@/lib/edit/exports';
 import { downloadLinks } from '@/lib/edit/exportsApi';
 import { FOCUS } from '../../ui';
 import type { Exports } from './useExports';
+import { TimelineFiles } from './TimelineFiles';
 
 /**
  * One export. GitHub Actions' and Vercel's job rows: the state lives on the
@@ -20,7 +21,7 @@ import type { Exports } from './useExports';
 const SMALL = `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
 const MAIN = `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold disabled:opacity-60 ${FOCUS}`;
 const ICON_BTN = `grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F1F2F4] hover:text-black disabled:opacity-40 ${FOCUS}`;
-const ICONS = { video: Film, audio: AudioLines, tracks: Users, still: ImageIcon, gif: Repeat };
+const ICONS = { video: Film, audio: AudioLines, tracks: Users, still: ImageIcon, gif: Repeat, timeline: Clapperboard };
 
 /** The chapters written into the file as "0:00 Title" lines, for a YouTube description or podcast notes. */
 function CopyChapters({ chapters }: { chapters: NonNullable<ExportView['chapters']> }) {
@@ -142,7 +143,8 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
       </div>
       {active && <Bar e={e} />}
       {e.status === 'ready' && e.kind === 'tracks' && <Files e={e} people={people} busy={saving} onSave={(i) => void download(i)} />}
-      {e.status === 'ready' && e.kind !== 'tracks' && (e.files?.length ?? 0) > 1 && <SideFiles e={e} busy={saving} onSave={(i) => void download(i)} />}
+      {e.status === 'ready' && e.kind === 'timeline' && <TimelineFiles e={e} busy={saving} onSave={(i) => void download(i)} />}
+      {e.status === 'ready' && e.kind !== 'tracks' && e.kind !== 'timeline' && (e.files?.length ?? 0) > 1 && <SideFiles e={e} busy={saving} onSave={(i) => void download(i)} />}
       {e.status === 'ready' && e.subtitles?.track && <p data-testid="export-caption-track-note" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">The MP4 has a subtitle track; players list it under subtitles.</p>}
       {e.status === 'ready' && e.skipped?.length ? <p data-testid="export-made-without" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{skippedText(e.skipped, true, e.kind)}</p> : null}
       {e.status === 'ready' && e.chapters?.length ? <CopyChapters chapters={e.chapters} /> : null}

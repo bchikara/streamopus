@@ -15,7 +15,7 @@ import {
   audioEncodeArgs, crossfadeGains, CUT_FADE_SAMPLES, gainLimitFilter, limiterFilter, measureFilter, mixGraph, parseEbur128, plannedSounds, quietExpr, quietRanges, sliceCuts,
 } from '../planAudio';
 import { CHUNK_FRAMES, CHUNK_INPUTS, chunkArgs, concatList, planChunks } from '../planChunks';
-import { allows4k, canvasFor, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, seatsOf, voicesOf } from '../planTimeline';
+import { canvasFor, FPS, frameCuts, planSolo, planTimeline, SAMPLES_PER_FRAME, seatsOf, voicesOf } from '../planTimeline';
 
 let pass = 0;
 let fail = 0;
@@ -95,7 +95,6 @@ check(JSON.stringify(voices.map((v) => [v.personId, v.trackId, v.gain])) === JSO
 
 // Canvases.
 check(JSON.stringify([canvasFor('landscape', '720p'), canvasFor('portrait', '1080p'), canvasFor('square', '4k')]) === JSON.stringify([{ w: 1280, h: 720 }, { w: 1080, h: 1920 }, { w: 2160, h: 2160 }]), 'canvas sizes');
-check(!allows4k(source) && allows4k({ people: [{ id: A, name: 'A', video: media('v', { width: 3840, height: 2160 }) }] }), '4K only when someone was recorded at 1440p or more');
 const soloTrack = planSolo(simple, 'va', { width: 2560, height: 1440 }, A);
 check(soloTrack.canvas.w === 1920 && soloTrack.canvas.h === 1080 && soloTrack.segments.length === 3 && soloTrack.segments[0].tiles[0].w === 1920, 'a person\'s own track keeps its shape, at most 1920 long', soloTrack.canvas);
 check(JSON.stringify(planTimeline(doc({ clips: [{ start: 0, end: 5 }], captions: { on: true }, audio: { enhance: true } }), source).skipped) === '[]', 'nothing the edit asks for is left out (captions and overlays are drawn, sound clean-up is applied)');

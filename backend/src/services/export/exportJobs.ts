@@ -6,7 +6,7 @@ import type { EditDoc } from '../../utils/editSchema';
 import { ExportError, prepareInputs, prepareSounds, type InputRole, type PreparedInput } from './inputs';
 import { AUDIO_EXT, AUDIO_MIME, plannedSounds, quietRanges, sliceCuts, type AudioFormat } from './planAudio';
 import { planChunks, type Encoder } from './planChunks';
-import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planTimeline, samplesPerFrame, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
+import { cutsOfSource, FPS, frameCuts, planSolo, planTimeline, samplesPerFrame, soundTrackOf, type AudioCut, type PlanSource, type Resolution, type Voice } from './planTimeline';
 import { rangeWindow, stillWindow, windowCuts, windowCurve, windowJoins, windowSegments, windowSounds, windowTracks, type FrameWindow } from './planRange';
 import { fileChapters, type TakeChapter } from './planChapters';
 import { addChapters, addSubtitles, gifFrom, stillFrom } from './renderExtras';
@@ -27,6 +27,7 @@ import { assertVideo, joinVideo, renderChunks } from './renderVideo';
 import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
 import { overlayTracks, type OverlayTrack } from './planOverlays';
+import { fourKGate } from './fourK';
 import { closeOverlayJob, dropChunkOverlay, overlayForChunk, prepareOverlayJob, readSkips } from './renderOverlays';
 
 /**
@@ -55,6 +56,9 @@ export interface JobEnv {
   chapters?: TakeChapter[];
   /** Captions as files (exportOptions.ts): SRT and VTT next to the file, a subtitle track inside the MP4. */
   subtitles?: SubtitleOptions;
+  /** A timeline for another editor (timelineJob.ts): which file, and whether the original media is copied into the export. */
+  timelineFormat?: 'fcpxml' | 'xml';
+  withMedia?: boolean;
 }
 export interface LocalFile { path: string; name: string; contentType: string; personId?: string }
 /** `chapters`: what was written into the file, EDITED seconds of the file. */
@@ -63,7 +67,6 @@ export interface JobResult { files: LocalFile[]; durationSec: number; skipped: s
 const span = (report: Report, from: number, to: number): Report => (f) => report(from + (to - from) * Math.min(1, Math.max(0, f)));
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Export';
 const NO_PICTURE = 'This take has no picture. Export it as audio instead.';
-const NOT_4K = 'These recordings are not sharp enough for 4K. Choose 1080p.';
 const NOTHING = 'This edit has nothing in it to export.';
 const EMPTY_RANGE = 'The part you chose is shorter than one frame. Choose a longer part.';
 const GIF_TOO_LONG = 'A GIF can be up to 15 seconds. Choose a shorter part.';
@@ -169,7 +172,8 @@ async function renderPicture(job: JobEnv, o: PictureOptions) {
   // Looks are written as .cube files for lut3d first (lookFilter.ts).
   const e: JobEnv = { ...job, doc: await resolveLooks(job.doc, job.userId, job.workDir) };
   const fps = e.fps ?? FPS;
-  if (o.resolution === '4k' && !allows4k(e.sources)) throw new ExportError(NOT_4K);
+  const sharp = o.resolution === '4k' ? fourKGate(e.sources, e.doc) : null;
+  if (sharp && !sharp.ok) throw new ExportError(sharp.why);
   const plan = planTimeline(e.doc, e.sources, o.resolution, fps);
   if (plan.totalFrames === 0) throw new ExportError(NOTHING);
   const tiles = plan.segments.flatMap((s) => s.tiles).filter((t) => t.trackId);

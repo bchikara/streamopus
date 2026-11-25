@@ -18,7 +18,7 @@ import { sanitizeEditDoc, SOURCE_STRIDE, type EditDoc } from '../../../utils/edi
 import { docHashOf } from '../../../utils/docHash';
 import { chunkArgs, planChunks } from '../planChunks';
 import { sliceCuts } from '../planAudio';
-import { allows4k, cutsOfSource, FPS, frameCuts, planSolo, planSources, planTimeline, SAMPLE_RATE } from '../planTimeline';
+import { cutsOfSource, FPS, frameCuts, planSolo, planSources, planTimeline, SAMPLE_RATE } from '../planTimeline';
 import { slicePerson } from '../renderAudio';
 
 let pass = 0;
@@ -73,7 +73,6 @@ const chunk = planChunks(plan.segments)[0];
 const args = chunkArgs(chunk, plan.canvas, (t) => `/in/${t}.mp4`, '/tmp/o.mp4');
 const seeks = args.flatMap((a, i) => (a === '-ss' ? [Number(args[i + 1])] : []));
 check(seeks.some((s) => Math.abs(s - (10 - 15 / FPS)) < 0.001) && seeks.every((s) => s < 100), 'pictures of an added source are read at its own time (never at its place on the source axis)', seeks);
-check(allows4k(sources) && !allows4k(planSources(main)), '4K is offered when any source is sharp enough');
 const solo = planSolo(mixed, 'other-v', { width: 1080, height: 1920 }, HOST, sources, OTHER);
 check(solo.totalFrames === plan.totalFrames && solo.segments.filter((s) => s.tiles.length).length === 1 && solo.segments[1].tiles.length === 1, 'a separate track of an added source is as long as the edit, its picture only where it plays', solo.segments.map((s) => s.tiles.length));
 const merged = planTimeline(doc({ sources: [{ id: OTHER, at: S }], clips: [{ start: 0, end: 2 }, { start: S + 2, end: S + 4 }] }), planSources({ ...main, people: [main.people[0]] }, [{ ...other }]));

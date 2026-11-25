@@ -147,12 +147,14 @@ export interface IExport extends Document {
   /** Who asked for it: the owner of the edit. Every read and write is filtered by it. */
   userId?: mongoose.Types.ObjectId;
   name: string;
-  format: 'mp4' | 'mov' | 'mp3' | 'wav' | 'm4a' | 'png' | 'gif';
+  format: 'mp4' | 'mov' | 'mp3' | 'wav' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml';
   resolution?: string;
   url?: string;
   /** queued, rendering, ready, error and cancelled are the ones in use; the first four older names are kept so old rows still load. */
   status: 'pending' | 'processing' | 'completed' | 'error' | 'queued' | 'rendering' | 'ready' | 'cancelled';
-  kind?: 'video' | 'audio' | 'tracks' | 'still' | 'gif';
+  kind?: 'video' | 'audio' | 'tracks' | 'still' | 'gif' | 'timeline';
+  /** A timeline export: the original media files are copied into it as well as linked. */
+  withMedia?: boolean;
   /** Frame rate of a video or GIF; absent on exports made at the fixed 30 fps. */
   fps?: number;
   /** Only this part of the edit, EDITED seconds; absent for the whole edit. */
@@ -450,7 +452,7 @@ const ExportSchema = new Schema<IExport>(
     },
     format: {
       type: String,
-      enum: ['mp4', 'mov', 'mp3', 'wav', 'm4a', 'png', 'gif'],
+      enum: ['mp4', 'mov', 'mp3', 'wav', 'm4a', 'png', 'gif', 'fcpxml', 'xml'],
       required: true,
     },
     resolution: {
@@ -465,7 +467,8 @@ const ExportSchema = new Schema<IExport>(
       default: 'pending',
     },
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
-    kind: { type: String, enum: ['video', 'audio', 'tracks', 'still', 'gif'] },
+    kind: { type: String, enum: ['video', 'audio', 'tracks', 'still', 'gif', 'timeline'] },
+    withMedia: { type: Boolean },
     fps: { type: Number },
     range: { type: { _id: false, from: Number, to: Number }, default: undefined },
     at: { type: Number },
