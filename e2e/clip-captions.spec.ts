@@ -9,7 +9,7 @@ import { E2E, mongo, signIn } from './support/helpers';
  * over the preview with the spoken word lit up (the same phrases the file
  * gets), Keep, and find the captions burned into the downloaded file (the
  * caption band holds white text and the lime #C7F000 of the spoken word, and
- * changes between phrases). Changing the style afterwards marks the file out
+ * the lit word moves as it is spoken). Changing the style afterwards marks the file out
  * of date and Cut it again makes it with the new style.
  *
  * Like clip-formats.spec.ts: a 30 second dark 1280x720 take made here with
@@ -113,13 +113,14 @@ test('choose animated captions, preview them, and find them burned into the file
     // The server refuses an unknown style.
     expect((await api(page, 'PATCH', `/api/clips/${clipId}/adjust`, { captions: 'neon' })).success).toBe(false);
 
-    // Keep: the 9:16 file carries the captions, white text with the lime spoken word, changing between phrases.
+    // Keep: the 9:16 file carries the captions, white text with the lime spoken word, which moves as words are spoken.
+    // Every phrase here is the same five words, so compare two words of one phrase (Nobody at 0.3 s, about at 1.3 s).
     await row.getByRole('button', { name: 'Keep' }).click();
     await expect(row.getByText('Kept and cut')).toBeVisible({ timeout: 240_000 });
     expect(clip(clipId).renders).toEqual([{ aspect: '9:16', captions: 'bold-pop' }]);
     const { url } = await api(page, 'GET', `/api/clips/${clipId}/download?aspect=9%3A16`) as { url: string };
     const early = band(url, 0.3);
-    const later = band(url, 2.9);
+    const later = band(url, 1.3);
     expect(count(early, white)).toBeGreaterThan(1500);
     expect(count(early, lime)).toBeGreaterThan(200);
     let changed = 0;
