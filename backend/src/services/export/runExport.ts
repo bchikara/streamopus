@@ -15,6 +15,7 @@ import { ExportError } from './inputs';
 import type { AudioFormat } from './planAudio';
 import { planSources, type Resolution } from './planTimeline';
 import { deleteExportFiles, uploadFile } from './storage';
+import { CODECS, QUALITIES, type Codec, type Quality } from './codecs';
 
 /**
  * Renders one export from start to finish: the row moves to rendering, the
@@ -89,6 +90,9 @@ async function loadJob(row: ExportRow, workDir: string, signal: AbortSignal, rep
   };
 }
 
+const isCodec = (v: unknown): v is Codec => (CODECS as readonly unknown[]).includes(v);
+const isQuality = (v: unknown): v is Quality => (QUALITIES as readonly unknown[]).includes(v);
+
 /** The choices an export was asked for beyond kind and format (exports made before them have none: 30 fps, the whole edit). */
 function optionsOf(row: ExportRow): Partial<JobEnv> {
   return {
@@ -97,6 +101,8 @@ function optionsOf(row: ExportRow): Partial<JobEnv> {
     ...(typeof row.at === 'number' ? { at: row.at } : {}),
     ...(row.kind === 'timeline' ? { timelineFormat: row.format === 'xml' ? 'xml' as const : 'fcpxml' as const, withMedia: row.withMedia === true } : {}),
     ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}),
+    ...(row.kind === 'video' && isCodec(row.codec) ? { codec: row.codec } : {}),
+    ...(row.kind === 'video' && isQuality(row.quality) ? { quality: row.quality } : {}),
     ...(row.takeChapters?.length ? { chapters: row.takeChapters.map((c) => ({ startSec: c.startSec, title: c.title })) } : {}),
     ...(row.subtitles && row.subtitleCues?.length ? { subtitles: { cues: row.subtitleCues.map((c) => ({ start: c.start, end: c.end, text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) })), sidecar: Boolean(row.subtitles.sidecar), track: Boolean(row.subtitles.track), ...(row.subtitles.language ? { language: row.subtitles.language } : {}) } } : {}),
   };

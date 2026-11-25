@@ -28,6 +28,7 @@ import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
 import { overlayTracks, type OverlayTrack } from './planOverlays';
 import { fourKGate } from './fourK';
+import { containerOf, encoderFor, mimeOf, subtitleCodecOf, type Codec, type Quality } from './codecs';
 import { closeOverlayJob, dropChunkOverlay, overlayForChunk, prepareOverlayJob, readSkips } from './renderOverlays';
 
 /**
@@ -59,6 +60,9 @@ export interface JobEnv {
   /** A timeline for another editor (timelineJob.ts): which file, and whether the original media is copied into the export. */
   timelineFormat?: 'fcpxml' | 'xml';
   withMedia?: boolean;
+  /** A video's codec and quality (codecs.ts); absent: H.264, standard. */
+  codec?: Codec;
+  quality?: Quality;
 }
 export interface LocalFile { path: string; name: string; contentType: string; personId?: string }
 /** `chapters`: what was written into the file, EDITED seconds of the file. */
@@ -167,6 +171,9 @@ const chapterNote = (chapters: Array<{ start: number; title: string }>) => (chap
 
 interface PictureOptions { withSound: boolean; resolution: Resolution; file: string; encoder?: Encoder }
 
+/** The codec the picture is made in: the encoder's own, H.264 when none is given. */
+const codecOfPicture = (o: PictureOptions): Codec => o.encoder?.codec ?? 'h264';
+
 /** The composed picture of the export's frames (with its sound when asked), joined and checked, in the work folder. */
 async function renderPicture(job: JobEnv, o: PictureOptions) {
   // Looks are written as .cube files for lut3d first (lookFilter.ts).
@@ -199,7 +206,7 @@ async function renderPicture(job: JobEnv, o: PictureOptions) {
     }, e, span(e.report, 0.14, 0.92));
     await closeOverlayJob(layers);
     const out = path.join(e.workDir, o.file);
-    await joinVideo(parts, audioPath, out, e, span(e.report, 0.92, 0.95), fps);
+    await joinVideo(parts, audioPath, out, e, span(e.report, 0.92, 0.95), fps, codecOfPicture(o));
     const checked = await assertVideo(out, w.to - w.from, plan.canvas, Boolean(audioPath), fps);
     return { out, plan, w, checked, skipped: [...plan.skipped, ...readSkips(e.workDir)], ...(loudness ? { loudness } : {}) };
   } finally {
@@ -213,13 +220,13 @@ async function renderPicture(job: JobEnv, o: PictureOptions) {
  * length): written into the MP4 as a subtitle track when asked, and returned as SRT and VTT files to
  * store next to it when asked. None when the part has no captions.
  */
-async function captionFiles(e: JobEnv, w: FrameWindow, durationSec: number, mp4: string | null): Promise<LocalFile[]> {
+async function captionFiles(e: JobEnv, w: FrameWindow, durationSec: number, mp4: string | null, codec: Codec = 'h264'): Promise<LocalFile[]> {
   const s = e.subtitles;
   if (!s) return [];
   const fps = e.fps ?? FPS;
   const cues = windowCues(s.cues, w.from / fps, Math.min(w.to / fps, w.from / fps + durationSec));
   if (cues.length === 0) return [];
-  if (s.track && mp4) await addSubtitles(mp4, srtOf(cues), trackLanguage(s.language), e);
+  if (s.track && mp4) await addSubtitles(mp4, srtOf(cues), trackLanguage(s.language), e, subtitleCodecOf(codec), containerOf(codec));
   if (!s.sidecar) return [];
   const files: LocalFile[] = [];
   for (const [ext, text, contentType] of [['srt', srtOf(cues), 'application/x-subrip'], ['vtt', vttOf(cues), 'text/vtt']] as const) {
@@ -230,13 +237,17 @@ async function captionFiles(e: JobEnv, w: FrameWindow, durationSec: number, mp4:
   return files;
 }
 
+/** The finished video in the codec and quality asked for (codecs.ts): H.264 MP4, HEVC MP4, ProRes MOV or VP9 WebM. */
 export async function videoJob(e: JobEnv): Promise<JobResult> {
-  const r = await renderPicture(e, { withSound: true, resolution: e.resolution, file: 'export.mp4' });
+  const codec = e.codec ?? 'h264';
+  const ext = containerOf(codec);
+  const encoder = e.codec || e.quality ? { encoder: encoderFor(codec, e.quality) } : {};
+  const r = await renderPicture(e, { withSound: true, resolution: e.resolution, file: `export.${ext}`, ...encoder });
   const chapters = chaptersOf(e, r.plan, r.w);
-  await addChapters(r.out, chapters, 'mp4', e);
-  const captions = await captionFiles(e, r.w, r.checked.durationSec, r.out);
+  await addChapters(r.out, chapters, ext, e);
+  const captions = await captionFiles(e, r.w, r.checked.durationSec, r.out, codec);
   return {
-    files: [{ path: r.out, name: `${fileName(e.name)}.mp4`, contentType: 'video/mp4' }, ...captions], durationSec: r.checked.durationSec, skipped: r.skipped,
+    files: [{ path: r.out, name: `${fileName(e.name)}.${ext}`, contentType: mimeOf(codec) }, ...captions], durationSec: r.checked.durationSec, skipped: r.skipped,
     ...(r.loudness ? { loudness: r.loudness } : {}), ...chapterNote(chapters),
   };
 }

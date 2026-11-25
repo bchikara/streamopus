@@ -147,8 +147,11 @@ export interface IExport extends Document {
   /** Who asked for it: the owner of the edit. Every read and write is filtered by it. */
   userId?: mongoose.Types.ObjectId;
   name: string;
-  format: 'mp4' | 'mov' | 'mp3' | 'wav' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml';
+  format: 'mp4' | 'mov' | 'webm' | 'mp3' | 'wav' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml';
   resolution?: string;
+  /** A video's codec and quality (services/export/codecs.ts); absent on H.264 at standard quality, as every export before them. */
+  codec?: 'hevc' | 'prores' | 'vp9';
+  quality?: 'high' | 'small';
   url?: string;
   /** queued, rendering, ready, error and cancelled are the ones in use; the first four older names are kept so old rows still load. */
   status: 'pending' | 'processing' | 'completed' | 'error' | 'queued' | 'rendering' | 'ready' | 'cancelled';
@@ -452,7 +455,7 @@ const ExportSchema = new Schema<IExport>(
     },
     format: {
       type: String,
-      enum: ['mp4', 'mov', 'mp3', 'wav', 'm4a', 'png', 'gif', 'fcpxml', 'xml'],
+      enum: ['mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a', 'png', 'gif', 'fcpxml', 'xml'],
       required: true,
     },
     resolution: {
@@ -474,6 +477,8 @@ const ExportSchema = new Schema<IExport>(
     at: { type: Number },
     gifWidth: { type: Number },
     preset: { type: String },
+    codec: { type: String, enum: ['hevc', 'prores', 'vp9'] },
+    quality: { type: String, enum: ['high', 'small'] },
     takeChapters: { type: [{ _id: false, startSec: Number, title: String }], default: undefined },
     chapters: { type: [{ _id: false, start: Number, title: String }], default: undefined },
     subtitles: { type: { _id: false, sidecar: Boolean, track: Boolean, language: String }, default: undefined },

@@ -1,12 +1,9 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Project, Recording, Edit, Export } from '../models/Project';
-import { Track } from '../models/Track';
-import { Transcript } from '../models/Transcript';
+import { Project, Recording } from '../models/Project';
 import { logger } from '../utils/logger';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
-import { purgeRecordingData } from '../services/recordingPurge';
-import { deleteVersions } from '../services/editVersions';
+import { removeRecording } from '../services/recordingDelete';
 import { startTranscription } from '../services/transcriptStart';
 
 export const generateTranscript = async (req: Request, res: Response): Promise<void> => {
@@ -135,54 +132,7 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const { QueueManagementService } = await import('../services/queueManagementService');
-    await QueueManagementService.cancelExtractionJobs(id);
-    await QueueManagementService.cancelTranscriptionJobs(id);
-    await QueueManagementService.cancelTranslationJobs(id);
-    await QueueManagementService.cancelWaveformJobs(id);
-
-    const { WaveformCache } = await import('../services/waveformCache');
-    for (const track of recording.tracks) {
-      if (track.id) await WaveformCache.invalidate(track.id);
-    }
-
-    const studioTracks = await Track.find({ recordingId: id });
-    for (const track of studioTracks) {
-      await WaveformCache.invalidate(String(track._id));
-    }
-
-    await Edit.deleteMany({ recordingId: id });
-    await deleteVersions({ recordingId: id });
-    await Export.deleteMany({ recordingId: id });
-
-    if (recording.transcriptId) {
-      await Transcript.findByIdAndDelete(recording.transcriptId).catch((e) =>
-        logger.warn('Failed to delete transcript', { error: (e as Error).message })
-      );
-    }
-
-    // Tracks, clips, uploads and their stored files go with the recording.
-    const purged = await purgeRecordingData(recording);
-
-    const fs = await import('fs');
-    const path = await import('path');
-    for (const track of recording.tracks) {
-      if (track.url) {
-        try {
-          const filePath = path.join(process.cwd(), track.url);
-          if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        } catch (e) {
-          logger.warn(`Failed to delete file ${track.url}`, { error: (e as Error).message });
-        }
-      }
-    }
-
-    project.recordings = project.recordings.filter((recId) => String(recId) !== id);
-    await project.save();
-
-    await Recording.deleteOne({ _id: id });
-
-    await QueueManagementService.broadcastQueuePositions();
+    const purged = await removeRecording(recording, project);
 
     res.status(200).json({ success: true, message: 'Recording deleted successfully', filesRemoved: purged.files, filesNotRemoved: purged.failed });
   } catch (error: unknown) {

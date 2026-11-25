@@ -196,3 +196,49 @@ test('export options: chapters are embedded in the MP4 at edited times', async (
     await cleanUp(page, edit.id);
   }
 });
+
+test('export options: HEVC, ProRes and WebM files in their containers; a GIF refuses a codec', async ({ page }) => {
+  test.setTimeout(1_500_000);
+  await signIn(page);
+  const edit = await newEdit(page, `${NAME} codecs`);
+  try {
+    // The server refuses a codec on anything but a video, and an unknown one.
+    expect((await api(page, 'POST', `/api/edits/${edit.id}/exports`, { kind: 'gif', codec: 'prores' })).status).toBe(400);
+    expect((await api(page, 'POST', `/api/edits/${edit.id}/exports`, { kind: 'video', codec: 'av1' })).status).toBe(400);
+    await page.goto(`/dashboard/edit/${edit.id}`);
+    await editorUp(page);
+    await selectRange(page, 1, 4);
+    const cases = [
+      { label: 'HEVC', quality: 'Smaller file', ext: 'mp4', codec: 'hevc', words: 'MP4 · HEVC · Smaller file' },
+      { label: 'ProRes', quality: 'Standard', ext: 'mov', codec: 'prores', words: 'MOV · ProRes' },
+      { label: 'WebM', quality: 'High', ext: 'webm', codec: 'vp9', words: 'WEBM · WebM · High' },
+    ];
+    for (const c of cases) {
+      await openSheet(page);
+      await pick(page, 'Part', /^Selection/);
+      await pick(page, 'Resolution', '720p');
+      await pick(page, 'Format', c.label);
+      await pick(page, 'Quality', c.quality);
+      await expect(sheet(page).getByTestId('export-size-estimate')).toContainText(/about [\d.]+ (MB|GB) to/);
+      await expect(sheet(page).getByTestId('export-summary')).toContainText(c.ext.toUpperCase());
+      await start(page);
+      const row = rows(page).first();
+      await expect(row).toContainText(c.words);
+      await ready(row);
+      const file = await download(page, row.getByTestId('export-download'), test.info().outputPath(`codec.${c.ext}`));
+      const f = probe(file);
+      process.stdout.write(`\n[${c.codec}] ${f.codec}, ${f.width}x${f.height}, ${f.duration.toFixed(3)} s, ${fs.statSync(file).size} bytes\n`);
+      expect(f.codec).toBe(c.codec);
+      expect(f.height).toBe(720);
+      expect(f.duration).toBeGreaterThan(2.5);
+      await closeSheet(page);
+    }
+    // A platform preset is an MP4 (H.264) again.
+    await openSheet(page);
+    await sheet(page).locator('[data-preset="youtube"]').click();
+    await expect(sheet(page).getByRole('radiogroup', { name: 'Format' }).getByRole('radio', { name: 'H.264', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await closeSheet(page);
+  } finally {
+    await cleanUp(page, edit.id);
+  }
+});

@@ -5,12 +5,12 @@ import { AudioLines, Clapperboard, Film, Image as ImageIcon, Info, Loader2, Repe
 import type { EditSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { withFormat } from '@/lib/edit/overlays';
-import { AUDIO_FORMATS, canvasText, clock, LOUDNESS, offers4k, peopleLines, RESOLUTIONS, skippedText, videoOffer, willSkip, type AudioFormat, type ExportKind, type Loudness, type Resolution, type TimelineFormat } from '@/lib/edit/exports';
-import { gifEstimate, gifProblem, gifSize, presetOf, PRESETS, rangeText, rateOf, sourceFps, stamp, type EditedRange, type GifRate, type GifWidth, type Preset, type RateChoice } from '@/lib/edit/exportOptions';
+import { AUDIO_FORMATS, canvasPixels, canvasText, clock, LOUDNESS, offers4k, peopleLines, RESOLUTIONS, skippedText, videoOffer, willSkip, type AudioFormat, type ExportKind, type Loudness, type Resolution, type TimelineFormat } from '@/lib/edit/exports';
+import { CODECS, codecsOffered, gifEstimate, gifProblem, gifSize, presetOf, PRESETS, rangeText, rateOf, sourceFps, stamp, videoEstimate, type Codec, type EditedRange, type GifRate, type GifWidth, type Preset, type Quality, type RateChoice } from '@/lib/edit/exportOptions';
 import { BTN_PRIMARY, CARD_PICK } from '../../ui';
 import type { EditStore } from '../useEditDoc';
 import { Choice } from './Choice';
-import { ChaptersToggle, GifSettings, PartPicker, PresetRow, RatePicker, StillNote, TimelineSettings } from './ExportOptions';
+import { ChaptersToggle, CodecPicker, GifSettings, PartPicker, PresetRow, RatePicker, StillNote, TimelineSettings } from './ExportOptions';
 import { useFourK } from './useFourK';
 import { CaptionsSection, useExportCaptions, type ExportText } from './ExportCaptions';
 import type { Exports } from './useExports';
@@ -28,7 +28,7 @@ import type { Exports } from './useExports';
 export interface ExportWhere { at: number; range: EditedRange | null; chapters: number; text?: ExportText }
 
 const KINDS: Array<{ id: ExportKind; label: string; hint: string; Icon: typeof Film }> = [
-  { id: 'video', label: 'Video', hint: 'One finished MP4', Icon: Film },
+  { id: 'video', label: 'Video', hint: 'MP4, MOV or WebM', Icon: Film },
   { id: 'audio', label: 'Audio', hint: 'One sound file', Icon: AudioLines },
   { id: 'tracks', label: 'Separate tracks', hint: 'One file per person', Icon: Users },
   { id: 'still', label: 'Still frame', hint: 'PNG at the playhead', Icon: ImageIcon },
@@ -95,6 +95,8 @@ function useChoices(store: EditStore, where: ExportWhere, fourK: boolean) {
   const [chapters, setChapters] = useState(where.chapters > 0);
   const [timelineFormat, setTimelineFormat] = useState<TimelineFormat>('xml');
   const [withMedia, setWithMedia] = useState(false);
+  const [codec, setCodec] = useState<Codec>('h264');
+  const [quality, setQuality] = useState<Quality>('standard');
   const setLoudness = (next: Loudness) => {
     if (next === store.doc.audio.loudness) return;
     store.commit({ ...store.doc, audio: { ...store.doc.audio, loudness: next } }, next === 'off' ? 'Turned loudness matching off' : `Set loudness to ${next} LUFS`);
@@ -102,6 +104,8 @@ function useChoices(store: EditStore, where: ExportWhere, fourK: boolean) {
   /** A preset: the canvas through the editor's own canvas change (titles and layers refit), loudness on the edit, the rest on this form. */
   const applyPreset = (p: Preset) => {
     setPicked(p.kind);
+    // Every platform preset is an MP4 (H.264).
+    if (p.kind === 'video') setCodec('h264');
     if (p.resolution) setResolution(p.resolution);
     if (p.rate) setRate(p.rate);
     if (p.audioFormat) setAudioFormat(p.audioFormat);
@@ -114,7 +118,7 @@ function useChoices(store: EditStore, where: ExportWhere, fourK: boolean) {
   return {
     picked, setPicked, resolution: resolution === '4k' && !fourK ? '1080p' as Resolution : resolution, setResolution, audioFormat, setAudioFormat, rate, setRate,
     part: part && where.range !== null, setPart, gifRate, setGifRate, gifWidth, setGifWidth, chapters, setChapters, setLoudness, applyPreset,
-    timelineFormat, setTimelineFormat, withMedia, setWithMedia,
+    timelineFormat, setTimelineFormat, withMedia, setWithMedia, codec, setCodec, quality, setQuality,
   };
 }
 
@@ -134,7 +138,9 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
   const gifBlock = kind === 'gif' ? gifProblem(range, total) : '';
   const skipped = skippedText(willSkip(store.doc, kind), false, kind);
   const unsaved = store.save !== 'saved';
-  const preset = presetOf({ kind, format: store.doc.format, resolution: c.resolution, rate: c.rate, audioFormat: c.audioFormat, loudness });
+  // A codec the server turned out not to make falls back to H.264.
+  const codec: Codec = codecsOffered(sharp.codecs ?? null).some((x) => x.id === c.codec) ? c.codec : 'h264';
+  const preset = presetOf({ kind, format: store.doc.format, resolution: c.resolution, rate: c.rate, audioFormat: c.audioFormat, loudness, codec });
   const chapterKind = kind === 'video' || kind === 'timeline' || (kind === 'audio' && c.audioFormat !== 'wav');
   const withChapters = c.chapters && where.chapters > 0 && chapterKind;
   const length = range ? range.to - range.from : total;
@@ -143,7 +149,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
     if (busy || gifBlock) return;
     setBusy(true); setProblem('');
     const wrong = await exports.start({
-      kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
+      kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate, codec, quality: c.quality } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
       ...(kind === 'still' ? { at: where.at } : {}), ...(kind === 'gif' ? { gifRate: c.gifRate, gifWidth: c.gifWidth } : {}), ...(withChapters ? { chapters: true } : {}), ...(preset ? { preset } : {}),
       ...(kind === 'timeline' ? { timelineFormat: c.timelineFormat, withMedia: c.withMedia } : {}),
       subtitles: captions.choice(kind),
@@ -153,7 +159,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
   };
   const lines: Array<[string, string]> = kind === 'still'
     ? [['Frame', stamp(where.at, true)]]
-    : [['Length', `${clock(kind === 'tracks' ? total : length)}${range && kind !== 'tracks' ? ` (${rangeText(range)})` : ''}`], ...(kind === 'video' ? [['Frame rate', `${rateOf(c.rate, fps)} fps`] as [string, string]] : [])];
+    : [['Length', `${clock(kind === 'tracks' ? total : length)}${range && kind !== 'tracks' ? ` (${rangeText(range)})` : ''}`], ...(kind === 'video' ? [['Frame rate', `${rateOf(c.rate, fps)} fps`], ['File', `${CODECS.find((x) => x.id === codec)?.ext.toUpperCase()} (${CODECS.find((x) => x.id === codec)?.label})`]] as Array<[string, string]> : [])];
 
   return (
     <section aria-label="New export" className="space-y-4">
@@ -169,6 +175,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
         </div>
       )}
       {kind === 'video' && <RatePicker value={c.rate} onPick={c.setRate} source={fps} />}
+      {kind === 'video' && <CodecPicker codec={codec} quality={c.quality} onCodec={c.setCodec} onQuality={c.setQuality} offered={sharp.codecs ?? null} estimate={videoEstimate(length, canvasPixels(store.doc.format, c.resolution), rateOf(c.rate, fps), codec, c.quality)} />}
       {kind === 'still' && <StillNote at={where.at} />}
       {(kind === 'video' || kind === 'audio' || kind === 'gif') && <PartPicker range={where.range} part={c.part} onPart={c.setPart} total={total} forGif={kind === 'gif'} />}
       {kind === 'gif' && <GifSettings rate={c.gifRate} width={c.gifWidth} onRate={c.setGifRate} onWidth={c.setGifWidth} size={gifSize(store.doc.format, c.gifWidth)} estimate={gifEstimate(Math.min(length, 15), c.gifWidth, c.gifRate, store.doc.format)} />}

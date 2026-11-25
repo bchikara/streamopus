@@ -22,6 +22,7 @@ import { deleteSoundFiles } from './soundLibrary';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { logger } from '../utils/logger';
+import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
@@ -109,6 +110,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     ChapterSet.deleteMany({ userId: uid }),
     MetadataDraft.deleteMany({ userId: uid }),
     Edit.deleteMany({ userId: uid }),
+    MediaFolder.deleteMany({ userId: uid }),
     deleteVersions({ userId: uid }),
     deleteSoundFiles(uid),
     LookFile.deleteMany({ userId: uid }),

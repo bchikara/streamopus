@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { fourKCheck } from '@/lib/edit/exportsApi';
+import type { Codec } from '@/lib/edit/exportOptions';
 
-export interface FourKAnswer { ok: boolean; why?: string }
+/** `codecs`: what the server can make; absent until it answers (every codec is offered meanwhile). */
+export interface FourKAnswer { ok: boolean; why?: string; codecs?: Codec[] }
 
 /**
  * Whether 4K is offered, from the server (it reads picture sizes that were never stored, once, and keeps

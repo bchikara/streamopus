@@ -14,7 +14,7 @@ export interface ExtraContext { signal: AbortSignal; workDir: string }
 const BASE = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-y'];
 
 /** Writes `chapters` into `file` in place (streams copied, nothing encoded again). Nothing happens without chapters. */
-export async function addChapters(file: string, chapters: FileChapter[], format: 'mp4' | 'm4a' | 'mp3', ctx: ExtraContext): Promise<void> {
+export async function addChapters(file: string, chapters: FileChapter[], format: 'mp4' | 'mov' | 'webm' | 'm4a' | 'mp3', ctx: ExtraContext): Promise<void> {
   if (chapters.length === 0) return;
   const meta = `${file}.chapters.txt`;
   const part = `${file}.chaptered`;
@@ -24,7 +24,8 @@ export async function addChapters(file: string, chapters: FileChapter[], format:
       // Picture and sound only: a chapter track already in the file would be copied as a second one.
       ...BASE, '-i', file, '-f', 'ffmetadata', '-i', meta, '-map', '0:v?', '-map', '0:a?', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy',
       // MP3: ID3v2.3 CHAP frames are what podcast apps read; MP4/M4A: the chapter track and Nero chapters, sound moved to the front for streaming.
-      ...(format === 'mp3' ? ['-id3v2_version', '3', '-f', 'mp3'] : ['-movflags', '+faststart', '-f', format === 'm4a' ? 'ipod' : 'mp4']),
+      // WebM: Matroska chapters.
+      ...(format === 'mp3' ? ['-id3v2_version', '3', '-f', 'mp3'] : format === 'webm' ? ['-f', 'webm'] : ['-movflags', '+faststart', '-f', format === 'm4a' ? 'ipod' : format]),
       part,
     ], ctx);
     fs.renameSync(part, file);
@@ -39,9 +40,10 @@ export async function addChapters(file: string, chapters: FileChapter[], format:
  * chapters copied, the SRT turned into MP4's own text format (mov_text, tx3g), which QuickTime, VLC, the
  * iOS and Android players and most TVs list under subtitles. ffmpeg marks the only text track as
  * enabled (MP4 has no way to say "present but off" that players agree on); whether it shows at once is
- * the player's choice. `language`: ISO 639-2 (subtitleFile.ts trackLanguage).
+ * the player's choice. `language`: ISO 639-2 (subtitleFile.ts trackLanguage). A MOV takes the same text track; a
+ * WebM takes WebVTT (`codec` and `container` from codecs.ts).
  */
-export async function addSubtitles(file: string, srt: string, language: string, ctx: ExtraContext): Promise<void> {
+export async function addSubtitles(file: string, srt: string, language: string, ctx: ExtraContext, codec = 'mov_text', container: 'mp4' | 'mov' | 'webm' = 'mp4'): Promise<void> {
   if (!srt.trim()) return;
   const subs = `${file}.subs.srt`;
   const part = `${file}.subtitled`;
@@ -49,8 +51,8 @@ export async function addSubtitles(file: string, srt: string, language: string, 
   try {
     await runFfmpeg([
       ...BASE, '-i', file, '-f', 'srt', '-i', subs, '-map', '0:v?', '-map', '0:a?', '-map', '1:0', '-map_metadata', '0', '-map_chapters', '0',
-      '-c', 'copy', '-c:s', 'mov_text', '-metadata:s:s:0', `language=${language}`, '-metadata:s:s:0', 'handler_name=Captions',
-      '-movflags', '+faststart', '-f', 'mp4', part,
+      '-c', 'copy', '-c:s', codec, '-metadata:s:s:0', `language=${language}`, '-metadata:s:s:0', 'handler_name=Captions',
+      ...(container === 'webm' ? ['-f', 'webm'] : ['-movflags', '+faststart', '-f', container]), part,
     ], ctx);
     fs.renameSync(part, file);
   } finally {

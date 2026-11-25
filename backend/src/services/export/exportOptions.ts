@@ -1,10 +1,11 @@
 import type { PlanSource } from './planTimeline';
 import { cleanCues, type FileCue } from '../../utils/subtitleFile';
+import { CODECS, DEFAULT_CODEC, DEFAULT_QUALITY, QUALITIES, type Codec, type Quality } from './codecs';
 
 /**
  * What an export may be asked for beyond its kind (POST /api/edits/:id/exports):
  * frame rate, a part of the edit, the frame of a still, a GIF's size and
- * frame rate, chapters and the preset it came from. Pure (checked by
+ * frame rate, chapters, the preset it came from, and a video's codec and quality. Pure (checked by
  * __checks__/export-range.check.ts). Every option is left out of the stored
  * export when it is the old behaviour (30 fps, the whole edit), so exports
  * started without them are made exactly as before.
@@ -41,7 +42,7 @@ export const allowsHighRate = (source: number | null): boolean => (source ?? 0) 
 
 /** Captions as files: `sidecar` writes SRT and VTT next to the file, `track` a subtitle track inside the MP4. `cues`: the editor's, EDITED seconds of the whole edit. */
 export interface SubtitleOptions { cues: FileCue[]; sidecar: boolean; track: boolean; language?: string }
-export interface ExportOptions { /** A timeline export copies the original media into it. */ withMedia?: boolean; fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; chapters?: boolean; preset?: string; subtitles?: SubtitleOptions }
+export interface ExportOptions { /** A timeline export copies the original media into it. */ withMedia?: boolean; fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; chapters?: boolean; preset?: string; subtitles?: SubtitleOptions; /** Video only (codecs.ts); absent: H.264, standard. */ codec?: Codec; quality?: Quality }
 type Kind = 'video' | 'audio' | 'tracks' | 'still' | 'gif' | 'timeline';
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -99,10 +100,27 @@ export function exportOptions(body: Record<string, unknown>, kind: Kind, lengthS
   if (kind === 'timeline' && body.withMedia === true) out.withMedia = true;
   if (body.chapters === true && (kind === 'video' || kind === 'timeline' || (kind === 'audio' && audioFormat !== 'wav'))) out.chapters = true;
   if (typeof body.preset === 'string' && (PRESETS as readonly string[]).includes(body.preset)) out.preset = body.preset;
+  const enc = encodingOf(body, kind);
+  if (typeof enc === 'string') return enc;
+  Object.assign(out, enc);
   const subtitles = subtitlesOf(body.subtitles, kind);
   if (typeof subtitles === 'string') return subtitles;
   if (subtitles) out.subtitles = subtitles;
   return out;
+}
+
+/**
+ * The codec and quality of a video (codecs.ts). Only a video export has them: a GIF, a still and separate tracks
+ * are always made the one way, so asking another codec for them is refused rather than quietly ignored. Nothing
+ * is stored for H.264 at standard quality, so those exports are made exactly as before.
+ */
+export function encodingOf(body: Record<string, unknown>, kind: Kind): { codec?: Codec; quality?: Quality } | string {
+  const codec = body.codec === undefined ? DEFAULT_CODEC : body.codec;
+  const quality = body.quality === undefined ? DEFAULT_QUALITY : body.quality;
+  if (!(CODECS as readonly unknown[]).includes(codec)) return 'Choose H.264, HEVC, ProRes or WebM.';
+  if (!(QUALITIES as readonly unknown[]).includes(quality)) return 'Choose Standard, High or Smaller file.';
+  if (kind !== 'video') return codec === DEFAULT_CODEC && quality === DEFAULT_QUALITY ? {} : 'Codec and quality are for video exports. Choose Video, or leave them as they are.';
+  return { ...(codec !== DEFAULT_CODEC ? { codec: codec as Codec } : {}), ...(quality !== DEFAULT_QUALITY ? { quality: quality as Quality } : {}) };
 }
 
 /**
@@ -126,5 +144,6 @@ function subtitlesOf(raw: unknown, kind: Kind): SubtitleOptions | null | string 
 /** What makes two requests the same export (the controller's activeKey): two different ones may run side by side. */
 export function optionsKey(o: ExportOptions): string {
   const key = [...(o.withMedia ? ['m'] : []), o.fps ?? '', o.range ? `${o.range.from}-${o.range.to}` : '', o.at ?? '', o.gifWidth ?? '', o.chapters ? 'ch' : ''].join(':');
-  return o.subtitles ? `${key}:cc${o.subtitles.sidecar ? 'f' : ''}${o.subtitles.track ? 't' : ''}` : key;
+  const coded = o.codec || o.quality ? `${key}:${o.codec ?? ''}-${o.quality ?? ''}` : key;
+  return o.subtitles ? `${coded}:cc${o.subtitles.sidecar ? 'f' : ''}${o.subtitles.track ? 't' : ''}` : coded;
 }

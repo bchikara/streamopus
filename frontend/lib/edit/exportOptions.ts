@@ -156,12 +156,70 @@ export function presetText(p: Preset, chaptersExist: boolean): string {
   return `Sets ${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}.${p.kind === 'video' && p.format ? ' Changing the canvas changes the edit, as the canvas buttons under the preview do.' : ''}`;
 }
 
-export interface Picked { kind: string; format: EditFormat; resolution: string; rate: RateChoice; audioFormat: string; loudness: string }
+/** `codec`: a video preset is an MP4 (H.264), so another codec means no preset is in effect. */
+export interface Picked { kind: string; format: EditFormat; resolution: string; rate: RateChoice; audioFormat: string; loudness: string; codec?: string }
 
 /** The preset the current choices amount to, if any (so the row shows which one is in effect). */
 export function presetOf(c: Picked): PresetId | null {
   const hit = PRESETS.find((p) => p.kind === c.kind && p.loudness === c.loudness && (p.kind === 'audio'
     ? p.audioFormat === c.audioFormat
-    : p.format === c.format && p.resolution === c.resolution && p.rate === c.rate));
+    : p.format === c.format && p.resolution === c.resolution && p.rate === c.rate && (c.codec ?? 'h264') === 'h264'));
   return hit?.id ?? null;
+}
+
+/**
+ * A video's codec and quality (backend services/export/codecs.ts). Research 2026-11-25: Premiere's and
+ * Resolve's delivery pages and Descript's export lead with H.264 and keep the rest one click away; HEVC halves
+ * the file and is what iPhones record; ProRes 422 is what editors hand between apps (Riverside and Descript
+ * offer it for editing in another app); WebM is the open web format. Quality is three plain words, as
+ * Descript's and Clipchamp's are, never a CRF number; sizes are said as ranges, because they depend on the footage.
+ */
+export type Codec = 'h264' | 'hevc' | 'prores' | 'vp9';
+export type Quality = 'standard' | 'high' | 'small';
+export const DEFAULT_CODEC: Codec = 'h264';
+export const DEFAULT_QUALITY: Quality = 'standard';
+
+export const CODECS: Array<{ id: Codec; label: string; ext: 'mp4' | 'mov' | 'webm'; hint: string }> = [
+  { id: 'h264', label: 'H.264', ext: 'mp4', hint: 'MP4 that plays everywhere. The right choice for uploading and sharing.' },
+  { id: 'hevc', label: 'HEVC', ext: 'mp4', hint: 'MP4 at about half the size for the same look. Plays on Apple devices, recent Windows and Android; some older players cannot open it.' },
+  { id: 'prores', label: 'ProRes', ext: 'mov', hint: 'ProRes 422 MOV with uncompressed sound, for finishing in Premiere, Resolve or Final Cut. Very large; not for uploading.' },
+  { id: 'vp9', label: 'WebM', ext: 'webm', hint: 'VP9 with Opus sound, the open web format. Plays in browsers; QuickTime and Apple Photos do not open it.' },
+];
+export const QUALITIES: Array<{ id: Quality; label: string }> = [{ id: 'standard', label: 'Standard' }, { id: 'high', label: 'High' }, { id: 'small', label: 'Smaller file' }];
+
+/** The codecs to offer: what the server says its ffmpeg can make (all four until it has answered), H.264 always. */
+export function codecsOffered(available: Codec[] | null): typeof CODECS {
+  return CODECS.filter((c) => c.id === DEFAULT_CODEC || !available || available.includes(c.id));
+}
+
+export const codecExt = (codec: Codec): string => CODECS.find((c) => c.id === codec)?.ext ?? 'mp4';
+
+/** One line under the quality choice. */
+export function qualityHint(codec: Codec, quality: Quality): string {
+  if (codec === 'prores') return quality === 'high' ? 'ProRes 422 HQ: for grading and heavy effects.' : quality === 'small' ? 'ProRes 422 LT: lighter, still fine for editing.' : 'ProRes 422: the usual editing master.';
+  return quality === 'high' ? 'Fewer compression marks, a larger file. For archiving or re-editing.' : quality === 'small' ? 'A smaller file with a little more softness. For quick shares and slow connections.' : 'Looks clean on every platform at a sensible size.';
+}
+
+/** Megabits per second at 1920 × 1080, 30 fps (ProRes: Apple's published rates for 422 LT / 422 / 422 HQ). */
+const MBPS: Record<Codec, Record<Quality, number>> = {
+  h264: { small: 3, standard: 6, high: 10 },
+  hevc: { small: 1.8, standard: 3.5, high: 6 },
+  vp9: { small: 1.8, standard: 3.5, high: 6 },
+  prores: { small: 102, standard: 147, high: 220 },
+};
+/** The sound's megabits per second: AAC 192k, PCM 48 kHz stereo 16-bit, Opus 160k. */
+const AUDIO_MBPS: Record<Codec, number> = { h264: 0.192, hevc: 0.192, vp9: 0.16, prores: 1.536 };
+
+const sizeText = (mb: number) => (mb >= 1000 ? `${(Math.round(mb / 100) / 10).toFixed(1).replace(/\.0$/, '')} GB` : `${mb < 1 ? Math.max(0.1, Math.round(mb * 10) / 10) : Math.round(mb)} MB`);
+
+/**
+ * About how big a video will be: a range, never a promise. ProRes is near constant (within a tenth either way);
+ * the others depend on how much moves, from half to one and a half times the usual rate.
+ */
+export function videoEstimate(seconds: number, pixels: number, fps: number, codec: Codec, quality: Quality): string {
+  const scale = (pixels / (1920 * 1080)) * (fps / 30);
+  const mbps = MBPS[codec][quality] * scale + AUDIO_MBPS[codec];
+  const mb = (mbps * Math.max(0, seconds)) / 8;
+  const [lo, hi] = codec === 'prores' ? [0.9, 1.1] : [0.5, 1.5];
+  return `about ${sizeText(mb * lo)} to ${sizeText(mb * hi)}`;
 }

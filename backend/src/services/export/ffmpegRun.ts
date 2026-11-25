@@ -128,21 +128,39 @@ export interface MediaProbe {
   /** `leadSec`: how long after the start of the file its sound starts (a picture file whose sound begins a little late). */
   audio?: { codec: string; channels: number; sampleRate: number; durationSec: number; leadSec: number };
 }
-interface ProbeStream { codec_type?: string; codec_name?: string; width?: number; height?: number; nb_frames?: string; r_frame_rate?: string; channels?: number; sample_rate?: string; duration?: string; start_time?: string }
+interface ProbeStream { codec_type?: string; codec_name?: string; width?: number; height?: number; nb_frames?: string; r_frame_rate?: string; channels?: number; sample_rate?: string; duration?: string; start_time?: string; tags?: { DURATION?: string } }
 
-/** What a file (local path or storage address) holds. Throws when it cannot be read. */
-export async function probeMedia(input: string): Promise<MediaProbe> {
+/** A stream's length: its own field, or Matroska/WebM's DURATION tag ("00:00:04.018000000"), which is where WebM keeps it. */
+function streamSec(s: ProbeStream | undefined): number {
+  const own = Number(s?.duration);
+  if (own > 0) return own;
+  const m = /^(\d+):(\d+):([\d.]+)$/.exec(s?.tags?.DURATION ?? '');
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+}
+
+/** Frames of the first picture stream counted packet by packet (WebM states no frame count; one VP9 packet is one frame). */
+async function countFrames(input: string): Promise<number> {
+  const { stdout } = await execFileAsync('ffprobe', ['-v', 'quiet', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', input], { timeout: 120_000 });
+  return Number(stdout.trim()) || 0;
+}
+
+/**
+ * What a file (local path or storage address) holds. Throws when it cannot be read. `made`: a file the export wrote
+ * itself (a chunk or the finished file): a WebM one has its frames counted and its sound's length read from its tags.
+ */
+export async function probeMedia(input: string, made = false): Promise<MediaProbe> {
   const { stdout } = await execFileAsync('ffprobe', [
-    '-v', 'error', '-show_entries', 'format=duration,start_time:stream=codec_type,codec_name,width,height,nb_frames,r_frame_rate,channels,sample_rate,duration,start_time', '-of', 'json', input,
+    '-v', 'error', '-show_entries', 'format=duration,start_time:stream=codec_type,codec_name,width,height,nb_frames,r_frame_rate,channels,sample_rate,duration,start_time:stream_tags=DURATION', '-of', 'json', input,
   ], { maxBuffer: 8 * 1024 * 1024, timeout: 120_000 });
   const parsed = JSON.parse(stdout) as { format?: { duration?: string; start_time?: string }; streams?: ProbeStream[] };
   const v = (parsed.streams ?? []).find((s) => s.codec_type === 'video');
   const a = (parsed.streams ?? []).find((s) => s.codec_type === 'audio');
   const [num, den] = (v?.r_frame_rate ?? '0/1').split('/').map(Number);
   const lead = Number(a?.start_time) - Number(parsed.format?.start_time);
+  const frames = v ? Number(v.nb_frames) || (made && v.tags?.DURATION ? await countFrames(input) : 0) : 0;
   return {
     durationSec: Number(parsed.format?.duration) || 0,
-    ...(v ? { video: { codec: String(v.codec_name), width: Number(v.width), height: Number(v.height), frames: Number(v.nb_frames) || 0, fps: den ? num / den : 0 } } : {}),
-    ...(a ? { audio: { codec: String(a.codec_name), channels: Number(a.channels) || 1, sampleRate: Number(a.sample_rate) || 0, durationSec: Number(a.duration) || 0, leadSec: Number.isFinite(lead) && lead > 0 ? lead : 0 } } : {}),
+    ...(v ? { video: { codec: String(v.codec_name), width: Number(v.width), height: Number(v.height), frames, fps: den ? num / den : 0 } } : {}),
+    ...(a ? { audio: { codec: String(a.codec_name), channels: Number(a.channels) || 1, sampleRate: Number(a.sample_rate) || 0, durationSec: made ? streamSec(a) : Number(a.duration) || 0, leadSec: Number.isFinite(lead) && lead > 0 ? lead : 0 } } : {}),
   };
 }

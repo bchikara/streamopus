@@ -1,14 +1,19 @@
 import mongoose from 'mongoose';
-import { Recording } from '../models/Project';
+import { Project, Recording } from '../models/Project';
+import { isUpload } from './mediaBin/rules';
 import { buildEditSource, sourceDuration, type EditSource, type OwnedRecording } from './editSource';
 import { sanitizeEditDoc, type EditDoc, type EditSourceRef, type SanitizedEdit } from '../utils/editSchema';
 
 /**
  * The other takes and added files an edit plays from (EditDoc.sources), and
- * the show's media bin. An edit may only use recordings of its own show: every
- * id the editor sends is checked against the edit's take's show here, so a
- * recording of another show or another account is never read, played or
- * exported. A file still being prepared (or one that failed) cannot be added
+ * the show's media bin. An edit may use recordings of any show of the account
+ * that owns the edit's take (the bin's "Other shows" adds a reference to one,
+ * nothing is copied): every id the editor sends is checked here against the
+ * shows of that owner, so a recording of another account is never read,
+ * played or exported. Playback (streamService validateAccess) already allows
+ * any track of the owner's shows, and the export reads sources through here.
+ * A recording deleted from its show later is left out (the editor says the
+ * source is gone). A file still being prepared (or one that failed) cannot be added
  * yet; once it can, it is used like any take.
  */
 
@@ -18,11 +23,19 @@ const RECORDING_FIELDS = 'projectId sessionId name duration audioOnly transcript
 const validIds = (ids: unknown[]): string[] => Array.from(new Set(ids.filter((x): x is string => typeof x === 'string' && mongoose.Types.ObjectId.isValid(x)))).slice(0, 60);
 const editable = (r: RecordingLean) => !r.prep || r.prep.editable === true;
 
-/** Recordings of the take's show among `ids`, editable ones only. The take's own show was already checked to be the caller's. */
+/** Every show of the account that owns the take's show (the take's own show first). */
+export async function ownerShows(main: Pick<OwnedRecording, 'projectId'>): Promise<mongoose.Types.ObjectId[]> {
+  const show = await Project.findById(main.projectId).select('userId').lean<{ userId: mongoose.Types.ObjectId }>();
+  if (!show) return [main.projectId];
+  const all = await Project.find({ userId: show.userId }).distinct('_id') as mongoose.Types.ObjectId[];
+  return [main.projectId, ...all.filter((id) => String(id) !== String(main.projectId))];
+}
+
+/** Recordings of the owner's shows among `ids`, editable ones only. The take's own show was already checked to be the caller's. */
 async function showRecordings(main: OwnedRecording, ids: unknown[]): Promise<RecordingLean[]> {
   const wanted = validIds(ids).filter((id) => id !== String(main._id));
   if (wanted.length === 0) return [];
-  const rows = await Recording.find({ _id: { $in: wanted }, projectId: main.projectId }).select(RECORDING_FIELDS).lean<RecordingLean[]>();
+  const rows = await Recording.find({ _id: { $in: wanted }, projectId: { $in: await ownerShows(main) } }).select(RECORDING_FIELDS).lean<RecordingLean[]>();
   return rows.filter(editable);
 }
 
@@ -72,6 +85,7 @@ export async function oneSource(main: OwnedRecording, recordingId: unknown): Pro
 export interface BinItem {
   id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; audioOnly: boolean;
   /** This edit's own take. */ own: boolean;
+  /** A file someone added (not a studio take): it can be renamed and removed from the bin. */ upload: boolean;
   /** A picture (services/stillRecording.ts): its size. */ still?: { width: number; height: number };
   /** preparing / editable / error (studio takes are editable once recorded). */ state: 'preparing' | 'editable' | 'error';
   progress?: number; error?: string;
@@ -85,15 +99,15 @@ function stateOf(r: RecordingLean): Pick<BinItem, 'state' | 'progress' | 'error'
   return { state: 'editable' };
 }
 
-/** Every take and added file of the edit's show, newest first, with what the bin shows for each. */
-export async function binOf(main: OwnedRecording): Promise<BinItem[]> {
-  const rows = await Recording.find({ projectId: main.projectId }).select(RECORDING_FIELDS).sort({ createdAt: -1 }).limit(300).lean<RecordingLean[]>();
+/** Every take and added file of a show (the edit's own unless another of the owner's is given), newest first, with what the bin shows for each. */
+export async function binOf(main: OwnedRecording, projectId: mongoose.Types.ObjectId = main.projectId): Promise<BinItem[]> {
+  const rows = await Recording.find({ projectId }).select(RECORDING_FIELDS).sort({ createdAt: -1 }).limit(300).lean<RecordingLean[]>();
   return Promise.all(rows.map(async (r) => {
     const s = stateOf(r);
     return {
       id: String(r._id), name: r.name, duration: s.state === 'editable' ? await sourceDuration(r) : r.duration ?? 0,
       createdAt: (r.createdAt ?? new Date(0)).toISOString(), thumbnail: Boolean(r.thumbnail), audioOnly: Boolean(r.audioOnly),
-      own: String(r._id) === String(main._id), ...(r.still ? { still: { width: r.still.width, height: r.still.height } } : {}), ...s,
+      own: String(r._id) === String(main._id), upload: isUpload(r), ...(r.still ? { still: { width: r.still.width, height: r.still.height } } : {}), ...s,
     };
   }));
 }

@@ -50,5 +50,23 @@ t('row words: still and GIF', X.settingsText(row({ kind: 'still', format: 'png',
 t('export again keeps rate, part and chapters', JSON.stringify(X.bodyOf(X.choiceOf(row({ fps: 25, range: { from: 1, to: 5 }, chapters: [{ start: 0, title: 'a' }] })))) === '{"kind":"video","resolution":"1080p","fps":25,"range":{"from":1,"to":5},"chapters":true}');
 t('export again keeps a GIF and a still', JSON.stringify(X.bodyOf(X.choiceOf(row({ kind: 'gif', format: 'gif', fps: 10, gifWidth: 640 })))) === '{"kind":"gif","fps":10,"gifWidth":640}' && JSON.stringify(X.bodyOf(X.choiceOf(row({ kind: 'still', format: 'png', at: 3 })))) === '{"kind":"still","resolution":"1080p","at":3}');
 
+// Codec and quality
+t('H.264 standard is not sent (the body of before)', JSON.stringify(X.bodyOf({ ...base, rate: 30, codec: 'h264', quality: 'standard' })) === '{"kind":"video","resolution":"1080p"}');
+t('another codec and quality are sent for video', JSON.stringify(X.bodyOf({ ...base, rate: 30, codec: 'prores', quality: 'high' })) === '{"kind":"video","resolution":"1080p","codec":"prores","quality":"high"}');
+t('a codec never goes with a GIF or audio', !('codec' in X.bodyOf({ ...base, kind: 'gif', codec: 'vp9' })) && !('codec' in X.bodyOf({ ...base, kind: 'audio', codec: 'hevc' })));
+t('row words name the codec and quality', X.settingsText(row({ format: 'mov', codec: 'prores', quality: 'high' })) === 'Video · 1080p · MOV · ProRes · High' && X.settingsText(row({ codec: 'hevc' })) === 'Video · 1080p · MP4 · HEVC');
+t('export again keeps the codec', JSON.stringify(X.bodyOf(X.choiceOf(row({ format: 'webm', codec: 'vp9', quality: 'small' })))) === '{"kind":"video","resolution":"1080p","codec":"vp9","quality":"small"}');
+t('codecs offered: all until the server answers, H.264 always', O.codecsOffered(null).length === 4 && JSON.stringify(O.codecsOffered(['prores']).map((c) => c.id)) === '["h264","prores"]' && O.codecsOffered([]).length === 1);
+t('file type per codec', O.codecExt('h264') === 'mp4' && O.codecExt('hevc') === 'mp4' && O.codecExt('prores') === 'mov' && O.codecExt('vp9') === 'webm');
+const est = (codec, q, sec = 600) => O.videoEstimate(sec, 1920 * 1080, 30, codec, q);
+const mbOf = (s) => { const m = /to ([\d.]+) (MB|GB)$/.exec(s); return m ? Number(m[1]) * (m[2] === 'GB' ? 1000 : 1) : NaN; };
+t('estimates are ranges', /^about [\d.]+ (MB|GB) to [\d.]+ (MB|GB)$/.test(est('h264', 'standard')), est('h264', 'standard'));
+t('ProRes is far larger than H.264; HEVC smaller', mbOf(est('prores', 'standard')) > 10 * mbOf(est('h264', 'standard')) && mbOf(est('hevc', 'standard')) < mbOf(est('h264', 'standard')));
+t('smaller < standard < high', mbOf(est('vp9', 'small')) < mbOf(est('vp9', 'standard')) && mbOf(est('vp9', 'standard')) < mbOf(est('vp9', 'high')));
+t('ten minutes of ProRes 422 at 1080p30 is about 11 GB', /about (9|10)(\.\d)? GB to 1[1-3](\.\d)? GB/.test(est('prores', 'standard')), est('prores', 'standard'));
+t('4K is about four times 1080p', Math.abs(mbOf(O.videoEstimate(60, 3840 * 2160, 30, 'h264', 'high')) / mbOf(O.videoEstimate(60, 1920 * 1080, 30, 'h264', 'high')) - 4) < 0.3);
+t('another codec means no preset is in effect', O.presetOf({ kind: 'video', format: 'portrait', resolution: '1080p', rate: 30, audioFormat: 'mp3', loudness: '-14', codec: 'prores' }) === null);
+t('quality words per codec', /HQ/.test(O.qualityHint('prores', 'high')) && /LT/.test(O.qualityHint('prores', 'small')) && /smaller file/i.test(O.qualityHint('h264', 'small')));
+
 if (fail) { console.log(`${fail} failed`); process.exit(1); }
 console.log('export-options: all passed');
