@@ -32,7 +32,10 @@ async function guestWithPhoto(guest: Page): Promise<void> {
   await field.getByLabel('Choose a photo for your tile').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG });
   await expect(field.getByRole('button', { name: 'Change photo' })).toBeVisible({ timeout: 30_000 });
   await expect(field.locator('img')).toHaveAttribute('src', /\/api\/user\/avatar\/[0-9a-f-]{36}\.jpg$/);
-  await guestLeavesGreenRoom(guest, { withoutDevices: true });
+  // Chrome's fake camera is already allowed, so the green room offers Join now; the camera goes off in the studio.
+  await guestLeavesGreenRoom(guest);
+  await guest.getByRole('button', { name: 'Turn off your camera' }).click({ timeout: 60_000 });
+  await expect(guest.getByRole('button', { name: 'Turn on your camera' })).toBeVisible({ timeout: 15_000 });
 }
 
 test('a guest photo added in the green room shows on their camera-off tile for the host', async ({ page: host, browser }) => {
