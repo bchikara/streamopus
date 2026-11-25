@@ -19,7 +19,7 @@ export interface IUser extends Document {
   passwordResetToken?: string;
   passwordResetExpires?: Date;
   /** Which notification kinds also arrive by email (models/Notification.ts); in-app always shows them. */
-  notificationPrefs?: { email: string[] };
+  notificationPrefs?: { email: string[]; emailOff?: string[] };
   useCase?: string;
   teamSize?: string;
   // Social media links
@@ -106,6 +106,7 @@ const userSchema = new Schema<IUser>(
     },
     notificationPrefs: {
       email: { type: [String], default: [] },
+      emailOff: { type: [String], default: undefined },
     },
     useCase: {
       type: String,

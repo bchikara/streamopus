@@ -1,0 +1,114 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isFailure, openReview, reviewComments, type Failure, type ReviewInfo } from '@/lib/review/api';
+import { placeFromServer, threadsOf } from '@/lib/review/anchors';
+import { reviewerKey, saveName, savedName } from '@/lib/review/reviewer';
+import type { CommentSet, Moment } from '@/lib/review/types';
+import { tapeFontVars } from '../fonts';
+import { BTN_SECONDARY } from '../ui';
+import { CommentComposer } from './CommentComposer';
+import { CommentThreads, type ThreadActions } from './CommentThreads';
+import { ReviewPlayer, type ReviewPlayerHandle } from './ReviewPlayer';
+
+/**
+ * The page behind a review link (/review/<token>). Frame.io's and Loom's
+ * review: the video on the left, the comments beside it, no account wall.
+ * Someone without an account types a name once (kept in this browser) and
+ * comments at the player's time; they can remove their own comments. A view
+ * only link shows the comments without a box. A turned-off or expired link
+ * says so in one calm line.
+ */
+
+const POLL_MS = 20_000;
+
+function Closed({ title, line }: { title: string; line: string }) {
+  return (
+    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
+      <div className="mx-auto max-w-[560px] px-5 py-24 text-center" data-testid="review-closed">
+        <p className="font-tape-display text-[26px] font-medium tracking-[-0.02em]">{title}</p>
+        <p className="mt-2 text-[15px] text-[#4A4E55]">{line}</p>
+      </div>
+    </div>
+  );
+}
+
+function useReview(token: string) {
+  const key = useMemo(() => (typeof window === 'undefined' ? null : reviewerKey()), []);
+  const [info, setInfo] = useState<ReviewInfo | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [problem, setProblem] = useState('');
+  const load = useCallback(async () => {
+    const r = await openReview(token, key);
+    if (isFailure(r)) { setFailure(r); return; }
+    setFailure(null);
+    setInfo(r);
+  }, [token, key]);
+  useEffect(() => {
+    void load();
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, POLL_MS);
+    return () => window.clearInterval(id);
+  }, [load]);
+  const apply = useCallback(async (p: Promise<CommentSet | Failure>): Promise<boolean> => {
+    const r = await p;
+    if (isFailure(r)) { setProblem(r.error); if (r.status === 410) setFailure(r); return false; }
+    setProblem('');
+    setInfo((cur) => (cur ? { ...cur, ...r } : cur));
+    return true;
+  }, []);
+  return { key, info, failure, problem, apply };
+}
+
+export function ReviewPage({ token }: { token: string }) {
+  const { key, info, failure, problem, apply } = useReview(token);
+  const player = useRef<ReviewPlayerHandle>(null);
+  const [name, setName] = useState('');
+  const [focus, setFocus] = useState<string | null>(null);
+  const [, setT] = useState(0);
+  useEffect(() => { setName(savedName()); setFocus(new URLSearchParams(window.location.search).get('comment')); }, []);
+  const onTime = useCallback((sec: number) => setT(sec), []);
+  const threads = useMemo(() => threadsOf(info?.comments ?? [], placeFromServer), [info?.comments]);
+  const asName = info?.me ? info.me.name ?? 'You' : name.trim();
+  const actions: ThreadActions = {
+    reply: (parentId, body) => apply(reviewComments.post(token, key, asName, body, { parentId })),
+    resolve: async (id, resolved) => { await apply(reviewComments.resolve(token, key, id, resolved)); },
+    remove: async (id) => { await apply(reviewComments.remove(token, key, id)); },
+  };
+  const now = () => { player.current?.pause(); return player.current?.time() ?? 0; };
+  const send = async (body: string, m: Moment | null) => {
+    if (!info?.me) saveName(name);
+    return apply(reviewComments.post(token, key, asName, body, m ?? { at: now() }));
+  };
+
+  if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error} />;
+  if (failure && failure.status === 404) return <Closed title="This review link is not valid" line="Check that the whole link was copied, or ask for a new one." />;
+  return (
+    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
+      <header className="flex items-center gap-3 border-b border-[#E3E5E8] px-5 py-3">
+        <span className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-bold">Cue</span>
+        <h1 className="min-w-0 truncate text-[16px] font-semibold" data-testid="review-title">{info?.title ?? 'Review'}</h1>
+        {info && <span className="ml-auto shrink-0 text-[13px] text-[#6B6F76]">{info.access === 'comment' ? 'You can comment' : 'View only'}{info.expiresAt ? ` · until ${new Date(info.expiresAt).toLocaleDateString()}` : ''}</span>}
+      </header>
+      {!info && !failure && <p className="px-5 py-16 text-center text-[15px] text-[#6B6F76]">Opening the review…</p>}
+      {!info && failure && (
+        <div className="px-5 py-16 text-center">
+          <p className="text-[15px]">{failure.error}</p>
+          <button type="button" onClick={() => window.location.reload()} className={`mt-4 ${BTN_SECONDARY}`}>Try again</button>
+        </div>
+      )}
+      {info && (
+        <main className="mx-auto grid max-w-[1280px] gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <ReviewPlayer ref={player} video={info.media.video} audio={info.media.audio} onTime={onTime} />
+          <aside className="space-y-4" data-testid="review-comments">
+            <h2 className="text-[15px] font-semibold">Comments</h2>
+            {info.can.comment
+              ? <CommentComposer people={info.people} now={now} askName={info.me ? undefined : { value: name, onChange: setName }} placeholder="Comment at the player's time" onSend={send} />
+              : <p className="rounded-[14px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]">This link is for watching. Ask the owner for a link that allows comments.</p>}
+            {problem && <p role="status" className="text-[13px] text-[#C42A14]">{problem}</p>}
+            <CommentThreads threads={threads} people={info.people} canComment={info.can.comment && Boolean(asName)} actions={actions} onSeek={(sec) => player.current?.seek(sec)} focus={focus} />
+          </aside>
+        </main>
+      )}
+    </div>
+  );
+}

@@ -14,6 +14,7 @@ import { SessionMoments } from './SessionMoments';
 import { SessionTranscript } from './SessionTranscript';
 import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
+import { TakeReview } from './TakeReview';
 import { canEdit, length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
 import { PrepStatus } from './PrepNote';
 import { MultitrackSync } from './MultitrackSync';
@@ -28,7 +29,7 @@ import { SessionSkeleton } from '../states/Skeleton';
  * not shown. Research: docs/APP_STRUCTURE_RESEARCH.md.
  */
 
-type Mode = 'overview' | 'transcript' | 'files' | 'moments';
+type Mode = 'overview' | 'transcript' | 'files' | 'moments' | 'review';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: string; onTake: (id: string) => void }) {
@@ -84,10 +85,13 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
 
 export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const { item, status, setItem, q } = useSessionDetail(sessionKey);
-  const [mode, setMode] = useState<Mode>('overview');
   // `?take=<id>` opens the session on that take (the editor's back link returns to the take being edited).
-  const asked = useSearchParams().get('take') ?? '';
+  const params = useSearchParams();
+  const asked = params.get('take') ?? '';
   const [takeId, setTakeId] = useState(asked);
+  // A review link or comment notification opens the Review tab (?review=1, ?comment=<id>).
+  const askedComment = params.get('comment');
+  const [mode, setMode] = useState<Mode>(params.get('review') || askedComment ? 'review' : 'overview');
   const take = item?.takes.find((t) => t.id === takeId) ?? item?.takes[0];
   const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
   const waiting = item?.clips.filter((c) => c.status === 'suggested').length ?? 0;
@@ -96,6 +100,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
     { id: 'transcript', label: 'Transcript' },
     { id: 'files', label: 'Files' },
     { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
+    { id: 'review', label: 'Review' },
   ];
 
   return (
@@ -131,6 +136,12 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
+              {mode === 'review' && take && (
+                <>
+                  <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
+                  <TakeReview key={take.id} take={take} focus={askedComment} />
+                </>
+              )}
               {mode === 'moments' && <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} />}
             </div>
           </>

@@ -64,6 +64,7 @@ const KEEP = (
       <li><strong>Name-only guest accounts:</strong> deleted after 90 days without use, unless they appear in a recording.</li>
       <li><strong>A guest&apos;s tile photo:</strong> removed a day after it was added, or sooner when the guest removes it.</li>
       <li><strong>Notifications:</strong> 90 days.</li>
+      <li><strong>Review comments and review links:</strong> comments stay as long as the recording or edit they are on. Someone commenting through a review link without an account gives only a name, stored on their comments. A review link is deleted 30 days after it is turned off or expires.</li>
       <li><strong>Download links in a data export:</strong> 7 days.</li>
       <li><strong>Unfinished uploads:</strong> 7 days after the last activity (1 day for parts of a live take).</li>
       <li><strong>Sign-ins:</strong> end after 30 days without use. Password reset links last 1 hour, email verification links 24 hours.</li>
