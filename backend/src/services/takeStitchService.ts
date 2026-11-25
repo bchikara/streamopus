@@ -32,6 +32,8 @@ export interface SegmentProbe {
   durationSec: number;
   video?: { codec: string; width: number; height: number };
   audio?: { codec: string; sampleRate: number; channels: number };
+  /** The file's video and audio streams in container order, e.g. "video,audio". */
+  order?: string;
 }
 
 export interface StitchedTake {
@@ -106,6 +108,7 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
   return {
     path: filePath,
     durationSec,
+    order: streams.map((s) => s.codec_type).filter((t) => t === 'video' || t === 'audio').join(','),
     video: v ? { codec: String(v.codec_name), width: Number(v.width), height: Number(v.height) } : undefined,
     audio: a ? { codec: String(a.codec_name), sampleRate: Number(a.sample_rate), channels: Number(a.channels) } : undefined,
   };
@@ -131,11 +134,32 @@ function copyContainer(probe: SegmentProbe): { ext: string; mimeType: string } {
   return isMp4Family ? { ext: 'm4a', mimeType: 'audio/mp4' } : { ext: 'webm', mimeType: 'audio/webm' };
 }
 
+/**
+ * Chrome's WebM muxer adds tracks in the order their first frames arrive, so one
+ * segment can hold video then audio and the next audio then video. The concat
+ * demuxer joins streams by index, which would pour one segment's sound into the
+ * other's picture (the output then stops at the first segment). When the orders
+ * differ, every segment is remuxed (no re-encode) to video first, then audio.
+ */
+async function inOneStreamOrder(probes: SegmentProbe[], workDir: string, ext: string): Promise<string[]> {
+  if (new Set(probes.map((p) => p.order ?? '')).size <= 1) return probes.map((p) => p.path);
+  return mapLimit(probes, PROBE_CONCURRENCY, async (p) => {
+    const out = path.join(workDir, `ordered-${uuidv4()}.${ext}`);
+    await execFileAsync(
+      'ffmpeg',
+      ['-hide_banner', '-loglevel', 'error', '-y', '-i', p.path, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', out],
+      { maxBuffer: FFMPEG_MAX_BUFFER },
+    );
+    return out;
+  });
+}
+
 async function stitchByCopy(probes: SegmentProbe[], workDir: string, soundOnly = false): Promise<{ outputPath: string; mimeType: string }> {
   const { ext, mimeType } = copyContainer(probes[0]);
   const listPath = path.join(workDir, 'segments.txt');
+  const paths = await inOneStreamOrder(probes, workDir, ext);
   // Concat-demuxer list syntax: single quotes, with embedded quotes escaped as '\''.
-  fs.writeFileSync(listPath, probes.map((p) => `file '${p.path.replace(/'/g, "'\\''")}'`).join('\n'));
+  fs.writeFileSync(listPath, paths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join('\n'));
   const outputPath = path.join(workDir, `take.${ext}`);
   await execFileAsync(
     'ffmpeg',

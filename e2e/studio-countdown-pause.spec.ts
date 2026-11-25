@@ -114,7 +114,7 @@ test('pause and resume: everyone sees Paused, a late joiner too, ending while pa
   await host.waitForTimeout(3_000);
   await host.getByRole('button', { name: /^Stop/ }).first().click();
 
-  // About 12 s recorded of about 25 s on the wall: the paused stretches are not in the tracks.
+  // About 17 s recorded of about 35 s on the wall: the paused stretches are not in the tracks.
   const { status, tracks } = await savedTracks(started);
   expect(status).toBe('ready');
   const video = tracks.filter((t) => t.type === 'video');
@@ -122,7 +122,7 @@ test('pause and resume: everyone sees Paused, a late joiner too, ending while pa
   const g = video.find((t) => t.name === 'E2E Guest');
   expect(h && g, JSON.stringify(tracks)).toBeTruthy();
   expect(h!.duration, JSON.stringify(tracks)).toBeGreaterThan(9);
-  expect(h!.duration, JSON.stringify(tracks)).toBeLessThan(18);
+  expect(h!.duration, JSON.stringify(tracks)).toBeLessThan(24);
   expect(Math.abs(h!.duration - g!.duration), JSON.stringify(tracks)).toBeLessThan(1.5);
 
   const pauses = JSON.parse(mongo(`const r=db.recordings.find({sessionId:ObjectId("${E2E.sessionId}"),createdAt:{$gt:new Date(${started})}}).sort({createdAt:-1}).limit(1).toArray()[0]; print(JSON.stringify((r&&r.pauses)||[]))`)) as Array<{ atSec: number; durationSec: number }>;

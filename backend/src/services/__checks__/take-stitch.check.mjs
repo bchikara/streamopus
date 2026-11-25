@@ -12,7 +12,9 @@
 //   - the `concat:` protocol really does drop segments on WebM (so the
 //     duration guard is load-bearing, not decorative);
 //   - mismatched segments (resolution change, a segment without audio) are
-//     re-encoded into one frame size with continuous audio.
+//     re-encoded into one frame size with continuous audio;
+//   - segments with the same streams in a different order are still joined by
+//     copy without losing the second one.
 
 import { execSync } from 'child_process';
 import fs from 'fs';
@@ -188,6 +190,23 @@ console.log('\n10. lossless WAV segments (as PcmRecorder writes them: 48 kHz 16-
   const gapped = await svc.stitchTakeSegments([w1, w2], [0, 4000]);
   ok('a lost stretch is filled and the file stays lossless', gapped.mimeType === 'audio/wav' && codecOf(gapped.outputPath) === 'pcm_s16le' && near(gapped.durationSec, 7, 0.1), `${gapped.mimeType} ${codecOf(gapped.outputPath)} ${gapped.durationSec}`);
   svc.removeStitchOutput(gapped.outputPath);
+}
+
+console.log('\n11. segments whose streams come in a different order (Chrome muxes whichever frame arrives first)');
+{
+  const o1 = webm('o1.webm', { secs: 3 });
+  const o2 = path.join(work, 'o2.webm');
+  execSync(`ffmpeg -hide_banner -loglevel error -y -f lavfi -i sine=frequency=440:duration=4 -f lavfi -i testsrc=size=640x360:rate=30:duration=4 -map 0:a -map 1:v -c:a libopus -c:v libvpx -b:v 400k -deadline realtime -cpu-used 8 -f webm pipe:1 > "${o2}"`, { shell: '/bin/sh' });
+  ok('the second segment really is audio first', streamsOf(o2)[0].codec_type === 'audio');
+  ok('probe reports the stream order', (await svc.probeSegment(o2)).order === 'audio,video' && (await svc.probeSegment(o1)).order === 'video,audio');
+  // ffmpeg's own WebM happens to concat fine here; Chrome's (opus first frame at 0, vp9 at 0.005) did not:
+  // a real paused take came out 8.3 s of 17.2 s before the segments were put in one order.
+  const t = await svc.stitchTakeSegments([o1, o2], [0, 3000]);
+  const s = streamsOf(t.outputPath);
+  ok('still joined by copy', t.mode === 'copy', t.mode);
+  ok('keeps both segments (~7s)', near(t.durationSec, 7, 0.5), `got ${t.durationSec}`);
+  ok('one video and one audio stream', s.filter((x) => x.codec_type === 'video').length === 1 && s.filter((x) => x.codec_type === 'audio').length === 1, JSON.stringify(s));
+  svc.removeStitchOutput(t.outputPath);
 }
 
 console.log('\n7. empty input is refused');
