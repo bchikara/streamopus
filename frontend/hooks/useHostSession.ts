@@ -19,6 +19,8 @@ import { leaveWarning } from '@/lib/recording/uploadProgress';
 import { uploadProgressStore } from '@/lib/recording/uploadProgressStore';
 import { hostTrackMissing } from '@/lib/recording/takeTrigger';
 import { logger } from '@/lib/logger';
+import { useTakeClock } from '@/lib/studio/takeControlStore';
+import { useTakeControls } from '@/hooks/useTakeControls';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import type { ParticipantTimeoutPayload } from '@/types/studio-events';
@@ -271,7 +273,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   // Producers run the recording but are never recorded themselves (off camera).
   const producerRecording = (start: boolean) => {
     if (start) {
-      if (takeMustWait()) return;
       const recordingId = `rec-${Date.now()}-${resolveUserId(user) ?? 'producer'}`;
       socket?.emit('start-recording', {
         sessionId, recordingId,
@@ -282,9 +283,10 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     }
   };
 
-  const handleStartRecording = async () => {
-    if (role === 'producer') { producerRecording(true); return; }
+  // Starts the take now; Record runs it after the countdown (hooks/useTakeControls.ts).
+  const startTakeNow = async () => {
     if (takeMustWait()) return;
+    if (role === 'producer') { producerRecording(true); return; }
     setIsRecordingTransitioning(true);
     try {
       // Audio only: the mic alone, whatever the camera is doing (lib/recording/takeStreams.ts).
@@ -308,11 +310,19 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error('[Host] Failed to start recording:', error);
-      showEnhancedError(error, 'Start Recording', () => handleStartRecording());
+      showEnhancedError(error, 'Start Recording', () => void startTakeNow());
     } finally {
       setIsRecordingTransitioning(false);
     }
   };
+
+  const takeControls = useTakeControls({
+    socket, sessionId, startNow: startTakeNow, mustWait: takeMustWait,
+    takeId: () => roomRecordingIdRef.current ?? recordingOrchestrator.getRecordingTakeId(),
+  });
+  const handleStartRecording = takeControls.begin;
+  // The room's clock with pauses left out, the same for everyone; falls back to this tab's own timer.
+  const takeClock = useTakeClock();
 
   const handleStopRecording = async () => {
     if (role === 'producer') { producerRecording(false); return; }
@@ -339,9 +349,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
   return {
     user, userLoading, isJoined, error,
-    isRecording, selfRecording, recordingDuration, isRecordingTransitioning, currentRecording,
+    isRecording, selfRecording, recordingDuration: takeClock ?? recordingDuration, isRecordingTransitioning, currentRecording,
     qualitySettings, recordingState, recordingSettings, updateRecordingSettings,
-    handleStartRecording, handleStopRecording, handleEndSession,
+    handleStartRecording, handleStopRecording, handleEndSession, takeControls,
     participants, localStream, localMicStream, localScreenStream,
     isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing: isScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,

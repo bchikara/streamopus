@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { recordingModeStore, useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { programRecordingStore, useProgramRecordingOn } from '@/lib/studio/programRecordingStore';
+import { countdownSetting, DEFAULT_COUNTDOWN_SEC, useCountdownSeconds } from '@/lib/studio/countdownSetting';
 
 /**
  * Recording options beside the Record button: "Also save the finished show"
@@ -106,6 +107,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
   const [open, setOpen] = useState(false);
   const { on, saving, change } = useRecordProgram(sessionId, onShowToast);
   const audio = useAudioOnlySwitch(sessionId, onShowToast);
+  const countdown = useCountdownSeconds();
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -155,6 +157,13 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
               on={audio.on}
               disabled={audio.saving || isRecording}
               onChange={(next) => void audio.change(next)}
+            />
+            <SwitchRow
+              title="Countdown before recording"
+              note={`${DEFAULT_COUNTDOWN_SEC}, 2, 1 on everyone\u2019s screen when you press Record, so nobody is caught mid-sentence. You can cancel it.`}
+              on={countdown > 0}
+              disabled={false}
+              onChange={(next) => countdownSetting.set(next ? DEFAULT_COUNTDOWN_SEC : 0)}
             />
             <SwitchRow
               title="Also save the finished show"

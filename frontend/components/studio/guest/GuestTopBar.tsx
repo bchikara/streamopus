@@ -10,6 +10,7 @@ import { selfUploadLine } from '@/lib/recording/uploadProgress';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
+import { useTakeControl } from '@/lib/studio/takeControlStore';
 import type { Place } from '@/lib/studio/routing';
 import { clock, guestStatus } from '@/lib/studio/statusLine';
 
@@ -31,12 +32,23 @@ function RecordingStatus({ recording, live, place, durationMs }: { recording: bo
   const health = useCaptureHealth();
   const upload = useMyUpload();
   const audioOnly = useAudioOnly();
+  const { paused } = useTakeControl();
   if (recording && health.state === 'stalled') {
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
   // After a take, their own upload replaces the line until it is safe to close (backstage says it there instead).
   if (!recording && place !== 'backstage' && selfUploadLine(upload)) return <MyUploadLine />;
-  const st = guestStatus({ place, recording, live, audioOnly });
+  const st = guestStatus({ place, recording, live, audioOnly, paused });
+  if (st.tone === 'paused') {
+    // Paused for everyone (the host paused the take): calm, no red, the clock held where it stopped.
+    return (
+      <span role="status" aria-live="polite" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-semibold tabular-nums">
+        <span className="h-2.5 w-2.5 shrink-0 rounded-[2px] border-x-[3px] border-black" aria-hidden="true" />
+        <span>{st.text}</span>
+        {durationMs > 0 && <span className="font-medium text-[#4A4E55] max-sm:hidden">{clock(durationMs)}</span>}
+      </span>
+    );
+  }
   if (st.tone === 'recording') {
     // Offline or low on storage mid-take: a calm note beside the pill (recording carries on).
     const note = recording && selfUploadLine(upload) ? <MyUploadLine className="max-w-[360px]" /> : null;

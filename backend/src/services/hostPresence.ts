@@ -4,6 +4,7 @@ import SessionStateService from './SessionStateService';
 import { stopProgramRecording } from './programRecording';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
+import { endTakeOnSession } from './takeControl';
 import { hostDropOutcome } from '../utils/producerControl';
 
 /**
@@ -135,14 +136,9 @@ export function tellJoiner(socket: Socket, sessionId: string): void {
 export async function stopTakeForEveryone(io: Server, sessionId: string): Promise<void> {
   const session = await Session.findById(sessionId);
   if (!session?.recordingActive) return;
-  const recordingId = session.activeRecordingId || '';
-  session.recordingActive = false;
-  session.recordingEndTime = new Date();
-  session.activeRecordingId = undefined;
-  session.recordingQuality = undefined;
-  await session.save();
+  const recordingId = await endTakeOnSession(session);
   await stopProgramRecording(sessionId);
-  io.to(room(sessionId)).emit('recording-stopped', { sessionId, recordingEndTime: session.recordingEndTime.getTime(), recordingId });
+  io.to(room(sessionId)).emit('recording-stopped', { sessionId, recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(), recordingId });
 }
 
 async function graceOver(io: Server, sessionId: string): Promise<void> {

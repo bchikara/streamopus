@@ -3,6 +3,7 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takeStatusFor } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
+import { takePausesOf } from '../services/takeControl';
 import { missingSegmentIndexes, parseLost, stillExpected, type LostMap } from '../services/takeGaps';
 import { logger } from '../utils/logger';
 
@@ -92,6 +93,8 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
 
     const name = typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim().slice(0, 200) : 'Recording';
     const startedAt = Number.isFinite(req.body?.startedAt) ? Number(req.body.startedAt) : undefined;
+    const sessionId = anchor.sessionId ? String(anchor.sessionId) : undefined;
+    const pauses = await takePausesOf(sessionId, clientId);
     const data = {
       recordingClientId: clientId,
       userId: String(userId),
@@ -101,7 +104,8 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       streams,
       ...(Object.keys(lost).length ? { lost } : {}),
       startedAt,
-      audioOnly: await isAudioOnlyTake(anchor.sessionId ? String(anchor.sessionId) : undefined, clientId),
+      audioOnly: await isAudioOnlyTake(sessionId, clientId),
+      ...(pauses.length ? { pauses } : {}),
     };
     // Registered before the job runs, so the Recording stays "processing" until
     // every participant who declared a take has been assembled.

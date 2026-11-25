@@ -12,6 +12,8 @@ import {
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { RecordOptions } from '@/components/studio/RecordOptions';
+import { RecordPauseButton } from '@/components/studio/RecordPauseButton';
+import { useTakeControl } from '@/lib/studio/takeControlStore';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
@@ -79,6 +81,10 @@ const PHONE_SHEET = 'max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(s
 
 function GuestRecIndicator({ isRecording }: { isRecording: boolean }) {
   const audioOnly = useAudioOnly();
+  const { paused } = useTakeControl();
+  if (isRecording && paused) {
+    return <span role="status" aria-live="polite" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[13px] font-semibold">Paused</span>;
+  }
   return (
     <span role="status" aria-live="polite" className={`items-center gap-2 rounded-full border-[1.5px] px-3 py-2 text-[13px] font-semibold ${isRecording ? 'inline-flex border-black bg-[#FF3B1F] text-white' : 'hidden border-black/15 text-[#4A4E55] sm:inline-flex'}`}>
       <span className={`h-2 w-2 rounded-full ${isRecording ? 'animate-pulse bg-white' : 'bg-black/30'}`} aria-hidden="true" />
@@ -102,6 +108,13 @@ interface StudioControlBarProps {
   recordingDuration: number;
   onStartRecording: () => void;
   onStopRecording: () => void;
+  /** A countdown before the take is on screen: Record becomes Cancel. */
+  counting?: boolean;
+  onCancelCountdown?: () => void;
+  /** The room has the take paused; Pause / Resume beside Stop when these are given. */
+  paused?: boolean;
+  onPause?: () => void;
+  onResume?: () => void;
   /** Flag this moment of the take (host and producers, while recording). */
   onMark?: () => void;
   markCount?: number;
@@ -325,12 +338,22 @@ export function StudioControlBar(p: StudioControlBarProps) {
       <div className="flex max-w-full items-center gap-1.5 rounded-[28px] border-2 border-black bg-white px-2.5 py-2 shadow-[0_4px_0_0_#000] max-sm:gap-1 max-sm:px-2 sm:items-end sm:gap-3.5 sm:px-5 sm:pb-2 sm:pt-2.5 [@media(max-height:480px)]:items-center [@media(max-height:480px)]:py-1.5">
         {p.canRecord ? (
           <div className="flex items-center gap-2 self-center max-sm:gap-1 sm:pb-3 [@media(max-height:480px)]:pb-0">
+            {!p.isRecording && p.counting && p.onCancelCountdown ? (
+              <button type="button" onClick={p.onCancelCountdown} title="Cancel the countdown (Esc)"
+                className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black bg-white px-4 text-[14px] font-semibold text-black hover:bg-[#F6F7F8] max-sm:px-3 ${FOCUS}`}>
+                Cancel
+              </button>
+            ) : (
             <button type="button" onClick={p.isRecording ? p.onStopRecording : p.onStartRecording} disabled={p.isRecordingTransitioning}
               title={p.isRecordingTransitioning ? 'One moment' : p.isRecording ? 'Stop recording' : 'Start recording'}
               className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 max-sm:px-3 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>
               {p.isRecording ? <span className="h-3 w-3 rounded-[3px] bg-[#FF3B1F]" aria-hidden="true" /> : <span className="h-3 w-3 rounded-full bg-white" aria-hidden="true" />}
               {p.isRecordingTransitioning ? <span className="max-sm:hidden">One moment…</span> : p.isRecording ? <span><span className="max-sm:hidden">Stop · </span>{clock(p.recordingDuration)}</span> : <span className="max-sm:hidden">Record</span>}
             </button>
+            )}
+            {p.isRecording && p.onPause && p.onResume && (
+              <RecordPauseButton paused={Boolean(p.paused)} disabled={p.isRecordingTransitioning} onPause={p.onPause} onResume={p.onResume} />
+            )}
             {p.isRecording && p.onMark && (
               <button type="button" onClick={p.onMark} title="Mark this moment (K)" aria-label={`Mark this moment. ${p.markCount ?? 0} marked so far`}
                 className={`relative inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 text-[14px] font-semibold tabular-nums text-black hover:bg-[#F6F7F8] max-sm:w-11 max-sm:justify-center max-sm:px-0 ${FOCUS}`}>

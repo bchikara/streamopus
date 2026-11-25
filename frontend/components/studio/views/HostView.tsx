@@ -37,6 +37,7 @@ import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModa
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
 import { StudioTopBar } from '@/components/studio/StudioTopBar';
+import { RecordCountdown } from '@/components/studio/RecordCountdown';
 import { ScriptEditorPanel } from '@/components/studio/ScriptEditorPanel';
 import { SidebarIconRail, type StudioPanel } from '@/components/studio/SidebarIconRail';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
@@ -114,7 +115,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const {
     user, isJoined, error,
     isRecording, recordingDuration, isRecordingTransitioning,
-    handleStartRecording, handleStopRecording,
+    handleStartRecording, handleStopRecording, takeControls,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing, toggleCamera, toggleMic: rawToggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare, contextStopScreenShare,
@@ -290,6 +291,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 isCameraOn={isCameraOn}
               />
               <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
+              <RecordCountdown onCancel={canRun ? takeControls.cancel : undefined} />
               {programOn && liveScene?.active && <SlideControls scene={liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
               {programOn && liveScene?.active ? (
                 <ProgramStage
@@ -362,6 +364,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
             onToggleSelfView={isProducer ? undefined : () => setSelfViewHidden((v) => !v)}
             onStartRecording={handleStartRecording}
             onStopRecording={handleStopRecording}
+            counting={takeControls.counting}
+            onCancelCountdown={takeControls.cancel}
+            paused={takeControls.paused}
+            onPause={canRun ? takeControls.pause : undefined}
+            onResume={canRun ? takeControls.resume : undefined}
             onMark={canRun ? marks.mark : undefined}
             markCount={marks.count}
             isMicOn={isMicOn}

@@ -6,6 +6,7 @@ import { attachTake, recordHostConsent } from '../../services/recordingConsent';
 import { blockingTake, waitingMessage } from '../../utils/recordingConsent';
 import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
 import { rememberAudioOnlyTake } from '../../services/recordingMode';
+import { endTakeOnSession, resetTakeControl, takeControlPayload } from '../../services/takeControl';
 import { roleIn, runsSession } from './access';
 
 /**
@@ -24,6 +25,8 @@ export function recordingSyncPayload(session: ISession, sessionId: string) {
     recommendedQuality: session.recordingQuality || { videoQuality: '1080p', audioQuality: 'high' },
     // The session's mode cannot change during a take, so this is the running take's mode too.
     audioOnly: Boolean(session.audioOnly),
+    // Paused, earlier pauses and a running countdown, so a joiner shows "Paused" or the right number (services/takeControl.ts).
+    ...takeControlPayload(session),
   };
 }
 
@@ -33,7 +36,7 @@ export function recordingSyncPayload(session: ISession, sessionId: string) {
  * who is on stage. The host's own record is made by the caller once the take
  * may start: starting a take in their session is their agreement.
  */
-async function consentGate(session: ISession, sessionId: string): Promise<{ ids: string[]; names: string[]; stage: string[] }> {
+export async function consentGate(session: ISession, sessionId: string): Promise<{ ids: string[]; names: string[]; stage: string[] }> {
   const state = await readStageState(sessionId);
   const stage = state?.stage ?? [];
   const ids = blockingTake(stage, state?.needConsent ?? []);
@@ -71,6 +74,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
 
       session.recordingActive = true;
       session.recordingStartTime = new Date();
+      resetTakeControl(session);
       session.activeRecordingId = recordingId;
       session.recordingQuality = recommendedQuality;
       await session.save();
@@ -91,6 +95,8 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         recommendedQuality,
         recordingId,
         audioOnly,
+        // The server's clock now, so every device places the take's start on its own clock.
+        serverNow: Date.now(),
       });
 
       // The finished show, when the host asked for it. Its outcome goes to the whole room so every
@@ -110,16 +116,13 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       const session = await Session.findById(sessionId);
       if (!session) return;
 
-      session.recordingActive = false;
-      session.recordingEndTime = new Date();
-      session.activeRecordingId = undefined;
-      session.recordingQuality = undefined;
-      await session.save();
+      // An open pause closes here: ending while paused keeps everything before the pause.
+      await endTakeOnSession(session);
       await stopProgramRecording(sessionId);
 
       io.to(`studio:${sessionId}`).emit('recording-stopped', {
         sessionId,
-        recordingEndTime: session.recordingEndTime.getTime(),
+        recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(),
         recordingId,
       });
     } catch (error) {

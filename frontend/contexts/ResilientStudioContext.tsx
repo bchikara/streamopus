@@ -20,6 +20,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useRecordingModeSync } from '@/hooks/useRecordingModeSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
+import { useTakeControlSync } from '@/hooks/useTakeControlSync';
 import { useStudioSocketRejoin } from '@/hooks/useStudioSocketRejoin';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect, type CaptureQuality } from '@/lib/streaming/LiveKitManager';
 import { useRecording } from '@/contexts/RecordingContext';
@@ -350,6 +351,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   });
 
   useRecordingModeSync(socket, sessionId, showToast);
+  // Countdown and pause state for every role, and this browser's recorder pausing with the room.
+  useTakeControlSync(socket, sessionId);
   useGuestRecordingTrigger({
     socket,
     role,
