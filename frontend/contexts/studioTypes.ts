@@ -30,6 +30,8 @@ export interface StudioParticipant {
   connectionState: string;
   reconnectingSince?: number;
   connectionQuality?: ConnectionQuality;
+  /** Photo shown on their tile while the camera is off (LiveKit metadata); null for initials. */
+  photo?: string | null;
 }
 
 export interface GlobalAudioSetting {

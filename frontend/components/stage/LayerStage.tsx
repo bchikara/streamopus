@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
+import { TilePhoto } from '@/components/studio/TilePhoto';
 import { ChromaDefs, filterStyles } from './filters';
 import { SeatDrag, type SeatControls } from './SeatDrag';
 import { CANVAS } from '@/lib/stage/vertical';
@@ -101,7 +102,7 @@ function PersonView({ p, brand, nameTag, scale, fit = 'cover', k = 1, mirror = f
     <div className="relative h-full w-full overflow-hidden" style={{ background: brand.colors.surface, boxShadow: [ring, frame].filter(Boolean).join(', ') || 'none' }}>
       {p.stream && p.cameraOn
         ? <div className="h-full w-full" style={{ transform: flipped ? 'scaleX(-1)' : undefined }}><Video stream={p.stream} fit={objectFit} position={`${flipped ? 100 - (p.fx ?? 50) : p.fx ?? 50}% ${p.fy ?? 50}%`} /></div>
-        : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square place-items-center rounded-full font-semibold" style={{ width: `${scale * 0.22}cqw`, background: accent, color: brand.colors.background, fontSize: `${scale * 0.09}cqw`, fontFamily: brandFont('@heading', brand) }}>{p.name.charAt(0).toUpperCase()}</span></div>}
+        : <div className="grid h-full w-full place-items-center"><span data-testid="stage-avatar" className="grid aspect-square place-items-center overflow-hidden rounded-full font-semibold" style={{ width: `${scale * 0.22}cqw`, background: accent, color: brand.colors.background, fontSize: `${scale * 0.09}cqw`, fontFamily: brandFont('@heading', brand) }}><TilePhoto src={p.photo} fallback={p.name.charAt(0).toUpperCase()} /></span></div>}
       {nameTag && <NameTag name={p.name} brand={brand} scale={scale} k={k} />}
     </div>
   );

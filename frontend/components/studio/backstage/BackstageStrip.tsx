@@ -96,6 +96,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
               name={p.userName}
               device={statuses[p.userId]?.device}
               stream={p.stream}
+              photo={p.photo}
               camOn={p.isCameraOn}
               micLevel={statuses[p.userId]?.micLevel ?? 0}
               checks={deviceChecks(statuses[p.userId], p.connectionQuality, now, uploads[p.userId])}

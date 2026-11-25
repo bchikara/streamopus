@@ -9,6 +9,7 @@ import { newLayer } from '@/lib/stage/scene';
 import { fontsHref, type Brand } from '@/lib/stage/brand';
 import { LayerStage, type StageMode } from './LayerStage';
 import { SceneTransition } from './SceneTransition';
+import { TilePhoto } from '@/components/studio/TilePhoto';
 
 /**
  * Draws the stage: what viewers of the stream see. The same component renders
@@ -42,7 +43,7 @@ function Tile({ tile, rect, look, seats }: { tile: StageTile; rect: Rect; look: 
       <SeatDrag seat={tile.key} controls={seats}>
       {tile.stream && tile.cameraOn
         ? <div className="h-full w-full" style={{ transform: tile.flip ? 'scaleX(-1)' : undefined }}><Video stream={tile.stream} fit={tile.fit === 'fit' ? 'contain' : 'cover'} position={`${tile.flip ? 100 - (tile.fx ?? 50) : tile.fx ?? 50}% ${tile.fy ?? 50}%`} /></div>
-        : <div className="grid h-full w-full place-items-center"><span className="grid aspect-square w-[22%] place-items-center rounded-full font-semibold" style={{ background: look.accent, color: '#0B0A0A', fontSize: `${rect.w * 0.09}cqw` }}>{tile.name.charAt(0).toUpperCase()}</span></div>}
+        : <div className="grid h-full w-full place-items-center"><span data-testid="stage-avatar" className="grid aspect-square w-[22%] place-items-center overflow-hidden rounded-full font-semibold" style={{ background: look.accent, color: '#0B0A0A', fontSize: `${rect.w * 0.09}cqw` }}><TilePhoto src={tile.photo} fallback={tile.name.charAt(0).toUpperCase()} /></span></div>}
       {look.nameTags && (
         <span className="absolute flex items-center" style={{ left: '3%', bottom: '5%', gap: '0.4cqw', padding: '0.35cqw 0.8cqw', borderRadius: '0.5cqw', background: 'rgba(11,10,10,0.72)', color: '#fff', fontSize: `${Math.max(1, rect.w * 0.028)}cqw`, fontWeight: 600 }}>
           <span style={{ width: '0.3cqw', alignSelf: 'stretch', background: look.accent, borderRadius: '0.2cqw' }} />

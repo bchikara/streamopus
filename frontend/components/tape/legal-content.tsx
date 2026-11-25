@@ -28,7 +28,7 @@ const COLLECT = (
   <>
     <ul>
       <li><strong>Account details:</strong> your name, email address and password. Passwords are stored only as a one-way hash. If you sign in with Google or GitHub we receive your name, email and profile picture from them. Optional: a profile photo, a bio and social links.</li>
-      <li><strong>Guest accounts:</strong> a guest who joins through a link without an account gives only a name. Cue makes a name-only guest account for them so they can rejoin the session.</li>
+      <li><strong>Guest accounts:</strong> a guest who joins through a link without an account gives only a name. Cue makes a name-only guest account for them so they can rejoin the session. They may also add a photo for their video tile.</li>
       <li><strong>Recordings:</strong> the audio, video and screen tracks recorded of you and your guests, files you upload, and what Cue makes from them: transcripts, translations, chapters, clips, edits, exports, titles and descriptions.</li>
       <li><strong>Sessions:</strong> titles, schedules, the email addresses you invite, who joined and in which role, studio chat, and the result of each person&apos;s camera and mic check (camera on, mic on, headphones, upload speed).</li>
       <li><strong>Recording consent:</strong> when someone agrees to be recorded, the session, the exact words they saw, the time, the takes they were in, and the country our network provider reports. Never the IP address.</li>
@@ -62,6 +62,7 @@ const KEEP = (
     <ul>
       <li><strong>Your account, recordings, shows, sessions and their chat:</strong> until you delete them or your account.</li>
       <li><strong>Name-only guest accounts:</strong> deleted after 90 days without use, unless they appear in a recording.</li>
+      <li><strong>A guest&apos;s tile photo:</strong> removed a day after it was added, or sooner when the guest removes it.</li>
       <li><strong>Notifications:</strong> 90 days.</li>
       <li><strong>Download links in a data export:</strong> 7 days.</li>
       <li><strong>Unfinished uploads:</strong> 7 days after the last activity (1 day for parts of a live take).</li>

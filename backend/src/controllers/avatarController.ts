@@ -5,6 +5,8 @@ import multer from 'multer';
 import User from '../models/User';
 import { deleteObject, getPresignedDownloadUrl, uploadDirect } from '../services/r2Service';
 import { logger } from '../utils/logger';
+import { pushTilePhoto } from '../services/tilePhotoSync';
+import { AVATAR_FILE as NAME, AVATAR_PATH as PATH } from '../utils/tilePhoto';
 
 /**
  * Profile photos. The browser crops and shrinks the photo to a square first;
@@ -14,8 +16,6 @@ import { logger } from '../utils/logger';
  */
 
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-const PATH = '/api/user/avatar/';
-const NAME = /^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/;
 
 export const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }).single('file');
 
@@ -42,6 +42,7 @@ export const uploadAvatar = async (req: Request, res: Response): Promise<void> =
     user.picture = `${PATH}${name}`;
     await user.save();
     await removeOld(before);
+    void pushTilePhoto(String(user._id), user.picture).catch((e: Error) => logger.warn('Tile photo not pushed', { error: e.message }));
     res.status(201).json({ success: true, picture: user.picture });
   } catch (error) {
     logger.error('Avatar upload failed', error as Error);
@@ -56,6 +57,7 @@ export const removeAvatar = async (req: Request, res: Response): Promise<void> =
     await removeOld(user.picture);
     user.picture = undefined;
     await user.save();
+    void pushTilePhoto(String(user._id), null).catch((e: Error) => logger.warn('Tile photo not pushed', { error: e.message }));
     res.json({ success: true });
   } catch (error) {
     logger.error('Avatar remove failed', error as Error);

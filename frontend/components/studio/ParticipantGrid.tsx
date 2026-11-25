@@ -6,6 +6,7 @@ import { VideoTile } from '@/components/studio/VideoTile';
 import { HiddenAudioPlayer } from '@/components/studio/HiddenAudioPlayer';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
+import { useMyTilePhoto } from '@/components/studio/TilePhoto';
 
 interface ParticipantTile {
   id: string;
@@ -22,6 +23,8 @@ interface ParticipantTile {
   originalParticipantId?: string;
   /** Remote people only: their user id, for stage actions. */
   userId?: string;
+  /** Photo for the camera-off tile. */
+  photo?: string | null;
 }
 
 interface ParticipantGridProps {
@@ -56,6 +59,7 @@ export function ParticipantGrid({
 }: ParticipantGridProps) {
   const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
   const [carouselPage, setCarouselPage] = useState(0);
+  const myPhoto = useMyTilePhoto();
 
   const hasScreenAudio = (stream: MediaStream | null) => {
     const tracks = stream?.getAudioTracks() || [];
@@ -71,6 +75,7 @@ export function ParticipantGrid({
     ...(showSelf ? [{
       id: 'local',
       name: user?.name || 'Host',
+      photo: myPhoto,
       stream: localStream,
       isCameraOn,
       isMicOn,
@@ -89,6 +94,7 @@ export function ParticipantGrid({
       id: p.socketId || p.userId || 'unknown',
       userId: p.userId,
       name: p.userName || 'Guest',
+      photo: p.photo ?? null,
       stream: p.stream,
       screenStream: null,
       isCameraOn: p.isCameraOn,

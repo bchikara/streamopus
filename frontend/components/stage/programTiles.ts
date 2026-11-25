@@ -6,16 +6,16 @@ import type { StageTile, StageScreen } from './SceneRenderer';
 export interface ProgramInput {
   onStage: Map<string, StudioParticipant>;
   stageOrder: string[];
-  me: { id: string; name: string; stream: MediaStream | null; cameraOn: boolean; onStage: boolean };
+  me: { id: string; name: string; stream: MediaStream | null; cameraOn: boolean; onStage: boolean; photo?: string | null };
   hostId: string;
   looks?: Record<string, SeatLook>;
 }
 
 export function programTiles({ onStage, stageOrder, me, hostId, looks = {} }: ProgramInput): StageTile[] {
   return stageOrder.flatMap((id) => {
-    if (id === me.id) return me.onStage ? [{ key: id, name: me.name, stream: me.stream, cameraOn: me.cameraOn, host: id === hostId, ...looks[id] }] : [];
+    if (id === me.id) return me.onStage ? [{ key: id, name: me.name, photo: me.photo ?? null, stream: me.stream, cameraOn: me.cameraOn, host: id === hostId, ...looks[id] }] : [];
     const p = onStage.get(id);
-    return p ? [{ key: id, name: p.userName, stream: p.stream, cameraOn: p.isCameraOn, host: id === hostId, ...looks[id] }] : [];
+    return p ? [{ key: id, name: p.userName, photo: p.photo ?? null, stream: p.stream, cameraOn: p.isCameraOn, host: id === hostId, ...looks[id] }] : [];
   });
 }
 

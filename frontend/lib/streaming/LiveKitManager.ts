@@ -7,6 +7,7 @@
 import { apiOrigin } from '@/lib/api-config';
 import { readStudioSound } from '@/lib/prefs/studioSound';
 import { IdentityChangedError } from '@/lib/studio/identityGuard';
+import { readPhoto, readRole } from '@/lib/studio/participantMeta';
 import {
   DisconnectReason,
   Room,
@@ -50,16 +51,8 @@ export interface ParticipantStream {
   isSpeaking: boolean;
   isCameraEnabled: boolean;
   isMicEnabled: boolean;
-}
-
-function readRole(metadata: string | undefined): ParticipantStream['role'] {
-  if (!metadata) return null;
-  try {
-    const role: unknown = (JSON.parse(metadata) as { role?: unknown }).role;
-    return role === 'host' || role === 'producer' || role === 'guest' ? role : null;
-  } catch {
-    return null;
-  }
+  /** The photo their tile shows while the camera is off (server-written metadata, lib/studio/participantMeta). */
+  photo: string | null;
 }
 
 /** Should this client receive `identity`'s audio or video? */
@@ -489,6 +482,11 @@ export class LiveKitManager {
       if (participant instanceof RemoteParticipant) this.updateParticipantStream(participant);
     });
 
+    // A role change or a new photo rewrites the metadata.
+    room.on(RoomEvent.ParticipantMetadataChanged, (_old, participant: Participant) => {
+      if (participant instanceof RemoteParticipant) this.updateParticipantStream(participant);
+    });
+
     room.on(RoomEvent.ConnectionQualityChanged, (quality: ConnectionQuality, participant: Participant) => {
       this.callbacks.onConnectionQualityChanged(participant.identity, quality);
     });
@@ -581,6 +579,7 @@ export class LiveKitManager {
       identity: participant.identity,
       name: participant.name || participant.identity,
       role: readRole(participant.metadata),
+      photo: readPhoto(participant.metadata),
       cameraStream: toMediaStream(cameraPub),
       screenStream: toMediaStream(screenPub),
       audioStream: toMediaStream(micPub),
