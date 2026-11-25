@@ -35,7 +35,7 @@ interface ParticipantsSidebarProps {
 /** Row-sized ui.ts buttons; 44 px tall on phones. */
 const SMALL = '!px-3 !py-1 !text-[13px] max-sm:min-h-11';
 
-function Person({ name, sub, badge, micOn, camOn, hand, you, ask }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void } }) {
+function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void }; offStage?: boolean }) {
   return (
     <li className="flex items-center gap-3 px-3 py-2.5">
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black text-[14px] font-semibold ${you ? 'bg-[#C7F000]' : 'bg-white'}`}>{name.charAt(0).toUpperCase() || 'G'}</span>
@@ -48,8 +48,11 @@ function Person({ name, sub, badge, micOn, camOn, hand, you, ask }: { name: stri
       </div>
       {hand && <Hand size={16} aria-label="Hand raised" />}
       {ask && !micOn && <button type="button" onClick={ask.onAsk} disabled={ask.asked} aria-label={ask.asked ? `${name} can unmute now` : `Ask ${name} to unmute`} className={`${BTN_SECONDARY} ${SMALL} shrink-0`}>{ask.asked ? 'Asked' : 'Ask to unmute'}</button>}
+      {/* A producer's mic is push-to-talk and they have no camera: no red "muted" for them, it is their normal state. */}
+      {offStage ? <span className={`grid h-7 w-7 place-items-center rounded-full ${micOn ? 'bg-[#C7F000] text-black' : 'text-black/40'}`} aria-label={micOn ? 'Talking' : 'Listening'}>{micOn ? <Mic size={15} /> : <MicOff size={15} />}</span> : <>
       <span className={`grid h-7 w-7 place-items-center rounded-full ${micOn ? 'text-black' : 'bg-[#FF3B1F] text-white'}`} aria-label={micOn ? 'Mic on' : 'Muted'}>{micOn ? <Mic size={15} /> : <MicOff size={15} />}</span>
       <span className="grid h-7 w-7 place-items-center text-black/60" aria-label={camOn ? 'Camera on' : 'Camera off'}>{camOn ? <Video size={15} /> : <VideoOff size={15} />}</span>
+      </>}
     </li>
   );
 }
@@ -72,7 +75,12 @@ export function ParticipantsSidebar({
 }: ParticipantsSidebarProps) {
   // Non-modal: you check who is here while running the show, so the room stays
   // usable. Invite lives in the top bar; it is repeated only in the empty state.
-  const people = Array.from(participants.values());
+  const everyone = Array.from(participants.values());
+  // Descript's People tab: producers sit under "Not recorded", so everyone can see who is listening.
+  const people = everyone.filter((p) => p.role !== 'producer');
+  const producers = everyone.filter((p) => p.role === 'producer');
+  const meProducer = role === 'producer';
+  const myName = user?.name || (isHost ? 'Host' : 'You');
   // Host and producers both invite (server: controllers/inviteController.ts).
   const runs = isHost || role === 'producer';
   return (
@@ -110,16 +118,26 @@ export function ParticipantsSidebar({
         <HandQueue participants={participants} canRun={runs} onMuteAll={onMuteAll} />
 
         <ul aria-label="In the room" className={LIST_CARD}>
-          <Person you name={user?.name || (isHost ? 'Host' : 'You')} sub={role === 'producer' ? 'Off stage · not recorded' : user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} />
+          {!meProducer && <Person you name={myName} sub={user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} />}
           {people.map((p) => (
             <Person key={p.userId} name={p.userName || 'Guest'} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand}
               ask={guestRules && !guestRules.rules.unmute && (p.role ?? 'guest') === 'guest' ? { asked: guestRules.mayUnmute.includes(p.userId), onAsk: () => guestRules.onAskUnmute(p.userId) } : undefined} />
           ))}
         </ul>
 
+        {(meProducer || producers.length > 0) && (
+          <section aria-label="Not recorded" className="space-y-2" data-testid="people-not-recorded">
+            <p className="px-1 text-[13px] font-semibold">Not recorded</p>
+            <ul className={LIST_CARD}>
+              {meProducer && <Person you offStage name={myName} sub="Producer · not recorded" badge="producer" micOn={false} camOn={false} />}
+              {producers.map((p) => <Person key={p.userId} offStage name={p.userName || 'Producer'} sub="Producer · not recorded" badge="producer" micOn={p.isMicOn} camOn={false} />)}
+            </ul>
+          </section>
+        )}
+
         {guestRules && <GuestRulesCard rules={guestRules.rules} onChange={guestRules.onChange} />}
 
-        {people.length === 0 && (
+        {everyone.length === 0 && (
           <div className="px-4 py-6 text-center">
             <Users className="mx-auto h-7 w-7 text-black/30" />
             <p className="mt-2 text-[14px] text-[#4A4E55]">{runs ? 'Nobody else is here yet.' : 'Waiting for others to join…'}</p>

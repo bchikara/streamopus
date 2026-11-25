@@ -9,7 +9,7 @@ import { useRecording } from '@/contexts/RecordingContext';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
 
 /**
  * The studio's top line (docs/redesign/STUDIO_RESEARCH.md). Users' top
@@ -139,11 +139,9 @@ export function StudioTopBar(p: StudioTopBarProps) {
               <span className="h-2 w-2 animate-pulse rounded-full bg-current" aria-hidden="true" />
               {live.failing ? <>Live<span className="max-sm:hidden"> · {live.failing} of {live.destinations} failing</span><span className="sm:hidden"> · failing</span></> : <>Live<span className="max-sm:hidden"> · {live.destinations} {live.destinations === 1 ? 'destination' : 'destinations'}</span></>}
             </button>
-          ) : p.isHost ? (
-            <button type="button" onClick={p.onLiveStream} aria-label="Go live" className={`${BTN_SECONDARY} max-sm:min-h-11`}><Radio size={15} /><span className="max-sm:hidden">Go live</span></button>
           ) : p.canRun && (
-            // Producers: going live uses the host's destinations and stream keys, so it stays with the host (StreamYard's producer seat); they still see the state.
-            <span className={`${CHIP} hidden sm:inline-block`} title="The host starts the stream. You see here when it is live.">Not live</span>
+            // Producers go live too, with the host's saved setups and only while the host is in (components/studio/producer/ProducerLivePanel.tsx).
+            <button type="button" onClick={p.onLiveStream} aria-label="Go live" title={p.isHost ? 'Go live' : 'Go live with the host’s setup (while the host is in the studio)'} className={`${BTN_SECONDARY} max-sm:min-h-11`}><Radio size={15} /><span className="max-sm:hidden">Go live</span></button>
           )}
           <div ref={menuRef} className="relative">
             <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] max-sm:h-11 max-sm:w-11 ${FOCUS}`}>
@@ -162,8 +160,8 @@ export function StudioTopBar(p: StudioTopBarProps) {
 
       {live.dropped && (
         <div role="alert" className="relative z-20 mx-5 flex max-sm:mx-3 flex-wrap items-center gap-3 rounded-[16px] border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[14px] font-medium text-white sm:mx-6">
-          <span className="flex-1">Your stream stopped. Viewers are no longer seeing the show.{!p.isHost && ' Ask the host to go live again.'}</span>
-          {p.isHost && <button type="button" onClick={() => { live.dismiss(); p.onLiveStream(); }} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] font-semibold`}>Go live again</button>}
+          <span className="flex-1">Your stream stopped. Viewers are no longer seeing the show.</span>
+          {p.canRun && <button type="button" onClick={() => { live.dismiss(); p.onLiveStream(); }} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] font-semibold`}>Go live again</button>}
           <button type="button" onClick={live.dismiss} className={`rounded-full px-2 py-1 text-[13px] underline ${FOCUS}`}>Dismiss</button>
         </div>
       )}

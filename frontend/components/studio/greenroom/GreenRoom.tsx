@@ -327,7 +327,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             {/* Producers (Riverside's producer seat, StreamYard's producer mode): off stage, never recorded. */}
             {userRole === 'producer' && (
               <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
-                <span className="font-semibold">You run the show from off stage.</span> Viewers never see you and you are not recorded. The host and other producers hear you; a guest sees and hears you only when you talk to them privately.
+                <span className="font-semibold">You run the show from off stage.</span> Your camera stays off and you are never recorded or heard on the stream. Hold the talk button (or Space) to talk to the host, one person, or everyone in the studio. Everyone sees you listed as not recorded.
               </p>
             )}
             {sessionData?.session.audioOnly && userRole !== 'producer' && (

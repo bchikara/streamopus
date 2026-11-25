@@ -11,10 +11,13 @@ import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
 import { guestSources } from '../services/guestPermissions';
 import { guestCanOf } from '../services/stageState';
 import { guestLiveView } from '../services/liveView';
+import { hostConnected } from '../services/hostPresence';
+import { hostSetupGroups, type CanvasGroup } from '../services/hostSetups';
+import { mayStartStream } from '../utils/producerControl';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { AccessToken } = await import('livekit-server-sdk');
+    const { AccessToken, TrackSource } = await import('livekit-server-sdk');
     const { roomName, participantName, name } = req.body;
     if (!roomName) {
       res.status(400).json({ error: 'roomName is required' });
@@ -42,7 +45,8 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       ttl: '6h',
     });
     // A guest's grant leaves out the screen while the host has screen sharing off for guests.
-    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session)) : [];
+    // Producers publish only the push-to-talk mic: never a camera or a screen (owner decision 2026-11-24).
+    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session)) : access.role === 'producer' ? [TrackSource.MICROPHONE] : [];
     at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(canPublishSources.length ? { canPublishSources } : {}) });
     const token = await at.toJwt();
 
@@ -57,59 +61,69 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
   }
 };
 
+type Canvas = 'landscape' | 'portrait' | 'square';
+/** 'portrait' = the 9:16 version at 1080x1920 (TikTok, Reels, Shorts); 'square' = 1:1 at 1080x1080. */
+const CANVAS: Record<Exclude<Canvas, 'landscape'>, { layout: string; width: number; height: number }> = {
+  portrait: { layout: 'portrait', width: 1080, height: 1920 },
+  square: { layout: 'square', width: 1080, height: 1080 },
+};
+
+/** One egress for one canvas. Cue's own renderer (stage only, branded) when configured; LiveKit's grid otherwise. */
+async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string): Promise<{ egressId: string; status: unknown }> {
+  const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
+  const canvas = format === 'landscape' ? null : CANVAS[format];
+  const { apiKey, apiSecret, host } = livekitConfig();
+  const info = await new EgressClient(host, apiKey, apiSecret).startRoomCompositeEgress(room, new StreamOutput({ urls: streamUrls }), {
+    layout: canvas?.layout ?? 'stage',
+    ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
+    ...(canvas ? { encodingOptions: new EncodingOptions({ width: canvas.width, height: canvas.height, framerate: 30, videoBitrate: 4500, audioBitrate: 128 }) } : {}),
+  });
+  logger.info('LiveKit egress started', { roomName: room, egressId: info.egressId, format });
+  await openStreamRun(info.egressId, room, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
+  return { egressId: info.egressId, status: info.status };
+}
+
+/** Typed destinations (host) or one of the host's saved setups (host or producer), as push targets per canvas. */
+async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown }, hostId: string): Promise<CanvasGroup[] | string> {
+  if (typeof body.setupId === 'string' && body.setupId) {
+    return (await hostSetupGroups(hostId, body.setupId)) ?? 'That setup has no destinations, or it is not the host’s.';
+  }
+  if (!Array.isArray(body.destinations) || body.destinations.length === 0) return 'roomName and destinations are required';
+  const format: Canvas = body.format === 'portrait' || body.format === 'square' ? body.format : 'landscape';
+  return [{ format, destinations: body.destinations as CanvasGroup['destinations'] }];
+}
+
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
-    const { roomName, destinations, format } = req.body as {
-      roomName: string;
-      destinations: Array<{ url: string; streamKey: string }>;
-      /** 'portrait' = the 9:16 version at 1080x1920 (TikTok, Reels, Shorts); 'square' = 1:1 at 1080x1080. */
-      format?: string;
-    };
-    const canvas = format === 'portrait' ? { layout: 'portrait', width: 1080, height: 1920 } : format === 'square' ? { layout: 'square', width: 1080, height: 1080 } : null;
-
-    if (!roomName || !destinations?.length) {
-      res.status(400).json({ error: 'roomName and destinations are required' });
-      return;
-    }
-    const access = await findSessionRole(String(roomName), req.user?.userId);
-    if (access?.role !== 'host' && access?.role !== 'producer') {
-      res.status(403).json({ error: 'Only the host or a producer can start a stream' });
-      return;
-    }
+    const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown };
+    if (!body.roomName) { res.status(400).json({ error: 'roomName and destinations are required' }); return; }
+    const access = await findSessionRole(String(body.roomName), req.user?.userId);
+    const role = access?.role ?? null;
+    const room = access ? String(access.session._id) : '';
+    // Producers go live only with the host's saved setups and only while the host is in the studio (utils/producerControl.ts).
+    const verdict = mayStartStream({ role, hostPresent: role === 'producer' ? await hostConnected(room) : true, usesHostSetup: typeof body.setupId === 'string' && Boolean(body.setupId) });
+    if (!verdict.ok || !access) { res.status(verdict.ok ? 403 : verdict.status).json({ error: verdict.ok ? 'Only the host or a producer can start a stream' : verdict.message }); return; }
 
     // Streams are billed to the session's host.
     const hostId = String(access.session.userId);
     const refused = await refuseStream(hostId);
-    if (refused) {
-      res.status(402).json({ error: refused, limit: 'stream' });
-      return;
-    }
+    if (refused) { res.status(402).json({ error: refused, limit: 'stream' }); return; }
 
-    const streamUrls = streamTargets(destinations);
-    if (!streamUrls) {
+    const groups = await canvasGroups(body, hostId);
+    if (typeof groups === 'string') { res.status(400).json({ error: groups }); return; }
+    const targets = groups.map((g) => ({ format: g.format, urls: streamTargets(g.destinations) }));
+    if (targets.some((t) => !t.urls)) {
       res.status(400).json({ error: 'Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).' });
       return;
     }
-    const room = String(access.session._id);
 
     await syncStageToRoom(room);
-    const { apiKey, apiSecret, host } = livekitConfig();
-    const egressClient = new EgressClient(host, apiKey, apiSecret);
-
-    // Cue's own renderer (stage only, branded) when configured; LiveKit's default grid otherwise.
-    // The template reads `layout` to choose the canvas; each canvas is its own egress at its own size.
-    const info = await egressClient.startRoomCompositeEgress(room, new StreamOutput({ urls: streamUrls }), {
-      layout: canvas?.layout ?? 'stage',
-      ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
-      ...(canvas ? { encodingOptions: new EncodingOptions({ width: canvas.width, height: canvas.height, framerate: 30, videoBitrate: 4500, audioBitrate: 128 }) } : {}),
-    });
-    logger.info('LiveKit egress started', { roomName: room, egressId: info.egressId, format: canvas?.layout ?? 'landscape' });
-    await openStreamRun(info.egressId, room, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
+    const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
+    for (const t of targets) started.push({ format: t.format, ...(await startCanvasEgress(room, t.format, t.urls as string[], hostId)) });
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
     if (io) await broadcastStage(io, room).catch(() => undefined);
-    res.json({ egressId: info.egressId, status: info.status });
+    res.json({ egressId: started[0].egressId, status: started[0].status, egresses: started.map(({ format, egressId }) => ({ format, egressId })) });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);
     res.status(500).json({ error: 'The stream could not start. Try again in a minute.' });

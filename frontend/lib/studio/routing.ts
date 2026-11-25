@@ -9,8 +9,12 @@ import type { ShowState } from '@/lib/stage/show';
  *   guests can watch and hear the show to time their entry.
  * - Backstage guests are heard by nobody, except the person talking with them.
  *   The host and producers see a small preview of each backstage guest.
- * - Producers run the show off camera: seen by no one, heard by the host and
- *   other producers, and by whoever they are talking to.
+ * - Producers run the show off camera and never publish one: seen by no one,
+ *   and heard only through push-to-talk by the target they picked (the host,
+ *   one person, or everyone in the studio). Descript's Control Room. Their mic
+ *   is published muted and unmuted while the talk button is held, so the
+ *   target stays subscribed and the first word is not lost. The stream
+ *   renderer never subscribes to producers (lib/stage/rendererAudio.ts).
  * - In a private talk the initiator is heard only by the person they talk to
  *   (so the stage does not hear the host's side), and hears them back. A talk
  *   with someone on stage is talkback: that person stays on air as normal.
@@ -20,6 +24,8 @@ import type { Scene } from '@/lib/stage/scene';
 import type { Brand } from '@/lib/stage/brand';
 
 export interface Talk { by: string; with: string }
+/** A producer's push-to-talk: who it reaches ('host', 'all', or a user id) and whether they are holding the button. */
+export interface Talkback { by: string; to: string; on: boolean }
 export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand; /** The on-air scene was edited while on air; viewers see the earlier version until it is sent to air. */ pending?: boolean }
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
 export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number; /** Mirrored for everyone (program, stream, tiles). */ flip?: boolean }
@@ -31,6 +37,8 @@ export interface StageState {
   guestCan?: GuestCan; mayUnmute?: string[];
   /** The live show (lib/stage/show.ts) and the server clock when this was sent. */
   show?: ShowState | null; serverNow?: number;
+  /** Producers' push-to-talk (backend services/talkback.ts). */
+  talkback?: Talkback[];
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -48,16 +56,35 @@ const talkBy = (state: StageState, id: string) => state.talks.find((t) => t.by =
 const talkingTogether = (state: StageState, a: string, b: string) =>
   state.talks.some((t) => (t.by === a && t.with === b) || (t.by === b && t.with === a));
 
+/** A producer's talkback target; 'host' until they pick another. */
+export function talkbackTarget(state: StageState, producer: string): string {
+  return state.talkback?.find((t) => t.by === producer)?.to ?? 'host';
+}
+
+/** Does `producer`'s push-to-talk reach `listener`? Everyone means everyone in the studio (never the stream). */
+export function talkbackReaches(state: StageState, producer: string, listener: string): boolean {
+  if (producer === listener) return false;
+  const to = talkbackTarget(state, producer);
+  if (to === 'all') return true;
+  if (to === 'host') return listener === state.hostId;
+  return listener === to;
+}
+
+/** Producers talking to `me` right now, for the "Producer talking to you" chip. */
+export function producersTalkingTo(state: StageState, me: string): string[] {
+  return (state.talkback ?? []).filter((t) => t.on && state.producers.includes(t.by) && talkbackReaches(state, t.by, me)).map((t) => t.by);
+}
+
 /** May `viewer` hear `speaker`'s mic (and screen audio)? */
 export function canHear(state: StageState, viewer: string, speaker: string): boolean {
   if (viewer === speaker) return false;
+  // Producers are heard only through push-to-talk, private talks included.
+  if (placeOf(state, speaker) === 'control') return talkbackReaches(state, speaker, viewer);
   if (talkingTogether(state, viewer, speaker)) return true;
   // Someone who started a private talk is heard only by the person they talk to.
   if (talkBy(state, speaker)) return false;
   const place = placeOf(state, speaker);
-  if (place === 'stage') return true;
-  if (place === 'control') return runsShow(state, viewer);
-  return false;
+  return place === 'stage';
 }
 
 /** May `viewer` see `subject`'s camera (and screen share)? */

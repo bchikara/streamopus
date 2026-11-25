@@ -7,7 +7,7 @@ import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
 import mongoose from 'mongoose';
 import { recordingSyncPayload } from './recordingHandlers';
-import { hostAway, hostBack } from '../../services/hostPresence';
+import { hostAway, hostBack, producerJoined, producerLeft, tellJoiner } from '../../services/hostPresence';
 import { hostsSession, socketUserId } from './access';
 import {
   socketToParticipant,
@@ -16,6 +16,17 @@ import {
   RECONNECTION_TIMEOUT,
   handleLeaveStudio,
 } from './sharedState';
+
+/**
+ * Someone left on purpose (Leave, or closed the tab). The host leaving starts the same wait as a dropped
+ * connection (services/hostPresence.ts); a producer leaving may start the countdown if the host is away.
+ */
+async function afterLeaving(io: Server, sessionId: string, leaving: { sessionId?: unknown; role?: string } | null): Promise<void> {
+  if (!leaving || String(leaving.sessionId) !== String(sessionId)) return;
+  const role = leaving.role;
+  if (role === 'host') hostAway(io, sessionId);
+  if (role === 'producer') await producerLeft(io, sessionId);
+}
 
 interface JoinStudioData {
   studioId: string;
@@ -170,6 +181,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       if (stage) { socket.emit('stage-state', stage); await mirrorStageToRoom(stage); }
 
       if (role === 'host') hostBack(io, sessionId);
+      else tellJoiner(socket, sessionId);
+      if (role === 'producer') producerJoined(io, sessionId);
 
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);
@@ -248,7 +261,9 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
     try {
       const timeout = disconnectTimeouts.get(socket.id);
       if (timeout) { clearTimeout(timeout.timeoutId); disconnectTimeouts.delete(socket.id); }
+      const leaving = await SessionStateService.getParticipantBySocket(socket.id);
       await handleLeaveStudio(socket, data.sessionId, io, true);
+      await afterLeaving(io, data.sessionId, leaving);
     } catch (error) {
       logger.error('Error handling browser-close', { error: (error as Error).message });
     }
@@ -261,7 +276,9 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       await Session.updateOne({ _id: sessionId }, { $pull: { stage: id } });
       endTalksOf(sessionId, id);
     }
+    const leaving = await SessionStateService.getParticipantBySocket(socket.id);
     await handleLeaveStudio(socket, sessionId, io, true);
+    await afterLeaving(io, sessionId, leaving);
     await broadcastStage(io, sessionId);
   });
 
@@ -294,6 +311,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
 
       await SessionStateService.handleDisconnect(socket.id);
       socketToParticipant.delete(socket.id);
+      if (participant.role === 'producer') await producerLeft(io, sessionId);
 
       if (hadScreenShare) {
         io.to(`studio:${sessionId}`).emit('participant-screen-share-stopped', {

@@ -25,6 +25,7 @@ import { BTN_PRIMARY, CARD, DIALOG } from '@/components/tape/ui';
 import { GuestTopBar } from './GuestTopBar';
 import { GuestDock, GuestPanelTabs, type GuestPanel } from './GuestDock';
 import { useChatUnread, useReactions, useSpeakers } from './useGuestRoom';
+import { ProducersLine, TalkbackChip } from '@/components/studio/producer/ProducerPresence';
 
 /**
  * The guest's studio (desktop and tablet first, still usable on a phone).
@@ -159,6 +160,8 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
           participantReactions={r.reactions.reactions} onReactionComplete={r.reactions.remove}
         />
       )}
+      {/* Producers are never seen or recorded, but guests know who is listening (Descript's "Not recorded"). */}
+      <ProducersLine participants={s.participants} />
       <div className="absolute right-2 top-2 z-30 sm:hidden">
         <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} />
       </div>
@@ -191,6 +194,7 @@ function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; r
     <>
       <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
       <DeviceNotice />
+      <TalkbackChip me={r.myId} participants={s.participants} />
       <StudioShortcuts isMicOn={s.isMicOn} toggleMic={r.rules.toggleMic} toggleCamera={s.toggleCamera} toggleRaiseHand={s.toggleRaiseHand} sceneKeys={[]} />
       <HostPresence
         socket={s.socket} sessionId={sessionId} onLeave={s.leaveSession}

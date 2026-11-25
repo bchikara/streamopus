@@ -10,6 +10,7 @@ import Brand from '../models/Brand';
 import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 import { normalizeShow, type ShowState } from '../utils/showState';
+import { talkbacksOf, type Talkback } from './talkback';
 
 /**
  * Who is on stage, who is backstage, and who is talking privately, for one
@@ -54,6 +55,8 @@ export interface StageState {
   looks: Record<string, SeatLook>;
   producers: string[];
   talks: Talk[];
+  /** Each producer's push-to-talk target and whether they are talking (services/talkback.ts). */
+  talkback: Talkback[];
   scene: LiveScene | null;
   /** What guests may do: share a screen, chat, unmute themselves (services/guestPermissions.ts). */
   guestCan: GuestCan;
@@ -119,6 +122,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     looks,
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
     talks: talksOf(sessionId),
+    talkback: talkbacksOf(sessionId),
     guestCan: guestCanOf(s),
     mayUnmute: (s.mayUnmute ?? []).map(String),
     show,

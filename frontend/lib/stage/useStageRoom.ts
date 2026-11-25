@@ -8,6 +8,7 @@ import type { SeatLook } from '@/lib/studio/routing';
 import type { Brand } from './brand';
 import { readShow, type MomentCue, type ShowState } from './show';
 import { useMomentCue } from './useShow';
+import { rendererMaySubscribe } from './rendererAudio';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -65,7 +66,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
 
     const refresh = () => {
       const { stage, host, order, looks, scene, brand, show } = readMeta(room.metadata);
-      const onStage = (p: RemoteParticipant) => stage.includes(p.identity);
+      const onStage = (p: RemoteParticipant) => rendererMaySubscribe(stage, p.identity, p.metadata);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         const want = onStage(p);
         if (pub.isDesired !== want) pub.setSubscribed(want);

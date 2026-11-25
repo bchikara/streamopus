@@ -60,6 +60,8 @@ export default function MediaAudioReceiver() {
         audioElement.muted = false;
         audioElement.controls = false; // Hidden
         audioElement.style.display = 'none';
+        // Whose voice this is: lets tests check who hears whom (producer push-to-talk, backstage).
+        audioElement.dataset.audioFrom = socketId;
         document.body.appendChild(audioElement);
         audioElementsRef.current.set(socketId, audioElement);
       }

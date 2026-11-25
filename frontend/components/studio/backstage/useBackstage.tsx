@@ -98,7 +98,7 @@ export function useBackstage(o: {
     invitees: info.invitees,
     hostName: nameOf(state?.hostId ?? null) ?? 'The host',
     /** The person I'm in a private talk with, and whether I started it. */
-    talk: partnerId ? { name: nameOf(partnerId) ?? 'someone', mine: myTalk?.by === me } : null,
+    talk: partnerId ? { name: nameOf(partnerId) ?? 'someone', mine: myTalk?.by === me, userId: partnerId } : null,
     endTalk: () => emit('talk:end'),
     /** My own recording's upload (guests see "safe to leave" from this). */
     upload,

@@ -18,6 +18,7 @@ import { getRecordProgram, putRecordProgram } from '../controllers/programRecord
 import { getRecordingMode, putRecordingMode } from '../controllers/recordingModeController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { getShow, postShowAction } from '../controllers/showController';
+import { getHostSetups } from '../controllers/hostSetupsController';
 
 const router = express.Router();
 
@@ -51,5 +52,7 @@ router.put('/:id/recording-mode', protect, putRecordingMode);
 // The live Show panel: lower third, moment, countdown, goal, ticker, clean feed (host and producers).
 router.get('/:id/show', protect, getShow);
 router.post('/:id/show', protect, postShowAction);
+// The host's saved setups for a producer's Go-live panel (only while the host is in the studio).
+router.get('/:id/host-setups', protect, getHostSetups);
 
 export default router;

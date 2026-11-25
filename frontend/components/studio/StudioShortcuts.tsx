@@ -73,12 +73,14 @@ interface Props {
   sceneKeys: string[];
   /** More keys handled elsewhere (the Show panel's), listed here too. */
   extraRows?: Array<[string, string]>;
+  /** Producers: the mic is push-to-talk only (hold Space), and there is no camera, so M and V do nothing. */
+  pushToTalkOnly?: boolean;
 }
 
-export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, extraRows = [] }: Props) {
+export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, extraRows = [], pushToTalkOnly = false }: Props) {
   const [open, setOpen] = useState(false);
-  const live = useRef({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys });
-  live.current = { isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys };
+  const live = useRef({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, pushToTalkOnly });
+  live.current = { isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, pushToTalkOnly };
 
   useEffect(() => {
     // Space held while muted: the mic is on until the key comes up.
@@ -97,8 +99,8 @@ export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseH
         return;
       }
       if (e.repeat) return;
-      if (key === 'm') { e.preventDefault(); c.toggleMic(); }
-      else if (key === 'v') { e.preventDefault(); c.toggleCamera(); }
+      if (key === 'm' && !c.pushToTalkOnly) { e.preventDefault(); c.toggleMic(); }
+      else if (key === 'v' && !c.pushToTalkOnly) { e.preventDefault(); c.toggleCamera(); }
       else if (key === 'h' && c.toggleRaiseHand) { e.preventDefault(); c.toggleRaiseHand(); }
       else if (key === 'k' && c.mark) { e.preventDefault(); if (e.shiftKey) c.undoMark?.(); else c.mark(); }
     };
@@ -114,9 +116,11 @@ export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseH
   }, []);
 
   const rows: Array<[string, string]> = [
-    ['M', 'Mute or unmute your mic'],
-    ['V', 'Turn your camera on or off'],
-    ['Space (hold)', 'Talk while muted'],
+    ...(pushToTalkOnly ? [['Space (hold)', 'Talk to the people you picked (push-to-talk)']] as Array<[string, string]> : [
+      ['M', 'Mute or unmute your mic'],
+      ['V', 'Turn your camera on or off'],
+      ['Space (hold)', 'Talk while muted'],
+    ] as Array<[string, string]>),
     ...(toggleRaiseHand ? [['H', 'Raise or lower your hand'] as [string, string]] : []),
     ...(mark ? [['K', 'Mark this moment of the recording'], ['Shift + K', 'Take back your last mark']] as Array<[string, string]> : []),
     ...extraRows,

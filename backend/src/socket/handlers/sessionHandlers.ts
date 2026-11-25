@@ -2,8 +2,17 @@ import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import { pendingJoinRequests } from './sharedState';
-import { stopTakeForEveryone } from '../../services/hostPresence';
+import { endAbsence, HOST_GRACE_MS, hostAwaySince, stopTakeForEveryone } from '../../services/hostPresence';
+import { producerMayEndSession } from '../../utils/producerControl';
 import { hostsSession, roleIn, socketUserId } from './access';
+
+/** The host ends the session; a producer may too once the host has been gone past the grace period (services/hostPresence.ts). */
+async function mayEnd(socket: Socket, sessionId: string): Promise<'host' | 'producer' | null> {
+  const role = await roleIn(socket, sessionId);
+  if (role === 'host') return 'host';
+  if (role === 'producer' && producerMayEndSession({ hostAwaySince: hostAwaySince(sessionId), now: Date.now(), graceMs: HOST_GRACE_MS })) return 'producer';
+  return null;
+}
 
 export function registerSessionHandlers(io: Server, socket: Socket): void {
   socket.on('check-session-state', async (data: { sessionId: string; userId: string }) => {
@@ -38,7 +47,9 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
 
   socket.on('end-session', async (sessionId: string) => {
     try {
-      if (!(await hostsSession(socket, sessionId))) return;
+      const by = await mayEnd(socket, sessionId);
+      if (!by) return;
+      endAbsence(sessionId);
 
       // If recording is still active, stop it cleanly first so every participant's
       // orchestrator finalizes its upload — otherwise guests would be left recording
@@ -46,7 +57,7 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
       await stopTakeForEveryone(io, sessionId);
 
       await SessionStateService.updateSessionStatus(sessionId, 'ended');
-      io.to(`studio:${sessionId}`).emit('session-ended', { sessionId, reason: 'host-ended' });
+      io.to(`studio:${sessionId}`).emit('session-ended', { sessionId, reason: by === 'host' ? 'host-ended' : 'producer-ended' });
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
       for (const p of activeParticipants) {
         await SessionStateService.updateParticipantStatus(String(p._id), 'left');
