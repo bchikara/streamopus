@@ -74,6 +74,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/stage/__checks__/templates.check.mjs']],
   ['frontend', 'node', ['lib/stage/__checks__/vertical.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/show.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/video/__checks__/camera-effects.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/green-room.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/routing.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/take-stitch.check.mjs']],

@@ -5,7 +5,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Plus, Sparkles, Wand2, Layers } from 'lucide-react';
 import { useCallback } from 'react';
-import { supportsModernBackgroundProcessors } from '@livekit/track-processors';
+import { BLUR_RADIUS, blurStrengthOf, browserEffectSupport, type EffectSupport } from '@/lib/video/cameraEffects';
+import { RecordOriginalToggle } from '@/components/studio/RecordOriginalToggle';
 import { Modal } from '@/components/cue/Modal';
 import type { VideoEffect, ChromaSettings } from '@/types/media';
 
@@ -17,12 +18,11 @@ function authHeaders(): HeadersInit {
 import { tapeFontVars } from '@/components/tape/fonts';
 import { useToast } from '@/contexts/ToastContext';
 
-// Predefined blur levels — rendered as a segmented pill row (no busy cards).
+// Off, light and strong blur, like Google Meet's "slightly blur" / "blur" (lib/video/cameraEffects.ts BLUR_RADIUS).
 const BLUR_LEVELS = [
-  { id: 'none', label: 'None', value: '0' },
-  { id: 'light', label: 'Light', value: '8' },
-  { id: 'medium', label: 'Medium', value: '16' },
-  { id: 'heavy', label: 'Heavy', value: '24' },
+  { id: 'none', label: 'Off', value: '0' },
+  { id: 'light', label: 'Light', value: String(BLUR_RADIUS.light) },
+  { id: 'strong', label: 'Strong', value: String(BLUR_RADIUS.strong) },
 ];
 
 // Predefined virtual backgrounds (you'll need to add actual images)
@@ -48,6 +48,8 @@ interface VisualEffectsModalProps {
   onApplyEffect: (effect: VideoEffect) => void;
   currentEffect?: VideoEffect;
   stream: MediaStream | null;
+  /** In the studio during a take: "Record my original camera" cannot change. */
+  recordingLocked?: boolean;
 }
 
 export default function VisualEffectsModal({
@@ -56,6 +58,7 @@ export default function VisualEffectsModal({
   onApplyEffect,
   currentEffect,
   stream,
+  recordingLocked = false,
 }: VisualEffectsModalProps) {
   const { showToast } = useToast();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -63,7 +66,8 @@ export default function VisualEffectsModal({
 
   const [selectedBlur, setSelectedBlur] = useState<string>(() => {
     if (currentEffect?.type === 'blur' && currentEffect.value) {
-      return BLUR_LEVELS.find(b => b.value === currentEffect.value)?.id || 'none';
+      const radius = Number(currentEffect.value);
+      return Number.isFinite(radius) && radius > 0 ? blurStrengthOf(radius) : 'none';
     }
     return 'none';
   });
@@ -111,7 +115,8 @@ export default function VisualEffectsModal({
   // lobby's single processed stream (one pipeline for the whole screen), so we
   // just render it. Selecting an effect calls onApplyEffect → the lobby's lone
   // processor swaps — no second segmentation pipeline (was the stutter).
-  const [livePreview] = useState(() => (typeof window !== 'undefined' ? supportsModernBackgroundProcessors() : false));
+  // Feature detection (lib/video/cameraEffects.ts): options this browser cannot run are hidden, with one calm line.
+  const [support] = useState<EffectSupport>(() => browserEffectSupport());
 
   useEffect(() => {
     const video = videoRef.current;
@@ -249,18 +254,19 @@ export default function VisualEffectsModal({
                   )}
                 </div>
                 <p className="mt-3 text-center text-[13px] text-[#4A4E55]">
-                  {livePreview
-                    ? 'Live preview — exactly how you’ll look in the session.'
-                    : 'Preview shows raw camera. Effect applies when you go live.'}
+                  {support.ai !== 'none' || support.chroma ? 'Live preview: exactly how you will look in the session.' : 'Your camera works as normal.'}
                 </p>
               </div>
 
               {/* Controls */}
               <div className="space-y-7 overflow-y-auto border-black/10 px-6 py-6 lg:w-[48%] lg:border-l">
+                {support.note && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">{support.note}</p>}
+
                 {/* Blur — segmented pills */}
+                {support.ai !== 'none' && (<>
                 <section>
                   <h3 className="mb-3 text-[15px] font-semibold">Blur</h3>
-                  <div className="grid grid-cols-4 gap-1 rounded-full border-[1.5px] border-black bg-white p-1">
+                  <div className="grid grid-cols-3 gap-1 rounded-full border-[1.5px] border-black bg-white p-1">
                     {BLUR_LEVELS.map((b) => {
                       const active = !selectedBackground && !chromaOn && selectedBlur === b.id;
                       return (
@@ -338,7 +344,10 @@ export default function VisualEffectsModal({
                   </div>
                 </section>
 
+                </>)}
+
                 {/* Green screen (chroma key) */}
+                {support.chroma && (
                 <section>
                   <div className="overflow-hidden rounded-[18px] border-[1.5px] border-black bg-white">
                     <button
@@ -392,6 +401,9 @@ export default function VisualEffectsModal({
                     </AnimatePresence>
                   </div>
                 </section>
+                )}
+
+                {(support.ai !== 'none' || support.chroma) && <RecordOriginalToggle locked={recordingLocked} />}
               </div>
             </div>
           </div>

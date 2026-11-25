@@ -22,6 +22,8 @@ import { useRecordingModeSync } from '@/hooks/useRecordingModeSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect, type CaptureQuality } from '@/lib/streaming/LiveKitManager';
 import { useRecording } from '@/contexts/RecordingContext';
+import { toBackgroundEffect } from '@/lib/video/cameraEffects';
+import { useRecordOriginalCamera } from '@/hooks/useRecordOriginalCamera';
 
 const CAPTURE: readonly CaptureQuality[] = ['480p', '720p', '1080p', '4k'];
 const asCaptureQuality = (q: string): CaptureQuality => (CAPTURE as readonly string[]).includes(q) ? (q as CaptureQuality) : '1080p';
@@ -58,26 +60,6 @@ export function useResilientStudio(): ResilientStudioContextValue {
   return ctx;
 }
 
-// Convert the MediaSettings.videoEffect shape (UI-facing) into the LiveKitManager
-// BackgroundEffect shape (track-processor-facing).
-function mediaSettingsToEffect(
-  saved: import('@/types/media').VideoEffect | null | undefined,
-): BackgroundEffect {
-  if (!saved) return { type: 'none' };
-  if (saved.type === 'blur') {
-    const radius = Number(saved.value);
-    if (!Number.isFinite(radius) || radius <= 0) return { type: 'none' };
-    return { type: 'blur', radius };
-  }
-  if (saved.type === 'background' && saved.value) {
-    return { type: 'virtual', imageUrl: saved.value };
-  }
-  if (saved.type === 'chroma') {
-    return { type: 'chroma', chroma: saved.chroma };
-  }
-  return { type: 'none' };
-}
-
 interface ProviderProps {
   children: ReactNode;
 }
@@ -102,6 +84,11 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   // recording audio-only when camera is off.
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [localMicStream, setLocalMicStream] = useState<MediaStream | null>(null);
+  // The camera the local recorder takes: the processed picture, or the original (useRecordOriginalCamera).
+  const [localRecordStream, setLocalRecordStream] = useState<MediaStream | null>(null);
+  const [recordOriginal] = useRecordOriginalCamera();
+  const recordOriginalRef = useRef(recordOriginal);
+  recordOriginalRef.current = recordOriginal;
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
 
@@ -196,13 +183,14 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           // camera stream now includes the mic track (LiveKitManager publishes mic first
           // then builds the camera stream with both). Audio is always exposed separately.
           setLocalStream(streams.camera || streams.audio || null);
+          setLocalRecordStream(streams.cameraRecord || null);
           setLocalMicStream(streams.audio || null);
           if (streams.screen) setLocalScreenStream(streams.screen);
           // A recording in progress resumes on republished tracks (reconnect,
           // device switch, camera toggled) in a new segment instead of being
           // cut short. No-op when idle or when the tracks did not change. (S-1)
           recordingOrchestrator.updateStreams({
-            camera: streams.camera || undefined,
+            camera: streams.cameraRecord || streams.camera || undefined,
             audio: streams.audio || undefined,
             screen: streams.screen || undefined,
           });
@@ -259,7 +247,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
           socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
         },
         onLocalTrackEnded: (source) => onDeviceLost(source),
+        onEffectFallback: (message) => showToast('info', message),
       });
+
+      // The saved effect goes on before join, so the camera is processed before it is first published (no raw flash).
+      await manager.setBackgroundEffect(toBackgroundEffect(mediaSettings.videoEffect));
+      manager.setRecordOriginal(recordOriginalRef.current);
 
       await manager.join({
         roomName: sid,
@@ -283,15 +276,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       // useGuestRecordingTrigger handles the `recording-state-sync` response and
       // resumes local recording (idempotent — won't restart an in-progress one).
       socket.emit('query-recording-state', { sessionId: sid });
-
-      // Apply the user's saved background effect to the published camera track.
-      // (A useEffect below keeps the track in sync if the user changes the effect mid-call.)
-      const savedEffect = mediaSettingsToEffect(mediaSettings.videoEffect);
-      if (savedEffect.type !== 'none') {
-        await manager.setBackgroundEffect(savedEffect).catch((err) =>
-          logger.error('[ResilientStudio] applying saved background effect failed', err as Error),
-        );
-      }
     } catch (err) {
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
@@ -321,6 +305,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       studioManagerRef.current = null;
     }
     setLocalStream(null);
+    setLocalRecordStream(null);
     setLocalMicStream(null);
     setLocalScreenStream(null);
     setParticipants(new Map());
@@ -345,7 +330,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     projectIdForSession,
     isCameraOn,
     isMicOn,
-    localStream,
+    localStream: localRecordStream ?? localStream,
     localMicStream,
     localScreenStream,
     onRecordingStateChange: setIsRecording,
@@ -480,11 +465,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   useEffect(() => {
     const manager = studioManagerRef.current;
     if (!manager) return;
-    const effect = mediaSettingsToEffect(mediaSettings.videoEffect);
-    manager.setBackgroundEffect(effect).catch((err) =>
+    manager.setBackgroundEffect(toBackgroundEffect(mediaSettings.videoEffect)).catch((err) =>
       logger.error('[ResilientStudio] mid-call effect sync failed', err as Error),
     );
   }, [mediaSettings.videoEffect]);
+
+  useEffect(() => { studioManagerRef.current?.setRecordOriginal(recordOriginal); }, [recordOriginal]);
 
   useEffect(() => {
     return () => {
@@ -506,6 +492,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     getRoom,
     role,
     localStream,
+    localRecordStream,
     localMicStream,
     localScreenStream,
     screenStream: localScreenStream,

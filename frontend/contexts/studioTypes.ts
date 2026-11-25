@@ -43,6 +43,8 @@ export interface ResilientStudioContextValue {
   role: 'host' | 'producer' | 'guest';
 
   localStream: MediaStream | null;
+  /** The camera the local recorder takes (processed, or the original with "Record my original camera"); null when the camera is off. */
+  localRecordStream: MediaStream | null;
   localMicStream: MediaStream | null;
   localScreenStream: MediaStream | null;
   screenStream: MediaStream | null;
