@@ -18,6 +18,7 @@ import { getRecordProgram, putRecordProgram } from '../controllers/programRecord
 import { getRecordingMode, putRecordingMode } from '../controllers/recordingModeController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { getShow, postShowAction } from '../controllers/showController';
+import { getPlaybackFile, getPlaybackLibrary, postPlayback } from '../controllers/playbackController';
 import { getHostSetups } from '../controllers/hostSetupsController';
 import { getProgram } from '../controllers/programViewController';
 import { getConsent, postConsent } from '../controllers/consentController';
@@ -61,6 +62,10 @@ router.get('/:id/show', protect, getShow);
 router.post('/:id/show', protect, postShowAction);
 // Polls and Q&A as CSV after the show (host and producers).
 router.get('/:id/interact/export', protect, exportInteract);
+// A clip played into the show (host and producers); its file is public by random id so the stream renderer can load it.
+router.post('/:id/playback', protect, postPlayback);
+router.get('/:id/playback/library', protect, getPlaybackLibrary);
+router.get('/:id/playback/file/:itemId', getPlaybackFile);
 // The host's saved setups for a producer's Go-live panel (only while the host is in the studio).
 router.get('/:id/host-setups', protect, getHostSetups);
 // Is a composed program on air (stream or finished-show recording)? Guests' "What viewers see" asks.

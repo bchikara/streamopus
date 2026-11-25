@@ -9,6 +9,8 @@ import type { InteractAir } from './interactState';
  * in lib/stage/show.ts.
  */
 
+import { normalizeMedia, reduceMedia, type MediaAction, type MediaPlayback } from './mediaPlayback';
+
 export type CountdownPhase = 'idle' | 'running' | 'paused';
 
 export interface ShowCountdown {
@@ -59,6 +61,8 @@ export interface ShowState {
    * every renderer starts a scene's in animations from the same moment.
    */
   scene: { id: string; at: number };
+  /** The clip playing into the show (utils/mediaPlayback.ts); null when none was ever played. */
+  media: MediaPlayback | null;
 }
 
 export type ShowAction =
@@ -69,7 +73,9 @@ export type ShowAction =
   | { type: 'countdown'; op: 'start' | 'pause' | 'reset' | 'toggle'; minutes?: number }
   | { type: 'goal'; on?: boolean; label?: string; current?: number; target?: number; delta?: number }
   | { type: 'ticker'; on?: boolean; text?: string }
-  | { type: 'layer'; id: string; on: boolean };
+  | { type: 'layer'; id: string; on: boolean }
+  /** Only from POST /api/sessions/:id/playback (controllers/playbackController.ts), never from the Show panel's route. */
+  | { type: 'media'; action: MediaAction };
 
 /** A one-off cue sent to the room as a LiveKit data message (never replayed to late joiners). */
 export interface ShowCue { kind: 'moment'; id: string; text: string; ms: number }
@@ -96,6 +102,7 @@ export const DEFAULT_SHOW: ShowState = {
   lastMoment: '',
   layers: {},
   scene: { id: '', at: 0 },
+  media: null,
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -146,6 +153,7 @@ export function normalizeShow(raw: unknown): ShowState {
     layers: normalizeLayers(raw.layers),
     // Filled from the session when the stage state is read (services/stageState.ts), never from the stored show.
     scene: { id: '', at: 0 },
+    media: normalizeMedia(raw.media),
   };
 }
 
@@ -281,6 +289,10 @@ export function reduceShow(prev: ShowState, action: ShowAction, now: number, id:
       const on = action.on ?? prev.ticker.on;
       if (on && !text) return { ok: false, message: 'Type the ticker text first.' };
       return { ok: true, show: { ...next, ticker: { on, text, at: on !== prev.ticker.on ? now : prev.ticker.at } }, cue: null };
+    }
+    case 'media': {
+      const r = reduceMedia(prev.media, action.action, now);
+      return r.ok ? { ok: true, show: { ...next, media: r.media }, cue: null } : r;
     }
   }
 }

@@ -1,6 +1,7 @@
 import { heardOnly, type Layer, type Scene } from './scene';
 import { interactLayers } from './interactAir';
 import { OUT_GRACE_MS, SHOW_MOTION, motionProps, readMotion, type Motion } from './motion';
+import { applyMedia, readMedia, type MediaPlayback } from './playback';
 
 /**
  * The live show on top of the on-air scene (StreamYard banners, vMix/OBS
@@ -30,6 +31,8 @@ export interface ShowState {
   interact?: unknown;
   layers?: Record<string, { on: boolean; at: number }>;
   scene?: { id: string; at: number };
+  /** The clip playing into the show (lib/stage/playback.ts). */
+  media?: MediaPlayback | null;
 }
 
 /** A fired moment as this client holds it: `at` (arrived) and `until` are on the local clock (it came as a data message). */
@@ -198,6 +201,11 @@ const NO_SHOW: ShowState = { rev: 0, clean: false, countdown: { phase: 'idle', d
  * renderer draws the same animation frame at the same moment.
  */
 export function applyShow(scene: Scene, show: ShowState | null, opts: { now: number; offset: number; moment: MomentCue | null }): Scene {
+  const drawn = showGraphics(scene, show, opts);
+  return applyMedia(drawn, readMedia(show?.media), opts.offset) ?? drawn;
+}
+
+function showGraphics(scene: Scene, show: ShowState | null, opts: { now: number; offset: number; moment: MomentCue | null }): Scene {
   if (!show && !opts.moment) return scene;
   const state = show ?? NO_SHOW;
   const live = liveProps(state, opts.offset);

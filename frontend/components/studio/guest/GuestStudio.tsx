@@ -15,6 +15,7 @@ import { askedToJoin, showConsentPrompt } from '@/lib/studio/consentRules';
 import { useGuestRules } from '@/components/studio/GuestRules';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
+import { PlaybackAudio } from '@/components/studio/playback/PlaybackAudio';
 import ChatSidebar from '@/components/studio/ChatSidebar';
 import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
@@ -113,6 +114,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio session={s} />
+      <PlaybackAudio sessionId={sessionId} role="guest" />
       {/* Same 3-2-1 as the host's, at the same moment; guests cannot cancel it. */}
       <RecordCountdown />
       <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} durationMs={s.recordingDuration} place={r.backstage.place} />

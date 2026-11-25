@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RoomEvent, type Room } from 'livekit-client';
 import type { Scene } from './scene';
+import { applyMedia, readMedia } from './playback';
 import { SHOW_TOPIC, applyShow, nextChange, readCue, type MomentCue, type ShowState } from './show';
 
 /**
@@ -36,5 +37,6 @@ export function useShowScene(scene: Scene | null, show: ShowState | null, offset
     const id = window.setTimeout(() => setTick((n) => n + 1), Math.max(0, at - Date.now()) + 30);
     return () => window.clearTimeout(id);
   }, [show, offset, moment, now]);
-  return useMemo(() => (scene ? applyShow(scene, show, { now, offset, moment }) : null), [scene, show, offset, moment, now]);
+  // Without a scene a clip still airs, over the automatic layout (lib/stage/playback.ts applyMedia).
+  return useMemo(() => (scene ? applyShow(scene, show, { now, offset, moment }) : applyMedia(null, readMedia(show?.media), offset)), [scene, show, offset, moment, now]);
 }

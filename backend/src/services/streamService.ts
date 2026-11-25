@@ -253,6 +253,11 @@ class StreamService {
     return body;
   }
 
+  /** One stored file by key, with range support, for callers that already checked access (a clip playing into a live show). */
+  async sendStoredFile(res: Response, key: string, range: string | undefined, mimeType: string): Promise<void> {
+    await this.sendKey(res, key, range, mimeType);
+  }
+
   /** Sends one stored file, with range support (the clean copies, services/cleanSound/). */
   private async sendKey(res: Response, key: string, range: string | undefined, mimeType: string): Promise<void> {
     const info = await this.getR2FileInfo(key);
