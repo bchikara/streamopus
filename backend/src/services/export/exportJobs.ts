@@ -81,7 +81,7 @@ async function sliceVoices(voices: Voice[], cuts: AudioCut[], totalSamples: numb
   const curve = level ?? clipCurve(e.doc, fps);
   for (const [i, v] of voices.entries()) {
     // Sound clean-up (cleanVoices.ts): the cleaned copy of this person's sound when the edit asks for it.
-    const input = await voiceInput(v.trackId, inputs, e);
+    const input = await voiceInput(v.trackId, v.personId, inputs, e);
     const channels = Math.min(2, Math.max(1, input.probe.audio?.channels ?? 1));
     // A person can be in several sources: each source's sound of them is its own file, silent where another source plays.
     const file = path.join(e.workDir, `voice_${v.source}_${v.personId}.pcm`);

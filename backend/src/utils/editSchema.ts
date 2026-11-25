@@ -8,7 +8,7 @@ import type { EditZoom, PersonPicture, Picture } from './picture';
 import { sanitizeLook, sanitizeTransitions, type EditTransition, type TransitionLook } from './editTransitions';
 import { clampFreeze, clampSpeed, editedLength } from './clipTime';
 import { MAX_KEY_GAIN, MAX_VOLUME_KEYS, type VolumeKey } from './clipGain';
-import { sanitizeVoice, type VoiceFx } from './voiceFx';
+import { cleanAmount, sanitizeVoice, type VoiceFx } from './voiceFx';
 import { sanitizeDuckDb, sanitizeMix, type PersonMix } from './mix';
 import { sanitizeImageLook, sanitizeKeys, type ImageLook, type OverlayKey } from './keyframes';
 import { EVERYONE, MAX_ANGLES, type EditAngle } from './angles';
@@ -79,10 +79,11 @@ export interface EditDoc {
   /** Look, fixes and hidden words (utils/captionSchema.ts). */
   captions: EditCaptions;
   /**
-   * `enhance`: sound clean-up on each voice (services/cleanSound/); `enhanceLevel`: how strong, light when absent.
+   * `enhance`: sound clean-up on each voice (services/cleanSound/); `enhanceLevel`: how strong, light when absent;
+   * `enhanceAmount`: the strength 10..100 in tens, set by the editor's slider, used instead of `enhanceLevel` when present.
    * `duckDb`: how far ducked sounds go down under speech (utils/mix.ts); absent for the automatic ducking.
    */
-  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; duckDb?: number };
+  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; enhanceAmount?: number; duckDb?: number };
   /**
    * Other takes and added files of the same show that clips play from (absent when there are none).
    * SOURCE time is one axis for every source: the edit's own take sits at 0 and each added source at
@@ -259,6 +260,7 @@ export function sourceRanges(duration: number, sources: ReadonlyArray<EditSource
   return [{ id: null, at: 0, end: duration }, ...(sources ?? []).map((s) => ({ id: s.id, at: s.at, end: round3(s.at + s.dur) }))];
 }
 
+const enhanceAmountOf = (raw: unknown): { enhanceAmount?: number } => { const n = cleanAmount(raw); return n === undefined ? {} : { enhanceAmount: n }; };
 const duckOf = (raw: unknown): { duckDb?: number } => { const db = sanitizeDuckDb(raw); return db === undefined ? {} : { duckDb: db }; };
 
 function people(raw: unknown): Record<string, EditPerson> {
@@ -442,7 +444,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       overlays: overlays(list(input.overlays), extent),
       sounds: sounds(list(input.sounds), extent, kept, ranges),
       captions: sanitizeCaptions(input.captions, extent),
-      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}), ...duckOf(audio.duckDb) },
+      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}), ...enhanceAmountOf(audio.enhanceAmount), ...duckOf(audio.duckDb) },
       // Only present when used, so an edit of one take is stored (and hashed) exactly as before.
       ...(added.length ? { sources: added } : {}),
       ...withZooms(input.zooms, extent),

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { setPerson, type EditDoc } from '@/lib/edit/doc';
-import { EQ_PRESETS, GATE_DEFAULT_DB, GATE_MAX_DB, GATE_MIN_DB, VOICE_EQS, type VoiceEq, type VoiceFx } from '@/lib/edit/voiceFx';
+import { EQ_PRESETS, GATE_DEFAULT_DB, GATE_MAX_DB, GATE_MIN_DB, sanitizeVoice, VOICE_EQS, type VoiceEq, type VoiceFx } from '@/lib/edit/voiceFx';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
 import { FOCUS } from '@/components/tape/ui';
 import type { Editor } from '../editor';
@@ -34,9 +34,9 @@ export function useVoiceLevels(player: PlayerEngine, playing: boolean): Record<s
 
 const pos = (db: number) => `${Math.max(0, Math.min(100, ((db - FLOOR) / -FLOOR) * 100))}%`;
 
-function withVoice(doc: EditDoc, id: string, fx: VoiceFx): EditDoc {
-  const next: VoiceFx = { ...(fx.eq ? { eq: fx.eq } : {}), ...(typeof fx.gate === 'number' ? { gate: fx.gate } : {}) };
-  return setPerson(doc, id, { voice: next.eq || next.gate !== undefined ? next : undefined });
+/** The person's voice settings replaced by `fx` (every field: repair amounts and clean-up strength included), cleaned as stored. */
+export function withVoice(doc: EditDoc, id: string, fx: VoiceFx): EditDoc {
+  return setPerson(doc, id, { voice: sanitizeVoice(fx) });
 }
 
 export function VoiceRow({ editor, personId, name, level }: { editor: Editor; personId: string; name: string; /** dBFS RMS now, undefined while paused */ level: number | undefined }) {

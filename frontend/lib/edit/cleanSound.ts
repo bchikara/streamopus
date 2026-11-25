@@ -10,17 +10,42 @@
 
 import type { EditDoc } from './doc';
 import type { EditSource, MediaRef, SourcePerson } from './api';
+import { cleanAmount } from './voiceFx';
 
-export type CleanStrength = 'light' | 'strong';
+/** A stored strength (backend services/cleanSound/chain.ts): 40 keeps the old name `light`, 80 `strong`, other amounts `a<amount>`. */
+export type CleanStrength = 'light' | 'strong' | `a${number}`;
 export type CleanState = 'none' | 'queued' | 'preparing' | 'ready' | 'error';
-export interface CleanView { trackId: string; status: CleanState; progress: number }
+/** `strength`: which copy this is (filled in by the editor; the server answers one strength per request). */
+export interface CleanView { trackId: string; status: CleanState; progress: number; strength?: CleanStrength }
 
-export const STRENGTHS: Array<{ id: CleanStrength; label: string; hint: string }> = [
-  { id: 'light', label: 'Light', hint: 'Takes out most background noise and keeps a little of the room, so voices stay natural.' },
-  { id: 'strong', label: 'Strong', hint: 'Takes out as much noise and hiss as it can. For noisy rooms; voices can sound a little closer.' },
-];
+export const LIGHT_AMOUNT = 40;
+export const STRONG_AMOUNT = 80;
+export const CLEAN_MIN = 10;
 
-export const strengthOf = (doc: Pick<EditDoc, 'audio'>): CleanStrength => (doc.audio.enhanceLevel === 'strong' ? 'strong' : 'light');
+export const strengthKey = (amount: number): CleanStrength => (amount === LIGHT_AMOUNT ? 'light' : amount === STRONG_AMOUNT ? 'strong' : `a${amount}`);
+
+/** The edit's clean-up amount: `enhanceAmount`, else the old `enhanceLevel` (strong 80, light or nothing 40). */
+export const editCleanAmount = (audio: Pick<EditDoc['audio'], 'enhanceLevel' | 'enhanceAmount'>): number =>
+  cleanAmount(audio.enhanceAmount) ?? (audio.enhanceLevel === 'strong' ? STRONG_AMOUNT : LIGHT_AMOUNT);
+
+/** One person's amount: their own when set, else the edit's. */
+export const personCleanAmount = (doc: Pick<EditDoc, 'audio' | 'people'>, personId: string): number =>
+  cleanAmount(doc.people[personId]?.voice?.clean) ?? editCleanAmount(doc.audio);
+
+/** "light", "strong" or "60%": how undo steps and templates name a strength. */
+export function strengthLabel(audio: Pick<EditDoc['audio'], 'enhanceLevel' | 'enhanceAmount'>): string {
+  const n = editCleanAmount(audio);
+  return n === LIGHT_AMOUNT ? 'light' : n === STRONG_AMOUNT ? 'strong' : `${n}%`;
+}
+
+/** What an amount does, in a line (the server's chain: blend up to 60, the hiss pass from 70). */
+export function amountHint(amount: number): string {
+  if (amount <= 30) return 'Takes the edge off the noise and keeps most of the room. For a quiet room.';
+  if (amount <= 50) return 'Takes out most background noise and keeps a little of the room, so voices stay natural.';
+  if (amount <= 70) return 'Takes out the background noise fully. Voices can sound a little closer.';
+  return 'Takes out as much noise and hiss as it can. For noisy rooms; voices can sound a little closer.';
+}
+
 export const cleanOn = (doc: Pick<EditDoc, 'audio'>): boolean => doc.audio.enhance === true;
 
 /** The track that carries a person's sound: their own sound file, else their camera's sound (the export's rule, planTimeline.ts soundTrackOf). */
@@ -39,16 +64,34 @@ const cleanRef = (trackId: string, duration: number, strength: CleanStrength): M
   trackId, url: `/api/stream/track/${trackId}?v=clean-${strength}`, format: 'audio/mp4', duration,
 });
 
+/** The key of one copy in a ready set. */
+export const copyKey = (trackId: string, strength: CleanStrength): string => `${trackId}:${strength}`;
+
+/** Each sound track the sources need, grouped by the strength its person asks for. */
+export function wantedCopies(sources: EditSource[], strengthFor: (personId: string) => CleanStrength): Map<CleanStrength, string[]> {
+  const out = new Map<CleanStrength, string[]>();
+  for (const s of sources) for (const p of s.people) {
+    const id = soundTrackOf(p);
+    if (!id) continue;
+    const strength = strengthFor(p.id);
+    const list = out.get(strength) ?? [];
+    if (!list.includes(id)) list.push(id);
+    out.set(strength, list);
+  }
+  return out;
+}
+
 /**
- * The source as the preview should play it: each person whose cleaned copy is
+ * The source as the preview should play it: each person whose cleaned copy (at their strength) is
  * ready is heard from that copy (the camera's own sound is then not played).
  * Returns the same object when nothing changes, so the player is not rebuilt.
  */
-export function withCleanSound(source: EditSource, ready: ReadonlySet<string>, strength: CleanStrength): EditSource {
+export function withCleanSound(source: EditSource, ready: ReadonlySet<string>, strengthFor: (personId: string) => CleanStrength): EditSource {
   let changed = false;
   const people = source.people.map((p) => {
     const id = soundTrackOf(p);
-    if (!id || !ready.has(id)) return p;
+    const strength = strengthFor(p.id);
+    if (!id || !ready.has(copyKey(id, strength))) return p;
     changed = true;
     const duration = p.audio?.duration ?? p.video?.duration ?? 0;
     const video = p.video ? { ...p.video, hasAudio: false } : undefined;
@@ -57,7 +100,7 @@ export function withCleanSound(source: EditSource, ready: ReadonlySet<string>, s
   return changed ? { ...source, people } : source;
 }
 
-export const readySet = (views: CleanView[]): Set<string> => new Set(views.filter((v) => v.status === 'ready').map((v) => v.trackId));
+export const readySet = (views: CleanView[]): Set<string> => new Set(views.filter((v) => v.status === 'ready').map((v) => copyKey(v.trackId, v.strength ?? 'light')));
 export const stillWorking = (views: CleanView[]): boolean => views.some((v) => v.status === 'queued' || v.status === 'preparing');
 
 /**

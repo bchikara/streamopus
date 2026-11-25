@@ -92,7 +92,7 @@ type Env = CleanEnv & AudioContext & { sources: PlanSource[] };
 
 /** One person's part of one layer of detached sounds, as a raw file as long as the edit. A file already there (an export picked up again) is kept. */
 async function sliceLayer(v: Voice, layer: DetachedLayer, index: number, totalSamples: number, inputs: Map<string, PreparedInput>, e: Env): Promise<SlicedVoice> {
-  const input = await voiceInput(v.trackId, inputs, e);
+  const input = await voiceInput(v.trackId, v.personId, inputs, e);
   const channels = Math.min(2, Math.max(1, input.probe.audio?.channels ?? 1));
   const file = path.join(e.workDir, `detached_${v.source}_${v.personId}_${index}.pcm`);
   if (!fs.existsSync(file)) {

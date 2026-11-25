@@ -82,10 +82,11 @@ export interface EditDoc {
   /** Look, fixes and hidden words: lib/edit/captionLook.ts; the cues: lib/edit/captions.ts. */
   captions: EditCaptions;
   /**
-   * `enhance`: sound clean-up on each voice; `enhanceLevel`: how strong (light when absent).
+   * `enhance`: sound clean-up on each voice; `enhanceLevel`: how strong (light when absent);
+   * `enhanceAmount`: the strength 10..100 in tens from the slider, used instead of `enhanceLevel` when present.
    * `duckDb`: how far ducked sounds go down under speech (lib/edit/mix.ts); absent for the automatic ducking.
    */
-  audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; duckDb?: number };
+  audio: { loudness: 'off' | '-14' | '-16'; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; enhanceAmount?: number; duckDb?: number };
   /**
    * Other takes and added files of the show that clips play from; absent when there are none.
    * SOURCE time is one axis for all of them: the edit's own take at 0, each added source at its own

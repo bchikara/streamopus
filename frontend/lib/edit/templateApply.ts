@@ -24,6 +24,7 @@ import { addChapterCards, openingWords, placeTitle, roleFor, whenSpeaking } from
 import { buildTitle, isTitle, lookOf, refitTitle, type TitleFill } from './titles';
 import { applyToAll, setDefault } from './transitionOps';
 import { COLOR_KEYS } from './picture';
+import { strengthLabel } from './cleanSound';
 import { PART_LABEL, TEMPLATE_PARTS, titleStyle, type TemplateLook, type TemplatePart, type TemplateSound, type TemplateTitle } from './templates';
 
 /** What the editor knows about the take the template lands on (the edit's own take). */
@@ -171,9 +172,12 @@ function sounds(doc: EditDoc, look: TemplateLook): Step {
 
 function audio(doc: EditDoc, look: TemplateLook): Step {
   if (!look.audio) return null;
-  const next = { ...doc.audio, ...look.audio };
+  const merged = { ...doc.audio, ...look.audio };
+  // A template that names its strength the old way (light or strong) sets it: the edit's slider amount gives way.
+  const { enhanceAmount: _amount, ...withoutAmount } = merged;
+  const next = look.audio.enhanceAmount === undefined && look.audio.enhanceLevel ? withoutAmount : merged;
   if (same(next, doc.audio)) return null;
-  return { doc: { ...doc, audio: next }, detail: `${next.loudness === 'off' ? 'Loudness matching off' : `Loudness ${next.loudness} LUFS`}${next.enhance ? `, sound clean-up ${next.enhanceLevel ?? 'light'}` : ''}.` };
+  return { doc: { ...doc, audio: next }, detail: `${next.loudness === 'off' ? 'Loudness matching off' : `Loudness ${next.loudness} LUFS`}${next.enhance ? `, sound clean-up ${strengthLabel(next)}` : ''}.` };
 }
 
 function voice(doc: EditDoc, look: TemplateLook, ctx: ApplyContext): Step {
