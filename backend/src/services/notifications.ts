@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { Notification, NOTIFICATION_KINDS, type INotification, type NotificationKind } from '../models/Notification';
+import { EMAIL_BY_DEFAULT, Notification, NOTIFICATION_KINDS, type INotification, type NotificationKind } from '../models/Notification';
 import User from '../models/User';
 import { socketRef } from './socketRef';
-import { viewOf, type NotificationView } from './notify';
+import { viewOf, wantsEmail, type EmailPrefs, type NotificationView } from './notify';
 
 /** Reading the inbox, marking lines read, and which kinds also email. */
 
@@ -56,14 +56,17 @@ export function parseReadBody(body: unknown): { all: true } | { ids: string[] } 
 export const isKind = (v: unknown): v is NotificationKind => typeof v === 'string' && (NOTIFICATION_KINDS as readonly string[]).includes(v);
 
 export async function emailKinds(userId: string): Promise<NotificationKind[]> {
-  const user = await User.findById(userId).select('notificationPrefs').lean<{ notificationPrefs?: { email?: string[] } }>();
-  return (user?.notificationPrefs?.email ?? []).filter(isKind);
+  const user = await User.findById(userId).select('notificationPrefs').lean<{ notificationPrefs?: EmailPrefs }>();
+  return NOTIFICATION_KINDS.filter((k) => wantsEmail(user?.notificationPrefs, k));
 }
 
+/** Saves the kinds that email: opt-in kinds as `email`, the kinds that email by default as `emailOff` (the ones left out). */
 export async function setEmailKinds(userId: string, kinds: unknown): Promise<NotificationKind[] | null> {
   if (!Array.isArray(kinds)) return null;
   const clean = [...new Set(kinds.filter(isKind))];
-  await User.updateOne({ _id: userId }, { $set: { 'notificationPrefs.email': clean } });
+  const email = clean.filter((k) => !EMAIL_BY_DEFAULT.includes(k));
+  const emailOff = EMAIL_BY_DEFAULT.filter((k) => !clean.includes(k));
+  await User.updateOne({ _id: userId }, { $set: { 'notificationPrefs.email': email, 'notificationPrefs.emailOff': emailOff } });
   return clean;
 }
 

@@ -19,6 +19,7 @@ import { FootageJob } from '../models/FootageJob';
 import { MediaFolder } from '../models/MediaFolder';
 import { purgeExports } from './export/exportStore';
 import { deleteVersions } from './editVersions';
+import { purgeReviewOf } from './review/reviewCleanup';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -117,6 +118,8 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     WaveformChunk.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),
     MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),
+    // Review comments and links on this take and its edits.
+    purgeReviewOf({ recordingId }),
     // Out of the editor's media bin folders (the folders themselves stay).
     MediaFolder.updateMany({ recordingIds: recordingId }, { $pull: { recordingIds: recordingId } }),
   ]);
@@ -149,6 +152,7 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
     Edit.deleteMany({ projectId }),
     deleteVersions({ editIdIn: editIds }),
     MediaFolder.deleteMany({ projectId }),
+    purgeReviewOf({ projectId }),
   ]);
   await Project.deleteOne({ _id: projectId });
   logger.info('Show deleted with its recordings', { projectId, recordings: recordings.length });

@@ -10,6 +10,7 @@ import { docHashOf } from '../utils/docHash';
 import { Track } from '../models/Track';
 import { canvasFor, defaultEditDoc, editedDuration, type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
+import { purgeReviewOf } from '../services/review/reviewCleanup';
 
 /**
  * The video editor's saved edits over REST (owner only). An edit belongs to
@@ -232,6 +233,7 @@ export const deleteEdit = async (req: Request, res: Response): Promise<void> => 
     // Its exports go with it: the ones rendering are stopped and the stored files are removed.
     await purgeExports({ editId: edit._id });
     await deleteVersions({ editId: edit._id });
+    await purgeReviewOf({ editId: edit._id });
     await Edit.deleteOne({ _id: edit._id, userId: userIdOf(req) });
     await Project.updateMany({ edits: edit._id }, { $pull: { edits: edit._id } });
     res.status(200).json({ success: true, message: 'Edit deleted successfully' });

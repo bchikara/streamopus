@@ -27,6 +27,8 @@ import { ChaptersPanel } from './marks/ChaptersPanel';
 import { LayoutTemplate } from 'lucide-react';
 import { TEMPLATES_PANEL } from './templates/useTemplates';
 import { TemplatesPanel } from './templates/TemplatesPanel';
+import { MessageSquare } from 'lucide-react';
+import { COMMENTS_PANEL, CommentsPanel } from './comments/CommentsPanel';
 
 /**
  * The right-hand panels. To add one (Transcript, Captions, Music,
@@ -46,4 +48,5 @@ export const SIDE_PANELS: SidePanel[] = [
   { id: VERSIONS_PANEL, label: 'Versions', Icon: History, Panel: VersionsPanel },
   { id: MARKS_PANEL, label: 'Chapters', Icon: ListOrdered, Panel: ChaptersPanel },
   { id: TEMPLATES_PANEL, label: 'Templates', Icon: LayoutTemplate, Panel: TemplatesPanel },
+  { id: COMMENTS_PANEL, label: 'Comments', Icon: MessageSquare, Panel: CommentsPanel },
 ];

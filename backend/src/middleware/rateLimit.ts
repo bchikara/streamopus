@@ -209,3 +209,44 @@ export const overlayLimiter = rateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many overlay requests. Try again in a few minutes.' },
 });
+
+const perLink = (req: Request) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`;
+
+/** Review links (/api/review/:token): reading the page, its comments and its video, per connection and link. */
+export const reviewReadLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: perLink,
+  message: { success: false, message: 'Too many requests for this review. Try again in a few minutes.' },
+});
+
+/** Review links: writing, changing or deleting comments, per connection and link. */
+export const reviewWriteLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: perLink,
+  message: { success: false, message: 'That is a lot of comments in an hour. Try again a little later.' },
+});
+
+/** Review links: a wide ceiling per connection across every link, so a script cannot walk through tokens. */
+export const reviewIpLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 1200,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests from this connection. Try again later.' },
+});
+
+/** Comments and review links written by a signed-in owner (after protect). */
+export const commentLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many comment changes. Try again in a few minutes.' },
+});

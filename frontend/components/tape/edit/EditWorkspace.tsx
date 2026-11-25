@@ -11,6 +11,7 @@ import { CaptionLayer } from './captions/CaptionLayer';
 import { AddSource } from './overlays/AddSource';
 import { OverlayStage } from './overlays/OverlayStage';
 import { SIDE_PANELS } from './panels';
+import { COMMENTS_PANEL } from './comments/CommentsPanel';
 import { Preview } from './preview/Preview';
 import { timelineNeeds } from './timeline/geometry';
 import { overlayLanes } from './timeline/Rows';
@@ -93,7 +94,8 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   const [help, setHelp] = useState(false);
   const [adding, setAdding] = useState(false);
   const addSource = useCallback(() => setAdding(true), []);
-  const [panel, setPanel] = useState(SIDE_PANELS[0].id);
+  // A notification about a comment opens the edit with ?comment=<id>: start on the Comments panel.
+  const [panel, setPanel] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('comment') ? COMMENTS_PANEL : SIDE_PANELS[0].id));
   const [timelineH, setTimelineH, resetTimelineH] = useStoredSize('edit-timeline', 270, 170, 520);
   const [sideW, setSideW, resetSideW] = useStoredSize('edit-side', 300, 250, 460);
   const select = useCallback((s: Selection) => setSelection(s), []);

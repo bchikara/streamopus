@@ -31,6 +31,7 @@ import { MetadataDraft } from '../models/MetadataDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
 import { forgetConsentsOf } from './recordingConsent';
+import { forgetReviewOf } from './review/reviewCleanup';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -121,6 +122,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     StreamRun.deleteMany({ userId: uid }),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
+    // Review comments and links: on their work they go; written on others' work they stay as "Former member".
+    forgetReviewOf(uid),
   ]);
   // Their place in other people's sessions (crew lists) goes too.
   await Session.updateMany({ 'crew.userId': uid }, { $pull: { crew: { userId: uid } } });
