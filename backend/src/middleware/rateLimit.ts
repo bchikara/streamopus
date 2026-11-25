@@ -166,3 +166,32 @@ export const editorLimiter = rateLimit({
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many requests from the editor. Try again in a few minutes.' },
 });
+
+/** Support chat: new conversations per signed-in person (after protect). A stuck person rarely needs more than a few. */
+export const supportThreadLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'That is a lot of new conversations in an hour. Add to the one you have, or try again later.' },
+});
+
+/** Support chat: messages per signed-in person, generous for a real back-and-forth. */
+export const supportMessageLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many messages in the last hour. Try again a little later.' },
+});
+
+/** The team's support reply routes (shared key): per connection, so a guessed key cannot be hammered. */
+export const supportTeamLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 100,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});

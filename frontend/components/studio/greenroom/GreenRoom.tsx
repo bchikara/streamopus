@@ -20,6 +20,7 @@ import { headphonesFromOutput } from '@/lib/studio/greenRoomChecks';
 import { ReadinessList } from '@/components/studio/greenroom/ReadinessList';
 import { PermissionHelp } from '@/components/studio/greenroom/PermissionHelp';
 import { tapeFontVars } from '@/components/tape/fonts';
+import { SupportChat } from '@/components/support';
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */
@@ -288,9 +289,13 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
           <span className="truncate text-[15px] text-[#4A4E55]">{studioName}</span>
         </div>
         {/* One real place to ask (the old menu's "Chat support" and "How to connect" did nothing). */}
+        <div className="flex shrink-0 items-center gap-4 max-sm:gap-2">
+        <SupportChat page="green-room" sessionId={sessionId} role={serverRole}
+          checks={{ camera: ready ? cameraEnabled : null, micHeard: microphoneEnabled ? heard : null, headphones, uplinkMbps: uplink.state === 'done' ? uplink.mbps : null, permission: perm }} />
         <a href="/contact" target="_blank" rel="noreferrer" aria-label="Need help?" className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black ${FOCUS}`}>
           <HelpCircle className="h-4 w-4" aria-hidden="true" /> <span className="max-sm:hidden">Need help?</span>
         </a>
+        </div>
       </header>
 
       {/* dvh, not vh: on phones 100vh includes the browser bars, which pushed the centred card under them. */}

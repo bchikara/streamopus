@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { HelpCircle, MonitorPlay, MoreHorizontal, Radio, Settings } from 'lucide-react';
+import { HelpCircle, MessageCircle, MonitorPlay, MoreHorizontal, Radio, Settings } from 'lucide-react';
+import { SupportChat, openSupportChat } from '@/components/support';
 
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
@@ -160,10 +161,12 @@ export function StudioTopBar(p: StudioTopBarProps) {
               <div role="menu" className={`absolute right-0 top-full z-50 mt-2 w-52 ${MENU}`}>
                 {p.onPlanStream && <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onPlanStream?.(); }} className={MENU_ITEM}><MonitorPlay size={16} /> Plan the stream</button>}
                 <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onSettings(); }} className={MENU_ITEM}><Settings size={16} /> Settings</button>
+                <button role="menuitem" type="button" onClick={() => { setMenu(false); openSupportChat(); }} className={MENU_ITEM}><MessageCircle size={16} /> Chat with support</button>
                 <a role="menuitem" href="/contact" target="_blank" rel="noreferrer" className={MENU_ITEM}><HelpCircle size={16} /> Get help</a>
               </div>
             )}
           </div>
+          <SupportChat page="studio" sessionId={p.sessionId} role={p.isHost ? 'host' : p.canRun ? 'producer' : 'guest'} trigger="none" />
           {p.canRun && <button type="button" onClick={p.onInvite} className={`${BTN_PRIMARY_SM} max-sm:min-h-11`}>Invite</button>}
         </div>
       </header>

@@ -3,6 +3,7 @@
 import { HelpCircle } from 'lucide-react';
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { CHIP, FOCUS } from '@/components/tape/ui';
+import { SupportChat } from '@/components/support';
 import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
 import { useMyUpload } from '@/lib/recording/uploadProgressStore';
 import { selfUploadLine } from '@/lib/recording/uploadProgress';
@@ -88,6 +89,7 @@ export function GuestTopBar({ sessionId, title, recording, durationMs, place }: 
       <div className="flex justify-center"><RecordingStatus recording={recording} live={live.live} place={place} durationMs={durationMs} /></div>
 
       <div className="flex items-center justify-end gap-2">
+        <SupportChat page="studio" sessionId={sessionId} role="guest" trigger="icon" />
         <a href="/contact" target="_blank" rel="noreferrer" aria-label="Get help" title="Get help"
           className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] ${FOCUS}`}>
           <HelpCircle size={17} aria-hidden="true" />
