@@ -180,7 +180,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
     // Leaving on purpose gives up your place on stage; a dropped connection does not.
     const id = (socket.data as { userId?: string }).userId;
     if (id && mongoose.Types.ObjectId.isValid(sessionId)) {
-      await Session.updateOne({ _id: sessionId }, { $pull: { stage: id } });
+      await Session.updateOne({ _id: sessionId }, { $pull: { stage: id, stageAsk: id } });
       await endTalksOf(sessionId, id);
     }
     const leaving = await SessionStateService.getParticipantBySocket(socket.id);

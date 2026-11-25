@@ -23,6 +23,7 @@ import { ConnectHelp } from '@/components/studio/greenroom/ConnectHelp';
 import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { SupportChat } from '@/components/support';
+import { fetchConsent, sendConsent, type ConsentNotice } from '@/lib/studio/consent';
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */
@@ -107,6 +108,11 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   // session (they need the join link). The server owns the answer.
   const [access, setAccess] = useState<'ok' | 'signin' | 'denied'>('ok');
   const [serverRole, setServerRole] = useState<'host' | 'producer' | 'guest' | null>(null);
+  // Guests are told before they join that the show is recorded; joining is their agreement (backend utils/recordingConsent.ts).
+  const [consent, setConsent] = useState<ConsentNotice | null>(null);
+  useEffect(() => { if (serverRole === 'guest') void fetchConsent(sessionId).then(setConsent); }, [serverRole, sessionId]);
+  // The line shows from the first paint (the host's name fills in when it arrives), so pressing Join is always an informed yes.
+  const agreeOnJoin = async () => { if (serverRole === 'guest' && !consent?.agreed) await sendConsent(sessionId, true, 'join'); };
 
   // Fetch session (REST)
   useEffect(() => {
@@ -223,15 +229,17 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
     setIsJoining(true);
     updateMediaSettings({ selectedCamera, selectedMicrophone, selectedSpeaker, cameraEnabled, microphoneEnabled, usingHeadphones: headphones === true });
     sessionStorage.setItem('studio_setup_config', JSON.stringify({ userName, userRole }));
+    await agreeOnJoin();
     setTimeout(onEnter, 150);
   };
 
   // Cameras are optional (about 40% keep theirs off): nobody is stuck behind the permission step.
-  const handleJoinWithoutDevices = () => {
+  const handleJoinWithoutDevices = async () => {
     if (!userName.trim()) { setNameError(true); return; }
     setIsJoining(true);
     updateMediaSettings({ cameraEnabled: false, microphoneEnabled: false });
     sessionStorage.setItem('studio_setup_config', JSON.stringify({ userName, userRole }));
+    await agreeOnJoin();
     setTimeout(onEnter, 150);
   };
 
@@ -359,6 +367,12 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
               />
             </label>
             {nameError && <p className="mt-1.5 text-[13px] text-[#C42A14]">Add your name so others know who you are.</p>}
+            {serverRole === 'guest' && (
+              <p role="note" data-testid="green-room-consent" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
+                {consent?.text ?? 'This show is recorded. By joining the stage you agree to be recorded and to the host’s use of the recording.'}
+                {consent?.termsUrl && <> <a href={consent.termsUrl} target="_blank" rel="noopener noreferrer" className={`underline underline-offset-2 ${FOCUS}`}>{consent.hostName}&apos;s terms</a></>}
+              </p>
+            )}
 
             {ready && (
               <div className="mt-4">
@@ -386,7 +400,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             )}
             {ready && <p className="mt-2.5 text-center text-[13px] text-[#6B6F76]">Nothing here is required. You can change any of it inside the studio too.</p>}
             {!ready && (
-              <button type="button" onClick={handleJoinWithoutDevices} disabled={isJoining} className="mt-5 w-full rounded-full py-2.5 text-[14px] font-medium text-[#4A4E55] underline underline-offset-4 hover:text-black disabled:opacity-50">
+              <button type="button" onClick={() => void handleJoinWithoutDevices()} disabled={isJoining} className="mt-5 w-full rounded-full py-2.5 text-[14px] font-medium text-[#4A4E55] underline underline-offset-4 hover:text-black disabled:opacity-50">
                 {isJoining ? 'Joining…' : 'Join without camera or mic'}
               </button>
             )}

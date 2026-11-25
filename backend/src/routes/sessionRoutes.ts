@@ -20,6 +20,7 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { getShow, postShowAction } from '../controllers/showController';
 import { getHostSetups } from '../controllers/hostSetupsController';
 import { getProgram } from '../controllers/programViewController';
+import { getConsent, postConsent } from '../controllers/consentController';
 import { getRoles, postRole } from '../controllers/sessionRoleController';
 
 const router = express.Router();
@@ -61,5 +62,8 @@ router.post('/:id/show', protect, postShowAction);
 router.get('/:id/host-setups', protect, getHostSetups);
 // Is a composed program on air (stream or finished-show recording)? Guests' "What viewers see" asks.
 router.get('/:id/program', protect, getProgram);
+// Recording consent: the line a guest agrees to before they are recorded, and their answer.
+router.get('/:id/consent', protect, getConsent);
+router.post('/:id/consent', protect, postConsent);
 
 export default router;

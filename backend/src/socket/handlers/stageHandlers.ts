@@ -8,6 +8,8 @@ import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, presentUserIds, readStageState, startTalk } from '../../services/stageState';
 import { sendStage } from '../../services/stageView';
 import { handOver, staleSeatFor } from '../../utils/seatHandoff';
+import { splitForStage } from '../../utils/recordingConsent';
+import { consentedAmong } from '../../services/recordingConsent';
 
 /**
  * Backstage: bring guests on stage, send them back, talk privately, and relay
@@ -60,9 +62,12 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     try {
       if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can move people.');
       if (!(await isGuestOnCrew(sessionId, userId))) return deny(socket, 'That person is not a guest on this session.');
-      await Session.updateOne({ _id: sessionId }, on ? { $addToSet: { stage: userId } } : { $pull: { stage: userId } });
+      // A guest who has not agreed to be recorded is asked first and stays backstage until they do (utils/recordingConsent.ts).
+      const agreed = on && (await consentedAmong(sessionId, [userId])).has(userId);
+      const change = !on ? { $pull: { stage: userId, stageAsk: userId } } : agreed ? { $addToSet: { stage: userId }, $pull: { stageAsk: userId } } : { $addToSet: { stageAsk: userId } };
+      await Session.updateOne({ _id: sessionId }, change);
       // Going on air ends a backstage check-in (StreamYard does the same).
-      if (on) await endTalksOf(sessionId, userId);
+      if (agreed) await endTalksOf(sessionId, userId);
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('stage:set failed', { sessionId, error: (error as Error).message });
@@ -74,9 +79,11 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can move people.');
       const present = await presentUserIds(io, sessionId);
       const session = await Session.findById(sessionId).select('crew');
-      const guests = (session?.crew ?? []).filter((c) => c.role === 'guest' && present.has(String(c.userId))).map((c) => c.userId);
-      if (guests.length) await Session.updateOne({ _id: sessionId }, { $addToSet: { stage: { $each: guests } } });
-      for (const g of guests) await endTalksOf(sessionId, String(g));
+      const guests = (session?.crew ?? []).filter((c) => c.role === 'guest' && present.has(String(c.userId))).map((c) => String(c.userId));
+      const { on, ask } = splitForStage(guests, await consentedAmong(sessionId, guests));
+      if (on.length || ask.length) await Session.updateOne({ _id: sessionId }, { $addToSet: { stage: { $each: on }, stageAsk: { $each: ask } } });
+      if (on.length) await Session.updateOne({ _id: sessionId }, { $pull: { stageAsk: { $in: on } } });
+      for (const g of on) await endTalksOf(sessionId, g);
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('stage:all-on failed', { sessionId, error: (error as Error).message });
@@ -193,6 +200,11 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       const crew = (s.crew ?? []).map((c) => ({ userId: String(c.userId), name: c.name ?? '', role: c.role }));
       const from = staleSeatFor(String(userId), crew, ids(s.stage), present);
       if (!from) return deny(socket, 'There is no empty seat for them to take back.');
+      // A new device is a new guest account: it agrees to be recorded before taking the seat.
+      if (!(await consentedAmong(sessionId, [String(userId)])).has(String(userId))) {
+        await Session.updateOne({ _id: sessionId }, { $addToSet: { stageAsk: String(userId) } });
+        return broadcastStage(io, sessionId);
+      }
       const looks = (s.seats?.look ?? []).map((l) => ({ userId: String(l.userId), fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) }));
       const next = handOver({ stage: ids(s.stage), order: ids(s.seats?.order), looks }, from, String(userId));
       const oid = (id: string) => new mongoose.Types.ObjectId(id);

@@ -8,7 +8,7 @@ import { FOCUS } from '../ui';
 import { SHORTCUTS } from '../home/CommandK';
 import { EDITOR_SHORTCUTS } from '../setups/scenes/SceneEditor';
 import { useReduceMotion } from '@/lib/prefs/motion';
-import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEverywhere } from './AccountSections';
+import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEverywhere, TermsLinkField } from './AccountSections';
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
@@ -95,7 +95,8 @@ function Section({ id }: { id: SectionId }) {
     );
     case 'privacy': return (
       <Group>
-        <Row title="Download my data" hint="One file with your shows, recordings, transcripts, sessions, setups and clips, with links to every file that work for 7 days. Stream keys are not included."><DownloadData /></Row>
+        <Row title="Download my data" hint="One file with your shows, recordings, transcripts, sessions, setups and clips, the agreements to be recorded you gave and the ones your guests gave you, with links to every file that work for 7 days. Stream keys are not included."><DownloadData /></Row>
+        <Row stack title="Your terms for guests" hint="Optional. Guests see “This show is recorded. By joining the stage you agree to be recorded and to your use of the recording.” before they are recorded; add a link to your own terms and it shows under that line."><ProfileGate><TermsLinkField /></ProfileGate></Row>
         <Row stack title="Delete account" hint="Removes the account and everything in it, for good."><DeleteAccount /></Row>
       </Group>
     );

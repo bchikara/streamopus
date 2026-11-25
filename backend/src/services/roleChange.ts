@@ -114,7 +114,7 @@ export async function changeRole(io: Server | null, req: RoleChangeRequest): Pro
   // recordingActive in the filter: a take that starts between the check and the write still wins.
   const done = await Session.updateOne(
     { _id: session._id, recordingActive: { $ne: true }, 'crew.userId': id },
-    { $set: { 'crew.$.role': to }, ...(to === 'producer' ? { $pull: { stage: id, mayUnmute: id } } : {}) },
+    { $set: { 'crew.$.role': to }, ...(to === 'producer' ? { $pull: { stage: id, stageAsk: id, mayUnmute: id } } : {}) },
   );
   if (done.modifiedCount === 0) return { ok: false, status: 409, code: 'recording', message: RECORDING_MESSAGE };
   await Participant.updateMany({ sessionId: session._id, userId: id, status: { $ne: 'left' } }, { $set: { role: to } });

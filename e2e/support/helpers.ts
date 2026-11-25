@@ -26,7 +26,7 @@ export function mongo(expr: string): string {
 
 /** Empty stage, nobody on the crew, no take running, no live scene. */
 export function resetSession(): void {
-  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{crew:[],stage:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1,guestCan:1,mayUnmute:1,show:1}})`);
+  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{crew:[],stage:[],stageAsk:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1,guestCan:1,mayUnmute:1,show:1}})`);
 }
 
 /** Makes (or refreshes) the test producer account in the test database. Safe to run again. */

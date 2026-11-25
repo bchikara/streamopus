@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { MessageCircle } from 'lucide-react';
 import VideoPlayer from '@/components/studio/VideoPlayer';
 import { useToast } from '@/contexts/ToastContext';
@@ -20,6 +20,8 @@ interface Props {
   talkingWith: string | null;
   localStream: MediaStream | null;
   isCameraOn: boolean;
+  /** Shown in place of the backstage card (the recording consent prompt when the host asked them on). */
+  notice?: ReactNode;
 }
 
 export function useOnStageAnnouncement(place: Props['place']): void {
@@ -32,7 +34,7 @@ export function useOnStageAnnouncement(place: Props['place']): void {
   }, [place, showToast]);
 }
 
-export function GuestBackstage({ place, hostName, talkingWith, localStream, isCameraOn }: Props) {
+export function GuestBackstage({ place, hostName, talkingWith, localStream, isCameraOn, notice }: Props) {
   const [mirror] = useSelfMirror();
   if (place === 'stage' && talkingWith) {
     return (
@@ -44,8 +46,9 @@ export function GuestBackstage({ place, hostName, talkingWith, localStream, isCa
   if (place !== 'backstage') return null;
   return (
     <>
+      {notice}
       {/* StreamYard's backstage notice: one card over the show they are watching, centred, never covering it all. */}
-      <div role="status" aria-live="polite" className="absolute left-1/2 top-4 z-20 w-[min(560px,calc(100%-2rem))] -translate-x-1/2 rounded-[20px] border-2 border-black bg-white px-5 py-4 shadow-[0_4px_0_0_#000]">
+      {!notice && <div role="status" aria-live="polite" className="absolute left-1/2 top-4 z-20 w-[min(560px,calc(100%-2rem))] -translate-x-1/2 rounded-[20px] border-2 border-black bg-white px-5 py-4 shadow-[0_4px_0_0_#000]">
         <p className="flex items-center gap-2 font-tape-display text-[20px] font-medium leading-tight text-black">
           <span className="h-2 w-2 rounded-full bg-black/30" aria-hidden="true" /> You’re backstage
         </p>
@@ -56,7 +59,7 @@ export function GuestBackstage({ place, hostName, talkingWith, localStream, isCa
         </p>
         {/* Their own recording, after being sent back mid-show: uploading, then safe to close. */}
         <MyUploadLine className="mt-2" />
-      </div>
+      </div>}
       {/* Your own small picture, dark like every video tile (Meet's self-view corner). */}
       <div className="absolute bottom-4 right-4 z-20 aspect-video w-[200px] overflow-hidden rounded-[16px] border-2 border-black bg-[#14161A] shadow-[0_4px_0_0_#000] max-sm:bottom-3 max-sm:right-3 max-sm:aspect-[3/4] max-sm:w-[96px]">
         {localStream && isCameraOn

@@ -27,6 +27,9 @@ import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
+import { LlmUsage } from '../models/LlmUsage';
+import { StreamRun, Usage } from '../models/Usage';
+import { forgetConsentsOf } from './recordingConsent';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -111,9 +114,15 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     LookFile.deleteMany({ userId: uid }),
     MultipartUpload.deleteMany({ userId: uid }),
     deleteNotifications(uid),
+    LlmUsage.deleteMany({ userId: uid }),
+    Usage.deleteMany({ userId: uid }),
+    StreamRun.deleteMany({ userId: uid }),
+    // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
+    forgetConsentsOf(uid),
   ]);
   // Their place in other people's sessions (crew lists) goes too.
   await Session.updateMany({ 'crew.userId': uid }, { $pull: { crew: { userId: uid } } });
+  await Session.updateMany({ $or: [{ stage: uid }, { stageAsk: uid }] }, { $pull: { stage: uid, stageAsk: uid } });
   await User.deleteOne({ _id: uid });
 
   const files = assets.length + clips.length + uploads.length - failedFiles;

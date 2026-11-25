@@ -86,6 +86,8 @@ export interface ISession extends Document {
   guestCan?: { screen?: boolean; chat?: boolean; unmute?: boolean };
   /** Guests the host asked to unmute while guests cannot unmute themselves. */
   mayUnmute?: mongoose.Types.ObjectId[];
+  /** Guests the host asked onto the stage who have not agreed to be recorded yet: they stay backstage until they do (utils/recordingConsent.ts). */
+  stageAsk?: mongoose.Types.ObjectId[];
   crew: Array<{
     userId: mongoose.Types.ObjectId;
     name: string;
@@ -336,6 +338,7 @@ const SessionSchema = new Schema<ISession>(
     removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     guestCan: { screen: { type: Boolean, default: true }, chat: { type: Boolean, default: true }, unmute: { type: Boolean, default: true } },
     mayUnmute: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    stageAsk: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {
         _id: false,

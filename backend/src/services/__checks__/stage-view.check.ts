@@ -35,6 +35,7 @@ const full: StageState = {
   show: { ...DEFAULT_SHOW, ticker: { on: false, text: 'Draft ticker nobody should see' }, goal: { on: false, label: 'Secret goal', current: 3, target: 9 }, lowerThird: { id: 'lt', title: 'Prepared title', subtitle: 'x', seconds: 8, until: null, on: false }, lastMoment: 'Draft moment' },
   serverNow: 1000,
   next: { setupId: 'setup-secret', sceneId: 'b', by: pat, byName: 'Yash Lineup', at: 900 },
+  needConsent: [sam, ana],
 };
 
 // Sam: on stage, not in any talk.
@@ -54,6 +55,7 @@ check(g.talks.length === 1 && g.talks[0].by === host && g.talks[0].with === '', 
 check(!text.includes(ana), 'the other guest in a talk is never named to Sam');
 check(g.talkback.length === 1 && g.talkback[0].to === 'all', 'talkback: only what reaches Sam (to all)', g.talkback);
 
+check(JSON.stringify(g.needConsent) === JSON.stringify([sam]), 'guest sees only whether they still have to agree to be recorded', g.needConsent);
 check(g.next === null && !text.includes('Yash Lineup'), 'guest never gets the crew\'s lined-up next scene', g.next);
 
 // Ana: in the host's talk, and a producer's talkback target.

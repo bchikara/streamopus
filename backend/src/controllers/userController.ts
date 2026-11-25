@@ -4,6 +4,7 @@ import { exportAccount } from '../services/accountExport';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
 import { logger } from '../utils/logger';
+import { cleanTermsUrl } from '../utils/recordingConsent';
 
 /**
  * @desc    Get user profile
@@ -51,6 +52,7 @@ export const getProfile = async (
           youtube: user.youtube,
           tiktok: user.tiktok,
           facebook: user.facebook,
+          recordingTermsUrl: user.recordingTermsUrl ?? null,
           useCase: user.useCase,
           teamSize: user.teamSize,
           createdAt: user.createdAt,
@@ -111,6 +113,16 @@ export const updateProfile = async (
       }
     });
 
+    // The host's terms for guests, linked under the recording consent line.
+    if (req.body.recordingTermsUrl !== undefined) {
+      const terms = cleanTermsUrl(req.body.recordingTermsUrl);
+      if (terms === undefined) {
+        res.status(400).json({ success: false, message: 'Validation failed', errors: [{ field: 'recordingTermsUrl', message: 'Use a full https:// link' }] } as ApiResponse);
+        return;
+      }
+      updateData.recordingTermsUrl = terms;
+    }
+
     // Validate bio length
     if (updateData.bio && updateData.bio.length > 500) {
       res.status(400).json({
@@ -157,6 +169,7 @@ export const updateProfile = async (
           youtube: user.youtube,
           tiktok: user.tiktok,
           facebook: user.facebook,
+          recordingTermsUrl: user.recordingTermsUrl ?? null,
           useCase: user.useCase,
           teamSize: user.teamSize,
           createdAt: user.createdAt,
