@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { LoadError } from '@/lib/net/loadError';
 import { isReachable } from '@/lib/net/reachability';
 import { LoadFailed } from '../states/LoadFailed';
@@ -15,6 +15,8 @@ import { ASPECTS, DEFAULT_TARGETS, FOLLOW_ASPECTS, aspectsOf, safeZoneFor, type 
 import { movesWithin, type FollowInfo } from '@/lib/clips/follow';
 import { Switch } from '../settings/parts';
 import { LengthNote, PlatformPicker } from './ClipFormats';
+import { CaptionsRow, type ClipCaptionView } from './ClipCaptions';
+import { captionPreset, clipCaptionCues } from '@/lib/clips/clipCaptions';
 
 /**
  * Watch a suggested clip and fix it before it is made: play it in place, move
@@ -35,6 +37,10 @@ import { LengthNote, PlatformPicker } from './ClipFormats';
  * reframe for vertical clips): one switch above the crop, on by default when
  * the take shows more than one person; while it is on the crop moves by
  * itself in the preview and the fixed crop controls step aside.
+ *
+ * Captions (Submagic / Opus Clip animated captions): one row of styles; the
+ * preview draws the chosen one over the player from the same rules the file
+ * is burned with, and a change marks made files out of date (Cut it again).
  */
 
 export interface ClipReviewHandle {
@@ -93,7 +99,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
   const [unfolded, setUnfolded] = useState(false);
   const [picked, setPicked] = useState<AspectId | null>(null);
   const locked = r.data?.clip.status === 'rendering';
-  const words = r.data?.words ?? [];
+  const words = useMemo(() => r.data?.words ?? [], [r.data?.words]);
 
   const edgeHere = (edge: Edge) => {
     const next = setEdgeAt(words, r.range, edge, player.current?.time() ?? r.range.startSec, r.limits);
@@ -115,6 +121,17 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
     setSpread(reply.success ? 'Used for every moment in this take.' : 'Could not copy the crop. Try again.');
   };
   const onCanCrop = useCallback((can: boolean | null) => setCanCrop(can), []);
+  const targetsNow = r.data?.clip.targets;
+  const shownNow = picked ?? null;
+  const captionView = useMemo((): ClipCaptionView | null => {
+    const preset = captionPreset(r.captions);
+    if (!preset) return null;
+    const targets = targetsNow?.length ? targetsNow : [...DEFAULT_TARGETS];
+    const shapes = aspectsOf(targets);
+    const aspect = shownNow && shapes.includes(shownNow) ? shownNow : shapes[0] ?? '9:16';
+    const { cues, layout } = clipCaptionCues(words, r.range, aspect, ASPECTS[aspect], safeZoneFor(targets, aspect));
+    return { preset, cues, layout };
+  }, [r.captions, r.range, words, targetsNow, shownNow]);
 
   if (r.failed) return <LoadFailed error={new LoadError(isReachable() ? 'server' : 'offline')} what="this moment" onRetry={r.retry} compact />;
   if (!r.data) return <div role="status" aria-busy="true" aria-label="Loading the preview" className="space-y-2"><Bone className="aspect-video w-full rounded-[14px]" /><Bone className="h-3 w-2/3" /></div>;
@@ -139,7 +156,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       }}
     >
       {source
-        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} />
+        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} captions={captionView} />
         : <p className="rounded-[14px] bg-[#1B1D21] p-6 text-center text-[14px] text-white/80">This take has no video to play yet.</p>}
       <LengthNote lengthSec={lengthOf(r.range)} targets={targets} locked={Boolean(locked)} onTrim={r.trimToFit} />
       <ClipWords words={words} range={r.range} limits={r.limits} now={now} locked={Boolean(locked)} onRange={r.setRange} onSeek={(sec) => player.current?.playFrom(sec)} />
@@ -152,6 +169,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
         <>
         <PlatformPicker targets={targets} locked={Boolean(locked)} onTargets={(next) => { void r.setTargets(next); }} />
         <ClipTrim words={words} range={r.range} limits={r.limits} locked={Boolean(locked)} onRange={r.setRange} suggested={clip.suggested} onReset={() => { void r.reset(); }} canReset={clip.adjusted || r.bias !== 0.5 || !r.follow || r.range.startSec !== clip.suggested.startSec || r.range.endSec !== clip.suggested.endSec} />
+        <CaptionsRow value={r.captions} locked={Boolean(locked)} phrases={captionView ? captionView.cues.length : 1} onChange={r.setCaptions} />
         {canFollow && <FollowRow info={follow} on={r.follow} locked={Boolean(locked)} moves={moves} onFollow={r.setFollow} />}
         {canCrop === true && !(canFollow && r.follow) && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
         {canCrop === false && <p className="text-[13px] text-[#4A4E55]">This video is already upright, so nothing is cut from the sides.</p>}

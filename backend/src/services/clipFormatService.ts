@@ -50,12 +50,13 @@ export function rendersOf(clip: ClipFormatFields): IClipRender[] {
 }
 
 /**
- * True when this file was cut with the clip's current start, end, crop and
- * Follow the speaker setting (wide 16:9 files never follow). A file made
+ * True when this file was cut with the clip's current start, end, crop,
+ * captions and Follow the speaker setting (wide 16:9 files never follow). A file made
  * before the setting existed counts as current until the person chooses one.
  */
-export function renderMatches(r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias' | 'aspect' | 'follow'>, cut: EffectiveClip): boolean {
-  const same = r.startSec === cut.startSec && r.endSec === cut.endSec && r.cropBias === cut.cropBias;
+export function renderMatches(r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias' | 'aspect' | 'follow' | 'captions'>, cut: EffectiveClip): boolean {
+  const same = r.startSec === cut.startSec && r.endSec === cut.endSec && r.cropBias === cut.cropBias
+    && (r.captions ?? 'off') === cut.captions;
   if (!same || !isAspect(r.aspect) || !FOLLOW_ASPECTS.includes(r.aspect)) return same;
   return r.follow === undefined ? !cut.followSet || !cut.follow : r.follow === cut.follow;
 }

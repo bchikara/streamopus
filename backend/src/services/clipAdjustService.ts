@@ -1,5 +1,6 @@
 import type { ITranscriptWord } from '../models/Transcript';
 import { CLIP_LONG_MAX_SEC, lengthWords } from '../utils/platformFormats';
+import { captionPreset, type ClipCaptionChoice } from '../utils/clipCaptions';
 
 /**
  * Pure rules for adjusting a clip before it is rendered: which range and crop
@@ -36,6 +37,8 @@ export interface ClipRangeFields {
   cropBias?: number | null;
   /** Follow the speaker; absent means the default (on where it can be done). */
   follow?: boolean | null;
+  /** Animated captions preset; absent: off. */
+  captionStyle?: string | null;
 }
 
 export interface EffectiveClip {
@@ -48,6 +51,8 @@ export interface EffectiveClip {
   follow: boolean;
   /** The person chose it themselves, rather than the default. */
   followSet: boolean;
+  /** The caption style burned into every shape, or 'off'. */
+  captions: ClipCaptionChoice;
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -65,6 +70,7 @@ export function effectiveClip(clip: ClipRangeFields): EffectiveClip {
     adjusted: startSec !== clip.startSec || endSec !== clip.endSec,
     follow: clip.follow !== false,
     followSet: typeof clip.follow === 'boolean',
+    captions: captionPreset(clip.captionStyle)?.id ?? 'off',
   };
 }
 
