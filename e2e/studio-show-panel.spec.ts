@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, guestJoins, guestLeavesGreenRoom, hostEntersStudio, mongo, resetSession, SIGNED_OUT } from './support/helpers';
+import { E2E, guestJoins, guestLeavesGreenRoom, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
 import { API } from './support/editor';
 import { dropSetups, layersOf, makeSetup, rendererToken } from './support/scenes';
 
@@ -42,6 +42,7 @@ test('host and a phone producer run the show live; the stream follows; guests ca
   test.setTimeout(420_000);
   const since = Date.now();
   try {
+    await signIn(host);
     const setupId = await makeSetup(host, 'E2E show panel', [{ id: 'show1', name: 'Live', layers: [
       L('bg', 'color', 'Back', { color: '#0A0A0A' }, { x: 0, y: 0, w: 100, h: 100 }),
       L('grid', 'grid', 'Everyone', { nameTags: true, layout: 'auto', fit: 'fill' }, { x: 5, y: 5, w: 90, h: 80 }),
@@ -61,10 +62,10 @@ test('host and a phone producer run the show live; the stream follows; guests ca
 
     // Host: lower third for 5 s, on the program and the stream at once, then gone by itself.
     await host.getByRole('tab', { name: 'Show' }).click();
-    const panel = host.getByRole('complementary').filter({ has: host.getByRole('heading', { name: 'Show' }) });
+    const panel = host.getByRole('complementary').filter({ has: host.getByRole('heading', { name: 'Show' }) }).filter({ visible: true }).last();
     await panel.getByLabel('Name').fill('Ada Lovelace');
     await panel.getByLabel('Second line').fill('Guest');
-    await panel.getByRole('radio', { name: '5s' }).click();
+    await panel.getByRole('radio', { name: '5s', exact: true }).click();
     await panel.getByRole('button', { name: 'Show', exact: true }).click();
     await expect(program.locator('[data-layer^="show-lt-"]')).toContainText('Ada Lovelace', { timeout: 10_000 });
     await expect(egress.locator('[data-layer^="show-lt-"]')).toContainText('Ada Lovelace', { timeout: 10_000 });

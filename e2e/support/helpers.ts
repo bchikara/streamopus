@@ -56,7 +56,7 @@ export async function guestLeavesGreenRoom(page: Page, opts: { withoutDevices?: 
   // The join page has its own "Join now": wait for the green room so it is not mistaken for the green room's button.
   await expect(page.getByText('Ready when you are')).toBeVisible({ timeout: 120_000 });
   const allow = page.getByRole('button', { name: /Allow camera and mic/i });
-  const enter = page.getByRole('button', { name: /^(Join now|Enter studio)/i });
+  const enter = page.getByRole('button', { name: /^(Join now|Enter studio|Join as producer)/i });
   await expect(allow.or(enter).first()).toBeVisible({ timeout: 120_000 });
   if (opts.withoutDevices) {
     await page.getByRole('button', { name: /Join without camera or mic/i }).click();
