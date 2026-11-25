@@ -18,6 +18,8 @@ export interface ISession extends Document {
   }>;
   /** Reminder emails already sent for the current time (cleared when the booking moves). */
   remindersSent?: { day?: Date; hour?: Date };
+  /** SEQUENCE of the calendar events sent for this booking; raised on every move, cancellation or removal. */
+  inviteSequence?: number;
   preRecordedContent: boolean;
   audienceRegistration: boolean;
   liveStreamDestinations: boolean;
@@ -195,6 +197,7 @@ const SessionSchema = new Schema<ISession>(
       },
     ],
     remindersSent: { day: { type: Date }, hour: { type: Date } },
+    inviteSequence: { type: Number, default: 0 },
     preRecordedContent: {
       type: Boolean,
       default: false,

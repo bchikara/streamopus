@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Check, Copy, Loader2, Mail, UserPlus, X } from 'lucide-react';
 import { InviteLinks } from '@/components/studio/InviteLinks';
 import { InviteSheet } from '@/components/tape/invite/InviteSheet';
+import { StudioLinksSection, useStudioInviteSession } from '@/components/studio/modals/InvitePeopleModal';
 import { useSession } from '@/contexts/SessionContext';
 import { API_BASE_URL } from '@/lib/api-config';
 
@@ -27,6 +28,7 @@ export function InviteCard({ sessionId, onClose }: InviteCardProps) {
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'sent' | 'error'; text?: string }>({ kind: 'idle' });
   const [copied, setCopied] = useState<'link' | 'message' | null>(null);
   const [more, setMore] = useState(false);
+  const sheet = useStudioInviteSession(sessionId, more);
   const link = session?.shareToken && typeof window !== 'undefined' ? `${window.location.origin}/join/${session.shareToken}` : null;
 
   const copy = (what: 'link' | 'message') => {
@@ -73,9 +75,14 @@ export function InviteCard({ sessionId, onClose }: InviteCardProps) {
               <button type="button" onClick={() => setMore(true)} className={`rounded px-1 text-[14px] font-medium underline underline-offset-4 ${FOCUS}`}>More options</button>
             </div>
           </>
-        ) : <div className="mt-5"><InviteLinks sessionId={sessionId} compact /></div>}
+        ) : (
+          <div className="mt-5 space-y-3">
+            <InviteLinks sessionId={sessionId} compact />
+            <button type="button" onClick={() => setMore(true)} className={`rounded px-1 text-[14px] font-medium underline underline-offset-4 ${FOCUS}`}>Email an invite</button>
+          </div>
+        )}
       </div>
-      {more && session && <InviteSheet session={session} onClose={() => setMore(false)} />}
+      {more && sheet.session && <InviteSheet session={sheet.session} onClose={() => setMore(false)} onChanged={sheet.reload} extra={<StudioLinksSection sessionId={sessionId} />} />}
     </div>
   );
 }

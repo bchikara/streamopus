@@ -36,18 +36,6 @@ export function bookingSlot(date: Date | string, start: string, end: string, tz:
   return { start: s, end: e };
 }
 
-const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-const icsText = (v: string) => v.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => `\\${c}`);
-
-export function inviteIcs(o: { uid: string; title: string; start: number; end: number; link: string; note?: string }): string {
-  return [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cue//Invite//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
-    `UID:${o.uid}@cue`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${stamp(o.start)}`, `DTEND:${stamp(o.end)}`,
-    `SUMMARY:${icsText(o.title)}`, `DESCRIPTION:${icsText([o.note, `Join: ${o.link}`].filter(Boolean).join('\n\n'))}`,
-    `LOCATION:${icsText(o.link)}`, `URL:${o.link}`, 'END:VEVENT', 'END:VCALENDAR',
-  ].join('\r\n');
-}
-
 export function inviteEmail(o: { host: string; title: string; role: InviteRole; link: string; when?: string; note?: string }) {
   const subject = `${o.host} invited you to ${o.title}`;
   const html = `<!doctype html><html><body style="margin:0;background:#F6F7F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#000">
@@ -69,5 +57,25 @@ ${o.note ? `<p style="margin:16px 0 0;padding:12px 14px;background:#F6F7F8;borde
 <p style="font-size:12px;color:#6B6F76;margin:16px 0 0">Sent by Cue for ${esc(o.host)}. If you weren't expecting this, you can ignore it.</p>
 </td></tr></table></body></html>`;
   const text = `${o.host} invited you to ${o.title}${o.when ? `\n${o.when}` : ''}\n${ROLE_LINE[o.role]}${o.note ? `\n\n${o.note}` : ''}\n\nJoin from your browser: ${o.link}\n\nBefore you join: wear headphones, use Chrome, Edge or Safari, find a quiet room.`;
+  return { subject, html, text };
+}
+
+/** The note sent when a booking is cancelled or a person is taken off it; the attached CANCEL removes it from their calendar. */
+export function cancelEmail(o: { host: string; title: string; when?: string; removed: boolean }) {
+  const subject = `Cancelled: ${o.title}`;
+  const after = o.removed ? 'You do not need to join. If it was in your calendar, it is taken out.' : 'The join link no longer works. If it was in your calendar, it is taken out.';
+  const line = o.removed ? `${o.host} took you off the invite list for this session.` : `${o.host} cancelled this session.`;
+  const html = `<!doctype html><html><body style="margin:0;background:#F6F7F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#000">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:2px solid #000;border-radius:20px;box-shadow:0 4px 0 0 #000">
+<tr><td style="padding:28px 28px 8px"><b style="font-size:20px">Cue</b></td></tr>
+<tr><td style="padding:8px 28px 28px">
+<h1 style="margin:0;font-size:26px;line-height:1.2;font-weight:600">${esc(o.title)}</h1>
+${o.when ? `<p style="margin:10px 0 0;font-size:16px;text-decoration:line-through;color:#4A4E55">${esc(o.when)}</p>` : ''}
+<p style="margin:12px 0 0;font-size:15px">${esc(line)} ${after}</p>
+</td></tr></table>
+<p style="font-size:12px;color:#6B6F76;margin:16px 0 0">Sent by Cue for ${esc(o.host)}.</p>
+</td></tr></table></body></html>`;
+  const text = `${line}\n${o.title}${o.when ? `\nWas: ${o.when}` : ''}\n\n${after}`;
   return { subject, html, text };
 }

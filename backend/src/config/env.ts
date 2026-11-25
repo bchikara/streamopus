@@ -1,7 +1,9 @@
 import dotenv from 'dotenv';
+import path from 'path';
 dotenv.config();
 
 type NodeEnv = 'development' | 'production' | 'test';
+type EmailMode = 'send' | 'outbox';
 
 interface Env {
   NODE_ENV: NodeEnv;
@@ -64,6 +66,9 @@ interface Env {
   EMAIL_USER: string;
   EMAIL_APP_PASSWORD: string;
   EMAIL_FROM: string;
+  /** 'send' mails through SMTP; 'outbox' writes each message as a JSON file to EMAIL_OUTBOX_DIR and sends nothing (dev, checks, e2e). */
+  EMAIL_MODE: EmailMode;
+  EMAIL_OUTBOX_DIR: string;
   /** Where the public contact form delivers. Empty disables the form (it answers 503). */
   CONTACT_INBOX: string;
   /** Encrypts saved stream keys (Setups). Required in production; dev falls back to JWT_SECRET. */
@@ -120,6 +125,14 @@ function nodeEnv(): NodeEnv {
 const NODE_ENV = nodeEnv();
 const IS_PROD = NODE_ENV === 'production';
 
+// Unset keeps production as it was (send); NODE_ENV=test never sends.
+function emailMode(): EmailMode {
+  const raw = process.env.EMAIL_MODE;
+  if (raw === undefined || raw === '') return NODE_ENV === 'test' ? 'outbox' : 'send';
+  if (raw === 'send' || raw === 'outbox') return raw;
+  throw new Error(`Env var EMAIL_MODE must be "send" or "outbox", got "${raw}"`);
+}
+
 export const env: Env = {
   NODE_ENV,
   PORT: num('PORT', 8000),
@@ -170,6 +183,9 @@ export const env: Env = {
   EMAIL_USER: optional('EMAIL_USER', ''),
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),
   EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@streamopus.local'),
+  EMAIL_MODE: emailMode(),
+  // backend/.outbox, wherever the server is started from.
+  EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || path.join(__dirname, '..', '..', '.outbox')),
   CONTACT_INBOX: optional('CONTACT_INBOX', ''),
   STREAM_KEY_SECRET: IS_PROD ? required('STREAM_KEY_SECRET') : optional('STREAM_KEY_SECRET', ''),
 

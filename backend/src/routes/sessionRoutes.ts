@@ -2,7 +2,7 @@ import express from 'express';
 import { listPresence } from '../controllers/presenceController';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
 import { inviteLimiter, sessionEntryIpLimiter, sessionEntryLimiter } from '../middleware/rateLimit';
-import { sendInvites } from '../controllers/inviteController';
+import { removeInvite, sendInvites } from '../controllers/inviteController';
 import { enterSession, getInviteLinks, reportCheck, resetInviteLink } from '../controllers/sessionEntryController';
 import {
   createSession,
@@ -36,6 +36,7 @@ router.delete('/:id', protect, deleteSession);
 router.get('/:id/invite-links', protect, getInviteLinks);
 router.post('/:id/invite-links/reset', protect, resetInviteLink);
 router.post('/:id/invites', protect, inviteLimiter, sendInvites);
+router.delete('/:id/invites/:email', protect, inviteLimiter, removeInvite);
 router.post('/:id/check', protect, reportCheck);
 router.get('/:id/script', protect, getSessionScript);
 router.put('/:id/script', protect, updateSessionScript);

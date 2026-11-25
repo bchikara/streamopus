@@ -153,6 +153,7 @@ jobs:
           R2_ACCESS_KEY_ID=minioadmin
           R2_SECRET_ACCESS_KEY=minioadmin
           R2_BUCKET_NAME=cue-e2e
+          EMAIL_MODE=outbox
           ENV
           echo "NEXT_PUBLIC_API_URL=https://localhost:8000" > frontend/.env.local
       - name: Local HTTPS certificate (made here, never committed)

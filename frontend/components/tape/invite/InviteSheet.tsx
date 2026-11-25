@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Loader2, Mail, X } from 'lucide-react';
 import { useSession, type Session } from '@/contexts/SessionContext';
@@ -18,8 +18,9 @@ import { clock, dayLabel, slotOf } from '../schedule/time';
  * as a calendar event and what to have ready (Riverside's studio invite,
  * Calendly's confirmation), a ready-made message for text or DM because many
  * hosts send links there (StreamYard: paste it anywhere), and who has been
- * has been invited. Reminders go out by
- * themselves a day and an hour before.
+ * invited, with Resend and Remove (Calendly: a removed invitee gets a
+ * cancellation). Reminders go out by themselves a day and an hour before;
+ * a moved time updates the event already in their calendar (Zoom scheduling).
  */
 
 type Role = 'guest' | 'producer';
@@ -47,9 +48,58 @@ function CopyButton({ text, label }: { text: string | null; label: string }) {
   );
 }
 
-/** The invite controls themselves: used in the dialog, and on the studio stage while nobody has joined. */
-export function InviteBody({ session }: { session: Session }) {
+type Invitee = NonNullable<Session['invitees']>[number];
+
+/**
+ * Who was invited, with Resend and Remove (Calendly's "cancel for this
+ * invitee"): removing someone who was emailed sends them a cancellation that
+ * takes the event out of their calendar.
+ */
+function InvitedList({ session, invited, busy, onResend, onChanged }: { session: Session; invited: Invitee[]; busy: boolean; onResend: (i: Invitee) => void; onChanged: () => Promise<void> }) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const remove = async (email: string) => {
+    setRemoving(email); setFailed(null);
+    const token = localStorage.getItem('token');
+    try {
+      const r = await fetch(`${API_BASE_URL}/api/sessions/${session.id}/invites/${encodeURIComponent(email)}`, { method: 'DELETE', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { message?: string }).message || 'Could not remove them.');
+      await onChanged();
+    } catch (e) { setFailed(e instanceof TypeError ? 'Can’t reach Cue right now. Try again in a moment.' : e instanceof Error ? e.message : 'Could not remove them.'); }
+    finally { setRemoving(null); }
+  };
+  return (
+    <section className="space-y-2">
+      <p className="text-[15px] font-semibold">Invited</p>
+      <ul className={LIST_CARD}>
+        {invited.map((i) => (
+          <li key={i.email} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[14px]">
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{i.email}</span>
+              <span className="text-[13px] text-[#4A4E55]">{i.role === 'producer' ? 'Producer' : 'Guest'} · {i.invitedAt ? `emailed ${new Date(i.invitedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'not emailed yet'}</span>
+            </span>
+            <span className="flex gap-2">
+              <button type="button" onClick={() => onResend(i)} disabled={busy || removing !== null} className={BTN_SECONDARY}>{i.invitedAt ? 'Resend' : 'Send'}</button>
+              <button type="button" onClick={() => void remove(i.email)} disabled={busy || removing !== null} aria-label={`Remove ${i.email}`} title={i.invitedAt ? 'Remove and send them a cancellation' : 'Remove'} className={BTN_SECONDARY}>
+                {removing === i.email ? <Loader2 size={15} className="animate-spin" /> : <X size={15} />} Remove
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {failed && <p role="alert" className="text-[14px] font-medium text-[#C42A14]">{failed}</p>}
+    </section>
+  );
+}
+
+/**
+ * The invite controls themselves: used in the dialog, and on the studio stage
+ * while nobody has joined. `onChanged` refreshes a session that is not in the
+ * host's list (the studio's own copy).
+ */
+export function InviteBody({ session, onChanged }: { session: Session; onChanged?: () => Promise<void> }) {
   const { refetchSessions } = useSession();
+  const changed = async () => { await refetchSessions(); if (onChanged) await onChanged(); };
   const linksQ = useLinks(session.id);
   const links = linksQ.data ?? null;
   const [role, setRole] = useState<Role>('guest');
@@ -88,7 +138,7 @@ export function InviteBody({ session }: { session: Session }) {
       if (!r.ok && !d.sent?.length) throw new Error(d.message || 'Could not send the invites.');
       setEmails([]);
       setState({ kind: d.failed?.length ? 'error' : 'done', text: d.failed?.length ? `Sent to ${d.sent?.length ?? 0}. Could not reach ${d.failed.join(', ')}.` : `Invite sent to ${d.sent?.join(', ')}.` });
-      await refetchSessions();
+      await changed();
     } catch (e) { setState({ kind: 'error', text: e instanceof TypeError ? 'Can’t reach Cue right now. Try again in a moment.' : e instanceof Error ? e.message : 'Could not send the invites.' }); }
   };
 
@@ -130,27 +180,13 @@ export function InviteBody({ session }: { session: Session }) {
           {!links && linksQ.error && <LoadFailed error={linksQ.error} what="the invite links" onRetry={linksQ.retry} compact />}
         </section>
 
-        {invited.length > 0 && (
-          <section className="space-y-2">
-            <p className="text-[15px] font-semibold">Invited</p>
-            <ul className={LIST_CARD}>
-              {invited.map((i) => (
-                <li key={i.email} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[14px]">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{i.email}</span>
-                    <span className="text-[13px] text-[#4A4E55]">{i.role === 'producer' ? 'Producer' : 'Guest'} · {i.invitedAt ? `emailed ${new Date(i.invitedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'not emailed yet'}</span>
-                  </span>
-                  <button type="button" onClick={() => void send([i.email], i.role as Role)} disabled={state.kind === 'sending'} className={BTN_SECONDARY}>{i.invitedAt ? 'Resend' : 'Send'}</button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        {invited.length > 0 && <InvitedList session={session} invited={invited} busy={state.kind === 'sending'} onResend={(i) => void send([i.email], i.role as Role)} onChanged={changed} />}
     </div>
   );
 }
 
-export function InviteSheet({ session, onClose }: { session: Session; onClose: () => void }) {
+/** `extra` adds a section under the panel (the studio's link reset). */
+export function InviteSheet({ session, onClose, onChanged, extra }: { session: Session; onClose: () => void; onChanged?: () => Promise<void>; extra?: ReactNode }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', esc);
@@ -171,7 +207,8 @@ export function InviteSheet({ session, onClose }: { session: Session; onClose: (
         </div>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-6 pt-3">
-          <InviteBody session={session} />
+          <InviteBody session={session} onChanged={onChanged} />
+          {extra}
         </div>
       </div>
     </div>,

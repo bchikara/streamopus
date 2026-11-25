@@ -1,34 +1,45 @@
 import nodemailer from 'nodemailer';
 import { logger } from '../utils/logger';
+import { env } from '../config/env';
+import { isReservedTestAddress, writeOutbox, type OutgoingEmail } from './emailOutbox';
 
-interface EmailOptions {
-  to: string;
-  subject: string;
-  html: string;
-  /** Plain-text version (better delivery, and what some mail apps show). */
-  text?: string;
-  replyTo?: string;
-  /** A calendar event: Gmail, Outlook and Apple Mail offer "Add to calendar". */
-  icalEvent?: { filename: string; method: 'PUBLISH' | 'REQUEST'; content: string };
-}
+type EmailOptions = OutgoingEmail;
+
+/** The From address, also the calendar event's organizer. */
+export const senderAddress = (): string => process.env.EMAIL_FROM || env.EMAIL_USER || env.EMAIL_FROM;
 
 // Create Gmail transporter using SMTP
 const createTransporter = () => {
   return nodemailer.createTransport({
     service: 'gmail',
     auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_APP_PASSWORD, // Gmail App Password
+      user: env.EMAIL_USER,
+      pass: env.EMAIL_APP_PASSWORD, // Gmail App Password
     },
   });
 };
 
+/**
+ * Every email goes through here. EMAIL_MODE=outbox writes it to the local
+ * outbox (services/emailOutbox.ts) and sends nothing. In sending mode an
+ * address on a reserved test domain (example.test, *.invalid) is refused
+ * before SMTP, so a test that forgot the outbox still cannot mail anyone.
+ */
 export const sendEmail = async ({ to, subject, html, text, replyTo, icalEvent }: EmailOptions) => {
+  if (env.EMAIL_MODE === 'outbox') {
+    const saved = writeOutbox(env.EMAIL_OUTBOX_DIR, { to, subject, html, ...(text ? { text } : {}), ...(replyTo ? { replyTo } : {}), ...(icalEvent ? { icalEvent } : {}) });
+    logger.debug('Email written to the outbox', { id: saved.id });
+    return { success: true, messageId: saved.id };
+  }
+  if (isReservedTestAddress(to)) {
+    logger.warn('Refused to email a reserved test address (set EMAIL_MODE=outbox for tests)');
+    throw new Error('Failed to send email');
+  }
   try {
     const transporter = createTransporter();
 
     const mailOptions = {
-      from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+      from: senderAddress(),
       to,
       subject,
       html,

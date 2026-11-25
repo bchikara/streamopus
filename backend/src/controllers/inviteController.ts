@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
 import { findSessionRole } from '../services/sessionAccess';
+import Session from '../models/Session';
+import { afterBookingSaved, bookingBefore } from '../services/bookingChanges';
 import { sendSessionInvites } from '../services/sessionInvites';
 import { logger } from '../utils/logger';
 
@@ -29,5 +31,29 @@ export const sendInvites = async (req: Request, res: Response): Promise<void> =>
   } catch (error) {
     logger.error('Send invites failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not send the invites.' });
+  }
+};
+
+/**
+ * DELETE /api/sessions/:id/invites/:email
+ * Takes one person off the invite list (host or producer). If they were
+ * emailed, they get a cancellation that removes the event from their
+ * calendar, and no more reminders.
+ */
+export const removeInvite = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const access = await findSessionRole(req.params.id, req.user?.userId ? String(req.user.userId) : undefined);
+    if (!access || (access.role !== 'host' && access.role !== 'producer')) { res.status(404).json({ success: false, message: 'Session not found' }); return; }
+    const email = String(req.params.email ?? '').trim().toLowerCase();
+    const { session } = access;
+    if (!session.invitees.some((i) => i.email.toLowerCase() === email)) { res.status(404).json({ success: false, message: 'That person is not on the invite list.' }); return; }
+    const before = bookingBefore(session);
+    session.invitees = session.invitees.filter((i) => i.email.toLowerCase() !== email);
+    await Session.updateOne({ _id: session._id }, { $set: { invitees: session.invitees } });
+    afterBookingSaved(session, before);
+    res.status(200).json({ success: true, removed: email });
+  } catch (error) {
+    logger.error('Remove invite failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not remove that person.' });
   }
 };

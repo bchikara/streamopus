@@ -33,5 +33,9 @@ Loads when working under `backend/`. See root `../CLAUDE.md` for product context
 - Off unless `ANTHROPIC_API_KEY` is set: `getLlm().available` is false and generate endpoints answer 503 "AI writing is not set up on this server". Monthly cap per plan: `aiWritingUsd` in `config/plans.ts` (refused with 402 only when `USAGE_ENFORCE`).
 - Titles & description: `services/metadata/` + `models/MetadataDraft.ts`; `GET|PATCH /api/recordings/:id/metadata`, `POST .../metadata/generate {replace?}` (409 when the owner edited it). Chapters (ChapterSet) become the YouTube timestamps. Check: `services/llm/__checks__/llm-client.check.ts` (fake transport).
 
+## Email and invites
+- `EMAIL_MODE=send|outbox` (config/env.ts; unset = send, NODE_ENV=test = outbox). Outbox writes each email as JSON (to, subject, html, text, icalEvent) to `EMAIL_OUTBOX_DIR` (default `backend/.outbox`) and sends nothing (`services/emailOutbox.ts`). Sending mode refuses reserved test domains (example.test, *.invalid, example.com). `/health/live` reports `emailOutbox: true` in outbox mode; e2e checks it.
+- Invites (`services/sessionInvites.ts`): calendar file from `services/inviteIcs.ts`, METHOD:REQUEST, UID `<sessionId>-<email>@cue`, SEQUENCE `Session.inviteSequence`. `services/bookingChanges.ts`: a moved booking re-sends REQUEST (SEQUENCE+1); a cancelled or deleted booking, and `DELETE /api/sessions/:id/invites/:email`, send METHOD:CANCEL (SEQUENCE+1). Reminders skip cancelled sessions and removed people. Checks: `services/__checks__/invite-ics.check.ts`, `email-outbox.check.ts`.
+
 ## Known latent bugs
 - None listed. (The old entries are fixed: `createRecordingFromUpload` set `sessionId`, the chunk upload controller and the chunk-based `POST /api/recordings` are gone.)

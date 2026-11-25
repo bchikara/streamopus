@@ -5,6 +5,7 @@ Real browsers against the running local stack: Chrome with fake camera and mic, 
 ## Run
 
 1. Start the stack as in `STATE.md` → "How to run and test locally": Mongo, Redis, LiveKit (`livekit-server --dev`), backend (`cd backend && npm run dev`), frontend (`cd frontend && NODE_OPTIONS=--max-old-space-size=12288 npm run dev:https`). Recording tests upload to R2, so the backend needs the R2 keys in `.env`.
+   Start the backend with **`EMAIL_MODE=outbox`** (`cd backend && EMAIL_MODE=outbox npm run dev`, or `EMAIL_MODE=outbox` in `backend/.env`): every email is then written to `backend/.outbox/*.json` and nothing is sent. `invites.spec.ts` checks `/health/live` for `emailOutbox: true` and stops otherwise; its addresses are on `example.test`, which the backend never sends to.
 2. `npm run e2e` from the repo root (one file: `npm run e2e -- e2e/join.spec.ts`).
 
 They use the throwaway test account and session (`E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SESSION_ID`, `E2E_GUEST_LINK` override the defaults) and reset that session before each test. Never point them at a real account. Failures keep a trace and screenshot in `e2e/.results/` (`npx playwright show-trace <file>`).

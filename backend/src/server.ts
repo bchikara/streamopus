@@ -139,7 +139,8 @@ if (env.NODE_ENV !== 'production') {
 // ── Health check ──────────────────────────────────────────────────────────────
 
 // Liveness: the process answers. Readiness: core dependencies work (load balancers use this).
-app.get('/health/live', (_req: Request, res: Response) => { res.json({ ok: true }); });
+// emailOutbox: browser tests check it before anything that sends mail (e2e/invites.spec.ts).
+app.get('/health/live', (_req: Request, res: Response) => { res.json({ ok: true, ...(env.EMAIL_MODE === 'outbox' ? { emailOutbox: true } : {}) }); });
 // Cached briefly: each report touches Redis, LiveKit, storage and three services, and the route is public.
 let lastHealth: { at: number; report: Awaited<ReturnType<typeof healthReport>> } | null = null;
 app.get('/health', async (_req: Request, res: Response) => {
@@ -210,6 +211,7 @@ startServer()
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {
         env: env.NODE_ENV,
         frontendUrl: env.FRONTEND_URL,
+        email: env.EMAIL_MODE === 'outbox' ? `outbox (${env.EMAIL_OUTBOX_DIR}), nothing is sent` : 'send',
       });
     });
   })

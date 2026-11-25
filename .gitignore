@@ -103,3 +103,6 @@ certs/
 
 # Playwright output when run from the repo root
 test-results/
+
+# Development email outbox (EMAIL_MODE=outbox)
+backend/.outbox/
