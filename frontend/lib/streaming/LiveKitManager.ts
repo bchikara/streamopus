@@ -37,10 +37,11 @@ import {
   Participant,
   RoomConnectOptions,
 } from 'livekit-client';
-// The effects library (MediaPipe segmentation) loads only when someone turns
-// an effect on, not with every studio page.
-import type { BackgroundProcessorWrapper } from '@livekit/track-processors';
-const processors = () => import('@livekit/track-processors');
+// The effects pipeline loads its heavy parts (MediaPipe) only when an effect is on.
+import { CameraEffectController } from '@/lib/video/CameraEffectController';
+import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
+
+export type { BackgroundEffect } from '@/lib/video/cameraEffects';
 
 export type StreamType = 'camera' | 'screen' | 'audio';
 
@@ -80,11 +81,21 @@ export interface LiveKitCallbacks {
   onConnectionStateChanged: (state: ConnectionState) => void;
   onConnectionQualityChanged: (participantId: string, quality: ConnectionQuality) => void;
   onError: (error: Error) => void;
-  onLocalStreamsReady: (streams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream }) => void;
+  onLocalStreamsReady: (streams: LocalStreams) => void;
+  /** A background effect could not start and the camera carries on plain: one calm line for the person. */
+  onEffectFallback?: (message: string) => void;
   /** Fires when the screen-share track ends from outside our UI (browser "Stop sharing" button). */
   onLocalScreenShareEnded?: () => void;
   /** Fires when a local camera/mic track ends unexpectedly (permission revoked, device unplugged). */
   onLocalTrackEnded?: (source: 'camera' | 'microphone') => void;
+}
+
+export interface LocalStreams {
+  camera?: MediaStream;
+  screen?: MediaStream;
+  audio?: MediaStream;
+  /** What the local recorder takes for the camera: the processed picture, or the original with "Record my original camera". */
+  cameraRecord?: MediaStream;
 }
 
 export interface JoinOptions {
@@ -122,21 +133,14 @@ const QUALITY_PRESETS = {
   '4k': VideoPresets.h2160,
 };
 
-export type BackgroundEffect =
-  | { type: 'none' }
-  | { type: 'blur'; radius?: number }
-  | { type: 'virtual'; imageUrl: string }
-  | { type: 'chroma'; chroma?: import('@/types/media').ChromaSettings };
-
 export class LiveKitManager {
   private room: Room;
   private callbacks: LiveKitCallbacks;
-  private localStreams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream } = {};
+  private localStreams: LocalStreams = {};
   private participantStreams = new Map<string, ParticipantStream>();
   private apiBase: string;
-  private backgroundProcessor: BackgroundProcessorWrapper | null = null;
-  private chromaProcessor: import('@/lib/video/ChromaKeyProcessor').ChromaKeyProcessor | null = null;
-  private currentBackgroundEffect: BackgroundEffect = { type: 'none' };
+  private readonly effects: CameraEffectController;
+  private recordOriginal = false;
   // Retained for token refresh on long reconnects (token TTL can expire mid-outage).
   private joinContext: { roomName: string; identity: string; participantName: string; wsUrl: string } | null = null;
   /**
@@ -151,6 +155,12 @@ export class LiveKitManager {
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
+    this.effects = new CameraEffectController({
+      keepTrackStable: true,
+      // Before publish there is nothing to show yet; publishing itself rebuilds the streams.
+      onOutputChanged: () => { if (this.effects.isAttachedTo(this.cameraTrack())) this.refreshLocalStreams(); },
+      onFallback: (message) => this.callbacks.onEffectFallback?.(message),
+    });
     this.apiBase = this.resolveApiBase();
 
     this.room = new Room({
@@ -232,11 +242,7 @@ export class LiveKitManager {
       await this.room.localParticipant.publishTrack(audioTrack);
     }
 
-    if (enableCamera) {
-      const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution, ...(cameraId ? { deviceId: cameraId } : {}) });
-      await this.applyBackgroundProcessorIfNeeded(videoTrack);
-      await this.room.localParticipant.publishTrack(videoTrack, CALL_PUBLISH);
-    }
+    if (enableCamera) await this.publishCamera(preset.resolution, cameraId);
 
     this.rebuildLocalStreamsFromPublications();
     this.callbacks.onLocalStreamsReady(this.localStreams);
@@ -263,12 +269,31 @@ export class LiveKitManager {
     }
 
     if (videoMst) {
-      const tracks: MediaStreamTrack[] = [videoMst];
-      if (audioMst) tracks.push(audioMst);
-      this.localStreams.camera = new MediaStream(tracks);
+      const withSound = (video: MediaStreamTrack) => new MediaStream(audioMst ? [video, audioMst] : [video]);
+      this.localStreams.camera = withSound(videoMst);
+      const original = camPub?.track && this.effects.isAttachedTo(camPub.track as LocalVideoTrack) ? this.effects.originalTrack() : null;
+      const recorded = pickRecordedCameraTrack(videoMst, original, this.recordOriginal) ?? videoMst;
+      this.localStreams.cameraRecord = recorded === videoMst ? this.localStreams.camera : withSound(recorded);
     } else {
       delete this.localStreams.camera;
+      delete this.localStreams.cameraRecord;
     }
+  }
+
+  private cameraTrack(): LocalVideoTrack | undefined {
+    return this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+  }
+
+  private refreshLocalStreams(): void {
+    this.rebuildLocalStreamsFromPublications();
+    this.callbacks.onLocalStreamsReady(this.localStreams);
+  }
+
+  /** Open the camera, put the effect on it, then publish: nobody ever sees the raw picture first. */
+  private async publishCamera(resolution = QUALITY_PRESETS[this.capture.quality].resolution, cameraId = this.capture.cameraId): Promise<void> {
+    const videoTrack = await createLocalVideoTrack({ resolution, ...(cameraId ? { deviceId: cameraId } : {}) });
+    await this.effects.attach(videoTrack);
+    await this.room.localParticipant.publishTrack(videoTrack, CALL_PUBLISH);
   }
 
   async publishScreen(): Promise<void> {
@@ -312,15 +337,16 @@ export class LiveKitManager {
   }
 
   async toggleCamera(enabled: boolean): Promise<void> {
-    await this.room.localParticipant.setCameraEnabled(enabled);
-    if (enabled) {
-      const cameraPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
-      if (cameraPub?.track) {
-        await this.applyBackgroundProcessorIfNeeded(cameraPub.track as LocalVideoTrack);
-      }
+    const existing = this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+    if (enabled && !existing) {
+      // First camera of the call (joined with it off): open and process it ourselves before publishing.
+      await this.publishCamera();
+    } else {
+      // A muted camera restarts with its processor still on (LiveKit restarts the processor with the track).
+      await this.room.localParticipant.setCameraEnabled(enabled);
+      if (enabled && existing) await this.effects.attach(existing);
     }
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    this.refreshLocalStreams();
   }
 
   /** Reopen the camera at a new recording quality (not during a take: the recorder holds the old track). */
@@ -351,97 +377,20 @@ export class LiveKitManager {
     this.callbacks.onLocalStreamsReady(this.localStreams);
   }
 
+  /** Safe before join: the effect is then applied to the camera before it is first published. */
   async setBackgroundEffect(effect: BackgroundEffect): Promise<void> {
-    this.currentBackgroundEffect = effect;
-
-    const cameraPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
-    const videoTrack = cameraPub?.track as LocalVideoTrack | undefined;
-
-    // GREEN SCREEN — our own WebGL processor (not gated behind the WASM/MediaPipe
-    // support check, which only covers BackgroundProcessor). Mutually exclusive
-    // with blur/virtual, so tear down the AI processor first.
-    if (effect.type === 'chroma') {
-      if (videoTrack && this.backgroundProcessor) { await videoTrack.stopProcessor().catch(() => {}); }
-      this.backgroundProcessor = null;
-      const cfg = { ...effect.chroma, backgroundUrl: effect.chroma?.backgroundUrl ?? null };
-      if (this.chromaProcessor) {
-        await this.chromaProcessor.update(cfg);
-      } else {
-        const { ChromaKeyProcessor } = await import('@/lib/video/ChromaKeyProcessor');
-        this.chromaProcessor = new ChromaKeyProcessor(cfg);
-        if (videoTrack) await videoTrack.setProcessor(this.chromaProcessor as never);
-      }
-      return;
-    }
-
-    // Leaving chroma → tear it down before any AI processor work.
-    if (this.chromaProcessor) {
-      if (videoTrack) { await videoTrack.stopProcessor().catch(() => {}); }
-      try { await this.chromaProcessor.destroy(); } catch { /* ignore */ }
-      this.chromaProcessor = null;
-    }
-
-    const { BackgroundProcessor, supportsBackgroundProcessors } = await processors();
-    if (effect.type !== 'none' && !supportsBackgroundProcessors()) {
-      throw new Error('Background processors are not supported in this browser');
-    }
-
-    if (effect.type === 'none') {
-      if (videoTrack && this.backgroundProcessor) {
-        await videoTrack.stopProcessor();
-      }
-      this.backgroundProcessor = null;
-      return;
-    }
-
-    if (!this.backgroundProcessor) {
-      this.backgroundProcessor = BackgroundProcessor(
-        effect.type === 'blur'
-          ? { mode: 'background-blur', blurRadius: effect.radius ?? 10 }
-          : { mode: 'virtual-background', imagePath: effect.imageUrl },
-      );
-      if (videoTrack) await videoTrack.setProcessor(this.backgroundProcessor);
-      return;
-    }
-
-    // Processor already exists — switchTo avoids reinitialization flicker
-    await this.backgroundProcessor.switchTo(
-      effect.type === 'blur'
-        ? { mode: 'background-blur', blurRadius: effect.radius ?? 10 }
-        : { mode: 'virtual-background', imagePath: effect.imageUrl },
-    );
-
-    if (videoTrack && !videoTrack.getProcessor()) {
-      await videoTrack.setProcessor(this.backgroundProcessor);
-    }
+    await this.effects.setEffect(effect);
   }
 
   getBackgroundEffect(): BackgroundEffect {
-    return this.currentBackgroundEffect;
+    return this.effects.current;
   }
 
-  private async applyBackgroundProcessorIfNeeded(track: LocalVideoTrack): Promise<void> {
-    if (this.currentBackgroundEffect.type === 'none') return;
-
-    // Chroma key re-applies on a fresh track (e.g. after reconnect/republish).
-    if (this.currentBackgroundEffect.type === 'chroma') {
-      const cfg = { ...this.currentBackgroundEffect.chroma, backgroundUrl: this.currentBackgroundEffect.chroma?.backgroundUrl ?? null };
-      const { ChromaKeyProcessor } = await import('@/lib/video/ChromaKeyProcessor');
-      this.chromaProcessor = new ChromaKeyProcessor(cfg);
-      await track.setProcessor(this.chromaProcessor as never);
-      return;
-    }
-
-    const { BackgroundProcessor, supportsBackgroundProcessors } = await processors();
-    if (!supportsBackgroundProcessors()) return;
-    if (!this.backgroundProcessor) {
-      this.backgroundProcessor = BackgroundProcessor(
-        this.currentBackgroundEffect.type === 'blur'
-          ? { mode: 'background-blur', blurRadius: this.currentBackgroundEffect.radius ?? 10 }
-          : { mode: 'virtual-background', imagePath: this.currentBackgroundEffect.imageUrl },
-      );
-    }
-    await track.setProcessor(this.backgroundProcessor);
+  /** "Record my original camera": the local recording takes the camera without the effect. */
+  setRecordOriginal(on: boolean): void {
+    if (this.recordOriginal === on) return;
+    this.recordOriginal = on;
+    this.refreshLocalStreams();
   }
 
   async toggleMicrophone(enabled: boolean): Promise<void> {
@@ -481,12 +430,14 @@ export class LiveKitManager {
 
   async leave(): Promise<void> {
     await this.room.disconnect();
+    await this.effects.release();
     this.localStreams = {};
     this.participantStreams.clear();
   }
 
   destroy(): void {
-    this.room.disconnect();
+    void this.room.disconnect();
+    void this.effects.release();
   }
 
   private attachRoomEvents(): void {
@@ -578,7 +529,9 @@ export class LiveKitManager {
   private watchLocalTrackEnd(pub: LocalTrackPublication): void {
     const source = pub.source;
     if (source !== Track.Source.Camera && source !== Track.Source.Microphone) return;
-    const mst = pub.track?.mediaStreamTrack;
+    // The camera itself, not the effect's output: an unplugged camera ends the original track.
+    const camera = source === Track.Source.Camera && this.effects.isAttachedTo(pub.track as LocalVideoTrack);
+    const mst = (camera ? this.effects.originalTrack() : null) ?? pub.track?.mediaStreamTrack;
     if (!mst) return;
     const uiSource = source === Track.Source.Camera ? 'camera' : 'microphone';
     const onEnded = () => {

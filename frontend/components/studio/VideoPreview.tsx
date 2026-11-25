@@ -21,8 +21,6 @@ interface VideoPreviewProps {
   quality?: string;
 }
 
-const EFFECT_STORAGE_KEY = 'opus_video_effect';
-
 export default function VideoPreview({
   stream,
   cameraEnabled,
@@ -35,27 +33,7 @@ export default function VideoPreview({
   const [showEffectsModal, setShowEffectsModal] = useState(false);
   const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
 
-  // Load effect from MediaSettings context OR localStorage on mount
-  const [currentEffect, setCurrentEffect] = useState<VideoEffect>(() => {
-    // First try to get from MediaSettings context
-    if (mediaSettings.videoEffect) {
-      return mediaSettings.videoEffect;
-    }
-
-    // Fallback to localStorage
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(EFFECT_STORAGE_KEY);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          return parsed;
-        } catch (error) {
-          logger.error('Failed to parse saved effect:', error);
-        }
-      }
-    }
-    return { type: 'blur', value: '0' };
-  });
+  const currentEffect: VideoEffect = mediaSettings.videoEffect ?? { type: 'blur', value: '0' };
 
   // Setup video stream
   useEffect(() => {
@@ -95,17 +73,8 @@ export default function VideoPreview({
   // the user joins the session. Running MediaPipe in the preview was the cause of
   // pixelated edges and lag, and the result wasn't what other participants saw.
 
-  const handleApplyEffect = (effect: VideoEffect) => {
-    setCurrentEffect(effect);
-
-    // Save to MediaSettings context (automatically saved to localStorage)
-    updateMediaSettings({ videoEffect: effect });
-
-    // Also save to legacy localStorage key for backward compatibility
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(EFFECT_STORAGE_KEY, JSON.stringify(effect));
-    }
-  };
+  // Saved in MediaSettings (remembered on this device); the preview above and the studio both follow it.
+  const handleApplyEffect = (effect: VideoEffect) => updateMediaSettings({ videoEffect: effect });
 
   return (
     <div className="relative w-full">

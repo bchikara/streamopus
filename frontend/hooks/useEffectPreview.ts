@@ -2,82 +2,62 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { LocalVideoTrack } from 'livekit-client';
-import type { BackgroundProcessor } from '@livekit/track-processors';
-import { ChromaKeyProcessor } from '@/lib/video/ChromaKeyProcessor';
+import { CameraEffectController } from '@/lib/video/CameraEffectController';
+import { toBackgroundEffect } from '@/lib/video/cameraEffects';
+import { logger } from '@/lib/logger';
 import type { VideoEffect } from '@/types/media';
 
 /**
  * A camera preview with the chosen effect applied (blur, a background image,
- * or green screen), as the green room and Settings show it. Returns the
- * processed stream, or the plain one while nothing is applied.
+ * or green screen), as the green room and Settings show it (Google Meet's
+ * pre-join preview: what you see is what the call gets). Same pipeline as the
+ * studio (lib/video/CameraEffectController). Returns the processed picture, or
+ * the plain stream while nothing is applied.
+ *
+ * Runs on a clone of the camera, so the green room's own stream is never
+ * touched; the clone and its processor are stopped when the camera changes or
+ * the preview goes away. While the tab is hidden nobody sees the preview, so the
+ * clone is disabled and the effect has no frames to work on.
  */
 export function useEffectPreview(stream: MediaStream | null, effect: VideoEffect | null | undefined): MediaStream | null {
-  // Live-effect preview for the MAIN camera box. ONE processor + ONE track are
-  // reused across effect changes (switchTo avoids reinit/bleed); a serialized
-  // queue guarantees rapid clicks apply in order with no overlapping builds.
-  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
-  const previewTrackRef = useRef<LocalVideoTrack | null>(null);
-  const processorRef = useRef<ReturnType<typeof BackgroundProcessor> | null>(null);
-  const chromaRef = useRef<ChromaKeyProcessor | null>(null);
-  const effectQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const [processed, setProcessed] = useState<MediaStream | null>(null);
+  const controllerRef = useRef<CameraEffectController | null>(null);
+  const effectRef = useRef(effect);
+  effectRef.current = effect;
+  const source = stream?.getVideoTracks()[0] ?? null;
 
   useEffect(() => {
-    const src = stream?.getVideoTracks()[0];
-    const eff = effect;
-    const blur = eff?.type === 'blur' ? Number(eff.value) : 0;
-    const bg = eff?.type === 'background' ? eff.value : null;
-    const isChroma = eff?.type === 'chroma';
-    const aiEffect = blur > 0 || !!bg;
-    const aiOpts = bg
-      ? { mode: 'virtual-background' as const, imagePath: bg }
-      : { mode: 'background-blur' as const, blurRadius: blur };
-
-    const teardownAi = () => { try { previewTrackRef.current?.stop(); } catch {} previewTrackRef.current = null; processorRef.current = null; };
-    const teardownChroma = () => { try { chromaRef.current?.destroy(); } catch {} chromaRef.current = null; };
-
-    // Serialize so rapid changes apply in order (no overlap/bleed).
-    effectQueueRef.current = effectQueueRef.current.then(async () => {
-      if (!stream || !src) { teardownAi(); teardownChroma(); setPreviewStream(stream); return; }
-
-      // GREEN SCREEN (chroma key) — our WebGL processor.
-      if (isChroma) {
-        teardownAi();
-        try {
-          const cfg = { ...eff!.chroma, backgroundUrl: eff!.chroma?.backgroundUrl ?? null };
-          if (chromaRef.current?.processedTrack) {
-            await chromaRef.current.update(cfg);
-          } else {
-            const proc = new ChromaKeyProcessor(cfg);
-            await proc.init({ kind: 'video' as never, track: src.clone() });
-            chromaRef.current = proc;
-            setPreviewStream(proc.processedTrack ? new MediaStream([proc.processedTrack]) : stream);
-          }
-        } catch { setPreviewStream(stream); }
-        return;
-      }
-
-      teardownChroma();
-
-      // AI blur / background — LiveKit processor (GPU, single pipeline).
-      if (!aiEffect) { teardownAi(); setPreviewStream(stream); return; }
-      // Loaded only when an AI effect is on (MediaPipe is heavy).
-      const { BackgroundProcessor: makeProcessor, supportsModernBackgroundProcessors } = await import('@livekit/track-processors');
-      if (!supportsModernBackgroundProcessors()) { teardownAi(); setPreviewStream(stream); return; }
-      try {
-        if (previewTrackRef.current && processorRef.current) {
-          await processorRef.current.switchTo(aiOpts);
-        } else {
-          const lvt = new LocalVideoTrack(src.clone());
-          const proc = makeProcessor({ ...aiOpts, segmenterOptions: { delegate: 'GPU' } }, undefined);
-          await lvt.setProcessor(proc);
-          previewTrackRef.current = lvt;
-          processorRef.current = proc;
-          setPreviewStream(new MediaStream([lvt.mediaStreamTrack]));
-        }
-      } catch { setPreviewStream(stream); }
+    if (!source || source.readyState !== 'live') { setProcessed(null); return; }
+    const clone = source.clone();
+    const track = new LocalVideoTrack(clone, undefined, true);
+    let alive = true;
+    const controller = new CameraEffectController({
+      keepTrackStable: false,
+      onOutputChanged: () => {
+        if (!alive) return;
+        setProcessed(track.getProcessor() ? new MediaStream([track.mediaStreamTrack]) : null);
+      },
     });
-  }, [stream, effect]);
+    controllerRef.current = controller;
+    void controller.setEffect(toBackgroundEffect(effectRef.current));
+    void controller.attach(track);
+    const onVisibility = () => { clone.enabled = !document.hidden; };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (controllerRef.current === controller) controllerRef.current = null;
+      setProcessed(null);
+      // Release first (it waits for a build in progress), then stop the clone; stop also destroys any processor left on it.
+      controller.release()
+        .catch((err) => logger.warn('[EffectPreview] release failed', { err: String(err) }))
+        .finally(() => track.stop());
+    };
+  }, [source]);
 
-  useEffect(() => () => { try { previewTrackRef.current?.stop(); } catch {} try { chromaRef.current?.destroy(); } catch {} }, []);
-  return previewStream || stream;
+  useEffect(() => {
+    void controllerRef.current?.setEffect(toBackgroundEffect(effect));
+  }, [effect, source]);
+
+  return processed ?? stream;
 }

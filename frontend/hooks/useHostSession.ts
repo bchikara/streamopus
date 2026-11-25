@@ -39,7 +39,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   mediaSettingsRef.current = mediaSettings;
 
   const {
-    participants, localStream, localMicStream, localScreenStream,
+    participants, localStream, localRecordStream, localMicStream, localScreenStream,
     isCameraOn, isMicOn, hasRaisedHand, isScreenSharing,
     joinSession, leaveSession, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     startScreenShare, stopScreenShare, isAutoRejoining, isReconnecting, reconnectAttempt,
@@ -282,7 +282,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     try {
       // Audio only: the mic alone, whatever the camera is doing (lib/recording/takeStreams.ts).
       const audioOnly = recordingModeStore.get().audioOnly;
-      const streams = pickTakeStreams({ isCameraOn, isMicOn, localStream, localMicStream }, { audioOnly, withScreen: false });
+      const streams = pickTakeStreams({ isCameraOn, isMicOn, localStream: localRecordStream ?? localStream, localMicStream }, { audioOnly, withScreen: false });
 
       if (Object.keys(streams).length === 0) {
         throw new Error(audioOnly ? 'Cannot start recording: Please connect a microphone first' : 'Cannot start recording: Please enable camera or microphone first');

@@ -6,7 +6,7 @@ import type { Socket } from 'socket.io-client';
 import {
   ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
-  FlipHorizontal,
+  FlipHorizontal, Sparkles,
 } from 'lucide-react';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
@@ -18,6 +18,7 @@ import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
+import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
 
 /**
  * The studio's control dock (docs/redesign/STUDIO_RESEARCH.md). Every control
@@ -196,7 +197,9 @@ function MicControl(p: StudioControlBarProps) {
 function CameraControl(p: StudioControlBarProps) {
   const [open, setOpen] = useState(false);
   const [mirror, setMirror] = useSelfMirror();
+  const [effects, setEffects] = useState(false);
   return (
+    <>
     <DockButton label={p.isCameraOn ? 'Camera' : 'Camera off'} danger={!p.isCameraOn} pressed={!p.isCameraOn} onClick={p.onToggleCamera}
       title={p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera'} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />}>
       <button type="button" aria-label="Camera settings" onClick={() => setOpen((v) => !v)}
@@ -208,8 +211,13 @@ function CameraControl(p: StudioControlBarProps) {
           <span className="flex-1">Mirror my view <span className="block text-[12px] text-[#4A4E55]">Only for you. Others and the stream see the true picture.</span></span>
           <span className={`relative h-5 w-8 shrink-0 rounded-full border-[1.5px] border-black ${mirror ? 'bg-[#C7F000]' : 'bg-white'}`}><span className={`absolute top-[2px] h-3 w-3 rounded-full bg-black transition-[left] ${mirror ? 'left-[14px]' : 'left-[2px]'}`} /></span>
         </button>
+        <button type="button" role="menuitem" onClick={() => { setEffects(true); setOpen(false); }} className={`${ITEM} border-t border-black/10`}>
+          <Sparkles size={16} /> Backgrounds and effects
+        </button>
       </Popover>
     </DockButton>
+    <CameraEffectsDialog open={effects} onClose={() => setEffects(false)} />
+    </>
   );
 }
 

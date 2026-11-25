@@ -24,6 +24,8 @@ export interface ChromaKeyOptions {
   backgroundUrl?: string | null;
 }
 
+const FRAME_MS = 33;
+
 const VERT = `
 attribute vec2 a_pos;
 varying vec2 v_uv;
@@ -81,12 +83,15 @@ function compile(gl: WebGLRenderingContext, type: number, src: string) {
 export class ChromaKeyProcessor implements TrackProcessor<Track.Kind.Video> {
   name = 'chroma-key';
   processedTrack?: MediaStreamTrack;
+  /** The camera track being keyed (owned by the LocalVideoTrack, never stopped here). */
+  source?: MediaStreamTrack;
 
   private opts: Required<ChromaKeyOptions>;
   private video = document.createElement('video');
   private canvas = document.createElement('canvas');
   private gl: WebGLRenderingContext | null = null;
   private raf = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private uniforms: Record<string, WebGLUniformLocation | null> = {};
   private camTex: WebGLTexture | null = null;
   private bgTex: WebGLTexture | null = null;
@@ -104,6 +109,7 @@ export class ChromaKeyProcessor implements TrackProcessor<Track.Kind.Video> {
 
   async init(opts: ProcessorOptions<Track.Kind.Video>): Promise<void> {
     const track = opts.track;
+    this.source = track;
     this.video.srcObject = new MediaStream([track]);
     this.video.muted = true;
     this.video.playsInline = true;
@@ -185,8 +191,15 @@ export class ChromaKeyProcessor implements TrackProcessor<Track.Kind.Video> {
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.video); } catch { /* not ready */ }
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    this.raf = requestAnimationFrame(this.loop);
+    this.schedule();
   };
+
+  // A hidden tab stops requestAnimationFrame, which would freeze the picture
+  // people in the call see; a timer keeps it moving while the tab is in the background.
+  private schedule(): void {
+    if (typeof document !== 'undefined' && document.hidden) this.timer = setTimeout(this.loop, FRAME_MS);
+    else this.raf = requestAnimationFrame(this.loop);
+  }
 
   /** Live-update key/tolerance/background without a full restart. */
   async update(opts: ChromaKeyOptions): Promise<void> {
@@ -204,10 +217,14 @@ export class ChromaKeyProcessor implements TrackProcessor<Track.Kind.Video> {
 
   async destroy(): Promise<void> {
     cancelAnimationFrame(this.raf);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     this.processedTrack?.stop();
     this.processedTrack = undefined;
-    try { (this.video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    // The source belongs to the LocalVideoTrack: stopping it here used to kill the camera when green screen was turned off.
+    this.video.pause();
     this.video.srcObject = null;
+    this.source = undefined;
     this.gl = null;
   }
 }

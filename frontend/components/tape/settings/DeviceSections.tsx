@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic';
 import { HearYourself, TestSound } from '@/components/studio/greenroom/SoundChecks';
 import { useEffectPreview } from '@/hooks/useEffectPreview';
 import type { VideoEffect } from '@/types/media';
+import { blurStrengthOf } from '@/lib/video/cameraEffects';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useRecording } from '@/contexts/RecordingContext';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
@@ -141,7 +142,8 @@ function effectName(e: VideoEffect | null | undefined): string {
   if (!e) return 'None';
   if (e.type === 'chroma') return 'Green screen';
   if (e.type === 'background') return e.value ? 'Background image' : 'None';
-  return Number(e.value) > 0 ? 'Background blur' : 'None';
+  const radius = Number(e.value);
+  return radius > 0 ? (blurStrengthOf(radius) === 'strong' ? 'Strong blur' : 'Light blur') : 'None';
 }
 
 /**
@@ -171,7 +173,7 @@ export function VideoSection() {
   };
   const stop = () => { stream?.getTracks().forEach((t) => t.stop()); setStream(null); };
   const size = stream?.getVideoTracks()[0]?.getSettings();
-  const applyEffect = (e: VideoEffect) => { updateSettings({ videoEffect: e }); try { localStorage.setItem('opus_video_effect', JSON.stringify(e)); } catch { /* this tab only */ } };
+  const applyEffect = (e: VideoEffect) => updateSettings({ videoEffect: e });
 
   return (
     <div className="space-y-8">

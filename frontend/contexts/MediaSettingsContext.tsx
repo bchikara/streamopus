@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import type { MediaSettings } from '@/types/media';
+import { parseSavedEffect } from '@/lib/video/cameraEffects';
 
 // Re-export so existing importers that pull from MediaSettingsContext continue to work
 export type { VideoEffect, MediaSettings } from '@/types/media';
@@ -49,27 +50,27 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
   const [settings, setSettings] = useState<MediaSettings>(defaultSettings);
   const [isHydrated, setIsHydrated] = useState(false);
 
-  // Load settings from localStorage on mount
+  // Load settings from localStorage on mount. The camera effect is validated
+  // (lib/video/cameraEffects.ts parseSavedEffect): a damaged one is dropped, never thrown.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window === 'undefined') return;
+    try {
       const savedSettings = localStorage.getItem(STORAGE_KEY);
-      if (savedSettings) {
-        try {
-          const parsed = JSON.parse(savedSettings);
-          setSettings({ ...defaultSettings, ...parsed });
-        } catch (error) {
-          logger.error('❌ [MediaSettings] Failed to parse saved settings:', error);
-        }
+      const parsed: unknown = savedSettings ? JSON.parse(savedSettings) : null;
+      if (parsed && typeof parsed === 'object') {
+        const saved = parsed as Partial<MediaSettings>;
+        setSettings({ ...defaultSettings, ...saved, videoEffect: parseSavedEffect(saved.videoEffect) });
       }
-      setIsHydrated(true);
+    } catch (error) {
+      logger.warn('[MediaSettings] saved settings unreadable, using defaults', { error: String(error) });
     }
+    setIsHydrated(true);
   }, []);
 
-  // Save settings to localStorage whenever they change
+  // Remembered per device. Storage can be blocked (private mode, policy): then the choice lasts this tab only.
   useEffect(() => {
-    if (isHydrated && typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    }
+    if (!isHydrated) return;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* this tab only */ }
   }, [settings, isHydrated]);
 
   const updateSettings = (newSettings: Partial<MediaSettings>) => {
@@ -81,9 +82,7 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
 
   const resetSettings = () => {
     setSettings(defaultSettings);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem(STORAGE_KEY);
-    }
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* nothing was saved */ }
   };
 
   return (
@@ -97,4 +96,4 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
       {children}
     </MediaSettingsContext.Provider>
   );
-};
+};
