@@ -17,6 +17,8 @@ import { SoundFile } from '../models/SoundFile';
 import { Notification } from '../models/Notification';
 import { LlmUsage } from '../models/LlmUsage';
 import { consentsForExport } from './recordingConsent';
+import Webinar from '../models/Webinar';
+import Registrant from '../models/Registrant';
 import { logger } from '../utils/logger';
 
 /**
@@ -87,6 +89,9 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     notifications: await Notification.find({ userId: uid }).select('-dedupeKey').sort({ _id: -1 }).lean(),
     // Agreements to be recorded this person gave, and the log of who agreed in the sessions they host.
     recordingConsents: await consentsForExport(uid),
+    // Registration pages for the host's shows and the people who registered (watch-link nonces and hashes left out).
+    webinars: await Webinar.find({ userId: uid }).select('-sent').lean(),
+    registrants: await Registrant.find({ userId: uid }).select('-nonce -tokenHash').lean(),
     aiWritingUsage: await LlmUsage.find({ userId: uid }).sort({ createdAt: -1 }).lean(),
   };
 }

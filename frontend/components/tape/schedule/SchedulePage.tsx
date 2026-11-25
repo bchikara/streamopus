@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2, UserPlus } from 'lucide-react';
+import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2, UserPlus, Users } from 'lucide-react';
 import { useSession, type Session } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { tapeFontVars } from '../fonts';
@@ -81,6 +81,7 @@ function Menu({ s, onEdit, onCancel }: { s: Session; onEdit: () => void; onCance
           <a role="menuitem" href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}><CalendarPlus size={15} /> Add to Google Calendar</a>
           <button role="menuitem" type="button" onClick={() => { downloadIcs(s); setOpen(false); }} className={item}><CalendarPlus size={15} /> Download invite (.ics)</button>
           <button role="menuitem" type="button" onClick={() => { setOpen(false); onEdit(); }} className={item}><Pencil size={15} /> Edit booking</button>
+          <Link role="menuitem" href={`/dashboard/schedule/${s.id}/registration`} onClick={() => setOpen(false)} className={item}><Users size={15} /> Audience registration</Link>
           <div className="my-1 border-t border-[#E3E5E8]" />
           {confirm
             ? <button role="menuitem" type="button" onClick={() => { setOpen(false); setConfirm(false); onCancel(); }} className={`${item} font-medium text-[#C42A14]`}><Trash2 size={15} /> Yes, cancel it</button>

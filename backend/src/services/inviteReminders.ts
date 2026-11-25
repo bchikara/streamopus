@@ -1,6 +1,7 @@
 import Session, { ISession } from '../models/Session';
 import { bookingSlot } from './inviteEmail';
 import { sendSessionInvites } from './sessionInvites';
+import { sendDueWebinarEmails } from './webinarReminders';
 import { logger } from '../utils/logger';
 
 /**
@@ -8,11 +9,13 @@ import { logger } from '../utils/logger';
  * hour before (podcast hosts' own advice, and what Calendly and Riverside
  * send), each with the join link, which opens on the camera and mic check.
  * Each reminder is claimed with an atomic update first, so two servers never
- * send it twice. Runs every five minutes.
+ * send it twice. Runs every minute; the same tick sends webinar registrants'
+ * reminders, "We're live" and "Replay is ready" (services/webinarReminders.ts),
+ * claimed the same way.
  */
 
 const HOUR = 3600000;
-const EVERY = 5 * 60000;
+const EVERY = 60000;
 
 async function claim(session: ISession, which: 'day' | 'hour'): Promise<boolean> {
   const r = await Session.updateOne({ _id: session._id, [`remindersSent.${which}`]: { $exists: false } }, { $set: { [`remindersSent.${which}`]: new Date() } });
@@ -37,7 +40,10 @@ export async function sendDueReminders(now = Date.now()): Promise<number> {
 }
 
 export function startInviteReminders(): void {
-  const tick = () => { void sendDueReminders().catch((e: Error) => logger.warn('Invite reminders failed', { error: e.message })); };
+  const tick = () => {
+    void sendDueReminders().catch((e: Error) => logger.warn('Invite reminders failed', { error: e.message }));
+    void sendDueWebinarEmails().catch((e: Error) => logger.warn('Webinar emails failed', { error: e.message }));
+  };
   setInterval(tick, EVERY).unref();
   setTimeout(tick, 30000).unref();
 }

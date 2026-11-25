@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { notifyWebinarLive } from '../services/webinarReminders';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
@@ -131,6 +132,8 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       // Everyone's live chip and the Go live panel (also a producer's, or after a refresh) learn it now, not at the next poll.
       void pushLiveState(io, room);
     }
+    // Registrants hear "We're live" now, not at the next reminder tick.
+    void notifyWebinarLive(room);
     res.json({ egressId: started[0].egressId, status: started[0].status, egresses: started.map(({ format, egressId }) => ({ format, egressId })) });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);

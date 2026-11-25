@@ -31,6 +31,7 @@ const COLLECT = (
       <li><strong>Guest accounts:</strong> a guest who joins through a link without an account gives only a name. Cue makes a name-only guest account for them so they can rejoin the session. They may also add a photo for their video tile.</li>
       <li><strong>Recordings:</strong> the audio, video and screen tracks recorded of you and your guests, files you upload, and what Cue makes from them: transcripts, translations, chapters, clips, edits, exports, titles and descriptions.</li>
       <li><strong>Sessions:</strong> titles, schedules, the email addresses you invite, who joined and in which role, studio chat, and the result of each person&apos;s camera and mic check (camera on, mic on, headphones, upload speed).</li>
+      <li><strong>Webinar registrations:</strong> when you register for a host&apos;s event, your name, email, answers to the host&apos;s questions, your time zone and when you agreed to the event emails. The host sees and can export them; Cue uses them only to send you the confirmation, reminders, the live and replay emails, and your watch page.</li>
       <li><strong>Recording consent:</strong> when someone agrees to be recorded, the session, the exact words they saw, the time, the takes they were in, and the country our network provider reports. Never the IP address.</li>
       <li><strong>Notifications</strong> Cue shows you (for example &ldquo;your export is ready&rdquo;) and your email choices for them.</li>
       <li><strong>Usage:</strong> how much storage, streaming and AI writing you used, so plan limits work. For AI writing we record the tokens and estimated cost of each request, not a copy of your text.</li>
@@ -63,6 +64,7 @@ const KEEP = (
       <li><strong>Your account, recordings, shows, sessions and their chat:</strong> until you delete them or your account.</li>
       <li><strong>Name-only guest accounts:</strong> deleted after 90 days without use, unless they appear in a recording.</li>
       <li><strong>A guest&apos;s tile photo:</strong> removed a day after it was added, or sooner when the guest removes it.</li>
+      <li><strong>Webinar registrations</strong> (name, email and answers given on a host&apos;s registration page): deleted 30 days after the show by default (the host can choose 1 to 365 days), or kept with the show if the host exports the list; always deleted with the show or the host&apos;s account. You can stop the emails for an event with the link in any of them.</li>
       <li><strong>Notifications:</strong> 90 days.</li>
       <li><strong>Download links in a data export:</strong> 7 days.</li>
       <li><strong>Unfinished uploads:</strong> 7 days after the last activity (1 day for parts of a live take).</li>

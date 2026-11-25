@@ -1,0 +1,94 @@
+import Session, { ISession } from '../models/Session';
+import Setup from '../models/Setup';
+import Webinar, { IWebinar } from '../models/Webinar';
+import Registrant, { IRegistrant } from '../models/Registrant';
+import { Track } from '../models/Track';
+import { Export, Recording } from '../models/Project';
+import { StreamRun } from '../models/Usage';
+import { getPresignedDownloadUrl } from './r2Service';
+import { brandOf, hostNameOf, slotOf } from './webinarService';
+import { hashWatchToken, looksLikeToken } from '../utils/watchToken';
+import { replayAccess, watchState, type WatchState } from '../utils/webinarRules';
+import { liveView, type LiveView } from '../utils/watchEmbed';
+
+/**
+ * The personal watch page: before the show a countdown, while live the stream
+ * (embedded when it is on YouTube, else a link), after it the replay streamed
+ * from R2 through a short signed link, until access ends. Registrants only:
+ * the token in the link is the only key, looked up by its hash.
+ */
+
+/** How long one signed replay link works; the page asks for a new one on each play. */
+const REPLAY_LINK_SEC = 3 * 3600;
+
+export interface Opened { w: IWebinar; session: ISession; r: IRegistrant }
+
+export async function openByToken(token: unknown): Promise<Opened | null> {
+  if (!looksLikeToken(token)) return null;
+  const r = await Registrant.findOne({ tokenHash: hashWatchToken(token) });
+  if (!r) return null;
+  const [w, session] = await Promise.all([Webinar.findById(r.webinarId), Session.findById(r.sessionId)]);
+  return w && session ? { w, session, r } : null;
+}
+
+export const isStreaming = async (sessionId: string): Promise<boolean> =>
+  Boolean(await StreamRun.exists({ sessionId, endedAt: { $exists: false } }));
+
+export interface ReplayFile { key: string; name: string }
+
+/** The export the host chose, else the newest finished-show (program) recording of this session. */
+export async function replayFile(w: IWebinar, session: ISession): Promise<ReplayFile | null> {
+  if (w.replay.exportId) {
+    const ex = await Export.findOne({ _id: w.replay.exportId, userId: w.userId, status: { $in: ['ready', 'completed'] } }).select('files name').lean<{ name: string; files?: Array<{ key: string; name: string; contentType?: string }> }>();
+    const f = ex?.files?.find((x) => !x.contentType || /^(video|audio)\//.test(x.contentType));
+    if (f) return { key: f.key, name: f.name };
+  }
+  const takes = await Recording.find({ sessionId: session._id }).select('_id').lean<Array<{ _id: unknown }>>();
+  if (!takes.length) return null;
+  const t = await Track.findOne({ recordingId: { $in: takes.map((x) => x._id) }, sourceType: 'program', s3Key: { $exists: true, $ne: '' } })
+    .sort({ createdAt: -1 }).select('s3Key name').lean<{ s3Key: string; name?: string }>();
+  return t ? { key: t.s3Key, name: t.name || `${session.name}.mp4` } : null;
+}
+
+export const endedAtOf = (session: ISession): number => (session.endedAt ? new Date(session.endedAt).getTime() : slotOf(session).end);
+
+async function liveOf(w: IWebinar, session: ISession): Promise<LiveView | null> {
+  const platforms = session.live?.setupId
+    ? ((await Setup.findOne({ _id: session.live.setupId, userId: w.userId }).select('destinations.platform').lean<{ destinations?: Array<{ platform: string }> }>())?.destinations ?? []).map((d) => d.platform)
+    : [];
+  return liveView(w.watchUrl || undefined, platforms);
+}
+
+export interface WatchView {
+  title: string; description: string; host: string; name: string;
+  start: number; end: number; timezone: string; state: WatchState;
+  brand: { name: string; accent: string; logo: string };
+  live: LiveView | null; replay: { expiresAt: number | null } | null; unsubscribed: boolean;
+}
+
+export async function watchView(o: Opened, now = Date.now()): Promise<WatchView> {
+  const { w, session, r } = o;
+  const slot = slotOf(session);
+  const live = await isStreaming(String(session._id));
+  const file = w.replay.enabled ? await replayFile(w, session) : null;
+  const access = replayAccess({ endedAt: endedAtOf(session), expiresDays: w.replay.expiresDays, now });
+  const state = watchState({ status: session.status, live, slotEnd: slot.end, now, replayEnabled: w.replay.enabled, replayReady: Boolean(file), replayOpen: access.open });
+  await Registrant.updateOne({ _id: r._id }, { $set: { lastWatchedAt: new Date(now) } });
+  return {
+    title: session.name, description: session.description ?? '', host: await hostNameOf(w.userId), name: r.name,
+    start: slot.start, end: slot.end, timezone: session.timezone, state, brand: await brandOf(w, session),
+    live: state === 'live' ? await liveOf(w, session) : null,
+    replay: state === 'replay' ? { expiresAt: access.expiresAt } : null,
+    unsubscribed: Boolean(r.unsubscribedAt),
+  };
+}
+
+/** A short signed link to the replay, or why there is none. */
+export async function replayLink(o: Opened, now = Date.now()): Promise<{ url: string } | { refused: string }> {
+  const { w, session } = o;
+  if (!w.replay.enabled) return { refused: 'There is no replay for this event.' };
+  if (!replayAccess({ endedAt: endedAtOf(session), expiresDays: w.replay.expiresDays, now }).open) return { refused: 'The replay is no longer available.' };
+  const file = await replayFile(w, session);
+  if (!file) return { refused: 'The replay is not ready yet.' };
+  return { url: await getPresignedDownloadUrl(file.key, REPLAY_LINK_SEC) };
+}

@@ -1,0 +1,74 @@
+import mongoose, { Document, Schema } from 'mongoose';
+import { randomBytes } from 'crypto';
+import { DEFAULT_OFFSETS, DEFAULT_RETENTION_DAYS, type WebinarField } from '../utils/webinarRules';
+
+/**
+ * Audience registration for one booked session (a webinar or live show): the
+ * public page's settings, the reminder plan, the replay, and what was already
+ * emailed. One per session. Registrants are in models/Registrant.ts.
+ */
+export interface IWebinar extends Document {
+  userId: mongoose.Types.ObjectId;
+  sessionId: mongoose.Types.ObjectId;
+  /** The public page's address: /register/<publicId>. */
+  publicId: string;
+  open: boolean;
+  /** Most people who can register; null = no limit. */
+  capacity?: number | null;
+  /** How many have registered (counted atomically against capacity). */
+  registered: number;
+  fields: WebinarField[];
+  brandId?: mongoose.Types.ObjectId | null;
+  /** Where viewers watch live (a YouTube video or live link embeds; anything else is linked). */
+  watchUrl?: string;
+  /** Minutes before the start. */
+  reminderOffsets: number[];
+  liveEmail: boolean;
+  replay: { enabled: boolean; exportId?: mongoose.Types.ObjectId | null; expiresDays?: number | null };
+  /** Registrants are deleted this many days after the show unless the host exported them. */
+  retentionDays: number;
+  exportedAt?: Date;
+  /** Reminder claims: reminderKey(offset) -> the start (ms) it was sent for. */
+  sent: Record<string, number>;
+  liveSentFor?: number;
+  replaySentAt?: Date;
+  /** Registrants deleted by the retention sweep. */
+  purgedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const FieldSchema = new Schema<WebinarField>({
+  id: { type: String, required: true },
+  label: { type: String, required: true, maxlength: 120 },
+  type: { type: String, enum: ['text', 'choice', 'checkbox'], required: true },
+  required: { type: Boolean, default: false },
+  options: { type: [String], default: [] },
+}, { _id: false });
+
+const WebinarSchema = new Schema<IWebinar>({
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  sessionId: { type: Schema.Types.ObjectId, ref: 'Session', required: true, unique: true },
+  publicId: { type: String, required: true, unique: true, default: () => randomBytes(9).toString('base64url') },
+  open: { type: Boolean, default: true },
+  capacity: { type: Number, default: null },
+  registered: { type: Number, default: 0 },
+  fields: { type: [FieldSchema], default: [] },
+  brandId: { type: Schema.Types.ObjectId, ref: 'Brand', default: null },
+  watchUrl: { type: String, trim: true, maxlength: 500 },
+  reminderOffsets: { type: [Number], default: () => [...DEFAULT_OFFSETS] },
+  liveEmail: { type: Boolean, default: true },
+  replay: {
+    enabled: { type: Boolean, default: true },
+    exportId: { type: Schema.Types.ObjectId, ref: 'Export', default: null },
+    expiresDays: { type: Number, default: null },
+  },
+  retentionDays: { type: Number, default: DEFAULT_RETENTION_DAYS },
+  exportedAt: { type: Date },
+  sent: { type: Schema.Types.Mixed, default: () => ({}) },
+  liveSentFor: { type: Number },
+  replaySentAt: { type: Date },
+  purgedAt: { type: Date },
+}, { timestamps: true, minimize: false });
+
+export default mongoose.model<IWebinar>('Webinar', WebinarSchema);

@@ -187,6 +187,38 @@ export const supportMessageLimiter = rateLimit({
   message: { success: false, message: 'Too many messages in the last hour. Try again a little later.' },
 });
 
+/**
+ * Webinar registration (public, signed out): per connection and page, a
+ * per-mailbox bucket so one address cannot be signed up (and mailed) over and
+ * over, and a looser per-connection ceiling across pages.
+ */
+export const registerLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.publicId ?? '').slice(0, 64)}`,
+  message: { success: false, message: 'Too many sign-ups from this connection. Try again later.' },
+});
+
+export const registerEmailLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${emailOrIpKey(req)}:${String(req.params.publicId ?? '').slice(0, 64)}`,
+  message: { success: false, message: 'Too many sign-ups for this address. Check your inbox for the confirmation.' },
+});
+
+/** Opening watch links and unsubscribing (token lookups): per connection, so tokens cannot be guessed at speed. */
+export const watchLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});
+
 /** The team's support reply routes (shared key): per connection, so a guessed key cannot be hammered. */
 export const supportTeamLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,

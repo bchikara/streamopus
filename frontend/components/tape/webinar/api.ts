@@ -1,0 +1,126 @@
+import { API_BASE_URL } from '@/lib/api-config';
+import { failureOfResponse } from '@/lib/net/loadError';
+
+/**
+ * Webinar registration, watch and host settings over REST (backend
+ * routes/webinarRoutes.ts). Public calls send no sign-in; host calls send the
+ * stored token like the rest of the dashboard.
+ */
+
+export type FieldType = 'text' | 'choice' | 'checkbox';
+export interface WebinarField { id: string; label: string; type: FieldType; required: boolean; options: string[] }
+export interface PageBrand { name: string; accent: string; logo: string }
+export interface CalendarLinks { google: string; ics: string }
+export type RegistrationState = 'open' | 'closed' | 'full' | 'ended' | 'cancelled';
+
+export interface PublicPage {
+  title: string; description: string; host: string; start: number; end: number; timezone: string;
+  state: RegistrationState; spotsLeft: number | null; fields: WebinarField[]; brand: PageBrand; consentText: string; calendar: CalendarLinks;
+}
+
+export type WatchState = 'upcoming' | 'live' | 'ended' | 'replay' | 'expired' | 'cancelled';
+export interface WatchView {
+  title: string; description: string; host: string; name: string; start: number; end: number; timezone: string; state: WatchState;
+  brand: PageBrand; live: { embedUrl?: string; linkUrl?: string; platform: string } | null; replay: { expiresAt: number | null } | null;
+  unsubscribed: boolean; calendar: CalendarLinks;
+}
+
+export interface WebinarSettings {
+  publicId: string; url: string; open: boolean; state: RegistrationState; capacity: number | null; registered: number;
+  fields: WebinarField[]; brandId: string | null; watchUrl: string; reminderOffsets: number[]; liveEmail: boolean;
+  replay: { enabled: boolean; exportId: string | null; expiresDays: number | null }; retentionDays: number;
+  exportedAt: string | null; purgedAt: string | null;
+}
+export interface Choices { brands: Array<{ id: string; name: string }>; exports: Array<{ id: string; name: string; at: string | null }> }
+export interface RegistrantRow {
+  id: string; name: string; email: string; answers: Array<{ fieldId: string; label: string; value: string }>;
+  registeredAt: string; unsubscribed: boolean; watched: boolean;
+}
+
+export const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
+
+/** A brand logo stored as an API path is loaded from the API. */
+export const logoUrl = (logo: string) => (logo.startsWith('/api/') ? apiUrl(logo) : logo);
+
+async function json<T>(r: Response, pick: (b: Record<string, unknown>) => T): Promise<T> {
+  if (!r.ok) throw failureOfResponse(r);
+  return pick((await r.json()) as Record<string, unknown>);
+}
+
+export async function loadPublicPage(publicId: string): Promise<PublicPage> {
+  const r = await fetch(apiUrl(`/api/webinars/public/${encodeURIComponent(publicId)}`));
+  return json(r, (b) => b.page as PublicPage);
+}
+
+export async function loadWatch(token: string): Promise<WatchView> {
+  const r = await fetch(apiUrl(`/api/webinars/watch/${encodeURIComponent(token)}`), { cache: 'no-store' });
+  return json(r, (b) => b.watch as WatchView);
+}
+
+export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean>; consent: boolean; timezone: string; website: string }
+export type RegisterAnswer = { ok: true; kind: 'new' | 'again'; watchUrl?: string } | { ok: false; message: string; field?: string };
+
+export async function sendRegistration(publicId: string, body: RegisterBody): Promise<RegisterAnswer> {
+  const r = await fetch(apiUrl(`/api/webinars/public/${encodeURIComponent(publicId)}/register`), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const b = (await r.json().catch(() => ({}))) as { kind?: 'new' | 'again'; watchUrl?: string; message?: string; field?: string };
+  if (r.ok) return { ok: true, kind: b.kind ?? 'again', watchUrl: b.watchUrl };
+  return { ok: false, message: b.message ?? (r.status === 429 ? 'Too many tries. Wait a little and try again.' : 'Could not register. Try again.'), field: b.field };
+}
+
+export async function setSubscribed(token: string, subscribed: boolean): Promise<boolean> {
+  const r = await fetch(apiUrl(`/api/webinars/watch/${encodeURIComponent(token)}/subscription`), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscribed }),
+  });
+  return r.ok;
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  let token: string | null = null;
+  try { token = localStorage.getItem('token'); } catch { /* the cookie still signs in */ }
+  return { ...extra, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
+export async function hostFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(apiUrl(path), { ...init, credentials: 'include', headers: authHeaders((init.headers as Record<string, string>) ?? {}) });
+}
+
+export async function loadSettings(sessionId: string): Promise<{ webinar: WebinarSettings | null; choices: Choices }> {
+  const r = await hostFetch(`/api/webinars/session/${sessionId}`);
+  return json(r, (b) => ({ webinar: (b.webinar as WebinarSettings | null) ?? null, choices: b.choices as Choices }));
+}
+
+export async function saveSettings(sessionId: string, patch: Record<string, unknown>): Promise<WebinarSettings | string> {
+  const r = await hostFetch(`/api/webinars/session/${sessionId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+  const b = (await r.json().catch(() => ({}))) as { webinar?: WebinarSettings; message?: string };
+  return r.ok && b.webinar ? b.webinar : b.message ?? 'Could not save. Try again.';
+}
+
+export async function loadRegistrants(sessionId: string): Promise<{ fields: WebinarField[]; registrants: RegistrantRow[] }> {
+  const r = await hostFetch(`/api/webinars/session/${sessionId}/registrants`);
+  return json(r, (b) => ({ fields: b.fields as WebinarField[], registrants: b.registrants as RegistrantRow[] }));
+}
+
+/** Downloads the CSV through the signed-in fetch (a plain link would not carry the bearer token). */
+export async function downloadCsv(sessionId: string, title: string): Promise<boolean> {
+  const r = await hostFetch(`/api/webinars/session/${sessionId}/registrants.csv`);
+  if (!r.ok) return false;
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = `${title.replace(/[^\w -]+/g, '').trim() || 'registrants'} registrants.csv`;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+
+export const visitorZone = (): string => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+};
+
+/** "Tuesday, December 1, 10:00 AM - 11:00 AM GMT+5:30" in the visitor's own zone. */
+export function timeRange(start: number, end: number): string {
+  const day = new Date(start).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const t = (ms: number, zone = false) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', ...(zone ? { timeZoneName: 'short' } : {}) });
+  return `${day}, ${t(start)} - ${t(end, true)}`;
+}
