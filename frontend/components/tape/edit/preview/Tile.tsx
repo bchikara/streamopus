@@ -31,7 +31,13 @@ function useLasting(on: boolean, ms: number): boolean {
 
 const box = (r: SeatRect) => ({ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` });
 
-export function Tile({ seat, rect, status, player, look = null }: { seat: TileSeat; rect: SeatRect; status: ChannelStatus | undefined; player: PlayerEngine; /** Colour and framing (picture/look.ts). */ look?: PictureLook | null }) {
+/** A keyed tile's offset (% of the canvas), scale, turn and opacity (lib/edit/tileKeys.ts), and the canvas's height over its width. */
+export interface TileMotion { x: number; y: number; s: number; r: number; o: number; aspect: number }
+
+/** The CSS that moves a keyed tile from its layout box: the export lays it the same way (backend services/export/tileMotion.ts). */
+const motionStyle = (m: TileMotion) => ({ transform: `translate(${m.x}cqw, ${m.y * m.aspect}cqw) rotate(${m.r}deg) scale(${m.s})`, transition: 'none' });
+
+export function Tile({ seat, rect, status, player, look = null, motion = null }: { seat: TileSeat; rect: SeatRect; status: ChannelStatus | undefined; player: PlayerEngine; /** Colour and framing (picture/look.ts). */ look?: PictureLook | null; motion?: TileMotion | null }) {
   const { visual } = seat;
   const host = useCallback((el: HTMLDivElement | null) => { if (visual) player.attach(visual, el); }, [player, visual]);
   const shown = rect.w > 0 && rect.h > 0;
@@ -40,7 +46,7 @@ export function Tile({ seat, rect, status, player, look = null }: { seat: TileSe
   return (
     <div data-seat={seat.id} data-status={status ?? 'idle'} className="absolute overflow-hidden bg-[#2B2E33] transition-[left,top,width,height,opacity] duration-200 ease-out motion-reduce:transition-none"
       // A camera whose background is the canvas shows the canvas through its tile.
-      style={{ ...box(rect), ...(look?.kind === 'camera' && look.picture?.bg?.mode === 'canvas' ? { background: 'transparent' } : {}), borderRadius: rect.w >= 100 && rect.h >= 100 ? 0 : '1.2cqw', opacity: shown ? 1 : 0, visibility: shown ? 'visible' : 'hidden', zIndex: rect.z, boxShadow: rect.z ? '0 0.3cqw 1.2cqw rgba(0,0,0,0.45)' : undefined }}>
+      style={{ ...box(rect), ...(look?.kind === 'camera' && look.picture?.bg?.mode === 'canvas' ? { background: 'transparent' } : {}), borderRadius: rect.w >= 100 && rect.h >= 100 ? 0 : '1.2cqw', ...(motion ? motionStyle(motion) : {}), opacity: shown ? Math.min(1, Math.max(0, motion?.o ?? 1)) : 0, visibility: shown ? 'visible' : 'hidden', zIndex: rect.z, boxShadow: rect.z ? '0 0.3cqw 1.2cqw rgba(0,0,0,0.45)' : undefined }}>
       <div className="absolute inset-0" style={{ visibility: noPicture ? 'hidden' : 'visible' }}><PictureFrame look={look} hostRef={host} /></div>
       {noPicture && (
         <div className="absolute inset-0 grid place-items-center">

@@ -7,6 +7,7 @@ import type { EditDoc, EditPerson } from '../../utils/editSchema';
 import { logger } from '../../utils/logger';
 import { amountOf, builtinLut, fileIdOf, isBuiltinLook, lutFromLevels, mixLut, type LookRef, type Lut } from '../../utils/looks';
 import type { Picture } from '../../utils/picture';
+import { resolveGrade } from './gradeFilter';
 
 /**
  * A camera's look (utils/looks.ts) in the export. Before the picture is planned, every look in the edit is
@@ -73,7 +74,8 @@ async function writeLook(look: LookRef, userId: string, workDir: string, made: M
   return file;
 }
 
-async function resolvePicture(p: Picture | undefined, userId: string, workDir: string, made: Map<string, Promise<string | null>>): Promise<Picture | undefined> {
+async function resolvePicture(p: Picture | undefined, userId: string, workDir: string, made: Map<string, Promise<string | null>>, secondaries: Map<string, string>): Promise<Picture | undefined> {
+  p = resolveGrade(p, workDir, secondaries);
   if (!p?.look) return p;
   const file = await writeLook(p.look, userId, workDir, made);
   const next: Picture = { ...p };
@@ -82,22 +84,27 @@ async function resolvePicture(p: Picture | undefined, userId: string, workDir: s
   return next;
 }
 
-/** True when anyone in the edit has a look. */
+/** True when anyone in the edit has a look or an HSL secondary (both are written as .cube files). */
 export function docHasLook(doc: EditDoc): boolean {
-  return Object.values(doc.people).some((p) => p.camera?.look || Object.values(p.bySource ?? {}).some((s) => s.camera?.look));
+  const needs = (p: Picture | undefined) => Boolean(p?.look || p?.grade?.hsl);
+  return Object.values(doc.people).some((p) => needs(p.camera) || needs(p.screen) || Object.values(p.bySource ?? {}).some((s) => needs(s.camera) || needs(s.screen)));
 }
 
 /** The edit with each camera look's .cube written into `workDir` and named on the look. */
 export async function resolveLooks(doc: EditDoc, userId: string, workDir: string): Promise<EditDoc> {
   if (!docHasLook(doc)) return doc;
   const made = new Map<string, Promise<string | null>>();
+  const secondaries = new Map<string, string>();
   const people: Record<string, EditPerson> = {};
   for (const [id, person] of Object.entries(doc.people)) {
     const next: EditPerson = { ...person };
-    if (person.camera) next.camera = await resolvePicture(person.camera, userId, workDir, made);
+    if (person.camera) next.camera = await resolvePicture(person.camera, userId, workDir, made, secondaries);
+    if (person.screen) next.screen = resolveGrade(person.screen, workDir, secondaries);
     if (person.bySource) {
       const bySource: NonNullable<EditPerson['bySource']> = {};
-      for (const [src, pic] of Object.entries(person.bySource)) bySource[src] = pic.camera ? { ...pic, camera: await resolvePicture(pic.camera, userId, workDir, made) } : pic;
+      for (const [src, pic] of Object.entries(person.bySource)) {
+        bySource[src] = { ...pic, ...(pic.camera ? { camera: await resolvePicture(pic.camera, userId, workDir, made, secondaries) } : {}), ...(pic.screen ? { screen: resolveGrade(pic.screen, workDir, secondaries) } : {}) };
+      }
       next.bySource = bySource;
     }
     people[id] = next;

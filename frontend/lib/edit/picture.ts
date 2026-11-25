@@ -19,6 +19,7 @@
 
 import type { PictureBackground } from './background';
 import { followFocus, type FollowTrack, type SteadyStrength } from './keepInFrame';
+import type { Grade, PictureEffects } from './grade';
 import type { LookRef } from './looks';
 
 export type Rotation = 90 | 180 | 270;
@@ -41,6 +42,8 @@ export interface Picture {
   /** Camera only: a creative look (built-in or imported .cube) after the colour above, with its intensity (looks.ts). */ look?: LookRef;
   /** Camera only: the background removed and replaced (background.ts); absent when off. */ bg?: PictureBackground;
   /** A steadied copy of the footage is shown instead of the original (keepInFrame.ts; backend services/steady/). */ steady?: SteadyStrength;
+  /** Curves, colour wheels and an HSL secondary after the look (grade.ts); absent when untouched. */ grade?: Grade;
+  /** Blur, sharpen, glow and vignette on the tile (grade.ts); absent when off. */ effects?: PictureEffects;
   /** Keep in frame: the focus follows the person over time (keepInFrame.ts); a punch-in with its own focus still wins. */ follow?: FollowTrack;
 }
 /** What a person's picture settings hold: their camera and their shared screen. */

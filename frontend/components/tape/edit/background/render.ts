@@ -2,7 +2,9 @@ import { SEG_SIZE, hexRgb, type PictureBackground } from '@/lib/edit/background'
 import { coverImage, framingAffine, keyUniforms, tileBlurSigma } from '@/lib/edit/backgroundView';
 import { colorNeutral, placement } from '@/lib/edit/picture';
 import { displayTurn, filterSpec } from '@/lib/edit/pictureDisplay';
-import { amountOf } from '@/lib/edit/looks';
+import { amountOf, type Lut } from '@/lib/edit/looks';
+import { channelsNeutral, effectPlan, effectsNeutral, gradeTables, secondaryLut, secondaryNeutral } from '@/lib/edit/grade';
+import { drawEffects } from './effects';
 import { lutNow } from '@/lib/edit/looksApi';
 import { assetUrl } from '@/lib/stage/assets';
 import type { PictureLook } from '../picture/PictureFrame';
@@ -21,13 +23,34 @@ import { loadSegmenter, maskAt, segmenterState } from './segmenter';
  */
 
 const TURN = Array.from({ length: 256 }, (_, i) => displayTurn(i / 255));
+const SAME = Array.from({ length: 256 }, (_, i) => i / 255);
+/** The shared screen's tile colour (backend pictureFilter.ts TILE_COLOR), as the file's values. */
+const TILE: [number, number, number] = [0x2b / 255, 0x2e / 255, 0x33 / 255];
+const graded = new Map<string, { tables: [number[], number[], number[]] | null; hsl: { key: string; lut: Lut } | null }>();
 const MODES = { blur: 0, color: 1, image: 2, canvas: 3 } as const;
 const images = new Map<string, HTMLImageElement>();
 
 /** The background a look draws, when it has one (cameras only). */
 export const backgroundOfLook = (look: PictureLook | null): PictureBackground | undefined => (look?.kind === 'camera' ? look.picture?.bg : undefined);
-/** True when a tile is drawn by this file: a removed background or a look (cameras only). */
-export const drawnByCompositor = (look: PictureLook | null): boolean => look?.kind === 'camera' && Boolean(look.picture?.bg || look.picture?.look);
+/** True when a tile is drawn by this file: a removed background or a look (cameras only), a grade or effects (any picture). */
+export const drawnByCompositor = (look: PictureLook | null): boolean => Boolean(look && ((look.kind === 'camera' && (look.picture?.bg || look.picture?.look)) || gradeOf(look) || !effectsNeutral(look.picture?.effects)));
+
+/** The grade's tables and secondary LUT for a tile (lib/edit/grade.ts), kept per setting; null when it has none. */
+function gradeOf(look: PictureLook): { tables: [number[], number[], number[]] | null; hsl: { key: string; lut: Lut } | null } | null {
+  const g = look.picture?.grade;
+  if (!g) return null;
+  const key = JSON.stringify(g);
+  let out = graded.get(key);
+  if (!out) {
+    out = {
+      tables: channelsNeutral(g) ? null : gradeTables(g).map((t) => t.map((v) => v / 255)) as [number[], number[], number[]],
+      hsl: g.hsl && !secondaryNeutral(g.hsl) ? { key: `hsl:${JSON.stringify(g.hsl)}`, lut: secondaryLut(g.hsl) } : null,
+    };
+    if (graded.size > 32) graded.clear();
+    graded.set(key, out);
+  }
+  return out.tables || out.hsl ? out : null;
+}
 
 /** The compositor's look for a tile; undefined while an imported LUT is still loading. */
 function lookSpec(look: PictureLook): { key: string; lut: NonNullable<ReturnType<typeof lutNow>>; amount: number } | null | undefined {
@@ -52,11 +75,15 @@ function imageFor(src: string | undefined): HTMLImageElement | null {
 export function renderLook(el: HTMLVideoElement, look: PictureLook, w: number, h: number): HTMLCanvasElement | null {
   const bg = backgroundOfLook(look);
   const grade = lookSpec(look);
+  const extra = gradeOf(look);
+  const plan = effectPlan(look.picture?.effects, h);
+  const fx = !effectsNeutral(look.picture?.effects);
   // A look still loading: a removed background is drawn without it meanwhile; a look alone waits (the plain tile shows).
-  if ((!bg && !grade) || !el.videoWidth || el.readyState < 2 || w < 2 || h < 2) return null;
+  if ((!bg && !grade && !extra && !fx) || (grade === undefined && !bg) || !el.videoWidth || el.readyState < 2 || w < 2 || h < 2) return null;
   const src = { w: el.videoWidth, h: el.videoHeight };
   const p = look.picture;
-  const place = placement(p, src, { w, h }, 'cover', look.zoom, { fx: look.fx, fy: look.fy });
+  const screen = look.kind === 'screen';
+  const place = placement(p, src, { w, h }, screen ? 'contain' : 'cover', look.zoom, { fx: look.fx, fy: look.fy });
   let mask: Uint8Array | null = null;
   if (bg && bg.method !== 'key') {
     if (segmenterState() !== 'ready') { void loadSegmenter(); return null; }
@@ -76,10 +103,14 @@ export function renderLook(el: HTMLVideoElement, look: PictureLook, w: number, h
     key: k && bg?.key ? { uv: k.uv, similarity: bg.key.similarity, smoothness: bg.key.smoothness, spill: bg.key.spill, blue: k.blue } : null,
     color: spec ? { tables: spec.first, matrix: spec.matrix } : null,
     look: grade ?? null,
-    turn: TURN,
-    bg: (bg?.mode === 'color' && bg.color ? hexRgb(bg.color) : [18, 19, 22]).map((v) => v / 255) as [number, number, number],
+    grade: extra,
+    outside: screen,
+    // With effects the turn comes after them (effects.ts).
+    turn: fx ? SAME : TURN,
+    bg: screen ? TILE : (bg?.mode === 'color' && bg.color ? hexRgb(bg.color) : [18, 19, 22]).map((v) => v / 255) as [number, number, number],
     image, imageCover: image ? coverImage({ w: image.naturalWidth, h: image.naturalHeight }, { w, h }) : null,
     sigma: bg ? tileBlurSigma(bg, h) / place.scale : 1,
   };
-  return drawBackground(draw);
+  const out = drawBackground(draw);
+  return out && fx ? drawEffects(out, w, h, plan, TURN) : out;
 }

@@ -2,6 +2,7 @@ import { FPS, type Canvas, type Segment, type Tile } from './planTimeline';
 import type { TransitionPiece, TransitionSide } from './planTransitions';
 import { backgroundGraph, backgroundOf } from './backgroundFilter';
 import { hasPicture, pictureFilters } from './pictureFilter';
+import { tileOverlay } from './tileMotion';
 import { isPlain, rateOf, srcAtFrame, timingKeys, type Timing } from './timing';
 import { stillFilters } from './stillGraph';
 import { containerArgs, containerOf, pixFmtOf, videoCodecArgs, type Encoder } from './codecs';
@@ -188,7 +189,7 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
     } else if (hasPicture(t)) filters.push(...pictureFilters(t, `r${tag}_${k}`, framed, r.pic.srcStart, shown, `q${tag}_${k}`, r.pic.rate, fps, layer.offset ?? 0));
     else filters.push(`[r${tag}_${k}]${fitFilter(t)}[${framed}]`);
     filters.push(`[${framed}]null${r.turn}${hold}[t${tag}_${k}]`);
-    filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
+    filters.push(...tileOverlay(t, base, `t${tag}_${k}`, next, canvas, layer.srcStart, rateOf(layer), layer.frames, `k${tag}_${k}`, fps));
     base = next;
     n++;
   });
@@ -236,7 +237,7 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
       n += g.inputs;
     } else if (hasPicture(t)) filters.push(`${read}null[p${tag}_${k}]`, ...pictureFilters(t, `p${tag}_${k}`, `t${tag}_${k}`, layer.srcStart, layer.frames, `q${tag}_${k}`, 1, fps, layer.offset ?? 0));
     else filters.push(`${read}${fitFilter(t)}[t${tag}_${k}]`);
-    filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
+    filters.push(...tileOverlay(t, base, `t${tag}_${k}`, next, canvas, layer.srcStart, 1, layer.frames, `k${tag}_${k}`, fps));
     base = next;
     n++;
   });

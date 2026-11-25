@@ -6,7 +6,9 @@ import { canvasOf, seatRects } from '@/lib/edit/layout';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { seatsOf } from './seats';
-import { Tile } from './Tile';
+import { Tile, type TileMotion } from './Tile';
+import type { EditDoc } from '@/lib/edit/doc';
+import { tileKeysActive, tileValuesAt } from '@/lib/edit/tileKeys';
 import { lookOf } from '../picture/look';
 import { Transport } from './Transport';
 import { TransitionLayer } from './TransitionLayer';
@@ -27,6 +29,13 @@ import { AngleHosts, AngleViewer } from '../multicam/AngleViewer';
  *                doc.overlays goes here (same percent-of-canvas coordinates)
  *   3. captions - `captions` prop
  */
+
+/** A person's tile keyframes at a source time (lib/edit/tileKeys.ts); null when the tile has none. */
+function motionOf(doc: EditDoc, seat: { personId: string; kind: string }, at: number, aspect: number): TileMotion | null {
+  if (seat.kind !== 'camera' && seat.kind !== 'screen') return null;
+  const keys = doc.people[seat.personId]?.tileKeys?.[seat.kind];
+  return tileKeysActive(keys) ? { ...tileValuesAt(keys, at), aspect } : null;
+}
 
 /** Largest canvas of the given shape that fits the area. */
 function useFit(aspect: number) {
@@ -69,7 +78,7 @@ export function Preview({ editor, overlay, captions }: { editor: Editor; overlay
         <div data-canvas={format} className="relative overflow-hidden rounded-[10px] bg-[#121316]" style={{ width: fit.w || undefined, aspectRatio: `${canvas.w} / ${canvas.h}`, containerType: 'inline-size' }}>
           <div data-layer="people" className="absolute inset-0 isolate">
             {here.source?.still && pos && <StillTile still={here.source.still} format={format} look={pos.clip.image} offset={t - pos.from} len={clipLength(pos.clip)} />}
-            {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} look={lookOf(store.doc, seat, here.id, at)} />)}
+            {seats.map((seat, i) => <Tile key={seat.id} seat={seat} rect={rects[i]} status={playing.status[seat.watch]} player={player} look={lookOf(store.doc, seat, here.id, at)} motion={motionOf(store.doc, seat, at, canvas.h / canvas.w)} />)}
             <AngleHosts editor={editor} seats={seats} />
             <TransitionLayer editor={editor} />
             {seats.length === 0 && !here.source?.still && <p className="absolute inset-0 grid place-items-center text-[13px] text-white/70">{here.source ? 'Everyone is hidden. Show someone in People.' : editor.sources.gone(here.id) ? 'This part comes from a file that is no longer in the show. Delete it or replace it from Media.' : `Opening ${editor.sources.name(here.id)}…`}</p>}
