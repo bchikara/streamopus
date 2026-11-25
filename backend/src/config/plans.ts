@@ -22,14 +22,14 @@ export interface Plan {
   /** AI writing (titles, descriptions) per month, as estimated model cost in US dollars. */
   aiWritingUsd: number;
   /**
-   * Producer seats per session (draft numbers, 2026-11-25: Free 0, Creator 1,
+   * Producer seats per session (draft numbers, 2026-11-25; Free raised to 1 by the owner: Free 1, Creator 1,
    * Pro 3, Business 10). Refused only when USAGE_ENFORCE is on, like the other limits.
    */
   producers: number;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 0 },
+  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1 },
   creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1 },
   pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3 },
   business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10 },

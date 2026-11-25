@@ -4,7 +4,7 @@
 //
 // Asserts: only the host changes roles; never while recording; guest -> producer needs a real account
 // and a free seat on the plan (only refused when the limit is enforced); producer -> guest always works
-// outside a take; the plan numbers are Free 0, Creator 1, Pro 3, Business 10.
+// outside a take; the plan numbers are Free 1, Creator 1, Pro 3, Business 10 (owner 2026-11-25: Free gets one seat).
 
 import { PLANS } from '../../config/plans';
 import { NEEDS_ACCOUNT_MESSAGE, producerCapVerdict, producerLimitMessage, RECORDING_MESSAGE, roleChangeVerdict, type RoleChangeInput } from '../roleChange';
@@ -41,9 +41,9 @@ t('one seat left: allowed', v({ producersNow: 2 }).ok);
 t('cap not enforced: allowed over the limit', v({ producersNow: 9, cap: { ...pro, enforced: false } }).ok);
 t('demote ignores the cap', code({ targetRole: 'producer', to: 'guest', producersNow: 99 }) === 'ok');
 
-t('free plan has no producer seats when enforced', !producerCapVerdict({ enforced: true, limit: PLANS.free.producers, planName: 'Free' }, 0).ok);
+t('free plan allows one producer and refuses a second when enforced', producerCapVerdict({ enforced: true, limit: PLANS.free.producers, planName: 'Free' }, 0).ok && !producerCapVerdict({ enforced: true, limit: PLANS.free.producers, planName: 'Free' }, 1).ok);
 t('producer limit message', producerLimitMessage('Creator') === 'This show has reached its producer limit on the Creator plan');
-t('plan numbers', PLANS.free.producers === 0 && PLANS.creator.producers === 1 && PLANS.pro.producers === 3 && PLANS.business.producers === 10);
+t('plan numbers', PLANS.free.producers === 1 && PLANS.creator.producers === 1 && PLANS.pro.producers === 3 && PLANS.business.producers === 10);
 
 if (failed) {
   process.stdout.write(`\n${failed} failed\n`);
