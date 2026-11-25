@@ -1,7 +1,6 @@
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings } from '@/types/recording';
 import { StreamWaveformGenerator } from './StreamWaveformGenerator';
-import { segmentKey, takeJournal } from './takeJournal';
 import { PcmRecorder } from './PcmRecorder';
 
 const VIDEO_QUALITY_BITRATES = {
@@ -26,28 +25,27 @@ const AUDIO_QUALITY_BITRATES = {
  * a new one starts whenever the recorded stream dies and a replacement arrives
  * (LiveKit republish, device switch, camera toggled off). The server stitches
  * them back into one track. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+ *
+ * The recorder never holds a segment's media: every chunk goes straight to
+ * `onSegmentChunk`, which journals and uploads it while recording continues
+ * (lib/upload/streamingSegment.ts), so a two-hour take costs no more memory
+ * than a two-second one.
  */
-export interface RecordedSegment {
-  blob: Blob;
-  /** 0-based and contiguous: empty segments are dropped without using an index. */
+export interface SegmentInfo {
+  /** 0-based and contiguous: an empty segment is never announced and uses no index. */
   index: number;
   /** Start of this segment, ms from the start of the take. */
   startOffsetMs: number;
+  mimeType: string;
+}
+
+export interface RecordedSegment extends SegmentInfo {
   durationMs: number;
-  /** The segment's crash-survival record (lib/recording/takeJournal.ts), cleared once uploaded. */
-  journalKey?: string;
+  /** Bytes captured in this segment. */
+  bytes: number;
 }
 
-/** Keep each segment's chunks in IndexedDB as they are recorded, so a crash or refresh loses at most one chunk. */
-export interface JournalTarget {
-  takeId: string;
-  participantId: string;
-  projectId: string;
-  sessionId: string;
-  title?: string;
-}
-
-/** How often a chunk is written while recording (the most a crash can lose). */
+/** How often a chunk is handed over while recording (the most a crash can lose). */
 const CHUNK_MS = 2000;
 
 export interface TakeSummary {
@@ -68,7 +66,11 @@ export interface RecorderOptions {
   /** 'wav' = the mic again, as lossless 48 kHz WAV (PcmRecorder), next to the camera recording. */
   streamType: 'camera' | 'screen' | 'audio' | 'wav';
   qualitySettings: RecordingQualitySettings;
-  /** Fired once per finished segment, in index order. Upload is the caller's job. */
+  /** A segment's first media arrived (it now has an index). Fired before its first onSegmentChunk. */
+  onSegmentStart: (segment: SegmentInfo) => void;
+  /** The next few seconds of the open segment, in order. Journaling and uploading are the caller's job. */
+  onSegmentChunk: (index: number, data: Blob) => void;
+  /** Fired once per finished, non-empty segment, in index order, after its last chunk. */
   onSegment: (segment: RecordedSegment) => void;
   /** Fired exactly once, after the last onSegment, when the take is over. */
   onTakeEnd: (summary: TakeSummary) => void;
@@ -78,8 +80,6 @@ export interface RecorderOptions {
   /** Every chunk actually captured (bytes). Proof the take is really recording, for an honest status line. */
   onChunk?: (bytes: number) => void;
   recordingId?: string;
-  /** Crash survival: write chunks to the journal as they are recorded. */
-  journal?: JournalTarget;
   /** First segment index: after a crash, the indices before it were used by the earlier run. */
   indexBase?: number;
   /**
@@ -98,14 +98,15 @@ export class LocalRecorder {
   private mediaRecorder: MediaRecorder | PcmRecorder | null = null;
   private stream: MediaStream;
   private waveformGenerator: StreamWaveformGenerator | null = null;
-  private chunks: Blob[] = [];
+  /** The open segment: announced once its first chunk arrived; its bytes so far. */
+  private segment: SegmentInfo | null = null;
+  private segmentBytes = 0;
   private takeStartedAt = 0;
   /** Segment start offsets are measured from here (the take's start, never later than now). */
   private origin = 0;
   private segmentStartedAt = 0;
   private firstSegmentStarted = false;
   private nextIndex = 0;
-  private journalKey: string | undefined;
   private interruptions = 0;
   /** Why the current MediaRecorder is stopping: switch segments, or end the take. */
   private closing: Closing = null;
@@ -181,46 +182,51 @@ export class LocalRecorder {
     const stream = liveTracks.length === input.getTracks().length ? input : new MediaStream(liveTracks);
     this.stream = stream;
     this.waiting = false;
-    this.chunks = [];
+    this.segment = null;
+    this.segmentBytes = 0;
     // The first segment starts with the take (one clock reading, so a fresh take is at offset 0 exactly).
     this.segmentStartedAt = this.firstSegmentStarted ? Date.now() : this.takeStartedAt;
     this.firstSegmentStarted = true;
     const recorder = this.opts.streamType === 'wav' ? new PcmRecorder(stream) : new MediaRecorder(stream, this.getRecorderOptions(stream));
     this.mediaRecorder = recorder;
 
-    const journalKey = this.openJournalSegment(recorder);
-    let seq = 0;
     recorder.ondataavailable = (event: { data: Blob }) => {
       if (!event.data || event.data.size === 0) return;
-      this.chunks.push(event.data);
-      this.opts.onChunk?.(event.data.size);
-      if (journalKey) void takeJournal.appendChunk(journalKey, seq++, event.data);
+      this.handleChunk(recorder, event.data);
     };
-    recorder.onstop = () => this.handleSegmentStopped(recorder);
+    recorder.onstop = () => this.handleSegmentStopped();
     recorder.onerror = (event: Event) => {
       const error = new Error(`MediaRecorder error: ${(event as ErrorEvent).message || 'Unknown'}`);
       logger.error('[LocalRecorder]', error);
       this.opts.onError?.(error);
     };
     this.watchTracks(stream, recorder);
-    // With a journal, chunks every CHUNK_MS are written as they come, so a crash loses at most one.
-    if (journalKey) recorder.start(CHUNK_MS); else recorder.start();
-    this.journalKey = journalKey;
+    // A chunk every CHUNK_MS: journaled and uploaded as it comes, so a crash loses at most one.
+    recorder.start(CHUNK_MS);
   }
 
-  /** The segment's journal record (index is provisional: an empty segment is reused under the same key). */
-  private openJournalSegment(recorder: MediaRecorder | PcmRecorder): string | undefined {
-    const j = this.opts.journal;
-    if (!j) return undefined;
-    const key = segmentKey(j.takeId, j.participantId, this.opts.streamType, this.nextIndex);
-    const now = Date.now();
-    void takeJournal.openSegment({
-      key, takeId: j.takeId, participantId: j.participantId, projectId: j.projectId, sessionId: j.sessionId, title: j.title,
-      stream: this.opts.streamType, index: this.nextIndex, startOffsetMs: this.segmentStartedAt - this.origin,
-      mimeType: recorder.mimeType || this.getRecorderOptions(this.stream).mimeType || 'video/webm',
-      startedAt: now, lastChunkAt: now, uploaded: false,
-    });
-    return key;
+  /** Hands one chunk on; the segment is announced (and takes its index) with its first chunk. */
+  private handleChunk(recorder: MediaRecorder | PcmRecorder, data: Blob): void {
+    if (!this.segment) {
+      this.segment = {
+        index: this.nextIndex,
+        startOffsetMs: this.segmentStartedAt - this.origin,
+        mimeType: data.type || recorder.mimeType || this.getRecorderOptions(this.stream).mimeType || 'video/webm',
+      };
+      this.callSafely('onSegmentStart', () => this.opts.onSegmentStart({ ...(this.segment as SegmentInfo) }));
+    }
+    this.segmentBytes += data.size;
+    this.opts.onChunk?.(data.size);
+    const index = this.segment.index;
+    this.callSafely('onSegmentChunk', () => this.opts.onSegmentChunk(index, data));
+  }
+
+  private callSafely(what: string, fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      logger.error(`[LocalRecorder] ${what} threw`, err as Error);
+    }
   }
 
   /** Any recorded track ending closes the segment; listeners are per-segment so a stale one can't fire twice. */
@@ -243,20 +249,18 @@ export class LocalRecorder {
     this.opts.onStreamLost?.();
   }
 
-  private handleSegmentStopped(recorder: MediaRecorder | PcmRecorder): void {
+  private handleSegmentStopped(): void {
     this.trackCleanup?.();
     this.trackCleanup = null;
     const durationMs = Date.now() - this.segmentStartedAt;
-    const blob = new Blob(this.chunks, { type: this.chunks[0]?.type || recorder.mimeType || 'video/webm' });
-    this.chunks = [];
-    if (blob.size > 0) {
-      const segment = { blob, index: this.nextIndex++, startOffsetMs: this.segmentStartedAt - this.origin, durationMs, journalKey: this.journalKey };
-      try {
-        this.opts.onSegment(segment);
-      } catch (err) {
-        logger.error('[LocalRecorder] onSegment threw', err as Error);
-      }
+    const segment = this.segment;
+    if (segment && this.segmentBytes > 0) {
+      this.nextIndex = segment.index + 1;
+      const bytes = this.segmentBytes;
+      this.callSafely('onSegment', () => this.opts.onSegment({ ...segment, durationMs, bytes }));
     }
+    this.segment = null;
+    this.segmentBytes = 0;
 
     const closing = this.closing;
     this.closing = null;

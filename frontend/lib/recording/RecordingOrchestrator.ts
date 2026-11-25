@@ -40,6 +40,12 @@ export interface PerStreamProgress {
   /** Bytes the recorder has actually captured this take, and when it last did (ms epoch). */
   capturedBytes?: number;
   lastCaptureAt?: number;
+  /** Uploads are waiting for the network; recording carries on and they go up when it is back. */
+  offline?: boolean;
+  /** Browser storage for the crash journal is nearly full (lib/recording/storageGuard.ts). */
+  storageLow?: boolean;
+  /** Stretches the server filled because their segment never arrived (seconds into the take). */
+  gaps?: Array<{ fromSec: number; toSec: number }>;
 }
 
 type ProgressListener = (entries: PerStreamProgress[]) => void;

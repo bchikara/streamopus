@@ -5,8 +5,8 @@
 // Runs the REAL RecordingOrchestrator + LocalRecorder (bundled with esbuild)
 // against fake browser primitives: MediaStream tracks that can die, a
 // MediaRecorder that flushes asynchronously like the real one (stop() flips
-// state at once, dataavailable + stop events arrive later), an upload Worker,
-// and the take-complete endpoint.
+// state at once, dataavailable + stop events arrive later), the multipart
+// upload routes each segment streams to, and the take-complete endpoint.
 //
 // The property under test: losing the recorded stream mid-take must NOT end
 // the take. The footage before the loss is kept as a segment, recording
@@ -62,47 +62,67 @@ class FakeMediaRecorder {
 }
 const uploads = [];
 let failUploadIndex = null;
-/** How many attempts of the failing segment fail (Infinity = every retry fails too). */
+/** How many part uploads of the failing segment fail (Infinity = refused for good, 403; finite = server hiccup, 503). */
 let failTimes = Infinity;
 let failStream = null;
 const failCounts = new Map();
-class FakeWorker {
-  constructor() { this.onmessage = null; }
-  postMessage({ type, payload }) {
-    if (type !== 'UPLOAD') return;
-    uploads.push(payload.metadata);
-    setTimeout(() => {
-      const m = payload.metadata;
-      const key = `${m.recordingId}:${m.streamType}:${m.segmentIndex}`;
-      const target = failUploadIndex !== null && m.segmentIndex === failUploadIndex && (!failStream || m.streamType === failStream);
-      const n = (failCounts.get(key) ?? 0) + 1;
-      if (target) failCounts.set(key, n);
-      const fails = target && n <= failTimes;
-      this.onmessage?.({ data: fails
-        ? { type: 'ERROR', payload: { message: 'Network error' } }
-        : { type: 'COMPLETE', payload: { key: 'k', uploadId: 'u', ...payload.metadata } } });
-    }, 10);
-  }
-  terminate() {}
-}
+let partFailures = 0;
 const takeCalls = [];
 const statusCalls = [];
 let takeResponses = [];
 /** What the server reports for a take after the 202 (polled). */
 let assembly = 'ready';
+const multipart = new Map();
+const reply = (status, body, headers = {}) => ({ ok: status >= 200 && status < 300, status, headers: { get: (k) => headers[k] ?? null }, json: async () => body });
+// The segment's streaming upload (lib/upload/segmentTransport.ts): initiate, part address, PUT, receipt, finalize.
+function multipartRoute(url, init) {
+  const m = /\/api\/uploads\/multipart(?:\/([^/]+)\/([a-z-]+))?$/.exec(url);
+  if (!m) return null;
+  const body = init.body ? JSON.parse(init.body) : {};
+  if (!m[1]) {
+    const id = `up-${multipart.size + 1}`;
+    multipart.set(id, body);
+    uploads.push(body);
+    return reply(200, { success: true, uploadId: id });
+  }
+  if (m[2] === 'part-url') return reply(200, { url: `https://r2.test/${m[1]}/${body.partNumber}` });
+  return reply(200, { success: true });
+}
+function putRoute(url) {
+  const id = /^https:\/\/r2\.test\/([^/]+)\//.exec(url)?.[1];
+  const m = multipart.get(id);
+  const key = `${m.recordingClientId}:${m.streamType}:${m.segmentIndex}`;
+  const target = failUploadIndex !== null && m.segmentIndex === failUploadIndex && (!failStream || m.streamType === failStream);
+  const n = (failCounts.get(key) ?? 0) + 1;
+  if (target) failCounts.set(key, n);
+  if (target && n <= failTimes) { partFailures++; return reply(failTimes === Infinity ? 403 : 503, {}); }
+  return reply(200, {}, { ETag: '"etag"' });
+}
 globalThis.fetch = async (url, init = {}) => {
+  await tick(2);
+  if (netDown) throw new TypeError('Failed to fetch');
+  if (init.method === 'PUT') return putRoute(url);
+  const mp = multipartRoute(url, init);
+  if (mp) return mp;
   if (!init.method || init.method === 'GET') {
     statusCalls.push(url);
-    return { status: 200, json: async () => ({ success: true, status: assembly, error: assembly === 'error' ? 'stitch failed' : undefined }) };
+    return reply(200, { success: true, status: assembly, error: assembly === 'error' ? 'stitch failed' : undefined });
   }
   takeCalls.push({ url, body: JSON.parse(init.body) });
   const status = takeResponses.length ? takeResponses.shift() : 202;
-  return { status, json: async () => ({ message: status === 409 ? 'Some segments have not finished uploading' : 'ok' }) };
+  return reply(status, { message: status === 409 ? 'Some segments have not finished uploading' : 'ok' });
 };
+globalThis.localStorage = { getItem: () => null };
 globalThis.MediaStream = FakeMediaStream;
 globalThis.MediaRecorder = FakeMediaRecorder;
-globalThis.Worker = FakeWorker;
-globalThis.window = { location: { hostname: 'localhost', protocol: 'http:' }, setInterval, clearInterval };
+const windowListeners = new Map();
+globalThis.window = {
+  location: { hostname: 'localhost', protocol: 'http:' }, setInterval, clearInterval,
+  addEventListener: (type, fn) => windowListeners.set(type, [...(windowListeners.get(type) ?? []), fn]),
+};
+const fire = (type) => (windowListeners.get(type) ?? []).forEach((fn) => fn());
+/** No network at all: every request rejects like fetch does offline. */
+let netDown = false;
 
 // ── bundle the real modules ─────────────────────────────────────────────────
 const bundle = path.join(frontendRoot, 'node_modules', '.cue-check', 'orchestrator.mjs');
@@ -128,7 +148,7 @@ const base = (recordingId, streams) => ({
 });
 const reset = () => {
   uploads.length = 0; takeCalls.length = 0; statusCalls.length = 0; takeResponses = [];
-  failUploadIndex = null; failTimes = Infinity; failStream = null; failCounts.clear(); assembly = 'ready';
+  failUploadIndex = null; failTimes = Infinity; failStream = null; failCounts.clear(); assembly = 'ready'; partFailures = 0;
 };
 async function finish() {
   await orch.stop();
@@ -227,7 +247,7 @@ console.log('\n5. camera turned off: take continues on the mic immediately');
   ok('camera:2 declared (video segment + audio segment)', JSON.stringify(takeCalls[0]?.body.streams) === '{"camera":2}', takeCalls);
 }
 
-console.log('\n6. a failed segment upload blocks take-complete and counts as failed');
+console.log('\n6. a segment the server refuses: given up at once, the stream (all of it lost) is not declared');
 {
   reset();
   failUploadIndex = 0;
@@ -235,8 +255,25 @@ console.log('\n6. a failed segment upload blocks take-complete and counts as fai
   await tick(20);
   const failed = await finish();
   ok('waitForUploads reports 1 failed stream', failed === 1, failed);
-  ok('the segment was retried before giving up (3 attempts)', uploads.length === 3, uploads.length);
-  ok('server was NOT asked to assemble a take with a hole', takeCalls.length === 0, takeCalls);
+  ok('a refusal is not retried (one upload, one part attempt)', uploads.length === 1 && partFailures === 1, { uploads: uploads.length, partFailures });
+  ok('server was NOT asked to assemble a take with nothing in it', takeCalls.length === 0, takeCalls);
+}
+
+console.log('\n6a. one of two segments refused: the take is declared with that segment LOST, not failed');
+{
+  reset();
+  failUploadIndex = 0;
+  const a = camStream();
+  await orch.start(base('rec-6a', { camera: a }));
+  await tick(20);
+  a.getVideoTracks()[0].end();
+  await tick(20);
+  orch.updateStreams({ camera: camStream() });
+  await tick(20);
+  const failed = await finish();
+  const body = takeCalls[0]?.body;
+  ok('declared camera:2 with segment 0 lost, with its timing', JSON.stringify(body?.streams) === '{"camera":2}' && body?.lost?.camera?.length === 1 && body.lost.camera[0].index === 0 && Number.isFinite(body.lost.camera[0].durationMs), body);
+  ok('the rest is saved (no failed stream)', failed === 0, failed);
 }
 
 console.log('\n6b. a failure on the LAST outstanding stream still settles the take (from settle-path / D-14)');
@@ -347,7 +384,7 @@ console.log('\n11. a segment upload that fails once is retried and the take is s
   await orch.start(base('rec-11', { camera: camStream() }));
   await tick(20);
   const failed = await finish();
-  ok('saved after a retry', failed === 0 && uploads.length === 2 && JSON.stringify(takeCalls[0]?.body.streams) === '{"camera":1}', { failed, uploads: uploads.length });
+  ok('saved after a retry of the part, in the same upload', failed === 0 && uploads.length === 1 && partFailures === 1 && JSON.stringify(takeCalls[0]?.body.streams) === '{"camera":1}', { failed, uploads: uploads.length, partFailures });
 }
 
 console.log('\n12. a new take started while the last one is still uploading keeps both');
@@ -410,6 +447,31 @@ console.log('\n15. joining or coming back mid-take: segments are placed on the t
   await tick(20);
   await finish();
   ok('an origin in the future is clamped to now (offset about 0)', uploads[0]?.segmentStartMs >= 0 && uploads[0]?.segmentStartMs < 50, uploads.map((u) => u.segmentStartMs));
+}
+
+console.log('\n16. the network drops mid-take: recording carries on, the line says offline, the take is saved once back');
+{
+  reset();
+  const seen = [];
+  const off = orch.onProgress((entries) => seen.push(entries.map((e) => `${e.status}:${e.offline ? 'offline' : 'online'}`).join(',')));
+  const a = camStream();
+  await orch.start(base('rec-16', { camera: a }));
+  await tick(10);
+  netDown = true;
+  fire('offline');
+  await tick(20);
+  ok('still recording while offline', orch.isRecording() && recorders[recorders.length - 1].state === 'recording');
+  ok('progress says recording + offline', seen.includes('recording:offline'), seen.slice(-3));
+  const stopped = orch.stop();
+  await stopped;
+  await tick(1500);
+  ok('nothing was declared while offline', takeCalls.length === 0, takeCalls.length);
+  ok('after the take, still offline and waiting (not failed)', seen.at(-1) === 'uploading:offline', seen.slice(-2));
+  netDown = false;
+  fire('online');
+  const failed = await orch.waitForUploads();
+  off();
+  ok('back online: uploaded and declared, nothing lost', failed === 0 && JSON.stringify(takeCalls[0]?.body.streams) === '{"camera":1}' && !takeCalls[0]?.body.lost?.camera, takeCalls[0]?.body);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
-import { addTakeAssemblyJob, missingSegmentIndexes } from '../queues/takeAssemblyQueue';
+import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takeStatusFor } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
+import { missingSegmentIndexes, parseLost, stillExpected, type LostMap } from '../services/takeGaps';
 import { logger } from '../utils/logger';
 
 /**
@@ -12,7 +13,13 @@ import { logger } from '../utils/logger';
  * out of order, so no single segment upload can know the take has ended; only
  * the recorder knows how many segments each stream produced.
  *
- * Body: { name?: string, startedAt?: number, streams: { camera?: n, screen?: n, audio?: n } }
+ * Body: { name?: string, startedAt?: number, streams: { camera?: n, screen?: n, audio?: n },
+ *         lost?: { camera?: [{ index, startMs, durationMs }] } }
+ *
+ * `lost` names segments the browser could never upload: the take is assembled
+ * without them, the hole filled and recorded (services/takeGaps.ts). Any other
+ * missing segment is answered 409: it may still be landing, and the client
+ * waits a grace period before declaring it lost.
  *
  * Ownership is enforced by reading only the caller's own uploads, and project /
  * session come from those uploads rather than the request body, so a client
@@ -35,13 +42,13 @@ function parseStreams(body: unknown): Partial<Record<TakeStream, number>> | null
   return Object.keys(out).length ? out : null;
 }
 
-async function findMissing(clientId: string, userId: string, streams: Partial<Record<TakeStream, number>>) {
+async function findMissing(clientId: string, userId: string, streams: Partial<Record<TakeStream, number>>, lost: LostMap) {
   const missing: Partial<Record<TakeStream, number[]>> = {};
   for (const [streamType, declared] of Object.entries(streams) as [TakeStream, number][]) {
     const present = await MultipartUpload.distinct('segmentIndex', {
       recordingClientId: clientId, userId, streamType, status: 'completed',
     }) as number[];
-    const gaps = missingSegmentIndexes(present, declared);
+    const gaps = stillExpected(missingSegmentIndexes(present, declared), lost[streamType]);
     if (gaps.length) missing[streamType] = gaps;
   }
   return missing;
@@ -60,6 +67,11 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       res.status(400).json({ success: false, message: 'streams must map camera/screen/audio to a segment count of at least 1' });
       return;
     }
+    const lost = parseLost(req.body?.lost, streams);
+    if (!lost) {
+      res.status(400).json({ success: false, message: 'lost must list segments of the declared streams with their timing' });
+      return;
+    }
 
     const anchor = await MultipartUpload.findOne({ recordingClientId: clientId, userId, segmentIndex: { $exists: true } })
       .select('projectId sessionId');
@@ -71,9 +83,9 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
     // No "already ready" shortcut: the Recording is shared by every participant
     // of the take, so it being ready says nothing about THIS user's tracks. The
     // assembly job skips tracks that already exist, which makes a repeat call safe.
-    const missing = await findMissing(clientId, userId, streams);
+    const missing = await findMissing(clientId, userId, streams, lost);
     if (Object.keys(missing).length) {
-      // Never stitch across a gap: a gapped take looks complete and is silently wrong.
+      // Never stitch across a gap nobody declared: a gapped take would look complete and be silently wrong.
       res.status(409).json({ success: false, message: 'Some segments have not finished uploading', missing });
       return;
     }
@@ -87,6 +99,7 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       sessionId: anchor.sessionId ? String(anchor.sessionId) : undefined,
       name,
       streams,
+      ...(Object.keys(lost).length ? { lost } : {}),
       startedAt,
       audioOnly: await isAudioOnlyTake(anchor.sessionId ? String(anchor.sessionId) : undefined, clientId),
     };

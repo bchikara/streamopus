@@ -104,9 +104,34 @@ export const completePart = handle(async (req) => {
   return r2MultipartService.completePart({ uploadId, partNumber: Number(partNumber), ETag, size: Number(size) || 0 });
 });
 
-/** POST /api/uploads/multipart/:uploadId/finalize */
+/**
+ * A take segment streams while it records, so its part count is only known at
+ * the end: the browser declares it here ({ totalParts }), and every part from
+ * 1 to that count must be in. A repeat after a lost answer finds it completed.
+ */
+async function settleSegmentParts(uploadId: string, declared: unknown): Promise<{ done: boolean; key?: string }> {
+  const upload = await MultipartUpload.findOne({ uploadId });
+  if (!upload || upload.segmentIndex === undefined || upload.segmentIndex === null) return { done: false };
+  if (upload.status === 'completed') return { done: true, key: upload.key };
+  const total = Number(declared);
+  if (declared === undefined || declared === null) return { done: false };
+  if (!Number.isInteger(total) || total < 1 || total > 10_000) throw new HttpError(400, 'totalParts must be 1 to 10000');
+  const have = new Set(upload.completedParts.map((p) => p.partNumber));
+  const missing = Array.from({ length: total }, (_, i) => i + 1).filter((n) => !have.has(n));
+  if (missing.length) throw new HttpError(409, `Parts not uploaded yet: ${missing.slice(0, 20).join(',')}`);
+  if (upload.completedParts.length !== total) {
+    // Parts past the declared end (should not happen) would make R2 build a different file: refuse.
+    throw new HttpError(409, 'More parts than declared');
+  }
+  if (upload.totalParts !== total) await MultipartUpload.updateOne({ _id: upload._id }, { $set: { totalParts: total } });
+  return { done: false };
+}
+
+/** POST /api/uploads/multipart/:uploadId/finalize [{ totalParts } for a streamed take segment] */
 export const finalize = handle(async (req) => {
   const uploadId = await ownUpload(req);
+  const settled = await settleSegmentParts(uploadId, (req.body as { totalParts?: unknown } | undefined)?.totalParts);
+  if (settled.done) return { success: true, message: 'Upload finalized', key: settled.key, recordingId: null };
   const result = await r2MultipartService.finalizeUpload({ uploadId });
   const upload = await MultipartUpload.findOne({ uploadId });
   if (!upload) throw new HttpError(404, 'Upload not found');

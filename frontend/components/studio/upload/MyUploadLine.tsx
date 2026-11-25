@@ -15,6 +15,8 @@ import { selfUploadLine } from '@/lib/recording/uploadProgress';
  *
  * Shown in the top status line (host and guests), the backstage card and
  * the end-of-show screen; all read the same summary (lib/recording/uploadProgress.ts).
+ * Mid-take it only speaks when the network drops or storage runs low, the way
+ * Riverside keeps recording locally and says it will upload once back online.
  */
 export function MyUploadLine({ className = '', wrap = false }: { className?: string; /** Let the words wrap (the end screen) instead of one truncated line. */ wrap?: boolean }) {
   const summary = useMyUpload();
@@ -28,6 +30,15 @@ export function MyUploadLine({ className = '', wrap = false }: { className?: str
       <span role="status" data-testid="my-upload" data-phase={summary.phase} className={`inline-flex items-center gap-1.5 text-[14px] font-medium text-black ${className}`}>
         <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000]" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
         {line.text}
+      </span>
+    );
+  }
+  // Waiting on the network or storage: a calm note with no bar, since nothing is moving and nothing is lost.
+  if (summary.phase === 'recording' || summary.offline) {
+    return (
+      <span role="status" aria-live="polite" data-testid="my-upload" data-phase={summary.phase} data-offline={summary.offline ? 'true' : undefined} className={`inline-flex min-w-0 items-center gap-2 text-[14px] text-[#4A4E55] ${className}`}>
+        <span className="h-2 w-2 shrink-0 rounded-full bg-black/25" aria-hidden="true" />
+        <span className={wrap ? 'min-w-0 text-left' : 'min-w-0 truncate'}>{line.text}</span>
       </span>
     );
   }

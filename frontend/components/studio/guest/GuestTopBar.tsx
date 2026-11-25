@@ -37,7 +37,9 @@ function RecordingStatus({ recording, live, place, durationMs }: { recording: bo
   if (!recording && place !== 'backstage' && selfUploadLine(upload)) return <MyUploadLine />;
   const st = guestStatus({ place, recording, live, audioOnly });
   if (st.tone === 'recording') {
-    return (
+    // Offline or low on storage mid-take: a calm note beside the pill (recording carries on).
+    const note = recording && selfUploadLine(upload) ? <MyUploadLine className="max-w-[360px]" /> : null;
+    const pill = (
       <span role="status" aria-live="polite" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-semibold tabular-nums">
         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />
         {/* Its own element, so the words stay one readable line apart from the clock beside them. */}
@@ -45,6 +47,7 @@ function RecordingStatus({ recording, live, place, durationMs }: { recording: bo
         {durationMs > 0 && <span className="font-medium text-[#4A4E55] max-sm:hidden">{clock(durationMs)}</span>}
       </span>
     );
+    return note ? <span className="inline-flex min-w-0 items-center gap-3">{pill}{note}</span> : pill;
   }
   if (st.tone === 'live') {
     return (

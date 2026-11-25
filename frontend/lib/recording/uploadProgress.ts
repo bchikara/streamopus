@@ -19,6 +19,10 @@ export interface UploadEntry {
   /** Bytes per second right now. */
   speed: number;
   truncated?: boolean;
+  /** Waiting for the network (recording carries on). */
+  offline?: boolean;
+  /** Browser storage for the crash journal is nearly full. */
+  storageLow?: boolean;
 }
 
 export interface UploadSummary {
@@ -31,6 +35,9 @@ export interface UploadSummary {
   failed: number;
   /** Saved, but the camera or mic dropped mid-take so the end is missing. */
   truncated: number;
+  /** Uploads are waiting for the network; nothing is lost, they go up when it is back. */
+  offline: boolean;
+  storageLow: boolean;
 }
 
 /** What each recorded person sends the host and producers (socket `upload:status`). */
@@ -38,9 +45,11 @@ export interface UploadReport {
   phase: UploadPhase;
   percent: number | null;
   secondsLeft: number | null;
+  /** Their uploads are waiting for the network. */
+  offline?: boolean;
 }
 
-export const NO_UPLOAD: UploadSummary = { phase: 'none', percent: null, secondsLeft: null, parts: 0, saved: 0, failed: 0, truncated: 0 };
+export const NO_UPLOAD: UploadSummary = { phase: 'none', percent: null, secondsLeft: null, parts: 0, saved: 0, failed: 0, truncated: 0, offline: false, storageLow: false };
 
 const PHASES: readonly UploadPhase[] = ['none', 'recording', 'uploading', 'finishing', 'saved', 'failed'];
 /** A report older than this is from someone who left or lost their connection. */
@@ -59,15 +68,17 @@ export function summarizeUploads(entries: readonly UploadEntry[], speed?: number
   let uploaded = 0;
   let total = 0;
   let rawSpeed = 0;
-  const count = { recording: 0, uploading: 0, completed: 0, failed: 0, truncated: 0 };
+  const count = { recording: 0, uploading: 0, completed: 0, failed: 0, truncated: 0, offline: 0, storageLow: 0 };
   for (const e of entries) {
     count[e.status]++;
     if (e.truncated) count.truncated++;
+    if (e.offline) count.offline++;
+    if (e.storageLow) count.storageLow++;
     uploaded += e.uploadedBytes;
     total += e.totalBytes;
     rawSpeed += e.speed;
   }
-  const base = { parts: entries.length, saved: count.completed, failed: count.failed, truncated: count.truncated };
+  const base = { parts: entries.length, saved: count.completed, failed: count.failed, truncated: count.truncated, offline: count.offline > 0, storageLow: count.storageLow > 0 };
   if (count.recording > 0) return { ...base, phase: 'recording', percent: null, secondsLeft: null };
   if (count.uploading > 0) {
     const remaining = Math.max(0, total - uploaded);
@@ -104,14 +115,29 @@ export function formatTimeLeft(seconds: number | null): string | null {
 /** Two summaries that read the same on screen: skip the re-render. */
 export function sameUploadDisplay(a: UploadSummary, b: UploadSummary): boolean {
   return a.phase === b.phase && a.percent === b.percent && formatTimeLeft(a.secondsLeft) === formatTimeLeft(b.secondsLeft)
-    && a.parts === b.parts && a.saved === b.saved && a.failed === b.failed && a.truncated === b.truncated;
+    && a.parts === b.parts && a.saved === b.saved && a.failed === b.failed && a.truncated === b.truncated
+    && a.offline === b.offline && a.storageLow === b.storageLow;
 }
 
 export type SelfUploadTone = 'progress' | 'safe' | 'failed';
 export interface SelfUploadLine { text: string; tone: SelfUploadTone }
 
-/** The one line this person reads about their own recording. Null while recording or when there is nothing to say. */
+export const OFFLINE_RECORDING_LINE = 'Offline · recording continues, will upload when you’re back';
+export const OFFLINE_UPLOADING_LINE = 'Offline · your recording will upload when you’re back · keep this tab open';
+export const STORAGE_LOW_LINE = 'This browser is almost out of space · recording continues, keep this tab open';
+
+/**
+ * The one line this person reads about their own recording. While recording
+ * it is null unless something needs saying (the network is down, storage is
+ * nearly full); never alarming, since nothing is lost.
+ */
 export function selfUploadLine(s: UploadSummary): SelfUploadLine | null {
+  if (s.phase === 'recording') {
+    if (s.offline) return { text: OFFLINE_RECORDING_LINE, tone: 'progress' };
+    if (s.storageLow) return { text: STORAGE_LOW_LINE, tone: 'progress' };
+    return null;
+  }
+  if ((s.phase === 'uploading' || s.phase === 'finishing') && s.offline) return { text: OFFLINE_UPLOADING_LINE, tone: 'progress' };
   if (s.phase === 'uploading') {
     const left = formatTimeLeft(s.secondsLeft);
     return { text: `Uploading your recording · ${s.percent ?? 0}%${left ? ` · ${left}` : ''} · keep this tab open`, tone: 'progress' };
@@ -123,7 +149,7 @@ export function selfUploadLine(s: UploadSummary): SelfUploadLine | null {
 }
 
 export function toReport(s: UploadSummary): UploadReport {
-  return { phase: s.phase, percent: s.percent, secondsLeft: s.secondsLeft };
+  return { phase: s.phase, percent: s.percent, secondsLeft: s.secondsLeft, ...(s.offline ? { offline: true } : {}) };
 }
 
 /** Narrow an incoming report (from the socket) or drop it. */
@@ -132,12 +158,13 @@ export function parseReport(value: unknown): UploadReport | null {
   const v = value as Record<string, unknown>;
   if (typeof v.phase !== 'string' || !PHASES.includes(v.phase as UploadPhase)) return null;
   const num = (n: unknown, max: number): number | null => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.min(max, n) : null);
-  return { phase: v.phase as UploadPhase, percent: num(v.percent, 100), secondsLeft: num(v.secondsLeft, 86_400) };
+  return { phase: v.phase as UploadPhase, percent: num(v.percent, 100), secondsLeft: num(v.secondsLeft, 86_400), ...(v.offline === true ? { offline: true } : {}) };
 }
 
 /** A person's state in the People panel: "Uploading 64%", "Saved". Null when they have nothing to report. */
 export function personUploadLabel(r: UploadReport | null | undefined): { text: string; tone: SelfUploadTone } | null {
   if (!r) return null;
+  if (r.offline && (r.phase === 'recording' || r.phase === 'uploading' || r.phase === 'finishing')) return { text: 'Offline · will upload later', tone: 'progress' };
   if (r.phase === 'uploading') return { text: `Uploading ${r.percent ?? 0}%`, tone: 'progress' };
   if (r.phase === 'finishing') return { text: 'Finishing upload', tone: 'progress' };
   if (r.phase === 'saved') return { text: 'Saved', tone: 'safe' };

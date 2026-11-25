@@ -37,15 +37,15 @@ async function isGuestOnCrew(sessionId: string, userId: string): Promise<boolean
 const UPLOAD_PHASES = new Set(['none', 'recording', 'uploading', 'finishing', 'saved', 'failed']);
 const MAX_SECONDS_LEFT = 86_400;
 
-interface UploadReport { phase: string; percent: number | null; secondsLeft: number | null }
+interface UploadReport { phase: string; percent: number | null; secondsLeft: number | null; offline?: boolean }
 
-/** Only the three fields the People panel reads, bounded; anything else is dropped. */
+/** Only the fields the People panel reads, bounded; anything else is dropped. */
 function parseUploadReport(value: unknown): UploadReport | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, unknown>;
   if (typeof v.phase !== 'string' || !UPLOAD_PHASES.has(v.phase)) return null;
   const num = (n: unknown, max: number): number | null => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.min(max, Math.round(n)) : null);
-  return { phase: v.phase, percent: num(v.percent, 100), secondsLeft: num(v.secondsLeft, MAX_SECONDS_LEFT) };
+  return { phase: v.phase, percent: num(v.percent, 100), secondsLeft: num(v.secondsLeft, MAX_SECONDS_LEFT), ...(v.offline === true ? { offline: true } : {}) };
 }
 
 export function registerStageHandlers(io: Server, socket: Socket): void {
