@@ -17,6 +17,8 @@ import { Switch } from '../settings/parts';
 import { LengthNote, PlatformPicker } from './ClipFormats';
 import { CaptionsRow, type ClipCaptionView } from './ClipCaptions';
 import { captionPreset, clipCaptionCues } from '@/lib/clips/clipCaptions';
+import { AudiogramReview } from './AudiogramReview';
+import type { AudiogramPreviewHandle } from './AudiogramPreview';
 
 /**
  * Watch a suggested clip and fix it before it is made: play it in place, move
@@ -93,6 +95,10 @@ function FollowRow({ info, on, locked, moves, onFollow }: { info: FollowInfo; on
 export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipReview({ clipId, onClip, others = 0, folded = false }, ref) {
   const r = useClipReview(clipId, onClip);
   const player = useRef<ClipPlayerHandle>(null);
+  const agram = useRef<AudiogramPreviewHandle | null>(null);
+  const agramFlush = useRef<(() => Promise<boolean>) | null>(null);
+  const isAudiogram = r.data?.clip.kind === 'audiogram';
+  const playing = (): Pick<ClipPlayerHandle, 'time' | 'toggle'> | null => (isAudiogram ? agram.current : player.current);
   const [now, setNow] = useState(0);
   const [canCrop, setCanCrop] = useState<boolean | null>(null);
   const [spread, setSpread] = useState('');
@@ -102,17 +108,17 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
   const words = useMemo(() => r.data?.words ?? [], [r.data?.words]);
 
   const edgeHere = (edge: Edge) => {
-    const next = setEdgeAt(words, r.range, edge, player.current?.time() ?? r.range.startSec, r.limits);
+    const next = setEdgeAt(words, r.range, edge, playing()?.time() ?? r.range.startSec, r.limits);
     if (next && !locked) r.setRange(next);
   };
   const key: ClipReviewHandle['key'] = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || !r.data) return false;
-    if (e.key === ' ') { player.current?.toggle(); return true; }
+    if (e.key === ' ') { playing()?.toggle(); return true; }
     if (e.key.toLowerCase() === 'i') { edgeHere('start'); return true; }
     if (e.key.toLowerCase() === 'o') { edgeHere('end'); return true; }
     return false;
   };
-  useImperativeHandle(ref, () => ({ flush: r.flush, key }));
+  useImperativeHandle(ref, () => ({ flush: () => (agramFlush.current ?? r.flush)(), key }));
 
   const cropForAll = async () => {
     if (!r.data) return;
@@ -135,6 +141,11 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
 
   if (r.failed) return <LoadFailed error={new LoadError(isReachable() ? 'server' : 'offline')} what="this moment" onRetry={r.retry} compact />;
   if (!r.data) return <div role="status" aria-busy="true" aria-label="Loading the preview" className="space-y-2"><Bone className="aspect-video w-full rounded-[14px]" /><Bone className="h-3 w-2/3" /></div>;
+  if (isAudiogram) {
+    // Typing a title must never move the start or end: keys in a field stay in the field.
+    const onKey = (e: React.KeyboardEvent) => { const el = e.target as HTMLElement; if (el.tagName === 'INPUT' || (e.key === ' ' && el.tagName === 'BUTTON')) return; if (key(e)) { e.preventDefault(); e.stopPropagation(); } };
+    return <div onKeyDown={onKey}><AudiogramReview r={r} flushRef={agramFlush} keyRef={agram} folded={folded} /></div>;
+  }
   const { clip, source } = r.data;
   const targets = clip.targets?.length ? clip.targets : [...DEFAULT_TARGETS];
   const shapes = aspectsOf(targets);

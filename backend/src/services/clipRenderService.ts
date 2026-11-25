@@ -157,7 +157,7 @@ export function followExpression(keys: ReadonlyArray<CropKey>): string | null {
  * Runs ffmpeg with `-progress` so a long cut can report how far it is.
  * Kills it at `timeoutMs`; rejects with the last lines it printed.
  */
-function runFfmpeg(args: string[], durationSec: number, timeoutMs: number, onProgress?: (f: number) => void, cwd?: string): Promise<void> {
+export function runFfmpeg(args: string[], durationSec: number, timeoutMs: number, onProgress?: (f: number) => void, cwd?: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn('ffmpeg', ['-progress', 'pipe:1', '-nostats', ...args], { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
     let err = '';
@@ -205,7 +205,7 @@ async function probeDuration(filePath: string): Promise<number | null> {
  * Throws (after removing the file) rather than returning a flag, so no caller
  * can forget to check.
  */
-async function assertUsableOutput(outputPath: string, requestedSec: number): Promise<void> {
+export async function assertUsableOutput(outputPath: string, requestedSec: number): Promise<void> {
   if (!fs.existsSync(outputPath)) {
     throw new Error('ffmpeg reported success but produced no file');
   }

@@ -14,7 +14,7 @@ import { SessionMoments } from './SessionMoments';
 import { SessionTranscript } from './SessionTranscript';
 import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
-import { canEdit, length, trackUrl, useSessionDetail, when, type SessionDetail } from './data';
+import { canEdit, length, trackUrl, useSessionDetail, when, type Moment, type SessionDetail } from './data';
 import { PrepStatus } from './PrepNote';
 import { MultitrackSync } from './MultitrackSync';
 import { LoadFailed } from '../states/LoadFailed';
@@ -90,6 +90,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const [takeId, setTakeId] = useState(asked);
   const take = item?.takes.find((t) => t.id === takeId) ?? item?.takes[0];
   const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
+  const onAddClip = (m: Moment) => setItem((cur) => cur && { ...cur, clips: [m, ...cur.clips.filter((c) => c.id !== m.id)] });
   const waiting = item?.clips.filter((c) => c.status === 'suggested').length ?? 0;
   const modes: Array<{ id: Mode; label: string }> = [
     { id: 'overview', label: 'Overview' },
@@ -131,7 +132,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
-              {mode === 'moments' && <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} />}
+              {mode === 'moments' && <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} onAdd={onAddClip} />}
             </div>
           </>
         )}

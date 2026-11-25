@@ -9,6 +9,7 @@ import {
   getClipDownloadUrl,
 } from '../controllers/clipController';
 import { fitClipToFormats, setClipFormats } from '../controllers/clipFormatController';
+import { createAudiogram, getAudiogramOptions, updateAudiogram } from '../controllers/audiogramController';
 import { adjustClip, getClip, getClipReview, resetClipAdjust, setCropForRecording } from '../controllers/clipAdjustController';
 
 const router = Router();
@@ -24,6 +25,15 @@ router.patch('/:id', protect, updateClip);
 
 // POST /api/clips/crop — one crop position for every clip of a recording
 router.post('/crop', protect, setCropForRecording);
+
+// GET /api/clips/audiogram/options?recordingId= — the look a new audiogram starts with
+router.get('/audiogram/options', protect, getAudiogramOptions);
+
+// POST /api/clips/audiogram — an audiogram from a clip or a part of a take (render: true makes it now)
+router.post('/audiogram', protect, heavyWorkLimiter, createAudiogram);
+
+// PATCH /api/clips/:id/audiogram — an audiogram's shapes, background, waveform, title and speaker
+router.patch('/:id/audiogram', protect, updateAudiogram);
 
 // GET /api/clips/:id — one clip (polled while it renders)
 router.get('/:id', protect, getClip);
