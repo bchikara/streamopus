@@ -54,7 +54,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
 
       // The host's mic is now on tape: a private talk they were in has to end. Broadcasting also
       // pins the on-air scene now (off-air editing), before any edit can slip into the take.
-      endTalksOf(sessionId, String(session.userId));
+      await endTalksOf(sessionId, String(session.userId));
       await broadcastStage(io, sessionId);
 
       io.to(`studio:${sessionId}`).emit('recording-started', {

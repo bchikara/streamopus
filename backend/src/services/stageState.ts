@@ -11,6 +11,9 @@ import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 import { normalizeShow, type ShowState } from '../utils/showState';
 import { talkbacksOf, type Talkback } from './talkback';
+import { talksOf, type Talk } from './talkStore';
+
+export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
 /**
  * Who is on stage, who is backstage, and who is talking privately, for one
@@ -18,13 +21,12 @@ import { talkbacksOf, type Talkback } from './talkback';
  * run the show and are not recorded). Every other crew member is a guest who
  * is either on stage or backstage.
  *
- * Private talks live in memory: they are momentary (a check-in before going
- * on, a cue), end when either side leaves, and must never outlive a restart.
+ * Private talks live in the studio store (Redis, services/talkStore.ts): they
+ * are momentary (a check-in before going on, a cue) and end when either side
+ * leaves, but a backend restart or a second server must not drop them.
  * A talk is directional: `by` (host or producer) talks to `with`. Its rules
  * for who hears whom are applied by every client (lib/studio/routing.ts).
  */
-
-export interface Talk { by: string; with: string }
 
 export interface LiveScene {
   setupId: string;
@@ -73,28 +75,6 @@ export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
 
 export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan => ({ screen: s.guestCan?.screen !== false, chat: s.guestCan?.chat !== false, unmute: s.guestCan?.unmute !== false });
 
-const talksBySession = new Map<string, Talk[]>();
-
-export function talksOf(sessionId: string): Talk[] {
-  return talksBySession.get(sessionId) ?? [];
-}
-
-/** Ends every talk the user is part of. Returns true when something changed. */
-export function endTalksOf(sessionId: string, userId: string): boolean {
-  const before = talksOf(sessionId);
-  const after = before.filter((t) => t.by !== userId && t.with !== userId);
-  talksBySession.set(sessionId, after);
-  return after.length !== before.length;
-}
-
-/** Starts a talk, replacing any the initiator already had. Fails if the target is already in one. */
-export function startTalk(sessionId: string, by: string, withId: string): boolean {
-  const others = talksOf(sessionId).filter((t) => t.by !== by);
-  if (others.some((t) => t.with === withId || t.by === withId)) return false;
-  talksBySession.set(sessionId, [...others, { by, with: withId }]);
-  return true;
-}
-
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
   const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show');
@@ -123,8 +103,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     order: seatOrder(stage, (s.seats?.order ?? []).map(String)),
     looks,
     producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
-    talks: talksOf(sessionId),
-    talkback: talkbacksOf(sessionId),
+    talks: await talksOf(sessionId),
+    talkback: await talkbacksOf(sessionId),
     guestCan: guestCanOf(s),
     mayUnmute: (s.mayUnmute ?? []).map(String),
     show,

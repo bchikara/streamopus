@@ -281,7 +281,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
     const id = (socket.data as { userId?: string }).userId;
     if (id && mongoose.Types.ObjectId.isValid(sessionId)) {
       await Session.updateOne({ _id: sessionId }, { $pull: { stage: id } });
-      endTalksOf(sessionId, id);
+      await endTalksOf(sessionId, id);
     }
     const leaving = await SessionStateService.getParticipantBySocket(socket.id);
     await handleLeaveStudio(socket, sessionId, io, true);

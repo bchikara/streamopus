@@ -144,6 +144,7 @@ export class LiveKitManager {
    * accident while the stage state is still arriving.
    */
   private policy: SubscriptionPolicy | null = null;
+  private sourceFeed: string | null = null;
 
   /** What the camera and mic were opened with, for re-enables and rejoins. */
   private capture: { quality: CaptureQuality; cameraId: string | null; micId: string | null } = { quality: '1080p', cameraId: null, micId: null };
@@ -416,10 +417,16 @@ export class LiveKitManager {
     this.room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => this.applyPolicyTo(p, pub)));
   }
 
+  /** Scene sources (`src:` tracks): only their pictures, only from this person, only while a program view needs them. */
+  setSceneSourceFeed(identity: string | null): void {
+    if (this.sourceFeed !== identity) { this.sourceFeed = identity; this.applySubscriptionPolicy(); }
+  }
+
   private applyPolicyTo(participant: RemoteParticipant, pub: RemoteTrackPublication): void {
     const kind = pub.kind === Track.Kind.Audio ? 'audio' : 'video';
-    // Scene sources (`src:` tracks) are for the stream renderer only; people in the call never need them.
-    const want = !pub.trackName.startsWith('src:') && (this.policy ? this.policy(participant.identity, kind) : false);
+    const want = pub.trackName.startsWith('src:')
+      ? kind === 'video' && this.sourceFeed === participant.identity
+      : (this.policy ? this.policy(participant.identity, kind) : false);
     if (pub.isDesired !== want) pub.setSubscribed(want);
   }
 
