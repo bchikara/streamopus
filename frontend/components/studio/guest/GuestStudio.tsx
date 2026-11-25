@@ -35,6 +35,7 @@ import { useViewerFeed, useViewerToggle } from './useViewerFeed';
 import { ViewerProgram, ViewerToggle } from './WhatViewersSee';
 import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
+import { GuestPrompter } from '@/components/studio/prompter/GuestPrompter';
 
 /**
  * The guest's studio (desktop and tablet first, still usable on a phone).
@@ -221,6 +222,7 @@ function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; r
       <SoundPausedNotice />
       <TalkbackChip me={r.myId} participants={s.participants} />
       <CueCardLayer cue={cue} />
+      <GuestPrompter socket={s.socket} sessionId={sessionId} />
       <StudioShortcuts isMicOn={s.isMicOn} toggleMic={r.rules.toggleMic} toggleCamera={s.toggleCamera} toggleRaiseHand={s.toggleRaiseHand} sceneKeys={[]} />
       <HostPresence
         socket={s.socket} sessionId={sessionId} onLeave={s.leaveSession}

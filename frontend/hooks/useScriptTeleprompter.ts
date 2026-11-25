@@ -9,7 +9,8 @@ const getAuthHeaders = (): Record<string, string> => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
-export function useScriptTeleprompter(sessionId: string) {
+/** `onSaved` runs after each successful save (the shared prompter tells its readers). */
+export function useScriptTeleprompter(sessionId: string, onSaved?: () => void) {
   const { showToast } = useToast();
   const { user } = useUserProfile();
 
@@ -82,6 +83,7 @@ export function useScriptTeleprompter(sessionId: string) {
   const saveScript = async (content: string) => {
     try {
       await updateScript(sessionId, content);
+      onSaved?.();
       showToast('success', 'Script saved successfully', 3000);
     } catch (error) {
       logger.error('❌ [Script] Save error:', error);
