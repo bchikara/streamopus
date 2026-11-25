@@ -97,11 +97,13 @@ function personFrom(id: string, name: string, own: TrackLean[]): SourcePerson {
   const angles = videos.filter((t) => t !== camera && (t.sourceType === undefined || t.sourceType === 'camera' || t.sourceType === 'hdmi'));
   const sound = own.filter((t) => t.type === 'audio').sort((a, b) => soundRank(a) - soundRank(b))[0];
   const person: SourcePerson = { id, name };
-  // No separate sound file: the editor plays the sound inside the picture file.
-  if (camera) person.video = { ...ref(camera), ...(sound || camera.hasAudio === false ? {} : { hasAudio: true }) };
+  // hasAudio: the picture file carries sound. The editor plays it only with no separate sound file
+  // (every reader prefers `audio`); Sync by sound measures any camera that has it, angles included.
+  const voiced = (t: TrackLean) => t.hasAudio === true ? { hasAudio: true } : {};
+  if (camera) person.video = { ...ref(camera), ...(!sound && camera.hasAudio !== false ? { hasAudio: true } : voiced(camera)) };
   if (screen) person.screen = ref(screen);
   if (sound) person.audio = ref(sound);
-  if (camera && angles.length) person.angles = angles.map(ref);
+  if (camera && angles.length) person.angles = angles.map((t) => ({ ...ref(t), ...voiced(t) }));
   return person;
 }
 
