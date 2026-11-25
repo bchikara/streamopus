@@ -425,6 +425,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         } : undefined}
         guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
         onCue={canRun ? cue.open : undefined}
+        roleMenu={isHost ? { sessionId, isRecording } : undefined}
       />
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
       {canRun && (

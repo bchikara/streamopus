@@ -9,6 +9,7 @@ import { roleInSession, SessionRole } from '../services/sessionAccess';
 import { notifyGuestJoined } from '../services/notifyEvents';
 import { isInvitedProducer, producerSeat } from '../utils/producerSeat';
 import { isProducerLink } from '../utils/sessionVisibility';
+import { producerSeatFree } from '../services/roleChange';
 
 /**
  * Entering a session through its join link (Riverside / StreamYard pattern:
@@ -151,6 +152,24 @@ function producerLinkAllowed(res: Response, session: ISession, caller: Caller | 
   return true;
 }
 
+/**
+ * The host's plan caps producers per session (config/plans.ts, only while
+ * USAGE_ENFORCE is on). Someone already seated as producer keeps the seat.
+ * Over the cap the producer link is refused; an invited producer coming in
+ * through the guest link is seated as a guest instead. Null once refused.
+ */
+async function producerSeatOpen(res: Response, session: ISession, userId: string, wantsProducer: boolean, viaProducerLink: boolean): Promise<boolean | null> {
+  if (!wantsProducer) return false;
+  const existing = roleInSession(session, userId);
+  if (existing === 'producer' || existing === 'host') return true;
+  const free = await producerSeatFree(session, userId);
+  if (free.ok) return true;
+  logger.info('Producer seat refused: plan limit', { sessionId: String(session._id), userId, viaProducerLink });
+  if (!viaProducerLink) return false;
+  res.status(free.status).json({ success: false, message: free.message, limit: 'producers' });
+  return null;
+}
+
 export const enterSession = async (req: Request, res: Response): Promise<void> => {
   try {
     const session = await findByLinkToken(req.params.token);
@@ -190,7 +209,9 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
     }
 
     const invitedProducer = caller ? isInvitedProducer({ ...caller, signedIn: true }, session.invitees) : false;
-    const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink, invitedProducer });
+    const seatProducer = await producerSeatOpen(res, session, String(userId), viaProducerLink || invitedProducer, viaProducerLink);
+    if (seatProducer === null) return;
+    const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink: viaProducerLink && seatProducer, invitedProducer: invitedProducer && seatProducer });
     void notifyGuestJoined(session, { userId: String(userId), name: name ?? 'Guest', role: String(role) });
     // Like sign-in, the token is also returned so the app can keep it the
     // same way it keeps a signed-in user's.
