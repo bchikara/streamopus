@@ -20,7 +20,7 @@ const POLL_MS = 8000;
 const FAST_MS = 1500;
 const FAST_FOR_MS = 45_000;
 
-export interface LiveStatus { live: boolean; destinations: number; failing: number; dropped: boolean; dismiss: () => void }
+export interface LiveStatus { live: boolean; destinations: number; failing: number; dropped: boolean; dismiss: () => void; /** Platform names (YouTube, Twitch); crew only. */ platforms: string[]; /** When the earliest live stream started (ms), when the server says. */ startedAt: number | null }
 
 function chime(): void {
   try {
@@ -42,7 +42,7 @@ function chime(): void {
 }
 
 export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
-  const [state, setState] = useState({ live: false, destinations: 0, failing: 0, dropped: false });
+  const [state, setState] = useState<Omit<LiveStatus, 'dismiss'>>({ live: false, destinations: 0, failing: 0, dropped: false, platforms: [], startedAt: null });
   const wasLive = useRef(false);
   const stoppedAt = useRef(0);
   const [changedAt, setChangedAt] = useState(0);
@@ -66,7 +66,7 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
         });
         if (!res.ok) return;
         // Guests get only { live } (backend services/liveView.ts): no destinations, and no "stream stopped" alarm, which is the crew's to act on.
-        const body = await res.json() as { live?: boolean; streams?: { active: boolean; destinations: number; failing: number }[] };
+        const body = await res.json() as { live?: boolean; streams?: { active: boolean; destinations: number; failing: number; platforms?: string[]; startedAt?: number }[] };
         const guestView = typeof body.live === 'boolean';
         const active = (body.streams ?? []).filter((x) => x.active);
         const live = guestView ? body.live === true : active.length > 0;
@@ -80,6 +80,8 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
           destinations: active.reduce((n, x) => n + x.destinations, 0),
           failing: active.reduce((n, x) => n + x.failing, 0),
           dropped: dropped || (prev.dropped && !live),
+          platforms: [...new Set(active.flatMap((x) => x.platforms ?? []))],
+          startedAt: active.reduce<number | null>((min, x) => (x.startedAt && (min === null || x.startedAt < min) ? x.startedAt : min), null),
         }));
       } catch (err) {
         logger.debug('[LiveStatus] poll failed', { error: String(err) });

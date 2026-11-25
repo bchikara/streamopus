@@ -77,7 +77,7 @@ test('Safari guest: Lossless adds a WAV as long as their video', async ({ page: 
   await guest.page.bringToFront();
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await host.waitForTimeout(12_000);
   await host.getByRole('button', { name: /^Stop/ }).first().click();
 

@@ -7,6 +7,7 @@ import { ChevronDown } from 'lucide-react';
 import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { recordingModeStore, useAudioOnly } from '@/lib/studio/recordingModeStore';
+import { programRecordingStore, useProgramRecordingOn } from '@/lib/studio/programRecordingStore';
 
 /**
  * Recording options beside the Record button: "Also save the finished show"
@@ -35,14 +36,15 @@ interface RecordOptionsProps {
 }
 
 function useRecordProgram(sessionId: string, onShowToast: Toast) {
-  const [on, setOn] = useState(false);
+  const on = useProgramRecordingOn(sessionId);
+  const setOn = (next: boolean) => programRecordingStore.set(sessionId, next);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let live = true;
     void api.get<never>(`/api/sessions/${sessionId}/record-program`).then((r) => {
       const res = r as SettingResponse;
-      if (live && res.success) setOn(Boolean(res.recordProgram));
+      if (live && res.success) programRecordingStore.set(sessionId, Boolean(res.recordProgram));
     });
     return () => { live = false; };
   }, [sessionId]);
