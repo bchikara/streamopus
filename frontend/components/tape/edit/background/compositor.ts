@@ -9,7 +9,8 @@ import type { Lut } from '@/lib/edit/looks';
  *   tile pixel -> the file's picture (framing as one affine map) -> mask: green-screen key (ffmpeg chromakey's
  *   3x3 chroma distance) or the segmenter's levels (bilinear, then edgeAlpha) -> picture: despill, colour (the
  *   picture's curves and saturation, lib/edit/pictureDisplay.ts raw tables; then a camera's look, a 3D LUT read
- *   tetrahedrally as lib/edit/looks.ts lutAt and ffmpeg's lut3d, mixed by its intensity) -> over the background (blur of the
+ *   tetrahedrally as lib/edit/looks.ts lutAt and ffmpeg's lut3d, mixed by its intensity; then the grade, lib/edit/grade.ts:
+ *   curves and wheels as 8-bit tables, the HSL secondary's LUT read the same way) -> over the background (blur of the
  *   picture, a colour, an image) or see-through (canvas) -> Chrome's video turn, so it looks as the exported file
  *   will when played (the tile's video element gets that turn from Chrome itself).
  *
@@ -27,6 +28,10 @@ export interface DrawSpec {
   color: { tables: [number[], number[], number[]]; matrix: number[] } | null;
   /** A look (lib/edit/looks.ts): its LUT, a key naming it (the GPU copy is kept per key) and its intensity 0..1. */
   look: { key: string; lut: Lut; amount: number } | null;
+  /** The grade after the look (lib/edit/grade.ts): curves and wheels as three 8-bit tables (0..1), the HSL secondary's LUT. */
+  grade: { tables: [number[], number[], number[]] | null; hsl: { key: string; lut: Lut } | null } | null;
+  /** A shared screen shown whole: tile pixels outside the picture are the background colour. */
+  outside: boolean;
   turn: number[];
   /** The colour background, raw 0..1 (the file's own values, as the export encodes it). */ bg: [number, number, number];
   image: TexImageSource | null; imageCover: { scale: [number, number]; offset: [number, number] } | null;
@@ -38,9 +43,9 @@ in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 
 const FRAG = `#version 300 es
 precision highp float;
-uniform sampler2D uVideo, uMask, uLut, uTurn, uImage;
-uniform highp sampler3D uLook;
-uniform int uLookSize;
+uniform sampler2D uVideo, uMask, uLut, uTurn, uImage, uGrade;
+uniform highp sampler3D uLook, uHsl;
+uniform int uLookSize, uHslSize, uGradeOn, uHslOn, uOutside;
 uniform float uLookAmount;
 uniform vec2 uTile, uTexel, uKeyUV, uImgScale, uImgOff;
 uniform mat3 uMat;
@@ -67,23 +72,23 @@ vec3 despill(vec3 c) {
   else { float m = max(c.g - (c.r * 0.5 + c.b * 0.5), 0.0); c.g = max(c.g - m * uSpill, 0.0); }
   return c;
 }
-vec3 node(ivec3 i) { return texelFetch(uLook, i, 0).rgb; }
+vec3 node(highp sampler3D t, ivec3 i) { return texelFetch(t, i, 0).rgb; }
 // lib/edit/looks.ts lutAt: the same six tetrahedra and the same choice on ties.
-vec3 lookAt(vec3 c) {
-  float mx = float(uLookSize - 1);
+vec3 lookAt(highp sampler3D t, int size, vec3 c) {
+  float mx = float(size - 1);
   vec3 s = clamp(c, 0.0, 1.0) * mx;
   ivec3 p = ivec3(floor(s));
-  ivec3 q = min(p + 1, ivec3(uLookSize - 1));
+  ivec3 q = min(p + 1, ivec3(size - 1));
   vec3 d = s - vec3(p);
-  vec3 c000 = node(p); vec3 c111 = node(q);
+  vec3 c000 = node(t, p); vec3 c111 = node(t, q);
   if (d.r > d.g) {
-    if (d.g > d.b) return (1.0 - d.r) * c000 + (d.r - d.g) * node(ivec3(q.r, p.g, p.b)) + (d.g - d.b) * node(ivec3(q.r, q.g, p.b)) + d.b * c111;
-    if (d.r > d.b) return (1.0 - d.r) * c000 + (d.r - d.b) * node(ivec3(q.r, p.g, p.b)) + (d.b - d.g) * node(ivec3(q.r, p.g, q.b)) + d.g * c111;
-    return (1.0 - d.b) * c000 + (d.b - d.r) * node(ivec3(p.r, p.g, q.b)) + (d.r - d.g) * node(ivec3(q.r, p.g, q.b)) + d.g * c111;
+    if (d.g > d.b) return (1.0 - d.r) * c000 + (d.r - d.g) * node(t, ivec3(q.r, p.g, p.b)) + (d.g - d.b) * node(t, ivec3(q.r, q.g, p.b)) + d.b * c111;
+    if (d.r > d.b) return (1.0 - d.r) * c000 + (d.r - d.b) * node(t, ivec3(q.r, p.g, p.b)) + (d.b - d.g) * node(t, ivec3(q.r, p.g, q.b)) + d.g * c111;
+    return (1.0 - d.b) * c000 + (d.b - d.r) * node(t, ivec3(p.r, p.g, q.b)) + (d.r - d.g) * node(t, ivec3(q.r, p.g, q.b)) + d.g * c111;
   }
-  if (d.b > d.g) return (1.0 - d.b) * c000 + (d.b - d.g) * node(ivec3(p.r, p.g, q.b)) + (d.g - d.r) * node(ivec3(p.r, q.g, q.b)) + d.r * c111;
-  if (d.b > d.r) return (1.0 - d.g) * c000 + (d.g - d.b) * node(ivec3(p.r, q.g, p.b)) + (d.b - d.r) * node(ivec3(p.r, q.g, q.b)) + d.r * c111;
-  return (1.0 - d.g) * c000 + (d.g - d.r) * node(ivec3(p.r, q.g, p.b)) + (d.r - d.b) * node(ivec3(q.r, q.g, p.b)) + d.b * c111;
+  if (d.b > d.g) return (1.0 - d.b) * c000 + (d.b - d.g) * node(t, ivec3(p.r, p.g, q.b)) + (d.g - d.r) * node(t, ivec3(p.r, q.g, q.b)) + d.r * c111;
+  if (d.b > d.r) return (1.0 - d.g) * c000 + (d.g - d.b) * node(t, ivec3(p.r, q.g, p.b)) + (d.b - d.r) * node(t, ivec3(p.r, q.g, q.b)) + d.r * c111;
+  return (1.0 - d.g) * c000 + (d.g - d.r) * node(t, ivec3(p.r, q.g, p.b)) + (d.r - d.b) * node(t, ivec3(q.r, q.g, p.b)) + d.b * c111;
 }
 vec3 grade(vec3 c) {
   if (uColor == 1) {
@@ -91,7 +96,12 @@ vec3 grade(vec3 c) {
     vec3 v = vec3(texture(uLut, vec2(t.r, 0.5 / 3.0)).r, texture(uLut, vec2(t.g, 1.5 / 3.0)).r, texture(uLut, vec2(t.b, 2.5 / 3.0)).r);
     c = clamp(uMat * v, 0.0, 1.0);
   }
-  if (uLookOn == 1) c = clamp(mix(c, lookAt(c), uLookAmount), 0.0, 1.0);
+  if (uLookOn == 1) c = clamp(mix(c, lookAt(uLook, uLookSize, c), uLookAmount), 0.0, 1.0);
+  if (uGradeOn == 1) {
+    vec3 t = (clamp(c, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
+    c = vec3(texture(uGrade, vec2(t.r, 0.5 / 3.0)).r, texture(uGrade, vec2(t.g, 1.5 / 3.0)).r, texture(uGrade, vec2(t.b, 2.5 / 3.0)).r);
+  }
+  if (uHslOn == 1) c = clamp(lookAt(uHsl, uHslSize, c), 0.0, 1.0);
   return c;
 }
 vec3 turn(vec3 c) {
@@ -109,7 +119,9 @@ vec3 blurred(vec2 uv) {
 }
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uTile.y - gl_FragCoord.y);
-  vec2 uv = clamp(toUv(px), vec2(0.0), vec2(1.0));
+  vec2 raw = toUv(px);
+  if (uOutside == 1 && (raw.x < -0.0005 || raw.y < -0.0005 || raw.x > 1.0005 || raw.y > 1.0005)) { outColor = vec4(turn(uBg), 1.0); return; }
+  vec2 uv = clamp(raw, vec2(0.0), vec2(1.0));
   vec3 fg = texture(uVideo, uv).rgb;
   float a;
   if (uKeyed == 1) { a = keyAlpha(uv); fg = despill(fg); }
@@ -124,9 +136,10 @@ void main() {
   outColor = vec4(turn(mix(bg, fg, a)), 1.0);
 }`;
 
-interface Gl { gl: WebGL2RenderingContext; prog: WebGLProgram; tex: Record<'video' | 'mask' | 'lut' | 'turn' | 'image', WebGLTexture>; loc: (n: string) => WebGLUniformLocation | null; looks: Map<string, WebGLTexture> }
+interface Gl { gl: WebGL2RenderingContext; prog: WebGLProgram; tex: Record<'video' | 'mask' | 'lut' | 'turn' | 'image' | 'grade', WebGLTexture>; loc: (n: string) => WebGLUniformLocation | null; looks: Map<string, WebGLTexture> }
 let ctx: Gl | null | undefined;
 const LOOK_UNIT = 5;
+const HSL_UNIT = 6;
 /** GPU copies of looks kept at once (a few people with different looks; dropped oldest first). */
 const MAX_LOOK_TEXTURES = 8;
 let canvas: HTMLCanvasElement | null = null;
@@ -169,8 +182,9 @@ function setup(): Gl | null {
     gl.uniform1i(gl.getUniformLocation(prog, name), unit);
     return t;
   };
-  const tex = { video: make(0, 'uVideo'), mask: make(1, 'uMask'), lut: make(2, 'uLut'), turn: make(3, 'uTurn'), image: make(4, 'uImage') };
+  const tex = { video: make(0, 'uVideo'), mask: make(1, 'uMask'), lut: make(2, 'uLut'), turn: make(3, 'uTurn'), image: make(4, 'uImage'), grade: make(7, 'uGrade') };
   gl.uniform1i(gl.getUniformLocation(prog, 'uLook'), LOOK_UNIT);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uHsl'), HSL_UNIT);
   return { gl, prog, tex, loc: (n) => gl.getUniformLocation(prog, n), looks: new Map() };
 }
 
@@ -189,10 +203,10 @@ function table(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture, rows
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, rows.length, 0, gl.RED, gl.UNSIGNED_BYTE, data);
 }
 
-/** Binds a look's LUT as a float 3D texture (read with texelFetch, so no filtering), uploading it once per key. */
-function bindLook(g: Gl, look: NonNullable<DrawSpec['look']>): void {
+/** Binds a LUT (a look, an HSL secondary) as a float 3D texture (read with texelFetch, so no filtering), uploading it once per key. */
+function bindLook(g: Gl, look: { key: string; lut: Lut }, unit = LOOK_UNIT): void {
   const { gl, looks } = g;
-  gl.activeTexture(gl.TEXTURE0 + LOOK_UNIT);
+  gl.activeTexture(gl.TEXTURE0 + unit);
   let t = looks.get(look.key);
   if (t) { looks.delete(look.key); looks.set(look.key, t); gl.bindTexture(gl.TEXTURE_3D, t); return; }
   t = gl.createTexture();
@@ -220,6 +234,8 @@ function upload(g: Gl, s: DrawSpec): void {
   }
   if (s.color) table(gl, 2, tex.lut, s.color.tables);
   if (s.look) bindLook(g, s.look);
+  if (s.grade?.tables) table(gl, 7, tex.grade, s.grade.tables);
+  if (s.grade?.hsl) bindLook(g, s.grade.hsl, HSL_UNIT);
   table(gl, 3, tex.turn, [s.turn]);
   if (s.mode === 2 && s.image) {
     gl.activeTexture(gl.TEXTURE4);
@@ -238,7 +254,8 @@ export function drawBackground(s: DrawSpec): HTMLCanvasElement | null {
   upload(g, s);
   const [a, b, c, d, e, f] = s.affine;
   for (const [n, v] of [['uA', a], ['uB', b], ['uC', c], ['uD', d], ['uE', e], ['uF', f], ['uSim', s.key?.similarity ?? 0], ['uSmooth', s.key?.smoothness ?? 0], ['uSpill', s.key?.spill ?? 0], ['uSigma', Math.max(1, s.sigma / 2.1)], ['uLod', Math.max(0, Math.log2(Math.max(1, s.sigma / 2.1)))]] as const) gl.uniform1f(loc(n), v);
-  for (const [n, v] of [['uMode', s.mode], ['uKeyed', s.key ? 1 : 0], ['uBlue', s.key?.blue ? 1 : 0], ['uColor', s.color ? 1 : 0], ['uHasMask', s.mask ? 1 : 0], ['uLookOn', s.look ? 1 : 0], ['uLookSize', s.look?.lut.size ?? 2]] as const) gl.uniform1i(loc(n), v);
+  for (const [n, v] of [['uMode', s.mode], ['uKeyed', s.key ? 1 : 0], ['uBlue', s.key?.blue ? 1 : 0], ['uColor', s.color ? 1 : 0], ['uHasMask', s.mask ? 1 : 0], ['uLookOn', s.look ? 1 : 0], ['uLookSize', s.look?.lut.size ?? 2],
+    ['uGradeOn', s.grade?.tables ? 1 : 0], ['uHslOn', s.grade?.hsl ? 1 : 0], ['uHslSize', s.grade?.hsl?.lut.size ?? 2], ['uOutside', s.outside ? 1 : 0]] as const) gl.uniform1i(loc(n), v);
   gl.uniform1f(loc('uLookAmount'), s.look?.amount ?? 0);
   gl.uniform2f(loc('uTile'), s.w, s.h);
   gl.uniform2f(loc('uTexel'), 1 / s.vw, 1 / s.vh);

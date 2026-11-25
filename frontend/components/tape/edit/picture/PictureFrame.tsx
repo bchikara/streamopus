@@ -6,6 +6,7 @@ import { filterSpec, type FilterSpec } from '@/lib/edit/pictureDisplay';
 import { usePictureUi, type PictureTool } from './pictureUi';
 import { colourAt, grab, tileToFrame } from './sample';
 import { BackgroundLayer } from '../background/BackgroundLayer';
+import { drawnByCompositor } from '../background/render';
 
 /**
  * A person's picture inside their preview tile, drawn with their colour and framing settings
@@ -13,7 +14,8 @@ import { BackgroundLayer } from '../background/BackgroundLayer';
  * the file's picture turned and flipped, cropped, scaled to fill (camera) or fit (screen) the tile,
  * zoomed, with the focus point kept in view; colour by an SVG filter (one table per channel and
  * one colour matrix, in sRGB) that is the export's lutrgb + colorchannelmixer. A camera's look (a 3D LUT,
- * lib/edit/looks.ts) and a removed background are drawn over the tile by BackgroundLayer (WebGL) instead.
+ * lib/edit/looks.ts), a removed background, and any picture's grade or effects (lib/edit/grade.ts) are drawn
+ * over the tile by BackgroundLayer (WebGL) instead.
  *
  * Direct manipulation on the tile, as in Riverside's editor (drag a speaker tile's picture to
  * reframe) and iMovie's white balance (click something white in the viewer): the picture inspector
@@ -97,7 +99,7 @@ function useToolPointer(tool: PictureTool | null, look: PictureLook, place: Plac
     const box = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - box.left;
     const py = e.clientY - box.top;
-    if (tool.kind === 'white' || tool.kind === 'key') {
+    if (tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue') {
       const v = host?.querySelector('video');
       const f = v ? grab(v, 640) : null;
       if (!f) return;
@@ -110,7 +112,7 @@ function useToolPointer(tool: PictureTool | null, look: PictureLook, place: Plac
   };
   const move = (e: PointerEvent<HTMLDivElement>, done = false) => {
     const d = drag.current;
-    if (!d || !tool || tool.kind === 'white' || tool.kind === 'key' || !place) return;
+    if (!d || !tool || tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue' || !place) return;
     // Dragging the picture right shows more of its left: the focus moves the other way, by the picture's own size.
     const fx = Math.min(1, Math.max(0, d.fx - (e.clientX - d.x) / place.width));
     const fy = Math.min(1, Math.max(0, d.fy - (e.clientY - d.y) / place.height));
@@ -148,9 +150,9 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
           <div ref={attach} className="absolute inset-0">{children}</div>
         </div>
       </div>
-      {look && look.kind === 'camera' && (pic?.bg || pic?.look) && <BackgroundLayer look={{ ...look, picture: pic, zoom, fx: look.fx, fy: look.fy }} host={host} />}
+      {look && drawnByCompositor({ ...look, picture: pic }) && <BackgroundLayer look={{ ...look, picture: pic, zoom, fx: look.fx, fy: look.fy }} host={host} />}
       {tool && (
-        <div data-testid="picture-tool" data-tool={tool.kind} className={`absolute inset-0 z-[3] touch-none ${tool.kind === 'white' || tool.kind === 'key' ? 'cursor-crosshair' : 'cursor-move'} outline outline-2 -outline-offset-2 outline-[#C7F000]`}
+        <div data-testid="picture-tool" data-tool={tool.kind} className={`absolute inset-0 z-[3] touch-none ${tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue' ? 'cursor-crosshair' : 'cursor-move'} outline outline-2 -outline-offset-2 outline-[#C7F000]`}
           onPointerDown={pointer.down} onPointerMove={(e) => pointer.move(e)} onPointerUp={(e) => pointer.move(e, true)} onPointerCancel={(e) => pointer.move(e, true)} />
       )}
     </div>

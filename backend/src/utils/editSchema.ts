@@ -12,6 +12,7 @@ import { sanitizeVoice, type VoiceFx } from './voiceFx';
 import { sanitizeDuckDb, sanitizeMix, type PersonMix } from './mix';
 import { sanitizeImageLook, sanitizeKeys, type ImageLook, type OverlayKey } from './keyframes';
 import { EVERYONE, MAX_ANGLES, type EditAngle } from './angles';
+import { cleanTileKeys, type TileKeys } from './tileKeys';
 
 /**
  * The video editor's document (EditDoc v1), stored in Edit.timeline.
@@ -44,6 +45,7 @@ export interface EditPerson {
   /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
   /** Voice EQ preset and noise gate (utils/voiceFx.ts); absent when untouched. */ voice?: VoiceFx;
   /** Pan, three-band EQ and compressor (utils/mix.ts); absent when untouched. */ mix?: PersonMix;
+  /** Keyframes on their camera and screen tiles (utils/tileKeys.ts); absent when there are none. */ tileKeys?: TileKeys;
 }
 export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
 /** `enter`/`exit`: entry and exit animations (utils/overlayMotion.ts), kept within the span. */
@@ -261,7 +263,7 @@ export function sourceRanges(duration: number, sources: ReadonlyArray<EditSource
 
 const duckOf = (raw: unknown): { duckDb?: number } => { const db = sanitizeDuckDb(raw); return db === undefined ? {} : { duckDb: db }; };
 
-function people(raw: unknown): Record<string, EditPerson> {
+function people(raw: unknown, extent: number): Record<string, EditPerson> {
   const out: Record<string, EditPerson> = {};
   if (!isObject(raw)) return out;
   for (const [key, value] of Object.entries(raw).slice(0, MAX_PEOPLE)) {
@@ -276,6 +278,8 @@ function people(raw: unknown): Record<string, EditPerson> {
     if (camera) p.camera = camera;
     if (screen) p.screen = screen;
     if (bySource) p.bySource = bySource;
+    const tileKeys = cleanTileKeys(value.tileKeys, extent);
+    if (tileKeys) p.tileKeys = tileKeys;
     const voice = sanitizeVoice(value.voice);
     if (voice) p.voice = voice;
     const mix = sanitizeMix(value.mix);
@@ -437,7 +441,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       v: 1,
       format: oneOf(input.format, EDIT_FORMATS, 'landscape'),
       clips: kept,
-      people: people(input.people),
+      people: people(input.people, extent),
       layouts: layouts(list(input.layouts), extent),
       overlays: overlays(list(input.overlays), extent),
       sounds: sounds(list(input.sounds), extent, kept, ranges),

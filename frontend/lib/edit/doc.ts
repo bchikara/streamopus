@@ -20,6 +20,7 @@ import type { VoiceFx } from './voiceFx';
 import type { PersonMix } from './mix';
 import type { ImageLook, OverlayKey } from './keyframes';
 import type { EditAngle } from './angles';
+import type { TileKeys } from './tileKeys';
 
 export type EditFormat = 'landscape' | 'portrait' | 'square';
 export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen';
@@ -43,6 +44,7 @@ export interface EditPerson {
   /** Per added source (its recording id): settings used there instead of `camera`/`screen`. */ bySource?: Record<string, PersonPicture>;
   /** Voice EQ preset and noise gate (lib/edit/voiceFx.ts); absent when untouched. */ voice?: VoiceFx;
   /** Pan, three-band EQ and compressor (lib/edit/mix.ts); absent when untouched. */ mix?: PersonMix;
+  /** Keyframes on their camera and screen tiles (lib/edit/tileKeys.ts); absent when there are none. */ tileKeys?: TileKeys;
 }
 export interface EditLayout { id: string; at: number; kind: LayoutKind; focus?: string }
 export type MotionKind = 'fade' | 'rise' | 'slide' | 'pop' | 'wipe' | 'typewriter';

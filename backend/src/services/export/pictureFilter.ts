@@ -1,5 +1,6 @@
 import { focusKeys, keyBefore, type FollowKey } from '../../utils/keepInFrame';
 import { lookFilter } from './lookFilter';
+import { effectStatements, gradeFilters, hasEffects } from './gradeFilter';
 import { brightnessPower, colorNeutral, contrastPower, easeOf, gainsOf, saturationMatrix, type EditZoom, type Picture } from '../../utils/picture';
 
 /**
@@ -66,7 +67,8 @@ export function curveExpr(gain: number, brightness: number, contrast: number): s
 /** The colour filters, or none when the colour is untouched. */
 export function colorFilters(p: Picture | undefined): string[] {
   const look = lookFilter(p);
-  if (!p || (colorNeutral(p) && !look)) return [];
+  const grade = gradeFilters(p);
+  if (!p || (colorNeutral(p) && !look && grade.length === 0)) return [];
   const g = gainsOf(p);
   const b = p.brightness ?? 0;
   const c = p.contrast ?? 0;
@@ -79,6 +81,8 @@ export function colorFilters(p: Picture | undefined): string[] {
   }
   // The look after the colour settings (lookFilter.ts), still in RGB.
   if (look) out.push(look);
+  // The grade after the look (gradeFilter.ts): curves, wheels, HSL secondary.
+  out.push(...grade);
   out.push(`scale=in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv:${EXACT},format=yuv420p`);
   return out;
 }
@@ -152,6 +156,12 @@ function amountAt(z: EditZoom, t: number): number {
  * to `[to]`, exactly the tile's size. `id` keeps this tile's helper labels unique in the graph.
  */
 export function pictureFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string, rate = 1, fps: number = FPS, offset = 0): string[] {
+  // Effects (gradeFilter.ts) work on the finished tile: the framed, coloured picture goes to a label of its own first.
+  if (hasEffects(t.picture)) return [...framedFilters(t, from, `${id}fx`, srcStart, frames, id, rate, fps, offset), ...effectStatements(t.picture?.effects, t.h, `${id}fx`, to, `${id}x`)];
+  return framedFilters(t, from, to, srcStart, frames, id, rate, fps, offset);
+}
+
+function framedFilters(t: PictureTile, from: string, to: string, srcStart: number, frames: number, id: string, rate: number, fps: number, offset: number): string[] {
   const p = t.picture;
   const v = viewExprs(t, srcStart, frames, rate, fps, offset);
   const tw = t.w;

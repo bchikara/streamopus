@@ -1,6 +1,7 @@
 import { cleanBackground } from './background';
 import type { EditDoc } from './doc';
 import { cleanFollow, isSteady } from './keepInFrame';
+import { cleanEffects, cleanGrade } from './grade';
 import { cleanLook } from './looks';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture } from './picture';
 
@@ -34,6 +35,10 @@ export function cleanPicture(p: Picture | undefined): Picture | undefined {
   if (bg) out.bg = bg;
   const look = cleanLook(p.look);
   if (look) out.look = look;
+  const grade = cleanGrade(p.grade);
+  if (grade) out.grade = grade;
+  const effects = cleanEffects(p.effects);
+  if (effects) out.effects = effects;
   if (isSteady(p.steady)) out.steady = p.steady;
   const follow = cleanFollow(p.follow);
   if (follow) out.follow = follow;

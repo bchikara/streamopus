@@ -6,13 +6,14 @@ import type { PictureKind } from '@/lib/edit/pictureOps';
 /**
  * What the picture inspector (PicturePanel.tsx) asks of the preview, outside the document (nothing
  * here is saved or undone): whose picture is shown "before" (unadjusted), and which tool the
- * preview's tile answers to: pick something white, drag the picture to reframe it, or drag a
+ * preview's tile answers to: pick something white (or a colour for the HSL secondary), drag the picture to reframe it, or drag a
  * punch-in's focus. PictureFrame.tsx reads it.
  */
 
 export type PictureTool =
   | { kind: 'white'; personId: string; picture: PictureKind; src: string | null; onPick: (rgb: [number, number, number]) => void }
   | { kind: 'key'; personId: string; picture: PictureKind; src: string | null; onPick: (rgb: [number, number, number]) => void }
+  | { kind: 'hue'; personId: string; picture: PictureKind; src: string | null; onPick: (rgb: [number, number, number]) => void }
   | { kind: 'frame'; personId: string; picture: PictureKind; src: string | null; onFocus: (fx: number, fy: number, done: boolean) => void }
   | { kind: 'punch'; personId: string; picture: PictureKind; src: string | null; zoomId: string; onFocus: (fx: number, fy: number, done: boolean) => void };
 

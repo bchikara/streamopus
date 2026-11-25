@@ -5,6 +5,8 @@ import type { StillTile } from './stillGraph';
 import { CANVAS, seatRects, type Seat, type SeatRect } from './peopleLayout';
 import { pictureFor, splitForPunches } from './planPicture';
 import type { EditZoom, Picture } from '../../utils/picture';
+import type { OverlayKey } from '../../utils/keyframes';
+import { tileKeysActive } from '../../utils/tileKeys';
 import { audioJoins, framedTransitions, withTransitions, type AudioJoin, type TransitionPiece } from './planTransitions';
 import { editedLength, isFreeze, sameRun, type ClipTiming } from '../../utils/clipTime';
 import { isPlain, sameTiming, srcAtFrame, timingKeys, timingOfClip, type Timing } from './timing';
@@ -49,6 +51,7 @@ export interface Canvas { w: number; h: number }
 export interface Tile {
   seatId: string; personId: string; kind: Seat['kind']; trackId?: string; x: number; y: number; w: number; h: number;
   /** Colour and framing (planPicture.ts); `punch`: the punch-in on this tile. Absent when untouched. */ picture?: Picture; punch?: EditZoom;
+  /** Keyframes on the tile (utils/tileKeys.ts, drawn by tileMotion.ts); absent when there are none. */ keys?: OverlayKey[];
   /** An image clip's picture (stillGraph.ts): drawn from `trackId` with its framing of each frame. */ image?: StillTile;
   /** A removed background's files (backgroundMasks.ts), set just before the chunk is drawn. */ bgFiles?: BackgroundFiles;
 }
@@ -77,7 +80,7 @@ export interface PlanSource {
   key: string; at: number; title: string; people: SourcePerson[]; /** The take's length, seconds (the edit's own take; added ones are in doc.sources). */ dur?: number;
   /** A picture (services/stillRecording.ts): its image file and size. */ still?: { trackId: string; width: number; height: number };
 }
-export interface PlanSeat extends Seat { trackId?: string; picture?: Picture }
+export interface PlanSeat extends Seat { trackId?: string; picture?: Picture; keys?: OverlayKey[] }
 export interface TimelinePlan {
   canvas: Canvas;
   totalFrames: number;
@@ -126,7 +129,11 @@ const hidden = (doc: EditDoc, id: string) => doc.people[id]?.hidden === true;
 /** Who is on the canvas, in the preview's order: every person not hidden as their camera (or a plain tile when they have no picture), then any screen they shared. */
 export function seatsOf(source: Pick<EditSource, 'people'>, doc: EditDoc, /** An added source's id (its own picture settings), null for the take. */ src: string | null = null): PlanSeat[] {
   const out: PlanSeat[] = [];
-  const pic = (id: string, kind: 'camera' | 'screen') => { const p = pictureFor(doc, id, kind, src); return p ? { picture: p } : {}; };
+  const pic = (id: string, kind: 'camera' | 'screen') => {
+    const p = pictureFor(doc, id, kind, src);
+    const keys = doc.people[id]?.tileKeys?.[kind];
+    return { ...(p ? { picture: p } : {}), ...(tileKeysActive(keys) ? { keys } : {}) };
+  };
   for (const p of source.people) {
     if (hidden(doc, p.id)) continue;
     if (p.video) out.push({ id: `${p.id}:camera`, personId: p.id, kind: 'camera', trackId: p.video.trackId, ...pic(p.id, 'camera') });
@@ -212,7 +219,7 @@ function tilesFor(seats: PlanSeat[], layout: EditLayout, format: EditDoc['format
     const y = even((r.y / 100) * canvas.h);
     const w = Math.min(even((r.w / 100) * canvas.w, 2), canvas.w - x);
     const h = Math.min(even((r.h / 100) * canvas.h, 2), canvas.h - y);
-    tiles.push({ seatId: seat.id, personId: seat.personId, kind: seat.kind, ...(seat.trackId ? { trackId: seat.trackId } : {}), x, y, w, h, ...(seat.picture ? { picture: seat.picture } : {}), z: r.z ?? 0 });
+    tiles.push({ seatId: seat.id, personId: seat.personId, kind: seat.kind, ...(seat.trackId ? { trackId: seat.trackId } : {}), x, y, w, h, ...(seat.picture ? { picture: seat.picture } : {}), ...(seat.keys ? { keys: seat.keys } : {}), z: r.z ?? 0 });
   });
   // Drawn in this order: a picture-in-picture inset comes after (so over) the large picture. The sort is stable.
   return tiles.sort((a, b) => a.z - b.z).map(({ z: _z, ...tile }) => tile);

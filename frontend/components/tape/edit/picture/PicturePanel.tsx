@@ -8,14 +8,17 @@ import type { Editor } from '../editor';
 import { BackgroundSection } from './BackgroundSection';
 import { ColorSection } from './ColorSection';
 import { TOOL_BTN, usePictureTarget } from './controls';
+import { EffectsSection } from './EffectsSection';
 import { FramingSection } from './FramingSection';
+import { GradeSection } from './GradeSection';
 import { LookSection } from './LookSection';
 import { MotionSection } from './MotionSection';
 import { pictureUi } from './pictureUi';
 import { PunchSection } from './PunchSection';
+import { TileMotionSection } from './TileMotionSection';
 
 /**
- * One person's picture: colour, look, framing and punch-ins, opened from their row in People.
+ * One person's picture: colour, look, grade, effects, framing, punch-ins and tile keyframes, opened from their row in People.
  *
  * Pattern (design-inspiration): iMovie's colour tools and Clipchamp's property panel put the
  * adjustments of the selected clip in the side panel with one-click fixes first and sliders to
@@ -73,10 +76,13 @@ export function PicturePanel({ editor, personId, onBack }: { editor: Editor; per
       )}
       <ColorSection editor={editor} target={target} />
       {kind === 'camera' && <LookSection editor={editor} target={target} />}
+      <GradeSection editor={editor} target={target} />
+      <EffectsSection target={target} />
       <FramingSection editor={editor} target={target} />
       <BackgroundSection editor={editor} target={target} />
       <MotionSection editor={editor} target={target} />
       <PunchSection editor={editor} target={target} />
+      <TileMotionSection editor={editor} target={target} />
     </div>
   );
 }
