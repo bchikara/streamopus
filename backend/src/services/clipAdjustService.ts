@@ -1,6 +1,7 @@
 import type { ITranscriptWord } from '../models/Transcript';
 import { CLIP_LONG_MAX_SEC, lengthWords } from '../utils/platformFormats';
 import { captionPreset, type ClipCaptionChoice } from '../utils/clipCaptions';
+import { audiogramLook, type AudiogramStyle } from '../utils/audiogram';
 
 /**
  * Pure rules for adjusting a clip before it is rendered: which range and crop
@@ -39,6 +40,9 @@ export interface ClipRangeFields {
   follow?: boolean | null;
   /** Animated captions preset; absent: off. */
   captionStyle?: string | null;
+  /** 'audiogram' for a waveform clip (utils/audiogram); absent: video. */
+  kind?: string | null;
+  audiogram?: AudiogramStyle | null;
 }
 
 export interface EffectiveClip {
@@ -53,6 +57,8 @@ export interface EffectiveClip {
   followSet: boolean;
   /** The caption style burned into every shape, or 'off'. */
   captions: ClipCaptionChoice;
+  /** An audiogram's look (utils/audiogram audiogramLook); '' for a video clip. */
+  look: string;
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -71,6 +77,7 @@ export function effectiveClip(clip: ClipRangeFields): EffectiveClip {
     follow: clip.follow !== false,
     followSet: typeof clip.follow === 'boolean',
     captions: captionPreset(clip.captionStyle)?.id ?? 'off',
+    look: clip.kind === 'audiogram' && clip.audiogram ? audiogramLook(clip.audiogram) : '',
   };
 }
 

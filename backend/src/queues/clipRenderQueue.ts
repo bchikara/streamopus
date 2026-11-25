@@ -11,6 +11,7 @@ import { probeMedia } from '../services/media/probe';
 import { clipKeys, type CropKey } from '../utils/clipFollow';
 import { FOLLOW_ASPECTS, type AspectId } from '../utils/platformFormats';
 import { findClipSourceTrack } from '../services/clipSource';
+import { renderAudiogramShapes } from '../services/audiogramShapes';
 import { R2FileManager, deleteObject } from '../services/r2Service';
 import { getIOSafe } from '../services/socketService';
 import { env } from '../config/env';
@@ -145,6 +146,23 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
   return renders;
 }
 
+type SourceTrack = NonNullable<Awaited<ReturnType<typeof findClipSourceTrack>>>;
+
+/** A video clip: pulls the take's picture once and cuts every shape from it. The download joins `made` for cleanup. */
+async function videoRenders(
+  clip: IClip, track: SourceTrack, cut: EffectiveClip, made: { paths: string[]; keys: string[] },
+  onProgress: (f: number) => void, started: () => void,
+): Promise<{ renders: IClipRender[]; plan: FollowPlan }> {
+  const localSource = await R2FileManager.downloadFromR2(track.s3Key);
+  made.paths.push(localSource);
+  started();
+  const [plan, size, words] = await Promise.all([
+    followPlanFor(track), sourceSize(localSource, track),
+    cut.captions === 'off' ? Promise.resolve([]) : captionWordsFor(String(clip.recordingId)),
+  ]);
+  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, onProgress }, made), plan };
+}
+
 /** The source picture's size as shown, for the crop's width; the track's stored size when probing fails. */
 async function sourceSize(localPath: string, track: { width?: number; height?: number }): Promise<{ w: number; h: number }> {
   const probed = await probeMedia(localPath);
@@ -178,8 +196,10 @@ clipRenderQueue.process(async (job) => {
     return { success: false, reason: 'no-clip' };
   }
 
-  const track = await findClipSourceTrack(String(clip.recordingId));
-  if (!track?.s3Key) {
+  // An audiogram is drawn from the take's sound, so it needs no picture to cut.
+  const isAudiogram = clip.kind === 'audiogram';
+  const track = isAudiogram ? null : await findClipSourceTrack(String(clip.recordingId));
+  if (!isAudiogram && !track?.s3Key) {
     // A clip we can't cut must not sit in 'rendering' forever.
     await Clip.findByIdAndUpdate(clipId, {
       $set: { status: 'error', error: 'No ready video track for this recording' },
@@ -194,28 +214,23 @@ clipRenderQueue.process(async (job) => {
   const cut = effectiveClip(clip);
   const previousKeys = rendersOf(clip).map((r) => r.s3Key);
 
-  let localSource: string | null = null;
   const made = { paths: [] as string[], keys: [] as string[] };
 
   try {
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'downloading' });
-    localSource = await R2FileManager.downloadFromR2(track.s3Key);
-
-    emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
-    const [plan, size, words] = await Promise.all([
-      followPlanFor(track), sourceSize(localSource, track),
-      cut.captions === 'off' ? Promise.resolve([]) : captionWordsFor(String(clip.recordingId)),
-    ]);
-    const ctx = { sourcePath: localSource, cut, plan, size, words, onProgress: progressWriter(job, clipId, userId) };
-    const renders = await renderAllShapes(clip, ctx, made);
-    await finalizeRenderSuccess(clipId, userId, track.s3Bucket, renders);
+    const onProgress = progressWriter(job, clipId, userId);
+    const started = () => emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
+    const { renders, plan } = track?.s3Key
+      ? await videoRenders(clip, track, cut, made, onProgress, started)
+      : (started(), { renders: await renderAudiogramShapes(clip, cut, made, onProgress), plan: null });
+    await finalizeRenderSuccess(clipId, userId, track?.s3Bucket ?? env.R2_BUCKET_NAME, renders);
     // Made again after an adjustment, or a shape no longer chosen: the earlier files are no longer reachable.
     const keep = new Set(renders.map((r) => r.s3Key));
     for (const key of previousKeys) if (!keep.has(key)) await deleteObject(key);
 
     logger.info('Clip render complete', {
       jobId: job.id, clipId, aspects: renders.map((r) => r.aspect),
-      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, follow: cut.follow ? plan.from : 'off', captions: cut.captions,
+      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, kind: isAudiogram ? 'audiogram' : 'video', follow: cut.follow && plan ? plan.from : 'off', captions: cut.captions,
     });
     return { success: true, clipId, keys: renders.map((r) => r.s3Key) };
   } catch (error) {
@@ -229,7 +244,6 @@ clipRenderQueue.process(async (job) => {
     });
     throw error;
   } finally {
-    if (localSource) await R2FileManager.deleteTempFile(localSource);
     for (const temp of made.paths) await R2FileManager.deleteTempFile(temp);
   }
 });

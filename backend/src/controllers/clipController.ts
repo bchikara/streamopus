@@ -31,6 +31,9 @@ export const listClips = async (req: Request, res: Response): Promise<void> => {
     if (typeof status === 'string' && status) filter.status = status;
     // Rejected clips are kept for re-scoring but never listed by default.
     else filter.status = { $ne: 'discarded' };
+    // Audiograms are listed where they were made (the session's moments), not in the triage of suggestions, unless asked for.
+    if (req.query.kind === 'audiogram') filter.kind = 'audiogram';
+    else if (req.query.kind !== 'all') filter.kind = { $ne: 'audiogram' };
 
     const clips = await Clip.find(filter).sort({ score: -1, createdAt: -1 }).limit(limit);
 
@@ -208,7 +211,7 @@ export const getClipDownloadUrl = async (req: Request, res: Response): Promise<v
       return;
     }
     const clip = await Clip.findOne({ _id: req.params.id, userId: user.userId })
-      .select('status s3Key url size title renders rendered aspectRatio rendererVersion startSec endSec adjustedStartSec adjustedEndSec cropBias follow captionStyle');
+      .select('status s3Key url size title renders rendered aspectRatio rendererVersion startSec endSec adjustedStartSec adjustedEndSec cropBias follow captionStyle kind audiogram');
 
     if (!clip) {
       res.status(404).json({ success: false, message: 'Clip not found' });
@@ -225,7 +228,7 @@ export const getClipDownloadUrl = async (req: Request, res: Response): Promise<v
     }
 
     // Named after the clip and its shape so it saves as a file rather than opening in a tab.
-    const base = clip.title.replace(/[^\w -]/g, '').trim().slice(0, 60) || 'clip';
+    const base = clip.title.replace(/[^\w -]/g, '').trim().slice(0, 60) || (clip.kind === 'audiogram' ? 'audiogram' : 'clip');
     const name = asked ? `${base} ${asked.replace(':', 'x')}.mp4` : `${base}.mp4`;
     const url = await getPresignedDownloadUrl(file.s3Key, 3600, name);
     res.json({ success: true, url, expiresIn: 3600, title: clip.title, aspect: file.aspect });

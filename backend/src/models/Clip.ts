@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { ASPECT_ORDER, PLATFORMS, type Target } from '../utils/platformFormats';
 import { CLIP_CAPTION_PRESETS } from '../utils/clipCaptions';
+import { AUDIOGRAM_ASPECTS, AUDIOGRAM_WAVES, type AudiogramStyle } from '../utils/audiogram';
 
 /**
  * A candidate short-form cut detected inside a Recording.
@@ -55,7 +56,12 @@ export interface IClipRender {
   followKeys?: number[][];
   /** Caption style burned in ('off' or a utils/clipCaptions preset); absent on files made before captions: off. */
   captions?: string;
+  /** An audiogram's look when it was made (utils/audiogram audiogramLook); absent on video clips. */
+  look?: string;
 }
+
+/** A clip cut from the take's picture, or an audiogram (waveform over a background) made from its sound. */
+export type ClipKind = 'video' | 'audiogram';
 
 export interface IClip extends Document {
   recordingId: mongoose.Types.ObjectId;
@@ -81,6 +87,10 @@ export interface IClip extends Document {
   follow?: boolean;
   /** Animated captions burned into every shape (utils/clipCaptions preset id); absent: no captions. */
   captionStyle?: string;
+  /** Absent: a video clip. */
+  kind?: ClipKind;
+  /** An audiogram's background, waveform, title and shapes (utils/audiogram). */
+  audiogram?: AudiogramStyle;
   /** How far the render in flight is, 0..1. */
   renderProgress?: number;
   /** What the file at `s3Key` was actually cut with, to tell when it is out of date. */
@@ -152,6 +162,18 @@ const ClipSchema = new Schema<IClip>(
     cropBias: { type: Number, min: 0, max: 1 },
     follow: { type: Boolean },
     captionStyle: { type: String, enum: CLIP_CAPTION_PRESETS.map((p) => p.id) },
+    kind: { type: String, enum: ['video', 'audiogram'] },
+    audiogram: {
+      type: new Schema({
+        formats: { type: [{ type: String, enum: [...AUDIOGRAM_ASPECTS] }], required: true },
+        background: { type: String, required: true },
+        image: { type: String, default: '' },
+        wave: { type: String, enum: [...AUDIOGRAM_WAVES], required: true },
+        waveColor: { type: String, required: true },
+        title: { type: String, default: '' },
+        speaker: { type: String, default: '' },
+      }, { _id: false }),
+    },
     renderProgress: { type: Number, min: 0, max: 1 },
     rendered: {
       type: new Schema({
@@ -204,6 +226,7 @@ const ClipSchema = new Schema<IClip>(
         follow: { type: Boolean },
         followKeys: { type: [[Number]], default: undefined },
         captions: { type: String },
+        look: { type: String },
       }, { _id: false })],
       default: undefined,
     },

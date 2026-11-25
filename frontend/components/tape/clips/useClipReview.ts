@@ -6,6 +6,7 @@ import type { Limits, Range, Word } from '@/lib/clips/adjust';
 import { DEFAULT_TARGETS, clipMaxSec, type AspectId, type Target } from '@/lib/clips/platformFormats';
 import type { FollowInfo } from '@/lib/clips/follow';
 import type { ClipCaptionChoice } from '@/lib/clips/clipCaptions';
+import type { AudiogramStyle } from '@/lib/clips/audiogram';
 
 /**
  * One clip in the review sheet: what to play, the words around it, and the
@@ -27,6 +28,9 @@ export interface ReviewClip {
   /** Where it will be posted, and each shape it is made in (lib/clips/platformFormats). */
   targets: Target[];
   formats: Array<{ aspect: AspectId; made: boolean; upToDate: boolean }>;
+  /** 'audiogram': a waveform over a background made from the take's sound (AudiogramReview). */
+  kind?: 'video' | 'audiogram';
+  audiogram?: AudiogramStyle | null;
 }
 export interface ReviewSource { trackId: string; width: number | null; height: number | null; durationSec: number }
 interface ReviewData {
@@ -34,6 +38,8 @@ interface ReviewData {
   limits: { minSec: number; maxSec: number };
   output: { aspect: string; aspectW: number; aspectH: number };
   follow: FollowInfo;
+  /** An audiogram's sound to play under its preview; null for a video clip. */
+  audio: { trackId: string | null; levels?: number[] | null; levelsFrom?: number; levelsPerSec?: number } | null;
 }
 type Reply = { success?: boolean; message?: string; clip?: ReviewClip; kept?: 'all' | 'start' | 'best' };
 type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean; captions?: ClipCaptionChoice };
@@ -98,7 +104,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       const body = r as Partial<ReviewData> & { success?: boolean };
       if (!body.success || !body.clip || !body.limits || !body.output) { setFailed(true); return; }
       const follow: FollowInfo = body.follow ?? { from: 'none', people: 0, available: false, keys: {} };
-      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output, follow });
+      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output, follow, audio: body.audio ?? null });
       setRangeState({ startSec: body.clip.startSec, endSec: body.clip.endSec });
       setBiasState(body.clip.cropBias);
       setFollowState(body.clip.follow !== false);
@@ -157,5 +163,5 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   // The longest clip follows the platforms chosen (10 min for YouTube, TikTok, LinkedIn; else 3), as the server judges it.
   const targets = data?.clip.targets?.length ? data.clip.targets : [...DEFAULT_TARGETS];
   const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data ? clipMaxSec(targets) : 180, takeSec: data?.source?.durationSec ?? 0 };
-  return { data, failed, retry, range, bias, follow, captions, save, problem, limits, setRange, setBias, setFollow, setCaptions, reset, flush: send, setTargets, trimToFit };
+  return { data, failed, retry, accept, range, bias, follow, captions, save, problem, limits, setRange, setBias, setFollow, setCaptions, reset, flush: send, setTargets, trimToFit };
 }

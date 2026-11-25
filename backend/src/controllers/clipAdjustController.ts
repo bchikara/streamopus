@@ -5,6 +5,8 @@ import { findClipSourceTrack } from '../services/clipSource';
 import { formatState, renderUpToDate, targetsOf } from '../services/clipFormatService';
 import { followPlanFor, resolveLabels } from '../services/clipFollowPlan';
 import { isCaptionChoice } from '../utils/clipCaptions';
+import { sanitizeAudiogram } from '../utils/audiogram';
+import { audiogramLevels, audiogramSound, LEVELS_PER_SEC } from '../services/audiogramSource';
 import type { ISpeakerEntry } from '../models/Transcript';
 import { ASPECTS, FOLLOW_ASPECTS, clipMaxSec } from '../utils/platformFormats';
 import type { CropKey } from '../utils/clipFollow';
@@ -51,6 +53,9 @@ export function present(clip: IClip) {
     formats: formatState(clip),
     /** How far the render in flight is, 0..1; null when none is running or it has not reported yet. */
     renderProgress: clip.status === 'rendering' && typeof clip.renderProgress === 'number' ? clip.renderProgress : null,
+    /** 'audiogram' for a waveform clip (controllers/audiogramController), else 'video'. */
+    kind: clip.kind ?? 'video',
+    audiogram: clip.kind === 'audiogram' && clip.audiogram ? sanitizeAudiogram(clip.audiogram) : null,
   };
 }
 
@@ -65,6 +70,13 @@ async function followReview(clip: IClip, track: Awaited<ReturnType<typeof findCl
     for (const aspect of FOLLOW_ASPECTS) keys[aspect] = plan.keysFor(aspect, w, h);
   }
   return { from: plan.from, people: plan.people, available: plan.from !== 'none', keys };
+}
+
+/** An audiogram's preview: the sound to play and its levels across the reachable part of the take (from `from`). */
+async function audiogramReview(recordingId: string, from: number, to: number) {
+  const start = Math.max(0, from);
+  const [sound, levels] = await Promise.all([audiogramSound(recordingId), audiogramLevels(recordingId, start, to)]);
+  return { trackId: sound.trackId, levels, levelsFrom: start, levelsPerSec: LEVELS_PER_SEC };
 }
 
 /** Length of the take a clip is cut from; 0 when nothing has measured it. */
@@ -121,6 +133,8 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
       // 10 min when every chosen platform takes it (YouTube, TikTok, LinkedIn), else 3 min.
       limits: { minSec: CLIP_MIN_SEC, maxSec: clipMaxSec(targetsOf(clip)) },
       follow: await followReview(clip, track),
+      // An audiogram plays the take's sound (the program file, else the first voice) under its drawn preview.
+      audio: clip.kind === 'audiogram' ? await audiogramReview(recordingId, from, to) : null,
       // The main shape; `clip.formats` lists every shape it is made in.
       output: (() => { const a = ASPECTS[formatState(clip)[0]?.aspect ?? '9:16']; return { aspect: a.id, aspectW: a.w, aspectH: a.h }; })(),
     });

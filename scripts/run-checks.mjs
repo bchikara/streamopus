@@ -109,6 +109,8 @@ const CHECKS = [
   ['backend', 'node', ['src/services/__checks__/clip-follow-render.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/clip-captions-render.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/clip-captions.check.ts']],
+  ['backend', 'node', ['src/services/__checks__/audiogram-render.check.mjs']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/audiogram.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/clip-follow.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/platform-formats.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/show-state.check.ts']],

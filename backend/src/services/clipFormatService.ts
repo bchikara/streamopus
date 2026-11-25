@@ -33,7 +33,11 @@ export function targetsOf(clip: Pick<ClipFormatFields, 'targets'>): Target[] {
   return clip.targets?.length ? clip.targets.map((t) => ({ platform: t.platform, aspect: t.aspect })) : [...DEFAULT_TARGETS];
 }
 
-export const aspectsFor = (clip: Pick<ClipFormatFields, 'targets'>): AspectId[] => aspectsOf(targetsOf(clip));
+/** The shapes it is made in: an audiogram's own (9:16, 1:1, 16:9), else its platforms' shapes. */
+export function aspectsFor(clip: Pick<ClipFormatFields, 'targets' | 'kind' | 'audiogram'>): AspectId[] {
+  if (clip.kind === 'audiogram' && clip.audiogram?.formats?.length) return [...clip.audiogram.formats];
+  return aspectsOf(targetsOf(clip));
+}
 
 /** The made files; a clip made before formats existed has one 9:16 file described by its old fields. */
 export function rendersOf(clip: ClipFormatFields): IClipRender[] {
@@ -54,9 +58,11 @@ export function rendersOf(clip: ClipFormatFields): IClipRender[] {
  * captions and Follow the speaker setting (wide 16:9 files never follow). A file made
  * before the setting existed counts as current until the person chooses one.
  */
-export function renderMatches(r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias' | 'aspect' | 'follow' | 'captions'>, cut: EffectiveClip): boolean {
+export function renderMatches(r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias' | 'aspect' | 'follow' | 'captions' | 'look'>, cut: EffectiveClip): boolean {
   const same = r.startSec === cut.startSec && r.endSec === cut.endSec && r.cropBias === cut.cropBias
-    && (r.captions ?? 'off') === cut.captions;
+    && (r.captions ?? 'off') === cut.captions && (r.look ?? '') === cut.look;
+  // An audiogram has no crop to follow: its picture is drawn, not cut.
+  if (same && cut.look) return true;
   if (!same || !isAspect(r.aspect) || !FOLLOW_ASPECTS.includes(r.aspect)) return same;
   return r.follow === undefined ? !cut.followSet || !cut.follow : r.follow === cut.follow;
 }
