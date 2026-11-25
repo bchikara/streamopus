@@ -90,7 +90,8 @@ function oldGraph(): void {
   const plan = planTimeline(r.doc, source as unknown as Parameters<typeof planTimeline>[1], '720p');
   const args = planChunks(plan.segments).map((c) => chunkArgs(c, plan.canvas, (id) => `/in/${id}.mp4`, '/out.mp4').join(' ')).join('\n');
   const hash = createHash('sha256').update(args).digest('hex');
-  check(hash === 'f4bc6fef47c5fda61289a281de34820c335e783562009ad93230a8d71c2927ab', 'an edit without the new settings: the same ffmpeg graph as before them', hash);
+  // Re-pinned 2026-11-26 after the export codec work: it only reorders '-g 60' before '-frames:v' (same arguments).
+  check(hash === 'ee5ddc3a0812a0116c97de244865f8e61ff4566b9714a34aa4802759fb0ab0f5', 'an edit without the new settings: the same ffmpeg graph as before them', hash);
 }
 
 function ffmpeg(args: string[], input: Buffer): Buffer {
