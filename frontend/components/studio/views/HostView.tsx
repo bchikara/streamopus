@@ -23,6 +23,7 @@ import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useGoLiveRequest } from '@/components/studio/backstage/useGoLiveRequest';
 import { MediaSidebar } from '@/components/studio/sidebars';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
+import { PlaybackAudio } from '@/components/studio/playback/PlaybackAudio';
 import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
 import { useUploadingNames } from '@/components/studio/upload/PersonUpload';
@@ -233,6 +234,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
+      <PlaybackAudio sessionId={sessionId} role={role} />
 
       {Array.from(participants.values()).map((p) => (
         <ParticipantAudioControl

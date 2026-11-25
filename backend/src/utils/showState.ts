@@ -7,6 +7,8 @@
  * in lib/stage/show.ts.
  */
 
+import { normalizeMedia, reduceMedia, type MediaAction, type MediaPlayback } from './mediaPlayback';
+
 export type CountdownPhase = 'idle' | 'running' | 'paused';
 
 export interface ShowCountdown {
@@ -39,6 +41,8 @@ export interface ShowState {
   lowerThird: ShowLowerThird | null;
   /** The last moment fired, so the F key can fire it again. */
   lastMoment: string;
+  /** The clip playing into the show (utils/mediaPlayback.ts); null when none was ever played. */
+  media: MediaPlayback | null;
 }
 
 export type ShowAction =
@@ -48,7 +52,9 @@ export type ShowAction =
   | { type: 'moment'; text?: string; seconds?: number }
   | { type: 'countdown'; op: 'start' | 'pause' | 'reset' | 'toggle'; minutes?: number }
   | { type: 'goal'; on?: boolean; label?: string; current?: number; target?: number; delta?: number }
-  | { type: 'ticker'; on?: boolean; text?: string };
+  | { type: 'ticker'; on?: boolean; text?: string }
+  /** Only from POST /api/sessions/:id/playback (controllers/playbackController.ts), never from the Show panel's route. */
+  | { type: 'media'; action: MediaAction };
 
 /** A one-off cue sent to the room as a LiveKit data message (never replayed to late joiners). */
 export interface ShowCue { kind: 'moment'; id: string; text: string; ms: number }
@@ -69,6 +75,7 @@ export const DEFAULT_SHOW: ShowState = {
   ticker: { on: false, text: '' },
   lowerThird: null,
   lastMoment: '',
+  media: null,
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -99,6 +106,7 @@ export function normalizeShow(raw: unknown): ShowState {
       ? { id: clean(lt.id, 40) || 'lt', title: clean(lt.title, SHOW_LIMITS.title), subtitle: clean(lt.subtitle, SHOW_LIMITS.subtitle), seconds: clamp(Math.round(finite(lt.seconds) ?? 0), 0, SHOW_LIMITS.lowerThirdMaxSeconds), until: finite(lt.until), on: lt.on === true }
       : null,
     lastMoment: clean(raw.lastMoment, SHOW_LIMITS.moment),
+    media: normalizeMedia(raw.media),
   };
 }
 
@@ -213,6 +221,10 @@ export function reduceShow(prev: ShowState, action: ShowAction, now: number, id:
       const on = action.on ?? prev.ticker.on;
       if (on && !text) return { ok: false, message: 'Type the ticker text first.' };
       return { ok: true, show: { ...next, ticker: { on, text } }, cue: null };
+    }
+    case 'media': {
+      const r = reduceMedia(prev.media, action.action, now);
+      return r.ok ? { ok: true, show: { ...next, media: r.media }, cue: null } : r;
     }
   }
 }

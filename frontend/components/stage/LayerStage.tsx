@@ -6,6 +6,7 @@ import { WidgetView } from './WidgetView';
 import { TilePhoto } from '@/components/studio/TilePhoto';
 import { ChromaDefs, filterStyles } from './filters';
 import { SeatDrag, type SeatControls } from './SeatDrag';
+import { SyncedMedia } from './SyncedMedia';
 import { CANVAS } from '@/lib/stage/vertical';
 import { DEFAULT_BRAND, brandColor, brandFont, brandLayer, type Brand } from '@/lib/stage/brand';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
@@ -222,7 +223,8 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'color': return <ShapeFill layer={layer} />;
     // eslint-disable-next-line @next/next/no-img-element -- the renderer must draw the creator's exact file (also inside egress), not an optimised proxy
     case 'image': return p.src ? <img src={ctx.asset(String(p.src))} alt="" className="h-full w-full" style={{ objectFit: String(p.fit) as 'contain' }} /> : ctx.mode === 'edit' ? <Placeholder label={raw.props.src === '@logo' ? 'Brand logo: add one in the Brand tab' : 'Image: choose a file'} /> : null;
-    case 'video': if (p.sound) return p.src && ctx.mode === 'live' ? <Sound src={ctx.asset(String(p.src))} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted)} volume={layer.volume ?? 1} /> : null;
+    case 'video': if (p.playback) return <SyncedMedia layer={layer} src={ctx.asset(String(p.src))} />;
+      if (p.sound) return p.src && ctx.mode === 'live' ? <Sound src={ctx.asset(String(p.src))} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted)} volume={layer.volume ?? 1} /> : null;
       return p.src ? <Video src={ctx.asset(String(p.src))} fit={String(p.fit)} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted) || ctx.mode === 'edit'} volume={layer.volume ?? 1} /> : ctx.mode === 'edit' ? <Placeholder label="Video: choose a file" /> : null;
     case 'text': return (
       <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), fontFamily: brandFont(p.font, ctx.brand), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{typeof p.reveal === 'number' ? <Typed text={String(p.text)} shown={p.reveal} /> : String(p.text)}</div>

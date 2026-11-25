@@ -32,6 +32,7 @@ import {
 // The effects pipeline loads its heavy parts (MediaPipe) only when an effect is on.
 import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
+import { isMediaTrackName } from '@/lib/stage/playback';
 
 export type { BackgroundEffect } from '@/lib/video/cameraEffects';
 
@@ -417,7 +418,8 @@ export class LiveKitManager {
 
   private applyPolicyTo(participant: RemoteParticipant, pub: RemoteTrackPublication): void {
     const kind = pub.kind === Track.Kind.Audio ? 'audio' : 'video';
-    const want = pub.trackName.startsWith('src:')
+    // A clip's room track (lib/stage/playback.ts) is for everyone in the studio, whatever the talk rules say about its sender.
+    const want = isMediaTrackName(pub.trackName) ? true : pub.trackName.startsWith('src:')
       ? kind === 'video' && this.sourceFeed === participant.identity
       : (this.policy ? this.policy(participant.identity, kind) : false);
     if (pub.isDesired !== want) pub.setSubscribed(want);

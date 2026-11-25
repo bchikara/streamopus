@@ -1,4 +1,5 @@
 import { heardOnly, type Layer, type Scene } from './scene';
+import { applyMedia, readMedia, type MediaPlayback } from './playback';
 
 /**
  * The live show on top of the on-air scene (StreamYard banners, vMix/OBS
@@ -18,6 +19,8 @@ export interface ShowState {
   ticker: { on: boolean; text: string };
   lowerThird: { id: string; title: string; subtitle: string; seconds: number; until: number | null; on: boolean } | null;
   lastMoment: string;
+  /** The clip playing into the show (lib/stage/playback.ts). */
+  media?: MediaPlayback | null;
 }
 
 /** A fired moment as this client holds it: `until` is on the local clock (it arrived as a data message). */
@@ -119,6 +122,11 @@ const NO_SHOW: ShowState = { rev: 0, clean: false, countdown: { phase: 'idle', d
  * on synced servers). Clean feed hides every overlay, fired ones included.
  */
 export function applyShow(scene: Scene, show: ShowState | null, opts: { now: number; offset: number; moment: MomentCue | null }): Scene {
+  const drawn = showGraphics(scene, show, opts);
+  return applyMedia(drawn, readMedia(show?.media), opts.offset) ?? drawn;
+}
+
+function showGraphics(scene: Scene, show: ShowState | null, opts: { now: number; offset: number; moment: MomentCue | null }): Scene {
   if (!show && !opts.moment) return scene;
   const state = show ?? NO_SHOW;
   const live = liveProps(state, opts.offset);
