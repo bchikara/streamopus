@@ -9,6 +9,8 @@ import { Track } from '../models/Track';
 import { R2FileManager } from '../services/r2Service';
 import { stitchTakeSegments, removeStitchOutput, NoSoundToKeepError } from '../services/takeStitchService';
 import { createAudioTracks, createVideoTracks } from '../services/uploadRecordingService';
+import { primaryStream, withBackup } from '../services/backupCopy/fallback';
+import { removeRendered } from '../services/backupCopy/apply';
 import { getIOSafe } from '../services/socketService';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
@@ -66,6 +68,29 @@ function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'scre
   return streamType === 'screen' ? 'system-audio' : 'mic';
 }
 
+/** Uploads one assembled stream and saves its tracks on the take. */
+async function saveStreamTracks(
+  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream,
+  file: { outputPath: string; size: number; mimeType: string; durationSec: number; hasAudio: boolean; width?: number; height?: number },
+): Promise<void> {
+  const isVideo = file.mimeType.startsWith('video/');
+  const { key } = await R2FileManager.uploadToR2(file.outputPath, isVideo ? 'video' : 'audio');
+  const source = {
+    participantId: data.userId,
+    name: `${data.name} (${streamType === 'wav' ? 'lossless audio' : streamType})`,
+    size: file.size,
+    mimeType: file.mimeType,
+    sourceId: `take-${data.userId}-${streamType}`,
+    sourceType: soundSource(streamType, isVideo),
+    durationSec: file.durationSec,
+    hasAudio: file.hasAudio,
+    width: file.width,
+    height: file.height,
+  };
+  const trackIds = isVideo ? await createVideoTracks(source, recording, key) : await createAudioTracks(source, recording, key);
+  await Recording.updateOne({ _id: recording._id }, { $addToSet: { trackIds: { $each: trackIds } } });
+}
+
 /** Download → stitch → upload → tracks for one stream. Returns the stitched duration. */
 async function assembleStream(
   data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number,
@@ -94,30 +119,17 @@ async function assembleStream(
   const ordered = indexesToStitch(declared, lost).filter((i) => segments.has(i)).map((i) => segments.get(i)!);
   const localPaths: string[] = [];
   let outputPath: string | null = null;
+  let backupPath: string | null = null;
   try {
     for (const seg of ordered) localPaths.push(await R2FileManager.downloadFromR2(seg.key));
-    const stitched = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly });
-    outputPath = stitched.outputPath;
-    const isVideo = stitched.mimeType.startsWith('video/');
-    const { key } = await R2FileManager.uploadToR2(stitched.outputPath, isVideo ? 'video' : 'audio');
-
-    const source = {
-      participantId: data.userId,
-      name: `${data.name} (${streamType === 'wav' ? 'lossless audio' : streamType})`,
-      size: stitched.size,
-      mimeType: stitched.mimeType,
-      sourceId,
-      sourceType: soundSource(streamType, isVideo),
-      durationSec: stitched.durationSec,
-      hasAudio: stitched.hasAudio,
-      width: stitched.width,
-      height: stitched.height,
-    };
-    const trackIds = isVideo
-      ? await createVideoTracks(source, recording, key)
-      : await createAudioTracks(source, recording, key);
-    await Recording.updateOne({ _id: recording._id }, { $addToSet: { trackIds: { $each: trackIds } } });
-    await markStreamDone(String(recording._id), data.userId, streamType, stitched.durationSec);
+    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly });
+    outputPath = own.outputPath;
+    // The person's picture-and-voice stream: holes in it are filled from the server's backup copy, when there is one.
+    const backup = primaryStream(data.streams) === streamType ? await withBackup(String(recording._id), data.userId, own) : null;
+    if (backup?.rendered) backupPath = backup.file.outputPath;
+    const stitched = { ...own, ...(backup?.file ?? {}) };
+    await saveStreamTracks(data, recording, streamType, stitched);
+    await markStreamDone(String(recording._id), data.userId, streamType, stitched.durationSec, stitched.covered);
 
     logger.info('Take stream assembled', {
       recordingId: String(recording._id), streamType, segments: declared, mode: stitched.mode, durationSec: stitched.durationSec,
@@ -132,6 +144,7 @@ async function assembleStream(
   } finally {
     await Promise.all(localPaths.map((p) => R2FileManager.deleteTempFile(p)));
     if (outputPath) removeStitchOutput(outputPath);
+    if (backupPath) removeRendered(backupPath);
   }
 }
 

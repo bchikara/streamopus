@@ -8,6 +8,7 @@ import { ArrowLeft } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
+import { BackupNote } from './BackupNote';
 import { SessionFiles } from './SessionFiles';
 import { TakeAudio, voicesOf } from './TakeAudio';
 import { SessionMoments } from './SessionMoments';
@@ -64,7 +65,7 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
           <div><dt className="text-[13px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'Added' : 'Recorded'}</dt><dd>{when(item.at)}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
-          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{take.prep?.multitrack ? 'The files you added together, lined up by their sound.' : item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p></dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{take.prep?.multitrack ? 'The files you added together, lined up by their sound.' : item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p><BackupNote used={take.backupUsed} /></dd></div>
         </dl>
         <div className="space-y-2">
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}

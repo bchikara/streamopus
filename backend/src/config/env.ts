@@ -27,6 +27,12 @@ interface Env {
   /** Back the database up to the bucket once a day (services/backup.ts). */
   BACKUP_ENABLED: boolean;
   BACKUP_KEEP_DAYS: number;
+  /** The server's backup copy of each person in a take (services/backupCopy/); needs LiveKit egress and R2. */
+  REC_BACKUP_ENABLED: boolean;
+  /** Days a person's backup copy is kept once their own recording fully arrived and was assembled. */
+  REC_BACKUP_KEEP_DAYS: number;
+  /** Minutes after a take ends to wait for a person's own upload before their backup copy is used instead. */
+  REC_BACKUP_WAIT_MIN: number;
   /** Private test streams: where the encoder sends (rtmp://host/app; a random key is added) and that server's player for the same app. Empty keeps them off. */
   TEST_STREAM_RTMP_URL: string;
   TEST_STREAM_PLAYER_URL: string;
@@ -155,6 +161,9 @@ export const env: Env = {
   SENTRY_DSN: optional('SENTRY_DSN', ''),
   BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
   BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),
+  REC_BACKUP_ENABLED: bool('REC_BACKUP_ENABLED', true),
+  REC_BACKUP_KEEP_DAYS: Math.max(0, num('REC_BACKUP_KEEP_DAYS', 7)),
+  REC_BACKUP_WAIT_MIN: Math.max(0, num('REC_BACKUP_WAIT_MIN', 30)),
   TEST_STREAM_RTMP_URL: optional('TEST_STREAM_RTMP_URL', ''),
   TEST_STREAM_PLAYER_URL: optional('TEST_STREAM_PLAYER_URL', ''),
 

@@ -10,6 +10,7 @@ import { sendStage } from '../../services/stageView';
 import { handOver, staleSeatFor } from '../../utils/seatHandoff';
 import { splitForStage } from '../../utils/recordingConsent';
 import { consentedAmong } from '../../services/recordingConsent';
+import { ensureBackupCopy } from '../../services/backupCopy';
 
 /**
  * Backstage: bring guests on stage, send them back, talk privately, and relay
@@ -69,6 +70,8 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       // Going on air ends a backstage check-in (StreamYard does the same).
       if (agreed) await endTalksOf(sessionId, userId);
       await broadcastStage(io, sessionId);
+      // Brought on stage mid-take: their backup copy starts too.
+      if (agreed) void ensureBackupCopy(sessionId, String(userId));
     } catch (error) {
       logger.error('stage:set failed', { sessionId, error: (error as Error).message });
     }
@@ -85,6 +88,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       if (on.length) await Session.updateOne({ _id: sessionId }, { $pull: { stageAsk: { $in: on } } });
       for (const g of on) await endTalksOf(sessionId, g);
       await broadcastStage(io, sessionId);
+      for (const g of on) void ensureBackupCopy(sessionId, g);
     } catch (error) {
       logger.error('stage:all-on failed', { sessionId, error: (error as Error).message });
     }

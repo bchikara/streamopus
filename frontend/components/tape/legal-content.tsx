@@ -67,6 +67,7 @@ const KEEP = (
       <li><strong>Download links in a data export:</strong> 7 days.</li>
       <li><strong>Unfinished uploads:</strong> 7 days after the last activity (1 day for parts of a live take).</li>
       <li><strong>Sign-ins:</strong> end after 30 days without use. Password reset links last 1 hour, email verification links 24 hours.</li>
+      <li><strong>Server backup copy of each person in a take</strong> (paid plans): deleted 7 days after that person&apos;s own recording has fully arrived. If it was used because their own recording did not arrive, it stays with the recording.</li>
       <li><strong>Recording consent records:</strong> as long as the host&apos;s account, because they are the host&apos;s record for the recordings they own.</li>
       <li><strong>Backups:</strong> 30 days, then they are deleted, including anything you deleted before.</li>
     </ul>

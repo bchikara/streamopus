@@ -17,7 +17,8 @@ import type { TakeGap } from './takeGaps';
  */
 
 export type TakePartStatus = 'assembling' | 'ready' | 'error';
-export interface TakeStreamDone { durationSec: number }
+/** `covered`: the stretches holding real media (not filled holes), on the take's clock; the backup copy fills the rest (services/backupCopy/). */
+export interface TakeStreamDone { durationSec: number; covered?: Array<{ fromSec: number; toSec: number }> }
 export interface TakePart {
   status: TakePartStatus;
   error?: string;
@@ -99,8 +100,8 @@ export async function setTakePart(recordingId: mongoose.Types.ObjectId | string,
 }
 
 /** Records that a stream's tracks are saved and linked, so a retry never redoes or half-redoes it. */
-export async function markStreamDone(recordingId: mongoose.Types.ObjectId | string, userId: string, stream: string, durationSec: number): Promise<void> {
-  await Recording.updateOne({ _id: recordingId }, { $set: { [`${partPath(userId)}.streams.${stream}`]: { durationSec } } });
+export async function markStreamDone(recordingId: mongoose.Types.ObjectId | string, userId: string, stream: string, durationSec: number, covered?: TakeStreamDone['covered']): Promise<void> {
+  await Recording.updateOne({ _id: recordingId }, { $set: { [`${partPath(userId)}.streams.${stream}`]: { durationSec, ...(covered ? { covered } : {}) } } });
 }
 
 /** Records the holes this participant's take was assembled around (replaces any earlier list). */
