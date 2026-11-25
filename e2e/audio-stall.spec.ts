@@ -22,7 +22,7 @@ test('a frozen audio clock is explained in the green room, with Check again', as
 
   const line = page.getByText(/Your computer’s sound is paused, so Cue can’t hear your mic level/);
   await expect(line).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText('Sound is paused')).toBeVisible();
+  await expect(page.getByText('Sound is paused', { exact: true })).toBeVisible();
 
   const setup = page.getByRole('list', { name: 'Your setup' });
   await setup.getByRole('button', { name: 'Check again' }).click();
@@ -44,5 +44,5 @@ test('a working audio clock shows no sound warning', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Enter studio/i })).toBeVisible({ timeout: 120_000 });
   // Long enough for the 1.5 s check to finish.
   await page.waitForTimeout(4000);
-  await expect(page.getByText('Sound is paused')).toHaveCount(0);
+  await expect(page.getByText('Sound is paused', { exact: true })).toHaveCount(0);
 });
