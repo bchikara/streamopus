@@ -41,7 +41,8 @@ test('guest: What viewers see is offered only on air, off by default, and draws 
     await hostEntersStudio(host);
     await guestJoins(guest, 'Viewer Guest');
     await bringOn(host, 'Viewer Guest');
-    await expect(guest.getByText('Not recording').first()).toBeVisible({ timeout: 60_000 });
+    // After a take the guest's line says Safe to close until the next take (upload progress), else Not recording.
+    await expect(guest.getByText(/^(Not recording|Safe to close)/).first()).toBeVisible({ timeout: 60_000 });
 
     // Nothing composed goes out: plain tiles, no switch.
     await expect(viewerToggle(guest)).toHaveCount(0);
@@ -53,7 +54,8 @@ test('guest: What viewers see is offered only on air, off by default, and draws 
     await guest.waitForTimeout(3_000);
     await expect(viewerToggle(guest)).toHaveCount(0);
     await host.getByRole('button', { name: /^Stop/ }).first().click();
-    await expect(guest.getByText('Not recording').first()).toBeVisible({ timeout: 60_000 });
+    // After a take the guest's line says Safe to close until the next take (upload progress), else Not recording.
+    await expect(guest.getByText(/^(Not recording|Safe to close)/).first()).toBeVisible({ timeout: 60_000 });
 
     // Recording the finished show puts the scene on air: the switch appears, still off.
     setRecordProgram(true);

@@ -71,14 +71,16 @@ test('a guest never sees scenes; each role reads its own status line', async ({ 
     await expect(guest.getByText(/Stream view|On air ·|Send to air/)).toHaveCount(0);
 
     await bringOn(host, 'Vis Guest');
-    await expect(guest.getByText('Not recording').first()).toBeVisible({ timeout: 60_000 });
+    // After a take the guest's line says Safe to close until the next take (upload progress), else Not recording.
+    await expect(guest.getByText(/^(Not recording|Safe to close)/).first()).toBeVisible({ timeout: 60_000 });
 
     await host.getByRole('button', { name: /^Record$/ }).click();
     await expect(host.getByText(/Recording · \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
     await expect(guest.getByText('You’re being recorded', { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(scenesTab(guest)).toHaveCount(0);
     await host.getByRole('button', { name: /^Stop/ }).first().click();
-    await expect(guest.getByText('Not recording').first()).toBeVisible({ timeout: 60_000 });
+    // After a take the guest's line says Safe to close until the next take (upload progress), else Not recording.
+    await expect(guest.getByText(/^(Not recording|Safe to close)/).first()).toBeVisible({ timeout: 60_000 });
   } finally {
     await ctx.close();
     dropSetups(since);
