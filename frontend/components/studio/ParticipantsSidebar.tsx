@@ -1,6 +1,6 @@
 'use client';
 
-import { Hand, Mic, MicOff, Plus, Users, Video, VideoOff, X } from 'lucide-react';
+import { Hand, Mic, MicOff, Users, Video, VideoOff, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { HandQueue } from '@/components/studio/HandQueue';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
@@ -22,9 +22,6 @@ interface ParticipantsSidebarProps {
   participants: Map<string, StudioParticipant>;
   isMicOn: boolean;
   isCameraOn: boolean;
-  joinRequests: Array<{ socketId: string; userId: string; userName: string; role: string }>;
-  onApproveRequest: (socketId: string) => void;
-  onRejectRequest: (socketId: string) => void;
   onInvite: () => void;
   /** Host and producers: mute every guest's mic (they can unmute themselves). */
   onMuteAll?: () => void;
@@ -66,9 +63,6 @@ export function ParticipantsSidebar({
   participants,
   isMicOn,
   isCameraOn,
-  joinRequests,
-  onApproveRequest,
-  onRejectRequest,
   onInvite,
   onMuteAll,
   guestRules,
@@ -102,19 +96,6 @@ export function ParticipantsSidebar({
       }
     >
       <div className="space-y-4 p-4">
-        {isHost && joinRequests.length > 0 && (
-          <section aria-label="Asking to join" className="space-y-2">
-            <p className="text-[13px] font-semibold">Asking to join · {joinRequests.length}</p>
-            {joinRequests.map((r) => (
-              <div key={r.socketId} className="flex items-center gap-2 rounded-[16px] border-[1.5px] border-black bg-white p-2.5">
-                <span className="min-w-0 flex-1 truncate pl-1 text-[14px] font-medium">{r.userName}</span>
-                <button type="button" onClick={() => onRejectRequest(r.socketId)} className={`${BTN_SECONDARY} ${SMALL}`}><X size={13} /> Decline</button>
-                <button type="button" onClick={() => onApproveRequest(r.socketId)} className={`${BTN_PRIMARY_SM} ${SMALL}`}><Plus size={13} /> Let in</button>
-              </div>
-            ))}
-          </section>
-        )}
-
         <HandQueue participants={participants} canRun={runs} onMuteAll={onMuteAll} />
 
         <ul aria-label="In the room" className={LIST_CARD}>

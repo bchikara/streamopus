@@ -11,6 +11,7 @@ import { useChatContext } from '@/contexts/ChatContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { ChatMessage } from '@/types/chat';
 import { useChatResync } from '@/hooks/useChatResync';
+import { useChatRefusal } from './useChatRefusal';
 
 export type { ChatMessage } from '@/types/chat';
 
@@ -58,6 +59,7 @@ export default function ChatSidebar({
   const messages = sessionMessages[sessionId] || [];
 
   const [inputValue, setInputValue] = useState('');
+  const { refused, noteSent } = useChatRefusal(socket, sessionId, setInputValue);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
   const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
@@ -398,6 +400,7 @@ export default function ChatSidebar({
     });
 
     // Send message
+    noteSent(body);
     socket.emit('chat-message', {
       sessionId,
       userId: currentUserId,
@@ -713,7 +716,8 @@ export default function ChatSidebar({
           // The docked Sheet already clears the home indicator on phones.
           style={{ paddingBottom: '1rem' }}
         >
-          {!canSend && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-center text-[14px] text-black">The host has turned off chat for guests. You can still read it.</p>}
+          {!canSend && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-center text-[14px] text-black">{refused ? 'Your last message was not sent: the host' : 'The host'} has turned off chat for guests. You can still read it.</p>}
+          {canSend && refused && <p role="status" className="mb-2 px-1 text-[13px] text-[#4A4E55]">Your last message was not sent. It is back in the box to try again.</p>}
           {canSend && !inputValue && quick.length > 0 && (
             <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Quick messages">
               {quick.map((q) => (

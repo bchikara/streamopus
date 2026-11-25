@@ -67,6 +67,9 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
   const notOpened = invitees.filter((i) => !opened.has(i.email.toLowerCase()));
   if (waiting.length === 0 && missing.length === 0 && notOpened.length === 0) return null;
 
+  // A guest who rejoined from another device is a new account with the same name, and their old seat stays empty (backend utils/seatHandoff.ts).
+  const norm = (n: string) => n.replace(/\s+/g, ' ').trim().toLowerCase();
+  const emptySeatFor = (p: StudioParticipant) => crew.filter((c) => c.role === 'guest' && c.userId !== p.userId && state.stage.includes(c.userId) && !presentIds.has(c.userId) && norm(c.name) === norm(p.userName)).length === 1;
   const nameOf = (id: string) => (id === me ? 'you' : participants.get(id)?.userName ?? 'someone');
   const emit = (event: string, payload: Record<string, unknown> = {}) => socket?.emit(event, { sessionId, ...payload });
   const blocked = isHost && roomRecording ? 'Your mic is recording. Ask your producer to talk, or stop recording first.' : undefined;
@@ -102,6 +105,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
               onTalk={() => emit('talk:start', { userId: p.userId })}
               onEndTalk={() => emit('talk:end')}
               onBringOn={() => emit('stage:set', { userId: p.userId, on: true })}
+              onTakeSeat={norm(p.userName) && emptySeatFor(p) ? () => emit('stage:take-seat', { userId: p.userId }) : undefined}
               onRemove={() => emit('participant:remove', { userId: p.userId })}
             />
           );

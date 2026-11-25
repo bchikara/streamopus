@@ -32,6 +32,8 @@ export interface BackstageCardProps {
   onTalk: () => void;
   onEndTalk: () => void;
   onBringOn: () => void;
+  /** Same name as a guest whose seat on stage is empty (a rejoin from a new device): give them that seat back. */
+  onTakeSeat?: () => void;
   onRemove: () => void;
 }
 
@@ -66,9 +68,12 @@ export function BackstageCard(p: BackstageCardProps) {
           {p.talk === 'with-me'
             ? <button type="button" onClick={p.onEndTalk} className={`${BTN} border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8]`}><PhoneOff className="h-3 w-3" /> End talk</button>
             : <button type="button" onClick={p.onTalk} disabled={p.talk === 'with-other' || Boolean(p.talkBlockedReason)} title={p.talkBlockedReason ?? (p.talk === 'with-other' ? `Talking with ${p.talkPartner}` : 'Talk privately. Not recorded, not heard on stage.')} className={`${BTN} border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8]`}><MessageCircle className="h-3 w-3" /> Talk</button>}
-          <button type="button" onClick={p.onBringOn} className={`${BTN} border-[1.5px] border-black bg-[#C7F000] text-black`}><ArrowUp className="h-3 w-3" /> Bring on</button>
+          {p.onTakeSeat
+            ? <button type="button" onClick={p.onTakeSeat} data-testid="backstage-take-seat" title={`If this is ${p.name} again on another device, they go back to their seat on stage`} className={`${BTN} border-[1.5px] border-black bg-[#C7F000] text-black`}><ArrowUp className="h-3 w-3" /> Back to their seat</button>
+            : <button type="button" onClick={p.onBringOn} className={`${BTN} border-[1.5px] border-black bg-[#C7F000] text-black`}><ArrowUp className="h-3 w-3" /> Bring on</button>}
           <RemoveButton name={p.name} onRemove={p.onRemove} className={`${BTN} text-[#4A4E55] hover:bg-[#FF3B1F] hover:text-white`} />
         </div>
+        {p.onTakeSeat && <p className="mt-1.5 text-[12px] text-[#4A4E55]">{p.name} rejoined from another device. Their seat on stage is empty.</p>}
         {p.talk !== 'none' && (
           <p className="mt-1.5 text-[12px] font-medium text-black" role="status">
             {p.talk === 'with-me' ? 'Talking privately. The stage can’t hear you.' : `Talking with ${p.talkPartner}`}

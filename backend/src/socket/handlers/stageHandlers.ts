@@ -6,6 +6,8 @@ import { logger } from '../../utils/logger';
 import { MAX_SLIDES } from '../../utils/sceneSchema';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, presentUserIds, readStageState, startTalk } from '../../services/stageState';
+import { sendStage } from '../../services/stageView';
+import { handOver, staleSeatFor } from '../../utils/seatHandoff';
 
 /**
  * Backstage: bring guests on stage, send them back, talk privately, and relay
@@ -34,9 +36,10 @@ async function isGuestOnCrew(sessionId: string, userId: string): Promise<boolean
 
 export function registerStageHandlers(io: Server, socket: Socket): void {
   socket.on('stage:get', async ({ sessionId }: { sessionId: string }) => {
-    if (!(await findSessionRole(sessionId, me(socket)))) return;
+    const access = await findSessionRole(sessionId, me(socket));
+    if (!access) return;
     const state = await readStageState(sessionId);
-    if (state) socket.emit('stage-state', state);
+    if (state) sendStage(socket, state, access.role);
   });
 
   socket.on('stage:set', async ({ sessionId, userId, on }: { sessionId: string; userId: string; on: boolean }) => {
@@ -161,6 +164,32 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('slide:set failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
+  // A returning guest on a new device (a new guest account) takes back their empty seat (utils/seatHandoff.ts).
+  socket.on('stage:take-seat', async ({ sessionId, userId }: { sessionId: string; userId: string }) => {
+    try {
+      const access = await runner(socket, sessionId);
+      if (!access) return deny(socket, 'Only the host or a producer can move people.');
+      const present = await presentUserIds(io, sessionId);
+      if (!present.has(String(userId))) return deny(socket, 'That person is not in the room.');
+      const s = access.session;
+      const ids = (xs: unknown[] | undefined) => (xs ?? []).map(String);
+      const crew = (s.crew ?? []).map((c) => ({ userId: String(c.userId), name: c.name ?? '', role: c.role }));
+      const from = staleSeatFor(String(userId), crew, ids(s.stage), present);
+      if (!from) return deny(socket, 'There is no empty seat for them to take back.');
+      const looks = (s.seats?.look ?? []).map((l) => ({ userId: String(l.userId), fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) }));
+      const next = handOver({ stage: ids(s.stage), order: ids(s.seats?.order), looks }, from, String(userId));
+      const oid = (id: string) => new mongoose.Types.ObjectId(id);
+      // Only if the old seat is still there: a second click, or the old device coming back, changes nothing.
+      await Session.updateOne({ _id: sessionId, stage: oid(from) }, { $set: {
+        stage: next.stage.map(oid), 'seats.order': next.order.map(oid), 'seats.look': next.looks.map((l) => ({ ...l, userId: oid(l.userId) })),
+      } });
+      endTalksOf(sessionId, String(userId));
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('stage:take-seat failed', { sessionId, error: (error as Error).message });
     }
   });
 

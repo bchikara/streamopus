@@ -11,6 +11,7 @@ import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 import { normalizeShow, type ShowState } from '../utils/showState';
 import { talkbacksOf, type Talkback } from './talkback';
+import { emitStage, roomMirror } from './stageView';
 
 /**
  * Who is on stage, who is backstage, and who is talking privately, for one
@@ -112,7 +113,6 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
   activeBrands.set(sessionId, brand);
   const show = normalizeShow(s.show);
-  activeShows.set(sessionId, show);
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
@@ -193,18 +193,19 @@ async function liveSetup(hostId: string, setupId?: string) {
 /** Full definition of each session's active scene and its brand, for the room metadata mirror. */
 const activeScenes = new Map<string, Scene | null>();
 const activeBrands = new Map<string, BrandKit>();
-const activeShows = new Map<string, ShowState>();
 
 /**
  * The stream renderer (LiveKit egress template) has no Cue account, so it
  * learns who is on stage from the room's metadata. Mirroring the stage here is
  * what keeps backstage guests and producers out of the stream. Private talks
- * go too: whoever started one is off air (frontend lib/studio/routing.ts heardOnAir).
+ * go too, as who started one only: that person is off air (frontend
+ * lib/studio/routing.ts heardOnAir); whom they talk to stays in the control room.
  */
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
     const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND, show: activeShows.get(state.sessionId) ?? null, talks: state.talks, at: Date.now() }));
+    // Every participant can read room metadata, guests too: only what is on air goes in (services/stageView.ts roomMirror).
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify(roomMirror(state, activeScenes.get(state.sessionId) ?? null, activeBrands.get(state.sessionId) ?? DEFAULT_BRAND)));
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });
@@ -214,7 +215,8 @@ export async function mirrorStageToRoom(state: StageState): Promise<void> {
 export async function broadcastStage(io: Server, sessionId: string): Promise<void> {
   const state = await readStageState(sessionId);
   if (!state) return;
-  io.to(`studio:${sessionId}`).emit('stage-state', state);
+  // The crew get it all, each guest a projection of it (services/stageView.ts).
+  await emitStage(io, state);
   await mirrorStageToRoom(state);
 }
 

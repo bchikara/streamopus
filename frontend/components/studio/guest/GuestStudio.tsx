@@ -178,7 +178,7 @@ function GuestPanels({ session: s, room: r, sessionId }: { session: Session; roo
       <ParticipantsSidebar
         isOpen={r.panel === 'people'} onClose={close} isHost={false} role="guest" user={me}
         participants={s.participants} isMicOn={s.isMicOn} isCameraOn={s.isCameraOn}
-        joinRequests={[]} onApproveRequest={() => undefined} onRejectRequest={() => undefined} onInvite={() => undefined}
+        onInvite={() => undefined}
       />
       <ChatSidebar
         isOpen={r.panel === 'chat'} onClose={close} sessionId={sessionId}

@@ -17,7 +17,7 @@ import { hostTrackMissing } from '@/lib/recording/takeTrigger';
 import { logger } from '@/lib/logger';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
-import type { JoinRequestPayload, ParticipantTimeoutPayload } from '@/types/studio-events';
+import type { ParticipantTimeoutPayload } from '@/types/studio-events';
 
 /**
  * A join that fails goes back to the green room at the same address, where a
@@ -69,7 +69,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
   const [isRecordingTransitioning, setIsRecordingTransitioning] = useState(false);
 
-  const [joinRequests, setJoinRequests] = useState<JoinRequestPayload[]>([]);
 
   const [showErrorRecovery, setShowErrorRecovery] = useState(false);
   const [currentError, setCurrentError] = useState<RecordingError | null>(null);
@@ -166,22 +165,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   }, [sessionId, isJoined, user, userLoading, isConnected, isAutoRejoining, router]);
 
   useEffect(() => {
-    if (!socket) return;
-
-    const handleJoinRequest = (data: JoinRequestPayload) =>
-      setJoinRequests(prev => [...prev, data]);
-    const handleJoinRequestRemoved = (data: { socketId: string }) =>
-      setJoinRequests(prev => prev.filter(r => r.socketId !== data.socketId));
-
-    socket.on('join-request', handleJoinRequest);
-    socket.on('join-request-removed', handleJoinRequestRemoved);
-    return () => {
-      socket.off('join-request', handleJoinRequest);
-      socket.off('join-request-removed', handleJoinRequestRemoved);
-    };
-  }, [socket]);
-
-  useEffect(() => {
     if (!socket || !user) return;
 
     const handleTimeoutRemoval = (data: ParticipantTimeoutPayload) => {
@@ -208,22 +191,12 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       const guestTakeOpen = isRecording || recordingOrchestrator.getStats().uploading > 0;
       if (role === 'guest' ? guestTakeOpen : participants.size > 0) {
         e.preventDefault();
-        e.returnValue = role === 'guest' ? 'Your recording is still saving. Leave anyway?' : role === 'host' ? 'Leave the studio? A producer keeps the show running; with no producer here it ends if you do not come back.' : 'Leave the studio? The show goes on without you.';
+        e.returnValue = role === 'guest' ? 'Your recording is still saving. Leave anyway?' : role === 'host' ? 'Leave the studio? A producer keeps the show running; with no producer here it ends if you are not back in a few minutes.' : 'Leave the studio? The show goes on without you.';
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [participants.size, role, isRecording]);
-
-  const handleApproveJoinRequest = (socketId: string) => {
-    socket?.emit('approve-join-request', { sessionId, socketId });
-    setJoinRequests(prev => prev.filter(r => r.socketId !== socketId));
-  };
-
-  const handleRejectJoinRequest = (socketId: string) => {
-    socket?.emit('reject-join-request', { sessionId, socketId });
-    setJoinRequests(prev => prev.filter(r => r.socketId !== socketId));
-  };
 
   const handleEndSession = () => {
     socket?.emit('end-session', sessionId);
@@ -350,10 +323,10 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   };
 
   return {
-    user, userLoading, isJoined, error, joinRequests,
+    user, userLoading, isJoined, error,
     isRecording, selfRecording, recordingDuration, isRecordingTransitioning, currentRecording,
     qualitySettings, recordingState, recordingSettings, updateRecordingSettings,
-    handleStartRecording, handleStopRecording, handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
+    handleStartRecording, handleStopRecording, handleEndSession,
     participants, localStream, localMicStream, localScreenStream,
     isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing: isScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,

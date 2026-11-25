@@ -1,5 +1,6 @@
 import type { Server } from 'socket.io';
 import type { TalkbackTarget } from '../utils/producerControl';
+import { emitTalkbackTo } from './stageView';
 
 /**
  * Producer push-to-talk (owner decision 2026-11-24, Descript's Control Room).
@@ -51,6 +52,7 @@ export function clearTalkbacksOf(sessionId: string, userId: string): boolean {
   return changed;
 }
 
+/** The control room sees every producer's talkback; a guest only the ones that reach them (services/stageView.ts). */
 export function emitTalkback(io: Server, sessionId: string): void {
-  io.to(`studio:${sessionId}`).emit('talkback-state', { sessionId, talkback: talkbacksOf(sessionId) });
+  void emitTalkbackTo(io, sessionId, talkbacksOf(sessionId));
 }

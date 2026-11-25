@@ -5,13 +5,12 @@ import Participant from '../../models/Participant';
 import Session from '../../models/Session';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
+import { emitStage, sendStage } from '../../services/stageView';
 import mongoose from 'mongoose';
 import { recordingSyncPayload } from './recordingHandlers';
 import { hostAway, hostBack, producerJoined, producerLeft, tellJoiner } from '../../services/hostPresence';
-import { hostsSession, socketUserId } from './access';
 import {
   socketToParticipant,
-  pendingJoinRequests,
   disconnectTimeouts,
   RECONNECTION_TIMEOUT,
   handleLeaveStudio,
@@ -49,99 +48,6 @@ interface SignalData {
 }
 
 export function registerParticipantHandlers(io: Server, socket: Socket): void {
-  socket.on('request-join-studio', async (data: {
-    sessionId: string; userId: string; userName: string; role: 'guest' | 'producer';
-  }) => {
-    // Who is asking comes from the signed-in socket; the name is only what they typed.
-    const { sessionId } = data;
-    const userId = socketUserId(socket) as string;
-    const userName = typeof data.userName === 'string' ? data.userName.slice(0, 80) : 'Guest';
-    const role: 'guest' | 'producer' = data.role === 'producer' ? 'producer' : 'guest';
-    try {
-      if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
-      const existing = await Participant.findOne({ sessionId, userId, approvedAt: { $exists: true } });
-      if (existing) { socket.emit('join-approved', { sessionId }); return; }
-
-      const { session } = await SessionStateService.getSessionWithParticipants(sessionId);
-      const isActive = session.status === 'active' || session.status === 'waiting';
-
-      if (!pendingJoinRequests.has(sessionId)) pendingJoinRequests.set(sessionId, []);
-      const requests = pendingJoinRequests.get(sessionId)!;
-
-      const existingIdx = requests.findIndex(r => r.userId === userId);
-      if (existingIdx !== -1) {
-        const [old] = requests.splice(existingIdx, 1);
-        const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
-        const host = activeParticipants.find(p => p.role === 'host' && p.socketId);
-        if (host?.socketId) io.to(host.socketId).emit('join-request-removed', { socketId: old.socketId });
-      }
-
-      requests.push({ socketId: socket.id, userId, userName, role, timestamp: Date.now() });
-
-      socket.emit('session-state', {
-        sessionId,
-        state: { status: session.status, startedAt: session.startedAt, endedAt: session.endedAt },
-        isSessionActive: isActive,
-      });
-
-      if (isActive) {
-        const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
-        const host = activeParticipants.find(p => p.role === 'host' && p.socketId);
-        if (host?.socketId) {
-          io.to(host.socketId).emit('join-request', { socketId: socket.id, userId, userName, role });
-        }
-      }
-    } catch (error) {
-      logger.error('Error handling join request', { sessionId, error: (error as Error).message });
-      socket.emit('join-rejected', { sessionId, reason: 'Session error' });
-    }
-  });
-
-  socket.on('approve-join-request', async ({ sessionId, socketId }: { sessionId: string; socketId: string }) => {
-    try {
-      if (!(await hostsSession(socket, sessionId))) return;
-
-      const requests = pendingJoinRequests.get(sessionId);
-      const idx = requests?.findIndex(r => r.socketId === socketId);
-      if (idx === undefined || idx === -1) return;
-
-      const [request] = requests!.splice(idx, 1);
-
-      const participant = await Participant.findOne({ sessionId, userId: request.userId, status: { $ne: 'left' } });
-      if (participant) {
-        participant.status = 'connected';
-        participant.approvedAt = new Date();
-        await participant.save();
-      } else {
-        await Participant.create({
-          sessionId, userId: request.userId, name: request.userName, role: request.role,
-          status: 'connected', approvedAt: new Date(), joinedAt: new Date(),
-          isCameraOn: true, isMicOn: true, isScreenSharing: false, isHandRaised: false,
-          connectionQuality: 'good',
-        });
-      }
-
-      io.to(socketId).emit('join-approved', { sessionId });
-    } catch (error) {
-      logger.error('Error approving join request', { sessionId, error: (error as Error).message });
-    }
-  });
-
-  socket.on('reject-join-request', async ({ sessionId, socketId }: { sessionId: string; socketId: string }) => {
-    try {
-      if (!(await hostsSession(socket, sessionId))) return;
-
-      const requests = pendingJoinRequests.get(sessionId);
-      const idx = requests?.findIndex(r => r.socketId === socketId);
-      if (idx === undefined || idx === -1) return;
-      requests!.splice(idx, 1);
-
-      io.to(socketId).emit('join-rejected', { sessionId });
-    } catch (error) {
-      logger.error('Error rejecting join request', { sessionId, error: (error as Error).message });
-    }
-  });
-
   socket.on('join-studio', async (data: JoinStudioData) => {
     const { studioId: sessionId, userName, email, deviceInfo } = data;
     try {
@@ -182,8 +88,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       // claim), so everyone already in the room needs the new producers list: their
       // push-to-talk routing and the "talking to you" chip read it.
       if (stage) {
-        if (role === 'producer') io.to(`studio:${sessionId}`).emit('stage-state', stage);
-        else socket.emit('stage-state', stage);
+        if (role === 'producer') await emitStage(io, stage);
+        else sendStage(socket, stage, role);
         await mirrorStageToRoom(stage);
       }
 
@@ -203,12 +109,6 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
         await SessionStateService.updateSessionStatus(sessionId, 'active');
         io.to(`studio:${sessionId}`).emit('session-started', { sessionId });
 
-        const pending = pendingJoinRequests.get(sessionId);
-        if (pending?.length) {
-          pending.forEach(req => {
-            socket.emit('join-request', { socketId: req.socketId, userId: req.userId, userName: req.userName, role: req.role });
-          });
-        }
       }
 
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
@@ -292,16 +192,6 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
   socket.on('disconnect', async (reason) => {
     logger.debug('Studio participant disconnected', { socketId: socket.id, reason });
     try {
-      pendingJoinRequests.forEach(async (requests, sessionId) => {
-        const idx = requests.findIndex(r => r.socketId === socket.id);
-        if (idx !== -1) {
-          const [request] = requests.splice(idx, 1);
-          const active = await SessionStateService.getActiveParticipants(sessionId);
-          const host = active.find(p => p.role === 'host' && p.socketId);
-          if (host?.socketId) io.to(host.socketId).emit('join-request-removed', { socketId: request.socketId });
-        }
-      });
-
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant || disconnectTimeouts.has(socket.id)) return;
 

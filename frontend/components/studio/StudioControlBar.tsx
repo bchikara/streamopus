@@ -278,7 +278,11 @@ export function LeaveControl(p: LeaveControlProps) {
   const [open, setOpen] = useState(false);
   const leave = async () => {
     setOpen(false);
-    const ok = await confirm({ title: 'Leave this session?', body: 'The session continues without you. Anything you’ve recorded keeps uploading.', confirmLabel: 'Leave', tone: 'neutral' });
+    // The host leaving starts the host-away wait (backend services/hostPresence.ts): a producer keeps the show going, otherwise it ends after a few minutes.
+    const body = p.isHost
+      ? 'A producer here keeps the show running. With no producer, the session ends for everyone if you are not back in a few minutes. Anything you’ve recorded keeps uploading.'
+      : 'The session continues without you. Anything you’ve recorded keeps uploading.';
+    const ok = await confirm({ title: 'Leave this session?', body, confirmLabel: 'Leave', tone: 'neutral' });
     if (ok) { p.leaveSession(); router.push('/dashboard'); }
   };
   const end = async () => {
@@ -291,7 +295,7 @@ export function LeaveControl(p: LeaveControlProps) {
       {dialog}
       <DockButton label={p.isHost ? 'End' : 'Leave'} danger icon={<PhoneOff size={19} />} onClick={p.isHost ? () => setOpen((v) => !v) : () => void leave()} title={p.isHost ? 'Leave or end the session' : 'Leave session'}>
         <Popover open={open} onClose={() => setOpen(false)} align="right">
-          <button type="button" role="menuitem" className={ITEM} onClick={() => void leave()}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">The session continues</span></span></button>
+          <button type="button" role="menuitem" className={ITEM} onClick={() => void leave()}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">Come back within a few minutes</span></span></button>
           <button type="button" role="menuitem" className={`${ITEM} text-[#C42A14]`} onClick={() => void end()}><PhoneOff size={16} /> <span><b className="block font-semibold">End for everyone</b><span className="text-[12px]">Closes the room</span></span></button>
         </Popover>
       </DockButton>

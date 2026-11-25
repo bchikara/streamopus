@@ -52,13 +52,6 @@ export interface SessionStatePayload {
   };
 }
 
-export interface JoinRequestPayload {
-  socketId: string;
-  userId: string;
-  userName: string;
-  role: 'guest' | 'producer';
-}
-
 export interface ParticipantMediaStatePayload {
   socketId: string;
   participantId: string;
@@ -134,10 +127,6 @@ export interface ServerToClientEvents {
   'participant-screen-share-stopped': (payload: ScreenShareStatePayload) => void;
   'participant-reaction': (payload: ReactionPayload) => void;
 
-  'join-request': (payload: JoinRequestPayload) => void;
-  'join-request-removed': (payload: { socketId: string }) => void;
-  'join-approved': (payload: { sessionId: string }) => void;
-  'join-rejected': (payload: { sessionId: string; reason?: string }) => void;
   'join-error': (payload: { sessionId: string; error: string }) => void;
 
   'recording-started': (payload: RecordingStartedPayload) => void;
@@ -158,14 +147,6 @@ export interface ServerToClientEvents {
 
 /** Events the client emits to the server. */
 export interface ClientToServerEvents {
-  'request-join-studio': (payload: {
-    sessionId: string;
-    userId: string;
-    userName: string;
-    role: 'guest' | 'producer';
-  }) => void;
-  'approve-join-request': (payload: { sessionId: string; socketId: string }) => void;
-  'reject-join-request': (payload: { sessionId: string; socketId: string }) => void;
   'check-session-state': (payload: { sessionId: string; userId: string }) => void;
 
   'start-session': (sessionId: string) => void;

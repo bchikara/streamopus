@@ -4,14 +4,6 @@ import SessionStateService from '../../services/SessionStateService';
 
 export const socketToParticipant = new Map<string, string>();
 
-export const pendingJoinRequests = new Map<string, Array<{
-  socketId: string;
-  userId: string;
-  userName: string;
-  role: 'guest' | 'producer';
-  timestamp: number;
-}>>();
-
 export const disconnectTimeouts = new Map<string, {
   participantId: string;
   socketId: string;

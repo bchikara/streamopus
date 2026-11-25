@@ -105,10 +105,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [stageView, setStageView] = useState<StageView>('people');
   const session = useHostSession(sessionId, role);
   const {
-    user, isJoined, error, joinRequests,
+    user, isJoined, error,
     isRecording, recordingDuration, isRecordingTransitioning,
     handleStartRecording, handleStopRecording,
-    handleApproveJoinRequest, handleRejectJoinRequest,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing, toggleCamera, toggleMic: rawToggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare, contextStopScreenShare,
@@ -410,9 +409,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         participants={participants}
         isMicOn={isMicOn}
         isCameraOn={isCameraOn}
-        joinRequests={joinRequests}
-        onApproveRequest={handleApproveJoinRequest}
-        onRejectRequest={handleRejectJoinRequest}
         onInvite={() => setShowInvitePeople(true)}
         onMuteAll={canRun ? () => {
           Array.from(participants.values()).forEach((p) => { if (p.isMicOn && p.role === 'guest') socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
@@ -454,9 +450,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
       <SidebarIconRail
         canRun={canRun}
-        isHost={isHost}
         active={panel}
-        joinRequestCount={joinRequests.length}
         onToggle={togglePanel}
         showScenes={scenes.vis.scenesTab}
       />
