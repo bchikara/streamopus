@@ -138,6 +138,8 @@ test('media bin: folders, sort, rename, remove (refused while used) and adding f
 
     // Remove: refused while this edit uses it, naming the edit; removed once it is out.
     await row('Zulu').getByRole('button', { name: /to the end/ }).click();
+    // Adding fetches the file's details first; until the clip lands the save state still reads "saved".
+    await expect(page.getByTestId('edit-clip')).toHaveCount(2);
     await saved(page);
     await row('Zulu').getByTestId('bin-item-more').click();
     await panel.getByTestId('bin-item-remove').click();
@@ -157,11 +159,11 @@ test('media bin: folders, sort, rename, remove (refused while used) and adding f
     await expect(row('Elsewhere')).toBeVisible();
     await expect(row('Elsewhere').getByTestId('bin-item-more')).toHaveCount(0);
     await row('Elsewhere').getByRole('button', { name: /to the end/ }).click();
+    await expect(page.getByTestId('edit-clip')).toHaveCount(2);
     await saved(page);
     const doc = (await api(page, 'GET', `/api/edits/${editId}`)).body!.edit!.doc as unknown as { sources?: Array<{ id: string }> };
     const elsewhere = (await recordingsOf(page, otherId))[0];
     expect(doc.sources?.map((s) => s.id)).toContain(elsewhere.id);
-    await expect(page.getByTestId('edit-clip')).toHaveCount(2);
     await page.screenshot({ path: test.info().outputPath('bin-other-show.png') });
     // A file of another show is never removed through this show's bin.
     const refused = await api(page, 'DELETE', `/api/edits/${editId}/bin/items/${elsewhere.id}`);
