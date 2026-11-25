@@ -191,7 +191,10 @@ test('transitions: add on a cut, apply to all, change, undo, play across, reload
         await showAt(page, f / 30);
         const shot = `${dir}/p_${f}.png`;
         await page.locator('[data-canvas]').screenshot({ path: shot, animations: 'allow' });
-        const matched = ssim(shot, frameOf(video, f, `${dir}/e_${f}.png`));
+        // Best of the frame and its neighbours: each person's file starts at its own sub-frame offset in the take, so
+        // the paused preview may show the frame either side of the export's grid frame (a synthetic clock that wraps
+        // between them then costs ~0.05 SSIM in the dark of a dip). The 4-frames-off control stays well apart.
+        const matched = Math.max(...[f - 1, f, f + 1].map((n) => ssim(shot, frameOf(video, n, `${dir}/e_${n}.png`))));
         const control = ssim(shot, frameOf(video, f + (k < 8 ? 4 : -4), `${dir}/c_${f}.png`));
         worst = Math.min(worst, matched);
         if (cut.kind !== 'dissolve') worstGap = Math.min(worstGap, matched - control);
