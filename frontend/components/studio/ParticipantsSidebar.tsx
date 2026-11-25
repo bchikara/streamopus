@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Hand, Mic, MicOff, Users, Video, VideoOff, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { HandQueue } from '@/components/studio/HandQueue';
@@ -10,6 +11,7 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, LIST_CARD } from '@/components/ta
 import { PersonUploadTag, useFreshUploads, useUploadingNames } from '@/components/studio/upload/PersonUpload';
 import { useMyUpload } from '@/lib/recording/uploadProgressStore';
 import { toReport, waitingLine, type UploadReport } from '@/lib/recording/uploadProgress';
+import { RoleMenu } from '@/components/studio/roles/RoleMenu';
 
 interface SidebarUser {
   name?: string;
@@ -30,12 +32,14 @@ interface ParticipantsSidebarProps {
   onMuteAll?: () => void;
   /** Host and producers: what guests may do. */
   guestRules?: { rules: GuestCan; onChange: (key: keyof GuestCan, on: boolean) => void; mayUnmute: string[]; onAskUnmute: (userId: string) => void };
+  /** Host only: each person's role menu (Make producer / Make guest). */
+  roleMenu?: { sessionId: string; isRecording: boolean };
 }
 
 /** Row-sized ui.ts buttons; 44 px tall on phones. */
 const SMALL = '!px-3 !py-1 !text-[13px] max-sm:min-h-11';
 
-function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage, upload }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void }; offStage?: boolean; upload?: UploadReport }) {
+function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage, upload, menu }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void }; offStage?: boolean; upload?: UploadReport; menu?: ReactNode }) {
   return (
     <li className="flex items-center gap-3 px-3 py-2.5">
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black text-[14px] font-semibold ${you ? 'bg-[#C7F000]' : 'bg-white'}`}>{name.charAt(0).toUpperCase() || 'G'}</span>
@@ -54,6 +58,7 @@ function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage, uplo
       <span className={`grid h-7 w-7 place-items-center rounded-full ${micOn ? 'text-black' : 'bg-[#FF3B1F] text-white'}`} aria-label={micOn ? 'Mic on' : 'Muted'}>{micOn ? <Mic size={15} /> : <MicOff size={15} />}</span>
       <span className="grid h-7 w-7 place-items-center text-black/60" aria-label={camOn ? 'Camera on' : 'Camera off'}>{camOn ? <Video size={15} /> : <VideoOff size={15} />}</span>
       </>}
+      {menu}
     </li>
   );
 }
@@ -70,6 +75,7 @@ export function ParticipantsSidebar({
   onInvite,
   onMuteAll,
   guestRules,
+  roleMenu,
 }: ParticipantsSidebarProps) {
   // Non-modal: you check who is here while running the show, so the room stays
   // usable. Invite lives in the top bar; it is repeated only in the empty state.
@@ -84,6 +90,9 @@ export function ParticipantsSidebar({
   const myUpload = useMyUpload();
   const uploads = useFreshUploads();
   const waiting = waitingLine(useUploadingNames(participants));
+  const menuFor = (p: StudioParticipant) => roleMenu && (p.role === 'guest' || p.role === 'producer')
+    ? <RoleMenu sessionId={roleMenu.sessionId} userId={p.userId} name={p.userName || 'Guest'} role={p.role} recording={roleMenu.isRecording} />
+    : undefined;
   return (
     <Sheet
       open={isOpen}
@@ -109,7 +118,7 @@ export function ParticipantsSidebar({
         <ul aria-label="In the room" className={LIST_CARD}>
           {!meProducer && <Person you name={myName} sub={user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} upload={toReport(myUpload)} />}
           {people.map((p) => (
-            <Person key={p.userId} name={p.userName || 'Guest'} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} upload={runs ? uploads[p.userId] : undefined}
+            <Person key={p.userId} name={p.userName || 'Guest'} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} upload={runs ? uploads[p.userId] : undefined} menu={menuFor(p)}
               ask={guestRules && !guestRules.rules.unmute && (p.role ?? 'guest') === 'guest' ? { asked: guestRules.mayUnmute.includes(p.userId), onAsk: () => guestRules.onAskUnmute(p.userId) } : undefined} />
           ))}
         </ul>
@@ -119,7 +128,7 @@ export function ParticipantsSidebar({
             <p className="px-1 text-[13px] font-semibold">Not recorded</p>
             <ul className={LIST_CARD}>
               {meProducer && <Person you offStage name={myName} sub="Producer · not recorded" badge="producer" micOn={false} camOn={false} />}
-              {producers.map((p) => <Person key={p.userId} offStage name={p.userName || 'Producer'} sub="Producer · not recorded" badge="producer" micOn={p.isMicOn} camOn={false} />)}
+              {producers.map((p) => <Person key={p.userId} offStage name={p.userName || 'Producer'} sub="Producer · not recorded" badge="producer" micOn={p.isMicOn} camOn={false} menu={menuFor(p)} />)}
             </ul>
           </section>
         )}

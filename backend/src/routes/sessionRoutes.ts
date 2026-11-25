@@ -20,6 +20,7 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { getShow, postShowAction } from '../controllers/showController';
 import { getHostSetups } from '../controllers/hostSetupsController';
 import { getProgram } from '../controllers/programViewController';
+import { getRoles, postRole } from '../controllers/sessionRoleController';
 
 const router = express.Router();
 
@@ -41,6 +42,9 @@ router.post('/:id/invite-links/reset', protect, resetInviteLink);
 router.post('/:id/invites', protect, inviteLimiter, sendInvites);
 router.delete('/:id/invites/:email', protect, inviteLimiter, removeInvite);
 router.post('/:id/check', protect, reportCheck);
+// The host changes someone's seat, guest <-> producer, never while recording.
+router.get('/:id/roles', protect, getRoles);
+router.post('/:id/roles', protect, postRole);
 router.get('/:id/script', protect, getSessionScript);
 router.put('/:id/script', protect, updateSessionScript);
 // GET/PUT /api/sessions/:id/record-program — the "Also save the finished show" switch

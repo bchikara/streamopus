@@ -420,6 +420,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           Array.from(participants.values()).forEach((p) => { if (p.isMicOn && p.role === 'guest') socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
         } : undefined}
         guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
+        roleMenu={isHost ? { sessionId, isRecording } : undefined}
       />
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
       {canRun && (

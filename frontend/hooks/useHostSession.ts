@@ -12,6 +12,7 @@ import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
 import { recordingModeStore } from '@/lib/studio/recordingModeStore';
+import { isRoleReload } from '@/lib/studio/roleReload';
 import { pickTakeStreams } from '@/lib/recording/takeStreams';
 import { leaveWarning } from '@/lib/recording/uploadProgress';
 import { uploadProgressStore } from '@/lib/recording/uploadProgressStore';
@@ -192,7 +193,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     // Same words as the status line (lib/recording/uploadProgress.ts leaveWarning): uploading means keep the tab open.
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       const message = leaveWarning({ role, recording: isRecording, upload: uploadProgressStore.get(), othersHere: participants.size > 0 });
-      if (!message) return;
+      if (!message || isRoleReload()) return;
       e.preventDefault();
       e.returnValue = message;
     };

@@ -93,6 +93,12 @@ export function useStudioParticipantSync({ socket, setParticipants }: UseStudioP
       });
     };
 
+    // The host changed someone's seat (backend services/roleChange.ts); a producer has no camera.
+    const onRoleChanged = (data: { userId?: string; role?: StudioRole }) => {
+      if (!data.userId || (data.role !== 'producer' && data.role !== 'guest')) return;
+      updateByUserId({ socketId: '', participantId: '', userId: data.userId },data.role === 'producer' ? { role: data.role, isCameraOn: false, isScreenSharing: false } : { role: data.role });
+    };
+
     const onParticipantLeft = (data: ParticipantLeftPayload) => {
       // Only remove on permanent leaves. Temporary disconnects are tracked by the
       // backend grace-period timer; LiveKit shows the participant as reconnecting
@@ -110,6 +116,7 @@ export function useStudioParticipantSync({ socket, setParticipants }: UseStudioP
     socket.on('participant-joined', onParticipantJoined);
     socket.on('existing-participants', onExistingParticipants);
     socket.on('participant-left', onParticipantLeft);
+    socket.on('participant-role', onRoleChanged);
     socket.on('participant-camera-changed', onCameraChanged);
     socket.on('participant-mic-changed', onMicChanged);
     socket.on('participant-raise-hand-changed', onHandRaised);
@@ -120,6 +127,7 @@ export function useStudioParticipantSync({ socket, setParticipants }: UseStudioP
       socket.off('participant-joined', onParticipantJoined);
       socket.off('existing-participants', onExistingParticipants);
       socket.off('participant-left', onParticipantLeft);
+      socket.off('participant-role', onRoleChanged);
       socket.off('participant-camera-changed', onCameraChanged);
       socket.off('participant-mic-changed', onMicChanged);
       socket.off('participant-raise-hand-changed', onHandRaised);
