@@ -1,11 +1,11 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Edit } from '../models/Project';
 import { Track } from '../models/Track';
 import { ownedRecording } from '../services/editSource';
 import { inputLink } from '../services/export/storage';
 import { MAX_SYNC_FILES, syncAngleFiles } from '../services/multitrack/angleSync';
 import { logger } from '../utils/logger';
+import { editFor } from '../services/workspaceAccess';
 
 /** People syncing right now: one sync at a time per person (each decodes several files). */
 const running = new Set<string>();
@@ -42,7 +42,7 @@ export const syncAngles = async (req: Request, res: Response): Promise<void> => 
   if (running.has(userId)) { res.status(429).json({ success: false, message: 'A sync is still running. Wait for it to finish.' }); return; }
   running.add(userId);
   try {
-    const edit = await Edit.findOne({ _id: req.params.id, userId }).select('_id').lean();
+    const edit = await editFor<{ _id: unknown }>(req.params.id, userId, 'edit', '_id');
     const tracks = edit ? await ownedTracks([reference, ...files], userId) : null;
     if (!tracks) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     const keyOf = new Map(tracks.map((t) => [String(t._id), t.s3Key]));

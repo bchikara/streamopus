@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { Clip, type IClip } from '../models/Clip';
-import { Project, Recording } from '../models/Project';
+import { Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { addClipRenderJob } from '../queues/clipRenderQueue';
 import { effectiveClip, textBetween, validateRange } from '../services/clipAdjustService';
@@ -10,6 +10,7 @@ import { sanitizeAudiogram, type AudiogramStyle } from '../utils/audiogram';
 import { DEFAULT_TARGETS, clipMaxSec } from '../utils/platformFormats';
 import { present } from './clipAdjustController';
 import { logger } from '../utils/logger';
+import { canInProject } from '../services/workspaceAccess';
 
 /**
  * Audiograms (utils/audiogram): a clip row with `kind: 'audiogram'`, so it is
@@ -28,7 +29,7 @@ const FIRST_PART_SEC = 30;
 async function ownedRecording(recordingId: string, userId: string): Promise<{ _id: unknown; projectId: unknown; duration?: number } | null> {
   const rec = await Recording.findById(recordingId).select('projectId duration').lean<{ _id: unknown; projectId: unknown; duration?: number }>();
   if (!rec) return null;
-  return (await Project.exists({ _id: rec.projectId, userId })) ? rec : null;
+  return (await canInProject(userId, rec.projectId, 'edit')) ? rec : null;
 }
 
 /** How long the take is: its stored length, else the transcript's. */

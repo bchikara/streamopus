@@ -13,6 +13,7 @@ import { NotificationBell } from './NotificationBell';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { FOCUS, FOCUS_INSET } from '../ui';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 /**
  * The bar above every place outside the studio. Three places, not a menu of
@@ -30,8 +31,9 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch?: () =>
   return (
     <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
-        <div className="flex min-w-0 items-center gap-4 sm:gap-8">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-6">
           <Link href="/" aria-label="Cue home" className={`rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
+          <WorkspaceSwitcher />
           <nav aria-label="Studio" className="flex items-center gap-3.5 text-[14px] text-[#4A4E55] sm:gap-6 sm:text-[15px]">
             {link('today', '/dashboard', 'Today')}
             {link('library', '/dashboard/library', 'Library')}

@@ -1,7 +1,7 @@
 import { editedLength, type ClipTiming } from '../utils/clipTime';
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Edit, Export, Project } from '../models/Project';
+import { Export } from '../models/Project';
 import { enqueueExport } from '../queues/editExportQueue';
 import { buildEditSource, ownedRecording } from '../services/editSource';
 import { addedSources, sanitizeForTake } from '../services/editSources';
@@ -17,6 +17,8 @@ import { chaptersFileName, contentDisposition, podcastChapters, PODCAST_CHAPTERS
 import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
 import type { EditDoc } from '../utils/editSchema';
+import { actionFor, editFor, exportFor } from '../services/workspaceAccess';
+import type { WorkspaceAction } from '../utils/workspaceRoles';
 
 /**
  * The editor's exports over REST (owner only): start one, follow it, download
@@ -39,19 +41,11 @@ const userIdOf = (req: Request) => String(req.user?.userId);
 const validId = (v: unknown): v is string => typeof v === 'string' && mongoose.Types.ObjectId.isValid(v);
 const oneOf = <T extends string>(v: unknown, options: readonly T[]): T | null => (options.includes(v as T) ? (v as T) : null);
 
-async function ownedEdit(id: unknown, userId: string): Promise<EditLean | null> {
-  if (!validId(id) || !validId(userId)) return null;
-  return Edit.findOne({ _id: id, userId }).lean<EditLean>();
-}
+/** The edit when the caller may do `action` in its show's workspace (services/workspaceAccess.ts). */
+const ownedEdit = (id: unknown, userId: string, action: WorkspaceAction): Promise<EditLean | null> => editFor<EditLean>(id, userId, action);
 
-/** The caller's export, or null. An export from before exports had an owner counts as theirs when its show is. */
-async function ownedExport(id: unknown, userId: string, withDoc = false): Promise<ExportRow | null> {
-  if (!validId(id) || !validId(userId)) return null;
-  const row = await Export.findById(id).select(withDoc ? {} : '-doc').lean<ExportRow>();
-  if (!row) return null;
-  if (row.userId) return String(row.userId) === userId ? row : null;
-  return (await Project.exists({ _id: row.projectId, userId })) ? row : null;
-}
+/** The export when the caller may do `action` in its show's workspace; exports are shared with the show like its edits. */
+const ownedExport = (id: unknown, userId: string, action: WorkspaceAction, withDoc = false): Promise<ExportRow | null> => exportFor<ExportRow>(id, userId, action, withDoc);
 
 interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'mov' | 'webm' | 'wav' | 'mp3' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml' }
 
@@ -83,8 +77,8 @@ function asked(body: Record<string, unknown>): Asked | string {
 export const createExport = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = userIdOf(req);
-    const edit = await ownedEdit(req.params.id, userId);
-    const recording = edit && await ownedRecording(String(edit.recordingId), userId);
+    const edit = await ownedEdit(req.params.id, userId, actionFor(req));
+    const recording = edit && await ownedRecording(String(edit.recordingId), userId, actionFor(req));
     if (!edit || !recording) { notFound(res); return; }
     const want = asked((req.body ?? {}) as Record<string, unknown>);
     if (typeof want === 'string') { res.status(400).json({ success: false, message: want }); return; }
@@ -136,8 +130,8 @@ async function sharpness(sources: PlanSource[], doc: EditDoc) {
 export const getExportSharpness = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = userIdOf(req);
-    const edit = await ownedEdit(req.params.id, userId);
-    const recording = edit && await ownedRecording(String(edit.recordingId), userId);
+    const edit = await ownedEdit(req.params.id, userId, actionFor(req));
+    const recording = edit && await ownedRecording(String(edit.recordingId), userId, actionFor(req));
     if (!edit || !recording) { notFound(res); return; }
     const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
@@ -197,9 +191,9 @@ async function insertExport(userId: string, edit: EditLean, doc: unknown, want: 
 /** GET /api/edits/:id/exports: the edit's exports, newest first. */
 export const listExports = async (req: Request, res: Response): Promise<void> => {
   try {
-    const edit = await ownedEdit(req.params.id, userIdOf(req));
+    const edit = await ownedEdit(req.params.id, userIdOf(req), actionFor(req));
     if (!edit) { notFound(res); return; }
-    const rows = await Export.find({ editId: edit._id, userId: userIdOf(req) }).select('-doc').sort({ createdAt: -1 }).limit(LIST_LIMIT).lean<ExportRow[]>();
+    const rows = await Export.find({ editId: edit._id }).select('-doc').sort({ createdAt: -1 }).limit(LIST_LIMIT).lean<ExportRow[]>();
     res.json({ success: true, exports: rows.map(viewOf) });
   } catch (error) {
     logger.error('listExports failed', error as Error);
@@ -210,7 +204,7 @@ export const listExports = async (req: Request, res: Response): Promise<void> =>
 /** GET /api/exports/:id: one export's state. */
 export const getExport = async (req: Request, res: Response): Promise<void> => {
   try {
-    const row = await ownedExport(req.params.id, userIdOf(req));
+    const row = await ownedExport(req.params.id, userIdOf(req), actionFor(req));
     if (!row) { notFound(res); return; }
     res.json({ success: true, export: viewOf(row) });
   } catch (error) {
@@ -227,7 +221,7 @@ export const getExport = async (req: Request, res: Response): Promise<void> => {
  */
 export const downloadExport = async (req: Request, res: Response): Promise<void> => {
   try {
-    const row = await ownedExport(req.params.id, userIdOf(req));
+    const row = await ownedExport(req.params.id, userIdOf(req), actionFor(req));
     if (!row) { notFound(res); return; }
     const files = row.files ?? [];
     if (statusOf(row) !== 'ready' || files.length === 0) { res.status(409).json({ success: false, message: 'This export is not ready yet.' }); return; }
@@ -253,7 +247,7 @@ export const downloadExport = async (req: Request, res: Response): Promise<void>
  */
 export const downloadExportChapters = async (req: Request, res: Response): Promise<void> => {
   try {
-    const row = await ownedExport(req.params.id, userIdOf(req));
+    const row = await ownedExport(req.params.id, userIdOf(req), actionFor(req));
     if (!row) { notFound(res); return; }
     if (statusOf(row) !== 'ready' || !row.chapters?.length) { res.status(409).json({ success: false, message: 'This export has no chapters.' }); return; }
     const fileName = row.files?.[0]?.name ?? `${row.name}.${row.format}`;
@@ -270,10 +264,10 @@ export const downloadExportChapters = async (req: Request, res: Response): Promi
 /** POST /api/exports/:id/cancel: stop an export that is waiting or rendering. Cancelling one that already ended changes nothing. */
 export const cancelExportRequest = async (req: Request, res: Response): Promise<void> => {
   try {
-    const row = await ownedExport(req.params.id, userIdOf(req));
+    const row = await ownedExport(req.params.id, userIdOf(req), actionFor(req));
     if (!row) { notFound(res); return; }
     const cancelled = await cancelExport(String(row._id));
-    res.json({ success: true, export: viewOf(cancelled ?? ((await ownedExport(req.params.id, userIdOf(req))) ?? row)) });
+    res.json({ success: true, export: viewOf(cancelled ?? ((await ownedExport(req.params.id, userIdOf(req), actionFor(req))) ?? row)) });
   } catch (error) {
     logger.error('cancelExport failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not cancel the export' });
@@ -283,7 +277,7 @@ export const cancelExportRequest = async (req: Request, res: Response): Promise<
 /** DELETE /api/exports/:id: remove an export and its stored files (stopping it first when it is still rendering). */
 export const deleteExport = async (req: Request, res: Response): Promise<void> => {
   try {
-    const row = await ownedExport(req.params.id, userIdOf(req));
+    const row = await ownedExport(req.params.id, userIdOf(req), actionFor(req));
     if (!row) { res.status(404).json({ success: false, message: 'Export not found' }); return; }
     await purgeExports({ _id: row._id });
     res.status(200).json({ success: true, message: 'Export deleted successfully' });

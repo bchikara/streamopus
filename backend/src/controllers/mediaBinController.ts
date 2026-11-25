@@ -7,6 +7,7 @@ import { isUpload, usedMessage } from '../services/mediaBin/rules';
 import { removeRecording } from '../services/recordingDelete';
 import { logger } from '../utils/logger';
 import { takeOf } from './editSourceController';
+import { actionFor } from '../services/workspaceAccess';
 
 /**
  * The editor's media bin over REST, beyond adding (editSourceController.ts): the show's folders, renaming and
@@ -28,7 +29,7 @@ const isRefusal = (v: unknown): v is Refusal => typeof v === 'object' && v !== n
 function withTake(name: string, fail: string, run: (req: Request, res: Response, take: NonNullable<Awaited<ReturnType<typeof takeOf>>>) => Promise<void>) {
   return async (req: Request, res: Response): Promise<void> => {
     try {
-      const take = await takeOf(req.params.id, userIdOf(req));
+      const take = await takeOf(req.params.id, userIdOf(req), actionFor(req));
       if (!take) { notFound(res); return; }
       await run(req, res, take);
     } catch (error) {
@@ -104,7 +105,7 @@ export const removeBinItem = withTake('removeBinItem', 'Could not remove it', as
   if (!isUpload(item)) { res.status(409).json({ success: false, message: 'Takes recorded in the studio are deleted from the Library.' }); return; }
   const using = await editsUsing(userId, item._id);
   if (using.length > 0) { res.status(409).json({ success: false, code: 'in-use', message: usedMessage(item.name, using), edits: using }); return; }
-  const [recording, project] = await Promise.all([Recording.findById(item._id), Project.findOne({ _id: take.projectId, userId })]);
+  const [recording, project] = await Promise.all([Recording.findById(item._id), Project.findById(take.projectId)]);
   if (!recording || !project) { notFound(res); return; }
   // The Library's delete: files, edits made from it, exports, and its place in any folder (recordingPurge.ts).
   const purged = await removeRecording(recording, project);

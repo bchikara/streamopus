@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Edit } from '../models/Project';
 import { EditVersion } from '../models/EditVersion';
 import { ownedRecording } from '../services/editSource';
 import { sanitizeForTake } from '../services/editSources';
@@ -9,6 +8,8 @@ import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
 import { type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
+import { actionFor, editFor } from '../services/workspaceAccess';
+import type { WorkspaceAction } from '../utils/workspaceRoles';
 
 /**
  * Versions of an edit over REST, owner only (services/editVersions.ts).
@@ -27,10 +28,8 @@ const notFound = (res: Response) => { res.status(404).json({ success: false, mes
 const oid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{24}$/i.test(v);
 const cleanName = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, MAX_NAME) : '');
 
-async function ownedEdit(id: unknown, userId: string): Promise<EditLean | null> {
-  if (!oid(id) || !oid(userId)) return null;
-  return Edit.findOne({ _id: id, userId }).select('userId recordingId timeline name').lean<EditLean>();
-}
+/** The edit when the caller may do `action` in its show's workspace (services/workspaceAccess.ts). */
+const ownedEdit = (id: unknown, userId: string, action: WorkspaceAction): Promise<EditLean | null> => (oid(id) ? editFor<EditLean>(id, userId, action, 'userId recordingId timeline name') : Promise.resolve(null));
 const ownedVersion = (edit: EditLean, vid: unknown) => (oid(vid) ? EditVersion.findOne({ _id: vid, editId: edit._id }).lean<VersionLean>() : Promise.resolve(null));
 const docOf = (v: unknown): EditDoc => ({ ...(v as EditDoc), people: (v as EditDoc).people ?? {} });
 const summary = (v: VersionLean, currentHash: string) => ({
@@ -42,7 +41,7 @@ async function cleaned(edit: EditLean, raw: unknown, userId: string): Promise<Ed
   const recording = await ownedRecording(String(edit.recordingId), userId);
   if (!recording) return null;
   const clean = await sanitizeForTake(raw, recording);
-  return clean.ok ? keepOwnSounds(clean.doc, userId) : null;
+  return clean.ok ? keepOwnSounds(clean.doc, userId, edit.userId ? String(edit.userId) : undefined) : null;
 }
 
 function fail(res: Response, what: string, error: unknown): void {
@@ -53,7 +52,7 @@ function fail(res: Response, what: string, error: unknown): void {
 /** GET /api/edits/:id/versions: newest first, without their documents. `current`: same document as the edit now. */
 export const listVersions = async (req: Request, res: Response): Promise<void> => {
   try {
-    const edit = await ownedEdit(req.params.id, userIdOf(req));
+    const edit = await ownedEdit(req.params.id, userIdOf(req), actionFor(req));
     if (!edit) { notFound(res); return; }
     const rows = await EditVersion.find({ editId: edit._id }).select('-doc').sort({ createdAt: -1 }).limit(300).lean<VersionLean[]>();
     const hash = docHashOf(docOf(edit.timeline));
@@ -64,7 +63,7 @@ export const listVersions = async (req: Request, res: Response): Promise<void> =
 /** GET /api/edits/:id/versions/:vid: one version with its document (for the preview of what differs). */
 export const getVersion = async (req: Request, res: Response): Promise<void> => {
   try {
-    const edit = await ownedEdit(req.params.id, userIdOf(req));
+    const edit = await ownedEdit(req.params.id, userIdOf(req), actionFor(req));
     const v = edit && await ownedVersion(edit, req.params.vid);
     if (!edit || !v) { notFound(res); return; }
     res.json({ success: true, version: { ...summary(v, docHashOf(docOf(edit.timeline))), doc: docOf(v.doc) } });
@@ -80,7 +79,7 @@ export const createVersion = async (req: Request, res: Response): Promise<void> 
   try {
     const userId = userIdOf(req);
     const body = (req.body ?? {}) as { name?: unknown; auto?: unknown; doc?: unknown };
-    const edit = await ownedEdit(req.params.id, userId);
+    const edit = await ownedEdit(req.params.id, userId, actionFor(req));
     if (!edit) { notFound(res); return; }
     const auto = body.auto === true;
     const name = cleanName(body.name);
@@ -101,7 +100,7 @@ export const renameVersion = async (req: Request, res: Response): Promise<void> 
   try {
     const name = cleanName((req.body as { name?: unknown } | undefined)?.name);
     if (!name) { res.status(400).json({ success: false, message: 'Give the version a name.' }); return; }
-    const edit = await ownedEdit(req.params.id, userIdOf(req));
+    const edit = await ownedEdit(req.params.id, userIdOf(req), actionFor(req));
     if (!edit || !oid(req.params.vid)) { notFound(res); return; }
     const v = await EditVersion.findOneAndUpdate({ _id: req.params.vid, editId: edit._id }, { $set: { name, auto: false } }, { new: true }).select('-doc').lean<VersionLean>();
     if (!v) { notFound(res); return; }
@@ -112,7 +111,7 @@ export const renameVersion = async (req: Request, res: Response): Promise<void> 
 /** DELETE /api/edits/:id/versions/:vid */
 export const deleteVersion = async (req: Request, res: Response): Promise<void> => {
   try {
-    const edit = await ownedEdit(req.params.id, userIdOf(req));
+    const edit = await ownedEdit(req.params.id, userIdOf(req), actionFor(req));
     if (!edit || !oid(req.params.vid)) { notFound(res); return; }
     const gone = await EditVersion.deleteOne({ _id: req.params.vid, editId: edit._id });
     if (gone.deletedCount === 0) { notFound(res); return; }
@@ -128,7 +127,7 @@ export const deleteVersion = async (req: Request, res: Response): Promise<void> 
 export const restoreVersion = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = userIdOf(req);
-    const edit = await ownedEdit(req.params.id, userId);
+    const edit = await ownedEdit(req.params.id, userId, actionFor(req));
     const v = edit && await ownedVersion(edit, req.params.vid);
     if (!edit || !v) { notFound(res); return; }
     const doc = await cleaned(edit, v.doc, userId);

@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { deleteUploadedFile, getUploadedFileInfo } from '../services/uploadService';
-import { Recording, Project } from '../models/Project';
+import { Recording } from '../models/Project';
+import { canInProject } from '../services/workspaceAccess';
+import type { WorkspaceAction } from '../utils/workspaceRoles';
 import path from 'path';
 import fs from 'fs';
 import { R2FileManager } from '../services/r2Service';
@@ -11,11 +13,8 @@ import { admitFile, tooLarge } from '../services/media/admit';
 import { createRecordingFromFile } from '../services/uploadRecordingService';
 import { attachFile, parseSlot, slotOpen } from '../services/multitrack/multitrackImport';
 
-/** Track files are reachable only by the owner of the project they belong to. */
-async function ownsRecordingProject(projectId: unknown, userId: string): Promise<boolean> {
-  const project = await Project.findById(projectId).select('userId');
-  return Boolean(project && String(project.userId) === String(userId));
-}
+/** Track files are reachable only by the project's workspace (services/workspaceAccess.ts). */
+const ownsRecordingProject = (projectId: unknown, userId: string, action: WorkspaceAction = 'edit'): Promise<boolean> => canInProject(userId, projectId, action);
 
 export class UploadController {
   /**
@@ -102,7 +101,7 @@ export class UploadController {
 
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'File not found' }); return; }
-      if (!(await ownsRecordingProject(recording.projectId, userId))) { res.status(403).json({ error: 'Not your file' }); return; }
+      if (!(await ownsRecordingProject(recording.projectId, userId, 'view'))) { res.status(403).json({ error: 'Not your file' }); return; }
 
       const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }
@@ -125,7 +124,7 @@ export class UploadController {
 
       const recording = await Recording.findOne({ 'tracks.id': trackId });
       if (!recording) { res.status(404).json({ error: 'Track not found' }); return; }
-      if (!(await ownsRecordingProject(recording.projectId, userId))) { res.status(403).json({ error: 'Not your file' }); return; }
+      if (!(await ownsRecordingProject(recording.projectId, userId, 'view'))) { res.status(403).json({ error: 'Not your file' }); return; }
 
       const track = recording.tracks.find((t) => t.id === trackId);
       if (!track) { res.status(404).json({ error: 'Track not found' }); return; }

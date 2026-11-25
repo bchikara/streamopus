@@ -1,10 +1,11 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Project, Recording } from '../models/Project';
+import { Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { TranslationService } from '../services/translationService';
 import { logger } from '../utils/logger';
 import { SPEECH_UNAVAILABLE, translationAvailable } from '../services/speechServices';
+import { actionFor, canInProject } from '../services/workspaceAccess';
 import Marker from '../models/Marker';
 import { FILLER_LANGS, findFillers } from '../utils/cleanupDetect';
 
@@ -20,7 +21,7 @@ async function ownedRecording(req: Request) {
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
   const recording = await Recording.findById(id).select('projectId transcriptStatus tempRecordingId duration prep.transcript prep.transcriptNote');
-  if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) return null;
+  if (!recording || !(await canInProject(String(req.user?.userId), recording.projectId, actionFor(req)))) return null;
   return recording;
 }
 

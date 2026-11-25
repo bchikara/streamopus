@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
-import { Project, Recording } from '../models/Project';
+import { Recording } from '../models/Project';
 import { isUpload } from './mediaBin/rules';
 import { buildEditSource, sourceDuration, type EditSource, type OwnedRecording } from './editSource';
 import { sanitizeEditDoc, type EditDoc, type EditSourceRef, type SanitizedEdit } from '../utils/editSchema';
+import { sameWorkspaceShows } from './workspaceAccess';
 
 /**
  * The other takes and added files an edit plays from (EditDoc.sources), and
@@ -23,11 +24,9 @@ const RECORDING_FIELDS = 'projectId sessionId name duration audioOnly transcript
 const validIds = (ids: unknown[]): string[] => Array.from(new Set(ids.filter((x): x is string => typeof x === 'string' && mongoose.Types.ObjectId.isValid(x)))).slice(0, 60);
 const editable = (r: RecordingLean) => !r.prep || r.prep.editable === true;
 
-/** Every show of the account that owns the take's show (the take's own show first). */
+/** Every show of the workspace the take's show is in (the take's own show first; services/workspaceAccess.ts). */
 export async function ownerShows(main: Pick<OwnedRecording, 'projectId'>): Promise<mongoose.Types.ObjectId[]> {
-  const show = await Project.findById(main.projectId).select('userId').lean<{ userId: mongoose.Types.ObjectId }>();
-  if (!show) return [main.projectId];
-  const all = await Project.find({ userId: show.userId }).distinct('_id') as mongoose.Types.ObjectId[];
+  const all = await sameWorkspaceShows(main.projectId);
   return [main.projectId, ...all.filter((id) => String(id) !== String(main.projectId))];
 }
 

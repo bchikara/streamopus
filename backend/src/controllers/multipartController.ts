@@ -7,7 +7,7 @@ import { deleteObject, getPresignedDownloadUrl } from '../services/r2Service';
 import { admitFile, tooLarge } from '../services/media/admit';
 import { canUploadTo, findSessionRole } from '../services/sessionAccess';
 import { refuseStorage } from '../services/usage';
-import Project from '../models/Project';
+import { canInProject } from '../services/workspaceAccess';
 import { logger } from '../utils/logger';
 import { cleanFingerprint, cleanPartSize } from '../services/multipartResume/resumable';
 import { listOpenUploads } from '../services/multipartResume/openUploads';
@@ -67,7 +67,7 @@ export const initiate = handle(async (req) => {
   }
   // Someone else's show (a guest's own camera and mic in the host's session):
   // only take segments, never whole recordings added to the host's Library.
-  const ownsShow = Boolean(input.projectId) && Boolean(await Project.exists({ _id: input.projectId, userId: me(req) }));
+  const ownsShow = Boolean(input.projectId) && await canInProject(me(req), input.projectId, 'edit');
   const isTakeSegment = Boolean(input.sessionId && input.recordingClientId && input.streamType) && Number.isInteger(Number(input.segmentIndex));
   if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
   // One file of several imported together: only into an empty slot of a take in this person's show.

@@ -60,6 +60,7 @@ import notificationRoutes from './routes/notificationRoutes';
 import commentRoutes from './routes/commentRoutes';
 import shareRoutes from './routes/shareRoutes';
 import reviewRoutes from './routes/reviewRoutes';
+import workspaceRoutes from './routes/workspaceRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -196,6 +197,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/comments', commentRoutes);
   app.use('/api/shares', shareRoutes);
   app.use('/api/review', reviewRoutes);
+  app.use('/api/workspaces', workspaceRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.

@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Project, Recording } from '../models/Project';
+import { Recording } from '../models/Project';
 import { Transcript, type ITranscript } from '../models/Transcript';
 import { logger } from '../utils/logger';
+import { actionFor, canInProject } from '../services/workspaceAccess';
 import { applySpeakerChange, cleanSpeakerList, readSpeakerChange, speakerLabels, type SpeakerEntry } from '../utils/speakerNames';
 
 /**
@@ -51,7 +52,7 @@ export function readChanges(body: unknown): Change[] | string {
 async function ownedTranscript(req: Request): Promise<ITranscript | null> {
   const id = req.params.id;
   const recording = mongoose.Types.ObjectId.isValid(id) ? await Recording.findById(id).select('projectId') : null;
-  const owned = recording && (await Project.exists({ _id: recording.projectId, userId: req.user?.userId }));
+  const owned = recording && (await canInProject(String(req.user?.userId), recording.projectId, actionFor(req)));
   return owned ? Transcript.findOne({ recordingId: recording._id }) : null;
 }
 

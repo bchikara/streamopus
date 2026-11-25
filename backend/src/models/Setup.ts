@@ -26,6 +26,8 @@ export const defaultFormat = (platform: string): 'landscape' | 'portrait' => (pl
 
 export interface ISetup extends Document {
   userId: mongoose.Types.ObjectId;
+  /** The team workspace it is in; absent: its maker's personal workspace. */
+  workspaceId?: mongoose.Types.ObjectId;
   name: string;
   isDefault: boolean;
   quality: '720p' | '1080p';
@@ -56,6 +58,7 @@ const DestinationSchema = new Schema<ISetupDestination>({
 
 const SetupSchema = new Schema<ISetup>({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true },
   name: { type: String, required: true, trim: true, maxlength: 60 },
   isDefault: { type: Boolean, default: false },
   quality: { type: String, enum: ['720p', '1080p'], default: '1080p' },

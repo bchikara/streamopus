@@ -3,6 +3,7 @@ import { Project, Recording, type IRecording } from '../../models/Project';
 import type { IMultitrack, IMultitrackFile, MultitrackRole } from '../../models/Multitrack';
 import type { MediaProbe } from '../media/probe';
 import { logger } from '../../utils/logger';
+import { canInProject } from '../workspaceAccess';
 import { enqueueMultitrack } from '../../queues/multitrackSyncQueue';
 
 /**
@@ -83,7 +84,7 @@ export async function slotOpen(userId: string, recordingId: string, slot: number
   const rec = await Recording.findById(recordingId).select('projectId multitrack.state multitrack.files').lean<{ projectId: mongoose.Types.ObjectId; multitrack?: IMultitrack }>();
   const file = rec?.multitrack?.files?.[slot];
   if (!rec || !file || file.r2Key || rec.multitrack?.state !== 'uploading') return false;
-  return Boolean(await Project.exists({ _id: rec.projectId, userId }));
+  return canInProject(userId, rec.projectId, 'edit');
 }
 
 /**

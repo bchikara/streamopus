@@ -21,6 +21,7 @@ import { deleteVersions } from './editVersions';
 import { deleteSoundFiles } from './soundLibrary';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
+import { releaseWorkspaces } from './workspaceCleanup';
 import { logger } from '../utils/logger';
 import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
@@ -66,6 +67,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   if (!user) return null;
   const uid = new mongoose.Types.ObjectId(userId);
 
+  // Work made in other people's teams stays with them; teams this account owns pass on.
+  await releaseWorkspaces(userId);
   const projects = await Project.find({ userId: uid }).select('_id');
   for (const p of projects) await deleteProjectWithContents(String(p._id), userId);
 

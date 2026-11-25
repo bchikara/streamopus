@@ -1,6 +1,7 @@
 import { MultipartUpload } from '../../models/MultipartUpload';
 import Project from '../../models/Project';
 import { openUploadQuery, toResumable, type OpenUploadDoc, type ResumableUpload } from './resumable';
+import { canInProject } from '../workspaceAccess';
 
 /**
  * One person's added files whose upload stopped part way (tab closed, network
@@ -15,7 +16,9 @@ export async function listOpenUploads(userId: string, now = Date.now()): Promise
     .lean<OpenUploadDoc[]>();
   if (!docs.length) return [];
   const ids = Array.from(new Set(docs.map((d) => String(d.projectId))));
-  const projects = await Project.find({ _id: { $in: ids }, userId }).select('name').lean<Array<{ _id: unknown; name: string }>>();
+  const allowed: string[] = [];
+  for (const id of ids) if (await canInProject(userId, id, 'edit')) allowed.push(id);
+  const projects = await Project.find({ _id: { $in: allowed } }).select('name').lean<Array<{ _id: unknown; name: string }>>();
   const names = new Map(projects.map((p) => [String(p._id), p.name]));
   // A show deleted (or no longer theirs) since: nothing to resume into.
   return docs.filter((d) => names.has(String(d.projectId))).map((d) => toResumable(d, names));
