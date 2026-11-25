@@ -84,6 +84,8 @@ export interface TakeAssemblyJob {
   startedAt?: number;
   /** The take was started in audio-only mode: no picture is kept, whatever the client uploaded. */
   audioOnly?: boolean;
+  /** Where the take was paused, on its finished timeline (utils/takePauses.ts); stored on the Recording. */
+  pauses?: Array<{ atSec: number; durationSec: number }>;
 }
 
 export interface ClipRenderJob {

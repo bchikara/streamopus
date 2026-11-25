@@ -13,6 +13,7 @@ import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import type { LiveStatus } from '@/hooks/useLiveStatus';
 import { crewStatus, PRODUCER_NOTE, type StatusTone } from '@/lib/studio/statusLine';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
+import { useTakeControl } from '@/lib/studio/takeControlStore';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
 
 /**
@@ -38,6 +39,8 @@ function useSince(startedAt: number | null): number | null {
 const DOT: Record<StatusTone, string> = {
   recording: 'h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]',
   live: 'h-2.5 w-2.5 animate-pulse rounded-full bg-black',
+  // Paused: two still bars, no pulse (the take is held, nothing is wrong).
+  paused: 'h-2.5 w-2.5 rounded-[2px] border-x-[3px] border-black bg-transparent',
   idle: 'h-2 w-2 rounded-full bg-black/25',
 };
 
@@ -50,6 +53,7 @@ const DOT: Record<StatusTone, string> = {
 function StatusLine({ roomRecording, durationMs, live, producer }: { roomRecording: boolean; durationMs: number; live: LiveStatus; producer: boolean }) {
   const health = useCaptureHealth();
   const audioOnly = useAudioOnly();
+  const { paused } = useTakeControl();
   // After a take, your own upload replaces the idle line until it is safe to close (components/studio/upload/MyUploadLine.tsx).
   const upload = useMyUpload();
   // Mid-take only offline or low storage is said (recording carries on); after it, the upload itself.
@@ -61,7 +65,7 @@ function StatusLine({ roomRecording, durationMs, live, producer }: { roomRecordi
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
   if (save && !roomRecording && (save.tone === 'failed' || !live.live)) return <MyUploadLine />;
-  const st = crewStatus({ recording: roomRecording, recordingMs: durationMs, live: live.live, platforms: live.platforms, liveMs, audioOnly });
+  const st = crewStatus({ recording: roomRecording, recordingMs: durationMs, live: live.live, platforms: live.platforms, liveMs, audioOnly, paused });
   const text = roomRecording && health.state === 'starting' ? 'Starting to record…' : st.text;
   const line = (
     <span role="status" className={`inline-flex min-w-0 items-center gap-2 text-[14px] tabular-nums ${st.tone === 'idle' ? 'text-[#4A4E55]' : 'font-medium'}`}>

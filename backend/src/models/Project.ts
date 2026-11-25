@@ -112,6 +112,8 @@ export interface IRecording extends Document {
   // Recording timestamps
   recordingStartedAt?: Date;
   recordingEndedAt?: Date;
+  /** Where the host paused the take, on its finished timeline (utils/takePauses.ts); the paused stretch is not in it. */
+  pauses?: Array<{ atSec: number; durationSec: number }>;
 
   createdAt: Date;
   updatedAt: Date;
@@ -375,6 +377,7 @@ const RecordingSchema = new Schema<IRecording>(
     recordingEndedAt: {
       type: Date,
     },
+    pauses: { type: [{ _id: false, atSec: Number, durationSec: Number }], default: undefined },
   },
   {
     timestamps: true,

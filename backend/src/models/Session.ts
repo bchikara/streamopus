@@ -52,6 +52,13 @@ export interface ISession extends Document {
   audioOnly?: boolean;
   /** Takes started while audio only was on; their uploads are held to it even if the switch changes later. */
   audioOnlyTakeIds?: string[];
+  /** The 3-2-1 before a take, shown to everyone; endsAt is when recording starts (services/takeControl.ts). */
+  recordingCountdown?: { endsAt: Date; seconds: number };
+  /** The running take is paused since this moment; its earlier pauses are in recordingPauses. */
+  recordingPausedAt?: Date;
+  recordingPauses?: Array<{ from: Date; to: Date }>;
+  /** Finished takes' pauses as cuts on their timeline, kept until the take is assembled (bounded). */
+  takePauses?: Array<{ takeId: string; cuts: Array<{ atSec: number; durationSec: number }> }>;
   /** The server recording of the program for the take being recorded (services/programRecording.ts). */
   programRecording?: { egressId: string; recordingId: string; key: string; startedAt: Date };
 
@@ -265,6 +272,10 @@ const SessionSchema = new Schema<ISession>(
     recordProgram: { type: Boolean, default: false },
     audioOnly: { type: Boolean, default: false },
     audioOnlyTakeIds: { type: [String], default: undefined },
+    recordingCountdown: { endsAt: Date, seconds: Number },
+    recordingPausedAt: { type: Date },
+    recordingPauses: { type: [{ _id: false, from: Date, to: Date }], default: undefined },
+    takePauses: { type: [{ _id: false, takeId: String, cuts: [{ _id: false, atSec: Number, durationSec: Number }] }], default: undefined },
     programRecording: {
       egressId: String,
       recordingId: String,

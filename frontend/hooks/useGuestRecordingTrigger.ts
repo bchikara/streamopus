@@ -12,6 +12,7 @@ import { pickTakeStreams } from '@/lib/recording/takeStreams';
 
 import type { RecordingQualitySettings } from '@/types/recording';
 import { takeOriginFrom } from '@/lib/recording/takeOrigin';
+import { lateStart } from '@/lib/studio/takeControlStore';
 import { takeStartDecision } from '@/lib/recording/takeTrigger';
 import type { RecordingStartedPayload } from '@/types/studio-events';
 
@@ -130,6 +131,8 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
         streams,
         qualitySettings,
         takeOrigin,
+        // Joining a take that was paused (or is paused now): its timeline leaves those stretches out.
+        ...lateStart(takeOrigin),
       });
       localChange.current?.(recordingOrchestrator.getRecordingTakeId() === recordingId);
       return true;

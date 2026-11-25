@@ -2,6 +2,7 @@ import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings } from '@/types/recording';
 import { StreamWaveformGenerator } from './StreamWaveformGenerator';
 import { PcmRecorder } from './PcmRecorder';
+import { segmentOffsetMs } from './takePauses';
 
 const VIDEO_QUALITY_BITRATES = {
   '480p': 500_000,
@@ -89,9 +90,14 @@ export interface RecorderOptions {
    * track in its real place on the timeline. Defaults to when this recorder starts.
    */
   takeOrigin?: number;
+  /** Time the room spent paused between takeOrigin and this recorder starting (lib/recording/takePauses.ts). */
+  pausedBeforeMs?: number;
+  /** The room is paused right now: start without media and open the first segment on resume(). */
+  startPaused?: boolean;
 }
 
-type Closing = 'rotate' | 'final' | null;
+/** Why the current MediaRecorder is stopping: switch segments, pause the take, or end it. */
+type Closing = 'rotate' | 'pause' | 'final' | null;
 
 export class LocalRecorder {
   private readonly opts: RecorderOptions;
@@ -120,6 +126,9 @@ export class LocalRecorder {
   /** The stop in progress: a second stop() (the host's click and the room's echo) waits on the same one. */
   private stopping: Promise<void> | null = null;
   private trackCleanup: (() => void) | null = null;
+  /** Paused since (this device's clock), or null; pausedMs is the total of this recorder's finished pauses. */
+  private pausedSince: number | null = null;
+  private pausedMs = 0;
 
   constructor(options: RecorderOptions) {
     this.opts = options;
@@ -164,6 +173,12 @@ export class LocalRecorder {
     if (this.takeStartedAt) throw new Error('LocalRecorder.start called twice');
     this.takeStartedAt = Date.now();
     this.origin = Math.min(this.opts.takeOrigin ?? this.takeStartedAt, this.takeStartedAt);
+    if (this.opts.startPaused) {
+      // Joined while the room is paused: nothing is recorded until it resumes.
+      this.firstSegmentStarted = true;
+      this.pausedSince = this.takeStartedAt;
+      return;
+    }
     this.startSegment(this.stream);
   }
 
@@ -210,7 +225,8 @@ export class LocalRecorder {
     if (!this.segment) {
       this.segment = {
         index: this.nextIndex,
-        startOffsetMs: this.segmentStartedAt - this.origin,
+        // On the take's active clock: paused stretches are not part of the take, so segments meet across a pause.
+        startOffsetMs: segmentOffsetMs(this.segmentStartedAt, this.origin, (this.opts.pausedBeforeMs ?? 0) + this.pausedMs),
         mimeType: data.type || recorder.mimeType || this.getRecorderOptions(this.stream).mimeType || 'video/webm',
       };
       this.callSafely('onSegmentStart', () => this.opts.onSegmentStart({ ...(this.segment as SegmentInfo) }));
@@ -267,6 +283,10 @@ export class LocalRecorder {
     this.mediaRecorder = null;
     if (closing === 'final') {
       this.finishTake(false);
+    } else if (closing === 'pause') {
+      // Paused: resume() opens the next segment on the newest stream.
+      if (this.pendingStream) this.stream = this.pendingStream;
+      this.pendingStream = null;
     } else if (this.pendingStream) {
       const next = this.pendingStream;
       this.pendingStream = null;
@@ -320,6 +340,12 @@ export class LocalRecorder {
   replaceStream(newStream: MediaStream): void {
     if (this.ended || !this.takeStartedAt) return;
     if (!newStream.getTracks().some((t) => t.readyState === 'live')) return;
+    // Paused: remember it; the take continues on it when the room resumes.
+    if (this.pausedSince !== null) {
+      if (this.closing === 'pause') this.pendingStream = newStream;
+      else this.stream = newStream;
+      return;
+    }
     if (this.waiting) {
       this.startSegmentSafely(newStream);
       return;
@@ -352,6 +378,9 @@ export class LocalRecorder {
     this.stopping = done;
     this.pendingStream = null;
     const recorder = this.mediaRecorder;
+    // Ending while paused: the segment before the pause is the last one, and nothing is missing.
+    if (this.closing === 'pause') { this.closing = 'final'; return done; }
+    if (this.pausedSince !== null && !this.closing) { this.finishTake(false); return done; }
     if (this.waiting || !recorder || recorder.state === 'inactive') {
       // Mid-rotation with no live recorder: the last segment is already out.
       if (this.closing === 'rotate') { this.closing = 'final'; return done; }
@@ -363,23 +392,51 @@ export class LocalRecorder {
     return done;
   }
 
-  pause(): void {
-    if (this.mediaRecorder?.state === 'recording') this.mediaRecorder.pause();
+  /**
+   * The room paused the take: close the open segment (the pause becomes a
+   * segment boundary) and capture nothing until resume(). MediaRecorder's own
+   * pause() is not used: the segment's duration would then include the pause,
+   * and the take's timeline would no longer match the media.
+   */
+  pause(at = Date.now()): void {
+    if (this.ended || !this.takeStartedAt || this.pausedSince !== null) return;
+    this.pausedSince = at;
+    // Lost stream while paused is not a loss: nothing would be recorded anyway.
+    this.waiting = false;
+    const recorder = this.mediaRecorder;
+    if (this.closing === 'rotate') { this.closing = 'pause'; return; }
+    if (!recorder || recorder.state === 'inactive' || this.closing) return;
+    this.closing = 'pause';
+    recorder.stop();
   }
 
-  resume(): void {
-    if (this.mediaRecorder?.state === 'paused') this.mediaRecorder.resume();
+  /** The room resumed: the next segment starts now, right after the last one on the take's timeline. */
+  resume(at = Date.now()): void {
+    if (this.ended || this.pausedSince === null) return;
+    this.pausedMs += Math.max(0, at - this.pausedSince);
+    this.pausedSince = null;
+    if (this.closing === 'pause') {
+      // The paused segment is still flushing: open the next one as soon as it has.
+      this.closing = 'rotate';
+      this.pendingStream = this.pendingStream ?? this.stream;
+      return;
+    }
+    this.startSegmentSafely(this.stream);
+  }
+
+  isPaused(): boolean {
+    return this.pausedSince !== null && !this.ended;
   }
 
   getState(): RecordingState {
     if (this.ended || !this.takeStartedAt) return 'inactive';
     // Between segments the take is still running, just without media.
-    return this.mediaRecorder?.state === 'paused' ? 'paused' : 'recording';
+    return this.pausedSince !== null ? 'paused' : 'recording';
   }
 
   /** True while the recorded stream is lost and no replacement has started a new segment. */
   isWaitingForStream(): boolean {
-    return this.waiting && !this.ended;
+    return this.waiting && !this.ended && this.pausedSince === null;
   }
 
   getWaveformGenerator(): StreamWaveformGenerator | null {

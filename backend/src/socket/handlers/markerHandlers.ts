@@ -4,6 +4,8 @@ import Marker from '../../models/Marker';
 import Session from '../../models/Session';
 import { logger } from '../../utils/logger';
 import { runsSession } from './access';
+import { closedPauses } from '../../services/takeControl';
+import { activeTakeMs, normalizePauses } from '../../utils/takePauses';
 
 /**
  * Marking moments during a take (models/Marker.ts). Host and producers. The
@@ -19,7 +21,7 @@ export function registerMarkerHandlers(io: Server, socket: Socket): void {
     const sessionId = data?.sessionId;
     try {
       if (!(await runsSession(socket, sessionId))) return;
-      const session = await Session.findById(sessionId).select('recordingActive recordingStartTime activeRecordingId');
+      const session = await Session.findById(sessionId).select('recordingActive recordingStartTime activeRecordingId recordingPausedAt recordingPauses');
       if (!session?.recordingActive || !session.recordingStartTime || !session.activeRecordingId) {
         socket.emit('marker-refused', { sessionId, message: 'Start recording to mark a moment.' });
         return;
@@ -30,7 +32,10 @@ export function registerMarkerHandlers(io: Server, socket: Socket): void {
         return;
       }
       const userId = (socket.data as { userId?: string }).userId;
-      const atMs = Math.max(0, Date.now() - session.recordingStartTime.getTime());
+      // On the take's finished timeline: paused stretches are not in the take (utils/takePauses.ts).
+      const now = Date.now();
+      const pauses = normalizePauses(closedPauses(session), session.recordingPausedAt?.getTime() ?? null, now);
+      const atMs = activeTakeMs(session.recordingStartTime.getTime(), now, pauses);
       const label = typeof data.label === 'string' ? data.label.trim().slice(0, 120) : '';
       const marker = await Marker.create({ sessionId, takeId, atMs, userId, ...(label ? { label } : {}) });
       const count = await Marker.countDocuments({ takeId });

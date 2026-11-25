@@ -16,6 +16,10 @@ export interface OrchestratorStartOptions {
   title?: string;
   /** When the take began on this device's clock, for someone joining or coming back mid-take (LocalRecorder takeOrigin). */
   takeOrigin?: number;
+  /** Time the room spent paused between takeOrigin and now, for someone joining a take that was paused before. */
+  pausedBeforeMs?: number;
+  /** The room is paused right now: recorders start without media and begin on resume. */
+  startPaused?: boolean;
 }
 
 export interface PerStreamProgress {
@@ -40,6 +44,8 @@ export interface PerStreamProgress {
   /** Bytes the recorder has actually captured this take, and when it last did (ms epoch). */
   capturedBytes?: number;
   lastCaptureAt?: number;
+  /** The room has the take paused: nothing is captured, and that is expected (not a stall). */
+  paused?: boolean;
   /** Uploads are waiting for the network; recording carries on and they go up when it is back. */
   offline?: boolean;
   /** Browser storage for the crash journal is nearly full (lib/recording/storageGuard.ts). */
@@ -127,6 +133,19 @@ class RecordingOrchestratorImpl {
   /** Feed the current local streams (call whenever LiveKit reports them); safe to call on every republish. */
   updateStreams(streams: Partial<Record<StreamType, MediaStream>>): void {
     this.current?.updateStreams(streams);
+  }
+
+  /** Pause the take being recorded (the room paused it). No-op once stopped. */
+  pause(at?: number): void {
+    if (this.current && this.current !== this.stopped) this.current.pause(at);
+  }
+
+  resume(at?: number): void {
+    if (this.current && this.current !== this.stopped) this.current.resume(at);
+  }
+
+  isPaused(): boolean {
+    return Boolean(this.current && this.current !== this.stopped && this.current.isPaused());
   }
 
   async stop(): Promise<void> {

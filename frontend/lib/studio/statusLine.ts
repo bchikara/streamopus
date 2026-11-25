@@ -5,7 +5,7 @@
  * the crew sees what is going out, a guest sees what happens to them.
  */
 
-export type StatusTone = 'recording' | 'live' | 'idle';
+export type StatusTone = 'recording' | 'paused' | 'live' | 'idle';
 
 export interface StatusText { text: string; tone: StatusTone }
 
@@ -26,10 +26,13 @@ export interface CrewStatusInput {
   /** How long the stream has been out, when known. */
   liveMs: number | null;
   audioOnly: boolean;
+  /** The take is paused (the clock stands still, nothing is captured). */
+  paused?: boolean;
 }
 
 /** Host and producer: "Recording · 12:03", "Live on YouTube, Twitch · 4:10", "Recording and live", "Not recording". */
 export function crewStatus(i: CrewStatusInput): StatusText {
+  if (i.recording && i.paused) return { text: `Paused${i.live ? ' · still live' : ''} · ${clock(i.recordingMs)}`, tone: 'paused' };
   if (i.recording && i.live) return { text: `Recording and live · ${clock(i.recordingMs)}`, tone: 'recording' };
   if (i.recording) return { text: `Recording${i.audioOnly ? ' audio' : ''} · ${clock(i.recordingMs)}`, tone: 'recording' };
   if (i.live) {
@@ -48,12 +51,14 @@ export interface GuestStatusInput {
   recording: boolean;
   live: boolean;
   audioOnly: boolean;
+  paused?: boolean;
 }
 
 /** A guest: what happens to them. Backstage they are in neither the recording nor the stream. */
 export function guestStatus(i: GuestStatusInput): StatusText {
   if (i.place === 'backstage') return { text: 'Backstage · not seen or recorded', tone: 'idle' };
   const recorded = i.audioOnly ? 'Your mic is being recorded' : 'You’re being recorded';
+  if (i.recording && i.paused) return { text: i.live ? 'You’re live · recording paused' : 'Recording paused', tone: 'paused' };
   if (i.recording && i.live) return { text: `You’re live · ${i.audioOnly ? 'your mic is' : 'you’re'} being recorded`, tone: 'recording' };
   if (i.recording) return { text: recorded, tone: 'recording' };
   if (i.live) return { text: 'You’re live', tone: 'live' };

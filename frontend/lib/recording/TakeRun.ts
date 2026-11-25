@@ -67,10 +67,13 @@ export class TakeRun {
   private readonly link: UploadLink = browserUploadLink();
   private storage: StoragePressure = 'ok';
   private readonly cleanups: Array<() => void> = [];
+  /** The room has this take paused (lib/recording/takePauses.ts). */
+  private paused: boolean;
 
   constructor(options: OrchestratorStartOptions, hooks: TakeHooks) {
     this.options = options;
     this.hooks = hooks;
+    this.paused = Boolean(options.startPaused);
     this.latestStreams = withLossless({ ...options.streams }, options.qualitySettings.audioQuality);
   }
 
@@ -99,7 +102,7 @@ export class TakeRun {
 
   private newEntry(streamType: StreamType, recorder: LocalRecorder | null, status: PerStreamProgress['status']): ActiveStream {
     const o = this.options;
-    const progress: PerStreamProgress = { streamType, participantId: o.participantId, recordingId: o.recordingId, percent: 0, uploadedBytes: 0, totalBytes: 0, speed: 0, status };
+    const progress: PerStreamProgress = { streamType, participantId: o.participantId, recordingId: o.recordingId, percent: 0, uploadedBytes: 0, totalBytes: 0, speed: 0, status, paused: this.paused };
     return { recorder, progress, segments: new Map(), summary: null, startFailed: false, sample: { bytes: 0, at: Date.now() } };
   }
 
@@ -132,6 +135,8 @@ export class TakeRun {
       // Only a take joined or resumed mid-way has an earlier origin; a fresh take starts at its first segment.
       takeOrigin: o.takeOrigin !== undefined ? this.takeStartedAt : undefined,
       indexBase,
+      pausedBeforeMs: o.pausedBeforeMs,
+      startPaused: this.paused,
       onSegmentStart: (info) => this.track(entry, { info, ...openSegmentUpload(this.context(streamType, entry), info), durationMs: null }),
       onSegmentChunk: (index, data) => entry.segments.get(index)?.upload.push(data),
       onSegment: (segment) => this.endSegment(entry, segment),
@@ -200,6 +205,24 @@ export class TakeRun {
       if (candidate) entry.recorder?.replaceStream(candidate);
     });
   }
+
+  /** The room paused the take: every recorder closes its segment and captures nothing until resume(). */
+  pause(at = Date.now()): void {
+    if (this.paused) return;
+    this.paused = true;
+    this.active.forEach((entry) => { entry.recorder?.pause(at); entry.progress.paused = true; });
+    this.hooks.onChange();
+  }
+
+  /** The room resumed: every recorder opens its next segment, right after the last on the take's timeline. */
+  resume(at = Date.now()): void {
+    if (!this.paused) return;
+    this.paused = false;
+    this.active.forEach((entry) => { entry.recorder?.resume(at); entry.progress.paused = false; });
+    this.hooks.onChange();
+  }
+
+  isPaused(): boolean { return this.paused; }
 
   async stop(): Promise<void> {
     await Promise.all(Array.from(this.active.values()).map(({ recorder }) =>
