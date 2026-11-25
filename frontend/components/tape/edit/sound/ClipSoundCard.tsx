@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Link2, Unlink, Volume2, VolumeX } from 'lucide-react';
-import type { EditClip } from '@/lib/edit/doc';
+import { spans, type EditClip } from '@/lib/edit/doc';
 import { detachable, detachedRowOf, setClipFade, setClipVolume } from '@/lib/edit/clipAudio';
 import { fittedFades, levelDb, MAX_CLIP_FADE_SEC } from '@/lib/edit/clipGain';
 import { BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
@@ -10,6 +10,7 @@ import type { Editor } from '../editor';
 import { detachClipSound, reattachClipSound } from './clipOps';
 import { change, pickSound } from './ops';
 import { ClipVolumePoints } from './VolumePoints';
+import { SoundAcross } from '../transitions/SoundAcross';
 
 /**
  * The selected clip's own sound, at the top of the Sound panel (Clipchamp's Audio tab for a
@@ -88,6 +89,7 @@ export function ClipSoundCard({ editor, clip }: { editor: Editor; clip: EditClip
           <button type="button" data-testid="edit-clip-detach" disabled={!detachable(clip)} onClick={() => detachClipSound(editor, clip.id)} title={detachable(clip) ? "Make this clip's sound its own row, to move it, trim it or keep it over other pictures" : 'Set this clip back to normal speed to detach its sound (a sped-up, reversed or frozen clip has no sound of its own to move yet)'} className={`${BTN_SECONDARY} disabled:opacity-50`}><Unlink size={14} aria-hidden /> Detach sound</button>
         </>
       )}
+      {n > 1 && <SoundAcross editor={editor} clip={clip.id} at={spans(doc)[n - 1]?.from ?? 0} title={`Sound across the cut into clip ${n}`} />}
     </section>
   );
 }

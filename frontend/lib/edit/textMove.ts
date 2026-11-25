@@ -28,7 +28,7 @@
  * Checked by lib/edit/__checks__/text-edit.check.mjs.
  */
 
-import { MIN_CLIP_SEC, joinClips, newClipId, rangeAt, round3, spans, SOURCE_STRIDE, withPieceAudio, type EditClip, type EditDoc } from './doc';
+import { MIN_CLIP_SEC, joinClips, newClipId, ownsTake, rangeAt, round3, spans, SOURCE_STRIDE, withPieceAudio, type EditClip, type EditDoc } from './doc';
 import { isFreeze, isReversed, offsetAt, speedOf } from './clipTime';
 import { sourceRanges } from './captionFixes';
 import { cutSource, mapWords, MAX_EDIT_CLIPS, REMOVED, wordsCut, type TextOptions, type TextWord, type WordMap } from './text';
@@ -41,7 +41,7 @@ const slotOf = (t: number) => Math.floor((t + EPS) / SOURCE_STRIDE);
 export function piecesOf(doc: EditDoc, start: number, end: number): EditClip[] {
   const out: EditClip[] = [];
   for (const c of doc.clips) {
-    if (isFreeze(c)) continue;
+    if (!ownsTake(c)) continue;
     const lo = Math.max(c.start, start);
     const hi = Math.min(c.end, end);
     if (hi - lo <= EPS) continue;
@@ -55,7 +55,7 @@ export function piecesOf(doc: EditDoc, start: number, end: number): EditClip[] {
   return out;
 }
 
-const joinable = (a: EditClip | undefined, b: EditClip | undefined) => !!a && !!b && !isFreeze(a) && !isFreeze(b) && !isReversed(a) && !isReversed(b)
+const joinable = (a: EditClip | undefined, b: EditClip | undefined) => !!a && !!b && !isFreeze(a) && !isFreeze(b) && !isReversed(a) && !isReversed(b) && !a.repeat === !b.repeat
   && speedOf(a) === speedOf(b) && Math.abs(a.end - b.start) <= EPS;
 
 /**
@@ -66,7 +66,7 @@ const joinable = (a: EditClip | undefined, b: EditClip | undefined) => !!a && !!
  */
 export function placeAt(doc: EditDoc, p: number): { doc: EditDoc; at: number } | null {
   const clips = doc.clips;
-  const k = clips.findIndex((c) => !isFreeze(c) && c.start < p - EPS && c.end > p + EPS);
+  const k = clips.findIndex((c) => ownsTake(c) && c.start < p - EPS && c.end > p + EPS);
   if (k >= 0) {
     const c = clips[k];
     const rev = isReversed(c);
@@ -78,14 +78,14 @@ export function placeAt(doc: EditDoc, p: number): { doc: EditDoc; at: number } |
     next.splice(k, 1, ...(rev ? [tail, head] : [head, tail]));
     return { doc: { ...doc, clips: next }, at: k + 1 };
   }
-  const starts = clips.findIndex((c) => !isFreeze(c) && Math.abs(c.start - p) <= EPS);
+  const starts = clips.findIndex((c) => ownsTake(c) && Math.abs(c.start - p) <= EPS);
   if (starts >= 0) return { doc, at: isReversed(clips[starts]) ? starts + 1 : starts };
-  const ends = clips.findIndex((c) => !isFreeze(c) && Math.abs(c.end - p) <= EPS);
+  const ends = clips.findIndex((c) => ownsTake(c) && Math.abs(c.end - p) <= EPS);
   if (ends >= 0) return { doc, at: isReversed(clips[ends]) ? ends : ends + 1 };
   let after = -1;
   let before = -1;
   clips.forEach((c, i) => {
-    if (isFreeze(c) || slotOf(c.start) !== slotOf(p)) return;
+    if (!ownsTake(c) || slotOf(c.start) !== slotOf(p)) return;
     if (c.start >= p && (after < 0 || c.start < clips[after].start)) after = i;
     if (c.end <= p && (before < 0 || c.end > clips[before].end)) before = i;
   });
@@ -200,7 +200,7 @@ export function cutWords(doc: EditDoc, words: ReadonlyArray<TextWord>, from: num
 
 /** Paste: what Cut held plays just before word `target`. Refused when part of it is back in the edit meanwhile. */
 export function pasteWords(doc: EditDoc, held: HeldWords, words: ReadonlyArray<TextWord>, target: number): TextEditResult {
-  if (doc.clips.some((c) => !isFreeze(c) && c.end > held.start + EPS && c.start < held.end - EPS)) return { ok: false, message: 'Part of what you cut plays again already. Cut it once more to move it.' };
+  if (doc.clips.some((c) => ownsTake(c) && c.end > held.start + EPS && c.start < held.end - EPS)) return { ok: false, message: 'Part of what you cut plays again already. Cut it once more to move it.' };
   const next = insertAt(doc, held.pieces, dropPoint(words, target));
   if (!next) return { ok: false, message: 'Paste next to words that play in the edit.' };
   if (next.clips.length > MAX_EDIT_CLIPS) return { ok: false, message: FULL };
@@ -259,8 +259,8 @@ export function wordsInRange(doc: EditDoc, words: ReadonlyArray<TextWord>, from:
 export function playJumps(words: ReadonlyArray<TextWord>, doc: EditDoc, map: WordMap = mapWords(words, doc)): Map<number, number> {
   const all = spans(doc);
   const next = new Int32Array(all.length + 1).fill(-1);
-  for (let k = all.length - 1, after = -1; k >= 0; k--) { next[k] = after; if (!isFreeze(all[k].clip)) after = k; }
-  const byStart = all.filter((s) => !isFreeze(s.clip)).sort((p, q) => p.clip.start - q.clip.start);
+  for (let k = all.length - 1, after = -1; k >= 0; k--) { next[k] = after; if (ownsTake(all[k].clip)) after = k; }
+  const byStart = all.filter((s) => ownsTake(s.clip)).sort((p, q) => p.clip.start - q.clip.start);
   const clipOf = (t: number): number => {
     let lo = 0;
     let hi = byStart.length - 1;

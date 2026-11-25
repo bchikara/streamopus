@@ -69,6 +69,7 @@ export interface Segment extends Timing {
 export interface AudioCut extends Timing {
   startFrame: number; frames: number; srcStart: number; offset: number; source: string;
   /** A clip of a picture: where it starts and how long it is (EDITED seconds) and how it frames the picture. */ image?: Pick<StillTile, 'from' | 'len' | 'look'>;
+  /** A gap left by a lifted clip (utils/editSchema.ts EditClip.gap): held still and silent, and nothing is drawn. */ gap?: boolean;
 }
 /** Someone who is heard, the file their sound is in, and how loud. `source`: whose people they are (a person can be in several sources). */
 export interface Voice { personId: string; name: string; trackId: string; gain: number; source: string }
@@ -200,8 +201,9 @@ export function frameCuts(doc: EditDoc, sources: SourcesIn = { people: [] }, fps
     const src = sourceAt(all, run.start);
     const len = isFreeze(run.clip) ? editedLength(run.clip) : (run.end - run.start) / (timing.speed ?? 1);
     // A picture's clip carries its own place and look (a freeze frame is always a run of its own).
-    const image = src.still ? { image: { from: edited - len, len, ...((run.clip as EditClip).image ? { look: (run.clip as EditClip).image } : {}) } } : {};
-    if (frames > 0) cuts.push({ startFrame, frames, srcStart: timing.reverse ? run.end : run.start, offset: src.at, source: src.key, ...timing, ...image });
+    const gap = isFreeze(run.clip) && (run.clip as EditClip).gap === true ? { gap: true } : {};
+    const image = src.still && !('gap' in gap) ? { image: { from: edited - len, len, ...((run.clip as EditClip).image ? { look: (run.clip as EditClip).image } : {}) } } : {};
+    if (frames > 0) cuts.push({ startFrame, frames, srcStart: timing.reverse ? run.end : run.start, offset: src.at, source: src.key, ...timing, ...image, ...gap });
   }
   return cuts;
 }
@@ -328,6 +330,8 @@ export function planTimeline(doc: EditDoc, sources: SourcesIn, resolution: Resol
   const placed = framedTransitions(doc, all, cuts, fps);
   const stills = new Map(all.filter((s) => s.still).map((s) => [s.key, s.still as NonNullable<PlanSource['still']>]));
   const segments = withTransitions(splitForPunches(doc, merged(cuts.flatMap((cut) => {
+    // A gap shows nothing: the canvas's own background (black unless the edit sets one).
+    if (cut.gap) return [{ startFrame: cut.startFrame, frames: cut.frames, srcStart: cut.srcStart, offset: cut.offset, tiles: [], ...timingKeys(cut) }];
     const still = stills.get(cut.source);
     return still ? [stillSegment(cut, still, canvas, fps)] : segmentsOfCut(doc, cut, seats.get(cut.source) ?? [], canvas, fps, owners.get(cut.source));
   }), fps), fps), placed, fps);
@@ -355,6 +359,6 @@ export function planSolo(doc: EditDoc, trackId: string, size: { width?: number; 
   return {
     canvas,
     totalFrames: cuts.reduce((sum, c) => sum + c.frames, 0),
-    segments: withTransitions(cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key ? [tile] : [], ...timingKeys(c) })), placed, fps),
+    segments: withTransitions(cuts.map((c) => ({ startFrame: c.startFrame, frames: c.frames, srcStart: c.srcStart, offset: c.offset, tiles: c.source === key && !c.gap ? [tile] : [], ...timingKeys(c) })), placed, fps),
   };
 }

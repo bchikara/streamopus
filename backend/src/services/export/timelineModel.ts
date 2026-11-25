@@ -160,7 +160,8 @@ export function buildTimeline(i: TimelineInput): TimelineModel {
   const byKey = new Map(i.sources.map((s) => [s.key, s]));
   for (const cut of cuts) {
     const src = byKey.get(cut.source);
-    if (!src) continue;
+    // A gap (a lifted clip) is empty space on every lane, as it is in Premiere.
+    if (!src || cut.gap) continue;
     if (src.still) { b.clip('pictures', 'video', 'Pictures', b.file({ trackId: src.still.trackId, duration: 0, width: src.still.width, height: src.still.height }, src.title || 'Picture', 'still', false), cut); continue; }
     for (const p of src.people) personClips(b, i.doc, p, cut);
   }

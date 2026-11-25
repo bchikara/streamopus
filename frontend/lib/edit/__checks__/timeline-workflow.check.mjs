@@ -90,16 +90,24 @@ const ctx = { duration: 100, studio: [] };
   t('clips are not moved by a group move; it says how', !clipsOnly.ok && /one at a time/.test(clipsOnly.message));
 
   const copied = G.copyItems(d, ctx, [{ kind: 'overlay', id: 'o1' }, { kind: 'sound', id: 's2' }, { kind: 'clip', id: 'k0' }]);
-  t('copy keeps layers and sounds with their spacing, leaves clips out', copied.length === 2 && copied.find((c) => c.kind === 'sound').offset === 0 && copied.find((c) => c.kind === 'overlay').offset === 3);
-  const pasted = G.pasteItems(d, ctx, copied, 30);
+  t('copy with a clip picked takes the clip alone (layers on it come along with the take)', copied.length === 1 && copied[0].kind === 'clip' && copied[0].clip.id === 'k0');
+  const loose = G.copyItems(d, ctx, [{ kind: 'overlay', id: 'o1' }, { kind: 'sound', id: 's2' }]);
+  t('copy keeps layers and sounds with their spacing', loose.length === 2 && loose.find((c) => c.kind === 'sound').offset === 0 && loose.find((c) => c.kind === 'overlay').offset === 3);
+  const pasted = G.pasteItems(d, ctx, loose, 30);
   t('paste: new items, first at the playhead, spacing kept', pasted.ok && pasted.items.length === 2 && pasted.doc.sounds.length === 3 && pasted.doc.sounds.at(-1).at === 30 && near(D.sourceToEdited(pasted.doc, pasted.doc.overlays.at(-1).start), 33));
   t('paste: one label', pasted.ok && pasted.label === 'Pasted 2 items');
   const full = { ...d, sounds: Array.from({ length: 50 }, (_, i) => sound(`x${i}`, 1, 1)) };
-  t('paste past the sound limit is refused before anything is added', !G.pasteItems(full, ctx, copied, 1).ok);
+  t('paste past the sound limit is refused before anything is added', !G.pasteItems(full, ctx, loose, 1).ok);
   const dup = G.duplicateItems(d, ctx, [{ kind: 'sound', id: 's1' }, { kind: 'sound', id: 's2' }]);
   t('duplicate lands right after the group (group 5..14, copies at 14 and 21)', dup.ok && dup.doc.sounds.length === 4 && dup.doc.sounds[2].at === 14 && dup.doc.sounds[3].at === 21);
   const dupClip = G.duplicateItems(d, ctx, [{ kind: 'clip', id: 'k0' }]);
-  t('duplicating clips is refused: each moment plays once', !dupClip.ok && /once/.test(dupClip.message));
+  t('duplicating a clip puts a repeat right after it, one undo label', dupClip.ok && dupClip.doc.clips.length === 5 && dupClip.doc.clips[1].repeat === true && dupClip.doc.clips[1].start === 0 && dupClip.label === 'Duplicated 1 clip');
+  const lifted = G.liftItems(d, ctx, [{ kind: 'clip', id: 'k1' }, { kind: 'sound', id: 's1' }]);
+  t('group lift: the clip leaves a gap (length kept), the sound is deleted', lifted.ok && D.totalLength(lifted.doc) === 40 && D.isGap(lifted.doc.clips[1]) && lifted.doc.sounds.length === 1);
+  const prem = K.bindingsOf({ preset: 'premiere', changed: {} });
+  const cueKeys = K.bindingsOf(K.DEFAULT_PREFS);
+  t('Premiere-like: Delete lifts, Shift+Delete ripple deletes', prem.get('edit.lift').includes('backspace') && prem.get('edit.delete').includes('shift+delete'));
+  t('Cue: Delete still closes up, Shift+Delete lifts', cueKeys.get('edit.delete').includes('backspace') && cueKeys.get('edit.lift').includes('shift+backspace'));
 }
 
 // ---- markers

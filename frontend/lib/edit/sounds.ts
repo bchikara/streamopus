@@ -17,8 +17,8 @@
  * Checked by lib/edit/__checks__/sounds.check.mjs.
  */
 
-import { editedToSource, round3, spans, totalLength, MIN_CLIP_SEC, SOURCE_STRIDE, TAKE_SOUND, type EditDoc, type EditSound } from './doc';
-import { isFreeze, offsetAt } from './clipTime';
+import { editedToSource, ownsTake, round3, spans, totalLength, MIN_CLIP_SEC, SOURCE_STRIDE, TAKE_SOUND, type EditDoc, type EditSound } from './doc';
+import { offsetAt } from './clipTime';
 
 export const MUSIC_VOLUME = 0.15;
 export const EFFECT_VOLUME = 1;
@@ -54,11 +54,11 @@ export const kindForLength = (sec: number): SoundKind => (sec >= MUSIC_FROM_SEC 
 export const isParked = (doc: EditDoc, s: EditSound) => s.src !== TAKE_SOUND && s.anchor !== undefined && s.at >= totalLength(doc) - EPS;
 
 /** True when a SOURCE moment is in some clip. */
-const kept = (doc: EditDoc, anchor: number) => doc.clips.some((c) => anchor >= c.start - EPS && anchor < c.end - EPS);
+const kept = (doc: EditDoc, anchor: number) => doc.clips.some((c) => ownsTake(c) && anchor >= c.start - EPS && anchor < c.end - EPS);
 
 /** Where a SOURCE moment plays (EDITED seconds); the end of the edit when it was cut. Mirrors the server's `anchoredAt`. */
 export function anchoredAt(doc: EditDoc, anchor: number): number {
-  for (const s of spans(doc)) if (!isFreeze(s.clip) && anchor >= s.clip.start - EPS && anchor < s.clip.end - EPS) return round3(s.from + (offsetAt(s.clip, anchor) ?? 0));
+  for (const s of spans(doc)) if (ownsTake(s.clip) && anchor >= s.clip.start - EPS && anchor < s.clip.end - EPS) return round3(s.from + (offsetAt(s.clip, anchor) ?? 0));
   return totalLength(doc);
 }
 

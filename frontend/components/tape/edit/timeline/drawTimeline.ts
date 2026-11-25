@@ -1,5 +1,5 @@
 import { peakBetween, tickStep, timecode } from '@/lib/edit/timeline';
-import { SOURCE_STRIDE } from '@/lib/edit/doc';
+import { isGap, SOURCE_STRIDE } from '@/lib/edit/doc';
 import { hasSound, sourceAt, speedOf } from '@/lib/edit/clipTime';
 import { GRIP_H, PAD_X, RULER_H, TRACK_TOP, type Block } from './geometry';
 import type { Wave } from './usePeaks';
@@ -62,7 +62,8 @@ function drawLane(ctx: CanvasRenderingContext2D, s: Scene, lane: Lane, top: numb
 
 function drawBlock(ctx: CanvasRenderingContext2D, s: Scene, block: Block, cover: boolean): void {
   const left = block.x - s.scrollLeft;
-  if (left > s.width || left + block.w < 0) return;
+  // A gap is drawn empty (Clips.tsx GapBlock): nothing plays there.
+  if (left > s.width || left + block.w < 0 || isGap(block.span.clip)) return;
   // Whole bars from the clip's own start, so they do not shimmer as the view scrolls.
   const inner = left + 2;
   const from = inner + Math.ceil(Math.max(0, -inner) / BAR_PX) * BAR_PX;

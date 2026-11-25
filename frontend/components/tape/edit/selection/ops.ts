@@ -1,4 +1,6 @@
-import { copyItems, deleteItems, duplicateItems, moveItems, pasteItems, type Copied, type GroupCtx, type GroupResult } from '@/lib/edit/groupOps';
+import { copyItems, deleteItems, duplicateItems, liftItems, moveItems, pasteItems, type Copied, type GroupCtx, type GroupResult } from '@/lib/edit/groupOps';
+import { liftRange } from '@/lib/edit/clipCopy';
+import { spoken } from '@/lib/edit/doc';
 import { placedMarkers } from '@/lib/edit/markers';
 import { itemsOf, pickedOf, rangePick, timedItems, toggleItem, type Item } from '@/lib/edit/selection';
 import type { Editor, Selection } from '../editor';
@@ -14,6 +16,8 @@ import type { Editor, Selection } from '../editor';
 let anchor: Item | null = null;
 /** What Copy put aside, with its spacing (shared by every edit in this tab, like a system clipboard). */
 let copied: Copied[] = [];
+/** The edit copied clips came from: they name moments of its takes, so they paste only there. */
+let copiedFrom = '';
 
 const ctxOf = (editor: Editor): GroupCtx => ({ duration: editor.source.duration, studio: editor.marks.studio });
 export const selectedItems = (editor: Editor): Item[] => itemsOf(editor.selection);
@@ -81,9 +85,11 @@ export function groupDragged(editor: Editor, items: Item[], delta: number) {
 export function copyGroup(editor: Editor): boolean {
   const items = selectedItems(editor);
   const list = copyItems(editor.store.doc, ctxOf(editor), items);
-  if (!list.length) { editor.store.say(items.some((i) => i.kind === 'clip') ? 'Clips cannot be copied: each moment of a take plays once. Copy layers, sounds or markers.' : 'Select something to copy.'); return items.length > 0; }
+  if (!list.length) { editor.store.say('Select something to copy.'); return items.length > 0; }
   copied = list;
-  editor.store.say(`Copied ${list.length === 1 ? 'one item' : `${list.length} items`}`);
+  copiedFrom = editor.editId;
+  const clips = list.filter((c) => c.kind === 'clip').length;
+  editor.store.say(clips ? `Copied ${clips === 1 ? 'one clip' : `${clips} clips`}. Paste puts ${clips === 1 ? 'it' : 'them'} at the playhead.` : `Copied ${list.length === 1 ? 'one item' : `${list.length} items`}`);
   return true;
 }
 
@@ -91,7 +97,24 @@ export const hasCopied = () => copied.length > 0;
 
 export function pasteGroup(editor: Editor): boolean {
   if (!copied.length) return false;
+  if (copiedFrom !== editor.editId && copied.some((c) => c.kind === 'clip')) { editor.store.say('Clips paste into the edit they were copied from. Add the take from Media instead.'); return true; }
   return apply(editor, pasteItems(editor.store.doc, ctxOf(editor), copied, editor.player.time), true);
+}
+
+/** Lift: the picked clips leave gaps (picked afterwards, so Delete closes them); anything else picked is deleted. */
+export function liftGroup(editor: Editor): boolean {
+  const items = selectedItems(editor);
+  if (!items.length) return false;
+  return apply(editor, liftItems(editor.store.doc, ctxOf(editor), items), true);
+}
+
+/** Lift a stretch of EDITED time: its clips go and a gap as long stays. */
+export function liftStretch(editor: Editor, from: number, to: number): boolean {
+  const r = liftRange(editor.store.doc, from, to);
+  if (!r.ok) { editor.store.say(r.message); return false; }
+  editor.store.commit(r.doc, `Lifted ${spoken(Math.abs(to - from))}`);
+  editor.select(r.ids[0] ? { kind: 'clip', id: r.ids[0] } : null);
+  return true;
 }
 
 export function duplicateGroup(editor: Editor): boolean {

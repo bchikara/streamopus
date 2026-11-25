@@ -1,7 +1,7 @@
 'use client';
 
-import { Plus, Scissors, Trash2, Volume2, ZoomIn, ZoomOut } from 'lucide-react';
-import { clipLength, spans, spoken } from '@/lib/edit/doc';
+import { Plus, Scissors, SquareDashed, Trash2, Volume2, ZoomIn, ZoomOut } from 'lucide-react';
+import { clipLength, isGap, spans, spoken } from '@/lib/edit/doc';
 import { isFreeze, isReversed, speedLabel, speedOf } from '@/lib/edit/clipTime';
 import { MAX_PX_PER_SEC, timecode } from '@/lib/edit/timeline';
 import { FOCUS, KBD } from '@/components/tape/ui';
@@ -9,6 +9,7 @@ import { deleteAngle } from '../multicam/ops';
 import type { Editor } from '../editor';
 import { deleteOverlay, deleteSection } from '../overlays/ops';
 import { deleteSound, SOUND_PANEL, splitSoundAtPlayhead } from '../sound/ops';
+import { liftGroup, liftStretch } from '../selection/ops';
 import type { TimelineView } from './useTimelineView';
 import { VoiceoverButton } from '../voiceover/VoiceoverButton';
 import { SpeedTools } from '../speed/SpeedMenu';
@@ -34,7 +35,8 @@ function describe(editor: Editor): string {
   const all = spans(store.doc);
   const hit = all.find((s) => s.clip.id === selection.id);
   if (!hit) return '';
-  const how = editor.sources.at(hit.clip.start).source?.still ? ', picture' : isFreeze(hit.clip) ? ', freeze frame' : `${speedOf(hit.clip) !== 1 ? `, ${speedLabel(speedOf(hit.clip))}` : ''}${isReversed(hit.clip) ? ', reversed' : ''}`;
+  if (isGap(hit.clip)) return `Gap of ${spoken(clipLength(hit.clip))} selected. Delete closes it up`;
+  const how = editor.sources.at(hit.clip.start).source?.still ? ', picture' : isFreeze(hit.clip) ? ', freeze frame' : `${speedOf(hit.clip) !== 1 ? `, ${speedLabel(speedOf(hit.clip))}` : ''}${isReversed(hit.clip) ? ', reversed' : ''}${hit.clip.repeat ? ', plays again' : ''}`;
   return `Clip ${hit.index + 1} of ${all.length} selected (${spoken(clipLength(hit.clip))}${how})`;
 }
 
@@ -48,6 +50,10 @@ export function Toolbar({ editor, view, shots = [] }: { editor: Editor; view: Ti
     <div role="toolbar" aria-label="Timeline tools" className="flex h-11 shrink-0 items-center gap-2 border-b border-[#E3E5E8] bg-white px-3">
       <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
       <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'angle') deleteAngle(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      {(selection?.kind === 'clip' || selection?.kind === 'many' || selection?.kind === 'range') && (
+        <button type="button" data-testid="edit-lift" onClick={() => (selection.kind === 'range' ? liftStretch(editor, selection.from, selection.to) : liftGroup(editor))}
+          title={`Delete leaving a gap; nothing after it moves (${editor.keys.hint('edit.lift')})`} className={TOOL}><SquareDashed size={14} aria-hidden /> Lift</button>
+      )}
       {selection?.kind === 'clip' && <button type="button" data-testid="edit-clip-sound-open" onClick={() => editor.show(SOUND_PANEL)} title="Volume, fades and detach for this clip's sound" className={TOOL}><Volume2 size={14} aria-hidden /> Sound</button>}
       <SplitAtShots editor={editor} ticks={shots} className={TOOL} />
       <SpeedTools editor={editor} />

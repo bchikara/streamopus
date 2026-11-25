@@ -6,7 +6,9 @@
 
 import { editedLength, isFreeze, offsetAt, type ClipTiming } from './clipTime';
 
-type Clip = ClipTiming;
+/** `repeat`: a copy playing a stretch kept elsewhere; anchoring looks only at the clips that keep the take. */
+type Clip = ClipTiming & { repeat?: boolean };
+const ownsTake = (c: Clip): boolean => !isFreeze(c) && c.repeat !== true;
 
 const EPS = 0.0005;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -28,7 +30,7 @@ export function soundFileOf(src: string): string | null {
 export function anchoredAt(clips: Clip[], anchor: number): number {
   let at = 0;
   for (const c of clips) {
-    if (!isFreeze(c) && anchor >= c.start - EPS && anchor < c.end - EPS) return round3(at + (offsetAt(c, anchor) ?? 0));
+    if (ownsTake(c) && anchor >= c.start - EPS && anchor < c.end - EPS) return round3(at + (offsetAt(c, anchor) ?? 0));
     at += editedLength(c);
   }
   return round3(at);
@@ -36,5 +38,5 @@ export function anchoredAt(clips: Clip[], anchor: number): number {
 
 /** True when a SOURCE moment is in some clip (it plays in the edit). Mirrors frontend/lib/edit/sounds.ts `kept`. */
 export function isKept(clips: Clip[], anchor: number): boolean {
-  return clips.some((c) => anchor >= c.start - EPS && anchor < c.end - EPS);
+  return clips.some((c) => ownsTake(c) && anchor >= c.start - EPS && anchor < c.end - EPS);
 }

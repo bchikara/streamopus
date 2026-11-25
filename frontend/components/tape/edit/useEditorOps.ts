@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { clipLength, deleteRange, locate, moveClip, removeClip, restoreSection, spans, splitAt, spoken, totalLength, type Removed } from '@/lib/edit/doc';
+import { clipLength, deleteRange, isGap, locate, moveClip, removeClip, restoreSection, spans, splitAt, spoken, totalLength, type Removed } from '@/lib/edit/doc';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
 import type { Selection } from './editor';
 import type { EditStore } from './useEditDoc';
@@ -36,7 +36,7 @@ export function useEditorOps(store: EditStore, player: PlayerEngine | null, sele
           const span = spans(doc).find((s) => s.clip.id === selection.id);
           const next = removeClip(doc, selection.id);
           if (!span || !next) { store.say(KEEP_ONE); return; }
-          store.commit(next, `Deleted ${spoken(clipLength(span.clip))}`);
+          store.commit(next, isGap(span.clip) ? `Closed a ${spoken(clipLength(span.clip))} gap` : `Deleted ${spoken(clipLength(span.clip))}`);
           player?.seek(span.from);
         }
         select(null);

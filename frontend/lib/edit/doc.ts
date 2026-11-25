@@ -29,8 +29,10 @@ export type LayoutKind = 'grid' | 'speaker' | 'solo' | 'split' | 'pip' | 'screen
  * `end` equal to it, held `hold` seconds) are only present when used: lib/edit/clipTime.ts.
  * `audio`: the clip's own sound (lib/edit/clipAudio.ts); absent when untouched.
  * `image`: on a clip of an image source (a `hold` clip on its slot), Fit or Fill and Ken Burns (lib/edit/keyframes.ts); absent when Fit and still.
+ * `repeat`: a copy that plays a stretch of the take again (lib/edit/clipCopy.ts); it never counts as keeping that stretch.
+ * `gap`: on a `hold` clip, a lifted clip's place: nothing is shown or heard there (lib/edit/clipCopy.ts liftClips).
  */
-export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio; image?: ImageLook }
+export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio; image?: ImageLook; repeat?: boolean; gap?: boolean }
 /**
  * A clip's sound: `volume` 0..2 (1 when not set) on everyone heard in it, fades in and out at its
  * edges in EDITED seconds, and `detached` when its sound was turned into a row of its own (a sound
@@ -151,6 +153,16 @@ export const MIN_CLIP_SEC = 0.05;
 export const FRAME_SEC = 1 / 30;
 const EPS = 0.0005;
 
+/**
+ * True when the clip is what keeps its stretch of the take: not a freeze frame or gap (no stretch) and not a
+ * repeat (a copy of a stretch kept elsewhere). Every "what was removed", transcript and anchoring rule counts only these.
+ */
+export const ownsTake = (c: EditClip): boolean => !isFreeze(c) && c.repeat !== true;
+export const isGap = (c: EditClip): boolean => isFreeze(c) && c.gap === true;
+/** The longest a gap may be (a freeze frame holds up to 60 s; a lifted clip can be as long as a take). Mirrors backend utils/editSchema.ts. */
+export const MAX_GAP_SEC = 14400;
+export const clampGap = (sec: number): number => round3(Math.min(MAX_GAP_SEC, Math.max(MIN_CLIP_SEC, Number.isFinite(sec) ? sec : MIN_CLIP_SEC)));
+
 export const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 /** How long a clip plays in the edit (its speed, or a freeze frame's hold, counted in). */
@@ -192,7 +204,7 @@ export function editedToSource(doc: EditDoc, edited: number): number {
 
 /** Where a source moment plays in the result; null when it was cut. A clip's start is inside it, its end is not (unless nothing follows there). */
 export function sourceToEdited(doc: EditDoc, source: number): number | null {
-  const all = spans(doc).filter((s) => !isFreeze(s.clip));
+  const all = spans(doc).filter((s) => ownsTake(s.clip));
   const inside = all.find((s) => source >= s.clip.start - EPS && source < s.clip.end - EPS);
   if (inside) return round3(inside.from + (offsetAt(inside.clip, source) ?? 0));
   const atEnd = all.find((s) => Math.abs(source - s.clip.end) <= EPS);
@@ -278,10 +290,29 @@ export function deleteRange(doc: EditDoc, from: number, to: number): EditDoc | n
   return withClips(doc, out);
 }
 
-/** Removes one whole clip. Null when it is the only one. */
+/** Removes one whole clip (a gap closes up). Null when nothing but gaps would be left. */
 export function removeClip(doc: EditDoc, id: string): EditDoc | null {
-  if (doc.clips.length < 2 || !doc.clips.some((c) => c.id === id)) return null;
-  return withClips(doc, doc.clips.filter((c) => c.id !== id));
+  const rest = doc.clips.filter((c) => c.id !== id);
+  if (rest.length === doc.clips.length || !rest.some((c) => !isGap(c))) return null;
+  return withClips(doc, rest);
+}
+
+/**
+ * A repeat whose stretch no clip keeps any more (its original was deleted or cut away) becomes the one that
+ * keeps it, so the transcript and "what was removed" follow what really plays. The same object when nothing changes.
+ */
+export function settleRepeats(doc: EditDoc): EditDoc {
+  if (!doc.clips.some((c) => c.repeat)) return doc;
+  const clips = [...doc.clips];
+  let changed = false;
+  clips.forEach((c, i) => {
+    if (!c.repeat || isFreeze(c)) return;
+    if (clips.some((x) => x !== c && ownsTake(x) && x.end > c.start + EPS && x.start < c.end - EPS)) return;
+    const { repeat: _r, ...own } = c;
+    clips[i] = own;
+    changed = true;
+  });
+  return changed ? withClips(doc, clips) : doc;
 }
 
 export type ClipEdge = 'start' | 'end';
@@ -296,7 +327,8 @@ export function trimBounds(doc: EditDoc, id: string, edge: ClipEdge, duration: n
   const clip = doc.clips.find((c) => c.id === id);
   if (!clip) return null;
   if (isFreeze(clip)) return null;
-  const others = doc.clips.filter((c) => c.id !== id && !isFreeze(c));
+  // A repeat may show any part of its source; a clip that keeps the take is walled only by the others that do.
+  const others = clip.repeat ? [] : doc.clips.filter((c) => c.id !== id && ownsTake(c));
   // Never past the start or end of the clip's own source.
   const own = rangeAt(doc, duration, clip.start);
   if (edge === 'start') {
@@ -335,7 +367,7 @@ export interface Removed { start: number; end: number; after?: string; before?: 
 export function removedSections(doc: EditDoc, duration: number): Removed[] {
   const out: Removed[] = [];
   for (const r of rangesOf(doc, duration)) {
-    const sorted = doc.clips.filter((c) => !isFreeze(c) && c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
+    const sorted = doc.clips.filter((c) => ownsTake(c) && c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
     if (r.id !== null && sorted.length === 0) continue;
     let at = r.at;
     let prev: EditClip | undefined;
@@ -356,8 +388,8 @@ export function removedSections(doc: EditDoc, duration: number): Removed[] {
  */
 export function restoreSection(doc: EditDoc, start: number, end: number): EditDoc | null {
   if (end - start < EPS) return null;
-  const i = doc.clips.findIndex((c) => !isFreeze(c) && Math.abs(c.end - start) <= EPS);
-  const j = doc.clips.findIndex((c) => !isFreeze(c) && Math.abs(c.start - end) <= EPS);
+  const i = doc.clips.findIndex((c) => ownsTake(c) && Math.abs(c.end - start) <= EPS);
+  const j = doc.clips.findIndex((c) => ownsTake(c) && Math.abs(c.start - end) <= EPS);
   const clips = [...doc.clips];
   if (i >= 0 && j === i + 1 && same(clips[i], clips[j])) clips.splice(i, 2, joinClips(clips[i], clips[j]));
   else if (i >= 0) clips[i] = { ...clips[i], end: round3(end) };
@@ -394,11 +426,11 @@ export function sourceEdge(clip: EditClip, side: ClipEdge): { edge: ClipEdge; k:
   return { edge: side, k: speedOf(clip) };
 }
 
-/** Sets how long a freeze frame holds (held to 0.1-60 s). Null when it is not a freeze frame or nothing changes. */
+/** Sets how long a freeze frame holds (held to 0.1-60 s; a gap to MIN_CLIP_SEC..MAX_GAP_SEC). Null when it is not a freeze frame or nothing changes. */
 export function setHold(doc: EditDoc, id: string, sec: number): EditDoc | null {
   const clip = doc.clips.find((c) => c.id === id);
   if (!clip || !isFreeze(clip)) return null;
-  const hold = clampFreeze(sec);
+  const hold = isGap(clip) ? clampGap(sec) : clampFreeze(sec);
   if (Math.abs((clip.hold ?? 0) - hold) < EPS) return null;
   return withClips(doc, doc.clips.map((c) => (c.id === id ? { ...c, hold } : c)));
 }

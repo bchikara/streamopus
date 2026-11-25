@@ -24,7 +24,7 @@
  */
 
 import { isFreeze, MAX_FREEZE_SEC, MIN_FREEZE_SEC } from './clipTime';
-import { clipLength, locate, MIN_CLIP_SEC, rangeAt, round3, sourceEdge, spans, type ClipEdge, type EditClip, type EditDoc } from './doc';
+import { clipLength, isGap, locate, MAX_GAP_SEC, MIN_CLIP_SEC, ownsTake, rangeAt, round3, sourceEdge, spans, type ClipEdge, type EditClip, type EditDoc } from './doc';
 
 const EPS = 0.0005;
 const STEPS = 40;
@@ -52,14 +52,17 @@ export function keepsRules(next: EditDoc, base: EditDoc, changed: ReadonlyArray<
     const own = rangeAt(base, duration, o.start);
     if (c.start < own.at - EPS || c.end > own.end + EPS) return false;
     if (isFreeze(c)) {
-      if ((c.hold ?? 0) < MIN_FREEZE_SEC - EPS || (c.hold ?? 0) > MAX_FREEZE_SEC + EPS) return false;
+      const [lo, hi] = isGap(c) ? [MIN_CLIP_SEC, MAX_GAP_SEC] : [MIN_FREEZE_SEC, MAX_FREEZE_SEC];
+      if ((c.hold ?? 0) < lo - EPS || (c.hold ?? 0) > hi + EPS) return false;
       continue;
     }
     if (c.end - c.start < MIN_CLIP_SEC - EPS) return false;
+    // A repeat plays a stretch kept elsewhere again, so it may show any part of its source.
+    if (c.repeat) continue;
     // Against a clip that stays put, everything the edge passed over counts: a slip may not jump over another clip.
     const swept = { ...c, start: Math.min(c.start, o.start), end: Math.max(c.end, o.end) };
     for (const x of next.clips) {
-      if (x.id === c.id || isFreeze(x) || overlap(changed.includes(x.id) ? c : swept, x) <= EPS) continue;
+      if (x.id === c.id || !ownsTake(x) || overlap(changed.includes(x.id) ? c : swept, x) <= EPS) continue;
       const before = base.clips.find((y) => y.id === x.id);
       if (!before || overlap(o, before) <= EPS) return false;
     }
