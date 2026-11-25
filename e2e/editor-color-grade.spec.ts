@@ -28,7 +28,8 @@ const W = 1280;
 const H = 720;
 const SKIN = { x: 400, y: 360 };
 const BLUE = { x: 880, y: 360 };
-const GREY = { x: 640, y: 160 };
+// The frame's centre: the vignette leaves it alone, so the curve's lift is measured on its own.
+const GREY = { x: 640, y: 360 };
 
 function makeFixture(): string {
   const chart = test.info().outputPath('chart.png');
@@ -117,6 +118,8 @@ async function exportVideo(page: Page): Promise<string> {
 /** Sets the grade through the inspector: a master curve point, the gain wheel, the colour range, the vignette. */
 async function grade(page: Page): Promise<void> {
   const pad = page.getByTestId('grade-curve-pad');
+  // The pad sits below the fold of the inspector; raw mouse moves do not scroll it into view.
+  await pad.scrollIntoViewIfNeeded();
   const b = (await pad.boundingBox())!;
   await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5);
   await page.mouse.down();
