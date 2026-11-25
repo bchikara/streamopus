@@ -17,8 +17,11 @@ const PICK_TEXT: Record<Picked, { ask: string; stop: string; Icon: typeof Monito
   desktop: { ask: 'Choose the game or desktop sound', stop: 'Stop desktop sound', Icon: Gamepad2 },
 };
 
-/** Studio Mode (OBS): picking a scene stages it in Preview; Transition sends it live. */
-export interface StudioMode { on: boolean; toggle: () => void; next: string | null; setNext: (id: string | null) => void }
+/**
+ * Studio Mode (OBS): picking a scene stages it in Preview; Transition sends it live.
+ * `on` is this person's view setting; `next` is shared by the crew (components/stage/useStudioMode.ts).
+ */
+export interface StudioMode { on: boolean; toggle: () => void; next: string | null; setNext: (id: string | null) => void; transition: () => void; /** Who lined up `next` ('you' or their name). */ by: string | null }
 
 /** Scene hotkeys (set per scene in the editor). In Studio Mode a hotkey picks into Preview, like OBS. */
 function useSceneHotkeys(scene: LiveScene | null | undefined, go: (id: string) => void) {
@@ -58,7 +61,7 @@ const SMALL = 'inline-flex items-center gap-1.5 rounded-full border-[1.5px] bord
  */
 export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }: SceneControlProps & { canEdit: boolean; screen?: PickedSources }) {
   const [note, setNote] = useState<string | null>(null);
-  const { goLive, pick } = useScenePick({ scene, socket, sessionId, studio });
+  const { pick } = useScenePick({ scene, socket, sessionId, studio });
   // Producers cannot go live or open the host's setups, so they are told who picks one.
   if (!scene) return <p className="text-[13px] text-[#4A4E55]">{canEdit ? 'No setup is live. Pick one when you go live, or open Setups to make scenes.' : 'No setup is live yet. The host picks one when they go live; its scenes show up here.'}</p>;
   return (
@@ -70,7 +73,7 @@ export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }:
       <ul className="divide-y divide-black/10 overflow-hidden rounded-[16px] border-[1.5px] border-black">
         {scene.scenes.map((s) => {
           const on = s.id === scene.sceneId;
-          const staged = studio?.on && studio.next === s.id;
+          const staged = Boolean(studio?.next) && studio?.next === s.id;
           return (
             <li key={s.id}>
               <button type="button" aria-pressed={on} aria-current={staged ? 'step' : undefined} onClick={() => pick(s.id)}
@@ -88,10 +91,12 @@ export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }:
         {studio && (
           <button type="button" aria-pressed={studio.on} onClick={studio.toggle} title="Line up the next scene in a preview, then send it live" className={`${SMALL} ${studio.on ? 'bg-black text-white' : 'bg-white hover:bg-[#F6F7F8]'}`}>Studio Mode {studio.on ? 'on' : 'off'}</button>
         )}
-        {studio?.on && <button type="button" disabled={!studio.next} onClick={() => { if (studio.next) { goLive(studio.next); studio.setNext(null); } }} className={`${SMALL} bg-[#C7F000] font-semibold disabled:opacity-40`}>Transition</button>}
+        {studio && (studio.on || studio.next) && <button type="button" disabled={!studio.next} onClick={studio.transition} className={`${SMALL} bg-[#C7F000] font-semibold disabled:opacity-40`}>Transition</button>}
+        {studio?.next && <button type="button" onClick={() => studio.setNext(null)} className={`${SMALL} bg-white hover:bg-[#F6F7F8]`}>Clear next</button>}
         {screen?.needs.map((k) => { const { ask, Icon } = PICK_TEXT[k]; return <button key={k} type="button" onClick={() => void screen.pick(k).then(setNote)} className={`${SMALL} bg-[#C7F000]`}><Icon className="h-3.5 w-3.5" /> {ask}</button>; })}
         {screen?.sharing.map((k) => { const { stop, Icon } = PICK_TEXT[k]; return <button key={k} type="button" onClick={() => screen.stop(k)} className={`${SMALL} bg-white hover:bg-[#F6F7F8]`}><Icon className="h-3.5 w-3.5" /> {stop}</button>; })}
       </div>
+      {studio?.next && studio.by && <p className="text-[12px] text-[#4A4E55]">Lined up by {studio.by}</p>}
       {note && <p role="status" className="text-[13px] text-[#4A4E55]">{note}</p>}
       {scene.scenes.some((s) => s.hotkey) && <p className="text-[12px] text-[#4A4E55]">Scene hotkeys work with this panel closed.</p>}
     </section>

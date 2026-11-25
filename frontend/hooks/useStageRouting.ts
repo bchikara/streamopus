@@ -1,7 +1,7 @@
 import { useCallback, useEffect, type MutableRefObject } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
-import { canHear, canSee, type StageState, type Talkback } from '@/lib/studio/routing';
+import { canHear, canSee, type NextScene, type StageState, type Talkback } from '@/lib/studio/routing';
 import { stageStore, type GuestStatus } from '@/lib/studio/stageStore';
 import { parseReport } from '@/lib/recording/uploadProgress';
 
@@ -40,7 +40,9 @@ export function useStageRouting(options: {
     };
     const onStageError = ({ message }: { message: string }) => onError(message);
     const onTalkback = ({ sessionId, talkback }: { sessionId: string; talkback: Talkback[] }) => stageStore.setTalkback(sessionId, talkback);
+    const onNext = ({ sessionId, next }: { sessionId: string; next: NextScene | null }) => stageStore.setNext(sessionId, next ?? null);
     socket.on('stage-state', onState);
+    socket.on('next-scene', onNext);
     socket.on('talkback-state', onTalkback);
     socket.on('backstage-status', onStatus);
     socket.on('upload-status', onUpload);
@@ -48,6 +50,7 @@ export function useStageRouting(options: {
     return () => {
       socket.off('stage-state', onState);
       socket.off('talkback-state', onTalkback);
+      socket.off('next-scene', onNext);
       socket.off('backstage-status', onStatus);
       socket.off('upload-status', onUpload);
       socket.off('stage-error', onStageError);

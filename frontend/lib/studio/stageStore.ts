@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { StageState, Talkback } from './routing';
+import type { NextScene, StageState, Talkback } from './routing';
 import type { UploadReport } from '@/lib/recording/uploadProgress';
 
 /**
@@ -38,6 +38,11 @@ export const stageStore = {
   setTalkback(sessionId: string, talkback: Talkback[]) {
     if (snapshot.state?.sessionId !== sessionId) return;
     snapshot = { ...snapshot, state: { ...snapshot.state, talkback } }; emit();
+  },
+  /** The crew's lined-up scene changes on its own (`next-scene`, control room only). */
+  setNext(sessionId: string, next: NextScene | null) {
+    if (snapshot.state?.sessionId !== sessionId) return;
+    snapshot = { ...snapshot, state: { ...snapshot.state, next } }; emit();
   },
   setStatus(userId: string, status: GuestStatus) { snapshot = { ...snapshot, statuses: { ...snapshot.statuses, [userId]: status } }; emit(); },
   setUpload(userId: string, report: PersonUploadReport) { snapshot = { ...snapshot, uploads: { ...snapshot.uploads, [userId]: report } }; emit(); },
