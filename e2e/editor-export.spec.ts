@@ -82,9 +82,9 @@ test('export: cut, video 720p with real progress, reload mid-render, download, e
     expect(length).toBeGreaterThan(edit.length - 3.3);
     expect(length).toBeLessThan(edit.length - 2.7);
 
-    // The sheet: five kinds (video, audio, separate tracks, still frame, GIF), what the file will be, nothing left out on a plain edit.
+    // The sheet: six kinds (video, audio, separate tracks, still frame, GIF, timeline), what the file will be, nothing left out on a plain edit.
     await openSheet(page);
-    await expect(sheet(page).getByRole('radiogroup', { name: 'What to make' }).getByRole('radio')).toHaveCount(5);
+    await expect(sheet(page).getByRole('radiogroup', { name: 'What to make' }).getByRole('radio')).toHaveCount(6);
     await expect(sheet(page).getByTestId('export-empty')).toBeVisible();
     await expect(sheet(page).getByTestId('export-skipped')).toHaveCount(0);
     await pick(page, 'Resolution', '720p');
@@ -197,8 +197,10 @@ test('export: a sound-only take has no Video; MP3 at -16 LUFS measures what it s
     await page.goto(`/dashboard/edit/${edit.id}`);
     await editorUp(page);
     await openSheet(page);
-    await expect(sheet(page).getByRole('radiogroup', { name: 'What to make' }).getByRole('radio')).toHaveCount(2);
+    // Audio, separate tracks and timeline (each voice its own track in another editor); nothing with a picture.
+    await expect(sheet(page).getByRole('radiogroup', { name: 'What to make' }).getByRole('radio')).toHaveCount(3);
     await expect(sheet(page).getByRole('radio', { name: /Video/ })).toHaveCount(0);
+    await expect(sheet(page).getByRole('radio', { name: /Timeline/ })).toHaveCount(1);
     await expect(sheet(page).getByTestId('export-no-video')).toHaveText('This take has sound only, so there is no video to export.');
 
     // Loudness is part of the edit: one named undo step, saved before the export starts.

@@ -47,7 +47,10 @@ async function exportTimeline(page: Page, editId: string, label: string): Promis
   await sheet(page).getByRole('radio', { name: /Timeline/ }).click();
   await sheet(page).getByRole('radiogroup', { name: 'Timeline file' }).getByRole('radio', { name: label }).click();
   await expect(sheet(page).getByTestId('export-timeline-media')).not.toBeChecked();
+  const before = (await exportsOf(page, editId)).length;
   await sheet(page).getByTestId('export-start').click();
+  // Wait for the new row: until it shows, the first row is the export made before this one.
+  await expect(sheet(page).getByTestId('export-row')).toHaveCount(before + 1);
   const row = sheet(page).getByTestId('export-row').first();
   await expect(row).toHaveAttribute('data-kind', 'timeline');
   await expect(row).toHaveAttribute('data-status', 'ready', { timeout: MAKE_MS });
