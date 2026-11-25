@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Loader2, Mail, X } from 'lucide-react';
 import { useSession, type Session } from '@/contexts/SessionContext';
@@ -11,6 +11,8 @@ import { LoadFailed } from '../states/LoadFailed';
 import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { clock, dayLabel, slotOf } from '../schedule/time';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * Invite people to a session, from wherever you are (home, Bookings, the
@@ -43,7 +45,7 @@ function CopyButton({ text, label }: { text: string | null; label: string }) {
   const [done, setDone] = useState(false);
   return (
     <button type="button" disabled={!text} onClick={() => { if (text) void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 2000); }); }} className={BTN_SECONDARY}>
-      {done ? <Check size={15} /> : <Copy size={15} />} {done ? 'Copied' : label}
+      {done ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} <span aria-live="polite">{done ? 'Copied' : label}</span>
     </button>
   );
 }
@@ -81,7 +83,7 @@ function InvitedList({ session, invited, busy, onResend, onChanged }: { session:
             <span className="flex gap-2">
               <button type="button" onClick={() => onResend(i)} disabled={busy || removing !== null} className={BTN_SECONDARY}>{i.invitedAt ? 'Resend' : 'Send'}</button>
               <button type="button" onClick={() => void remove(i.email)} disabled={busy || removing !== null} aria-label={`Remove ${i.email}`} title={i.invitedAt ? 'Remove and send them a cancellation' : 'Remove'} className={BTN_SECONDARY}>
-                {removing === i.email ? <Loader2 size={15} className="animate-spin" /> : <X size={15} />} Remove
+                {removing === i.email ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <X size={15} aria-hidden />} Remove
               </button>
             </span>
           </li>
@@ -146,9 +148,9 @@ export function InviteBody({ session, onChanged }: { session: Session; onChanged
 
   return (
     <div className="space-y-6">
-        <div role="radiogroup" aria-label="Invite as" className={`${SEGMENTED} w-fit`}>
-          <button type="button" role="radio" aria-checked={role === 'guest'} onClick={() => setRole('guest')} className={SEGMENT}>Guest</button>
-          <button type="button" role="radio" aria-checked={role === 'producer'} onClick={() => setRole('producer')} className={SEGMENT}>Producer</button>
+        <div role="radiogroup" aria-label="Invite as" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className={`${SEGMENTED} w-fit`}>
+          <button type="button" role="radio" aria-checked={role === 'guest'} tabIndex={role === 'guest' ? 0 : -1} onClick={() => setRole('guest')} className={SEGMENT}>Guest</button>
+          <button type="button" role="radio" aria-checked={role === 'producer'} tabIndex={role === 'producer' ? 0 : -1} onClick={() => setRole('producer')} className={SEGMENT}>Producer</button>
         </div>
         <p className="-mt-3 text-[14px] text-[#4A4E55]">{role === 'guest' ? 'Guests are on camera and recorded.' : 'Producers help run the show and are not recorded.'}</p>
 
@@ -156,18 +158,18 @@ export function InviteBody({ session, onChanged }: { session: Session; onChanged
           <label htmlFor="inv-emails" className="text-[15px] font-semibold">Email them</label>
           {emails.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label="To">
-              {emails.map((e) => <li key={e} className="flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-1 pl-3 pr-1 text-[14px]">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setEmails((c) => c.filter((x) => x !== e))} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} /></button></li>)}
+              {emails.map((e) => <li key={e} className="flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-1 pl-3 pr-1 text-[14px]">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setEmails((c) => c.filter((x) => x !== e))} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} aria-hidden /></button></li>)}
             </ul>
           )}
           <div className="flex flex-wrap gap-2">
-            <input id="inv-emails" type="email" value={draft} placeholder="sam@example.com, alex@example.com" onChange={(e) => setDraft(e.target.value)}
+            <input id="inv-emails" type="email" value={draft} aria-invalid={state.kind === 'error' || undefined} aria-describedby={state.text ? 'inv-hint inv-state' : 'inv-hint'} placeholder="sam@example.com, alex@example.com" onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); add(draft); } }} className={`${INPUT} min-w-[220px] flex-1`} />
             <button type="button" onClick={() => void send()} disabled={state.kind === 'sending'} className={BTN_PRIMARY}>
-              {state.kind === 'sending' ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} Send invite
+              {state.kind === 'sending' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Mail size={16} aria-hidden />} Send invite
             </button>
           </div>
-          <p className="text-[13px] text-[#4A4E55]">They get the link{ahead ? ', a calendar invite' : ''} and what to have ready. {ahead ? 'Reminders go out a day and an hour before.' : ''}</p>
-          {state.text && <p role={state.kind === 'error' ? 'alert' : 'status'} className={`text-[14px] font-medium ${state.kind === 'error' ? 'text-[#C42A14]' : ''}`}>{state.kind === 'done' && <Check size={14} className="mr-1 inline" />}{state.text}</p>}
+          <p id="inv-hint" className="text-[13px] text-[#4A4E55]">They get the link{ahead ? ', a calendar invite' : ''} and what to have ready. {ahead ? 'Reminders go out a day and an hour before.' : ''}</p>
+          {state.text && <p id="inv-state" role={state.kind === 'error' ? 'alert' : 'status'} className={`text-[14px] font-medium ${state.kind === 'error' ? 'text-[#C42A14]' : ''}`}>{state.kind === 'done' && <Check size={14} className="mr-1 inline" aria-hidden />}{state.text}</p>}
         </section>
 
         <section className="space-y-2">
@@ -187,23 +189,20 @@ export function InviteBody({ session, onChanged }: { session: Session; onChanged
 
 /** `extra` adds a section under the panel (the studio's link reset). */
 export function InviteSheet({ session, onClose, onChanged, extra }: { session: Session; onClose: () => void; onChanged?: () => Promise<void>; extra?: ReactNode }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
+  // Escape closes, Tab stays inside, focus returns to the Invite button (lib/a11y/useFocusScope).
+  const panel = useFocusScope(true, onClose);
   const slot = slotOf(session);
   const when = slot.end > Date.now() ? `${dayLabel(slot.start)}, ${clock(slot.start)}` : null;
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 max-sm:p-3 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={`Invite people to ${session.name}`} className={`flex max-h-[90dvh] w-full max-w-[560px] flex-col ${DIALOG}`}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={`Invite people to ${session.name}`} className={`flex max-h-[90dvh] w-full max-w-[560px] flex-col ${DIALOG}`}>
         <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div className="min-w-0">
             <h2 className="font-tape-display text-[28px] font-medium leading-tight">Invite people</h2>
             <p className="mt-1 truncate text-[15px] text-[#4A4E55]">{session.name}{when ? ` · ${when}` : ''}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 max-sm:h-11 max-sm:w-11 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 max-sm:h-11 max-sm:w-11 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} aria-hidden /></button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-6 pt-3">

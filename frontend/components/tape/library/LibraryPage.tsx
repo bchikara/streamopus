@@ -18,6 +18,7 @@ import { RowsSkeleton } from '../states/Skeleton';
 import { StaleNote } from '../states/DataView';
 import { EditsView } from './EditsView';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -142,19 +143,19 @@ export function LibraryPage() {
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
               : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
-          <div role="radiogroup" aria-label="Show in the library" className={`shrink-0 ${SEGMENTED}`}>
+          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`shrink-0 ${SEGMENTED}`}>
             {(['sessions', 'edits'] as const).map((t) => (
               <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={SEGMENT}>{t === 'sessions' ? 'Sessions' : 'Edits'}</button>
             ))}
           </div>
           {tab === 'sessions' && <div className="flex w-full items-center gap-2 sm:w-auto">
-            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
+            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">
               <Search size={16} className="text-[#6B6F76]" aria-hidden />
-              <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-full min-w-0 bg-transparent outline-none sm:w-[220px] placeholder:text-[#9AA0A8]" />
+              <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sessions, shows, people" aria-label="Search the library" className="w-full min-w-0 bg-transparent outline-none sm:w-[220px] placeholder:text-[#6B6F76]" />
               <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76] sm:inline">/</kbd>
             </label>
             <button type="button" onClick={() => setAdding(true)} disabled={!data} aria-label="Add recordings" className={`shrink-0 ${BTN_SECONDARY}`}><Upload size={15} aria-hidden /> <span className="hidden sm:inline">Add recordings</span></button>
-            <div role="radiogroup" aria-label="View" className="flex shrink-0 rounded-full border-[1.5px] border-black bg-white p-1">
+            <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="View" className="flex shrink-0 rounded-full border-[1.5px] border-black bg-white p-1">
               {(['list', 'grid'] as const).map((v) => (
                 <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => pickView(v)} className={`grid h-8 w-8 place-items-center rounded-full ${view === v ? 'bg-black text-white' : 'text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
                   {v === 'list' ? <List size={16} /> : <LayoutGrid size={16} />}
@@ -171,7 +172,7 @@ export function LibraryPage() {
               {[{ id: null, name: 'All sessions', sessions: data?.items.length ?? 0 }, ...shows].map((s) => (
                 <li key={s.id ?? 'all'}>
                   <button type="button" aria-pressed={show === s.id} onClick={() => setShow(s.id)} className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-[15px] ${show === s.id ? 'bg-black text-white' : 'hover:bg-[#F5F6F7]'} ${FOCUS}`}>
-                    <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${show === s.id ? 'text-white/70' : 'text-[#9AA0A8]'}`}>{data ? s.sessions : ''}</span>
+                    <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${show === s.id ? 'text-white/70' : 'text-[#6B6F76]'}`}>{data ? s.sessions : ''}</span>
                   </button>
                 </li>
               ))}

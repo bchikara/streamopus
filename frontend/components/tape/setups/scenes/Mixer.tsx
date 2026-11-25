@@ -40,7 +40,7 @@ function Meter({ levels, gainDb }: { levels: Levels | null; gainDb: number }) {
       <div className="space-y-[2px]" role="meter" aria-label="Level" aria-valuemin={FLOOR_DB} aria-valuemax={0} aria-valuenow={levels ? Math.round(post(levels.now)) : FLOOR_DB}>
         {channels.map((c, i) => <Bar key={i} peak={post(c.peak)} hold={post(c.hold)} />)}
       </div>
-      <div className="relative mt-0.5 h-3 text-[9px] tabular-nums text-[#9AA0A8]">
+      <div className="relative mt-0.5 h-3 text-[9px] tabular-nums text-[#6B6F76]">
         {TICKS.map((t) => <span key={t} className="absolute -translate-x-1/2" style={{ left: `${pos(t)}%`, transform: t === 0 ? 'translateX(-100%)' : t === FLOOR_DB ? 'none' : undefined }}>{t}</span>)}
       </div>
     </div>
@@ -56,9 +56,9 @@ const fmtDb = (db: number) => (db === -Infinity ? '-inf dB' : `${db.toFixed(1)} 
 function HiddenChannel({ l }: { l: Layer }) {
   const { Icon } = kindOf(l);
   return (
-    <li className="flex items-center gap-1.5 rounded-[10px] px-2 py-2 text-[#9AA0A8]">
-      <Icon size={13} className="shrink-0" /><span className="min-w-0 flex-1 truncate text-[13px] font-medium">{l.name}</span>
-      <span className="inline-flex items-center gap-1 text-[12px]"><VolumeX size={13} /> Hidden, not heard</span>
+    <li className="flex items-center gap-1.5 rounded-[10px] px-2 py-2 text-[#6B6F76]">
+      <Icon size={13} className="shrink-0" aria-hidden /><span className="min-w-0 flex-1 truncate text-[13px] font-medium">{l.name}</span>
+      <span className="inline-flex items-center gap-1 text-[12px]"><VolumeX size={13} aria-hidden /> Hidden, not heard</span>
     </li>
   );
 }
@@ -73,7 +73,7 @@ function Channel({ l, stream, preview, commit }: { l: Layer; stream: MediaStream
   return (
     <li className="space-y-1 rounded-[10px] px-2 py-1.5 hover:bg-white">
       <div className="flex items-center gap-1.5">
-        <Icon size={13} className="shrink-0 text-[#6B6F76]" /><span className="min-w-0 flex-1 truncate text-[13px] font-medium">{l.name}</span>
+        <Icon size={13} className="shrink-0 text-[#6B6F76]" aria-hidden /><span className="min-w-0 flex-1 truncate text-[13px] font-medium">{l.name}</span>
         <span className="w-[62px] text-right text-[12px] tabular-nums text-[#6B6F76]" title="Fader">{muted ? 'Muted' : fmtDb(faderDb)}</span>
       </div>
       <div className="flex items-center gap-2">
@@ -83,7 +83,7 @@ function Channel({ l, stream, preview, commit }: { l: Layer; stream: MediaStream
       <div className="flex items-center gap-1.5">
         <input type="range" min={FLOOR_DB} max={0} step={0.1} value={faderDb === -Infinity ? FLOOR_DB : faderDb} aria-label={`${l.name} volume in dB`} aria-valuetext={fmtDb(faderDb)}
           onChange={(e) => preview({ volume: dbToVol(Number(e.target.value)) })} onPointerUp={() => commit({})} onKeyUp={() => commit({})} onDoubleClick={() => commit({ volume: 1 })} className="h-1 w-full cursor-pointer appearance-none rounded-full bg-[#D5D8DC] outline-none focus-visible:ring-2 focus-visible:ring-black [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-black [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-black" />
-        <button type="button" aria-label={muted ? `Unmute ${l.name}` : `Mute ${l.name}`} aria-pressed={muted} onClick={() => commit(muted ? { muted: false, ...(l.type === 'video' ? { props: { muted: false } } : {}) } : { muted: true })} className={`grid h-7 w-7 shrink-0 place-items-center rounded-[8px] ${muted ? 'bg-[#FFF1EE] text-[#C42A14]' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>{muted ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
+        <button type="button" aria-label={muted ? `Unmute ${l.name}` : `Mute ${l.name}`} aria-pressed={muted} onClick={() => commit(muted ? { muted: false, ...(l.type === 'video' ? { props: { muted: false } } : {}) } : { muted: true })} className={`grid h-7 w-7 shrink-0 place-items-center rounded-[8px] ${muted ? 'bg-[#FFF1EE] text-[#C42A14]' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>{muted ? <VolumeX size={14} aria-hidden /> : <Volume2 size={14} aria-hidden />}</button>
       </div>
     </li>
   );

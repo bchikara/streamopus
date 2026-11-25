@@ -97,17 +97,17 @@ export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene
   return (
     <>
       <div className="flex items-center gap-2 border-b border-[#E3E5E8] px-4 py-3">
-        <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#C7F000]"><kind.Icon size={15} /></span>
+        <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#C7F000]"><kind.Icon size={15} aria-hidden /></span>
         <input aria-label="Source name" value={layer.name} onChange={(e) => preview({ name: e.target.value })} onBlur={() => commit({})} className="min-w-0 flex-1 rounded-[6px] px-1 py-1 text-[14px] font-semibold outline-none hover:bg-[#F1F2F4] focus:bg-white focus:outline-2 focus:outline-black" />
       </div>
       <Section title={`${kind.label} settings`}><SourceFields layer={layer} preview={preview} commit={commit} onTest={onTest} scenes={scenes.filter((s) => s.id !== scene.id)} /></Section>
       {shows && (
         <Section title="Layout">
           <div className="flex gap-1.5">
-            <button type="button" onClick={() => commit({ x: 0, y: 0, w: 100, h: 100, rotation: 0 })} className={QUICK}><Maximize size={13} /> Fill</button>
-            <button type="button" onClick={() => commit({ rotation: ((layer.rotation + 90 + 180) % 360) - 180 })} className={QUICK}><RotateCw size={13} /> 90°</button>
+            <button type="button" onClick={() => commit({ x: 0, y: 0, w: 100, h: 100, rotation: 0 })} className={QUICK}><Maximize size={13} aria-hidden /> Fill</button>
+            <button type="button" onClick={() => commit({ rotation: ((layer.rotation + 90 + 180) % 360) - 180 })} className={QUICK}><RotateCw size={13} aria-hidden /> 90°</button>
           </div>
-          <div className="grid grid-cols-6 gap-1">{ALIGN_ROW.map(({ a, label, Icon }) => <button key={a} type="button" onClick={() => onAlign(a)} aria-label={label} title={label} className={`grid h-8 place-items-center rounded-[10px] border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Icon size={15} /></button>)}</div>
+          <div className="grid grid-cols-6 gap-1">{ALIGN_ROW.map(({ a, label, Icon }) => <button key={a} type="button" onClick={() => onAlign(a)} aria-label={label} title={label} className={`grid h-8 place-items-center rounded-[10px] border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Icon size={15} aria-hidden /></button>)}</div>
           <div className="grid grid-cols-2 gap-2">{t('x', 'X %')}{t('y', 'Y %')}{t('w', 'Width %', { min: 1 })}{t('h', 'Height %', { min: 1 })}{t('rotation', 'Rotation °', { step: 1 })}</div>
         </Section>
       )}

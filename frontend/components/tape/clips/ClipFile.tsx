@@ -28,6 +28,7 @@ export function ClipDownload({ clipId, shapes = [], className = BTN_SECONDARY }:
           <Download size={14} aria-hidden /> {state.failed === shape ? 'Try the download again' : shape ? `Download ${shape}` : 'Download'}
         </button>
       ))}
+      <span role="status" className="sr-only">{state.failed !== null ? 'The download did not start. Try again.' : ''}</span>
     </>
   );
 }

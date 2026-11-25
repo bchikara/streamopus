@@ -21,12 +21,12 @@ function Card({ t, onPick, onDelete, brand }: { t: SceneTemplate; onPick: () => 
   return (
     <li className="relative">
       <button type="button" onClick={onPick} className={`w-full rounded-[16px] border border-[#E3E5E8] p-2 text-left hover:border-black ${FOCUS}`}>
-        <div className="pointer-events-none overflow-hidden rounded-[10px]">{hero && <SceneRenderer tiles={TILES} scene={hero} scenes={scenes} mode="edit" asset={assetUrl} brand={brand} />}</div>
+        <div className="pointer-events-none overflow-hidden rounded-[10px]" aria-hidden>{hero && <SceneRenderer tiles={TILES} scene={hero} scenes={scenes} mode="edit" asset={assetUrl} brand={brand} />}</div>
         <p className="mt-2 px-1 text-[15px] font-semibold">{t.name}</p>
         <p className="px-1 text-[13px] text-[#4A4E55]">{t.forWho}</p>
         <p className="mt-1 px-1 pb-1 text-[12px] text-[#6B6F76]">{scenes.map((s) => s.name).join(', ')}</p>
       </button>
-      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${t.name}`} title="Delete this template" className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-[#6B6F76] shadow hover:text-[#C42A14] ${FOCUS}`}><Trash2 size={15} /></button>}
+      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${t.name}`} title="Delete this template" className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-[#6B6F76] shadow hover:text-[#C42A14] ${FOCUS}`}><Trash2 size={15} aria-hidden /></button>}
     </li>
   );
 }
@@ -46,7 +46,7 @@ export function TemplateDialog({ open, onClose, onPick, mine = [], onDelete }: {
       className="m-auto w-[min(960px,calc(100vw-32px))] rounded-[20px] border-2 border-black bg-white p-0 text-black shadow-[0_6px_0_0_#000] backdrop:bg-black/30">
       <div className="flex items-center border-b border-[#E3E5E8] px-5 py-4">
         <div><h2 className="text-[18px] font-semibold">Add scenes</h2><p className="text-[13px] text-[#6B6F76]">Adds a copy to this setup. Everything stays editable.</p></div>
-        <button type="button" onClick={onClose} aria-label="Close" className={`ml-auto grid h-9 w-9 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} /></button>
+        <button type="button" onClick={onClose} aria-label="Close" className={`ml-auto grid h-9 w-9 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} aria-hidden /></button>
       </div>
       <div className="max-h-[70vh] space-y-5 overflow-y-auto p-5">
         {open && mine.length > 0 && (

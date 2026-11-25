@@ -17,7 +17,16 @@
  * - Video and scene previews stay dark.
  */
 
+/**
+ * Focus ring (docs/ACCESSIBILITY.md): a 2px black outline 2px outside the
+ * control, 21:1 on white and 16:1 next to lime. Lime is never the only ring on
+ * a light surface (1.3:1 on white). On dark video, scene and tile surfaces use
+ * FOCUS_DARK (lime on near-black, 15:1). FOCUS_INSET is for rows inside a
+ * scrolling list or menu, where an outer ring would be clipped.
+ */
 export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+export const FOCUS_DARK = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C7F000]';
+export const FOCUS_INSET = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black';
 
 export const BTN_PRIMARY = `inline-flex items-center justify-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
 export const BTN_SECONDARY = `inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
@@ -26,7 +35,7 @@ export const BTN_PRIMARY_SM = `inline-flex items-center justify-center gap-1.5 r
 /** Selected item in a side list or tab row. */
 export const SELECTED = 'bg-black font-medium text-white';
 /** Text field. 16 px on phones: iOS Safari zooms the page into any field set smaller. */
-export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[15px] text-black outline-none placeholder:text-[#9AA0A8] max-sm:text-[16px] focus-visible:shadow-[0_0_0_3px_#C7F000]';
+export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[15px] text-black outline-none placeholder:text-[#6B6F76] max-sm:text-[16px] focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black';
 /** A row of choices (720p / 1080p / 4K): outlined track, the chosen one filled black. */
 export const SEGMENTED = 'flex gap-1 rounded-full border-[1.5px] border-black bg-white p-1';
 export const SEGMENT = `rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
@@ -40,7 +49,7 @@ export const CARD_PICK = `rounded-[20px] border-2 border-transparent bg-[#F6F7F8
 export const CARD_NEW = `rounded-[20px] border-2 border-dashed border-[#C9CDD2] bg-white hover:border-black ${FOCUS}`;
 
 export const MENU = 'rounded-[16px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]';
-export const MENU_ITEM = `flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[#F6F7F8] ${FOCUS}`;
+export const MENU_ITEM = `flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[#F6F7F8] focus-visible:bg-[#F6F7F8] ${FOCUS_INSET}`;
 export const DIALOG = 'rounded-[24px] border-2 border-black bg-white shadow-[0_6px_0_0_#000]';
 
 /** A neutral status chip (not a warning). */

@@ -76,7 +76,7 @@ export function SlideshowFields({ layer, set }: { layer: Layer; set: (p: Layer['
               {/* eslint-disable-next-line @next/next/no-img-element -- presigned asset URL */}
               <img src={assetUrl(s)} alt={`Slide ${i + 1}`} className="h-full w-full object-cover" />
               <span className="absolute bottom-0.5 left-0.5 rounded bg-white/90 px-1 text-[10px] font-semibold tabular-nums">{i + 1}</span>
-              <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => put(srcs.filter((_, j) => j !== i), { index: Math.min(at, Math.max(0, srcs.length - 2)) })} className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><X size={12} /></button>
+              <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => put(srcs.filter((_, j) => j !== i), { index: Math.min(at, Math.max(0, srcs.length - 2)) })} className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><X size={12} aria-hidden /></button>
             </li>
           ))}
         </ul>
@@ -91,9 +91,9 @@ export function SlideshowFields({ layer, set }: { layer: Layer; set: (p: Layer['
       </label>
       {click ? (
         <div className="flex items-center gap-2">
-          <button type="button" aria-label="Previous slide" disabled={at <= 0} onClick={() => set({ index: at - 1 })} className={STEP}><ChevronLeft size={16} /></button>
+          <button type="button" aria-label="Previous slide" disabled={at <= 0} onClick={() => set({ index: at - 1 })} className={STEP}><ChevronLeft size={16} aria-hidden /></button>
           <span className="flex-1 text-center text-[13px] tabular-nums">Starts on slide {srcs.length ? at + 1 : 0} of {srcs.length}</span>
-          <button type="button" aria-label="Next slide" disabled={at >= srcs.length - 1} onClick={() => set({ index: at + 1 })} className={STEP}><ChevronRight size={16} /></button>
+          <button type="button" aria-label="Next slide" disabled={at >= srcs.length - 1} onClick={() => set({ index: at + 1 })} className={STEP}><ChevronRight size={16} aria-hidden /></button>
         </div>
       ) : null}
       <p className="text-[12px] leading-snug text-[#6B6F76]">{click ? 'Live, Next and Previous appear under the program in the studio. A presentation clicker (Page Down, Page Up) works too.' : 'Each image shows for the seconds you set, then the next.'}</p>

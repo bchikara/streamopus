@@ -241,10 +241,10 @@ export default function SignInPage() {
             name="email"
             value={formData.email}
             onChange={handleChange}
-            className={`${authInput} ${errors.email ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.email) || undefined} aria-describedby={errors.email ? 'email-error' : undefined} className={`${authInput} ${errors.email ? authInputError : ''}`}
             placeholder="you@example.com"
           />
-          {errors.email && <p className="mt-1 text-sm text-[#C42A14]">{errors.email}</p>}
+          {errors.email && <p id="email-error" className="mt-1 text-sm text-[#C42A14]">{errors.email}</p>}
         </div>
 
         <div>
@@ -255,10 +255,10 @@ export default function SignInPage() {
             name="password"
             value={formData.password}
             onChange={handleChange}
-            className={`${authInput} ${errors.password ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.password) || undefined} aria-describedby={errors.password ? 'password-error' : undefined} className={`${authInput} ${errors.password ? authInputError : ''}`}
             placeholder="Enter your password"
           />
-          {errors.password && <p className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>}
+          {errors.password && <p id="password-error" className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>}
         </div>
 
         <div className="flex items-center justify-between">

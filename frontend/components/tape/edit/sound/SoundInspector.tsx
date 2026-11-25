@@ -23,7 +23,7 @@ import { DuckDepth } from './MixRow';
 
 const SMALL = `inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[12px] font-medium hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`;
 const LABEL = 'block text-[12px] font-medium text-[#4A4E55]';
-const FIELD = `mt-0.5 w-full rounded-[10px] border-[1.5px] border-black bg-white px-2.5 py-1.5 text-[13px] tabular-nums outline-none focus-visible:shadow-[0_0_0_3px_#C7F000]`;
+const FIELD = `mt-0.5 w-full rounded-[10px] border-[1.5px] border-black bg-white px-2.5 py-1.5 text-[13px] tabular-nums outline-none focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black`;
 
 /** A seconds field that applies what is typed when it is left or Enter is pressed. */
 function Seconds({ label, value, max, onSet, testId }: { label: string; value: number; max: number; onSet: (v: number) => void; testId: string }) {

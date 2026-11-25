@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * A muted looping video that loads nothing until it comes near the viewport,
@@ -12,9 +12,17 @@ interface Props extends Omit<React.VideoHTMLAttributes<HTMLVideoElement>, 'autoP
   paused?: boolean;
 }
 
-export function InViewVideo({ paused = false, children, ...rest }: Props) {
+/** System or in-app "reduce motion" (lib/prefs/motion.ts): the demo stays on its poster frame. */
+function lessMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion');
+}
+
+export function InViewVideo({ paused: pausedProp = false, children, ...rest }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const visible = useRef(false);
+  const [still, setStill] = useState(false);
+  useEffect(() => { setStill(lessMotion()); }, []);
+  const paused = pausedProp || still;
 
   useEffect(() => {
     const el = ref.current;

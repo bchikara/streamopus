@@ -5,6 +5,7 @@ import { Scissors, Undo2 } from 'lucide-react';
 import { removedSections, SOURCE_STRIDE, spoken, type EditDoc, type Removed } from '@/lib/edit/doc';
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_PRIMARY_SM, FOCUS, MENU } from '@/components/tape/ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { GRIP_H, PAD_X, TRACK_TOP, type Block } from './geometry';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
 
@@ -46,7 +47,7 @@ export function CutPoints({ cuts, open, onOpen, from, to }: { cuts: Cut[]; open:
         return (
           <button key={`${gap.start}-${gap.end}`} type="button" data-role="button" data-testid="edit-cut" aria-expanded={on} onClick={() => onOpen(on ? null : gap)}
             title={`${spoken(gap.end - gap.start)} removed here`} aria-label={`Cut: ${spoken(gap.end - gap.start)} removed here. Show it.`}
-            className={`absolute z-[5] grid h-[18px] w-[18px] -translate-x-1/2 place-items-center rounded-full border-[1.5px] border-black ${on ? 'bg-black text-white' : 'bg-white text-black hover:bg-[#C7F000]'} ${FOCUS}`}
+            className={`absolute z-[5] grid h-[18px] w-[18px] -translate-x-1/2 place-items-center rounded-full before:absolute before:content-[''] before:-inset-[3px] border-[1.5px] border-black ${on ? 'bg-black text-white' : 'bg-white text-black hover:bg-[#C7F000]'} ${FOCUS}`}
             style={{ left: x, top: TRACK_TOP + GRIP_H / 2 - 9 }}>
             <Scissors size={10} aria-hidden />
           </button>
@@ -58,15 +59,14 @@ export function CutPoints({ cuts, open, onOpen, from, to }: { cuts: Cut[]; open:
 
 /** What a cut point shows when opened. `left` is in pixels of the timeline's own box. */
 export function CutCard({ gap, left, top, onRestore, onClose }: { gap: Removed; left: number; top: number; onRestore: () => void; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useFocusScope<HTMLDivElement>(true, onClose, { trap: false });
   useEffect(() => {
-    ref.current?.querySelector('button')?.focus();
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('[data-testid="edit-cut"]')) onClose(); };
     window.addEventListener('pointerdown', away);
     return () => window.removeEventListener('pointerdown', away);
-  }, [onClose]);
+  }, [onClose, ref]);
   return (
-    <div ref={ref} role="dialog" aria-label="Removed part" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }} className={`${MENU} absolute z-30 w-[236px] !p-3`} style={{ left, top }}>
+    <div ref={ref} role="dialog" aria-label="Removed part" className={`${MENU} absolute z-30 w-[236px] !p-3`} style={{ left, top }}>
       <p className="text-[13px] font-semibold">{spoken(gap.end - gap.start)} removed</p>
       <p className="mt-0.5 text-[12px] tabular-nums text-[#4A4E55]">{timecode(gap.start % SOURCE_STRIDE, true)} to {timecode(gap.end % SOURCE_STRIDE, true)} of {gap.start >= SOURCE_STRIDE ? 'the added file' : 'the take'}</p>
       <button type="button" onClick={onRestore} className={`${BTN_PRIMARY_SM} mt-2.5 w-full !text-[13px]`}><Undo2 size={14} aria-hidden /> Bring it back</button>

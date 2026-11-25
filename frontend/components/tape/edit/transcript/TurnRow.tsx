@@ -6,6 +6,7 @@ import { KEPT, PARTIAL, REMOVED, type TextWord } from '@/lib/edit/text';
 import type { Turn, WordRange } from '@/lib/edit/textSearch';
 import { timecode } from '@/lib/edit/timeline';
 import { SOURCE_STRIDE } from '@/lib/edit/doc';
+import { FOCUS } from '@/components/tape/ui';
 import { wordId } from './useWordScroll';
 
 /**
@@ -61,9 +62,9 @@ function wordClass(p: TurnRowProps, i: number): string {
   else if (inAny(p.matches, i)) c += 'bg-[#FFF1B3] ';
   else if (i === p.active && !removed) c += 'bg-black text-white ';
   else c += 'hover:bg-[#E9EBEE] ';
-  if (removed) c += `line-through decoration-[1.5px] ${selected ? 'text-[#5B6068]' : 'text-[#9AA0A8]'} `;
+  if (removed) c += `line-through decoration-[1.5px] ${selected ? 'text-[#5B6068]' : 'text-[#6B6F76]'} `;
   else if (p.state[i] === PARTIAL) c += 'underline decoration-dotted decoration-[#9AA0A8] underline-offset-4 ';
-  else if (p.fillers && p.fillers[i] >= 0) c += `${selected ? '' : 'text-[#7A7F87] '}underline decoration-wavy decoration-[#B9BEC5] underline-offset-[5px] `;
+  else if (p.fillers && p.fillers[i] >= 0) c += `${selected ? '' : 'text-[#6B6F76] '}underline decoration-wavy decoration-[#B9BEC5] underline-offset-[5px] `;
   if (i === p.cursor) c += 'group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-black ';
   // The drop caret: a black bar on the side the moved words will land, drawn without moving the text.
   if (p.drop === i) c += 'shadow-[-3px_0_0_0_#000] ';
@@ -83,7 +84,7 @@ function TurnRowInner(p: TurnRowProps) {
     const filler = p.fillers ? p.fillers[i] : -1;
     out.push(<Tag key={i} id={wordId(p.uid, i)} data-w={i} data-state={removed ? 'removed' : p.state[i] === PARTIAL ? 'partial' : 'kept'} data-active={i === p.active || undefined} data-filler={filler >= 0 || undefined} className={wordClass(p, i)}>{w.text.trim()}{filler >= 0 && !removed && (i + 1 > p.turn.to || p.fillers?.[i + 1] !== filler) ? '' : ' '}</Tag>);
     // After the last word of a kept filler: one click cuts it (the edit's own undo brings it back).
-    if (filler >= 0 && !removed && (i + 1 > p.turn.to || p.fillers?.[i + 1] !== filler)) out.push(<span key={`f${i}`}><button type="button" data-filler-x={filler} data-testid="filler-remove" aria-label={`Remove filler “${p.words.slice(filler, i + 1).map((x) => x.text.trim()).join(' ')}”`} title="Remove this filler" className="mx-0.5 inline-grid size-4 place-items-center rounded-full align-[1px] text-[#7A7F87] ring-1 ring-[#D5D8DC] hover:bg-black hover:text-white hover:ring-black"><X size={10} aria-hidden /></button>{' '}</span>);
+    if (filler >= 0 && !removed && (i + 1 > p.turn.to || p.fillers?.[i + 1] !== filler)) out.push(<span key={`f${i}`}><button type="button" data-filler-x={filler} data-testid="filler-remove" aria-label={`Remove filler “${p.words.slice(filler, i + 1).map((x) => x.text.trim()).join(' ')}”`} title="Remove this filler" className={`relative mx-0.5 inline-grid size-4 place-items-center rounded-full align-[1px] text-[#6B6F76] ring-1 ring-[#D5D8DC] before:absolute before:-inset-1 before:content-[''] hover:bg-black hover:text-white hover:ring-black ${FOCUS}`}><X size={10} aria-hidden /></button>{' '}</span>);
   }
   return (
     <div ref={p.measure} data-row={p.row} data-testid="transcript-turn" className="group/turn absolute left-0 right-0 px-4 pb-3.5" style={{ top: p.top }}>

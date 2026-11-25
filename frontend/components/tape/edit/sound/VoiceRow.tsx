@@ -17,7 +17,7 @@ import type { Editor } from '../editor';
  * undo step. The same settings run in the export (lib/edit/voiceFx.ts).
  */
 
-const SELECT = `mt-0.5 w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] outline-none focus-visible:shadow-[0_0_0_3px_#C7F000]`;
+const SELECT = `mt-0.5 w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] outline-none focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black`;
 const PILL = `rounded-full border-[1.5px] border-black px-2.5 py-0.5 text-[12px] font-medium aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
 const FLOOR = -80;
 

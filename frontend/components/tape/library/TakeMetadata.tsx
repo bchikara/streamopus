@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, PenLine, RotateCcw } from 'lucide-react';
 import { BTN_PRIMARY_SM, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { LIMITS, useTakeMetadata, type Metadata, type MetadataEdit, type Platform } from './metadataData';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * "Titles & description" under the take's chapters: Cue writes title
@@ -102,7 +103,7 @@ function Draft({ m, save }: { m: Metadata; save: (e: MetadataEdit) => void }) {
   return (
     <>
       <TitlePicker m={m} onPick={pick} />
-      <div role="radiogroup" aria-label="Platform" className={`mt-4 w-fit ${SEGMENTED}`}>
+      <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Platform" className={`mt-4 w-fit ${SEGMENTED}`}>
         {PLATFORMS.map((x) => <button key={x.id} type="button" role="radio" aria-checked={platform === x.id} onClick={() => setPlatform(x.id)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{x.label}</button>)}
       </div>
       <PlatformCopy m={m} platform={platform} save={save} />

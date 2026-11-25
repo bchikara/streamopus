@@ -13,17 +13,24 @@ import { TRANSFORM_ITEMS, type TransformAction } from './transform';
 export type MenuCommand = 'copy' | 'paste' | 'duplicate' | 'rename' | 'front' | 'forward' | 'backward' | 'back' | 'visible' | 'locked' | 'remove' | `t:${TransformAction}`;
 export interface MenuState { x: number; y: number; layerId: string | null }
 
-const ITEM = 'flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-[#F1F2F4] focus:bg-[#F1F2F4] disabled:opacity-40 disabled:hover:bg-transparent';
+const ITEM = 'flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-[#F1F2F4] focus:bg-[#F1F2F4] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black disabled:opacity-40 disabled:hover:bg-transparent';
 
 export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand }: {
   menu: MenuState | null; hidden: boolean; locked: boolean; canPaste: boolean; onClose: () => void; onCommand: (c: MenuCommand) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState(false);
+  // The parent hands a new onClose each render; read it through a ref so a re-render does not re-run the open effect.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   useEffect(() => {
     if (!menu) return;
+    const onClose = () => close.current();
     setSub(false);
-    ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    // Back to what had focus (the source row or canvas) when the menu closes, so keyboard users keep their place.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const root = ref.current;
+    root?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
@@ -35,14 +42,18 @@ export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand
     };
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);
-    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); };
-  }, [menu, onClose]);
+    return () => {
+      window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true);
+      const active = document.activeElement;
+      if (opener?.isConnected && (!active || active === document.body || (root?.contains(active) ?? false))) opener.focus({ preventScroll: true });
+    };
+  }, [menu]);
   if (!menu) return null;
   const has = menu.layerId !== null;
   const run = (c: MenuCommand) => { onCommand(c); onClose(); };
   const left = Math.min(menu.x, window.innerWidth - 240), top = Math.min(menu.y, window.innerHeight - 420);
   const Item = ({ c, label, kbd, off }: { c: MenuCommand; label: string; kbd?: string; off?: boolean }) => (
-    <button type="button" role="menuitem" disabled={off} onClick={() => run(c)} className={ITEM}><span className="flex-1">{label}</span>{kbd && <kbd className="font-sans text-[12px] text-[#9AA0A8]">{kbd}</kbd>}</button>
+    <button type="button" role="menuitem" disabled={off} onClick={() => run(c)} className={ITEM}><span className="flex-1">{label}</span>{kbd && <kbd className="font-sans text-[12px] text-[#6B6F76]">{kbd}</kbd>}</button>
   );
   return (
     <div ref={ref} role="menu" aria-label="Source actions" style={{ left, top }} className="fixed z-50 w-[220px] rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000]">
@@ -52,9 +63,9 @@ export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand
       <Item c="rename" label="Rename" off={!has} />
       {has && (
         <div className="relative" onMouseEnter={() => setSub(true)} onMouseLeave={() => setSub(false)}>
-          <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub} onClick={() => setSub((v) => !v)} onKeyDown={(e) => e.key === 'ArrowRight' && setSub(true)} className={ITEM}><span className="flex-1">Transform</span><ChevronRight size={14} /></button>
+          <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub} onClick={() => setSub((v) => !v)} onKeyDown={(e) => { if (e.key === 'ArrowRight') { setSub(true); window.setTimeout(() => ref.current?.querySelector<HTMLButtonElement>('[aria-label="Transform"] button:not(:disabled)')?.focus(), 0); } }} className={ITEM}><span className="flex-1">Transform</span><ChevronRight size={14} aria-hidden /></button>
           {sub && (
-            <div role="menu" aria-label="Transform" className={`absolute w-[230px] rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000] ${left > window.innerWidth - 480 ? 'right-full mr-1' : 'left-full ml-1'} ${top + 520 > window.innerHeight ? 'bottom-0' : 'top-0'}`}>
+            <div role="menu" aria-label="Transform" onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.stopPropagation(); setSub(false); ref.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus(); } }} className={`absolute w-[230px] rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000] ${left > window.innerWidth - 480 ? 'right-full mr-1' : 'left-full ml-1'} ${top + 520 > window.innerHeight ? 'bottom-0' : 'top-0'}`}>
               {TRANSFORM_ITEMS.map((t) => <Item key={t.action} c={`t:${t.action}`} label={t.label} off={locked} />)}
             </div>
           )}

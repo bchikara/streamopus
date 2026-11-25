@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY, MENU_ITEM } from '../ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2, UserPlus } from 'lucide-react';
@@ -68,20 +70,20 @@ function Menu({ s, onEdit, onCancel }: { s: Session; onEdit: () => void; onCance
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) { setOpen(false); setConfirm(false); } };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setConfirm(false); } };
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
   }, [open]);
-  const item = `flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[#F6F7F8] ${FOCUS}`;
+  const menu = useFocusScope(open, () => { setOpen(false); setConfirm(false); }, { trap: false });
+  const item = MENU_ITEM;
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${s.name}`} className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><MoreHorizontal size={16} /></button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-20 mt-2 w-60 rounded-[14px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
+        <div ref={menu} role="menu" aria-label={`Booking: ${s.name}`} onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className="absolute right-0 top-full z-20 mt-2 w-60 rounded-[14px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
           <a role="menuitem" href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}><CalendarPlus size={15} /> Add to Google Calendar</a>
           <button role="menuitem" type="button" onClick={() => { downloadIcs(s); setOpen(false); }} className={item}><CalendarPlus size={15} /> Download invite (.ics)</button>
           <button role="menuitem" type="button" onClick={() => { setOpen(false); onEdit(); }} className={item}><Pencil size={15} /> Edit booking</button>
-          <div className="my-1 border-t border-[#E3E5E8]" />
+          <div role="separator" className="my-1 border-t border-[#E3E5E8]" />
           {confirm
             ? <button role="menuitem" type="button" onClick={() => { setOpen(false); setConfirm(false); onCancel(); }} className={`${item} font-medium text-[#C42A14]`}><Trash2 size={15} /> Yes, cancel it</button>
             : <button role="menuitem" type="button" onClick={() => setConfirm(true)} className={item}><Trash2 size={15} /> Cancel booking</button>}

@@ -49,7 +49,7 @@ export function SessionFiles({ takes }: { takes: SessionTake[] }) {
                   <span className="hidden text-[14px] sm:block"><SafetyNote tracks={1} ready={t.status === 'ready' ? 1 : 0} failed={t.status === 'error' || t.status === 'failed' ? 1 : 0} /></span>
                   {t.status === 'ready'
                     ? <a href={downloadUrl(t.id, `${t.person} - Take ${n + 1} - ${SOURCE[t.source] ?? t.source}`)} download className={BTN_SECONDARY}><Download size={14} aria-hidden /> Download</a>
-                    : <span className="text-[14px] text-[#9AA0A8]">Not ready</span>}
+                    : <span className="text-[14px] text-[#6B6F76]">Not ready</span>}
                 </li>
               ))}
             </ul>

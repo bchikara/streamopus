@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useSession, type Session } from '@/contexts/SessionContext';
 import { useLibrary } from '../library/data';
 import { API_BASE_URL } from '@/lib/api-config';
@@ -66,12 +67,11 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
+  const panel = useFocusScope<HTMLFormElement>(true, onClose);
   useEffect(() => { nameRef.current?.focus(); }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Which field the error is about, so it is marked invalid and reads the message (WCAG 3.3.1).
+  const errAt = !error ? null : /email address/.test(error) ? 'guests' : /name/.test(error) ? 'name' : /time/.test(error) ? 'time' : null;
+  const invalid = (field: string) => (errAt === field ? { 'aria-invalid': true, 'aria-describedby': 'b-error' } : {});
 
   const lengths = LENGTHS.includes(length) ? LENGTHS : [...LENGTHS, length].sort((a, b) => a - b);
   const slot = slotOf({ date, startTime: start, endTime: addMinutes(start, length), timezone: zone });
@@ -115,16 +115,16 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
   const label = 'mb-1.5 block text-[14px] font-medium';
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form role="dialog" aria-modal="true" aria-label={editing ? 'Edit booking' : 'Book a session'} onSubmit={save} className="flex h-full w-full max-w-[460px] flex-col border-l-2 border-black bg-white">
+      <form ref={panel} role="dialog" aria-modal="true" aria-labelledby="b-title" onSubmit={save} className="flex h-full w-full max-w-[460px] flex-col border-l-2 border-black bg-white">
         <div className="flex items-center justify-between border-b border-[#E3E5E8] px-6 py-4">
-          <h2 className="font-tape-display text-[26px] font-medium">{editing ? 'Edit booking' : 'Book a session'}</h2>
+          <h2 id="b-title" className="font-tape-display text-[26px] font-medium">{editing ? 'Edit booking' : 'Book a session'}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
           <div>
             <label htmlFor="b-name" className={label}>What is it?</label>
-            <input id="b-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="Episode 12 with Sam" maxLength={120} className={FIELD} />
+            <input id="b-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="Episode 12 with Sam" maxLength={120} aria-required="true" {...invalid('name')} className={FIELD} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -134,7 +134,7 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
             </div>
             <div>
               <label htmlFor="b-time" className={label}>Starts</label>
-              <input id="b-time" type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} required className={FIELD} />
+              <input id="b-time" type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} required {...invalid('time')} className={FIELD} />
             </div>
           </div>
 
@@ -143,7 +143,7 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
             <select id="b-length" value={length} onChange={(e) => setLength(Number(e.target.value))} className={FIELD}>
               {lengths.map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`}</option>)}
             </select>
-            <p className="mt-1.5 text-[14px] text-[#4A4E55]">
+            <p id="b-ends" className="mt-1.5 text-[14px] text-[#4A4E55]">
               Ends at {clock(slot.end)} {zoneName(zone, slot.start)}.{' '}
               {pickZone ? null : <button type="button" onClick={() => setPickZone(true)} className={`rounded underline underline-offset-2 hover:text-black ${FOCUS}`}>Change time zone</button>}
             </p>
@@ -177,19 +177,19 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
                 ))}
               </ul>
             )}
-            <input id="b-guests" type="email" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); addGuest(draft); } }} onBlur={() => { if (draft.trim()) addGuest(draft); }} placeholder="sam@example.com" className={FIELD} />
-            <p className="mt-1.5 text-[14px] text-[#4A4E55]">We email each guest the link and a calendar invite when you book, then remind them a day and an hour before.</p>
+            <input id="b-guests" type="email" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); addGuest(draft); } }} onBlur={() => { if (draft.trim()) addGuest(draft); }} placeholder="sam@example.com" aria-describedby={errAt === 'guests' ? 'b-error b-guests-help' : 'b-guests-help'} aria-invalid={errAt === 'guests' || undefined} className={FIELD} />
+            <p id="b-guests-help" className="mt-1.5 text-[14px] text-[#4A4E55]">We email each guest the link and a calendar invite when you book, then remind them a day and an hour before.</p>
           </div>
 
           <div>
             <label htmlFor="b-note" className={label}>Note for guests <span className="font-normal text-[#6B6F76]">(optional)</span></label>
-            <textarea id="b-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} placeholder="Wear headphones. We'll talk about the launch." className={`${FIELD} resize-none`} />
-            <p className="mt-1.5 text-[14px] text-[#4A4E55]">Goes into the calendar invite.</p>
+            <textarea id="b-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} placeholder="Wear headphones. We'll talk about the launch." aria-describedby="b-note-help" className={`${FIELD} resize-none`} />
+            <p id="b-note-help" className="mt-1.5 text-[14px] text-[#4A4E55]">Goes into the calendar invite.</p>
           </div>
         </div>
 
         <div className="border-t border-[#E3E5E8] px-6 py-4">
-          {error && <p role="alert" className="mb-3 text-[14px] font-medium text-[#C42A14]">{error}</p>}
+          {error && <p id="b-error" role="alert" className="mb-3 text-[14px] font-medium text-[#C42A14]">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onClose} className={`rounded-full border-[1.5px] border-black px-5 py-2.5 text-[15px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Cancel</button>
             <button type="submit" disabled={saving} className={`rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 text-[15px] font-semibold shadow-[0_4px_0_0_#000] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`}>

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, Upload } from 'lucide-react';
@@ -61,7 +62,7 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         {playable
-          ? <video key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
+          ? <video key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" aria-label="Take player" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
           : voicesOf(take).length > 0 ? <TakeAudio key={take.id} take={take} />
           : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">{take.audioOnly ? 'This take has no audio to play yet.' : 'This take has no video to play yet.'}</div>}
         <div className="mt-3"><TakePicker item={item} takeId={take.id} onTake={onTake} /></div>
@@ -132,12 +133,12 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 <DeleteSession item={item} />
               </div>
             </div>
-            <div role="tablist" aria-label="Session" className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
+            <div role="tablist" aria-label="Session" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
               {modes.map((m) => (
-                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
+                <button key={m.id} type="button" role="tab" id={`session-tab-${m.id}`} aria-controls="session-panel" aria-selected={mode === m.id} tabIndex={mode === m.id ? 0 : -1} onClick={() => setMode(m.id)} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
               ))}
             </div>
-            <div role="tabpanel" className="mt-8">
+            <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${mode}`} className="mt-8">
               {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onSynced={q.retry} />}
               {mode === 'transcript' && take && (
                 <>

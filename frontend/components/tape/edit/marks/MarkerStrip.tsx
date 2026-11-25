@@ -93,7 +93,7 @@ export function MarkerStrip({ editor, pps, from, to }: { editor: Editor; pps: nu
             aria-label={`Chapter: ${c.title}, at ${timecode(c.edited)}. Enter to rename, arrows move it.`} title={`${c.title} (${timecode(c.edited)}). Double click to rename.`}
             onPointerDown={(e) => drag.start(e, 'chapter', c.key, c.edited)} onDoubleClick={(e) => show(e.currentTarget)}
             onKeyDown={(e) => keys(e, () => show(e.currentTarget), (d) => void moveChapter(editor, c.key, Math.max(0, c.edited + Math.sign(d) * Math.max(1, Math.abs(d)))))}
-            className={`absolute z-[3] flex h-[16px] max-w-[140px] cursor-grab touch-none items-center rounded-r-[5px] border border-l-[3px] border-black pl-1 pr-1.5 text-[10px] font-semibold leading-none text-black active:cursor-grabbing ${on ? 'bg-[#C7F000] shadow-[0_0_0_1.5px_#000]' : 'bg-white'} ${FOCUS}`}
+            className={`absolute z-[3] flex h-[16px] max-w-[140px] before:absolute before:content-[''] before:-inset-y-1 cursor-grab touch-none items-center rounded-r-[5px] border border-l-[3px] border-black pl-1 pr-1.5 text-[10px] font-semibold leading-none text-black active:cursor-grabbing ${on ? 'bg-[#C7F000] shadow-[0_0_0_1.5px_#000]' : 'bg-white'} ${FOCUS}`}
             style={{ left: x, top: RULER_H + 2 }}>
             <span className="truncate">{c.title}</span>
           </button>
@@ -109,7 +109,7 @@ export function MarkerStrip({ editor, pps, from, to }: { editor: Editor; pps: nu
             aria-label={`Marker: ${m.label}, at ${timecode(m.edited)}. Enter to name it, arrows move it.`} title={`${m.label} (${timecode(m.edited)}). Double click to name it.`}
             onPointerDown={(e) => drag.start(e, 'marker', m.id, m.edited)} onDoubleClick={(e) => show(e.currentTarget)}
             onKeyDown={(e) => keys(e, () => show(e.currentTarget), (d) => placeMarker(editor, m.id, m.edited + d))}
-            className={`absolute z-[4] grid h-[16px] w-[16px] -translate-x-1/2 cursor-grab touch-none place-items-center rounded-[5px] border border-black text-black active:cursor-grabbing ${on ? 'shadow-[0_0_0_2px_#fff,0_0_0_3.5px_#000]' : ''} ${FOCUS}`}
+            className={`absolute z-[4] grid h-[16px] w-[16px] -translate-x-1/2 before:absolute before:content-[''] before:-inset-1 cursor-grab touch-none place-items-center rounded-[5px] border border-black text-black active:cursor-grabbing ${on ? 'shadow-[0_0_0_2px_#fff,0_0_0_3.5px_#000]' : ''} ${FOCUS}`}
             style={{ left: x, top: RULER_H + 2, background: markerHex(m.color) }}>
             <Flag size={9} aria-hidden />
           </button>

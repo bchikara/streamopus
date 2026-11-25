@@ -8,6 +8,7 @@ import { timecode } from './episode';
 import { InViewVideo } from './InViewVideo';
 import { PoorConnectionCanvas } from './PoorConnectionCanvas';
 import { PEOPLE, useStudio, type Network, type Person, type Phase, type Tracks } from './useStudio';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * The playable studio, drawn in the landing's line style around real cameras.
@@ -90,8 +91,8 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
           {timecode(tracks.elapsed)}
         </span>
         <span className="hidden h-7 w-px bg-[#E3E5E8] sm:block" />
-        <span className={`hidden pl-2 pr-1 text-[14px] font-medium sm:inline ${recording ? '' : 'text-[#9AA0A8]'}`}>Maya&apos;s internet</span>
-        <div role="radiogroup" aria-label="Maya's internet" className="flex rounded-full border-[1.5px] border-black bg-white p-1">
+        <span className={`hidden pl-2 pr-1 text-[14px] font-medium sm:inline ${recording ? '' : 'text-[#6B6F76]'}`}>Maya&apos;s internet</span>
+        <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Maya's internet" className="flex rounded-full border-[1.5px] border-black bg-white p-1">
           {NETWORKS.map((n) => {
             const on = network === n.id;
             const tone = n.id === 'offline' ? RED : n.id === 'slow' ? '#F5A623' : INK;

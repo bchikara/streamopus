@@ -33,7 +33,7 @@ export function LegalPage({ title, summary, sections }: { title: string; summary
               {sections.map((s, i) => (
                 <li key={s.id}>
                   <a href={`#${s.id}`} className="rounded hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black">
-                    <span className="tabular-nums text-[#9AA0A8]">{i + 1}.</span> {s.title}
+                    <span className="tabular-nums text-[#6B6F76]">{i + 1}.</span> {s.title}
                   </a>
                 </li>
               ))}
@@ -43,7 +43,7 @@ export function LegalPage({ title, summary, sections }: { title: string; summary
             {sections.map((s, i) => (
               <section key={s.id} id={s.id} className="scroll-mt-8">
                 <h2 className="text-[24px] font-medium leading-snug tracking-[-0.01em]">
-                  <span className="tabular-nums text-[#9AA0A8]">{i + 1}.</span> {s.title}
+                  <span className="tabular-nums text-[#6B6F76]">{i + 1}.</span> {s.title}
                 </h2>
                 <div className="mt-3 space-y-3 text-[17px] leading-relaxed text-[#33363B] [&_a]:underline [&_a]:decoration-[#C7F000] [&_a]:decoration-[3px] [&_a]:underline-offset-4 [&_li]:pl-1 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5">
                   {s.body}

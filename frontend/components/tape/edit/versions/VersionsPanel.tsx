@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { History, Loader2 } from 'lucide-react';
 import { spoken, type EditDoc } from '@/lib/edit/doc';
 import { versionSummaryLine } from '@/lib/edit/versionDiff';
@@ -54,6 +54,7 @@ function Opened({ editor, v, onChanged }: { editor: Editor; v: VersionSummary; o
   const { store, source } = editor;
   const [doc, setDoc] = useState<EditDoc | null | 'failed'>(null);
   const [mode, setMode] = useState<'' | 'rename' | 'delete' | 'busy'>('');
+  const cancelOnEscape = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMode(''); } };
   const [name, setName] = useState(v.name);
   useEffect(() => { let alive = true; void getVersion(editor.editId, v.id).then((got) => { if (alive) setDoc(got ? got.doc : 'failed'); }); return () => { alive = false; }; }, [editor.editId, v.id]);
   const restore = async () => {
@@ -86,13 +87,13 @@ function Opened({ editor, v, onChanged }: { editor: Editor; v: VersionSummary; o
         {doc === null ? 'Looking at what it would change…' : doc === 'failed' ? 'This version could not be read.' : `Compared with now: ${versionSummaryLine(doc, store.doc, source.duration)}.`}
       </p>
       {mode === 'rename' ? (
-        <form onSubmit={(e) => void rename(e)} className="flex gap-1.5">
+        <form onSubmit={(e) => void rename(e)} onKeyDown={cancelOnEscape} className="flex gap-1.5">
           <input aria-label="Version name" value={name} maxLength={120} autoFocus onChange={(e) => setName(e.target.value)} className={`${INPUT} !py-1.5 !text-[13px]`} />
           <button type="submit" className={SMALL}>Save</button>
           <button type="button" onClick={() => setMode('')} className={SMALL}>Cancel</button>
         </form>
       ) : mode === 'delete' ? (
-        <div role="alertdialog" aria-label="Delete this version" className="space-y-1.5">
+        <div role="alertdialog" aria-label="Delete this version" onKeyDown={cancelOnEscape} className="space-y-1.5">
           <p className="text-[13px]">Delete this version? It cannot be brought back.</p>
           <div className="flex gap-1.5">
             <button type="button" data-testid="edit-version-delete-yes" onClick={() => void remove()} className={`${SMALL} !border-[#C42A14] !text-[#C42A14]`}>Delete</button>

@@ -132,7 +132,7 @@ function ReadyState({ p }: { p: Readiness }) {
 
 function NothingBooked() {
   return (
-    <Line when={<span className="block font-tape-display text-[22px] font-medium text-[#9AA0A8]">Next</span>}>
+    <Line when={<span className="block font-tape-display text-[22px] font-medium text-[#6B6F76]">Next</span>}>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-2 border-dashed border-[#C9CDD2] p-4">
         <p className="text-[16px] text-[#4A4E55]">Nothing booked. Pick a time and send your guest one link.</p>
         <Link href="/dashboard/schedule?book=1" className={BTN_SECONDARY}><CalendarPlus size={15} /> Book a session</Link>

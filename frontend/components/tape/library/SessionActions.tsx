@@ -6,6 +6,7 @@ import { FolderInput, Loader2, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Editable } from '../home/Editable';
 import { BTN_SECONDARY, FOCUS } from '../ui';
+import { useFocusScope, useFocusWhen } from '@/lib/a11y/useFocusScope';
 import { useLibrary, type SessionDetail } from './data';
 
 /**
@@ -35,6 +36,8 @@ export function DeleteSession({ item }: { item: SessionDetail }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const files = item.takes.reduce((n, t) => n + t.tracks.length, 0);
+  const back = useFocusWhen(!asking);
+  const box = useFocusScope(asking, () => { if (!busy) setAsking(false); }, { trap: false, restore: false });
 
   const remove = async () => {
     setBusy(true); setError('');
@@ -43,16 +46,16 @@ export function DeleteSession({ item }: { item: SessionDetail }) {
     else { setBusy(false); setError('Some takes could not be deleted. Try again.'); }
   };
 
-  if (!asking) return <button type="button" onClick={() => setAsking(true)} className={`${BTN_SECONDARY} text-[#C42A14]`}><Trash2 size={15} aria-hidden /> Delete</button>;
+  if (!asking) return <button ref={back} type="button" onClick={() => setAsking(true)} className={`${BTN_SECONDARY} text-[#C42A14]`}><Trash2 size={15} aria-hidden /> Delete</button>;
   return (
-    <div role="alertdialog" aria-label="Delete this session" className="rounded-[16px] border-[1.5px] border-black bg-white p-4">
+    <div ref={box} role="alertdialog" aria-label="Delete this session" aria-describedby="delete-session-what" className="rounded-[16px] border-[1.5px] border-black bg-white p-4">
       <p className="text-[15px] font-semibold">Delete “{item.name}”?</p>
-      <p className="mt-1 text-[14px] text-[#4A4E55]">{item.takes.length} take{item.takes.length === 1 ? '' : 's'} and {files} file{files === 1 ? '' : 's'} are removed for good, with transcripts and moments.</p>
+      <p id="delete-session-what" className="mt-1 text-[14px] text-[#4A4E55]">{item.takes.length} take{item.takes.length === 1 ? '' : 's'} and {files} file{files === 1 ? '' : 's'} are removed for good, with transcripts and moments.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => void remove()} disabled={busy} className={`inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2 text-[14px] font-semibold text-white disabled:opacity-60 ${FOCUS}`}>
           {busy && <Loader2 size={15} className="animate-spin" aria-hidden />} Delete for good
         </button>
-        <button type="button" onClick={() => setAsking(false)} disabled={busy} className={BTN_SECONDARY}>Keep it</button>
+        <button type="button" data-autofocus onClick={() => setAsking(false)} disabled={busy} className={BTN_SECONDARY}>Keep it</button>
       </div>
       {error && <p role="alert" className="mt-2 text-[13px] text-[#C42A14]">{error}</p>}
     </div>
@@ -65,6 +68,7 @@ export function MoveSession({ item, onMoved }: { item: SessionDetail; onMoved: (
   const { data, failed, reload } = useLibrary(open);
   const [state, setState] = useState<{ busy: boolean; error?: string; done?: string }>({ busy: false });
   const others = (data?.shows ?? []).filter((s) => s.id !== item.showId);
+  const back = useFocusWhen(!open);
 
   const move = async (showId: string) => {
     if (!showId) return;
@@ -77,13 +81,13 @@ export function MoveSession({ item, onMoved }: { item: SessionDetail; onMoved: (
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       {open ? (
-        <select aria-label="Move to show" autoFocus disabled={state.busy || !data} value="" onChange={(e) => void move(e.target.value)}
+        <select aria-label="Move to show" autoFocus disabled={state.busy || !data} value="" onChange={(e) => void move(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } }}
           className={`rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[14px] ${FOCUS}`}>
           <option value="">{!data ? (failed ? 'Couldn’t load your shows' : 'Loading shows…') : state.busy ? 'Moving…' : others.length ? 'Move to…' : 'No other shows yet'}</option>
           {others.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       ) : (
-        <button type="button" onClick={() => { setOpen(true); setState({ busy: false }); }} className={BTN_SECONDARY}><FolderInput size={15} aria-hidden /> Move</button>
+        <button ref={back} type="button" onClick={() => { setOpen(true); setState({ busy: false }); }} className={BTN_SECONDARY}><FolderInput size={15} aria-hidden /> Move</button>
       )}
       {open && failed && <button type="button" onClick={reload} className={BTN_SECONDARY}>Try again</button>}
       {state.done && <span role="status" className="text-[13px] text-[#4A4E55]">{state.done}</span>}

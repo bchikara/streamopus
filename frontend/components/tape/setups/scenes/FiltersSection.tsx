@@ -5,6 +5,8 @@ import { Reorder, useDragControls } from 'framer-motion';
 import { Eye, EyeOff, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { newId, type Filter, type FilterType, type Layer } from '@/lib/stage/scene';
 import { FIELD, LABEL, type Edit } from './SourceFields';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * Filters on a source, as OBS does them: add from a list, each one can be
@@ -29,7 +31,7 @@ function Slider({ label, value, min, max, step, onPreview, onCommit, show }: { l
   return (
     <label className={`${LABEL} block`}>
       <span className="flex justify-between"><span>{label}</span><span className="tabular-nums text-black">{show ? show(value) : value}</span></span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onPreview(Number(e.target.value))} onPointerUp={onCommit} onKeyUp={onCommit} onDoubleClick={() => { onPreview(min < 0 ? 0 : min); onCommit(); }} className="mt-1 h-1 w-full cursor-pointer appearance-none rounded-full bg-[#D5D8DC] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-black" />
+      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={show ? show(value) : String(value)} onChange={(e) => onPreview(Number(e.target.value))} onPointerUp={onCommit} onKeyUp={onCommit} onDoubleClick={() => { onPreview(min < 0 ? 0 : min); onCommit(); }} className="mt-1 h-1 w-full cursor-pointer appearance-none rounded-full bg-[#D5D8DC] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-black" />
     </label>
   );
 }
@@ -68,10 +70,10 @@ function Row({ f, update, remove, done, onDragEnd }: { f: Filter; update: (p: Pa
   return (
     <Reorder.Item value={f.id} dragListener={false} dragControls={controls} onDragEnd={onDragEnd} className="list-none rounded-[10px] border border-[#E3E5E8] bg-white">
       <div className="flex items-center gap-1 px-1.5 py-1">
-        <span onPointerDown={(e) => controls.start(e)} aria-hidden className="grid h-7 w-5 cursor-grab touch-none place-items-center text-[#B5BAC1]"><GripVertical size={14} /></span>
-        <span className={`flex-1 text-[13px] font-medium ${f.on ? '' : 'text-[#9AA0A8]'}`}>{NAME[f.type]}</span>
-        <button type="button" aria-label={f.on ? `Turn off ${NAME[f.type]}` : `Turn on ${NAME[f.type]}`} onClick={() => { update({ on: !f.on }); done(); }} className={ICON}>{f.on ? <Eye size={14} /> : <EyeOff size={14} />}</button>
-        <button type="button" aria-label={`Remove ${NAME[f.type]}`} onClick={remove} className={ICON}><Trash2 size={14} /></button>
+        <span onPointerDown={(e) => controls.start(e)} aria-hidden className="grid h-7 w-5 cursor-grab touch-none place-items-center text-[#6B6F76]"><GripVertical size={14} aria-hidden /></span>
+        <span className={`flex-1 text-[13px] font-medium ${f.on ? '' : 'text-[#6B6F76]'}`}>{NAME[f.type]}</span>
+        <button type="button" aria-label={f.on ? `Turn off ${NAME[f.type]}` : `Turn on ${NAME[f.type]}`} onClick={() => { update({ on: !f.on }); done(); }} className={ICON}>{f.on ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}</button>
+        <button type="button" aria-label={`Remove ${NAME[f.type]}`} onClick={remove} className={ICON}><Trash2 size={14} aria-hidden /></button>
       </div>
       {f.on && <div className="space-y-2 border-t border-[#F1F2F4] px-3 py-2.5"><FilterBody f={f} set={update} done={done} /></div>}
     </Reorder.Item>
@@ -81,6 +83,8 @@ function Row({ f, update, remove, done, onDragEnd }: { f: Filter; update: (p: Pa
 export function FiltersSection({ layer, preview, commit }: { layer: Layer; preview: Edit; commit: Edit }) {
   const [open, setOpen] = useState(false);
   const list = layer.filters ?? [];
+  // Focus moves into the list, arrows move, Escape or Tab-out closes, focus returns to Add filter.
+  const menu = useFocusScope<HTMLUListElement>(open, () => setOpen(false), { trap: false });
   const write = (next: Filter[], final: boolean) => (final ? commit({ filters: next }) : preview({ filters: next }));
   return (
     <div className="space-y-2">
@@ -93,10 +97,10 @@ export function FiltersSection({ layer, preview, commit }: { layer: Layer; previ
         ))}
       </Reorder.Group>
       <div className="relative">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={`flex w-full items-center justify-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] py-1.5 text-[13px] font-medium hover:border-black ${FOCUS}`}><Plus size={14} /> Add filter</button>
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} className={`flex w-full items-center justify-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] py-1.5 text-[13px] font-medium hover:border-black ${FOCUS}`}><Plus size={14} aria-hidden /> Add filter</button>
         {open && (
-          <ul role="menu" className="absolute left-0 right-0 z-20 mt-1 rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000]">
-            {FILTER_KINDS.map((k) => <li key={k.type}><button type="button" role="menuitem" onClick={() => { write([...list, k.make()], true); setOpen(false); }} className="w-full rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[#F1F2F4]">{k.label}</button></li>)}
+          <ul ref={menu} role="menu" aria-label="Add filter" onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className="absolute left-0 right-0 z-20 mt-1 rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000]">
+            {FILTER_KINDS.map((k) => <li key={k.type} role="none"><button type="button" role="menuitem" onClick={() => { write([...list, k.make()], true); setOpen(false); }} className="w-full rounded-[8px] px-2.5 py-1.5 text-left text-[13px] hover:bg-[#F1F2F4] focus-visible:bg-[#F1F2F4] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black">{k.label}</button></li>)}
           </ul>
         )}
       </div>

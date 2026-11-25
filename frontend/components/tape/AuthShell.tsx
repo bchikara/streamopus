@@ -15,7 +15,7 @@ import { Wordmark } from './SiteChrome';
  */
 
 export const authInput =
-  'w-full rounded-[12px] border-[1.5px] border-[#C9CDD2] bg-white px-4 py-3 text-[16px] text-black placeholder:text-[#9AA0A8] transition-colors hover:border-black focus:border-black focus:outline-none';
+  'w-full rounded-[12px] border-[1.5px] border-[#878C93] bg-white px-4 py-3 text-[16px] text-black placeholder:text-[#6B6F76] transition-colors hover:border-black focus:border-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 export const authInputError = '!border-[#FF3B1F]';
 export const authLabel = 'mb-2 block text-[15px] font-medium text-black';
 export const authPrimaryBtn =
