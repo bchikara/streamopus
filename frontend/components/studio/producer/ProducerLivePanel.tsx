@@ -6,14 +6,17 @@ import { Modal } from '@/components/cue/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, LIST_CARD } from '@/components/tape/ui';
 import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
-import { STREAM_STARTED_EVENT, STREAM_STOPPED_EVENT, useLiveStatus } from '@/hooks/useLiveStatus';
+import { STREAM_STARTED_EVENT, STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
+import { useServerLive } from '@/components/studio/modals/useServerLive';
+import { runningStreams, type ServerStream } from '@/lib/studio/liveState';
 
 /**
  * Go live as a producer (owner decision 2026-11-24). Producers stream with
  * the host's saved setups only, and only while the host is in the studio;
  * the stream keys stay on the server (backend controllers/hostSetupsController,
  * livekitController startEgress with `setupId`). Stopping works any time and
- * reads the running streams from the server, so it survives a refresh.
+ * reads the running streams from the server (list on open, then `live-state`
+ * pushes), so it survives a refresh.
  * Riverside: internal producers can run the live stream; Talk Studio: co-hosts
  * go live only with the host present.
  */
@@ -51,7 +54,10 @@ function useHostSetups(sessionId: string, open: boolean): { load: Load; reload: 
 
 export function ProducerLivePanel({ isOpen, onClose, sessionId, preferSetupId }: { isOpen: boolean; onClose: () => void; sessionId: string; preferSetupId?: string }) {
   const { load, reload } = useHostSetups(sessionId, isOpen);
-  const live = useLiveStatus(sessionId, isOpen);
+  const [streams, setStreams] = useState<ServerStream[]>([]);
+  useServerLive({ isOpen, room: sessionId, onStreams: setStreams });
+  const running = runningStreams(streams);
+  const live = { live: running.length > 0, destinations: running.reduce((n, x) => n + x.destinations, 0), failing: running.reduce((n, x) => n + x.failing, 0) };
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,8 +77,7 @@ export function ProducerLivePanel({ isOpen, onClose, sessionId, preferSetupId }:
   const stop = async () => {
     setBusy(true); setError(null);
     window.dispatchEvent(new Event(STREAM_STOPPED_EVENT));
-    const list = await call(`/api/livekit/egress/list?roomName=${encodeURIComponent(sessionId)}`).catch(() => null);
-    const ids = ((list?.body.streams as Array<{ egressId: string }> | undefined) ?? []).map((s) => s.egressId);
+    const ids = running.map((s) => s.egressId);
     const results = await Promise.all(ids.map((egressId) => call('/api/livekit/egress/stop', { method: 'POST', body: JSON.stringify({ egressId }) }).catch(() => null)));
     setBusy(false);
     if (results.some((r) => !r?.ok)) setError('Some streams did not stop. Try again.');

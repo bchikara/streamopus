@@ -39,6 +39,8 @@ export interface LiveScene {
   brand: BrandKit;
   /** The on-air scene was edited while on air; viewers still see the pinned version until it is sent to air. */
   pending?: boolean;
+  /** The host picked this setup for the session (session.live), i.e. a stream is being prepared; false when it is only the default setup. */
+  chosen?: boolean;
 }
 
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
@@ -95,7 +97,7 @@ export function startTalk(sessionId: string, by: string, withId: string): boolea
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive guestCan mayUnmute slides show');
+  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -127,21 +129,23 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     mayUnmute: (s.mayUnmute ?? []).map(String),
     show,
     serverNow: Date.now(),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId) } : null,
   };
 }
 
 /**
  * Off-air editing (OBS Studio Mode, Restream's preview/edit mode): while a
- * session is on air (recording, or a stream going out) the scene viewers see
+ * session is on air (the finished-show recording, or a stream going out) the scene viewers see
  * is pinned at the version they first saw. Editing it in the scene editor
  * changes the setup but not what goes out; `pending` tells the studio, and
  * "Send to air" (socket scene:publish) clears the pin so the edited version
  * is pinned instead. Off air, edits show at once and the pin is dropped.
  */
-async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; live?: { pinned?: { sceneId: string; scene: unknown } } }, current: Scene | null): Promise<{ active: Scene | null; pending: boolean }> {
+async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean; live?: { pinned?: { sceneId: string; scene: unknown } } }, current: Scene | null): Promise<{ active: Scene | null; pending: boolean }> {
   if (!current) return { active: null, pending: false };
-  const onAir = Boolean(s.recordingActive) || Boolean(await StreamRun.exists({ sessionId, endedAt: { $exists: false } }));
+  // A plain take records each person's own tracks, not the scene, so only a stream or the finished-show recording puts a scene on air.
+  const composing = Boolean(s.recordingActive) && Boolean(s.recordProgram) && !s.audioOnly;
+  const onAir = composing || Boolean(await StreamRun.exists({ sessionId, endedAt: { $exists: false } }));
   const pin = s.live?.pinned;
   if (!onAir) {
     if (pin) await Session.updateOne({ _id: sessionId }, { $unset: { 'live.pinned': 1 } });
@@ -194,12 +198,13 @@ const activeShows = new Map<string, ShowState>();
 /**
  * The stream renderer (LiveKit egress template) has no Cue account, so it
  * learns who is on stage from the room's metadata. Mirroring the stage here is
- * what keeps backstage guests and producers out of the stream.
+ * what keeps backstage guests and producers out of the stream. Private talks
+ * go too: whoever started one is off air (frontend lib/studio/routing.ts heardOnAir).
  */
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
     const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND, show: activeShows.get(state.sessionId) ?? null, at: Date.now() }));
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND, show: activeShows.get(state.sessionId) ?? null, talks: state.talks, at: Date.now() }));
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });

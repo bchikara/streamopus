@@ -57,6 +57,8 @@ export interface ResilientStudioContextValue {
   hasRaisedHand: boolean;
   isScreenSharing: boolean;
   isRecording: boolean;
+  /** This browser's own recorder is capturing the room's take. */
+  isLocalRecording: boolean;
 
   connectionState: ConnectionState;
   connectionQuality: ConnectionQuality;

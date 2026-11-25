@@ -26,7 +26,7 @@ import type { Brand } from '@/lib/stage/brand';
 export interface Talk { by: string; with: string }
 /** A producer's push-to-talk: who it reaches ('host', 'all', or a user id) and whether they are holding the button. */
 export interface Talkback { by: string; to: string; on: boolean }
-export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand; /** The on-air scene was edited while on air; viewers see the earlier version until it is sent to air. */ pending?: boolean }
+export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand; /** The on-air scene was edited while on air; viewers see the earlier version until it is sent to air. */ pending?: boolean; /** The host picked this setup for the session (preparing to stream), not just the default one. */ chosen?: boolean }
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
 export interface SeatLook { fit: 'fill' | 'fit'; fx: number; fy: number; /** Mirrored for everyone (program, stream, tiles). */ flip?: boolean }
 export interface StageState {
@@ -95,4 +95,13 @@ export function canSee(state: StageState, viewer: string, subject: string): bool
   if (talkingTogether(state, viewer, subject)) return true;
   if (place === 'backstage') return runsShow(state, viewer);
   return false;
+}
+
+/**
+ * Is `speaker` heard in the stream (live or the program recording)? The stream
+ * is a listener nobody talks with, so a host in a private talk is off air even
+ * though they stay on stage; the person they talk with keeps their usual place.
+ */
+export function heardOnAir(state: Pick<StageState, 'stage' | 'talks'>, speaker: string): boolean {
+  return state.stage.includes(speaker) && !state.talks.some((t) => t.by === speaker);
 }

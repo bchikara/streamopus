@@ -98,7 +98,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio session={s} />
-      <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} durationMs={s.recordingDuration} />
+      <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} durationMs={s.recordingDuration} place={r.backstage.place} />
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <GuestStage session={s} room={r} sessionId={sessionId} />
         <GuestPanels session={s} room={r} sessionId={sessionId} />

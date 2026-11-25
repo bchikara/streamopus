@@ -34,7 +34,7 @@ test('shortcuts: M, V and the list; marks made in a take show in the Library', a
 
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   const taken = () => mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); print(db.markers.countDocuments({takeId:String(s.activeRecordingId)}))`);
 
   await host.waitForTimeout(3000);

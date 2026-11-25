@@ -20,6 +20,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useRecordingModeSync } from '@/hooks/useRecordingModeSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
+import { useStudioSocketRejoin } from '@/hooks/useStudioSocketRejoin';
 import { LiveKitManager, type ParticipantStream, type BackgroundEffect, type CaptureQuality } from '@/lib/streaming/LiveKitManager';
 import { useRecording } from '@/contexts/RecordingContext';
 import { toBackgroundEffect } from '@/lib/video/cameraEffects';
@@ -99,6 +100,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [hasRaisedHand, setHasRaisedHand] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  // This browser's own recorder (the room can record while it is not, e.g. it failed to start).
+  const [isLocalRecording, setIsLocalRecording] = useState(false);
 
   const [livekitState, setLivekitState] = useState<ConnectionState>('disconnected');
   const [socketState, setSocketState] = useState<ConnectionState>('connected');
@@ -118,11 +121,15 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   });
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
   const [removed, setRemoved] = useState<StudioRemoval | null>(null);
+  const stoppedRef = useRef(false);
+  const mediaRef = useRef({ isCameraOn, isMicOn });
+  mediaRef.current = { isCameraOn, isMicOn };
 
   // Out of the room for good (lib/studio/identityGuard.ts): no automatic rejoin, and no
   // leave-studio from this tab, whose socket may already speak for the other account.
   const stopStudio = useCallback((why: StudioRemoval) => {
     logger.warn('[ResilientStudio] Stopped', { why });
+    stoppedRef.current = true;
     sessionIdRef.current = null;
     const manager = studioManagerRef.current;
     studioManagerRef.current = null;
@@ -354,45 +361,14 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     localMicStream,
     localScreenStream,
     onRecordingStateChange: setIsRecording,
+    onLocalRecorderChange: setIsLocalRecording,
   });
 
-  useEffect(() => {
-    if (!socket) return;
-
-    const onReconnecting = (attempt: number) => {
-      setReconnectAttempt(attempt);
-      setSocketState('reconnecting');
-      setConnectionQuality('disconnected');
-    };
-
-    const onReconnect = () => {
-      setReconnectAttempt(0);
-      setSocketState('connected');
-      setConnectionQuality('good');
-      // Re-sync recording state after a socket drop: if recording is still active
-      // server-side, resume it (the trigger guards against restarting one already running).
-      if (sessionIdRef.current) {
-        socket.emit('join-studio', { studioId: sessionIdRef.current, userName: userInfoRef.current?.userName ?? '' });
-        socket.emit('query-recording-state', { sessionId: sessionIdRef.current });
-      }
-    };
-
-    const onDisconnect = () => {
-      setSocketState('disconnected');
-      setConnectionQuality('disconnected');
-    };
-
-    socket.on('reconnect_attempt', onReconnecting);
-    socket.on('reconnect', onReconnect);
-    socket.on('disconnect', onDisconnect);
-
-    return () => {
-      socket.off('reconnect_attempt', onReconnecting);
-      socket.off('reconnect', onReconnect);
-      socket.off('disconnect', onDisconnect);
-    };
-  }, [socket]);
-
+  const stopForIdentity = useCallback(() => stopStudio('identity-changed'), [stopStudio]);
+  useStudioSocketRejoin({
+    socket, sessionIdRef, userInfoRef, mediaRef, stoppedRef, stop: stopForIdentity,
+    setSocketState, setReconnectAttempt, setConnectionQuality,
+  });
 
   const toggleRaiseHand = useCallback(() => {
     setHasRaisedHand(prev => {
@@ -526,6 +502,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     hasRaisedHand,
     isScreenSharing,
     isRecording,
+    isLocalRecording,
     connectionState,
     connectionQuality,
     connectionMetrics,

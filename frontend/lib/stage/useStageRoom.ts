@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrackPublication } from 'livekit-client';
 import type { StageScreen, StageTile } from '@/components/stage/SceneRenderer';
 import type { Scene } from './scene';
-import type { SeatLook } from '@/lib/studio/routing';
+import { heardOnAir, type SeatLook, type Talk } from '@/lib/studio/routing';
 import type { Brand } from './brand';
 import { readShow, type MomentCue, type ShowState } from './show';
 import { useMomentCue } from './useShow';
@@ -18,10 +18,20 @@ import { rendererMaySubscribe } from './rendererAudio';
  */
 
 /** Room metadata written by the server: who is on stage (host first) and the active scene. */
-interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null; show: ShowState | null }
+interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null; show: ShowState | null; talks: Talk[] }
+
+/** Private talks from the metadata: whoever started one is off air (lib/studio/routing.ts heardOnAir). */
+export function readTalks(raw: unknown): Talk[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((t: unknown) => {
+    const x = t as { by?: unknown; with?: unknown } | null;
+    return x && typeof x.by === 'string' && typeof x.with === 'string' ? [{ by: x.by, with: x.with }] : [];
+  });
+}
+
 function readMeta(metadata: string | undefined): Meta {
   try {
-    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown; show?: unknown };
+    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown; show?: unknown; talks?: unknown };
     const stage = Array.isArray(m.stage) ? m.stage.map(String) : [];
     const order = Array.isArray(m.order) ? m.order.map(String).filter((id) => stage.includes(id)) : [];
     return {
@@ -32,15 +42,20 @@ function readMeta(metadata: string | undefined): Meta {
       scene: m.scene && typeof m.scene === 'object' ? (m.scene as Scene) : null,
       brand: m.brand && typeof m.brand === 'object' ? (m.brand as Brand) : null,
       show: readShow(m.show),
+      talks: readTalks(m.talks),
     };
-  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null, show: null }; }
+  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null, show: null, talks: [] }; }
 }
 
 const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? new MediaStream([pub.track.mediaStreamTrack]) : null);
 
 /** The host's scene sources: video by key (camera:<id>, display) and sound by key (audio:<id>, display:audio). */
 export interface SceneSourceTracks { video: Map<string, MediaStream>; audio: Map<string, MediaStream> }
-export interface StageRoomView { tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; brand: Brand | null; show: ShowState | null; connected: boolean; failed: boolean }
+export interface StageRoomView {
+  tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; brand: Brand | null; show: ShowState | null; connected: boolean; failed: boolean;
+  /** The host is in a private talk: their mic and mic-like scene sources stay out of the stream. */
+  hostOffAir: boolean;
+}
 
 function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
   const out: SceneSourceTracks = { video: new Map(), audio: new Map() };
@@ -53,7 +68,7 @@ function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
 }
 
 export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null } {
-  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, show: null, connected: false, failed: false });
+  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, show: null, connected: false, failed: false, hostOffAir: false });
   const roomRef = useRef<Room | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const moment = useMomentCue(room);
@@ -65,7 +80,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
     setRoom(room);
 
     const refresh = () => {
-      const { stage, host, order, looks, scene, brand, show } = readMeta(room.metadata);
+      const { stage, host, order, looks, scene, brand, show, talks } = readMeta(room.metadata);
       const onStage = (p: RemoteParticipant) => rendererMaySubscribe(stage, p.identity, p.metadata);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         const want = onStage(p);
@@ -78,8 +93,9 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       });
       const sharer = people.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
-      const audio = people.flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));
-      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, show, connected: true, failed: false });
+      // A private talk is never on air, even while streaming without a recording.
+      const audio = people.filter((p) => heardOnAir({ stage, talks }, p.identity)).flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));
+      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, show, connected: true, failed: false, hostOffAir: Boolean(host) && !heardOnAir({ stage, talks }, host) });
     };
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,

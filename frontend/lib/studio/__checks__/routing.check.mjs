@@ -1,5 +1,5 @@
 // Run: node --experimental-strip-types lib/studio/__checks__/routing.check.mjs
-import { canHear, canSee, placeOf, producersTalkingTo, talkbackReaches } from '../routing.ts';
+import { canHear, canSee, heardOnAir, placeOf, producersTalkingTo, talkbackReaches } from '../routing.ts';
 import { rendererMaySubscribe } from '../../stage/rendererAudio.ts';
 let fail = 0;
 const t = (name, got, want) => { if (got !== want) { fail++; console.log('FAIL', name, 'got', got); } else console.log('ok  ', name); };
@@ -53,4 +53,15 @@ t('host talkback: stage guest hears host', canHear(hostTalkStage, 'G1', 'H'), tr
 t('host talkback: stage guest still heard by all', canHear(hostTalkStage, 'B', 'G1'), true);
 t('host talkback: guest seen by stage', canSee(hostTalkStage, 'B', 'G1'), true);
 t('self never subscribed', canHear(base, 'H', 'H'), false);
+t('air: stage guest heard on air', heardOnAir(base, 'G1'), true);
+t('air: host heard on air', heardOnAir(base, 'H'), true);
+t('air: backstage never on air', heardOnAir(base, 'B'), false);
+t('air: producer never on air', heardOnAir(base, 'P'), false);
+t('air: host in a private talk is off air', heardOnAir(talk, 'H'), false);
+t('air: stage guest still on air during host talk', heardOnAir(talk, 'G1'), true);
+t('air: talkback keeps the guest on air', heardOnAir({ ...base, talks: [{ by: 'P', with: 'G1' }] }, 'G1'), true);
+t('air: producer push-to-talk to everyone is never on air', heardOnAir({ ...base, talkback: [{ by: 'P', to: 'all', on: true }] }, 'P'), false);
+t('air: host talkback to a stage guest mutes only the host', heardOnAir({ ...base, talks: [{ by: 'H', with: 'G1' }] }, 'H'), false);
+t('air: back on air once the talk ends', heardOnAir({ ...talk, talks: [] }, 'H'), true);
+t('air: agrees with canHear for an outside listener', heardOnAir(talk, 'H'), canHear(talk, 'STREAM', 'H'));
 process.exit(fail ? 1 : 0);

@@ -15,16 +15,16 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS } from '@/components/tape/ui
 export type StageView = 'program' | 'people';
 
 interface StageHeaderProps {
-  /** The scene on air, when a setup is live. */
+  /** The scene on air, only while scenes matter (lib/studio/sceneVisibility.ts): it brings the People / Stream view switch. */
   sceneName?: string;
   /** How many people are on stage (the stream shows them). */
   onStageCount: number;
   view: StageView;
   onView: (v: StageView) => void;
-  /** The on-air scene was edited while on air: send the edit to viewers. */
+  /** The on-air scene was edited while a stream or the finished show is going: send the edit to viewers. */
   pending?: { onSend: () => void };
-  /** A private talk I started. */
-  talk?: { name: string; onEnd: () => void };
+  /** A private talk I started; `offAir`: the host is live, and the stream does not carry them meanwhile. */
+  talk?: { name: string; onEnd: () => void; offAir?: boolean };
   /** Right side: the producer's own seat. */
   self?: ReactNode;
 }
@@ -60,6 +60,7 @@ export function StageHeader({ sceneName, onStageCount, view, onView, pending, ta
           <button type="button" onClick={talk.onEnd} className={`${BTN_SECONDARY} !px-3 !py-0.5 !text-[13px] max-sm:min-h-11`}>End talk</button>
         </span>
       )}
+      {talk?.offAir && <span role="status" className="text-[13px] text-[#4A4E55]">You&rsquo;re off air while talking privately</span>}
       {self && <div className="ml-auto min-w-0">{self}</div>}
     </div>
   );

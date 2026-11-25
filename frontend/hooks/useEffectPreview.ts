@@ -25,9 +25,11 @@ export function useEffectPreview(stream: MediaStream | null, effect: VideoEffect
   const effectRef = useRef(effect);
   effectRef.current = effect;
   const source = stream?.getVideoTracks()[0] ?? null;
+  // No effect: no clone, no processor, the camera as it is (a processor on Safari's canvas path is heavy; it crashed WebKit with nothing to apply).
+  const active = toBackgroundEffect(effect).type !== 'none';
 
   useEffect(() => {
-    if (!source || source.readyState !== 'live') { setProcessed(null); return; }
+    if (!active || !source || source.readyState !== 'live') { setProcessed(null); return; }
     const clone = source.clone();
     const track = new LocalVideoTrack(clone, undefined, true);
     let alive = true;
@@ -53,7 +55,7 @@ export function useEffectPreview(stream: MediaStream | null, effect: VideoEffect
         .catch((err) => logger.warn('[EffectPreview] release failed', { err: String(err) }))
         .finally(() => track.stop());
     };
-  }, [source]);
+  }, [source, active]);
 
   useEffect(() => {
     void controllerRef.current?.setEffect(toBackgroundEffect(effect));

@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { HelpCircle, MoreHorizontal, Radio, Settings } from 'lucide-react';
+import { HelpCircle, MonitorPlay, MoreHorizontal, Radio, Settings } from 'lucide-react';
 
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { useRecording } from '@/contexts/RecordingContext';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
-import { useLiveStatus } from '@/hooks/useLiveStatus';
+import type { LiveStatus } from '@/hooks/useLiveStatus';
+import { crewStatus, PRODUCER_NOTE, type StatusTone } from '@/lib/studio/statusLine';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
 
@@ -21,47 +22,70 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM } from '@/compone
  */
 
 
-function clock(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+function useSince(startedAt: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (startedAt === null) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [startedAt]);
+  return startedAt === null ? null : Math.max(0, now - startedAt);
 }
 
-function StatusLine({ roomRecording, durationMs }: { roomRecording: boolean; durationMs: number }) {
-  const health = useCaptureHealth();
+/** After a take: saving, a failure, or "saved" for a few seconds. Null when there is nothing to say. */
+function useSaveState(roomRecording: boolean) {
   const { uploadStats } = useRecording();
-  const audioOnly = useAudioOnly();
   const [savedAt, setSavedAt] = useState(0);
   const wasSaving = useRef(false);
   const saving = !roomRecording && uploadStats.uploading > 0;
-
   useEffect(() => {
     if (wasSaving.current && !saving && uploadStats.failed === 0) setSavedAt(Date.now());
     wasSaving.current = saving;
   }, [saving, uploadStats.failed]);
   const [, tick] = useState(0);
   useEffect(() => { if (!savedAt) return; const t = setTimeout(() => tick((n) => n + 1), 6000); return () => clearTimeout(t); }, [savedAt]);
+  if (roomRecording) return null;
+  if (saving) {
+    const pct = uploadStats.totalSize ? Math.min(99, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100)) : 0;
+    return { kind: 'saving' as const, text: `Saving your recording · ${pct}% · keep this tab open` };
+  }
+  if (uploadStats.failed > 0) return { kind: 'failed' as const, text: 'Part of your recording did not save' };
+  if (savedAt && Date.now() - savedAt < 6000) return { kind: 'saved' as const, text: 'Recording saved' };
+  return null;
+}
+
+const DOT: Record<StatusTone, string> = {
+  recording: 'h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]',
+  live: 'h-2.5 w-2.5 animate-pulse rounded-full bg-black',
+  idle: 'h-2 w-2 rounded-full bg-black/25',
+};
+
+/**
+ * The crew's one status line (owner decision studio-scenes-when-needed):
+ * "Recording · 12:03", "Live on YouTube, Twitch · 4:10", "Recording and live",
+ * "Not recording"; a producer also reads that they are not seen or recorded.
+ * Recording and saving problems replace it, since those are what to act on.
+ */
+function StatusLine({ roomRecording, durationMs, live, producer }: { roomRecording: boolean; durationMs: number; live: LiveStatus; producer: boolean }) {
+  const health = useCaptureHealth();
+  const audioOnly = useAudioOnly();
+  const save = useSaveState(roomRecording);
+  const liveMs = useSince(live.live ? live.startedAt : null);
+  const note = producer ? <span className="text-[13px] font-normal text-[#4A4E55]"> · {PRODUCER_NOTE}</span> : null;
 
   if (roomRecording && health.state === 'stalled') {
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
-  if (roomRecording) {
-    return (
-      <span role="status" className="inline-flex items-center gap-2 text-[14px] font-medium tabular-nums">
-        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />
-        {health.state === 'starting' ? 'Starting to record…' : `Recording ${audioOnly ? 'audio ' : ''}${clock(durationMs)}`}
-      </span>
-    );
-  }
-  if (saving) {
-    const pct = uploadStats.totalSize ? Math.min(99, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100)) : 0;
-    return <span role="status" className="text-[14px] text-[#4A4E55] tabular-nums">Saving your recording · {pct}% · keep this tab open</span>;
-  }
-  if (uploadStats.failed > 0) return <span role="alert" className="text-[14px] font-medium text-[#C42A14]">Part of your recording did not save</span>;
-  if (savedAt && Date.now() - savedAt < 6000) return <span role="status" className="text-[14px] font-medium">Recording saved</span>;
-  return null;
+  if (save?.kind === 'failed') return <span role="alert" className="text-[14px] font-medium text-[#C42A14]">{save.text}{note}</span>;
+  if (save && !live.live) return <span role="status" className={`text-[14px] tabular-nums ${save.kind === 'saved' ? 'font-medium' : 'text-[#4A4E55]'}`}>{save.text}{note}</span>;
+  const st = crewStatus({ recording: roomRecording, recordingMs: durationMs, live: live.live, platforms: live.platforms, liveMs, audioOnly });
+  const text = roomRecording && health.state === 'starting' ? 'Starting to record…' : st.text;
+  return (
+    <span role="status" className={`inline-flex min-w-0 items-center gap-2 text-[14px] tabular-nums ${st.tone === 'idle' ? 'text-[#4A4E55]' : 'font-medium'}`}>
+      <span className={`shrink-0 ${DOT[st.tone]}`} aria-hidden="true" />
+      <span className="min-w-0 truncate">{text}{note}</span>
+    </span>
+  );
 }
 
 /**
@@ -95,10 +119,14 @@ interface StudioTopBarProps {
   onLiveStream: () => void;
   /** The on-air scene's name when it is a holding scene (Starting soon, BRB). */
   holdingScene?: string;
+  /** What is really going out (useLiveStatus, polled once by the studio). */
+  live: LiveStatus;
+  /** "Plan the stream" in More, while scenes are hidden (lib/studio/sceneVisibility.ts). */
+  onPlanStream?: () => void;
 }
 
 export function StudioTopBar(p: StudioTopBarProps) {
-  const live = useLiveStatus(p.sessionId, p.canRun);
+  const { live } = p;
   const audioOnly = useAudioOnly();
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -130,14 +158,14 @@ export function StudioTopBar(p: StudioTopBarProps) {
           )}
         </div>
 
-        <div className="flex shrink-0 justify-center empty:hidden max-sm:order-last max-sm:basis-full max-sm:justify-start"><StatusLine roomRecording={p.roomRecording} durationMs={p.recordingDurationMs} /></div>
+        <div className="flex min-w-0 justify-center empty:hidden max-sm:order-last max-sm:basis-full max-sm:justify-start"><StatusLine roomRecording={p.roomRecording} durationMs={p.recordingDurationMs} live={live} producer={p.canRun && !p.isHost} /></div>
 
         <div className="flex flex-1 items-center justify-end gap-2 max-sm:flex-none">
           {live.live && p.holdingScene && <HoldingReminder key={p.holdingScene} scene={p.holdingScene} />}
-          {live.live ? (
-            <button type="button" onClick={p.onLiveStream} className={`inline-flex items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-semibold max-sm:min-h-11 ${live.failing ? 'bg-[#FFB020]' : 'bg-[#FF3B1F] text-white'} ${FOCUS}`}>
-              <span className="h-2 w-2 animate-pulse rounded-full bg-current" aria-hidden="true" />
-              {live.failing ? <>Live<span className="max-sm:hidden"> · {live.failing} of {live.destinations} failing</span><span className="sm:hidden"> · failing</span></> : <>Live<span className="max-sm:hidden"> · {live.destinations} {live.destinations === 1 ? 'destination' : 'destinations'}</span></>}
+          {/* Live state is in the status line; this is the way into the stream's controls, amber when a destination fails. */}
+          {live.live && p.canRun ? (
+            <button type="button" onClick={p.onLiveStream} aria-label="Manage stream" className={`${BTN_SECONDARY} max-sm:min-h-11 ${live.failing ? '!bg-[#FFB020]' : ''}`}>
+              <Radio size={15} />{live.failing ? <span>{live.failing} of {live.destinations} failing</span> : <span className="max-sm:hidden">Stream</span>}
             </button>
           ) : p.canRun && (
             // Producers go live too, with the host's saved setups and only while the host is in (components/studio/producer/ProducerLivePanel.tsx).
@@ -149,6 +177,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
             </button>
             {menu && (
               <div role="menu" className={`absolute right-0 top-full z-50 mt-2 w-52 ${MENU}`}>
+                {p.onPlanStream && <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onPlanStream?.(); }} className={MENU_ITEM}><MonitorPlay size={16} /> Plan the stream</button>}
                 <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onSettings(); }} className={MENU_ITEM}><Settings size={16} /> Settings</button>
                 <a role="menuitem" href="/contact" target="_blank" rel="noreferrer" className={MENU_ITEM}><HelpCircle size={16} /> Get help</a>
               </div>

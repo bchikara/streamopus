@@ -8,7 +8,7 @@ const video = (tracks: SavedTrack[], name: string) => tracks.find((t) => t.name 
 async function record(host: Page, seconds: number, during?: () => Promise<void>): Promise<number> {
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   if (during) await during();
   await host.waitForTimeout(seconds * 1000);
   await host.getByRole('button', { name: /^Stop/ }).first().click();

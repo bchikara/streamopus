@@ -68,6 +68,14 @@ class RecordingOrchestratorImpl {
     return this.current?.id ?? null;
   }
 
+  /** The take still capturing right now; null once stopped, even while its uploads finish. */
+  getRecordingTakeId(): string | null {
+    return this.current && this.current !== this.stopped ? this.current.id : null;
+  }
+
+  /** The current take after stop(), until it settles or a new take starts. */
+  private stopped: TakeRun | null = null;
+
   async start(options: OrchestratorStartOptions): Promise<void> {
     // Synchronous re-entry guard: two near-simultaneous start() calls for the
     // same take (recovery response racing the late-join broadcast) must not both proceed.
@@ -117,6 +125,7 @@ class RecordingOrchestratorImpl {
 
   async stop(): Promise<void> {
     // Uploads continue; the run stays listed until it settles so stats keep reflecting in-flight work.
+    this.stopped = this.current;
     await this.current?.stop();
   }
 

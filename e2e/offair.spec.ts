@@ -23,11 +23,12 @@ test('editing the on-air scene during a take waits for Send to air', async ({ pa
       return (await r.json()).setup.id as string;
     }, process.env.E2E_API_URL ?? 'https://localhost:8000');
     const sceneId = mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes[0].id)`);
-    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${setupId}"),sceneId:"${sceneId}"}}})`);
+    // The scene is on air only when something composed is made: here the finished-show recording (a plain take pins nothing).
+    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{recordProgram:true,live:{setupId:ObjectId("${setupId}"),sceneId:"${sceneId}"}}})`);
 
     await hostEntersStudio(host);
     await host.getByRole('button', { name: /^Record$/ }).click();
-    await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+    await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => mongo(`print(Boolean(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).live.pinned))`), { timeout: 15_000 }).toBe('true');
 
     // The scene editor in another tab: add a Text source to the scene on air.
@@ -65,6 +66,7 @@ test('editing the on-air scene during a take waits for Send to air', async ({ pa
     await editor.close();
   } finally {
     if (setupId) mongo(`db.setups.deleteOne({_id:ObjectId("${setupId}")})`);
+    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{recordProgram:false}})`);
     resetSession();
   }
 });
