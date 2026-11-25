@@ -11,6 +11,7 @@ import { TransitionDriver, type TransitionView } from './transition';
 import { showsBoth } from '../transitions';
 import { peopleGainAt, quietRanges, type Range } from '../voiceover';
 import { entryOf, isFreeze, isReversed, speedOf, type ClipTiming } from '../clipTime';
+import { camOffsetOf } from '../angleSync';
 
 /**
  * Plays the take as edited.
@@ -142,7 +143,7 @@ export class PlayerEngine {
   /** For measuring sync: every active element's time against where the clock wants it. */
   probe(): Array<{ id: string; error: number; status: ChannelStatus }> {
     const pos = locate(this.doc, this.t);
-    return this.channels.filter((c) => !pos || here(c, pos.source)).map((c) => ({ id: c.spec.id, error: pos ? c.deck.el.currentTime - (pos.source - c.spec.offset) : 0, status: c.status }));
+    return this.channels.filter((c) => !pos || here(c, pos.source)).map((c) => ({ id: c.spec.id, error: pos ? c.deck.el.currentTime - (pos.source - c.spec.offset - c.shift) : 0, status: c.status }));
   }
 
   /** The mix meter's latest reading (null while nothing plays or before the worklet runs). */
@@ -180,7 +181,16 @@ export class PlayerEngine {
   }
 
   private addChannels(specs: ReturnType<typeof channelsOf>): void {
-    for (const spec of specs) this.channels.push(new Channel(spec, this.graph, () => logger.warn('editor: a file would not play', { channel: spec.id })));
+    for (const spec of specs) {
+      const c = new Channel(spec, this.graph, () => logger.warn('editor: a file would not play', { channel: spec.id }));
+      c.shift = this.shiftOf(c);
+      this.channels.push(c);
+    }
+  }
+
+  /** A silent camera's sync offset (lib/edit/angleSync.ts); a file that carries the sound heard never moves. */
+  private shiftOf(c: Channel): number {
+    return c.spec.kind === 'camera' && !c.spec.audible ? camOffsetOf(this.doc, c.spec.ref.trackId) : 0;
   }
 
   setDoc(doc: EditDoc): void {
@@ -190,6 +200,7 @@ export class PlayerEngine {
     this.sounds.setDoc(doc, this.total);
     this.clipSound.setDoc(doc);
     this.quiet = quietRanges(doc);
+    for (const c of this.channels) c.shift = this.shiftOf(c);
     this.applyMix();
     this.moveTo(Math.min(this.t, this.total), true);
   }
@@ -291,7 +302,7 @@ export class PlayerEngine {
     const to = into ? this.transitions.incomingStart(into) : this.jump.to;
     const busy = this.transitions.claimsStandby(this.t);
     for (const c of this.channels) {
-      const local = to - c.spec.offset;
+      const local = to - c.spec.offset - c.shift;
       if (!c.needed || !here(c, this.jump.to) || local >= c.end - END_SEC) continue;
       if (!here(c, now)) c.cue(local); else if (!busy) c.prepare(local);
     }
@@ -308,7 +319,7 @@ export class PlayerEngine {
     this.index = pos.index;
     for (const c of this.channels) {
       if (c.failed) continue;
-      const local = entryOf(pos.clip) - c.spec.offset;
+      const local = entryOf(pos.clip) - c.spec.offset - c.shift;
       const arriving = here(c, pos.clip.start);
       const leaving = here(c, from);
       if (leaving && !arriving) { if (!both) c.leave(); continue; }
@@ -399,8 +410,8 @@ export class PlayerEngine {
         c.status = c.failed ? 'failed' : 'idle';
         continue;
       }
-      const local = pos.source - c.spec.offset;
-      const present = local < c.end - END_SEC;
+      const local = pos.source - c.spec.offset - c.shift;
+      const present = local >= 0 && local < c.end - END_SEC;
       if (c.failed || !c.needed || !present) {
         if (!el.paused) el.pause();
         c.status = c.failed ? 'failed' : present ? 'idle' : 'absent';
@@ -428,7 +439,7 @@ export class PlayerEngine {
       for (const c of live) this.start(c);
       return;
     }
-    for (const c of live) this.correct(c, pos.source - c.spec.offset);
+    for (const c of live) this.correct(c, pos.source - c.spec.offset - c.shift);
   }
 
   private correct(c: Channel, source: number): void {

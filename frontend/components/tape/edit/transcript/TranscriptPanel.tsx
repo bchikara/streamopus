@@ -136,7 +136,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
 
   const find = useFind({ words, doc, opts, view, select: setSelection, from: Math.max(0, range?.from ?? active), onChange, onCorrect: props.onCorrect, say });
   const { remove, restore, copy } = useWordActions({ words, doc, map, opts, range, counts, onChange, say });
-  const moves = useMoveWords({ words, doc, opts, range, fallback: active, onChange, say });
+  const moves = useMoveWords({ words, turns, doc, opts, range, fallback: active, onChange, say });
   const fixes = useTextFixes({ words, onCorrect: props.onCorrect, speakers: props.speakerTools, say });
   const [showFillers, setShowFillers] = useShowFillers();
   const fillers = useFillerLookup(words.length, props.fillers, showFillers);
@@ -174,7 +174,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
       ) : (
         <TranscriptView handle={view} words={words} turns={turns} map={map} uid={uid} nameOf={nameOf} active={active} selection={selection} onSelect={setSelection}
           matches={find.matches} current={find.matches[find.current] ?? null} onSeek={onSeek} onRemove={remove} onRestore={restore} onCopy={copy} onFind={focusFind}
-          onCut={moves.cut} onPaste={moves.paste} onMove={moves.move} onNudge={moves.nudge} jumps={jumps}
+          onCut={moves.cut} onPaste={moves.paste} onMove={moves.move} onNudge={moves.nudge} onMoveTurn={moves.moveParagraph} jumps={jumps}
           fillers={fillers?.starts ?? null} onRemoveFiller={removeFiller} onCorrectWord={props.onCorrect ? fixes.correct : undefined} onSpeaker={props.speakerTools ? fixes.editSpeaker : undefined} />
       )}
       {tab === 'transcript' && <FixBars fixes={fixes} words={words} speakers={props.speakerTools} />}

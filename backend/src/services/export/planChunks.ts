@@ -136,7 +136,12 @@ export function layerRead(layer: Layer, fps: number = FPS): { seek: number; dur:
   const after = layer.holdAfter ?? 0;
   if (isPlain(layer)) {
     const shown = Math.max(1, layer.frames - before - after);
-    const local = Math.max(0, layer.srcStart + before / fps - (layer.offset ?? 0));
+    const wanted = layer.srcStart + before / fps - (layer.offset ?? 0);
+    // A camera moved later by its sync offset (shiftedLayer) has not started yet: black until its first frame.
+    const lead = wanted < 0 ? Math.min(shown, Math.round(-wanted * fps)) : 0;
+    if (lead >= shown) return { seek: 0, dur: 2 / fps + 1, chain: `fps=${fps}:start_time=0,trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop=${shown - 1}:stop_mode=clone,drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill` };
+    if (lead > 0) return { seek: 0, dur: (shown - lead) / fps + 1, chain: `fps=${fps}:start_time=0,trim=end_frame=${shown - lead},setpts=PTS-STARTPTS,tpad=start=${lead}:color=black` };
+    const local = Math.max(0, wanted);
     const pre = Math.min(PREROLL_FRAMES, Math.floor(local * fps + 1e-6));
     return { seek: Math.max(0, local - pre / fps), dur: (pre + shown) / fps + 1, chain: `fps=${fps}:start_time=0,trim=start_frame=${pre}:end_frame=${pre + shown},setpts=PTS-STARTPTS` };
   }
@@ -149,6 +154,9 @@ export function layerRead(layer: Layer, fps: number = FPS): { seek: number; dur:
     : `trim=start_frame=${pre}:end_frame=${pre + r.need},setpts=PTS-STARTPTS,${r.retime}trim=end_frame=${shown},setpts=PTS-STARTPTS`;
   return { seek: Math.max(0, r.local - pre / fps), dur: (pre + r.need) / fps + 1, chain: `fps=${fps}:start_time=0,${take}` };
 }
+
+/** The layer as one tile reads it: a camera with a sync offset (planTimeline.ts shifted) reads its file that much earlier. */
+export const shiftedLayer = <L extends Layer>(layer: L, t: Tile): L => (t.shift ? { ...layer, offset: (layer.offset ?? 0) + t.shift } : layer);
 
 /**
  * layerGraph for a layer played at another speed, backwards or held (timing.ts). Each tile: read from a little
@@ -177,8 +185,9 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
     }
     const input = inputFor(t.trackId);
     if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next, fps)) { base = next; n++; return; }
-    inputArgs.push(...inputOptions(input), '-ss', sec(read.seek), '-t', sec(read.dur), '-i', input);
-    filters.push(`[${firstInput + n}:v:0]${read.chain}[r${tag}_${k}]`);
+    const from = t.shift ? layerRead(shiftedLayer(layer, t), fps) : read;
+    inputArgs.push(...inputOptions(input), '-ss', sec(from.seek), '-t', sec(from.dur), '-i', input);
+    filters.push(`[${firstInput + n}:v:0]${from.chain}[r${tag}_${k}]`);
     const framed = `f${tag}_${k}`;
     if (backgroundOf(t)) {
       // Background removed (backgroundFilter.ts): its mask file and image are extra inputs after this tile's own.
@@ -226,8 +235,9 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
     }
     const input = inputFor(t.trackId);
     if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next, fps)) { base = next; n++; return; }
-    inputArgs.push(...inputOptions(input), '-ss', sec(r.seek), '-t', sec(r.dur), '-i', input);
-    const read = `[${firstInput + n}:v:0]${r.chain},${hold}`;
+    const from = t.shift ? layerRead(shiftedLayer(layer, t), fps) : r;
+    inputArgs.push(...inputOptions(input), '-ss', sec(from.seek), '-t', sec(from.dur), '-i', input);
+    const read = `[${firstInput + n}:v:0]${from.chain},${hold}`;
     // Background removed (backgroundFilter.ts; its mask file and image are extra inputs after this tile's own);
     // colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
     if (backgroundOf(t)) {

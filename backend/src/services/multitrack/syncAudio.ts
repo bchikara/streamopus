@@ -11,11 +11,12 @@ import { SYNC_RATE, type SoundReader } from './syncMath';
 
 const DECODE_TIMEOUT_MS = 60 * 60 * 1000;
 
-export function decodeForSync(input: string, outRaw: string): Promise<void> {
+/** `maxSec`: decode only the first that many seconds (the editor's Sync by sound, services/multitrack/angleSync.ts). */
+export function decodeForSync(input: string, outRaw: string, maxSec?: number, timeoutMs = DECODE_TIMEOUT_MS): Promise<void> {
   return new Promise((resolve, reject) => {
-    const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', String(SYNC_RATE), '-f', 's16le', outRaw], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...(input.startsWith('http') ? ['-rw_timeout', '30000000'] : []), '-i', input, ...(maxSec ? ['-t', String(maxSec)] : []), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', String(SYNC_RATE), '-f', 's16le', outRaw], { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
-    const timer = setTimeout(() => ff.kill('SIGKILL'), DECODE_TIMEOUT_MS);
+    const timer = setTimeout(() => ff.kill('SIGKILL'), timeoutMs);
     ff.stderr.on('data', (d: Buffer) => { if (err.length < 4000) err += d.toString(); });
     ff.on('error', (e) => { clearTimeout(timer); reject(e); });
     ff.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(`decode failed: ${err.trim().slice(0, 300)}`)); });

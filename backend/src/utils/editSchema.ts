@@ -12,6 +12,7 @@ import { cleanAmount, sanitizeVoice, type VoiceFx } from './voiceFx';
 import { sanitizeDuckDb, sanitizeMix, type PersonMix } from './mix';
 import { sanitizeImageLook, sanitizeKeys, type ImageLook, type OverlayKey } from './keyframes';
 import { EVERYONE, MAX_ANGLES, type EditAngle } from './angles';
+import { sanitizeCamOffsets, type CamOffsets } from './camOffsets';
 import { cleanTileKeys, type TileKeys } from './tileKeys';
 
 /**
@@ -98,6 +99,8 @@ export interface EditDoc {
   zooms?: EditZoom[];
   /** Multicam switches, anchored to SOURCE time (utils/angles.ts); absent when there are none, so an old edit hashes as before. */
   angles?: EditAngle[];
+  /** Per camera file (track id): seconds its picture plays later than recorded (utils/camOffsets.ts); absent when none. */
+  camOffsets?: CamOffsets;
   /** Transitions at cuts (utils/editTransitions.ts), one per clip they lead into; absent when there are none. */
   transitions?: EditTransition[];
   /** The transition "Add" and "Apply to all" use, when the user chose one (else a 0.5 s cross dissolve). */
@@ -391,6 +394,12 @@ function withAngles(raw: unknown, extent: number): { angles?: EditAngle[] } {
   return out.length ? { angles: out } : {};
 }
 
+/** Camera sync offsets, only when there are some (so an edit without them hashes as before). */
+function camOffsetsOf(raw: unknown): { camOffsets?: CamOffsets } {
+  const camOffsets = sanitizeCamOffsets(raw);
+  return camOffsets ? { camOffsets } : {};
+}
+
 /** Punch-ins, only when there are some (so an edit without them hashes as before). */
 function withZooms(raw: unknown, extent: number): { zooms?: EditZoom[] } {
   const zooms = sanitizeZooms(raw, extent);
@@ -453,6 +462,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       ...(added.length ? { sources: added } : {}),
       ...withZooms(input.zooms, extent),
       ...withAngles(input.angles, extent),
+      ...camOffsetsOf(input.camOffsets),
       ...transitionKeys(input, kept),
       ...withMarkers(input.markers, extent),
       ...(EXPORT_PRESETS.includes(input.exportPreset as (typeof EXPORT_PRESETS)[number]) ? { exportPreset: input.exportPreset as (typeof EXPORT_PRESETS)[number] } : {}),

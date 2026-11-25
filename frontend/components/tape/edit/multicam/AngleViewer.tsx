@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Eraser, LayoutGrid, Loader2, Wand2 } from 'lucide-react';
+import { AudioLines, Eraser, LayoutGrid, Loader2, Wand2 } from 'lucide-react';
 import { EVERYONE, shotAt, sortedAngles, ownersOf, type AutoOptions } from '@/lib/edit/angles';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
 import { BTN_SECONDARY, CHIP, FOCUS, KBD } from '@/components/tape/ui';
@@ -9,6 +9,7 @@ import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { clearHere, cutAngle, here, switchesHere, type LiveAngle } from './ops';
 import { useAutoAngles } from './useAutoAngles';
+import { AngleSync } from './AngleSync';
 
 /**
  * The angle viewer: every camera of the take playing in step under the program, the one on air
@@ -17,7 +18,8 @@ import { useAutoAngles } from './useAutoAngles';
  * Option-click (or Option+1-9) switches the shot there without a cut, and 0 goes back to the layout.
  * Kept inline under the canvas, never a separate window or a dialog: cutting is done while watching.
  * Auto switch sits at the end of the strip (Descript's automatic multicam), and its result is
- * ordinary switches on the Camera row, so every one can be fixed afterwards.
+ * ordinary switches on the Camera row, so every one can be fixed afterwards. "Sync" opens Sync by sound
+ * (AngleSync.tsx) inline under the strip, for cameras recorded apart that drift out of step.
  * Thumbnails are drawn from the player's own elements (no extra downloads), about 12 times a second.
  */
 
@@ -54,7 +56,7 @@ function usePainter(player: PlayerEngine, angles: LiveAngle[]) {
 const PACES: Array<{ id: string; label: string; minShot: number }> = [{ id: 'calm', label: 'Calm', minShot: 4 }, { id: 'normal', label: 'Normal', minShot: 2.5 }, { id: 'lively', label: 'Lively', minShot: 1.6 }];
 
 /** Auto switch and Clear, with one calm line for the result. */
-function AutoControls({ editor }: { editor: Editor }) {
+function AutoControls({ editor, syncing, onSync }: { editor: Editor; syncing: boolean; onSync: () => void }) {
   const { state, run } = useAutoAngles(editor);
   const [pace, setPace] = useState('normal');
   const count = switchesHere(editor);
@@ -69,6 +71,10 @@ function AutoControls({ editor }: { editor: Editor }) {
         <button type="button" data-testid="edit-angle-auto" disabled={state.step === 'working'} onClick={() => void run(options())} title="Cut to whoever is talking; the wide camera or the layout when people talk over each other"
           className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>
           {state.step === 'working' ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Wand2 size={13} aria-hidden />} Auto switch
+        </button>
+        <button type="button" data-testid="edit-angle-sync" aria-pressed={syncing} onClick={onSync} title="Line up cameras recorded apart by their sound, or nudge one by a frame"
+          className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px] aria-pressed:bg-black aria-pressed:text-white`}>
+          <AudioLines size={13} aria-hidden /> Sync
         </button>
         <button type="button" data-testid="edit-angle-clear" disabled={count === 0} onClick={() => clearHere(editor)} title="Remove every camera switch of this take" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>
           <Eraser size={13} aria-hidden /> Clear
@@ -101,12 +107,14 @@ export function AngleViewer({ editor }: { editor: Editor }) {
   // The same list while the angles are the same, so the painter is not restarted every render.
   const stable = useStableAngles(h.angles, anglesKey);
   const paint = usePainter(editor.player, stable);
+  const [syncing, setSyncing] = useState(false);
   if (h.angles.length === 0) return null;
   const shot = shotAt(sortedAngles(editor.store.doc.angles), ownersOf(h.angles), h.at);
   const live = shot.solo ? shot.cams.get(shot.solo) : EVERYONE;
   const layoutOn = live === EVERYONE;
   const pick = (cam: string) => (e: MouseEvent) => { cutAngle(editor, cam, e.altKey ? 'switch' : 'cut'); };
   return (
+    <>
     <div role="toolbar" aria-label="Camera angles" data-testid="edit-angles" className="flex shrink-0 items-center gap-2 overflow-x-auto border-t border-[#E3E5E8] bg-white px-3 py-2">
       <button type="button" data-testid="edit-angle" data-cam={EVERYONE} aria-pressed={layoutOn} onClick={pick(EVERYONE)} title="0 goes back to the layout (everyone, each on their camera)"
         className={`relative grid shrink-0 place-items-center rounded-[8px] border-2 bg-[#F6F7F8] text-[11px] font-semibold ${layoutOn ? 'border-black shadow-[0_0_0_2px_#C7F000]' : 'border-transparent hover:border-black'} ${FOCUS}`} style={{ width: THUMB_H, height: THUMB_H }}>
@@ -115,8 +123,10 @@ export function AngleViewer({ editor }: { editor: Editor }) {
       </button>
       {stable.map((a) => <AngleCard key={a.channel} a={a} on={!layoutOn && live === a.cam} paint={paint(a.channel)} onPick={pick(a.cam)} />)}
       {!editor.store.doc.angles?.length && <span className={CHIP}>Press 1-{Math.min(9, h.angles.length)} while it plays to cut</span>}
-      <AutoControls editor={editor} />
+      <AutoControls editor={editor} syncing={syncing} onSync={() => setSyncing((v) => !v)} />
     </div>
+    {syncing && h.source && <AngleSync key={h.src ?? 'take'} editor={editor} source={h.source} />}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useImperativeHandle, useMemo, useState, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
+import { useCallback, useImperativeHandle, useMemo, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from 'react';
 import type { TextWord, WordMap } from '@/lib/edit/text';
 import { turnOf, type Turn, type WordRange } from '@/lib/edit/textSearch';
 import { sentenceStep } from '@/lib/edit/textMove';
@@ -8,6 +8,7 @@ import { FOCUS } from '@/components/tape/ui';
 import { TurnRow } from './TurnRow';
 import { useVirtualRows } from './useVirtualRows';
 import { useWordPointer, wordUnder, type WordSelection } from './useWordPointer';
+import { useTurnDrag } from './useTurnDrag';
 import { useFollowPlayhead, useWordScroll, wordId } from './useWordScroll';
 import { handleWordKey } from './wordKeys';
 
@@ -18,7 +19,7 @@ import { handleWordKey } from './wordKeys';
  * marked and kept in view while it plays, the way Descript and Riverside
  * follow the playhead, but never against the reader (useWordScroll.ts).
  * Drag selected words, or Cut and Paste them, to change where they play
- * (textMove.ts); Cmd+arrows go by sentence, Cmd+Up/Down by paragraph.
+ * (textMove.ts), or a whole paragraph by the grip beside it (turnMove.ts); Cmd+arrows go by sentence, Cmd+Up/Down by paragraph.
  * One focus stop for the whole text (aria-activedescendant names the word),
  * so Tab does not walk through twenty thousand words. Only the turns near
  * the viewport are in the page (useVirtualRows.ts).
@@ -48,6 +49,8 @@ interface Props {
   /** The selected words go to play before word `target` (word count: after the last). */
   onMove: (target: number) => void;
   onNudge: (dir: -1 | 1) => void;
+  /** Paragraph `row` dragged by its grip and dropped before paragraph `before` (the count: after the last). */
+  onMoveTurn: (row: number, before: number) => void;
   jumps: ReadonlyMap<number, number>;
   handle: Ref<TranscriptViewHandle>;
   /** Fillers shown in the text (useFillers.ts), or null. */
@@ -96,6 +99,14 @@ export function TranscriptView(p: Props) {
   const follow = useFollowPlayhead(active, () => pointer.dragging(), visible, scrollToWord);
   const [drop, setDrop] = useState(-1);
   const pointer = useWordPointer({ scroller, words, map, selection, onSelect, onSeek, onScrollbar: follow.userScrolled, onMove: p.onMove, onDropAt: setDrop });
+  const [line, setLine] = useState(-1);
+  const turnDrag = useTurnDrag({ scroller, turnAt: (r) => turns[r], onSelect, onMove: p.onMoveTurn, onLine: setLine });
+  const handlers = {
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => { if (!turnDrag.down(e)) pointer.handlers.onPointerDown(e); },
+    onPointerMove: (e: PointerEvent<HTMLDivElement>) => { if (!turnDrag.move(e)) pointer.handlers.onPointerMove(e); },
+    onPointerUp: (e: PointerEvent<HTMLDivElement>) => { if (!turnDrag.up()) pointer.handlers.onPointerUp(e); },
+    onPointerCancel: () => { turnDrag.cancel(); pointer.handlers.onPointerCancel(); },
+  };
   const cursor = selection ? selection.focus : -1;
   const { userScrolled } = follow;
   // Going somewhere on purpose (a search match, the keyboard) counts as the reader's own scrolling: the playhead does not pull the view back.
@@ -108,6 +119,7 @@ export function TranscriptView(p: Props) {
     goTo(to);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && turnDrag.dragging()) { turnDrag.cancel(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && pointer.dragging()) { pointer.cancel(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'PageDown' || e.key === 'PageUp') follow.userScrolled();
     if (e.key === 'F2' && p.onCorrectWord && cursor >= 0) { p.onCorrectWord(cursor); e.preventDefault(); return; }
@@ -137,13 +149,17 @@ export function TranscriptView(p: Props) {
     <div className="relative min-h-0 flex-1">
       <div ref={scroller} role="group" tabIndex={0} aria-label="Transcript" aria-roledescription="transcript editor" aria-describedby={`${uid}-keys`}
         aria-activedescendant={cursor >= 0 ? wordId(uid, cursor) : undefined} data-testid="transcript-words"
-        onScroll={() => { rows.onScroll(); follow.onScrolled(); }} onWheel={follow.userScrolled} onTouchMove={follow.userScrolled} onKeyDown={onKeyDown} {...pointer.handlers}
+        onScroll={() => { rows.onScroll(); follow.onScrolled(); }} onWheel={follow.userScrolled} onTouchMove={follow.userScrolled} onKeyDown={onKeyDown} {...handlers}
         onClick={(e) => { if (rowButton(e, p)) e.stopPropagation(); }}
         onDoubleClick={(e) => { const i = wordUnder(e.clientX, e.clientY); if (i >= 0 && p.onCorrectWord) { onSelect({ anchor: i, focus: i }); p.onCorrectWord(i); } }}
         className={`group absolute inset-0 select-none overflow-y-auto overscroll-contain ${FOCUS} focus-visible:-outline-offset-2`}>
-        <div className="relative" style={{ height: rows.total + 12 }}>{out}</div>
+        <div className="relative" style={{ height: rows.total + 12 }}>
+          {out}
+          {/* Where a dragged paragraph lands: a black line between paragraphs. */}
+          {line >= 0 && <div data-testid="transcript-turn-drop" aria-hidden className="pointer-events-none absolute left-3 right-3 h-[3px] rounded-full bg-black" style={{ top: (line < turns.length ? rows.top(line) : rows.total) - 2 }} />}
+        </div>
       </div>
-      <p id={`${uid}-keys`} className="sr-only">Arrow keys move by word, with Command or Control by sentence. Hold Shift to select. Delete removes the selected words, R restores them, Enter jumps there, F2 or a double click corrects a word's spelling without cutting it. Cut and paste, or drag the selection, to move words; Alt+Shift+Up or Down moves them by a sentence.</p>
+      <p id={`${uid}-keys`} className="sr-only">Arrow keys move by word, with Command or Control by sentence. Hold Shift to select. Delete removes the selected words, R restores them, Enter jumps there, F2 or a double click corrects a word's spelling without cutting it. Cut and paste, or drag the selection, to move words; Alt+Shift+Up or Down moves them by a sentence, or a whole selected paragraph past the paragraph before or after it. Drag the grip beside a paragraph to move all of it.</p>
       {follow.away && (
         <button type="button" onClick={follow.back} className={`absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[12px] font-medium shadow-[0_2px_0_0_#000] hover:bg-[#F6F7F8] ${FOCUS}`}>Back to the playhead</button>
       )}

@@ -171,6 +171,8 @@ export class Channel {
   status: ChannelStatus = 'loading';
   failed = false;
   steering = false;
+  /** A silent camera moved by Sync by sound or a nudge (lib/edit/angleSync.ts): its file plays this many seconds later. */
+  shift = 0;
   /** Smoothed slip from the clock, seconds (pictures only; see the engine's `correct`). */
   slip = 0;
   /** Shown or heard right now; a channel that is neither is left paused. */
