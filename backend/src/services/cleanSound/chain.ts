@@ -1,5 +1,6 @@
 import path from 'path';
 import type { CleanStrength } from '../../models/CleanSound';
+import { cleanAmount, type VoiceFx } from '../../utils/voiceFx';
 
 /**
  * Sound clean-up: the processing itself, as ffmpeg filters. Pure, no I/O
@@ -47,7 +48,27 @@ import type { CleanStrength } from '../../models/CleanSound';
  */
 
 export type { CleanStrength };
-export const STRENGTHS: readonly CleanStrength[] = ['light', 'strong'];
+/**
+ * Strength is an amount, 10..100 in tens (the editor's slider). 40 is the old `light` and 80 the old
+ * `strong`, made exactly as before and stored under those names, so copies already made are used as
+ * they are and old edits sound the same. Up to 60 the amount raises how much of RNNoise's output is
+ * heard (the rest is the original); from 70 the afftdn residual pass joins and grows by 6 dB a step.
+ */
+export const CLEAN_AMOUNTS: readonly number[] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+export const LIGHT_AMOUNT = 40;
+export const STRONG_AMOUNT = 80;
+const LEVELS: Record<number, { wet: number; nr: number }> = {
+  10: { wet: 0.2, nr: 0 }, 20: { wet: 0.45, nr: 0 }, 30: { wet: 0.65, nr: 0 }, 40: { wet: 0.85, nr: 0 }, 50: { wet: 0.95, nr: 0 },
+  60: { wet: 1, nr: 0 }, 70: { wet: 1, nr: 6 }, 80: { wet: 1, nr: 12 }, 90: { wet: 1, nr: 18 }, 100: { wet: 1, nr: 24 },
+};
+/** The stored name of an amount: `light`, `strong`, else `a<amount>`. */
+export const strengthKey = (amount: number): CleanStrength => (amount === LIGHT_AMOUNT ? 'light' : amount === STRONG_AMOUNT ? 'strong' : `a${amount}`);
+export function amountOfStrength(strength: CleanStrength): number {
+  if (strength === 'light') return LIGHT_AMOUNT;
+  if (strength === 'strong') return STRONG_AMOUNT;
+  return Number(strength.slice(1));
+}
+const levelOf = (strength: CleanStrength): { wet: number; nr: number } => LEVELS[amountOfStrength(strength)] ?? LEVELS[LIGHT_AMOUNT];
 /** Bumped whenever the processing changes: copies made by an older engine are made again. */
 export const CLEAN_ENGINE = 'clean-1';
 export const CLEAN_RATE = 48000;
@@ -55,10 +76,10 @@ export const CLEAN_RATE = 48000;
 export const RNNOISE_DELAY = 480;
 /** The same for ffmpeg's afftdn (measured: 1200 samples, 25 ms). */
 export const AFFTDN_DELAY = 1200;
-/** `strong` only: what RNNoise leaves of steady broadband hiss, taken down further by spectral subtraction with noise tracking (hiss -59 to -66 dB in the measurements). */
-const RESIDUAL = 'afftdn=nr=12:nf=-60:tn=1';
-/** How much of the cleaned voice is heard; the rest is the original. */
-export const WET: Record<CleanStrength, number> = { light: 0.85, strong: 1 };
+/** From 70: what RNNoise leaves of steady broadband hiss, taken down further by spectral subtraction with noise tracking (at 80, the old strong: hiss -59 to -66 dB in the measurements). */
+const residual = (nr: number): string => `afftdn=nr=${nr}:nf=-60:tn=1`;
+/** How much of the cleaned voice is heard at a strength; the rest is the original. */
+export const wetOf = (strength: CleanStrength): number => levelOf(strength).wet;
 export const HIGHPASS_HZ = 80;
 /** Where each voice's level is set (integrated loudness, LUFS). Quieter than the export targets, so the export's own gain stays small. */
 export const VOICE_LUFS = -20;
@@ -79,12 +100,12 @@ export const filterPath = (p: string): string => p.replace(/\\/g, '/').replace(/
  * padded at the end, so the copy is never shorter than its input.
  */
 export function cleanFilter(strength: CleanStrength, modelPath = MODEL_PATH): string {
-  const wet = WET[strength];
+  const { wet, nr } = levelOf(strength);
   const delay = cleanDelay(strength);
   return [
     `highpass=f=${HIGHPASS_HZ}`,
     `arnndn=m=${filterPath(modelPath)}${wet < 1 ? `:mix=${wet}` : ''}`,
-    ...(strength === 'strong' ? [RESIDUAL] : []),
+    ...(nr > 0 ? [residual(nr)] : []),
     `atrim=start_sample=${delay}`,
     'asetpts=PTS-STARTPTS',
     `apad=pad_len=${delay}`,
@@ -92,7 +113,7 @@ export function cleanFilter(strength: CleanStrength, modelPath = MODEL_PATH): st
 }
 
 /** Samples the clean-up filters delay the sound by, cut from the front of the copy. */
-export const cleanDelay = (strength: CleanStrength): number => RNNOISE_DELAY + (strength === 'strong' ? AFFTDN_DELAY : 0);
+export const cleanDelay = (strength: CleanStrength): number => RNNOISE_DELAY + (levelOf(strength).nr > 0 ? AFFTDN_DELAY : 0);
 
 /**
  * The input side: the person's sound decoded the way the export decodes it
@@ -118,7 +139,8 @@ export function levelGain(lufs: number, truePeak: number): number {
   return Math.round(Math.min(MAX_RAISE_DB, Math.max(MAX_LOWER_DB, gain)) * 100) / 100;
 }
 
-export const isStrength = (v: unknown): v is CleanStrength => v === 'light' || v === 'strong';
+export const isStrength = (v: unknown): v is CleanStrength =>
+  v === 'light' || v === 'strong' || (typeof v === 'string' && /^a\d{2,3}$/.test(v) && CLEAN_AMOUNTS.includes(Number(v.slice(1))) && strengthKey(Number(v.slice(1))) === v);
 
 /** Where a copy is stored: one folder per track, named by strength and engine, so a new engine never reads an old file. */
 export const cleanKeys = (trackId: string, strength: CleanStrength): { key: string; previewKey: string } => ({
@@ -131,5 +153,14 @@ export function isCurrent(row: { status: string; engine: string; sourceKey: stri
   return Boolean(row && row.status === 'ready' && row.engine === CLEAN_ENGINE && row.sourceKey === sourceKey && row.key);
 }
 
-/** The strength an edit asks for (`audio.enhanceLevel`); light when it says nothing. */
-export const cleanStrengthOf = (audio: { enhanceLevel?: unknown }): CleanStrength => (isStrength(audio.enhanceLevel) ? audio.enhanceLevel : 'light');
+/** The edit's clean-up amount: `audio.enhanceAmount`, else the old `enhanceLevel` (strong 80, light or nothing 40). */
+export const editCleanAmount = (audio: { enhanceLevel?: unknown; enhanceAmount?: unknown }): number =>
+  cleanAmount(audio.enhanceAmount) ?? (audio.enhanceLevel === 'strong' ? STRONG_AMOUNT : LIGHT_AMOUNT);
+
+/** The strength an edit asks for; light when it says nothing. */
+export const cleanStrengthOf = (audio: { enhanceLevel?: unknown; enhanceAmount?: unknown }): CleanStrength => strengthKey(editCleanAmount(audio));
+
+/** The strength for one person: their own (`people[id].voice.clean`) when set, else the edit's. */
+export function cleanStrengthFor(doc: { audio: { enhanceLevel?: unknown; enhanceAmount?: unknown }; people: Record<string, { voice?: VoiceFx }> }, personId: string): CleanStrength {
+  return strengthKey(cleanAmount(doc.people[personId]?.voice?.clean) ?? editCleanAmount(doc.audio));
+}

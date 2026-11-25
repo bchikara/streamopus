@@ -4,7 +4,7 @@ import { EDIT_FORMATS, EXPORT_PRESETS, LAYOUT_KINDS, LOUDNESS, type EditDoc } fr
 import { sanitizeLook, type TransitionLook } from './editTransitions';
 import { sanitizeMotion, type OverlayMotion } from './overlayMotion';
 import { COLOR_KEYS, LIMITS, type Picture } from './picture';
-import { sanitizeVoice, type VoiceFx } from './voiceFx';
+import { cleanAmount, sanitizeVoice, type VoiceFx } from './voiceFx';
 
 /**
  * An edit template (EditTemplate.look): the LOOK of an edit, never its content. Mirrors frontend
@@ -161,7 +161,11 @@ function captions(raw: unknown): TemplateLook['captions'] {
 function audio(raw: unknown): TemplateLook['audio'] {
   if (!isObject(raw)) return undefined;
   const loudness = oneOf(raw.loudness, LOUDNESS) ?? '-16';
-  return { loudness, ...(typeof raw.enhance === 'boolean' ? { enhance: raw.enhance } : {}), ...(raw.enhanceLevel === 'light' || raw.enhanceLevel === 'strong' ? { enhanceLevel: raw.enhanceLevel } : {}) };
+  const amount = cleanAmount(raw.enhanceAmount);
+  return {
+    loudness, ...(typeof raw.enhance === 'boolean' ? { enhance: raw.enhance } : {}), ...(raw.enhanceLevel === 'light' || raw.enhanceLevel === 'strong' ? { enhanceLevel: raw.enhanceLevel } : {}),
+    ...(amount !== undefined ? { enhanceAmount: amount } : {}),
+  };
 }
 
 /**

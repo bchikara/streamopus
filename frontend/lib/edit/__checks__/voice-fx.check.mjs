@@ -101,7 +101,7 @@ t('the export does nothing for no settings', V.voiceFilter(undefined, SR) === ''
 // ---- the worklet module
 const registered = [];
 new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', FX_WORKLET_SOURCE)(class {}, (name) => registered.push(name), SR);
-t('the worklet module parses and registers cue-gate, cue-comp and cue-meter', registered.join(',') === 'cue-gate,cue-comp,cue-meter');
+t('the worklet module parses and registers cue-gate, cue-comp, cue-meter and cue-repair', registered.join(',') === 'cue-gate,cue-comp,cue-meter,cue-repair');
 
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

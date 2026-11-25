@@ -23,6 +23,7 @@ import { TRANSITION_NAMES, joinsOf } from './transitionOps';
 import type { TransitionLook } from './transitions';
 import type { VoiceFx } from './voiceFx';
 import { EQ_PRESETS } from './voiceFx';
+import { strengthLabel } from './cleanSound';
 import { isTitle, lookOf as titleLookOf, TITLE_TEMPLATES, type TitleStyle } from './titles';
 import { LAYOUT_LABEL } from './layouts';
 
@@ -84,7 +85,7 @@ export function describeLook(look: TemplateLook): Array<{ part: TemplatePart; te
   if (look.titles?.length) out.push({ part: 'titles', text: look.titles.map((t) => TITLE_LABEL[t.look]).join(', ') });
   if (look.transitions) out.push({ part: 'transitions', text: `${TRANSITION_NAMES[look.transitions.look.kind]} ${look.transitions.look.dur} s${look.transitions.all ? ' on every cut' : ''}` });
   if (look.sounds?.length) out.push({ part: 'sounds', text: look.sounds.map((s) => ROLE_LABEL[s.role]).join(', ') });
-  if (look.audio) out.push({ part: 'audio', text: `${look.audio.loudness === 'off' ? 'Loudness off' : `${look.audio.loudness} LUFS`}${look.audio.enhance ? `, clean-up ${look.audio.enhanceLevel ?? 'light'}` : ''}` });
+  if (look.audio) out.push({ part: 'audio', text: `${look.audio.loudness === 'off' ? 'Loudness off' : `${look.audio.loudness} LUFS`}${look.audio.enhance ? `, clean-up ${strengthLabel(look.audio)}` : ''}` });
   if (look.voice) out.push({ part: 'voice', text: [look.voice.eq ? EQ_PRESETS[look.voice.eq].label : '', look.voice.gate !== undefined ? 'noise gate' : ''].filter(Boolean).join(', ') });
   if (look.picture) out.push({ part: 'picture', text: 'Colour correction on every camera' });
   if (look.exportPreset) out.push({ part: 'exportPreset', text: PRESET_LABEL[look.exportPreset] });

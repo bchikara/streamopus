@@ -279,8 +279,8 @@ class StreamService {
       return;
     }
 
-    // ?v=clean-light|clean-strong: the cleaned voice (services/cleanSound/), never the original in its place.
-    const cleanWanted = /^clean-(light|strong)$/.exec(String(req.query.v ?? ''));
+    // ?v=clean-light|clean-strong|clean-a<amount>: the cleaned voice (services/cleanSound/), never the original in its place.
+    const cleanWanted = /^clean-(light|strong|a\d{2,3})$/.exec(String(req.query.v ?? ''));
     if (cleanWanted) {
       const row = await CleanSound.findOne({ trackId, strength: cleanWanted[1] }).select('status engine sourceKey key previewKey').lean<{ status: string; engine: string; sourceKey: string; key?: string; previewKey?: string }>();
       if (!row?.previewKey || !isCurrent(row, String(access.s3Key))) { res.status(404).json({ error: 'No clean copy yet' }); return; }

@@ -8,6 +8,7 @@ import { PicturePanel } from './picture/PicturePanel';
 import { pictureUi, usePictureUi } from './picture/pictureUi';
 import { useVoiceLevels, VoiceRow } from './sound/VoiceRow';
 import { MixRow, soloUi, useSolo } from './sound/MixRow';
+import { RepairRow } from './sound/RepairRow';
 
 /**
  * Everyone in the take: show or hide their picture, mute them, set how loud
@@ -16,7 +17,8 @@ import { MixRow, soloUi, useSolo } from './sound/MixRow';
  * Dragging the volume is heard live and becomes one undo step on release.
  * Picture opens that person's colour, framing and punch-ins (picture/PicturePanel.tsx) in place
  * of the list, the way Riverside opens a speaker's settings from their row.
- * Under the volume: their voice EQ preset and noise gate (sound/VoiceRow.tsx), then their Mix (pan,
+ * Under the volume: their voice EQ preset and noise gate (sound/VoiceRow.tsx), their Repair (own
+ * clean-up strength, de-ess, room echo, mouth clicks; sound/RepairRow.tsx), then their Mix (pan,
  * EQ, compression) and a Solo toggle on the row (sound/MixRow.tsx), as Descript and Riverside put them.
  */
 
@@ -80,6 +82,7 @@ export function PeoplePanel({ editor }: { editor: Editor }) {
               </label>
             ) : <p className="text-[12px] text-[#6B6F76]">No sound was recorded for {p.name}.</p>}
             {hasSound && !mix.muted && <VoiceRow editor={editor} personId={p.id} name={p.name} level={levels[p.id]} />}
+            {hasSound && !mix.muted && <RepairRow editor={editor} personId={p.id} name={p.name} />}
             {hasSound && !mix.muted && <MixRow editor={editor} personId={p.id} name={p.name} />}
           </li>
         );

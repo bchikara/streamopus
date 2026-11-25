@@ -21,9 +21,15 @@
  * lib/edit/__checks__/voice-fx.check.mjs holds both to the same numbers and to ffmpeg itself.
  */
 
+import { declickFilter, deessFilter, dereverbFilter, hasRepair, sanitizeRepair, type Repair } from './voiceRepair';
+
 export type VoiceEq = 'boost' | 'warm' | 'bright' | 'hum50' | 'hum60';
-/** `gate`: the threshold in dBFS RMS, present when the gate is on. */
-export interface VoiceFx { eq?: VoiceEq; gate?: number }
+/**
+ * `gate`: the threshold in dBFS RMS, present when the gate is on. `deess`, `dereverb`, `declick`: repair
+ * amounts 1..100 (voiceRepair.ts). `clean`: this person's sound clean-up strength, 10..100 in tens, used
+ * instead of the edit's own when clean-up is on (services/cleanSound/chain.ts on the server).
+ */
+export interface VoiceFx extends Repair { eq?: VoiceEq; gate?: number; clean?: number }
 export interface Band { type: 'highpass' | 'lowshelf' | 'highshelf' | 'peaking' | 'notch'; f: number; q: number; gain?: number }
 /** Normalised biquad coefficients: b0..b2 over a0 = 1, a1, a2. */
 export interface Coeffs { b: [number, number, number]; a: [number, number, number] }
@@ -138,10 +144,16 @@ export function createGate(sampleRate: number, threshold: number, ratio: number,
 
 const n6 = (n: number) => Number(n.toPrecision(12)).toString();
 
-/** The export's filters for one person (ffmpeg): `biquad` per band with these coefficients, then `agate`. Empty when there is nothing to do. */
+/**
+ * The export's filters for one person (ffmpeg): mouth clicks out (`adeclick`, export only), `biquad` per
+ * band with these coefficients, the de-esser, echo reduction, then `agate`. Empty when there is nothing to do.
+ */
 export function voiceFilter(fx: VoiceFx | undefined, sampleRate: number): string {
   if (!fx) return '';
-  const parts = eqCoeffs(fx.eq, sampleRate).map(({ b, a }) => `biquad=b0=${n6(b[0])}:b1=${n6(b[1])}:b2=${n6(b[2])}:a0=1:a1=${n6(a[1])}:a2=${n6(a[2])}:r=f64`);
+  const parts = typeof fx.declick === 'number' ? [declickFilter(fx.declick)] : [];
+  parts.push(...eqCoeffs(fx.eq, sampleRate).map(({ b, a }) => `biquad=b0=${n6(b[0])}:b1=${n6(b[1])}:b2=${n6(b[2])}:a0=1:a1=${n6(a[1])}:a2=${n6(a[2])}:r=f64`));
+  if (typeof fx.deess === 'number') parts.push(deessFilter(fx.deess, sampleRate));
+  if (typeof fx.dereverb === 'number') parts.push(dereverbFilter(fx.dereverb, sampleRate));
   if (typeof fx.gate === 'number') {
     const g = gateParams(fx.gate);
     parts.push(`agate=threshold=${n6(g.threshold)}:range=${n6(g.range)}:ratio=${g.ratio}:attack=${g.attackMs}:release=${g.releaseMs}:knee=${g.knee}:detection=rms:link=average`);
@@ -149,15 +161,20 @@ export function voiceFilter(fx: VoiceFx | undefined, sampleRate: number): string
   return parts.join(',');
 }
 
-/** A person's voice settings as stored: a known preset, a gate threshold held to its range, nothing else; undefined when neither is set. */
+/** A clean-up strength as stored: 10..100 in tens; undefined for anything else. */
+export const cleanAmount = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 5 ? Math.min(100, Math.round(v / 10) * 10) : undefined);
+
+/** A person's voice settings as stored: a known preset, a gate threshold held to its range, repair amounts, a clean-up strength, nothing else; undefined when none is set. */
 export function sanitizeVoice(raw: unknown): VoiceFx | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const r = raw as Record<string, unknown>;
-  const out: VoiceFx = {};
+  const out: VoiceFx = { ...sanitizeRepair(r) };
   if (VOICE_EQS.includes(r.eq as VoiceEq)) out.eq = r.eq as VoiceEq;
   if (typeof r.gate === 'number' && Number.isFinite(r.gate)) out.gate = Math.round(Math.min(GATE_MAX_DB, Math.max(GATE_MIN_DB, r.gate)) * 10) / 10;
-  return out.eq || out.gate !== undefined ? out : undefined;
+  const clean = cleanAmount(r.clean);
+  if (clean !== undefined) out.clean = clean;
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** True when the settings change the sound at all. */
-export const hasVoiceFx = (fx: VoiceFx | undefined): fx is VoiceFx => Boolean(fx && (fx.eq || typeof fx.gate === 'number'));
+/** True when the settings change the sound in the person's filters (the clean-up strength is the cleaned copy's business, not a filter). */
+export const hasVoiceFx = (fx: VoiceFx | undefined): fx is VoiceFx => Boolean(fx && (fx.eq || typeof fx.gate === 'number' || hasRepair(fx)));

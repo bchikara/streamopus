@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Track } from '../../models/Track';
-import { cleanStrengthOf } from '../cleanSound/chain';
+import { cleanStrengthFor } from '../cleanSound/chain';
 import { makeCleanCopy } from '../cleanSound/make';
 import { storedCopy } from '../cleanSound/store';
 import type { EditDoc } from '../../utils/editSchema';
@@ -28,11 +28,11 @@ function asInput(trackId: string, file: string, durationSec: number): PreparedIn
   };
 }
 
-/** The sound to slice for one person's track: the cleaned copy when the edit asks for clean-up, else the original. */
-export async function voiceInput(trackId: string, inputs: Map<string, PreparedInput>, e: CleanEnv): Promise<PreparedInput> {
+/** The sound to slice for one person's track: the cleaned copy at the person's strength when the edit asks for clean-up, else the original. */
+export async function voiceInput(trackId: string, personId: string, inputs: Map<string, PreparedInput>, e: CleanEnv): Promise<PreparedInput> {
   const raw = inputs.get(trackId) as PreparedInput;
   if (!e.doc.audio.enhance) return raw;
-  const strength = cleanStrengthOf(e.doc.audio);
+  const strength = cleanStrengthFor(e.doc, personId);
   const file = path.join(e.workDir, `clean_${trackId}_${strength}.flac`);
   const duration = raw.probe.durationSec;
   if (fs.existsSync(file)) return asInput(trackId, file, duration);

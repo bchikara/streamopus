@@ -13,7 +13,8 @@ import mongoose, { Document, Schema } from 'mongoose';
  */
 
 export type CleanSoundStatus = 'queued' | 'preparing' | 'ready' | 'error';
-export type CleanStrength = 'light' | 'strong';
+/** `light` (40) and `strong` (80) keep their old names; every other amount is `a<amount>` (services/cleanSound/chain.ts). */
+export type CleanStrength = 'light' | 'strong' | `a${number}`;
 
 export interface ICleanSound extends Document {
   trackId: mongoose.Types.ObjectId;
@@ -42,7 +43,7 @@ const CleanSoundSchema = new Schema<ICleanSound>(
   {
     trackId: { type: Schema.Types.ObjectId, ref: 'Track', required: true },
     recordingId: { type: Schema.Types.ObjectId, ref: 'Recording', required: true, index: true },
-    strength: { type: String, enum: ['light', 'strong'], required: true },
+    strength: { type: String, match: /^(light|strong|a\d{2,3})$/, required: true },
     engine: { type: String, required: true },
     sourceKey: { type: String, required: true },
     status: { type: String, enum: ['queued', 'preparing', 'ready', 'error'], required: true },
