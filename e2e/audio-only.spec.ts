@@ -64,7 +64,7 @@ test('audio only: switch, what the guest is told, a take with no video, and the 
   // The take.
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording audio \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording audio (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await expect(guest.getByText('Your mic is being recorded')).toBeVisible();
   // Locked during the take: a take is one mode from start to stop.
   await host.getByRole('button', { name: 'Recording options' }).click();
@@ -137,7 +137,7 @@ test('audio only with Lossless: each person also gets a WAV, and the guest is to
 
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording audio \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording audio (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await host.waitForTimeout(8000);
   await host.getByRole('button', { name: /^Stop/ }).first().click();
 
