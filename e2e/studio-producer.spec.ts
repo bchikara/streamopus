@@ -80,7 +80,7 @@ test('producer talks only to the guest they pick, is listed Not recorded, and ke
   await expect(g.page.getByTestId('talkback-chip')).toHaveCount(0, { timeout: 15_000 });
 
   // Recording runs, then the host closes the tab: producer and guest stay, the take keeps going.
-  await p.page.getByRole('button', { name: 'Start recording' }).click();
+  await p.page.getByRole('button', { name: /^Record$/ }).click();
   await expect.poll(() => mongo(`print(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).recordingActive)`), { timeout: 30_000 }).toBe('true');
   await host.close();
   await expect(g.page.getByTestId('host-away')).toContainText('The show goes on', { timeout: 60_000 });

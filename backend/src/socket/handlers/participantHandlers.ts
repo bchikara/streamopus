@@ -178,7 +178,14 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       // The people running the show also get each guest's device reports.
       if (role === 'host' || role === 'producer') socket.join(`studio:${sessionId}:control`);
       const stage = await readStageState(sessionId);
-      if (stage) { socket.emit('stage-state', stage); await mirrorStageToRoom(stage); }
+      // A producer's first join just added them to the crew (the producer link's REST
+      // claim), so everyone already in the room needs the new producers list: their
+      // push-to-talk routing and the "talking to you" chip read it.
+      if (stage) {
+        if (role === 'producer') io.to(`studio:${sessionId}`).emit('stage-state', stage);
+        else socket.emit('stage-state', stage);
+        await mirrorStageToRoom(stage);
+      }
 
       if (role === 'host') hostBack(io, sessionId);
       else tellJoiner(socket, sessionId);
