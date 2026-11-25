@@ -32,7 +32,8 @@ interface ParticipantsSidebarProps {
   guestRules?: { rules: GuestCan; onChange: (key: keyof GuestCan, on: boolean) => void; mayUnmute: string[]; onAskUnmute: (userId: string) => void };
 }
 
-const SMALL = '!px-3 !py-1 !text-[13px]';
+/** Row-sized ui.ts buttons; 44 px tall on phones. */
+const SMALL = '!px-3 !py-1 !text-[13px] max-sm:min-h-11';
 
 function Person({ name, sub, badge, micOn, camOn, hand, you, ask }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void } }) {
   return (
@@ -86,7 +87,7 @@ export function ParticipantsSidebar({
           <h2 id="cue-sheet-title" className="flex items-center gap-2 font-tape-display text-[18px] font-medium text-black">
             People <span className="text-[14px] font-normal text-[#4A4E55]">{participants.size + 1}</span>
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close people" className={`grid h-8 w-8 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}>
+          <button type="button" onClick={onClose} aria-label="Close people" className={`grid h-8 w-8 max-sm:h-11 max-sm:w-11 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}>
             <X size={16} />
           </button>
         </div>

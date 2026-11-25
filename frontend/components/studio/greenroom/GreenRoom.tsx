@@ -280,7 +280,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   return (
     <div className={`${tapeFontVars} min-h-screen overflow-x-hidden bg-white font-tape text-black`}>
       {/* Same top line as home and the site (components/tape/SiteChrome Wordmark): quiet, no divider, no boxed logo. */}
-      <header className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-5 sm:px-8">
+      <header className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-5 max-sm:gap-2 max-sm:px-4 max-sm:py-3 sm:px-8 [@media(max-height:480px)]:py-2">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/dashboard" aria-label="Back to Cue home" className="shrink-0 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
             <Wordmark />
@@ -289,8 +289,8 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
           <span className="truncate text-[15px] text-[#4A4E55]">{studioName}</span>
         </div>
         <div className="relative shrink-0">
-          <button onClick={() => setShowHelpDropdown((s) => !s)} className="flex items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
-            <HelpCircle className="h-4 w-4" /> Need help?
+          <button onClick={() => setShowHelpDropdown((s) => !s)} aria-label="Need help?" className="flex min-h-11 items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
+            <HelpCircle className="h-4 w-4" /> <span className="max-sm:hidden">Need help?</span>
           </button>
           <AnimatePresence>
             {showHelpDropdown && (
@@ -307,13 +307,14 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
         </div>
       </header>
 
-      <div className="flex min-h-[calc(100vh-5rem)] items-center justify-center px-4 pb-10 sm:px-6">
-        <div className="grid w-full max-w-5xl items-start gap-10 lg:grid-cols-[1fr_1.35fr]">
+      {/* dvh, not vh: on phones 100vh includes the browser bars, which pushed the centred card under them. */}
+      <div className="flex min-h-[calc(100dvh-5rem)] items-center justify-center px-4 pb-10 max-sm:items-start max-sm:pb-4 sm:px-6">
+        <div className="grid w-full max-w-5xl items-start gap-10 max-lg:gap-6 lg:grid-cols-[1fr_1.35fr]">
           {/* Preview first on phones; beside the panel on wide screens (Meet, Zoom and Riverside's layout). Before the camera is
               allowed, phones show the title and name first and the permission card under them. */}
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className={`${ready ? 'order-first' : 'order-last'} min-w-0 lg:order-last lg:pt-12`}>
             {ready ? (
-              <div className="overflow-hidden rounded-[28px] border-2 border-black bg-black shadow-[0_6px_0_0_#000]">
+              <div className="overflow-hidden rounded-[28px] border-2 border-black bg-black shadow-[0_6px_0_0_#000] max-sm:rounded-[22px] [@media(max-height:480px)]:mx-auto [@media(max-height:480px)]:max-w-[110dvh]">
                 <VideoPreview
                   stream={previewStream || stream}
                   cameraEnabled={cameraEnabled}
@@ -324,7 +325,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
                 />
               </div>
             ) : perm === 'unknown' ? (
-              <div className="min-h-[320px] rounded-[28px] bg-[#F6F7F8]" aria-hidden="true" />
+              <div className="min-h-[320px] rounded-[28px] bg-[#F6F7F8] max-sm:min-h-[220px]" aria-hidden="true" />
             ) : (
               <PermissionHelp blocked={perm === 'denied'} asking={asking} onAllow={() => void handleAllowAccess()} />
             )}

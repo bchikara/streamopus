@@ -108,11 +108,13 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const PRIMARY = `h-12 w-full rounded-full border-2 border-black bg-[#C7F000] text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${FOCUS}`;
 
   // The first screen every guest sees, in the light tape look of the green room it leads to.
+  // Phones (Meet / Riverside mobile join): sized to the visible screen (dvh), the card hugs the top
+  // instead of sitting under the keyboard, and the name field is 16 px so iOS does not zoom in.
   return (
-    <div className={`${tapeFontVars} flex min-h-screen flex-col bg-white font-tape text-black`}>
+    <div className={`${tapeFontVars} flex min-h-dvh flex-col bg-white font-tape text-black`}>
       <header className="flex h-[60px] items-center px-5 sm:px-6"><Wordmark className="!text-[20px]" /></header>
-      <main className="grid flex-1 place-items-center px-4 pb-[60px]">
-        <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-7 shadow-[0_4px_0_0_#000] sm:p-8">
+      <main className="grid flex-1 place-items-center px-4 pb-[max(env(safe-area-inset-bottom),60px)] max-sm:place-items-start max-sm:pb-[max(env(safe-area-inset-bottom),24px)] max-sm:pt-2">
+        <div className="w-full min-w-0 max-w-md rounded-[24px] border-2 border-black bg-white p-7 shadow-[0_4px_0_0_#000] max-sm:p-5 sm:p-8">
           {loading ? (
             <div className="flex items-center justify-center py-12" role="status" aria-label="Loading">
               <span className="h-7 w-7 animate-spin rounded-full border-2 border-black/15 border-t-black" />
@@ -121,7 +123,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
             <div className="py-4 text-center">
               <h1 className="font-tape-display text-[24px] font-medium leading-tight">{offline === 'server' ? 'Cue is having trouble right now' : <>Can&apos;t reach Cue right now</>}</h1>
               <p className="mt-2 text-[14px] text-[#4A4E55]">{offline === 'server' ? 'Your link is fine. Try again in a moment.' : 'Your link is probably fine. Check your connection, then try again.'}</p>
-              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-5 inline-flex items-center justify-center rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">Try again</button>
+              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">Try again</button>
             </div>
           ) : error ? (
             <div className="py-4 text-center">
@@ -131,7 +133,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
           ) : session ? (
             <>
               <span className="inline-block rounded-full border-[1.5px] border-black bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-semibold">{session.asProducer ? <>You&apos;re invited as a producer</> : <>You&apos;re invited</>}</span>
-              <h1 className="mt-3 font-tape-display text-[30px] font-medium leading-tight tracking-[-0.01em]">{session.name}</h1>
+              <h1 className="mt-3 break-words font-tape-display text-[30px] font-medium leading-tight tracking-[-0.01em] max-sm:text-[26px]">{session.name}</h1>
               {(when || session.startTime) && (
                 <p className="mt-1 text-[14px] text-[#4A4E55]">{[when, session.startTime ? `${session.startTime}${session.endTime ? `–${session.endTime}` : ''}` : ''].filter(Boolean).join(' · ')}</p>
               )}
@@ -142,7 +144,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               {user ? (
                 <div className="mt-6 space-y-2">
                   <button type="button" onClick={joinAsMember} disabled={entering} className={PRIMARY}>
-                    {entering ? 'Joining…' : `Continue as ${user.name}`}
+                    <span className="block truncate px-4">{entering ? 'Joining…' : `Continue as ${user.name}`}</span>
                   </button>
                   <p className="text-center text-[13px] text-[#4A4E55]">{session.asProducer ? 'You join as a producer.' : <>You&apos;ll join with the role the host gave you.</>}</p>
                 </div>
@@ -158,7 +160,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
                     placeholder="Your name"
                     autoFocus
                     autoComplete="name"
-                    className="h-12 w-full rounded-[14px] border-[1.5px] border-black/25 bg-white px-4 text-[15px] text-black outline-none placeholder:text-[#9AA0A8] focus:border-black"
+                    className="h-12 w-full rounded-[14px] border-[1.5px] border-black/25 bg-white px-4 text-[16px] text-black sm:text-[15px] outline-none placeholder:text-[#9AA0A8] focus:border-black"
                   />
                   <button type="button" onClick={joinAsGuest} disabled={!guestName.trim() || entering} className={PRIMARY}>
                     {entering ? 'Joining…' : 'Join now'}
@@ -172,7 +174,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               {!user && (
                 <p className="mt-5 border-t border-black/10 pt-4 text-center text-[14px] text-[#4A4E55]">
                   Have an account?{' '}
-                  <button type="button" onClick={signInToJoin} className={`font-medium text-black underline underline-offset-4 ${FOCUS}`}>Sign in to join</button>
+                  <button type="button" onClick={signInToJoin} className={`inline-flex min-h-11 items-center font-medium text-black underline underline-offset-4 ${FOCUS}`}>Sign in to join</button>
                 </p>
               )}
             </>

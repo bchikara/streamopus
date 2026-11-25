@@ -35,12 +35,12 @@ export interface BackstageCardProps {
   onRemove: () => void;
 }
 
-const BTN = 'flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50';
+const BTN = 'flex items-center gap-1.5 rounded-full px-3 py-1 max-sm:min-h-11 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50';
 
 export function BackstageCard(p: BackstageCardProps) {
   return (
-    <li className="flex w-[320px] shrink-0 gap-3 rounded-[20px] border-[1.5px] border-black bg-white p-3" aria-label={`${p.name}, backstage`}>
-      <div className="relative h-[84px] w-[112px] shrink-0 overflow-hidden rounded-[12px] bg-[#111]">
+    <li className="flex w-[320px] shrink-0 gap-3 max-sm:w-[min(300px,calc(100vw-40px))] rounded-[16px] md:rounded-[20px] border-[1.5px] border-black bg-white p-3" aria-label={`${p.name}, backstage`}>
+      <div className="relative h-[84px] w-[112px] shrink-0 max-sm:h-[72px] max-sm:w-[96px] overflow-hidden rounded-[12px] bg-[#111]">
         {p.stream && p.camOn
           ? <VideoPlayer stream={p.stream} muted className="h-full w-full object-cover" />
           : <span className="grid h-full w-full place-items-center text-2xl font-semibold text-white/70">{p.name.charAt(0).toUpperCase()}</span>}

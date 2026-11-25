@@ -203,7 +203,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const liveScene = backstage.liveScene;
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-white font-tape text-black">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
 
       {Array.from(participants.values()).map((p) => (
@@ -239,8 +239,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onLiveStream={() => setShowLiveStreamPanel(true)}
       />
 
-      {/* Stage column (stage, backstage, dock), then the open panel (docked, nothing covered), then the rail. */}
-      <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 pb-2 sm:pb-4 sm:pl-4 sm:pr-3">
+      {/* Stage column (stage, backstage, dock), then the open panel (docked, nothing covered), then the rail.
+          Phones stack the rail above the stage; landscape phones keep clear of the notch (safe-area insets). */}
+      <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 pb-2 max-sm:flex-col max-sm:gap-1.5 sm:pb-4 sm:pl-[max(env(safe-area-inset-left),16px)] sm:pr-[max(env(safe-area-inset-right),12px)] [@media(max-height:480px)]:pb-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The stage sits on a grey panel with its state line above it (StreamYard, Riverside producer mode). */}
           <section aria-label="Stage" className={`flex min-h-0 flex-1 flex-col ${canRun ? 'md:rounded-[24px] md:bg-[#F6F7F8] md:p-3' : ''}`}>

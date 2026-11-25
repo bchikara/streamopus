@@ -23,7 +23,7 @@ type Tone = 'ok' | 'warn' | 'wait' | 'off';
 /** What the green room needs to know of a device (the browser's MediaDeviceInfo or the devices hook's copy). */
 interface Device { deviceId: string; label: string }
 
-const BTN = 'rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const BTN = 'rounded-full border-[1.5px] border-black bg-white px-3 py-1 max-sm:min-h-11 max-sm:px-4 text-[13px] font-medium text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 function Mark({ tone, why }: { tone: Tone; why?: string }) {
   // Each mark says what it means on hover; the row's note says why.
@@ -50,13 +50,14 @@ function Picker({ label, value, devices, onChange }: { label: string; value: str
 
 function Row({ tone, title, note, action }: { tone: Tone; title: ReactNode; note?: ReactNode; action?: ReactNode }) {
   return (
-    <li className="flex items-start gap-3 px-3 py-3">
+    // Phones: the buttons drop under the text so a long device name is not squeezed to nothing.
+    <li className="flex items-start gap-3 px-3 py-3 max-sm:flex-wrap">
       <Mark tone={tone} why={typeof note === 'string' ? note : undefined} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2 text-[15px] text-black">{title}</div>
         {note && <p className="mt-0.5 text-[13px] leading-snug text-[#4A4E55]">{note}</p>}
       </div>
-      {action && <div className="flex shrink-0 items-center gap-1.5">{action}</div>}
+      {action && <div className="flex shrink-0 items-center gap-1.5 max-sm:basis-full max-sm:pl-9">{action}</div>}
     </li>
   );
 }

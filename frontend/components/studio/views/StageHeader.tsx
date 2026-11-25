@@ -29,7 +29,7 @@ interface StageHeaderProps {
   self?: ReactNode;
 }
 
-const SEG = `rounded-full px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-checked:hover:bg-black ${FOCUS}`;
+const SEG = `rounded-full px-3 py-1 text-[13px] font-medium max-sm:min-h-11 max-sm:px-4 hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-checked:hover:bg-black ${FOCUS}`;
 
 export function StageHeader({ sceneName, onStageCount, view, onView, pending, talk, self }: StageHeaderProps) {
   return (
@@ -50,13 +50,13 @@ export function StageHeader({ sceneName, onStageCount, view, onView, pending, ta
       {pending && (
         <span role="status" className="flex min-w-0 items-center gap-2 text-[13px]">
           <span className="min-w-0 truncate text-[#4A4E55]">Edited while on air. Viewers still see the earlier version.</span>
-          <button type="button" onClick={pending.onSend} className={`${BTN_PRIMARY_SM} !px-3 !py-1 !text-[13px]`}>Send to air</button>
+          <button type="button" onClick={pending.onSend} className={`${BTN_PRIMARY_SM} !px-3 !py-1 !text-[13px] max-sm:min-h-11`}>Send to air</button>
         </span>
       )}
       {talk && (
         <span role="status" className="flex items-center gap-2 rounded-full bg-[#C7F000] py-0.5 pl-3 pr-0.5 text-[13px] font-semibold">
           Talking privately with {talk.name}
-          <button type="button" onClick={talk.onEnd} className={`${BTN_SECONDARY} !px-3 !py-0.5 !text-[13px]`}>End talk</button>
+          <button type="button" onClick={talk.onEnd} className={`${BTN_SECONDARY} !px-3 !py-0.5 !text-[13px] max-sm:min-h-11`}>End talk</button>
         </span>
       )}
       {self && <div className="ml-auto min-w-0">{self}</div>}

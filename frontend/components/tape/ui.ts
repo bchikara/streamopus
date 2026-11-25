@@ -25,7 +25,8 @@ export const BTN_SECONDARY = `inline-flex items-center justify-center gap-1.5 ro
 export const BTN_PRIMARY_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 py-1.5 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
 /** Selected item in a side list or tab row. */
 export const SELECTED = 'bg-black font-medium text-white';
-export const INPUT = 'w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[15px] text-black outline-none placeholder:text-[#9AA0A8] focus-visible:shadow-[0_0_0_3px_#C7F000]';
+/** Text field. 16 px on phones: iOS Safari zooms the page into any field set smaller. */
+export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[15px] text-black outline-none placeholder:text-[#9AA0A8] max-sm:text-[16px] focus-visible:shadow-[0_0_0_3px_#C7F000]';
 /** A row of choices (720p / 1080p / 4K): outlined track, the chosen one filled black. */
 export const SEGMENTED = 'flex gap-1 rounded-full border-[1.5px] border-black bg-white p-1';
 export const SEGMENT = `rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;

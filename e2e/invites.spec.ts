@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { signIn } from './support/helpers';
+import { SIGNED_OUT, signIn } from './support/helpers';
 
 /**
  * Invites by email, read back from the backend's outbox instead of a mailbox.
@@ -56,7 +56,7 @@ test.beforeAll(async () => {
   }
 });
 
-test('invite, move, remove and cancel keep one calendar event per person in step', async ({ page }) => {
+test('invite, move, remove and cancel keep one calendar event per person in step', async ({ page, browser }) => {
   const stamp = Date.now();
   const name = `E2E invites ${stamp}`;
   const guest = `guest-${stamp}@example.test`;
@@ -84,6 +84,16 @@ test('invite, move, remove and cancel keep one calendar event per person in step
     const uid = ics(invite, 'UID');
     expect(uid).toBe(`${id}-${guest}@cue`);
     const seq0 = Number(ics(invite, 'SEQUENCE'));
+
+    // The link in the email works for someone with no session: it opens this show's join page.
+    const link = (invite.text.match(/https?:\/\/\S+\/join\/[A-Za-z0-9_-]+/) ?? [''])[0];
+    expect(link).not.toBe('');
+    const gctx = await browser.newContext({ ignoreHTTPSErrors: true, storageState: SIGNED_OUT });
+    const visitor = await gctx.newPage();
+    await visitor.goto(link);
+    await expect(visitor.getByLabel('Your name')).toBeVisible({ timeout: 120_000 });
+    await expect(visitor.getByText(name).first()).toBeVisible();
+    await gctx.close();
 
     // Move the time: same event, higher SEQUENCE.
     expect((await api(page, 'PUT', `/api/sessions/${id}`, { startTime: '12:00', endTime: '13:00' })).status).toBe(200);

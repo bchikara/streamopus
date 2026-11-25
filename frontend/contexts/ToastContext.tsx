@@ -79,7 +79,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         aria-live="polite"
         aria-label="Notifications"
         style={{ zIndex: 'var(--z-toast)' }}
-        className="pointer-events-none fixed bottom-5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 [.tape-studio_&]:bottom-[112px]"
+        className="pointer-events-none fixed bottom-5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 [.tape-studio_&]:bottom-[calc(112px+env(safe-area-inset-bottom))]"
       >
         <AnimatePresence mode="popLayout" initial={false}>
           {toasts.map((toast) => {

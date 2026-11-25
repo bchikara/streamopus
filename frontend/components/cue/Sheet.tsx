@@ -3,6 +3,7 @@
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useOverlayBehavior, CUE_EASE } from './overlay';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 
 /**
  * Cue Sheet — edge-anchored panel for the studio's side surfaces (chat,
@@ -59,6 +60,8 @@ export function Sheet({
 }) {
   const panelRef = useOverlayBehavior({ open: open && modal, onClose });
   const reduced = useReducedMotion();
+  // Phones: the docked panel is a fixed bottom sheet, so it rides above the on-screen keyboard (chat composer).
+  const keyboard = useKeyboardInset(docked && open);
 
   const hidden = side === 'right' ? '100%' : '-100%';
   const panelMotion = reduced
@@ -80,7 +83,7 @@ export function Sheet({
   const titleRow = header ?? (title && (
     <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
       <h2 id={titleId} className="font-tape-display text-[18px] font-medium text-black">{title}</h2>
-      <button type="button" onClick={onClose} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+      <button type="button" onClick={onClose} aria-label="Close" className="grid h-8 w-8 place-items-center max-sm:h-11 max-sm:w-11 rounded-full text-black transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
         <X size={16} />
       </button>
     </div>
@@ -95,8 +98,11 @@ export function Sheet({
         initial={reduced ? { opacity: 0 } : { opacity: 0, x: 16 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.18, ease: CUE_EASE }}
-        // Phones: the panel covers the screen below the top bar (a bottom sheet), never a sliver beside the video.
-        className={`flex h-full ${width} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-16 max-sm:z-40 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:rounded-b-none`}
+        // Phones: the panel covers the screen below the top bar (a bottom sheet, as Meet's mobile chat and
+        // FaceTime's people sheet), never a sliver beside the video. It clears the home indicator, and the
+        // keyboard when one is open (inline bottom only takes effect while the sheet is fixed).
+        style={keyboard ? { bottom: keyboard } : undefined}
+        className={`flex h-full ${width} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-16 max-sm:z-40 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:rounded-b-none ${keyboard ? '' : 'max-sm:pb-[env(safe-area-inset-bottom)]'}`}
       >
         {titleRow}
         <div className={bodyClassName}>{children}</div>
