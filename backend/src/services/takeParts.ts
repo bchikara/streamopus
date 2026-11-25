@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Recording, IRecording } from '../models/Project';
 import type { TakeAssemblyJob } from '../types/jobs';
+import type { TakeGap } from './takeGaps';
 
 /**
  * One studio take is one Recording shared by everyone in it, but each
@@ -23,6 +24,8 @@ export interface TakePart {
   at: Date;
   /** Streams whose tracks are fully saved and linked; a retry skips these. */
   streams?: Record<string, TakeStreamDone>;
+  /** Stretches filled because their segment never arrived: the take is saved but not whole. */
+  gaps?: TakeGap[];
 }
 
 const DERIVED_STATUS = {
@@ -100,17 +103,23 @@ export async function markStreamDone(recordingId: mongoose.Types.ObjectId | stri
   await Recording.updateOne({ _id: recordingId }, { $set: { [`${partPath(userId)}.streams.${stream}`]: { durationSec } } });
 }
 
+/** Records the holes this participant's take was assembled around (replaces any earlier list). */
+export async function setTakeGaps(recordingId: mongoose.Types.ObjectId | string, userId: string, gaps: TakeGap[]): Promise<void> {
+  await Recording.updateOne({ _id: recordingId }, { $set: { [`${partPath(userId)}.gaps`]: gaps } });
+}
+
 export async function readTakePart(recordingId: mongoose.Types.ObjectId | string, userId: string): Promise<TakePart | null> {
   const doc = await Recording.findById(recordingId).select(partPath(userId)).lean<{ takeParts?: Record<string, TakePart> }>();
   return doc?.takeParts?.[userId] ?? null;
 }
 
 /** This participant's view of a take, for the client to poll after it declared the take complete. */
-export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string } | null> {
+export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string; gaps: TakeGap[]; truncated: boolean } | null> {
   const path = partPath(userId);
   const doc = await Recording.findOne({ tempRecordingId: clientId, [path]: { $exists: true } })
     .select(path).lean<{ _id: mongoose.Types.ObjectId; takeParts?: Record<string, TakePart> }>();
   const part = doc?.takeParts?.[userId];
   if (!doc || !part) return null;
-  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined };
+  const gaps = Array.isArray(part.gaps) ? part.gaps : [];
+  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined, gaps, truncated: gaps.length > 0 };
 }

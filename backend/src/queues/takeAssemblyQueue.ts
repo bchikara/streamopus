@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 
 import { MultipartUpload, IMultipartUpload } from '../models/MultipartUpload';
 import { Recording, Project, IRecording } from '../models/Project';
-import { ensureRecording, markStreamDone, readTakePart, setTakePart } from '../services/takeParts';
+import { ensureRecording, markStreamDone, readTakePart, setTakeGaps, setTakePart } from '../services/takeParts';
+import { gapsOf, indexesToStitch, missingSegmentIndexes, stillExpected } from '../services/takeGaps';
 import { Track } from '../models/Track';
 import { R2FileManager } from '../services/r2Service';
 import { stitchTakeSegments, removeStitchOutput, NoSoundToKeepError } from '../services/takeStitchService';
@@ -58,14 +59,6 @@ export async function loadSegments(
   return byIndex;
 }
 
-/** Indexes in [0, declared) with no completed upload. Empty = safe to stitch. */
-export function missingSegmentIndexes(present: Iterable<number>, declared: number): number[] {
-  const have = new Set(present);
-  const missing: number[] = [];
-  for (let i = 0; i < declared; i++) if (!have.has(i)) missing.push(i);
-  return missing;
-}
-
 /** What a track's sound is. A camera or screen stream kept without its picture (audio-only take) is the mic or the screen's sound. */
 function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'screen' | 'mic' | 'system-audio' {
   if (streamType === 'audio' || streamType === 'wav') return 'mic';
@@ -90,12 +83,15 @@ async function assembleStream(
   }
 
   const segments = await loadSegments(data.recordingClientId, data.userId, streamType);
-  const missing = missingSegmentIndexes(segments.keys(), declared);
+  const lost = data.lost?.[streamType];
+  // Missing and not declared lost: it may still land, so throw and let the job's retry backoff give it time.
+  const missing = stillExpected(missingSegmentIndexes(segments.keys(), declared), lost);
   if (missing.length) {
     throw new Error(`Take ${data.recordingClientId} ${streamType} is missing segments ${missing.join(',')} — not stitching across a gap`);
   }
 
-  const ordered = Array.from({ length: declared }, (_, i) => segments.get(i)!);
+  // Lost segments are left out; the stitcher fills their stretch from the others' start times.
+  const ordered = indexesToStitch(declared, lost).filter((i) => segments.has(i)).map((i) => segments.get(i)!);
   const localPaths: string[] = [];
   let outputPath: string | null = null;
   try {
@@ -151,6 +147,9 @@ takeAssemblyQueue.process(async (job) => {
       if (!declared) continue;
       longest = Math.max(longest, await assembleStream(data, recording, streamType, declared));
     }
+    const gaps = entries.flatMap(([streamType]) => gapsOf(streamType, data.lost?.[streamType]));
+    await setTakeGaps(recordingId, data.userId, gaps);
+    if (gaps.length) logger.warn('Take assembled around lost segments', { recordingId, userId: data.userId, gaps });
 
     // $max: participants finish in any order; the take is as long as its longest track.
     await Recording.updateOne(

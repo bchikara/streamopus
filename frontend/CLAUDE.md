@@ -14,7 +14,7 @@ Loads when working under `frontend/`. See root `../CLAUDE.md` for product contex
 
 ## Map
 - **Live studio:** `contexts/ResilientStudioContext.tsx` (session orchestration), `lib/streaming/LiveKitManager.ts` (single WebRTC runtime), `app/studio/[sessionId]/` (room + `lobby/`).
-- **Recording:** `lib/recording/` — `RecordingOrchestrator` + `LocalRecorder` + `RecordingUploadWorker` (single-blob → R2 multipart).
+- **Recording:** `lib/recording/` — `RecordingOrchestrator` + `TakeRun` + `LocalRecorder`; each segment streams to R2 multipart WHILE recording (`lib/upload/streamingSegment.ts`, journal in `takeJournal.ts`, offline state `lib/upload/uploadLink.ts`).
 - **Video FX:** `lib/video/ChromaKeyProcessor.ts` (WebGL green-screen as LiveKit TrackProcessor) + `@livekit/track-processors` + MediaPipe/TF segmentation (`public/mediapipe/`).
 - **Dashboard:** `app/dashboard/` — projects (Studios list + `[id]` detail + `new`), schedule, **grow** (AI workers — mock), analytics, hosting.
 - **Data:** REST via `lib/api.ts`/`apiFetch`. No GraphQL (removed 2026-11-15).

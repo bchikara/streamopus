@@ -52,22 +52,24 @@ function StatusLine({ roomRecording, durationMs, live, producer }: { roomRecordi
   const audioOnly = useAudioOnly();
   // After a take, your own upload replaces the idle line until it is safe to close (components/studio/upload/MyUploadLine.tsx).
   const upload = useMyUpload();
-  const save = roomRecording ? null : selfUploadLine(upload);
+  // Mid-take only offline or low storage is said (recording carries on); after it, the upload itself.
+  const save = selfUploadLine(upload);
   const liveMs = useSince(live.live ? live.startedAt : null);
   const note = producer ? <span className="text-[13px] font-normal text-[#4A4E55]"> · {PRODUCER_NOTE}</span> : null;
 
   if (roomRecording && health.state === 'stalled') {
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
-  if (save && (save.tone === 'failed' || !live.live)) return <MyUploadLine />;
+  if (save && !roomRecording && (save.tone === 'failed' || !live.live)) return <MyUploadLine />;
   const st = crewStatus({ recording: roomRecording, recordingMs: durationMs, live: live.live, platforms: live.platforms, liveMs, audioOnly });
   const text = roomRecording && health.state === 'starting' ? 'Starting to record…' : st.text;
-  return (
+  const line = (
     <span role="status" className={`inline-flex min-w-0 items-center gap-2 text-[14px] tabular-nums ${st.tone === 'idle' ? 'text-[#4A4E55]' : 'font-medium'}`}>
       <span className={`shrink-0 ${DOT[st.tone]}`} aria-hidden="true" />
       <span className="min-w-0 truncate">{text}{note}</span>
     </span>
   );
+  return roomRecording && save ? <span className="inline-flex min-w-0 items-center gap-3">{line}<MyUploadLine className="max-w-[360px]" /></span> : line;
 }
 
 /**
