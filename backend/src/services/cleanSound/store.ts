@@ -7,7 +7,7 @@ import { Track } from '../../models/Track';
 import { logger } from '../../utils/logger';
 import { probeMedia } from '../export/ffmpegRun';
 import { inputLink, uploadFile } from '../export/storage';
-import { CLEAN_ENGINE, cleanKeys, isCurrent, type CleanStrength } from './chain';
+import { cleanKeys, engineOf, isCurrent, type CleanStrength } from './chain';
 import { makeCleanCopy } from './make';
 
 /**
@@ -34,8 +34,8 @@ export async function tracksById(ids: string[]): Promise<CleanTrack[]> {
   return Track.find({ _id: { $in: valid } }).select('recordingId s3Key duration').lean<CleanTrack[]>();
 }
 
-function stateOf(row: Row | undefined, track: CleanTrack): CleanState {
-  if (!row || !track.s3Key || row.engine !== CLEAN_ENGINE || row.sourceKey !== track.s3Key) return 'none';
+function stateOf(row: Row | undefined, track: CleanTrack, strength: CleanStrength): CleanState {
+  if (!row || !track.s3Key || row.engine !== engineOf(strength) || row.sourceKey !== track.s3Key) return 'none';
   if (row.status === 'ready') return isCurrent(row, track.s3Key) ? 'ready' : 'none';
   if (row.status === 'preparing' && Date.now() - new Date(row.beatAt).getTime() > STALE_MS) return 'none';
   return row.status;
@@ -47,7 +47,7 @@ export async function cleanStatus(tracks: CleanTrack[], strength: CleanStrength)
   const byTrack = new Map(rows.map((r) => [String(r.trackId), r]));
   return tracks.map((t) => {
     const row = byTrack.get(String(t._id));
-    const status = stateOf(row, t);
+    const status = stateOf(row, t, strength);
     return { trackId: String(t._id), status, progress: status === 'ready' ? 1 : status === 'preparing' ? row?.progress ?? 0 : 0 };
   });
 }
@@ -68,7 +68,7 @@ export async function requestClean(tracks: CleanTrack[], strength: CleanStrength
     }
     await CleanSound.updateOne(
       { trackId: t._id, strength },
-      { $set: { recordingId: t.recordingId, engine: CLEAN_ENGINE, sourceKey: t.s3Key, status: 'queued', progress: 0, beatAt: new Date() }, $unset: { error: 1 } },
+      { $set: { recordingId: t.recordingId, engine: engineOf(strength), sourceKey: t.s3Key, status: 'queued', progress: 0, beatAt: new Date() }, $unset: { error: 1 } },
       { upsert: true },
     );
     await enqueue(String(t._id));

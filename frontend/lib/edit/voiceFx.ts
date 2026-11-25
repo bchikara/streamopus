@@ -26,7 +26,7 @@ import { declickFilter, deessFilter, dereverbFilter, hasRepair, sanitizeRepair, 
 export type VoiceEq = 'boost' | 'warm' | 'bright' | 'hum50' | 'hum60';
 /**
  * `gate`: the threshold in dBFS RMS, present when the gate is on. `deess`, `dereverb`, `declick`: repair
- * amounts 1..100 (voiceRepair.ts). `clean`: this person's sound clean-up strength, 10..100 in tens, used
+ * amounts 1..100 (voiceRepair.ts). `clean`: this person's sound clean-up strength, 0..100 in tens (0 = as recorded), used
  * instead of the edit's own when clean-up is on (services/cleanSound/chain.ts on the server).
  */
 export interface VoiceFx extends Repair { eq?: VoiceEq; gate?: number; clean?: number }
@@ -161,8 +161,8 @@ export function voiceFilter(fx: VoiceFx | undefined, sampleRate: number): string
   return parts.join(',');
 }
 
-/** A clean-up strength as stored: 10..100 in tens; undefined for anything else. */
-export const cleanAmount = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 5 ? Math.min(100, Math.round(v / 10) * 10) : undefined);
+/** A clean-up strength as stored: 0..100 in tens (0 = as recorded, no processing); undefined for anything else. */
+export const cleanAmount = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(100, Math.round(v / 10) * 10) : undefined);
 
 /** A person's voice settings as stored: a known preset, a gate threshold held to its range, repair amounts, a clean-up strength, nothing else; undefined when none is set. */
 export function sanitizeVoice(raw: unknown): VoiceFx | undefined {

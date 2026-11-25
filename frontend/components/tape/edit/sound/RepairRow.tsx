@@ -78,7 +78,7 @@ function CleanStrength({ editor, personId, name }: { editor: Editor; personId: s
   const { store } = editor;
   const doc = store.doc;
   const fx = doc.people[personId]?.voice ?? {};
-  if (!cleanOn(doc)) return <p className="text-[11px] leading-snug text-[#6B6F76]">Clean up voices is off (Sound panel). Turn it on to set {name}’s own strength.</p>;
+  if (!cleanOn(doc)) return <p className="text-[11px] leading-snug text-[#6B6F76]">Studio sound is off (Sound panel). Turn it on to set {name}’s own strength.</p>;
   const own = typeof fx.clean === 'number';
   const everyone = editCleanAmount(doc.audio);
   return (
