@@ -14,7 +14,7 @@ import { sameSpot } from '@/lib/edit/turnMove';
 const MOVE_PX = 5;
 const EDGE_PX = 28;
 
-interface Drag { row: number; x0: number; y0: number; y: number; on: boolean; target: number; timer: number }
+interface Drag { row: number; x0: number; y0: number; x: number; y: number; on: boolean; target: number; timer: number }
 
 /** The paragraph boundary under the pointer: before row r, or r + 1 on its lower half; -1 over none. */
 function boundaryUnder(x: number, y: number): number {
@@ -43,6 +43,13 @@ export function useTurnDrag({ scroller, turnAt, onSelect, onMove, onLine }: Args
   }, [onLine]);
   useEffect(() => stop, [stop]);
 
+  /** Where the line goes for the pointer's spot; rerun as the edge scroll moves rows under a still pointer. */
+  const aim = (d: Drag) => {
+    const at = boundaryUnder(d.x, d.y);
+    const target = at < 0 || sameSpot(d.row, at) ? -1 : at;
+    if (target !== d.target) { d.target = target; onLine(target); }
+  };
+
   /** True when the press was on a grip (and is now this hook's). */
   const down = (e: PointerEvent<HTMLDivElement>): boolean => {
     const grip = (e.target as HTMLElement).closest('[data-turn-grab]');
@@ -60,21 +67,22 @@ export function useTurnDrag({ scroller, turnAt, onSelect, onMove, onLine }: Args
       if (!d?.on || !box) return;
       const r = box.getBoundingClientRect();
       const step = d.y < r.top + EDGE_PX ? -14 : d.y > r.bottom - EDGE_PX ? 14 : 0;
-      if (step) box.scrollTop += step;
+      if (!step) return;
+      box.scrollTop += step;
+      aim(d);
     }, 30);
-    drag.current = { row, x0: e.clientX, y0: e.clientY, y: e.clientY, on: false, target: -1, timer };
+    drag.current = { row, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, target: -1, timer };
     return true;
   };
 
   const move = (e: PointerEvent<HTMLDivElement>): boolean => {
     const d = drag.current;
     if (!d) return false;
+    d.x = e.clientX;
     d.y = e.clientY;
     if (!d.on && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < MOVE_PX) return true;
     d.on = true;
-    const at = boundaryUnder(e.clientX, e.clientY);
-    const target = at < 0 || sameSpot(d.row, at) ? -1 : at;
-    if (target !== d.target) { d.target = target; onLine(target); }
+    aim(d);
     return true;
   };
 

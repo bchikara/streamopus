@@ -42,11 +42,21 @@ async function dragGrip(page: Page, from: number, to: number, cancel = false): P
   await turn(page, from).hover();
   const grip = turn(page, from).getByTestId('transcript-turn-grip');
   await expect(grip).toBeVisible();
+  // A long paragraph's header (and its grip) can sit above the panel's view after hovering its middle.
+  await grip.hover();
   const g = (await grip.boundingBox())!;
-  const t = (await turn(page, to).boundingBox())!;
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
   await page.mouse.down();
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2 + 10, { steps: 2 });
+  // The target may be scrolled out of the short transcript panel: hold the pointer at the top edge
+  // (the panel scrolls itself) until the target paragraph's top is inside, then point at it.
+  const box = (await page.getByTestId('transcript-words').boundingBox())!;
+  const inView = async () => (await turn(page, to).count()) > 0 && ((await turn(page, to).boundingBox())?.y ?? -1) >= box.y - 1;
+  if (!(await inView())) {
+    await page.mouse.move(g.x + g.width / 2, box.y + 6, { steps: 10 });
+    await expect.poll(inView, { timeout: 30_000 }).toBe(true);
+  }
+  const t = (await turn(page, to).boundingBox())!;
   await page.mouse.move(t.x + t.width / 2, t.y + 4, { steps: 10 });
   await expect(page.getByTestId('transcript-turn-drop')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath(cancel ? 'turn-drag-cancel.png' : 'turn-drag.png') });
