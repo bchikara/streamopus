@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { explainNoSound, judgeAudioClock, reportAudioClock } from '@/lib/media/audioClock';
 
 /**
  * Lossless mic recording: a drop-in for the parts of MediaRecorder that
@@ -50,6 +51,7 @@ export class PcmRecorder {
   private gotSamples = false;
   private timer: number | null = null;
   private stallTimer: number | null = null;
+  private ctxOpenedAt = 0;
 
   constructor(stream: MediaStream) {
     this.stream = stream;
@@ -61,7 +63,16 @@ export class PcmRecorder {
     this.startedAt = performance.now();
     void this.open().catch((err) => this.fail(err));
     if (timeslice) this.timer = window.setInterval(() => this.emit(), timeslice);
-    this.stallTimer = window.setTimeout(() => { if (!this.gotSamples && this.state !== 'inactive') this.fail(new Error('The lossless audio recorder received no sound')); }, STALL_MS);
+    this.stallTimer = window.setTimeout(() => this.checkStall(), STALL_MS);
+  }
+
+  /** No samples yet: say why when the computer's audio clock is frozen (lib/media/audioClock), so the person can fix it. */
+  private checkStall(): void {
+    if (this.gotSamples || this.state === 'inactive') return;
+    const ctx = this.ctx;
+    const clock = ctx ? judgeAudioClock(ctx.state, ctx.currentTime, performance.now() - this.ctxOpenedAt) : 'unknown';
+    if (clock === 'stalled') reportAudioClock('stalled');
+    this.fail(new Error(explainNoSound(clock) ?? 'The lossless audio recorder received no sound'));
   }
 
   private async open(): Promise<void> {
@@ -69,6 +80,7 @@ export class PcmRecorder {
     if (!track) throw new Error('No live microphone for lossless audio');
     const ctx = new AudioContext({ sampleRate: PCM_SAMPLE_RATE });
     this.ctx = ctx;
+    this.ctxOpenedAt = performance.now();
     await ctx.audioWorklet.addModule('/pcm-capture.worklet.js');
     if (this.state === 'inactive') return;
     const source = ctx.createMediaStreamSource(new MediaStream([track]));

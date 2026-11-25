@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import { betterMic, deviceName, micKind, uplinkRating } from '@/lib/studio/greenRoomChecks';
 import type { UplinkCheck } from '@/hooks/useUplinkCheck';
+import { SOUND_PAUSED_MESSAGE, type AudioClockState } from '@/lib/media/audioClock';
 import { HearYourself, TestSound } from './SoundChecks';
 
 /**
@@ -80,6 +81,8 @@ export interface ReadinessProps {
   headphones: boolean | null;
   onHeadphones: (on: boolean) => void;
   uplink: UplinkCheck;
+  /** Is the computer's sound running (hooks/useAudioClock)? */
+  sound?: { state: AudioClockState; checking: boolean; recheck: () => void };
 }
 
 const MIC_NOTE: Record<ReturnType<typeof micKind>, (better: string) => string> = {
@@ -129,12 +132,21 @@ function ConnectionRow({ uplink }: { uplink: UplinkCheck }) {
   return <Row tone="ok" title={<span className="font-medium">{rating === 'good' ? 'Good connection' : 'Connection is fine'} · {mbps} Mbps up</span>} />;
 }
 
+/** Only when the sound is really paused; a browser waiting for a click is not a problem. */
+function SoundPausedRow({ sound }: { sound: NonNullable<ReadinessProps['sound']> }) {
+  return (
+    <Row tone="warn" title={<span className="font-medium">Sound is paused</span>} note={SOUND_PAUSED_MESSAGE}
+      action={<button type="button" className={BTN} onClick={sound.recheck} disabled={sound.checking}>{sound.checking ? 'Checking…' : 'Check again'}</button>} />
+  );
+}
+
 export function ReadinessList(p: ReadinessProps) {
   return (
     <ul className="divide-y divide-black/10 rounded-[18px] border-[1.5px] border-black bg-white" aria-label="Your setup">
       {p.cameraOn
         ? <Row tone="ok" title={<Picker label="Camera" value={p.selectedCamera} devices={p.cameras} onChange={p.onCamera} />} />
         : <Row tone="off" title={<span className="font-medium">Camera is off</span>} note="You will join with your voice only." />}
+      {p.sound?.state === 'stalled' && <SoundPausedRow sound={p.sound} />}
       <MicRow {...p} />
       <SoundRow {...p} />
       <ConnectionRow uplink={p.uplink} />

@@ -19,6 +19,8 @@ import { useUplinkCheck } from '@/hooks/useUplinkCheck';
 import { headphonesFromOutput } from '@/lib/studio/greenRoomChecks';
 import { ReadinessList } from '@/components/studio/greenroom/ReadinessList';
 import { PermissionHelp } from '@/components/studio/greenroom/PermissionHelp';
+import { ConnectHelp } from '@/components/studio/greenroom/ConnectHelp';
+import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 
 interface GreenRoomProps {
@@ -138,6 +140,9 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   const micLevel = useMicLevel(stream, microphoneEnabled);
   useEffect(() => { if (!heard && microphoneEnabled && micLevel > 0.08) setHeard(true); }, [heard, microphoneEnabled, micLevel]);
   const uplink = useUplinkCheck(Boolean(stream));
+  // Checked once the mic is open: a frozen audio clock makes the meter read silence (lib/media/audioClock).
+  const soundClock = useAudioClock(Boolean(stream));
+  const [helpOpen, setHelpOpen] = useState(false);
   const speakerLabel = speakers.find((d) => d.deviceId === selectedSpeaker)?.label ?? speakers[0]?.label;
   const micLabel = microphones.find((d) => d.deviceId === selectedMicrophone)?.label;
   const headphones = headphonesAnswer ?? headphonesFromOutput(speakerLabel, micLabel);
@@ -287,11 +292,12 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
           <span className="text-[18px] text-black/25" aria-hidden="true">/</span>
           <span className="truncate text-[15px] text-[#4A4E55]">{studioName}</span>
         </div>
-        {/* One real place to ask (the old menu's "Chat support" and "How to connect" did nothing). */}
-        <a href="/contact" target="_blank" rel="noreferrer" aria-label="Need help?" className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black ${FOCUS}`}>
+        {/* Answers on the page first (ConnectHelp), with Contact us at its foot. */}
+        <button type="button" onClick={() => setHelpOpen(true)} aria-label="Need help?" aria-haspopup="dialog" className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black ${FOCUS}`}>
           <HelpCircle className="h-4 w-4" aria-hidden="true" /> <span className="max-sm:hidden">Need help?</span>
-        </a>
+        </button>
       </header>
+      <ConnectHelp open={helpOpen} onClose={() => setHelpOpen(false)} sound={soundClock} />
 
       {/* dvh, not vh: on phones 100vh includes the browser bars, which pushed the centred card under them. */}
       <div className="flex min-h-[calc(100dvh-5rem)] items-center justify-center px-4 pb-10 max-sm:items-start max-sm:pb-4 sm:px-6">
@@ -359,7 +365,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
                   onSpeaker={selectSpeaker}
                   cameraOn={cameraEnabled} micOn={microphoneEnabled} micLevel={micLevel} heard={heard} micStream={stream}
                   headphones={headphones} onHeadphones={answerHeadphones}
-                  uplink={uplink}
+                  uplink={uplink} sound={soundClock}
                 />
               </div>
             )}

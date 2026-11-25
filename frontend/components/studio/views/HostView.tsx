@@ -31,6 +31,7 @@ import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { useGuestRules } from '@/components/studio/GuestRules';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
+import { SoundPausedNotice } from '@/components/studio/SoundPausedNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
@@ -485,6 +486,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         } : undefined} />}
 
       <DeviceNotice />
+      <SoundPausedNotice />
       <StudioShortcuts
         isMicOn={isProducer ? producer.talkback.talking : isMicOn} toggleMic={isProducer ? (producer.talkback.talking ? producer.talkback.stop : producer.talkback.start) : toggleMic}
         toggleCamera={toggleCamera} pushToTalkOnly={isProducer}

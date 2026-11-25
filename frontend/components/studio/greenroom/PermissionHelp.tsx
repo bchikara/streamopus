@@ -32,6 +32,37 @@ const HOW: Record<Where, string> = {
   desktop: 'Click the camera or lock icon at the left of the address bar, set Camera and Microphone to Allow, then reload this page.',
 };
 
+/** The browsers the green room's help sheet (ConnectHelp) explains, in the order it lists them. */
+export type BrowserName = 'chrome' | 'safari' | 'firefox' | 'edge' | 'iphone' | 'android';
+
+export const BROWSER_LABEL: Record<BrowserName, string> = {
+  chrome: 'Chrome', safari: 'Safari', firefox: 'Firefox', edge: 'Edge', iphone: 'iPhone', android: 'Android',
+};
+
+const MAC_SYSTEM = 'On a Mac, also check System Settings, Privacy & Security, Camera and Microphone, and turn your browser on.';
+
+/** Where to allow the camera and mic, in each browser's own words. Phones reuse the permission card's steps. */
+export const BROWSER_STEPS: Record<BrowserName, string[]> = {
+  chrome: ['Click the icon at the left of the address bar.', 'Turn on Camera and Microphone, then reload this page.', MAC_SYSTEM],
+  safari: ['In the Safari menu, choose Settings for this website.', 'Set Camera and Microphone to Allow, then reload this page.', MAC_SYSTEM],
+  firefox: ['Click the camera or mic icon at the left of the address bar.', 'Clear the Blocked setting, reload this page, then click Allow.', MAC_SYSTEM],
+  edge: ['Click the lock icon at the left of the address bar, then Permissions for this site.', 'Set Camera and Microphone to Allow, then reload this page.'],
+  iphone: [HOW.ios, 'Still blocked? Open Settings, Safari, and set Camera and Microphone to Ask or Allow.'],
+  android: [HOW.android, 'Still blocked? Open Chrome, Settings, Site settings, and allow Camera and Microphone.'],
+};
+
+export function detectBrowser(): BrowserName {
+  if (typeof navigator === 'undefined') return 'chrome';
+  const ua = navigator.userAgent;
+  const device = where();
+  if (device === 'ios') return 'iphone';
+  if (device === 'android') return 'android';
+  if (/Edg\//.test(ua)) return 'edge';
+  if (/Firefox\//.test(ua)) return 'firefox';
+  if (/Safari\//.test(ua) && !/Chrome\/|Chromium\//.test(ua)) return 'safari';
+  return 'chrome';
+}
+
 export function PermissionHelp({ blocked, asking = false, onAllow }: { blocked: boolean; asking?: boolean; onAllow: () => void }) {
   const [device, setDevice] = useState<Where>('desktop');
   const [slow, setSlow] = useState(false);

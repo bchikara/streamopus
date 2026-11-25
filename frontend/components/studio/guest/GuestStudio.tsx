@@ -17,6 +17,7 @@ import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
+import { SoundPausedNotice } from '@/components/studio/SoundPausedNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
@@ -210,6 +211,7 @@ function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; r
     <>
       <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
       <DeviceNotice />
+      <SoundPausedNotice />
       <TalkbackChip me={r.myId} participants={s.participants} />
       <CueCardLayer cue={cue} />
       <StudioShortcuts isMicOn={s.isMicOn} toggleMic={r.rules.toggleMic} toggleCamera={s.toggleCamera} toggleRaiseHand={s.toggleRaiseHand} sceneKeys={[]} />

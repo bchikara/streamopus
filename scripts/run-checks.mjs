@@ -78,6 +78,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/stage/__checks__/vertical.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/show.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/video/__checks__/camera-effects.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/media/__checks__/audio-clock.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/green-room.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/routing.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/role-menu.check.mjs']],
