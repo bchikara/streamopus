@@ -1,0 +1,117 @@
+import type { Server, Socket } from 'socket.io';
+import type { ShowState } from '../utils/showState';
+import type { LiveScene, StageState, Talk } from './stageState';
+import type { Talkback } from './talkback';
+
+/**
+ * Who gets which copy of the stage state (docs/research/reports "Cue studio
+ * roles and flow", "What syncs to whom"). The crew (host and producers, the
+ * room studio:<id>:control) get everything. A guest gets only what their
+ * screen and their audio routing need:
+ *
+ * - who is on stage, their seats and framing, who runs the show (ids only;
+ *   names come from the people list), the guest rules;
+ * - the scene that is on air now and its brand (viewers see it anyway), never
+ *   the setup's other scenes, its name, or whether there are unsent edits;
+ * - the show graphics that are on air, never the Show panel's prepared text;
+ * - their own private talk in full. Someone else's talk keeps only who
+ *   started it (`with` is blank): that person is off the stage's audio, so
+ *   every client must stop playing them (lib/studio/routing.ts canHear), but
+ *   who they are talking to is nobody else's business;
+ * - push-to-talk only when it reaches them (to them, or to everyone);
+ * - whether they themselves were asked to unmute, not the list of others.
+ *
+ * Pure (types only), so a check can run it with nothing started
+ * (services/__checks__/stage-view.check.ts).
+ */
+
+/** Same shape as the crew's, so every client reads it with the same code; the fields just carry less. */
+export type GuestStageState = StageState;
+
+/** A talk the viewer is not in: who started it, nothing about whom with. */
+const hiddenTalk = (t: Talk): Talk => ({ by: t.by, with: '' });
+
+/** Talks as `me` may see them: mine in full, the rest as "someone is in a talk". */
+export function talksFor(talks: Talk[], me: string): Talk[] {
+  return talks.map((t) => (t.by === me || t.with === me ? t : hiddenTalk(t)));
+}
+
+/** Push-to-talk that reaches a guest: aimed at them or at everyone. 'host' never reaches a guest. */
+export function guestTalkback(talkback: Talkback[], me: string): Talkback[] {
+  return talkback.filter((t) => t.by !== me && (t.to === 'all' || t.to === me));
+}
+
+/**
+ * The show as viewers see it: graphics that are off carry no text. The
+ * countdown stays (its numbers are on screen whenever the scene has one).
+ */
+export function onAirShow(show: ShowState): ShowState {
+  return {
+    ...show,
+    goal: show.goal.on ? show.goal : { on: false, label: '', current: 0, target: 0 },
+    ticker: show.ticker.on ? show.ticker : { on: false, text: '' },
+    lowerThird: show.lowerThird?.on ? show.lowerThird : null,
+    lastMoment: '',
+  };
+}
+
+/** Only the on-air scene: no setup name or id, no other scenes, no "edited, not sent" flag. */
+function onAirScene(scene: LiveScene | null): LiveScene | null {
+  if (!scene) return null;
+  return { setupId: '', setupName: '', sceneId: scene.sceneId, scenes: [], active: scene.active, brand: scene.brand };
+}
+
+/** The stage state one guest receives. */
+export function guestStageView(state: StageState, me: string): GuestStageState {
+  return {
+    sessionId: state.sessionId,
+    hostId: state.hostId,
+    stage: state.stage,
+    order: state.order,
+    looks: state.looks,
+    producers: state.producers,
+    talks: talksFor(state.talks, me),
+    talkback: guestTalkback(state.talkback, me),
+    scene: onAirScene(state.scene),
+    guestCan: state.guestCan,
+    mayUnmute: state.mayUnmute.filter((id) => id === me),
+    show: onAirShow(state.show),
+    serverNow: state.serverNow,
+  };
+}
+
+/**
+ * What the stream renderer reads from the LiveKit room metadata. Every
+ * participant (guests too) can read room metadata, so it carries only what is
+ * on air: the on-air scene, the on-air show, and who is off air in a talk.
+ */
+export function roomMirror(state: StageState, scene: unknown, brand: unknown) {
+  return {
+    v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks,
+    scene, brand, show: onAirShow(state.show), talks: state.talks.map(hiddenTalk), at: Date.now(),
+  };
+}
+
+const userOf = (data: unknown): string => String((data as { userId?: string } | undefined)?.userId ?? '');
+type Role = 'host' | 'producer' | 'guest';
+
+/** One socket's copy: the crew's in full, a guest's projected. */
+export function sendStage(socket: Pick<Socket, 'emit' | 'data'>, state: StageState, role: Role): void {
+  socket.emit('stage-state', role === 'guest' ? guestStageView(state, userOf(socket.data)) : state);
+}
+
+/** Everyone in the studio: the control room in full, each guest their own projection. */
+export async function emitStage(io: Server, state: StageState): Promise<void> {
+  const control = `studio:${state.sessionId}:control`;
+  io.to(control).emit('stage-state', state);
+  const sockets = await io.in(`studio:${state.sessionId}`).fetchSockets();
+  for (const s of sockets) if (!s.rooms.has(control)) s.emit('stage-state', guestStageView(state, userOf(s.data)));
+}
+
+/** Push-to-talk changes: the control room sees every producer's, a guest only what reaches them. */
+export async function emitTalkbackTo(io: Server, sessionId: string, talkback: Talkback[]): Promise<void> {
+  const control = `studio:${sessionId}:control`;
+  io.to(control).emit('talkback-state', { sessionId, talkback });
+  const sockets = await io.in(`studio:${sessionId}`).fetchSockets();
+  for (const s of sockets) if (!s.rooms.has(control)) s.emit('talkback-state', { sessionId, talkback: guestTalkback(talkback, userOf(s.data)) });
+}

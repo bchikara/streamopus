@@ -7,6 +7,8 @@ import { useRecording } from '@/contexts/RecordingContext';
 import { RecordingState } from '@/lib/recording/RecordingStateMachine';
 import { ACTIVE_RECORDING_KEY, recordingLiveInAnotherTab, type ActiveRecordingMarker } from '@/lib/recording/activeRecordingMarker';
 import { logger } from '@/lib/logger';
+import { useMyUpload } from '@/lib/recording/uploadProgressStore';
+import { formatTimeLeft } from '@/lib/recording/uploadProgress';
 
 const MARKER_MAX_AGE_MS = 6 * 60 * 60 * 1000; // markers older than 6h are stale, not a crash
 
@@ -68,9 +70,10 @@ export function RecordingSafetyOverlays() {
   const pending = uploadStats.queued + uploadStats.uploading;
   const stopping = recordingState === RecordingState.STOPPING;
   const saving = !isRecording && (stopping || pending > 0);
-  const percent = uploadStats.totalSize > 0
-    ? Math.min(100, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100))
-    : null;
+  // Same numbers and words as the studio's status line (lib/recording/uploadProgress.ts).
+  const mine = useMyUpload();
+  const percent = mine.phase === 'uploading' || mine.phase === 'finishing' ? mine.percent : null;
+  const left = formatTimeLeft(mine.secondsLeft);
 
   // Flash a confirmation once saving finishes (pending returns to 0).
   const [justSaved, setJustSaved] = useState(false);
@@ -160,9 +163,9 @@ export function RecordingSafetyOverlays() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-black">
-                  Saving your recording{percent !== null ? ` — ${percent}%` : '…'}
+                  Uploading your recording{percent !== null ? ` · ${percent}%` : '…'}{left ? ` · ${left}` : ''}
                 </p>
-                <p className="text-xs text-[#4A4E55]">Keep this tab open until it finishes.</p>
+                <p className="text-xs text-[#4A4E55]">Keep this tab open until it says Safe to close.</p>
               </div>
             </div>
             {percent !== null && (
@@ -214,8 +217,8 @@ export function RecordingSafetyOverlays() {
               <CheckCircle2 size={17} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-black">Recording saved</p>
-              <p className="text-xs text-[#4A4E55]">Every track reached the cloud — safe to close.</p>
+              <p className="text-sm font-medium text-black">Safe to close</p>
+              <p className="text-xs text-[#4A4E55]">Your recording is saved. Every track reached the cloud.</p>
             </div>
           </motion.div>
         )}

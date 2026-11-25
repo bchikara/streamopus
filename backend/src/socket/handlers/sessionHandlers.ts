@@ -1,7 +1,6 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
-import { pendingJoinRequests } from './sharedState';
 import { endAbsence, HOST_GRACE_MS, hostAwaySince, stopTakeForEveryone } from '../../services/hostPresence';
 import { producerMayEndSession } from '../../utils/producerControl';
 import { hostsSession, roleIn, socketUserId } from './access';
@@ -62,7 +61,6 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
       for (const p of activeParticipants) {
         await SessionStateService.updateParticipantStatus(String(p._id), 'left');
       }
-      pendingJoinRequests.delete(sessionId);
     } catch (error) {
       logger.error('Error ending session', { sessionId, error: (error as Error).message });
     }

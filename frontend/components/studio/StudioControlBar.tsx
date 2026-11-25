@@ -17,6 +17,7 @@ import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
+import { endSessionUploadWarning } from '@/lib/recording/uploadProgress';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
 
@@ -136,6 +137,8 @@ interface StudioControlBarProps {
   connectionMetrics: { rtt: number; packetLoss: number; bitrate: number } | null;
   socket: Socket | null;
   leaveSession: () => void;
+  /** Host: names of people whose recording is still uploading, said before ending for everyone. */
+  stillUploading?: readonly string[];
   /** Your own mic, for the level on the mic button. */
   micStream?: MediaStream | null;
   /** Hide your own tile from your view (you stay on stage for everyone else). */
@@ -174,7 +177,7 @@ export function Signal({ quality, state, rtt, loss }: { quality: string; state: 
 /** What each shared dock control reads, so the guest dock (components/studio/guest) can use them without the host's props. */
 export type MicControlProps = Pick<StudioControlBarProps, 'micStream' | 'isMicOn' | 'onToggleMic' | 'showSpeakerMenu' | 'setShowSpeakerMenu' | 'isRecording' | 'audioOutputDevices' | 'selectedSpeaker' | 'onSelectSpeaker'>;
 export type CameraControlProps = Pick<StudioControlBarProps, 'isCameraOn' | 'onToggleCamera' | 'isRecording'>;
-export type LeaveControlProps = Pick<StudioControlBarProps, 'isHost' | 'leaveSession' | 'socket' | 'sessionId' | 'onShowToast'>;
+export type LeaveControlProps = Pick<StudioControlBarProps, 'isHost' | 'stillUploading' | 'leaveSession' | 'socket' | 'sessionId' | 'onShowToast'>;
 
 export function MicControl(p: MicControlProps) {
   const level = useAudioLevel(p.micStream, p.isMicOn);
@@ -278,12 +281,17 @@ export function LeaveControl(p: LeaveControlProps) {
   const [open, setOpen] = useState(false);
   const leave = async () => {
     setOpen(false);
-    const ok = await confirm({ title: 'Leave this session?', body: 'The session continues without you. Anything you’ve recorded keeps uploading.', confirmLabel: 'Leave', tone: 'neutral' });
+    // The host leaving starts the host-away wait (backend services/hostPresence.ts): a producer keeps the show going, otherwise it ends after a few minutes.
+    const body = p.isHost
+      ? 'A producer here keeps the show running. With no producer, the session ends for everyone if you are not back in a few minutes. Anything you’ve recorded keeps uploading.'
+      : 'The session continues without you. Anything you’ve recorded keeps uploading.';
+    const ok = await confirm({ title: 'Leave this session?', body, confirmLabel: 'Leave', tone: 'neutral' });
     if (ok) { p.leaveSession(); router.push('/dashboard'); }
   };
   const end = async () => {
     setOpen(false);
-    const ok = await confirm({ title: 'End this session for everyone?', body: 'This closes the room for everyone and stops any recording. Footage already captured keeps uploading.', confirmLabel: 'End session' });
+    const waiting = endSessionUploadWarning(p.stillUploading ?? []);
+    const ok = await confirm({ title: 'End this session for everyone?', body: waiting ?? 'This closes the room for everyone and stops any recording. Footage already captured keeps uploading.', confirmLabel: 'End session' });
     if (ok) { p.socket?.emit('end-session', p.sessionId); p.leaveSession(); router.push('/dashboard'); p.onShowToast('success', 'Session ended for everyone'); }
   };
   return (
@@ -291,7 +299,7 @@ export function LeaveControl(p: LeaveControlProps) {
       {dialog}
       <DockButton label={p.isHost ? 'End' : 'Leave'} danger icon={<PhoneOff size={19} />} onClick={p.isHost ? () => setOpen((v) => !v) : () => void leave()} title={p.isHost ? 'Leave or end the session' : 'Leave session'}>
         <Popover open={open} onClose={() => setOpen(false)} align="right">
-          <button type="button" role="menuitem" className={ITEM} onClick={() => void leave()}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">The session continues</span></span></button>
+          <button type="button" role="menuitem" className={ITEM} onClick={() => void leave()}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">Come back within a few minutes</span></span></button>
           <button type="button" role="menuitem" className={`${ITEM} text-[#C42A14]`} onClick={() => void end()}><PhoneOff size={16} /> <span><b className="block font-semibold">End for everyone</b><span className="text-[12px]">Closes the room</span></span></button>
         </Popover>
       </DockButton>

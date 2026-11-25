@@ -24,6 +24,7 @@ import { MediaSidebar } from '@/components/studio/sidebars';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
 import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
+import { useUploadingNames } from '@/components/studio/upload/PersonUpload';
 import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
@@ -106,10 +107,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [stageView, setStageView] = useState<StageView>('people');
   const session = useHostSession(sessionId, role);
   const {
-    user, isJoined, error, joinRequests,
+    user, isJoined, error,
     isRecording, recordingDuration, isRecordingTransitioning,
     handleStartRecording, handleStopRecording,
-    handleApproveJoinRequest, handleRejectJoinRequest,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing, toggleCamera, toggleMic: rawToggleMic, toggleRaiseHand, sendReaction,
     contextStartScreenShare, contextStopScreenShare,
@@ -124,6 +124,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     sessionId, socket, role, user, participants, isRecording,
     localStream, localMicStream, isCameraOn, isMicOn,
   });
+  const stillUploading = useUploadingNames(participants);
   const sessionName = backstage.sessionName || 'Studio';
   // Scenes only when a stream or the finished show is made, or a setup is chosen to go live (lib/studio/sceneVisibility.ts).
   const scenes = useStudioScenes(sessionId, role, backstage.liveScene);
@@ -282,7 +283,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 talkingWith={role === 'guest' ? backstage.talk?.name ?? null : null}
                 localStream={localStream}
                 isCameraOn={isCameraOn}
-                upload={backstage.upload}
               />
               <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
               {programOn && liveScene?.active && <SlideControls scene={liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
@@ -390,6 +390,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
             connectionState={connectionState}
             connectionMetrics={connectionMetrics}
             socket={socket}
+            stillUploading={stillUploading}
             leaveSession={leaveSession}
           />
         </div>
@@ -414,9 +415,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         participants={participants}
         isMicOn={isMicOn}
         isCameraOn={isCameraOn}
-        joinRequests={joinRequests}
-        onApproveRequest={handleApproveJoinRequest}
-        onRejectRequest={handleRejectJoinRequest}
         onInvite={() => setShowInvitePeople(true)}
         onMuteAll={canRun ? () => {
           Array.from(participants.values()).forEach((p) => { if (p.isMicOn && p.role === 'guest') socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
@@ -458,9 +456,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
       <SidebarIconRail
         canRun={canRun}
-        isHost={isHost}
         active={panel}
-        joinRequestCount={joinRequests.length}
         onToggle={togglePanel}
         showScenes={scenes.vis.scenesTab}
       />

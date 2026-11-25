@@ -17,10 +17,7 @@ export type StudioPanel = 'people' | 'chat' | 'media' | 'stream' | 'show';
 interface SidebarIconRailProps {
   /** Host or producer: may play media into the room. */
   canRun: boolean;
-  /** Join-request badge is for the host, who approves them. */
-  isHost: boolean;
   active: StudioPanel | null;
-  joinRequestCount: number;
   onToggle: (panel: StudioPanel) => void;
   /** Scenes only when something composed is made (lib/studio/sceneVisibility.ts); default shown. */
   showScenes?: boolean;
@@ -34,7 +31,7 @@ const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; 
   { id: 'show', label: 'Show', Icon: Clapperboard, runOnly: true },
 ];
 
-export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onToggle, showScenes = true }: SidebarIconRailProps) {
+export function SidebarIconRail({ canRun, active, onToggle, showScenes = true }: SidebarIconRailProps) {
   return (
     <div
       role="tablist"
@@ -56,11 +53,6 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
           >
             <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
             <span className="text-[11px] font-medium leading-none max-sm:hidden">{label}</span>
-            {id === 'people' && isHost && joinRequestCount > 0 && (
-              <span className="absolute right-1 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-black bg-[#FF3B1F] px-1 text-[10px] font-bold text-white">
-                {joinRequestCount}
-              </span>
-            )}
           </button>
         );
       })}
