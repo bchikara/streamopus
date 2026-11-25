@@ -19,7 +19,7 @@ import { FOCUS } from '../ui';
  * (their own connection states), guest join links, and render-only pages.
  */
 
-const OWN_MESSAGE = /^\/(studio|join|egress|export-layer)(\/|$)/;
+const OWN_MESSAGE = /^\/(studio|join|egress|export-layer|overlay)(\/|$)/;
 const SHOW_AFTER_MS = 1000;
 const BACK_FOR_MS = 2500;
 

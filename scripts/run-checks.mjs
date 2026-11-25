@@ -114,6 +114,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/clip-follow.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/platform-formats.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/show-state.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/overlay-link.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/session-visibility.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/producer-seat.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/role-change.check.ts']],

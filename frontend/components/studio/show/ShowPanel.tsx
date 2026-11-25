@@ -6,6 +6,8 @@ import { BTN_SECONDARY, INPUT } from '@/components/tape/ui';
 import type { ShowState } from '@/lib/stage/show';
 import { Card, CountdownCard, LowerThirdCard, MomentCard, OnAirSwitch } from './ShowCards';
 import type { StudioShow } from './useStudioShow';
+import { useStage } from '@/lib/studio/stageStore';
+import { OverlayLinkPanel } from '@/components/tape/setups/OverlayLinkPanel';
 
 /**
  * The Show panel: run the show live, not just design it
@@ -54,6 +56,12 @@ function TickerCard({ show, run, busy }: { show: ShowState | null; run: Run; bus
   );
 }
 
+/** The on-air setup's overlay link (OBS browser source); only its owner sees it (a producer gets nothing). */
+function OverlayLinkCard() {
+  const setupId = useStage().state?.scene?.setupId;
+  return setupId ? <OverlayLinkPanel setupId={setupId} compact hideIfNotOwner /> : null;
+}
+
 export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClose: () => void; studio: StudioShow }) {
   const { show, offset, run, busy } = studio;
   const clean = Boolean(show?.clean);
@@ -72,6 +80,7 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
         <CountdownCard show={show} offset={offset} run={run} busy={busy} />
         <GoalCard show={show} run={run} busy={busy} />
         <TickerCard show={show} run={run} busy={busy} />
+        {isOpen && <OverlayLinkCard />}
         <p className="px-1 text-[12px] leading-relaxed text-[#4A4E55]">Changes here go on air at once and never change your saved scenes. A scene&apos;s own countdown, goal and ticker follow these values.</p>
       </div>
     </Sheet>
