@@ -6,6 +6,8 @@ import type { StageScreen, StageTile } from '@/components/stage/SceneRenderer';
 import type { Scene } from './scene';
 import type { SeatLook } from '@/lib/studio/routing';
 import type { Brand } from './brand';
+import { readShow, type MomentCue, type ShowState } from './show';
+import { useMomentCue } from './useShow';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -15,10 +17,10 @@ import type { Brand } from './brand';
  */
 
 /** Room metadata written by the server: who is on stage (host first) and the active scene. */
-interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null }
+interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null; show: ShowState | null }
 function readMeta(metadata: string | undefined): Meta {
   try {
-    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown };
+    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown; show?: unknown };
     const stage = Array.isArray(m.stage) ? m.stage.map(String) : [];
     const order = Array.isArray(m.order) ? m.order.map(String).filter((id) => stage.includes(id)) : [];
     return {
@@ -28,15 +30,16 @@ function readMeta(metadata: string | undefined): Meta {
       looks: m.looks && typeof m.looks === 'object' ? (m.looks as Record<string, SeatLook>) : {},
       scene: m.scene && typeof m.scene === 'object' ? (m.scene as Scene) : null,
       brand: m.brand && typeof m.brand === 'object' ? (m.brand as Brand) : null,
+      show: readShow(m.show),
     };
-  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null }; }
+  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null, show: null }; }
 }
 
 const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? new MediaStream([pub.track.mediaStreamTrack]) : null);
 
 /** The host's scene sources: video by key (camera:<id>, display) and sound by key (audio:<id>, display:audio). */
 export interface SceneSourceTracks { video: Map<string, MediaStream>; audio: Map<string, MediaStream> }
-export interface StageRoomView { tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; brand: Brand | null; connected: boolean; failed: boolean }
+export interface StageRoomView { tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; brand: Brand | null; show: ShowState | null; connected: boolean; failed: boolean }
 
 function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
   const out: SceneSourceTracks = { video: new Map(), audio: new Map() };
@@ -48,17 +51,20 @@ function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
   return out;
 }
 
-export function useStageRoom(url: string | null, token: string | null): StageRoomView {
-  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, connected: false, failed: false });
+export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null } {
+  const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, show: null, connected: false, failed: false });
   const roomRef = useRef<Room | null>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+  const moment = useMomentCue(room);
 
   useEffect(() => {
     if (!url || !token) return;
     const room = new Room({ adaptiveStream: false, dynacast: false });
     roomRef.current = room;
+    setRoom(room);
 
     const refresh = () => {
-      const { stage, host, order, looks, scene, brand } = readMeta(room.metadata);
+      const { stage, host, order, looks, scene, brand, show } = readMeta(room.metadata);
       const onStage = (p: RemoteParticipant) => stage.includes(p.identity);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         const want = onStage(p);
@@ -72,15 +78,15 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const sharer = people.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
       const audio = people.flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));
-      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, connected: true, failed: false });
+      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, show, connected: true, failed: false });
     };
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,
       RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted,
       RoomEvent.RoomMetadataChanged, RoomEvent.ActiveSpeakersChanged].forEach((e) => room.on(e, refresh));
     room.connect(url, token, { autoSubscribe: false }).then(refresh).catch(() => setView((v) => ({ ...v, failed: true })));
-    return () => { void room.disconnect(); roomRef.current = null; };
+    return () => { void room.disconnect(); roomRef.current = null; setRoom(null); };
   }, [url, token]);
 
-  return view;
+  return { ...view, moment };
 }

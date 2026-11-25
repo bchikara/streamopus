@@ -34,12 +34,14 @@ function Countdown({ p, edit, at }: { p: Layer['props']; edit: boolean; at?: num
   const wall = useNow(at === undefined);
   const now = at ?? wall;
   const until = Number(p.until);
-  const done = until > 0 && until <= now;
+  // The Show panel's paused countdown (lib/stage/show.ts): a fixed time left.
+  const paused = typeof p.paused === 'number' && p.paused >= 0 ? p.paused : null;
+  const done = paused === null && until > 0 && until <= now;
   return (
     <div className="flex h-full w-full flex-col items-center justify-center text-center" style={{ color: String(p.color), ...box(String(p.background)) }}>
       {p.title && <span style={{ fontSize: `${Number(p.size) * 0.4}cqw`, fontWeight: 600, opacity: 0.85 }}>{String(p.title)}</span>}
       <span style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: String(p.accent), lineHeight: 1.1 }}>
-        {until === 0 ? (edit ? 'Set a time' : '') : done ? String(p.text || 'Starting now') : remaining(until - now)}
+        {paused !== null ? remaining(paused) : until === 0 ? (edit ? 'Set a time' : '') : done ? String(p.text || 'Starting now') : remaining(until - now)}
       </span>
     </div>
   );
@@ -53,9 +55,13 @@ function ClockView({ p, at }: { p: Layer['props']; at?: number }) {
   return <div className="grid h-full w-full place-items-center" style={{ color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: 700, fontVariantNumeric: 'tabular-nums', ...box(String(p.background)) }}>{text}</div>;
 }
 
+/** Enter animations for graphics fired from the Show panel (StreamYard banners slide in; a moment pops). */
+const ENTER_CSS = '@keyframes cue-show-slide{from{transform:translateX(-12%);opacity:0}to{transform:none;opacity:1}}@keyframes cue-show-pop{0%{transform:scale(0.6);opacity:0}60%{transform:scale(1.06);opacity:1}100%{transform:scale(1)}}@media (prefers-reduced-motion: reduce){.cue-show-enter{animation:none!important}}';
+
 function LowerThird({ p }: { p: Layer['props'] }) {
   return (
-    <div className="flex h-full w-full items-stretch overflow-hidden" style={{ ...box(String(p.background)), padding: 0 }}>
+    <div className={`flex h-full w-full items-stretch overflow-hidden ${p.enter ? 'cue-show-enter' : ''}`} style={{ ...box(String(p.background)), padding: 0, animation: p.enter ? 'cue-show-slide 0.45s cubic-bezier(0.2,0.8,0.2,1) both' : undefined }}>
+      {p.enter && <style>{ENTER_CSS}</style>}
       <span style={{ width: '0.6cqw', background: String(p.accent) }} />
       <div className="flex min-w-0 flex-col justify-center" style={{ padding: '0.5cqw 1.2cqw', color: String(p.color) }}>
         <span className="truncate" style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 700, lineHeight: 1.15 }}>{String(p.title || 'Name')}</span>
@@ -71,6 +77,15 @@ function Ticker({ p, id }: { p: Layer['props']; id: string }) {
     <div className="relative flex h-full w-full items-center overflow-hidden" style={{ background: String(p.background), color: String(p.color) }}>
       <style>{`@keyframes ${name}{from{transform:translateX(100cqw)}to{transform:translateX(-100%)}}`}</style>
       <span className="whitespace-nowrap" style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 600, animation: `${name} ${Number(p.speed)}s linear infinite` }}>{String(p.text || 'Your message scrolls here')}</span>
+    </div>
+  );
+}
+
+function Moment({ p }: { p: Layer['props'] }) {
+  return (
+    <div className="grid h-full w-full place-items-center">
+      <style>{ENTER_CSS}</style>
+      <span className="cue-show-enter max-w-full text-center" style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 900, lineHeight: 1.05, letterSpacing: '-0.02em', textTransform: 'uppercase', color: String(p.accent), textShadow: '0 0.4cqw 0 #000, 0 0 2cqw rgba(0,0,0,0.6)', animation: 'cue-show-pop 0.5s cubic-bezier(0.2,0.8,0.2,1) both' }}>{String(p.text)}</span>
     </div>
   );
 }
@@ -101,6 +116,7 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
     case 'lowerThird': return <LowerThird p={p} />;
     case 'ticker': return <Ticker p={p} id={layer.id} />;
     case 'goal': return <GoalBar p={p} />;
+    case 'moment': return <Moment p={p} />;
     // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
     case 'custom': return <iframe title={layer.name} srcDoc={`<style>html,body{margin:0;overflow:hidden;background:transparent}</style>${String(p.html)}`} scrolling="no" sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;
     default: return <Countdown p={p} edit={edit} at={now} />;

@@ -1,6 +1,6 @@
 'use client';
 
-import { Users, MessageCircle, Music, MonitorPlay } from 'lucide-react';
+import { Users, MessageCircle, Music, MonitorPlay, Clapperboard } from 'lucide-react';
 
 /**
  * The studio's one side-panel switcher (Meet / Zoom pattern: a single panel
@@ -10,7 +10,7 @@ import { Users, MessageCircle, Music, MonitorPlay } from 'lucide-react';
  * the full width (Meet's mobile call screen keeps chat and people at the top).
  */
 
-export type StudioPanel = 'people' | 'chat' | 'media' | 'stream';
+export type StudioPanel = 'people' | 'chat' | 'media' | 'stream' | 'show';
 
 interface SidebarIconRailProps {
   /** Host or producer: may play media into the room. */
@@ -27,6 +27,7 @@ const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; 
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
   { id: 'media', label: 'Sounds', Icon: Music, runOnly: true },
   { id: 'stream', label: 'Scenes', Icon: MonitorPlay, runOnly: true },
+  { id: 'show', label: 'Show', Icon: Clapperboard, runOnly: true },
 ];
 
 export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onToggle }: SidebarIconRailProps) {

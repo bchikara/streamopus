@@ -9,6 +9,7 @@ import { withNested, type Scene } from '../utils/sceneSchema';
 import Brand from '../models/Brand';
 import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
+import { normalizeShow, type ShowState } from '../utils/showState';
 
 /**
  * Who is on stage, who is backstage, and who is talking privately, for one
@@ -58,6 +59,9 @@ export interface StageState {
   guestCan: GuestCan;
   /** Guests the host asked to unmute, who may while `guestCan.unmute` is off. */
   mayUnmute: string[];
+  /** The live show (utils/showState.ts) and the server clock when this was sent, so clients can correct their own clock for the countdown. */
+  show: ShowState;
+  serverNow: number;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -88,7 +92,7 @@ export function startTalk(sessionId: string, by: string, withId: string): boolea
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive guestCan mayUnmute slides');
+  const s = await Session.findById(sessionId).select('userId stage crew live seats recordingActive guestCan mayUnmute slides show');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -102,6 +106,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
   const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
   activeBrands.set(sessionId, brand);
+  const show = normalizeShow(s.show);
+  activeShows.set(sessionId, show);
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
@@ -115,6 +121,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     talks: talksOf(sessionId),
     guestCan: guestCanOf(s),
     mayUnmute: (s.mayUnmute ?? []).map(String),
+    show,
+    serverNow: Date.now(),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending } : null,
   };
 }
@@ -177,6 +185,7 @@ async function liveSetup(hostId: string, setupId?: string) {
 /** Full definition of each session's active scene and its brand, for the room metadata mirror. */
 const activeScenes = new Map<string, Scene | null>();
 const activeBrands = new Map<string, BrandKit>();
+const activeShows = new Map<string, ShowState>();
 
 /**
  * The stream renderer (LiveKit egress template) has no Cue account, so it
@@ -186,7 +195,7 @@ const activeBrands = new Map<string, BrandKit>();
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
     const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND }));
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND, show: activeShows.get(state.sessionId) ?? null, at: Date.now() }));
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });
