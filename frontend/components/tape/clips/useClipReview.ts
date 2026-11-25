@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import type { Limits, Range, Word } from '@/lib/clips/adjust';
 import { DEFAULT_TARGETS, clipMaxSec, type AspectId, type Target } from '@/lib/clips/platformFormats';
 import type { FollowInfo } from '@/lib/clips/follow';
+import type { ClipCaptionChoice } from '@/lib/clips/clipCaptions';
 
 /**
  * One clip in the review sheet: what to play, the words around it, and the
@@ -18,6 +19,8 @@ export interface ReviewClip {
   suggested: Range; startSec: number; endSec: number; cropBias: number;
   /** Follow the speaker is wanted (on unless turned off); `follow` in the review says whether the take can. */
   follow: boolean;
+  /** Animated captions burned into every shape: 'off' or a lib/clips/clipCaptions preset. */
+  captions?: ClipCaptionChoice;
   /** How far the render in flight is, 0..1; null when none is running. */
   renderProgress?: number | null;
   adjusted: boolean; renderUpToDate: boolean;
@@ -33,7 +36,7 @@ interface ReviewData {
   follow: FollowInfo;
 }
 type Reply = { success?: boolean; message?: string; clip?: ReviewClip; kept?: 'all' | 'start' | 'best' };
-type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean };
+type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean; captions?: ClipCaptionChoice };
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const SAVE_DELAY_MS = 450;
@@ -46,6 +49,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   const [range, setRangeState] = useState<Range>({ startSec: 0, endSec: 0 });
   const [bias, setBiasState] = useState(0.5);
   const [follow, setFollowState] = useState(true);
+  const [captions, setCaptionsState] = useState<ClipCaptionChoice>('off');
   const [save, setSave] = useState<SaveState>('idle');
   const [problem, setProblem] = useState('');
   const pending = useRef<Patch | null>(null);
@@ -98,6 +102,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       setRangeState({ startSec: body.clip.startSec, endSec: body.clip.endSec });
       setBiasState(body.clip.cropBias);
       setFollowState(body.clip.follow !== false);
+      setCaptionsState(body.clip.captions ?? 'off');
     });
     // Leaving the clip (next card, closing the sheet) must not drop a change still waiting to be saved.
     return () => { live = false; void send(); };
@@ -106,6 +111,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   const setRange = useCallback((next: Range) => { setRangeState(next); queue({ startSec: next.startSec, endSec: next.endSec }); }, [queue]);
   const setBias = useCallback((next: number) => { setBiasState(next); queue({ cropBias: next }); }, [queue]);
   const setFollow = useCallback((next: boolean) => { setFollowState(next); queue({ follow: next }); }, [queue]);
+  const setCaptions = useCallback((next: ClipCaptionChoice) => { setCaptionsState(next); queue({ captions: next }); }, [queue]);
 
   /** Back to the suggested start and end, crop to the centre. */
   const reset = useCallback(async () => {
@@ -151,5 +157,5 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   // The longest clip follows the platforms chosen (10 min for YouTube, TikTok, LinkedIn; else 3), as the server judges it.
   const targets = data?.clip.targets?.length ? data.clip.targets : [...DEFAULT_TARGETS];
   const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data ? clipMaxSec(targets) : 180, takeSec: data?.source?.durationSec ?? 0 };
-  return { data, failed, retry, range, bias, follow, save, problem, limits, setRange, setBias, setFollow, reset, flush: send, setTargets, trimToFit };
+  return { data, failed, retry, range, bias, follow, captions, save, problem, limits, setRange, setBias, setFollow, setCaptions, reset, flush: send, setTargets, trimToFit };
 }

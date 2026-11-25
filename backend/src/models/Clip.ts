@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { ASPECT_ORDER, PLATFORMS, type Target } from '../utils/platformFormats';
+import { CLIP_CAPTION_PRESETS } from '../utils/clipCaptions';
 
 /**
  * A candidate short-form cut detected inside a Recording.
@@ -52,6 +53,8 @@ export interface IClipRender {
   follow?: boolean;
   /** Where the crop went, [SOURCE seconds, crop position] (utils/clipFollow); empty or absent: the fixed crop. */
   followKeys?: number[][];
+  /** Caption style burned in ('off' or a utils/clipCaptions preset); absent on files made before captions: off. */
+  captions?: string;
 }
 
 export interface IClip extends Document {
@@ -76,6 +79,8 @@ export interface IClip extends Document {
   cropBias?: number;
   /** Follow the speaker in the narrow shapes; absent: on where the take allows it (more than one person). */
   follow?: boolean;
+  /** Animated captions burned into every shape (utils/clipCaptions preset id); absent: no captions. */
+  captionStyle?: string;
   /** How far the render in flight is, 0..1. */
   renderProgress?: number;
   /** What the file at `s3Key` was actually cut with, to tell when it is out of date. */
@@ -146,6 +151,7 @@ const ClipSchema = new Schema<IClip>(
     adjustedEndSec: { type: Number, min: 0 },
     cropBias: { type: Number, min: 0, max: 1 },
     follow: { type: Boolean },
+    captionStyle: { type: String, enum: CLIP_CAPTION_PRESETS.map((p) => p.id) },
     renderProgress: { type: Number, min: 0, max: 1 },
     rendered: {
       type: new Schema({
@@ -197,6 +203,7 @@ const ClipSchema = new Schema<IClip>(
         rendererVersion: { type: String, required: true },
         follow: { type: Boolean },
         followKeys: { type: [[Number]], default: undefined },
+        captions: { type: String },
       }, { _id: false })],
       default: undefined,
     },

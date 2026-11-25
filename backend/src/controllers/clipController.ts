@@ -208,7 +208,7 @@ export const getClipDownloadUrl = async (req: Request, res: Response): Promise<v
       return;
     }
     const clip = await Clip.findOne({ _id: req.params.id, userId: user.userId })
-      .select('status s3Key url size title renders rendered aspectRatio rendererVersion startSec endSec adjustedStartSec adjustedEndSec cropBias');
+      .select('status s3Key url size title renders rendered aspectRatio rendererVersion startSec endSec adjustedStartSec adjustedEndSec cropBias follow captionStyle');
 
     if (!clip) {
       res.status(404).json({ success: false, message: 'Clip not found' });

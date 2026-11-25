@@ -39,7 +39,7 @@ interface SourceTrackLike { _id: unknown; recordingId: unknown; sourceType?: str
 
 const NONE: FollowPlan = { from: 'none', people: 0, keysFor: () => [] };
 /** A label merged into another one ("same person") reads as that one. */
-function resolveLabels(words: SpokenWord[], speakers: ISpeakerEntry[]): SpokenWord[] {
+export function resolveLabels<W extends { speaker?: string }>(words: W[], speakers: ISpeakerEntry[]): W[] {
   const root = (label: string): string => {
     let at = label;
     for (let hop = 0; hop <= speakers.length; hop++) {

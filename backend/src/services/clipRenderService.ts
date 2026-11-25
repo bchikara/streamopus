@@ -23,6 +23,10 @@ const execFileAsync = promisify(execFile);
  * crop keyframes (utils/clipFollow.ts) computed from who talks when and where
  * they sit. The keys become one ffmpeg expression for the crop's x, the same
  * smoothstep curve the review preview plays, so the preview is the file.
+ *
+ * Animated captions (Submagic / Opus Clip style) are an ASS file made for the
+ * output size and burned by libass at the end of the same filter chain, so a
+ * captioned clip is still one encode.
  */
 
 export const RENDERER_VERSION = 'clip-render-1';
@@ -51,6 +55,8 @@ export interface RenderClipParams {
   followKeys?: ReadonlyArray<CropKey>;
   /** Share of this cut done, 0..1, a few times a second. */
   onProgress?: (fraction: number) => void;
+  /** An ASS file (utils/clipCaptions buildAss) burned in after the crop, in the same pass. */
+  captionsPath?: string;
 }
 
 /** Fixed part of a render's time limit, and the encode time allowed per second of clip (slow CPUs, 1080x1920). */
@@ -114,6 +120,13 @@ export function buildCropFilter(cropBias = 0.5, aspect: AspectId = DEFAULT_ASPEC
   ].join(',');
 }
 
+/** libass burn of a captions file in ffmpeg's working folder; the name is checked, never escaped. */
+export function captionFilter(captionsPath: string): string {
+  const name = path.basename(captionsPath);
+  if (!/^[A-Za-z0-9._-]+\.ass$/.test(name)) throw new Error(`Captions file name not allowed: ${name}`);
+  return `ass=${name}`;
+}
+
 const n4 = (n: number): string => (Math.round(n * 10000) / 10000).toString();
 
 /**
@@ -144,9 +157,9 @@ export function followExpression(keys: ReadonlyArray<CropKey>): string | null {
  * Runs ffmpeg with `-progress` so a long cut can report how far it is.
  * Kills it at `timeoutMs`; rejects with the last lines it printed.
  */
-function runFfmpeg(args: string[], durationSec: number, timeoutMs: number, onProgress?: (f: number) => void): Promise<void> {
+function runFfmpeg(args: string[], durationSec: number, timeoutMs: number, onProgress?: (f: number) => void, cwd?: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('ffmpeg', ['-progress', 'pipe:1', '-nostats', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('ffmpeg', ['-progress', 'pipe:1', '-nostats', ...args], { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
     let err = '';
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
@@ -235,7 +248,9 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
   fs.mkdirSync(outDir, { recursive: true });
   const outputPath = path.join(outDir, `clip_${uuidv4()}_${aspect.replace(':', 'x')}.mp4`);
 
-  const filter = buildCropFilter(cropBias, aspect, params.followKeys ?? []);
+  // The captions file is named relative to ffmpeg's working folder, so no path ever needs filtergraph escaping.
+  const captions = params.captionsPath && fs.existsSync(params.captionsPath) ? params.captionsPath : null;
+  const filter = buildCropFilter(cropBias, aspect, params.followKeys ?? []) + (captions ? `,${captionFilter(captions)}` : '');
   const args = [
     '-hide_banner', '-loglevel', 'error', '-y',
     '-ss', startSec.toFixed(3),
@@ -252,7 +267,7 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
 
   const startedAt = Date.now();
   try {
-    await runFfmpeg(args, durationSec, renderTimeoutMs(durationSec), params.onProgress);
+    await runFfmpeg(args, durationSec, renderTimeoutMs(durationSec), params.onProgress, captions ? path.dirname(captions) : undefined);
   } catch (error) {
     // Don't leave a half-written file behind to be mistaken for a good render.
     if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
@@ -266,6 +281,7 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
     durationSec: Number(durationSec.toFixed(2)),
     aspect,
     followed: Boolean(params.followKeys && params.followKeys.length > 1),
+    captioned: Boolean(captions),
     size,
     elapsedMs: Date.now() - startedAt,
   });

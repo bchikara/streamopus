@@ -8,6 +8,7 @@ import { canMoveCrop, cropFrame, lengthLabel, positionFromPointer, type CropFram
 import { biasAt, type CropKey } from '@/lib/clips/follow';
 import type { AspectId, SafeZone } from '@/lib/clips/platformFormats';
 import { SafeZoneOverlay } from './ClipFormats';
+import { CaptionOverlay, type ClipCaptionView } from './ClipCaptions';
 
 /**
  * Plays the source take from the clip's start to its end, in place, with the
@@ -27,6 +28,9 @@ import { SafeZoneOverlay } from './ClipFormats';
  * With Follow the speaker the crop moves with time (`followKeys`, the same
  * curve the renderer writes): the frame and the cropped view are redrawn
  * every frame while playing, and the frame cannot be dragged.
+ *
+ * Animated captions (ClipCaptions) are drawn over the part of the picture
+ * that is made: the whole shape view, or inside the crop frame.
  */
 
 export interface ClipPlayerHandle { toggle: () => void; playFrom: (sec: number) => void; time: () => number }
@@ -44,6 +48,8 @@ interface Props {
   onBias: (next: number) => void; onTime: (sec: number) => void; onCanCrop: (can: boolean | null) => void;
   /** Follow the speaker: where the crop sits over the take, SOURCE seconds; null for the fixed crop. */
   followKeys?: CropKey[] | null;
+  /** Animated captions of the shape shown; null when off. */
+  captions?: ClipCaptionView | null;
 }
 
 const pct = (n: number) => `${(n * 100).toFixed(3)}%`;
@@ -111,7 +117,7 @@ function PlayerBar({ playing, played, length, loop, view, label, shapes, guide, 
   );
 }
 
-export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias: fixedBias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop, followKeys = null }, ref) {
+export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias: fixedBias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop, followKeys = null, captions = null }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const first = useRef(range.startSec);
@@ -127,7 +133,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
   const moving = Boolean(followKeys && followKeys.length > 1);
   const bias = moving && followKeys ? biasAt(followKeys, now, fixedBias) : fixedBias;
   const follows = useRef(moving);
-  follows.current = moving;
+  follows.current = moving || Boolean(captions);
 
   const can = dims.w > 0 ? canMoveCrop(dims.w, dims.h, aspect.w, aspect.h) : null;
   useEffect(() => { onCanCrop(can); }, [can, onCanCrop]);
@@ -153,7 +159,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
         if (live.current.loop) v.currentTime = live.current.range.startSec;
         else { v.pause(); v.currentTime = live.current.range.startSec; }
       }
-      // A following crop is redrawn every frame; timeupdate alone would step it a few times a second.
+      // A following crop and captions are redrawn every frame; timeupdate alone would step them a few times a second.
       if (v && follows.current) setNow(v.currentTime);
       frame = requestAnimationFrame(tick);
     };
@@ -204,6 +210,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}
           />
           {showFrame && <CropOverlay frame={f} bias={bias} label={aspect.label} locked={locked} onBias={onBias} moving={moving} />}
+          {captions && (view === 'result' || can !== null) && <CaptionOverlay view={captions} t={now - range.startSec} box={view === 'result' ? { left: 0, top: 0, width: 1, height: 1 } : f} />}
           {view === 'result' && safe && guide && <SafeZoneOverlay zone={safe} />}
           {broken && <p className="absolute inset-0 grid place-items-center p-4 text-center text-[14px] text-white/80">This take cannot be played here.</p>}
         </div>

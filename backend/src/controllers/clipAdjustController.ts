@@ -3,7 +3,9 @@ import { Clip, type IClip } from '../models/Clip';
 import { Transcript } from '../models/Transcript';
 import { findClipSourceTrack } from '../services/clipSource';
 import { formatState, renderUpToDate, targetsOf } from '../services/clipFormatService';
-import { followPlanFor } from '../services/clipFollowPlan';
+import { followPlanFor, resolveLabels } from '../services/clipFollowPlan';
+import { isCaptionChoice } from '../utils/clipCaptions';
+import type { ISpeakerEntry } from '../models/Transcript';
 import { ASPECTS, FOLLOW_ASPECTS, clipMaxSec } from '../utils/platformFormats';
 import type { CropKey } from '../utils/clipFollow';
 import {
@@ -37,6 +39,8 @@ export function present(clip: IClip) {
     cropBias: now.cropBias,
     /** Follow the speaker is wanted (on unless turned off); the review says whether the take can. */
     follow: now.follow,
+    /** Animated captions burned into every shape: 'off' or a utils/clipCaptions preset. */
+    captions: now.captions,
     adjusted: now.adjusted,
     /** False when a ready file was cut with older values than the ones shown. */
     renderUpToDate: renderUpToDate(clip),
@@ -97,14 +101,15 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
     const recordingId = String(clip.recordingId);
     const [track, transcript] = await Promise.all([
       findClipSourceTrack(recordingId),
-      Transcript.findOne({ recordingId }).select('words duration').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }>; duration?: number }>(),
+      Transcript.findOne({ recordingId }).select('words duration speakers').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }>; duration?: number; speakers?: ISpeakerEntry[] }>(),
     ]);
     const now = effectiveClip(clip);
     // Enough either side to extend to the limit of what a person would reach for.
     const from = Math.min(clip.startSec, now.startSec) - CONTEXT_SEC;
     const to = Math.max(clip.endSec, now.endSec) + CONTEXT_SEC;
-    const words = wordsBetween(transcript?.words ?? [], from, to)
-      .map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) }));
+    // Merged speakers read as one person, as the captions render reads them (services/clipCaptionFile).
+    const words = resolveLabels(wordsBetween(transcript?.words ?? [], from, to)
+      .map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}) })), transcript?.speakers ?? []);
 
     res.json({
       success: true,
@@ -126,17 +131,19 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
 };
 
 /**
- * PATCH /api/clips/:id/adjust — save the person's start, end, crop position and Follow the speaker.
- * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }` and/or `{ follow: boolean }`.
+ * PATCH /api/clips/:id/adjust — save the person's start, end, crop position, Follow the speaker and captions.
+ * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }` and/or `{ follow: boolean }`
+ * and/or `{ captions: 'off' | preset id }` (utils/clipCaptions).
  * A range outside the take or the length limits is refused, not clamped.
  */
 export const adjustClip = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
-    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown; follow?: unknown };
+    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown; follow?: unknown; captions?: unknown };
     const hasRange = body.startSec !== undefined || body.endSec !== undefined;
-    if (!hasRange && body.cropBias === undefined && body.follow === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
+    if (!hasRange && body.cropBias === undefined && body.follow === undefined && body.captions === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
     if (body.follow !== undefined && typeof body.follow !== 'boolean') { res.status(400).json({ success: false, message: 'follow must be true or false' }); return; }
+    if (body.captions !== undefined && !isCaptionChoice(body.captions)) { res.status(400).json({ success: false, message: 'That caption style is not one Cue makes.' }); return; }
 
     const clip = await Clip.findOne({ _id: req.params.id, userId: req.user!.userId });
     if (!clip) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
@@ -151,6 +158,7 @@ export const adjustClip = async (req: Request, res: Response): Promise<void> => 
       clip.cropBias = bias.cropBias;
     }
     if (typeof body.follow === 'boolean') clip.follow = body.follow;
+    if (isCaptionChoice(body.captions)) clip.captionStyle = body.captions === 'off' ? undefined : body.captions;
     if (hasRange) {
       const track = await findClipSourceTrack(String(clip.recordingId));
       const range = validateRange(body.startSec, body.endSec, await takeLength(String(clip.recordingId), track?.duration), clipMaxSec(targetsOf(clip)));

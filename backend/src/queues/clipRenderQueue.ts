@@ -2,7 +2,9 @@ import Queue from 'bull';
 
 import { Clip, type IClip, type IClipRender } from '../models/Clip';
 import { effectiveClip, type EffectiveClip } from '../services/clipAdjustService';
-import { aspectsFor, primaryRender, renderMatches, rendersOf } from '../services/clipFormatService';
+import { aspectsFor, primaryRender, renderMatches, rendersOf, targetsOf } from '../services/clipFormatService';
+import { captionWordsFor, writeCaptionFile } from '../services/clipCaptionFile';
+import type { CaptionWordIn } from '../utils/clipCaptions';
 import { renderClip, renderTimeoutMs, RENDERER_VERSION } from '../services/clipRenderService';
 import { followPlanFor, type FollowPlan } from '../services/clipFollowPlan';
 import { probeMedia } from '../services/media/probe';
@@ -105,7 +107,11 @@ function followFor(aspect: AspectId, cut: EffectiveClip, plan: FollowPlan, size:
   return clipKeys(plan.keysFor(aspect, size.w, size.h), cut.startSec, cut.endSec);
 }
 
-interface ShapeContext { sourcePath: string; cut: EffectiveClip; plan: FollowPlan; size: { w: number; h: number }; onProgress: (f: number) => void }
+interface ShapeContext {
+  sourcePath: string; cut: EffectiveClip; plan: FollowPlan; size: { w: number; h: number }; onProgress: (f: number) => void;
+  /** The take's words when captions are on (services/clipCaptionFile), else empty. */
+  words: CaptionWordIn[];
+}
 
 /**
  * Cuts every shape the clip needs from one downloaded source, keeping files
@@ -120,9 +126,11 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
     const old = existing.find((r) => r.aspect === aspect);
     if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION) { renders.push(old); continue; }
     const keys = followFor(aspect, cut, ctx.plan, ctx.size);
+    const captionsPath = writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip));
+    if (captionsPath) made.paths.push(captionsPath);
     const rendered = await renderClip({
       sourcePath: ctx.sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect,
-      followKeys: keys,
+      followKeys: keys, ...(captionsPath ? { captionsPath } : {}),
       onProgress: (f) => ctx.onProgress((i + f) / shapes.length),
     });
     made.paths.push(rendered.outputPath);
@@ -130,7 +138,7 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
     made.keys.push(key);
     renders.push({
       aspect, s3Key: key, url, size: rendered.size, width: rendered.width, height: rendered.height,
-      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION,
+      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION, captions: cut.captions,
       ...(FOLLOW_ASPECTS.includes(aspect) ? { follow: cut.follow, followKeys: keys } : {}),
     });
   }
@@ -194,8 +202,11 @@ clipRenderQueue.process(async (job) => {
     localSource = await R2FileManager.downloadFromR2(track.s3Key);
 
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
-    const [plan, size] = await Promise.all([followPlanFor(track), sourceSize(localSource, track)]);
-    const ctx = { sourcePath: localSource, cut, plan, size, onProgress: progressWriter(job, clipId, userId) };
+    const [plan, size, words] = await Promise.all([
+      followPlanFor(track), sourceSize(localSource, track),
+      cut.captions === 'off' ? Promise.resolve([]) : captionWordsFor(String(clip.recordingId)),
+    ]);
+    const ctx = { sourcePath: localSource, cut, plan, size, words, onProgress: progressWriter(job, clipId, userId) };
     const renders = await renderAllShapes(clip, ctx, made);
     await finalizeRenderSuccess(clipId, userId, track.s3Bucket, renders);
     // Made again after an adjustment, or a shape no longer chosen: the earlier files are no longer reachable.
@@ -204,7 +215,7 @@ clipRenderQueue.process(async (job) => {
 
     logger.info('Clip render complete', {
       jobId: job.id, clipId, aspects: renders.map((r) => r.aspect),
-      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, follow: cut.follow ? plan.from : 'off',
+      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, follow: cut.follow ? plan.from : 'off', captions: cut.captions,
     });
     return { success: true, clipId, keys: renders.map((r) => r.s3Key) };
   } catch (error) {
