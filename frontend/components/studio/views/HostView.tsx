@@ -55,6 +55,7 @@ import { useProducerSeat } from '@/components/studio/producer/useProducerSeat';
 import { ProducerLivePanel } from '@/components/studio/producer/ProducerLivePanel';
 import { TalkbackChip } from '@/components/studio/producer/ProducerPresence';
 import { useStudioScenes } from './useStudioScenes';
+import { useRemoteSceneSources } from '@/lib/stage/useRemoteSceneSources';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -128,7 +129,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // Scenes only when a stream or the finished show is made, or a setup is chosen to go live (lib/studio/sceneVisibility.ts).
   const scenes = useStudioScenes(sessionId, role, backstage.liveScene);
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
-  const { getRoom } = useResilientStudio();
+  const { getRoom, watchSceneSources } = useResilientStudio();
   const producer = useProducerSeat({
     enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
     talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording,
@@ -186,6 +187,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const togglePanel = (next: StudioPanel) => { setShowScriptEditor(false); setPanel((cur) => (cur === next ? null : next)); };
   useEffect(() => { if (showScriptEditor) setPanel(null); }, [showScriptEditor]);
   const closePanel = () => setPanel(null);
+  // A producer draws the host's scene sources from the room (the stream renderer's tracks), so their Stream view matches the stream.
+  const hostSources = useRemoteSceneSources({ getRoom, watch: watchSceneSources, hostId: backstage.hostId, enabled: isProducer && isJoined && (stageView === 'program' || panel === 'stream') });
+  const programSources = isProducer ? hostSources : sceneSources.streams;
 
   const speaker = useSpeakerChoice(localStream);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
@@ -286,7 +290,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 <ProgramStage
                   scene={onAirScene ?? liveScene.active}
                   brand={liveScene.brand}
-                  sources={sceneSources.streams}
+                  sources={programSources}
                   failed={sceneSources.failed}
                   cameraOffDevice={isCameraOn ? null : callCamDevice.current}
                   onStage={backstage.onStage}
@@ -431,7 +435,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           hostId={backstage.hostId}
           scene={onAirScene}
           brand={liveScene?.brand}
-          sources={sceneSources.streams}
+          sources={programSources}
           next={studioOn && nextScene ? liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
           onTransition={() => { if (liveScene && nextScene) socket?.emit('scene:set', { sessionId, setupId: liveScene.setupId, sceneId: nextScene }); setNextScene(null); }}
           programOnStage={programOn}

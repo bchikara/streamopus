@@ -41,6 +41,8 @@ export interface ResilientStudioContextValue {
   sessionId: string | null;
   /** The live LiveKit room, for publishing scene sources (webcams, screens, extra mics). */
   getRoom: () => Room | null;
+  /** Receive this person's scene-source pictures (`src:` tracks), or none with null: a producer's Stream view, a guest's What viewers see. */
+  watchSceneSources: (identity: string | null) => void;
   role: 'host' | 'producer' | 'guest';
 
   localStream: MediaStream | null;

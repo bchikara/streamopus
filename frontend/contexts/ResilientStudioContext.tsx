@@ -476,6 +476,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   }, []);
 
   const getRoom = useCallback(() => studioManagerRef.current?.getRoom() ?? null, []);
+  const watchSceneSources = useCallback((identity: string | null) => studioManagerRef.current?.setSceneSourceFeed(identity), []);
   const setCaptureQuality = useCallback(async (quality: string) => {
     await studioManagerRef.current?.setCaptureQuality(asCaptureQuality(quality));
   }, []);
@@ -486,6 +487,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const value: ResilientStudioContextValue = {
     sessionId,
     getRoom,
+    watchSceneSources,
     role,
     localStream,
     localRecordStream,

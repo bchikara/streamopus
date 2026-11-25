@@ -18,7 +18,7 @@ import { rendererMaySubscribe } from './rendererAudio';
  */
 
 /** Room metadata written by the server: who is on stage (host first) and the active scene. */
-interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null; show: ShowState | null; talks: Talk[] }
+export interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null; show: ShowState | null; talks: Talk[] }
 
 /** Private talks from the metadata: whoever started one is off air (lib/studio/routing.ts heardOnAir). */
 export function readTalks(raw: unknown): Talk[] {
@@ -29,7 +29,7 @@ export function readTalks(raw: unknown): Talk[] {
   });
 }
 
-function readMeta(metadata: string | undefined): Meta {
+export function readMeta(metadata: string | undefined): Meta {
   try {
     const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown; show?: unknown; talks?: unknown };
     const stage = Array.isArray(m.stage) ? m.stage.map(String) : [];

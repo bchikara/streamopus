@@ -23,6 +23,7 @@ const STRIP = ['--experimental-strip-types', '--no-warnings'];
 /** cwd, command, args, and what it needs running: 'db' (Mongo + Redis) or 'r2' (also R2 keys). */
 const CHECKS = [
   ['frontend', 'node', ['components/tape/library/__checks__/chapterText.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'components/studio/guest/__checks__/viewer-feed.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/local-devices.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/voice-follow.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/clips/__checks__/adjust.check.mjs']],
@@ -95,6 +96,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/seat-handoff.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/stage-view.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/live-view.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/studio-talks.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/program-on-air.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-adjust.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/setup-assets.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-detection.check.ts']],

@@ -19,6 +19,7 @@ import { getRecordingMode, putRecordingMode } from '../controllers/recordingMode
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { getShow, postShowAction } from '../controllers/showController';
 import { getHostSetups } from '../controllers/hostSetupsController';
+import { getProgram } from '../controllers/programViewController';
 
 const router = express.Router();
 
@@ -54,5 +55,7 @@ router.get('/:id/show', protect, getShow);
 router.post('/:id/show', protect, postShowAction);
 // The host's saved setups for a producer's Go-live panel (only while the host is in the studio).
 router.get('/:id/host-setups', protect, getHostSetups);
+// Is a composed program on air (stream or finished-show recording)? Guests' "What viewers see" asks.
+router.get('/:id/program', protect, getProgram);
 
 export default router;

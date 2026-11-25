@@ -26,6 +26,9 @@ import { GuestTopBar } from './GuestTopBar';
 import { GuestDock, GuestPanelTabs, type GuestPanel } from './GuestDock';
 import { useChatUnread, useReactions, useSpeakers } from './useGuestRoom';
 import { ProducersLine, TalkbackChip } from '@/components/studio/producer/ProducerPresence';
+import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useViewerFeed, useViewerToggle } from './useViewerFeed';
+import { ViewerProgram, ViewerToggle } from './WhatViewersSee';
 
 /**
  * The guest's studio (desktop and tablet first, still usable on a phone).
@@ -138,6 +141,9 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const emptyStage = backstage.onStage.size === 0 && !showSelf;
   // Alone on stage: say who they are waiting for instead of a lone tile with no context (Riverside's "waiting for the host").
   const alone = backstage.place === 'stage' && s.participants.size === 0;
+  const { getRoom, watchSceneSources } = useResilientStudio();
+  const feed = useViewerFeed({ sessionId, room: getRoom(), recording: s.isRecording });
+  const viewer = useViewerToggle(feed);
   return (
     <section aria-label="Stage" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
       <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} />
@@ -147,7 +153,13 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
           You&apos;re the first one here. The others will show up as they join.
         </p>
       )}
-      {emptyStage ? (
+      {feed.available && <div className="absolute left-2 top-2 z-30"><ViewerToggle on={viewer.on} onToggle={viewer.toggle} /></div>}
+      {viewer.on ? (
+        <ViewerProgram
+          feed={feed} room={getRoom()} getRoom={getRoom} watchSceneSources={watchSceneSources} participants={s.participants}
+          me={{ id: r.myId, name: resolveUserName(s.user, 'You'), stream: s.localStream, cameraOn: s.isCameraOn }}
+        />
+      ) : emptyStage ? (
         <div className={`grid flex-1 place-items-center ${CARD}`}>
           <p className="max-w-xs text-center text-[15px] text-[#4A4E55]">Nobody is on stage yet. The show appears here when it starts.</p>
         </div>

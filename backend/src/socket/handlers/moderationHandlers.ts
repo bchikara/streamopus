@@ -96,7 +96,7 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
         { _id: sessionId },
         { $pull: { crew: { userId: new mongoose.Types.ObjectId(userId) }, stage: userId, mayUnmute: new mongoose.Types.ObjectId(userId) }, $addToSet: { removed: new mongoose.Types.ObjectId(userId) } },
       );
-      endTalksOf(sessionId, userId);
+      await endTalksOf(sessionId, userId);
       // Their own browser stops and uploads its recording, then leaves; the room drop is the backstop.
       io.to(`user:${userId}`).emit('removed-from-session', { sessionId });
       await Participant.updateMany({ sessionId, userId, status: { $ne: 'left' } }, { $set: { status: 'left', leftAt: new Date() } });

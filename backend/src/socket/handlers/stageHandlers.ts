@@ -62,7 +62,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       if (!(await isGuestOnCrew(sessionId, userId))) return deny(socket, 'That person is not a guest on this session.');
       await Session.updateOne({ _id: sessionId }, on ? { $addToSet: { stage: userId } } : { $pull: { stage: userId } });
       // Going on air ends a backstage check-in (StreamYard does the same).
-      if (on) endTalksOf(sessionId, userId);
+      if (on) await endTalksOf(sessionId, userId);
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('stage:set failed', { sessionId, error: (error as Error).message });
@@ -76,7 +76,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       const session = await Session.findById(sessionId).select('crew');
       const guests = (session?.crew ?? []).filter((c) => c.role === 'guest' && present.has(String(c.userId))).map((c) => c.userId);
       if (guests.length) await Session.updateOne({ _id: sessionId }, { $addToSet: { stage: { $each: guests } } });
-      guests.forEach((g) => endTalksOf(sessionId, String(g)));
+      for (const g of guests) await endTalksOf(sessionId, String(g));
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('stage:all-on failed', { sessionId, error: (error as Error).message });
@@ -93,7 +93,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       }
       const present = await presentUserIds(io, sessionId);
       if (!present.has(userId) || userId === me(socket)) return deny(socket, 'That person is not in the room.');
-      if (!startTalk(sessionId, String(me(socket)), userId)) return deny(socket, 'They are already talking with someone.');
+      if (!(await startTalk(sessionId, String(me(socket)), userId))) return deny(socket, 'They are already talking with someone.');
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('talk:start failed', { sessionId, error: (error as Error).message });
@@ -103,7 +103,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
   socket.on('talk:end', async ({ sessionId }: { sessionId: string }) => {
     const id = me(socket);
     if (!id || !(await findSessionRole(sessionId, id))) return;
-    if (endTalksOf(sessionId, id)) await broadcastStage(io, sessionId);
+    if (await endTalksOf(sessionId, id)) await broadcastStage(io, sessionId);
   });
 
   // Swap two people's seats in the stream (StreamYard: drag one feed onto another).
@@ -200,7 +200,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       await Session.updateOne({ _id: sessionId, stage: oid(from) }, { $set: {
         stage: next.stage.map(oid), 'seats.order': next.order.map(oid), 'seats.look': next.looks.map((l) => ({ ...l, userId: oid(l.userId) })),
       } });
-      endTalksOf(sessionId, String(userId));
+      await endTalksOf(sessionId, String(userId));
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('stage:take-seat failed', { sessionId, error: (error as Error).message });
@@ -228,7 +228,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     if (!id) return;
     for (const room of Array.from(socket.rooms)) {
       const m = /^studio:([0-9a-f]{24})$/.exec(room);
-      if (m && endTalksOf(m[1], id)) await broadcastStage(io, m[1]);
+      if (m && (await endTalksOf(m[1], id))) await broadcastStage(io, m[1]);
     }
   });
 }
