@@ -55,7 +55,7 @@ test('Firefox guest records, survives a refresh, and lines up with the host', as
   await bringOn(host, 'Firefox E2E');
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await host.waitForTimeout(8000);
   await guest.page.reload();
   await expect(guest.page.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 60_000 });
@@ -81,7 +81,7 @@ test('Firefox guest: Lossless adds a WAV as long as their video', async ({ page:
   await bringOn(host, 'Firefox WAV');
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await host.waitForTimeout(12_000);
   await host.getByRole('button', { name: /^Stop/ }).first().click();
 

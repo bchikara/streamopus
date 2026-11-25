@@ -17,6 +17,10 @@ export interface ServerStream {
   error?: string;
   format?: StreamFormat;
   targets?: Array<{ host: string; failing: boolean }>;
+  /** Platform names only (YouTube, Twitch), for the status line. */
+  platforms?: string[];
+  /** When the stream started, ms since epoch. */
+  startedAt?: number;
 }
 
 export interface LiveBody {
@@ -46,6 +50,8 @@ function readStream(raw: unknown): ServerStream | null {
     ...(typeof s.error === 'string' && s.error ? { error: s.error } : {}),
     ...(format ? { format } : {}),
     ...(targets ? { targets } : {}),
+    ...(Array.isArray(s.platforms) ? { platforms: s.platforms.filter((x): x is string => typeof x === 'string') } : {}),
+    ...(typeof s.startedAt === 'number' && Number.isFinite(s.startedAt) ? { startedAt: s.startedAt } : {}),
   };
 }
 

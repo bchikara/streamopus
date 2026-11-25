@@ -6,7 +6,7 @@
 // active, false otherwise, and no egress id, count, error, URL or key survives the projection.
 // Needs nothing running.
 
-import { guestLiveView, type StreamState } from '../liveView';
+import { guestLiveView, platformOf, type StreamState } from '../liveView';
 
 let pass = 0;
 let fail = 0;
@@ -32,6 +32,14 @@ const text = JSON.stringify(view);
 for (const bad of ['EG_', 'rtmp', 'abcd', 'youtube', 'failed', 'destinations', 'failing', 'error']) {
   check(!text.includes(bad), `no "${bad}" in the guest view`, text);
 }
+
+// The crew's status line names platforms ("Live on YouTube, Twitch"), never the address.
+check(platformOf(secret) === 'YouTube', 'YouTube by its RTMP host', platformOf(secret));
+check(platformOf('rtmp://live.twitch.tv/app/key') === 'Twitch', 'Twitch by its RTMP host');
+check(platformOf('rtmps://live-api-s.facebook.com:443/rtmp/key') === 'Facebook', 'Facebook by its RTMP host');
+check(platformOf('rtmp://stream.example.org/live/key') === 'Custom', 'anything else is Custom');
+check(platformOf('not a url') === 'Custom', 'a broken address is Custom');
+check(platformOf('rtmp://ebox.com/live') === 'Custom', 'a host ending in x.com is not X');
 
 process.stdout.write(`guest-live-view: ${pass} passed, ${fail} failed\n`);
 if (fail > 0) process.exit(1);

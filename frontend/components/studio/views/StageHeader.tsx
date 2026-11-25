@@ -15,13 +15,13 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS } from '@/components/tape/ui
 export type StageView = 'program' | 'people';
 
 interface StageHeaderProps {
-  /** The scene on air, when a setup is live. */
+  /** The scene on air, only while scenes matter (lib/studio/sceneVisibility.ts): it brings the People / Stream view switch. */
   sceneName?: string;
   /** How many people are on stage (the stream shows them). */
   onStageCount: number;
   view: StageView;
   onView: (v: StageView) => void;
-  /** The on-air scene was edited while on air: send the edit to viewers. */
+  /** The on-air scene was edited while a stream or the finished show is going: send the edit to viewers. */
   pending?: { onSend: () => void };
   /** A private talk I started; `offAir`: the host is live, and the stream does not carry them meanwhile. */
   talk?: { name: string; onEnd: () => void; offAir?: boolean };

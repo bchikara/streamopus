@@ -132,14 +132,16 @@ export function GuestDock(p: GuestDockProps) {
         </DockButton>
         <GuestMore selfHidden={p.selfHidden} onToggleSelf={p.onToggleSelf} onSettings={p.onSettings}
           onOpenMic={() => p.speakers.setMenuOpen(true)} onOpenCamera={() => setCamMenu(true)} />
+        {/* People and Chat sit in the bar itself (Zoom, Meet's bar), never in a screen corner where other UI can cover them. */}
+        <span className="hidden sm:contents">
+          <GuestPanelTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} />
+        </span>
         <span className="mx-0.5 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <span className="lg:hidden"><Signal quality={p.connection.quality} state={p.connection.state} rtt={p.connection.rtt} loss={p.connection.loss} /></span>
         <LeaveControl isHost={false} leaveSession={p.leave} socket={p.socket} sessionId={p.sessionId} onShowToast={p.notify} />
       </div>
 
-      <div className="hidden justify-self-end sm:flex">
-        <GuestPanelTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} />
-      </div>
+      <div className="hidden sm:block" aria-hidden="true" />
     </footer>
   );
 }

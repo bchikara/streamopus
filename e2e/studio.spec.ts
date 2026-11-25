@@ -5,11 +5,16 @@ test.beforeEach(() => resetSession());
 
 test('studio panels open beside the stage', async ({ page }) => {
   await hostEntersStudio(page);
-  for (const [tab, marker] of [['People', /People/], ['Chat', /Can you hear me\?/], ['Sounds', /Add your own sound/], ['Scenes', /What viewers see|Setup/]] as const) {
+  for (const [tab, marker] of [['People', /People/], ['Chat', /Can you hear me\?/], ['Sounds', /Add your own sound/]] as const) {
     await page.getByRole('tab', { name: tab }).click();
     await expect(page.getByText(marker).first()).toBeVisible();
     await page.getByRole('tab', { name: tab }).click();
   }
+  // No stream planned: Scenes waits in More (lib/studio/sceneVisibility.ts), then joins the tabs.
+  await page.getByRole('button', { name: 'More', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Plan the stream' }).click();
+  await expect(page.getByText(/What viewers see|Setup/).first()).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Scenes' })).toBeVisible();
 });
 
 test('settings show the real camera size', async ({ page }) => {

@@ -2,7 +2,7 @@ import type { Server } from 'socket.io';
 import { logger } from '../utils/logger';
 import { livekitConfig } from './livekitServer';
 import { isTestStreamUrl } from '../controllers/testStreamController';
-import { formatOfLayout, livePushes, targetHost, type StreamState } from './liveView';
+import { formatOfLayout, livePushes, platformOf, targetHost, type StreamState } from './liveView';
 
 /**
  * What is actually going out from a session right now, read from LiveKit (the
@@ -47,6 +47,8 @@ export async function listLiveStreams(roomName: string): Promise<StreamState[]> 
     error: e.error || undefined,
     format: formatOfLayout(e.request.case === 'roomComposite' ? e.request.value.layout : undefined),
     targets: e.streamResults.map((r) => ({ host: targetHost(r.url), failing: Number(r.status) === STREAM_FAILED })),
+    platforms: [...new Set(e.streamResults.map((r) => platformOf(r.url)))],
+    startedAt: e.startedAt ? Number(BigInt(e.startedAt) / BigInt(1_000_000)) : undefined,
   }));
 }
 

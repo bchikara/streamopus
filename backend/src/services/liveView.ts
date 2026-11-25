@@ -25,6 +25,10 @@ export interface StreamState {
   /** The canvas: each format is its own egress (Go live panel). */
   format?: StreamFormat;
   targets?: StreamTarget[];
+  /** Where it goes, by name only (YouTube, Twitch), for the crew's status line. */
+  platforms?: string[];
+  /** When the stream started, ms since epoch. */
+  startedAt?: number;
 }
 
 export interface GuestLiveView {
@@ -60,4 +64,20 @@ export function livePushes(sessionId: string, streams: ReadonlyArray<StreamState
     crew: { sessionId, streams: streams.map((s) => ({ ...s, targets: s.targets?.map((t) => ({ host: t.host, failing: t.failing })) })) },
     guests: { sessionId, ...guestLiveView(streams) },
   };
+}
+
+const PLATFORMS: ReadonlyArray<[RegExp, string]> = [
+  [/youtube\.com|youtu\.be/i, 'YouTube'],
+  [/twitch\.tv|contribute\.live-video\.net/i, 'Twitch'],
+  [/facebook\.com|fbcdn\.net/i, 'Facebook'],
+  [/linkedin|licdn/i, 'LinkedIn'],
+  [/(^|\.)x\.com$|twitter|pscp\.tv|periscope/i, 'X'],
+  [/kick\.com|kick-live/i, 'Kick'],
+];
+
+/** The platform an RTMP address goes to, by name; never the address or key itself. */
+export function platformOf(url: string): string {
+  let host = '';
+  try { host = new URL(url).hostname; } catch { /* not a URL: falls through to the generic name */ }
+  return PLATFORMS.find(([re]) => re.test(host))?.[1] ?? 'Custom';
 }

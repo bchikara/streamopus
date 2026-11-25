@@ -49,6 +49,8 @@ export default function ReconnectingOverlay({
         label="Reconnecting"
         detail={`attempt ${attempt} of ${maxAttempts}`}
         action={onCancel ? { label: 'Leave', onClick: onCancel } : undefined}
+        // Below the studio's top bar, so it never covers the recording / live status line there.
+        className="!top-[72px] max-sm:!top-[112px]"
       />
 
       <ConnectionLostDialog gaveUp={gaveUp} reason={reason} onCancel={onCancel} />

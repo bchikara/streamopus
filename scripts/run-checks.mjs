@@ -82,6 +82,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/socket-rejoin.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/live-state.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/join-mode.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/scene-visibility.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/take-stitch.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/clip-render.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/clip-formats-render.check.mjs']],

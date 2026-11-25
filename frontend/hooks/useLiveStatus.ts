@@ -27,7 +27,7 @@ const FAST_MS = 1500;
 const FAST_FOR_MS = 45_000;
 const DELIBERATE_STOP_MS = 30_000;
 
-export interface LiveStatus { live: boolean; destinations: number; failing: number; dropped: boolean; dismiss: () => void }
+export interface LiveStatus { live: boolean; destinations: number; failing: number; dropped: boolean; dismiss: () => void; /** Platform names (YouTube, Twitch); crew only. */ platforms: string[]; /** When the earliest live stream started (ms), when the server says. */ startedAt: number | null }
 
 function chime(): void {
   try {
@@ -48,11 +48,11 @@ function chime(): void {
   } catch { /* no sound available: the banner still shows */ }
 }
 
-type LiveState = { live: boolean; destinations: number; failing: number; dropped: boolean };
+type LiveState = Omit<LiveStatus, 'dismiss'>;
 
 export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
   const { socket } = useSocket();
-  const [state, setState] = useState<LiveState>({ live: false, destinations: 0, failing: 0, dropped: false });
+  const [state, setState] = useState<LiveState>({ live: false, destinations: 0, failing: 0, dropped: false, platforms: [], startedAt: null });
   const wasLive = useRef(false);
   const stoppedAt = useRef(0);
   const [changedAt, setChangedAt] = useState(0);
@@ -86,6 +86,8 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
       destinations: active.reduce((n, x) => n + x.destinations, 0),
       failing: active.reduce((n, x) => n + x.failing, 0),
       dropped: dropped || (prev.dropped && !live),
+      platforms: [...new Set(active.flatMap((x) => x.platforms ?? []))],
+      startedAt: active.reduce<number | null>((min, x) => (x.startedAt && (min === null || x.startedAt < min) ? x.startedAt : min), null),
     }));
   });
 

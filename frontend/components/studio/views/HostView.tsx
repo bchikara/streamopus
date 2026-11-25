@@ -50,6 +50,7 @@ import { useShowScene } from '@/lib/stage/useShow';
 import { useSpeakerChoice, useStudioReactions } from './hostViewHooks';
 import { StageHeader, type StageView } from './StageHeader';
 import { ProducerSelf } from './ProducerSelf';
+import { useStudioScenes } from './useStudioScenes';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -120,6 +121,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     localStream, localMicStream, isCameraOn, isMicOn,
   });
   const sessionName = backstage.sessionName || 'Studio';
+  // Scenes only when a stream or the finished show is made, or a setup is chosen to go live (lib/studio/sceneVisibility.ts).
+  const scenes = useStudioScenes(sessionId, role, backstage.liveScene);
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
   const { getRoom } = useResilientStudio();
   const [studioOn, setStudioOn] = useState(false);
@@ -133,7 +136,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // The live show (Show panel): drawn over the on-air scene here and on the stream, never saved into it.
   const showCtl = useStudioShow({ sessionId, room: isJoined ? getRoom() : null, notify: (m) => showToast('warning', m, 4000) });
   const onAirScene = useShowScene(backstage.liveScene?.active ?? null, showCtl.show, showCtl.offset, showCtl.moment);
-  const sceneKeys = canRun ? (backstage.liveScene?.scenes ?? []).flatMap((x) => (x.hotkey ? [x.hotkey.toLowerCase()] : [])) : [];
+  const sceneKeys = canRun && scenes.vis.scenesTab ? (backstage.liveScene?.scenes ?? []).flatMap((x) => (x.hotkey ? [x.hotkey.toLowerCase()] : [])) : [];
   useShowKeys({ enabled: canRun && isJoined, show: showCtl.show, sceneKeys, run: showCtl.run });
   // A guest backstage is in the room but not being recorded.
   const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
@@ -200,7 +203,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const myName = user?.name || (isHost ? 'Host' : 'You');
   const me = { id: backstage.me, name: myName, stream: localStream, cameraOn: isCameraOn, onStage: backstage.place === 'stage' };
   const showSelf = backstage.place === 'stage' && !selfViewHidden;
-  const programOn = canRun && stageView === 'program' && Boolean(backstage.liveScene?.active);
+  const programOn = canRun && stageView === 'program' && scenes.vis.streamToggle && Boolean(backstage.liveScene?.active);
   // Only a producer can face an empty stage: the host is always on it, a backstage guest sees their own screen.
   const stageEmpty = !programOn && isProducer && backstage.onStage.size === 0;
   const liveScene = backstage.liveScene;
@@ -227,7 +230,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           />
         ))}
 
-      {canRun && <SceneHotkeys scene={liveScene} socket={socket} sessionId={sessionId} studio={studio} />}
+      {canRun && scenes.vis.scenesTab && <SceneHotkeys scene={liveScene} socket={socket} sessionId={sessionId} studio={studio} />}
 
       <StudioTopBar
         holdingScene={isHoldingScene(liveScene?.active?.name) ? liveScene?.active?.name : undefined}
@@ -240,6 +243,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onSettings={() => setShowStudioSettings(true)}
         onInvite={() => setShowInvitePeople(true)}
         onLiveStream={() => setShowLiveStreamPanel(true)}
+        live={scenes.live}
+        onPlanStream={scenes.vis.planInMore ? () => { scenes.plan(); setShowScriptEditor(false); setPanel('stream'); } : undefined}
       />
 
       {/* Stage column (stage, backstage, dock), then the open panel (docked, nothing covered), then the rail.
@@ -250,11 +255,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           <section aria-label="Stage" className={`flex min-h-0 flex-1 flex-col ${canRun ? 'md:rounded-[24px] md:bg-[#F6F7F8] md:p-3' : ''}`}>
             {canRun && (
               <StageHeader
-                sceneName={liveScene?.active ? liveScene.active.name : undefined}
+                sceneName={scenes.vis.streamToggle && liveScene?.active ? liveScene.active.name : undefined}
                 onStageCount={backstage.onStage.size + (backstage.place === 'stage' ? 1 : 0)}
                 view={stageView}
                 onView={setStageView}
-                pending={liveScene?.pending ? { onSend: () => socket?.emit('scene:publish', { sessionId }) } : undefined}
+                pending={scenes.vis.sendToAir ? { onSend: () => socket?.emit('scene:publish', { sessionId }) } : undefined}
                 talk={backstage.talk?.mine ? { name: backstage.talk.name, onEnd: backstage.endTalk, offAir: isHost && hostTalkLive } : undefined}
                 self={isProducer ? <ProducerSelf name={myName} stream={localStream} micStream={localMicStream} cameraOn={isCameraOn} micOn={isMicOn} /> : undefined}
               />
@@ -445,6 +450,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         active={panel}
         joinRequestCount={joinRequests.length}
         onToggle={togglePanel}
+        showScenes={scenes.vis.scenesTab}
       />
       </div>
 
