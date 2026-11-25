@@ -4,6 +4,7 @@ import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { TranslationService } from '../services/translationService';
 import { logger } from '../utils/logger';
+import { SPEECH_UNAVAILABLE, translationAvailable } from '../services/speechServices';
 import Marker from '../models/Marker';
 import { FILLER_LANGS, findFillers } from '../utils/cleanupDetect';
 
@@ -40,6 +41,8 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
       // An added file whose automatic transcript waits for its sound reads as queued, so screens say it is coming.
       status: t ? 'ready' : recording.prep?.transcript === 'waiting' && (recording.transcriptStatus ?? 'pending') === 'pending' ? 'queued' : recording.transcriptStatus ?? 'none',
       ...(t ? {} : { automatic: recording.prep?.transcript, ...(recording.prep?.transcriptNote ? { note: recording.prep.transcriptNote } : {}) }),
+      // Whether translation runs here, so the Library shows "not set up" before anyone picks a language.
+      ...(t ? { canTranslate: await translationAvailable() } : {}),
       ...(!t && recording.transcriptStatus === 'processing' && typeof recording.transcriptProgress === 'number' ? { progress: recording.transcriptProgress } : {}),
       transcript: t && {
         language: t.language,
@@ -80,7 +83,7 @@ export const translateRecordingTranscript = async (req: Request, res: Response):
     if (language === t.language) { res.status(400).json({ success: false, message: 'That is the language it was spoken in' }); return; }
 
     // The service hands back the original text when it is down; say so instead.
-    if (!(await TranslationService.checkHealth())) { res.status(503).json({ success: false, message: 'Translation is not available right now. Try again in a few minutes.' }); return; }
+    if (!(await TranslationService.checkHealth())) { res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'Translation is not set up on this server.' }); return; }
     const text = await TranslationService.translateText(t.fullText, language, t.language || 'en');
 
     const entry = { language, fullText: text, translatedAt: new Date() };

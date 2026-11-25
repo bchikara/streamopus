@@ -97,7 +97,8 @@ export const translateAudioTrack = async (req: Request, res: Response): Promise<
 
     await recording.save();
 
-    await audioTranslationQueue.add({ recordingId, targetLanguage, voiceId, trackId });
+    // The job fills the track it was given: the existing one when this language and voice were made before.
+    await audioTranslationQueue.add({ recordingId, targetLanguage, voiceId, trackId: actualTrackId });
 
     const { QueueManagementService } = await import('../services/queueManagementService');
     await QueueManagementService.broadcastQueuePositions();

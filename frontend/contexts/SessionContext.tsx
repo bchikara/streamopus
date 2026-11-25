@@ -100,15 +100,6 @@ interface SessionContextType {
   deleteSession: (id: string) => Promise<void>;
   refetchSessions: () => Promise<void>;
 
-  createSessionModalOpen: boolean;
-  setCreateSessionModalOpen: (open: boolean) => void;
-
-  editSessionModalOpen: boolean;
-  setEditSessionModalOpen: (open: boolean) => void;
-
-  sessionDetailsModalOpen: boolean;
-  setSessionDetailsModalOpen: (open: boolean) => void;
-
   projectIdForSession: string | null;
   setProjectIdForSession: (id: string | null) => void;
 
@@ -188,9 +179,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
-  const [createSessionModalOpen, setCreateSessionModalOpen] = useState(false);
-  const [editSessionModalOpen, setEditSessionModalOpen] = useState(false);
-  const [sessionDetailsModalOpen, setSessionDetailsModalOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'live' | 'completed' | 'cancelled'>('all');
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'status'>('date');
   const [projectIdForSession, setProjectIdForSession] = useState<string | null>(null);
@@ -327,12 +315,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     updateSession,
     deleteSession,
     refetchSessions,
-    createSessionModalOpen,
-    setCreateSessionModalOpen,
-    editSessionModalOpen,
-    setEditSessionModalOpen,
-    sessionDetailsModalOpen,
-    setSessionDetailsModalOpen,
     projectIdForSession,
     setProjectIdForSession,
     statusFilter,

@@ -107,7 +107,8 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
 export function LibraryPage() {
   const params = useSearchParams();
   const { data, failed, reload, q: libQ } = useLibrary();
-  const [adding, setAdding] = useState(false);
+  // `?add=1` opens Add recordings (old show-page upload links land here: lib/nav/oldRoutes.ts).
+  const [adding, setAdding] = useState(params.get('add') === '1');
   const [show, setShow] = useState<string | null>(params.get('show'));
   const [q, setQ] = useState('');
   const [view, setView] = useState<'list' | 'grid'>('list');
