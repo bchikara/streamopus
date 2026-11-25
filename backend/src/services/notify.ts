@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
 import { env } from '../config/env';
-import { Notification, type INotification, type NotificationKind } from '../models/Notification';
+import { EMAIL_BY_DEFAULT, Notification, type INotification, type NotificationKind } from '../models/Notification';
 import User from '../models/User';
 import { sendEmail } from './emailService';
 import { esc } from './inviteEmail';
@@ -35,9 +35,17 @@ export function viewOf(n: Pick<INotification, 'kind' | 'title' | 'body' | 'link'
   };
 }
 
-/** Mail can go out only when the server has an account to send from. */
+/** Mail can go out only when the server has an account to send from, or writes to the local outbox (EMAIL_MODE=outbox). */
 export function emailConfigured(): boolean {
-  return Boolean(env.EMAIL_USER && env.EMAIL_APP_PASSWORD);
+  return env.EMAIL_MODE === 'outbox' || Boolean(env.EMAIL_USER && env.EMAIL_APP_PASSWORD);
+}
+
+export interface EmailPrefs { email?: string[]; emailOff?: string[] }
+
+/** Does this person want `kind` by email? Most kinds are opt-in; EMAIL_BY_DEFAULT kinds are opt-out. */
+export function wantsEmail(prefs: EmailPrefs | undefined, kind: NotificationKind): boolean {
+  if (EMAIL_BY_DEFAULT.includes(kind)) return !(prefs?.emailOff ?? []).includes(kind);
+  return (prefs?.email ?? []).includes(kind);
 }
 
 const clip = (v: string | undefined, max: number) => (v ? v.slice(0, max) : undefined);
@@ -62,8 +70,8 @@ export async function storeNotification(userId: string, kind: NotificationKind, 
 
 async function maybeEmail(userId: string, n: INotification): Promise<void> {
   if (!emailConfigured()) return;
-  const user = await User.findById(userId).select('email provider notificationPrefs').lean<{ email?: string; provider?: string; notificationPrefs?: { email?: string[] } }>();
-  if (!user?.email || user.provider === 'guest' || !user.notificationPrefs?.email?.includes(n.kind)) return;
+  const user = await User.findById(userId).select('email provider notificationPrefs').lean<{ email?: string; provider?: string; notificationPrefs?: EmailPrefs }>();
+  if (!user?.email || user.provider === 'guest' || !wantsEmail(user.notificationPrefs, n.kind)) return;
   const url = n.link ? `${env.FRONTEND_URL.split(',')[0].trim()}${n.link}` : undefined;
   const html = `<!doctype html><html><body style="margin:0;background:#F6F7F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#000;padding:24px 12px">
 <div style="max-width:520px;margin:0 auto;background:#fff;border:2px solid #000;border-radius:20px;box-shadow:0 4px 0 0 #000;padding:24px 28px">

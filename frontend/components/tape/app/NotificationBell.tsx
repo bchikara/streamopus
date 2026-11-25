@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Bell, CheckCircle2, Download, FileText, Sparkles, UserPlus } from 'lucide-react';
+import { AlertCircle, AtSign, Bell, CheckCircle2, Download, FileText, MessageSquare, Sparkles, UserPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
 import { logger } from '@/lib/logger';
@@ -29,6 +29,7 @@ const POLL_MS = 60_000;
 const ICONS: Record<NotificationKind, LucideIcon> = {
   export_ready: Download, export_failed: AlertCircle, take_ready: CheckCircle2, upload_failed: AlertCircle,
   transcript_ready: FileText, clips_ready: Sparkles, guest_joined: UserPlus,
+  comment_mention: AtSign, comment_reply: MessageSquare, comment_new: MessageSquare,
 };
 
 export function ago(iso: string, now = Date.now()): string {
