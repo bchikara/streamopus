@@ -12,6 +12,7 @@ import { pickTakeStreams } from '@/lib/recording/takeStreams';
 
 import type { RecordingQualitySettings } from '@/types/recording';
 import { takeOriginFrom } from '@/lib/recording/takeOrigin';
+import { takeStartDecision } from '@/lib/recording/takeTrigger';
 import type { RecordingStartedPayload } from '@/types/studio-events';
 
 interface UseGuestRecordingTriggerOptions {
@@ -25,6 +26,8 @@ interface UseGuestRecordingTriggerOptions {
   localMicStream: MediaStream | null;
   localScreenStream: MediaStream | null;
   onRecordingStateChange: (isRecording: boolean) => void;
+  /** This browser's own recorder started or stopped (the host's REC state follows it, not only the room's). */
+  onLocalRecorderChange?: (recording: boolean) => void;
 }
 
 const DEFAULT_VIDEO_QUALITY = '1080p';
@@ -52,18 +55,20 @@ interface PendingStart {
  *  - `recording-state-sync` recovery response after a (re)join while recording
  *    is already active (emitted in response to `query-recording-state`).
  *
- * Works for every role. The host's own recording is started directly in
- * useHostSession before its `start-recording` emit; when the resulting
- * `recording-started` echo (or a later sync) arrives, the orchestrator's
- * in-progress guard makes it a no-op rather than restarting and dropping the
- * current segment. The same guard makes reconnect/late-join idempotent.
+ * Whoever starts the take (host or producer), everyone on stage records,
+ * the host included (lib/recording/takeTrigger.ts). A host who pressed Record
+ * started locally in useHostSession before its `start-recording` emit, so the
+ * echo is a no-op; a producer's take starts the host's recorder here. The
+ * same guard makes reconnect/late-join idempotent.
  */
 export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOptions): void {
   const {
     socket, role, user, projectIdForSession,
     isCameraOn, isMicOn, localStream, localMicStream, localScreenStream,
-    onRecordingStateChange,
+    onRecordingStateChange, onLocalRecorderChange,
   } = options;
+  const localChange = useRef(onLocalRecorderChange);
+  localChange.current = onLocalRecorderChange;
 
   // Start (or resume) local recording from a recording-start/sync payload.
   // Idempotent: skips if already recording the same recordingId.
@@ -74,13 +79,15 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
     takeOrigin?: number,
   ): Promise<boolean> => {
     // The take being recorded now (earlier takes may still be uploading or recovering; they never block a new one).
-    if (recordingOrchestrator.getCurrentRecordingId()) {
-      if (recordingOrchestrator.getCurrentRecordingId() === recordingId) {
+    const capturing = recordingOrchestrator.getRecordingTakeId();
+    if (capturing) {
+      if (capturing === recordingId) {
         // Already recording this exact recording — don't restart and lose the segment.
+        localChange.current?.(true);
         return true;
       }
       logger.warn('[Recording] sync for a different recordingId while active — ignoring to avoid restart', {
-        active: recordingOrchestrator.getCurrentRecordingId(), incoming: recordingId,
+        active: capturing, incoming: recordingId,
       });
       return true;
     }
@@ -124,9 +131,11 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
         qualitySettings,
         takeOrigin,
       });
+      localChange.current?.(recordingOrchestrator.getRecordingTakeId() === recordingId);
       return true;
     } catch (err) {
       logger.error('[Recording] start failed', err as Error);
+      localChange.current?.(false);
       return true;
     }
   }, [user, projectIdForSession, isCameraOn, isMicOn, localStream, localMicStream, localScreenStream]);
@@ -161,10 +170,10 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
     const onRecordingStarted = async (data: RecordingStartedPayload) => {
       roomRecordingRef.current = true;
       onRecordingStateChange(true);
-      // The host already started locally in useHostSession; for the host this
-      // echo is a no-op via the orchestrator guard. Guests on stage start here.
       if (typeof data.audioOnly === 'boolean') recordingModeStore.set(data.audioOnly);
-      if (role === 'host' || !onStageNow()) return;
+      const decision = takeStartDecision({ role, onStage: onStageNow(), recordingTakeId: recordingOrchestrator.getRecordingTakeId(), takeId: data.recordingId });
+      if (decision === 'already-recording') localChange.current?.(true);
+      if (decision !== 'start') return;
       await startLocalRecording(data.recordingId, data.sessionId, data.recommendedQuality);
     };
 
@@ -190,8 +199,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       if (!data.recordingInProgress || !data.recordingId) return;
       roomRecordingRef.current = true;
       onRecordingStateChange(true);
-      if (role !== 'host' && !onStageNow()) return;
-      if (recordingOrchestrator.getCurrentRecordingId() === data.recordingId) return;
+      if (takeStartDecision({ role, onStage: onStageNow(), recordingTakeId: recordingOrchestrator.getRecordingTakeId(), takeId: data.recordingId }) !== 'start') return;
       pendingRef.current = { recordingId: data.recordingId, sessionId: data.sessionId, quality: data.recommendedQuality, origin: takeOriginFrom(data), since: Date.now() };
       setPendingTick((t) => t + 1);
       setTimeout(() => setPendingTick((t) => t + 1), MEDIA_WAIT_MS + 50);
@@ -201,6 +209,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       roomRecordingRef.current = false;
       pendingRef.current = null;
       onRecordingStateChange(false);
+      localChange.current?.(false);
       recordingOrchestrator.stop().catch((err) =>
         logger.error('[Recording] stop failed', err as Error),
       );
@@ -229,7 +238,8 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       wasOn = on;
       const sessionId = stageStore.get().state?.sessionId;
       if (on && roomRecordingRef.current && sessionId) socket.emit('query-recording-state', { sessionId });
-      if (!on && recordingOrchestrator.isRecording()) {
+      if (!on && recordingOrchestrator.getRecordingTakeId()) {
+        localChange.current?.(false);
         recordingOrchestrator.stop().catch((err) => logger.error('[Recording] stop on backstage failed', err as Error));
       }
     });

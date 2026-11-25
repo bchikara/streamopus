@@ -12,6 +12,8 @@ interface ChatContextType {
   prependMessages: (sessionId: string, messages: ChatMessage[]) => void;
   updateMessage: (sessionId: string, messageId: string, updates: Partial<ChatMessage>) => void;
   clearSessionMessages: (sessionId: string) => void;
+  /** Adds messages missed while disconnected: one copy per id, in time order. */
+  mergeMessages: (sessionId: string, messages: ChatMessage[]) => void;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
@@ -49,6 +51,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     }));
   };
 
+  const mergeMessages = (sessionId: string, messages: ChatMessage[]) => {
+    setAllSessionMessages((prev) => {
+      const byId = new Map((prev[sessionId] || []).map((m) => [m.id, m]));
+      messages.forEach((m) => byId.set(m.id, { ...byId.get(m.id), ...m }));
+      return { ...prev, [sessionId]: Array.from(byId.values()).sort((a, b) => a.timestamp - b.timestamp) };
+    });
+  };
+
   const clearSessionMessages = (sessionId: string) => {
     setAllSessionMessages((prev) => {
       const newState = { ...prev };
@@ -66,6 +76,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         prependMessages,
         updateMessage,
         clearSessionMessages,
+        mergeMessages,
       }}
     >
       {children}

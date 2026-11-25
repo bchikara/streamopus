@@ -190,12 +190,13 @@ const activeShows = new Map<string, ShowState>();
 /**
  * The stream renderer (LiveKit egress template) has no Cue account, so it
  * learns who is on stage from the room's metadata. Mirroring the stage here is
- * what keeps backstage guests and producers out of the stream.
+ * what keeps backstage guests and producers out of the stream. Private talks
+ * go too: whoever started one is off air (frontend lib/studio/routing.ts heardOnAir).
  */
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
     const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND, show: activeShows.get(state.sessionId) ?? null, at: Date.now() }));
+    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify({ v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks, scene: activeScenes.get(state.sessionId) ?? null, brand: activeBrands.get(state.sessionId) ?? DEFAULT_BRAND, show: activeShows.get(state.sessionId) ?? null, talks: state.talks, at: Date.now() }));
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });

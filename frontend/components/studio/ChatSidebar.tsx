@@ -10,6 +10,7 @@ import { Sheet } from '@/components/cue/Sheet';
 import { useChatContext } from '@/contexts/ChatContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { ChatMessage } from '@/types/chat';
+import { useChatResync } from '@/hooks/useChatResync';
 
 export type { ChatMessage } from '@/types/chat';
 
@@ -48,7 +49,9 @@ export default function ChatSidebar({
   canSend = true,
   quick = QUICK,
 }: ChatSidebarProps) {
-  const { sessionMessages, setSessionMessages, appendMessage, prependMessages, updateMessage } = useChatContext();
+  const { sessionMessages, setSessionMessages, appendMessage, prependMessages, updateMessage, mergeMessages } = useChatContext();
+  // The socket came back (hooks/useStudioSocketRejoin.ts): the next loaded page is the latest backlog, merged in.
+  const resyncingRef = useChatResync(socket, sessionId, MESSAGES_PER_PAGE);
   const { showToast } = useToast();
 
   // Get messages for current session from context
@@ -240,6 +243,11 @@ export default function ChatSidebar({
 
     // Handle loaded messages (pagination)
     const handleMessagesLoaded = (data: { messages: ChatMessage[]; hasMore: boolean }) => {
+      if (resyncingRef.current) {
+        resyncingRef.current = false;
+        mergeMessages(sessionId, data.messages);
+        return;
+      }
 
       if (isLoadingMore) {
         // Mark this as a pagination update to prevent auto-scroll
@@ -329,7 +337,7 @@ export default function ChatSidebar({
         clearTimeout(scrollTimeoutRef.current);
       }
     };
-  }, [socket, currentUserId, isLoadingMore, sessionId, appendMessage, prependMessages, setSessionMessages, updateMessage, sessionMessages, messages.length, showToast]);
+  }, [socket, currentUserId, isLoadingMore, sessionId, appendMessage, prependMessages, setSessionMessages, updateMessage, mergeMessages, resyncingRef, sessionMessages, messages.length, showToast]);
 
   // Handle scroll to load more messages
   const handleScroll = () => {

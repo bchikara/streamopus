@@ -4,13 +4,13 @@ import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
 import { openStreamRun, refuseStream, settleStreams } from '../services/usage';
-import { isTestStreamUrl } from './testStreamController';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
 import { guestSources } from '../services/guestPermissions';
 import { guestCanOf } from '../services/stageState';
 import { guestLiveView } from '../services/liveView';
+import { listLiveStreams, pushLiveState } from '../services/liveStreams';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -108,7 +108,11 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     await openStreamRun(info.egressId, room, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
-    if (io) await broadcastStage(io, room).catch(() => undefined);
+    if (io) {
+      await broadcastStage(io, room).catch(() => undefined);
+      // Everyone's live chip and the Go live panel (also a producer's, or after a refresh) learn it now, not at the next poll.
+      void pushLiveState(io, room);
+    }
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);
@@ -121,22 +125,28 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
  * session the caller runs; otherwise anyone holding an id could end someone's
  * stream or copy it to their own server.
  */
-async function egressYouRun(egressId: unknown, userId: string | undefined): Promise<boolean> {
-  if (typeof egressId !== 'string' || !egressId) return false;
+/** The session (room) the egress streams, when the caller runs it; null otherwise. */
+async function egressYouRun(egressId: unknown, userId: string | undefined): Promise<string | null> {
+  if (typeof egressId !== 'string' || !egressId) return null;
   const { EgressClient } = await import('livekit-server-sdk');
   const { apiKey, apiSecret, host } = livekitConfig();
   const [info] = await new EgressClient(host, apiKey, apiSecret).listEgress({ egressId }).catch(() => []);
-  if (!info?.roomName) return false;
+  if (!info?.roomName) return null;
   const access = await findSessionRole(info.roomName, userId);
-  return access?.role === 'host' || access?.role === 'producer';
+  return access?.role === 'host' || access?.role === 'producer' ? info.roomName : null;
+}
+
+function pushLive(room: string): void {
+  const io = getIOSafe();
+  if (io) void pushLiveState(io, room);
 }
 
 export const stopEgress = async (req: Request, res: Response): Promise<void> => {
   try {
     const { EgressClient } = await import('livekit-server-sdk');
     const { egressId } = req.body as { egressId: string };
-
-    if (!(await egressYouRun(egressId, req.user?.userId))) {
+    const room = await egressYouRun(egressId, req.user?.userId);
+    if (!room) {
       res.status(403).json({ error: 'Only the host or a producer of this session can change its stream' });
       return;
     }
@@ -147,6 +157,7 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     const info = await egressClient.stopEgress(egressId);
     void settleStreams().catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
+    pushLive(room);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress stop failed', error as Error);
@@ -162,8 +173,8 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
       addUrls?: string[];
       removeUrls?: string[];
     };
-
-    if (!(await egressYouRun(egressId, req.user?.userId))) {
+    const room = await egressYouRun(egressId, req.user?.userId);
+    if (!room) {
       res.status(403).json({ error: 'Only the host or a producer of this session can change its stream' });
       return;
     }
@@ -178,6 +189,7 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
 
     const info = await egressClient.updateStream(egressId, addUrls, removeUrls);
     logger.info('LiveKit egress updated', { egressId, added: addUrls.length, removed: removeUrls.length });
+    pushLive(room);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress update failed', error as Error);
@@ -187,49 +199,18 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
 
 /**
  * GET /api/livekit/egress/list?roomName= — what is actually going out from this
- * session right now, for the studio's honest live chip (host and producers only).
- * A compact summary: raw EgressInfo carries BigInt fields that JSON cannot hold.
+ * session right now (services/liveStreams.ts), for the studio's honest live chip
+ * and the Go live panel. A compact summary: raw EgressInfo carries BigInt fields that JSON cannot hold.
  */
-/** Does the egress worker behind this stream still answer? A timeout or "unavailable" means it is gone. */
-async function workerAnswers(client: { updateStream: (id: string, add: string[], remove: string[]) => Promise<unknown> }, egressId: string): Promise<boolean> {
-  const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 2500));
-  try {
-    const result = await Promise.race([client.updateStream(egressId, [], []).then(() => 'ok' as const), timeout]);
-    return result === 'ok';
-  } catch (error) {
-    const status = (error as { status?: number }).status;
-    return status !== 503 && status !== 408;
-  }
-}
-
-/** StreamInfo_Status.FAILED in @livekit/protocol (not re-exported by the server SDK). */
-const STREAM_FAILED = 2;
-
 export const listEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { EgressClient, EgressStatus } = await import('livekit-server-sdk');
     const roomName = String((req.query as { roomName?: string }).roomName ?? '');
     const access = await findSessionRole(roomName, req.user?.userId);
     if (!access) {
       res.status(403).json({ error: 'You are not on this session' });
       return;
     }
-    const { apiKey, apiSecret, host } = livekitConfig();
-    const client = new EgressClient(host, apiKey, apiSecret);
-    // A private test (testStreamController) is not going out to anyone: never count it as live.
-    const list = (await client.listEgress({ roomName, active: true }))
-      .filter((e) => e.streamResults.length > 0 && !e.streamResults.every((r) => isTestStreamUrl(r.url)));
-    // LiveKit can keep an egress "active" after its worker died (seen: 8 h after a restart), which would make the
-    // studio say Live with nothing going out. Only a stream whose worker answers counts (a no-op update).
-    const reachable = await Promise.all(list.map((e) => workerAnswers(client, e.egressId)));
-    const streams = list
-      .map((e, i) => ({
-        egressId: e.egressId,
-        active: e.status === EgressStatus.EGRESS_ACTIVE && reachable[i],
-        destinations: e.streamResults.length,
-        failing: e.streamResults.filter((r) => Number(r.status) === STREAM_FAILED).length,
-        error: e.error || undefined,
-      }));
+    const streams = await listLiveStreams(roomName);
     // Guests learn only whether the show is live (services/liveView.ts); stream details stay with the crew.
     if (access.role !== 'host' && access.role !== 'producer') { res.json(guestLiveView(streams)); return; }
     res.json({ streams });

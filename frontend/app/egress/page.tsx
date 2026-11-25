@@ -23,12 +23,17 @@ function Audio({ stream, volume = 1 }: { stream: MediaStream; volume?: number })
   return <audio ref={ref} autoPlay />;
 }
 
-/** Sound from the host's scene sources that the live scene uses, at the mixer's volume. */
-function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>): Array<{ key: string; stream: MediaStream; volume: number }> {
+/**
+ * Sound from the host's scene sources that the live scene uses, at the mixer's volume.
+ * While the host talks privately their microphones (audio sources, a camera's own mic) are off air too;
+ * computer and screen sound keep playing.
+ */
+function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>, hostOffAir: boolean): Array<{ key: string; stream: MediaStream; volume: number }> {
   if (!scene) return [];
   const seen = new Set<string>();
   return scene.layers.flatMap((l) => {
     if (!l.visible || l.muted) return [];
+    if (hostOffAir && (l.type === 'audio' || l.type === 'camera')) return [];
     const k = sourceKey(l);
     // Sound-only sources publish under their key; a picture's own sound under <key>:audio.
     const key = !k ? null : l.type === 'audio' || l.type === 'desktop' ? k : l.type === 'display' ? (l.props.audio ? `${k}:audio` : null) : l.type === 'camera' && l.props.audioDeviceId ? `${k}:audio` : null;
@@ -64,7 +69,7 @@ function Template() {
         <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} />
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
-      {sceneSound(view.scene, view.sources.audio).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
+      {sceneSound(view.scene, view.sources.audio, view.hostOffAir).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
     </main>
   );
 }

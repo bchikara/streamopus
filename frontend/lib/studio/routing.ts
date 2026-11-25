@@ -69,3 +69,12 @@ export function canSee(state: StageState, viewer: string, subject: string): bool
   if (place === 'backstage') return runsShow(state, viewer);
   return false;
 }
+
+/**
+ * Is `speaker` heard in the stream (live or the program recording)? The stream
+ * is a listener nobody talks with, so a host in a private talk is off air even
+ * though they stay on stage; the person they talk with keeps their usual place.
+ */
+export function heardOnAir(state: Pick<StageState, 'stage' | 'talks'>, speaker: string): boolean {
+  return state.stage.includes(speaker) && !state.talks.some((t) => t.by === speaker);
+}

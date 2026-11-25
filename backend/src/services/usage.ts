@@ -109,9 +109,10 @@ export async function openStreamRun(egressId: string, sessionId: string, hostId:
  * their time. An egress LiveKit no longer knows is closed at the last time it
  * was seen running, so time is never over-counted.
  */
-export async function settleStreams(): Promise<void> {
+export async function settleStreams(): Promise<string[]> {
   const open = await StreamRun.find({ endedAt: { $exists: false } }).limit(200);
-  if (!open.length) return;
+  const ended = new Set<string>();
+  if (!open.length) return [];
   const { EgressClient } = await import('livekit-server-sdk');
   const { host, apiKey, apiSecret } = livekitConfig();
   const client = new EgressClient(host, apiKey, apiSecret);
@@ -126,14 +127,19 @@ export async function settleStreams(): Promise<void> {
       run.endedAt = end;
       await run.save();
       await addStreamSeconds(String(run.userId), (end.getTime() - run.startedAt.getTime()) / 1000);
+      ended.add(String(run.sessionId));
     } catch (e) {
       logger.warn('Stream usage settle failed', { egressId: run.egressId, error: (e as Error).message });
     }
   }
+  return [...ended];
 }
 
-export function startStreamUsage(): void {
-  const tick = () => void settleStreams().catch((e: Error) => logger.warn('Stream usage tick failed', { error: e.message }));
+/** `onEnded` hears the sessions whose stream ended on its own (failed, dropped), so the room can be told. */
+export function startStreamUsage(onEnded?: (sessionIds: string[]) => void): void {
+  const tick = () => void settleStreams()
+    .then((ids) => { if (ids.length) onEnded?.(ids); })
+    .catch((e: Error) => logger.warn('Stream usage tick failed', { error: e.message }));
   setInterval(tick, 2 * 60_000);
   tick();
 }

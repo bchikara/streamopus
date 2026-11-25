@@ -64,6 +64,17 @@ function currentUserId(): string | null {
   }
 }
 
+/**
+ * End-to-end tests drop only the socket (e2e/studio-p0-bugs.spec.ts) through
+ * window.__cueSocket: in development, or when the test set localStorage
+ * `cue:e2e-hooks` = '1' before the page loaded.
+ */
+function exposeForTests(s: Socket): void {
+  let wanted = process.env.NODE_ENV !== 'production';
+  try { wanted = wanted || localStorage.getItem('cue:e2e-hooks') === '1'; } catch { /* storage blocked: no hook */ }
+  if (wanted) (window as unknown as { __cueSocket?: Socket }).__cueSocket = s;
+}
+
 interface SocketContextValue {
   socket: Socket | null;
   isConnected: boolean;
@@ -161,6 +172,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     });
 
     setSocket(socketInstance);
+    exposeForTests(socketInstance);
 
     // Connect now if a token already exists (page refresh while signed in);
     // otherwise wait for sign-in to dispatch auth-token-changed.

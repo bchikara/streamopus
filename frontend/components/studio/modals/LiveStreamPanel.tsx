@@ -10,6 +10,8 @@ import { SetupPicker, type SetupDestinationFull } from './SetupPicker';
 import { GoLiveChecks, type PreflightInput } from './GoLiveChecks';
 import { TestStream } from './TestStream';
 import { apiOrigin } from '@/lib/api-config';
+import { endedStreams, liveFromServer, runningStreams, type ServerRow, type ServerStream } from '@/lib/studio/liveState';
+import { useServerLive } from './useServerLive';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -31,6 +33,19 @@ interface Destination {
   status: StreamStatus;
   enabled: boolean;
   error?: string;
+  /** Read back from a stream already running (refresh, producer): its key stays on the server, so it can only be stopped. */
+  fromServer?: boolean;
+}
+
+const PRESETS: Record<string, string> = Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, v.rtmpUrl]));
+
+function serverDestination(row: ServerRow, i: number): Destination {
+  const platform: Platform = row.platform in PLATFORMS ? (row.platform as Platform) : 'custom';
+  return {
+    id: `server-${row.egressId}-${i}`, platform, format: row.format,
+    label: platform === 'custom' ? row.host || 'Custom RTMP' : PLATFORMS[platform].label,
+    rtmpUrl: '', streamKey: '', status: row.status, enabled: true, fromServer: true,
+  };
 }
 
 interface LiveStreamPanelProps {
@@ -92,6 +107,32 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
   const egressIdRef = useRef<Partial<Record<Format, string>>>({});
 
   const effectiveRoom = roomName || sessionId || 'default-room';
+
+  // The running stream comes from the server, not this dialog's memory (lib/studio/liveState.ts).
+  const seenRef = useRef<Set<string>>(new Set());
+  const handleServerStreams = useCallback((streams: ServerStream[]) => {
+    const running = runningStreams(streams);
+    running.forEach((s) => seenRef.current.add(s.egressId));
+    const local = Object.values(egressIdRef.current).filter((x): x is string => Boolean(x));
+    if (!local.length) {
+      const live = liveFromServer(streams, PRESETS);
+      if (!live.streaming) return;
+      egressIdRef.current = live.egressIds;
+      setIsStreaming(true);
+      setDestinations(live.rows.map(serverDestination));
+      return;
+    }
+    const ended = endedStreams(local, seenRef.current, running.map((s) => s.egressId));
+    if (!ended.length) return;
+    const formats = (Object.keys(egressIdRef.current) as Format[]).filter((f) => ended.includes(egressIdRef.current[f] ?? ''));
+    formats.forEach((f) => { delete egressIdRef.current[f]; });
+    setDestinations((prev) => prev.filter((d) => !(d.fromServer && formats.includes(d.format))).map((d) => (formats.includes(d.format) ? { ...d, status: 'idle' as StreamStatus } : d)));
+    if (!Object.keys(egressIdRef.current).length) {
+      setIsStreaming(false);
+      setGlobalError('The stream has ended.');
+    }
+  }, []);
+  useServerLive({ isOpen, room: effectiveRoom, onStreams: handleServerStreams });
 
   // Seed the panel with the platforms the host already chose at schedule time.
   // Session.streamDestinations is a list of platform names (no stream keys are
@@ -224,14 +265,14 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     } finally {
       egressIdRef.current = {};
       setIsStreaming(false);
-      setDestinations(prev => prev.map(d => ({ ...d, status: 'idle', error: undefined })));
+      setDestinations(prev => prev.filter(d => !d.fromServer).map(d => ({ ...d, status: 'idle', error: undefined })));
     }
   };
 
   // ─── Toggle single destination (while live — add/remove from egress) ───────
   const handleToggle = async (id: string) => {
     const dest = destinations.find(d => d.id === id);
-    if (!dest) return;
+    if (!dest || dest.fromServer) return;
 
     // Can't enable a destination that has no stream key (e.g. a seeded row).
     if (!dest.enabled && !dest.streamKey.trim() && dest.platform !== 'custom') {
@@ -365,7 +406,7 @@ function Switch({ on, onClick, disabled, label }: { on: boolean; onClick: () => 
 
 function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAddKey }: { dest: Destination; isStreaming: boolean; onToggle: () => void; onRemove: () => void; onFormat: () => void; onAddKey: () => void }) {
   const Icon = PLATFORMS[dest.platform].icon;
-  const needsKey = !dest.streamKey.trim() && dest.platform !== 'custom';
+  const needsKey = !dest.fromServer && !dest.streamKey.trim() && dest.platform !== 'custom';
   const status = dest.status === 'connecting' ? <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Connecting</span>
     : dest.status === 'live' ? <span className="font-semibold text-[#C42A14]">Live</span>
     : dest.status === 'error' ? <span className="text-[#C42A14]">{dest.error || 'Could not connect'}</span>
@@ -383,7 +424,7 @@ function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAdd
       </div>
       {needsKey
         ? <button type="button" onClick={onAddKey} disabled={isStreaming} className="rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-40">Add key</button>
-        : <Switch on={dest.enabled} onClick={onToggle} disabled={dest.status === 'connecting'} label={`Stream to ${dest.label}`} />}
+        : <Switch on={dest.enabled} onClick={onToggle} disabled={dest.status === 'connecting' || dest.fromServer} label={`Stream to ${dest.label}`} />}
       {!isStreaming && <button type="button" onClick={onRemove} aria-label={`Remove ${dest.label}`} className="grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black"><Trash2 className="h-4 w-4" /></button>}
     </li>
   );

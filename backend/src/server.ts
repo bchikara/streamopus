@@ -4,6 +4,7 @@ import { env } from './config/env';
 
 import { startInviteReminders } from './services/inviteReminders';
 import { startStreamUsage } from './services/usage';
+import { pushLiveState } from './services/liveStreams';
 import { healthReport } from './services/healthChecks';
 import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
@@ -23,7 +24,7 @@ import { protect } from './middleware/authMiddleware';
 import { errorHandler, notFound } from './middleware/errorHandler';
 import { requestLogger, requestId, securityHeaders } from './middleware/logger';
 import { isAllowedOrigin, rejectCrossSite } from './middleware/origin';
-import { initializeSocket } from './services/socketService';
+import { getIOSafe, initializeSocket } from './services/socketService';
 import { serverAdapter as bullBoardAdapter } from './config/bullBoard';
 
 import authRoutes from './routes/authRoutes';
@@ -203,7 +204,8 @@ startServer()
   .then(async (server) => {
     await recoverTranscripts().catch((e: Error) => logger.error('Transcript recovery failed', { error: e.message }));
     startInviteReminders();
-    startStreamUsage();
+    // A stream that fails or drops between polls reaches every studio's live chip and Go live panel.
+    startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
     startExportRecovery();
     void startDailyBackup().catch((e: Error) => logger.error('Backup schedule failed', e));
     server.listen(PORT, () => {

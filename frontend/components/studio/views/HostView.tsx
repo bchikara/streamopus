@@ -18,6 +18,7 @@ import { ProgramStage } from '@/components/stage/ProgramStage';
 import { SlideControls } from '@/components/stage/SlideControls';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
+import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useGoLiveRequest } from '@/components/studio/backstage/useGoLiveRequest';
 import { MediaSidebar } from '@/components/studio/sidebars';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
@@ -165,6 +166,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showInvitePeople, setShowInvitePeople] = useState(false);
   const [showStudioSettings, setShowStudioSettings] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
+  // A host's private talk while live is allowed but kept off the stream (egress page mutes them); tell the host so.
+  const hostTalkLive = useLiveStatus(sessionId, isHost && Boolean(backstage.talk?.mine)).live;
   const requestedSetup = useGoLiveRequest({ socket, isHost, hostId: backstage.hostId, liveSetupId: backstage.liveScene?.setupId, sessionId, onOpenGoLive: () => setShowLiveStreamPanel(true) });
   const [showInviteCard, setShowInviteCard] = useState(true);
   // One panel slot on the right: opening one closes the other.
@@ -252,7 +255,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 view={stageView}
                 onView={setStageView}
                 pending={liveScene?.pending ? { onSend: () => socket?.emit('scene:publish', { sessionId }) } : undefined}
-                talk={backstage.talk?.mine ? { name: backstage.talk.name, onEnd: backstage.endTalk } : undefined}
+                talk={backstage.talk?.mine ? { name: backstage.talk.name, onEnd: backstage.endTalk, offAir: isHost && hostTalkLive } : undefined}
                 self={isProducer ? <ProducerSelf name={myName} stream={localStream} micStream={localMicStream} cameraOn={isCameraOn} micOn={isMicOn} /> : undefined}
               />
             )}
