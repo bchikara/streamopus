@@ -32,7 +32,7 @@ const full: StageState = {
   scene: { setupId: 'setup-secret', setupName: 'Secret setup', sceneId: 'a', scenes: [scene('a'), scene('b'), scene('c')], active: scene('a'), brand, pending: true, chosen: true },
   guestCan: { screen: true, chat: false, unmute: false },
   mayUnmute: [sam, ana],
-  show: { ...DEFAULT_SHOW, ticker: { on: false, text: 'Draft ticker nobody should see' }, goal: { on: false, label: 'Secret goal', current: 3, target: 9 }, lowerThird: { id: 'lt', title: 'Prepared title', subtitle: 'x', seconds: 8, until: null, on: false }, lastMoment: 'Draft moment' },
+  show: { ...DEFAULT_SHOW, ticker: { on: false, text: 'Draft ticker nobody should see', at: 0 }, goal: { on: false, label: 'Secret goal', current: 3, target: 9, at: 0 }, lowerThird: { id: 'lt', title: 'Prepared title', subtitle: 'x', seconds: 8, until: null, on: false, shownAt: 0, hiddenAt: null }, lastMoment: 'Draft moment' },
   serverNow: 1000,
   next: { setupId: 'setup-secret', sceneId: 'b', by: pat, byName: 'Yash Lineup', at: 900 },
   needConsent: [sam, ana],
@@ -66,8 +66,12 @@ check(a.talkback.some((t) => t.by === 'p-2') && !a.talkback.some((t) => t.to ===
 // Pure helpers.
 check(talksFor([{ by: 'x', with: 'y' }], 'z')[0].with === '', 'talksFor hides partners');
 check(guestTalkback([{ by: 'g', to: 'all', on: true }], 'g').length === 0, 'a guest never gets their own entry');
-const shown = onAirShow({ ...DEFAULT_SHOW, ticker: { on: true, text: 'Live now' }, goal: { on: true, label: 'Subs', current: 1, target: 2 } });
+const shown = onAirShow({ ...DEFAULT_SHOW, ticker: { on: true, text: 'Live now', at: 0 }, goal: { on: true, label: 'Subs', current: 1, target: 2, at: 0 } });
 check(shown.ticker.text === 'Live now' && shown.goal.label === 'Subs', 'on-air graphics keep their text');
+// Taken off air at 10 000: kept while its out animation can still play (5 s), then blanked.
+const leaving = { ...DEFAULT_SHOW, ticker: { on: false, text: 'Bye', at: 10_000 }, lowerThird: { id: 'lt', title: 'Ada', subtitle: '', seconds: 0, until: null, on: false, shownAt: 9000, hiddenAt: 10_000 } };
+check(onAirShow(leaving, 12_000).ticker.text === 'Bye' && onAirShow(leaving, 12_000).lowerThird?.title === 'Ada', 'a graphic just taken off keeps its text for the out animation');
+check(onAirShow(leaving, 15_001).ticker.text === '' && onAirShow(leaving, 15_001).lowerThird === null, 'and loses it once the out animation is over');
 
 // Room metadata (renderer; every participant can read it).
 const meta = roomMirror(full, full.scene?.active ?? null, brand);

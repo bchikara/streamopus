@@ -105,6 +105,34 @@ s = act(s, { type: 'clean', on: false }, T0);
 t('clean feed off keeps the rest', !s.clean && s.ticker.on && s.goal.label === 'Subs');
 t('every write bumps rev', s.rev === 7);
 
+// Animation timing (frontend lib/stage/motion.ts): when each graphic came on and went off, on the server clock.
+let m = { ...DEFAULT_SHOW };
+m = act(m, { type: 'lowerThird', title: 'Ada', seconds: 0 }, 1000);
+t('a fired lower third records when it came on', m.lowerThird?.shownAt === 1000 && m.lowerThird.hiddenAt === null);
+m = act(m, { type: 'lowerThirdHide' }, 4000);
+t('taking it down records when it left', m.lowerThird?.hiddenAt === 4000 && !m.lowerThird.on);
+m = act(m, { type: 'lowerThird', title: 'Bo', seconds: 2 }, 5000);
+m = act(m, { type: 'lowerThirdHide' }, 9000);
+t('one that already hid itself keeps its own leaving time', m.lowerThird?.hiddenAt === 7000);
+m = act(m, { type: 'ticker', on: true, text: 'Hi' }, 100);
+m = act(m, { type: 'ticker', text: 'Hello' }, 200);
+t('ticker stamped when it comes on, not when its text changes', m.ticker.at === 100);
+m = act(m, { type: 'goal', on: true }, 300);
+m = act(m, { type: 'goal', delta: 1 }, 400);
+t('goal stamped only on on/off', m.goal.at === 300);
+m = act(m, { type: 'countdown', op: 'start' }, 500);
+m = act(m, { type: 'countdown', op: 'pause' }, 600);
+t('countdown stamped when it leaves idle, not on pause', m.countdown.at === 500);
+m = act(m, { type: 'countdown', op: 'reset' }, 700);
+t('and again when reset takes it off', m.countdown.at === 700);
+m = act(m, { type: 'layer', id: 'logo', on: false }, 800);
+t('a scene layer taken off air', m.layers.logo?.on === false && m.layers.logo.at === 800);
+m = act(m, { type: 'layer', id: 'logo', on: false }, 900);
+t('repeating the same switch keeps the first time', m.layers.logo.at === 800);
+t('layer ids are checked', !parseShowAction({ type: 'layer', id: 'a b', on: true }).ok && !parseShowAction({ type: 'layer', id: 'x', on: 'yes' }).ok);
+t('stored scene time is ignored (filled from the session)', normalizeShow({ ...m, scene: { id: 'z', at: 5 } }).scene.at === 0);
+t('old stored shows read with zero times', normalizeShow({ countdown: {}, goal: { on: true }, ticker: {}, lowerThird: { title: 'X', on: true } }).lowerThird?.shownAt === 0);
+
 // Who may run it
 t('host and producer run the show', canRunShow('host') && canRunShow('producer'));
 t('guests and strangers cannot', !canRunShow('guest') && !canRunShow(null));

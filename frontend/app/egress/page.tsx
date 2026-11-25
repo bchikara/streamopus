@@ -66,7 +66,7 @@ function Template() {
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
       <div className="w-full">
-        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} />
+        <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
       {sceneSound(view.scene, view.sources.audio, view.hostOffAir).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}

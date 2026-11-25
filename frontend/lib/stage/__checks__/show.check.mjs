@@ -48,17 +48,18 @@ t('goal and ticker drawn when on', g.layers.some((l) => l.id === 'show-goal' && 
 const lt = { ...base, lowerThird: { id: 'a1', title: 'Ada', subtitle: 'Guest', seconds: 8, until: T + 8000, on: true } };
 const at = (localNow, off = 0) => applyShow(plain, lt, { now: localNow, offset: off, moment: null }).layers.some((l) => l.id === 'show-lt-a1');
 t('lower third on air before its time', at(T + 7999));
-t('lower third gone after its time', !at(T + 8000));
-t('client clock ahead still hides on time', at(T + 7000 + 7999, -7000) && !at(T + 7000 + 8000, -7000));
+t('lower third plays out from its time', applyShow(plain, lt, { now: T + 8000, offset: 0, moment: null }).layers.find((l) => l.id === 'show-lt-a1')?.props.motionHiddenAt === T + 8000);
+t('lower third gone once its out animation is over', !at(T + 8000 + 5000));
+t('client clock ahead still hides on time', applyShow(plain, lt, { now: T + 7000 + 100, offset: -7000, moment: null }).layers.find((l) => l.id === 'show-lt-a1')?.props.motionHiddenAt === T + 7000 + 8000 && !at(T + 7000 + 8000 + 5000, -7000));
 t('hidden lower third not drawn', !lowerThirdVisible({ ...lt, lowerThird: { ...lt.lowerThird, on: false } }, T));
-t('redraw scheduled at the hide time', nextChange(lt, 0, null, T) === T + 8000 && nextChange(lt, 0, null, T + 9000) === null);
+t('redraw scheduled when the out animation is over', nextChange(lt, 0, null, T) === T + 13000 && nextChange(lt, 0, null, T + 13000) === null);
 
 // Moments from data messages
 const payload = new TextEncoder().encode(JSON.stringify({ kind: 'moment', id: 'm1', text: 'BOSS DOWN', ms: 3000 }));
 const m = readCue(payload, T);
 t('data message read as a moment', m && m.text === 'BOSS DOWN' && m.until === T + 3000);
 t('bad data message ignored', readCue(new TextEncoder().encode('nope'), T) === null && readCue(new TextEncoder().encode('{"kind":"alert"}'), T) === null);
-t('moment drawn until its time', applyShow(plain, null, { now: T + 2999, offset: 0, moment: m }).layers.some((l) => l.props.kind === 'moment') && applyShow(plain, null, { now: T + 3000, offset: 0, moment: m }).layers.length === 1);
+t('moment drawn until its time', applyShow(plain, null, { now: T + 2999, offset: 0, moment: m }).layers.some((l) => l.props.kind === 'moment') && applyShow(plain, null, { now: T + 8000, offset: 0, moment: m }).layers.length === 1);
 
 // Clean feed
 const cleanShow = { ...gt, ...lt, goal: gt.goal, ticker: gt.ticker, clean: true };

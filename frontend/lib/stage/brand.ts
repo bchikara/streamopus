@@ -1,4 +1,5 @@
 import type { Layer } from './scene';
+import type { SocialHandles } from './handles';
 
 /**
  * A brand kit (docs/setups/02 and 05), mirrors backend utils/brandSchema.ts.
@@ -22,6 +23,8 @@ export interface Brand {
   nameTag: NameTagStyle;
   frame: { radius: number; border: number; color: string };
   logo: string;
+  /** The host's social handles (lib/stage/handles.ts), drawn by the Social handles widget. */
+  handles?: SocialHandles;
 }
 
 export const DEFAULT_BRAND: Brand = {
@@ -31,6 +34,7 @@ export const DEFAULT_BRAND: Brand = {
   nameTag: 'bar',
   frame: { radius: 12, border: 0, color: '@accent' },
   logo: '',
+  handles: {},
 };
 
 export const TOKEN_LABEL: Record<ColorToken, string> = { accent: 'Accent', primary: 'Primary', background: 'Background', surface: 'Surface', text: 'Text' };

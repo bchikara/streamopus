@@ -104,7 +104,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
   const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
   activeBrands.set(sessionId, brand);
-  const show = normalizeShow(s.show);
+  // The on-air scene and when it went on air travel with the show, so in animations start together everywhere.
+  const show = { ...normalizeShow(s.show), scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };

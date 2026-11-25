@@ -69,7 +69,8 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     await expect(program.locator('[data-layer^="show-lt-"]')).toContainText('Ada Lovelace', { timeout: 10_000 });
     await expect(egress.locator('[data-layer^="show-lt-"]')).toContainText('Ada Lovelace', { timeout: 10_000 });
     expect(showOf('lowerThird.title')).toBe('"Ada Lovelace"');
-    await expect(egress.locator('[data-layer^="show-lt-"]')).toHaveCount(0, { timeout: 12_000 });
+    // Gone once its out animation (up to 5 s after it hides) has played.
+    await expect(egress.locator('[data-layer^="show-lt-"]')).toHaveCount(0, { timeout: 16_000 });
     await expect(program.locator('[data-layer^="show-lt-"]')).toHaveCount(0);
     // No "Send to air" prompt, and the saved scene is untouched.
     await expect(host.getByRole('button', { name: 'Send to air' })).toHaveCount(0);
@@ -89,7 +90,7 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     await fire.tap();
     await expect(egress.locator('[data-layer^="show-moment-"]')).toContainText(/BOSS DOWN/i, { timeout: 10_000 });
     await expect(program.locator('[data-layer^="show-moment-"]')).toContainText(/BOSS DOWN/i);
-    await expect(egress.locator('[data-layer^="show-moment-"]')).toHaveCount(0, { timeout: 10_000 });
+    await expect(egress.locator('[data-layer^="show-moment-"]')).toHaveCount(0, { timeout: 15_000 });
 
     // Countdown: 2 minutes, start, pause, reset.
     await ppanel.getByLabel('Minutes').fill('2');

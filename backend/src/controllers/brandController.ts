@@ -8,7 +8,7 @@ import { logger } from '../utils/logger';
 
 /** REST for brand kits (owner's own only). Saving a brand updates any live stream that uses it. */
 
-const shape = (b: IBrand) => ({ id: String(b._id), name: b.name, colors: b.colors, fonts: b.fonts, nameTag: b.nameTag, frame: b.frame, logo: b.logo });
+const shape = (b: IBrand) => ({ id: String(b._id), name: b.name, colors: b.colors, fonts: b.fonts, nameTag: b.nameTag, frame: b.frame, logo: b.logo, handles: b.handles ?? {} });
 const mine = (req: Request) => ({ _id: req.params.id, userId: req.user?.userId });
 
 export const listBrands = async (req: Request, res: Response): Promise<void> => {
