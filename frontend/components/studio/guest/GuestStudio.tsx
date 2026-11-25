@@ -29,6 +29,8 @@ import { ProducersLine, TalkbackChip } from '@/components/studio/producer/Produc
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useViewerFeed, useViewerToggle } from './useViewerFeed';
 import { ViewerProgram, ViewerToggle } from './WhatViewersSee';
+import { useCueCards } from '@/components/studio/cue/useCueCards';
+import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 
 /**
  * The guest's studio (desktop and tablet first, still usable on a phone).
@@ -202,11 +204,14 @@ function GuestPanels({ session: s, room: r, sessionId }: { session: Session; roo
 }
 
 function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; room: Room; sessionId: string }) {
+  // Cue cards from the host or a producer (studio/cue): shown to this guest only, never on air.
+  const cue = useCueCards({ socket: s.socket, sessionId, participants: s.participants, canSend: false });
   return (
     <>
       <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
       <DeviceNotice />
       <TalkbackChip me={r.myId} participants={s.participants} />
+      <CueCardLayer cue={cue} />
       <StudioShortcuts isMicOn={s.isMicOn} toggleMic={r.rules.toggleMic} toggleCamera={s.toggleCamera} toggleRaiseHand={s.toggleRaiseHand} sceneKeys={[]} />
       <HostPresence
         socket={s.socket} sessionId={sessionId} onLeave={s.leaveSession}

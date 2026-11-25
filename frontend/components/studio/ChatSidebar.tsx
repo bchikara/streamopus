@@ -33,6 +33,8 @@ interface ChatSidebarProps {
   canSend?: boolean;
   /** One-tap messages under the box; guests get their own set (cues like "You're on next" are the crew's). */
   quick?: ReadonlyArray<string>;
+  /** Host and producers: "@Sam ..." offers to go as a cue card (studio/cue/ChatCueOffer). */
+  cueOffer?: (input: string, clear: () => void) => React.ReactNode;
 }
 
 const MESSAGES_PER_PAGE = 20;
@@ -48,7 +50,7 @@ export default function ChatSidebar({
   currentUserName,
   socket,
   canSend = true,
-  quick = QUICK,
+  quick = QUICK, cueOffer,
 }: ChatSidebarProps) {
   const { sessionMessages, setSessionMessages, appendMessage, prependMessages, updateMessage, mergeMessages } = useChatContext();
   // The socket came back (hooks/useStudioSocketRejoin.ts): the next loaded page is the latest backlog, merged in.
@@ -717,6 +719,7 @@ export default function ChatSidebar({
           style={{ paddingBottom: '1rem' }}
         >
           {!canSend && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-center text-[14px] text-black">{refused ? 'Your last message was not sent: the host' : 'The host'} has turned off chat for guests. You can still read it.</p>}
+          {canSend && cueOffer?.(inputValue, () => setInputValue(''))}
           {canSend && refused && <p role="status" className="mb-2 px-1 text-[13px] text-[#4A4E55]">Your last message was not sent. It is back in the box to try again.</p>}
           {canSend && !inputValue && quick.length > 0 && (
             <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Quick messages">

@@ -57,6 +57,9 @@ import { ProducerLivePanel } from '@/components/studio/producer/ProducerLivePane
 import { TalkbackChip } from '@/components/studio/producer/ProducerPresence';
 import { useStudioScenes } from './useStudioScenes';
 import { useRemoteSceneSources } from '@/lib/stage/useRemoteSceneSources';
+import { useCueCards } from '@/components/studio/cue/useCueCards';
+import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
+import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -131,9 +134,10 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const scenes = useStudioScenes(sessionId, role, backstage.liveScene);
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
   const { getRoom, watchSceneSources } = useResilientStudio();
+  const cue = useCueCards({ socket, sessionId, participants, canSend: canRun });
   const producer = useProducerSeat({
     enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
-    talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording,
+    talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording, onCue: () => cue.open(),
   });
   // Studio Mode: on/off is mine, the lined-up next scene is the crew's (components/stage/useStudioMode.ts).
   const studio = useStudioMode({ socket, sessionId, scene: backstage.liveScene, me: backstage.me });
@@ -420,6 +424,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           Array.from(participants.values()).forEach((p) => { if (p.isMicOn && p.role === 'guest') socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
         } : undefined}
         guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
+        onCue={canRun ? cue.open : undefined}
       />
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
       {canRun && (
@@ -453,6 +458,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         currentUserName={resolveUserName(user, 'User')}
         socket={socket}
         canSend={guestRules.can.chat}
+        cueOffer={canRun ? (input, clear) => <ChatCueOffer cue={cue} input={input} clear={clear} /> : undefined}
       />
 
       <SidebarIconRail
@@ -488,6 +494,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       />
 
       <TalkbackChip me={backstage.me} participants={participants} />
+      <CueCardLayer cue={cue} />
       {role !== 'host' && (
         <HostPresence
           socket={socket} sessionId={sessionId} onLeave={leaveSession}
