@@ -1,0 +1,98 @@
+import mongoose from 'mongoose';
+import { SupportThread, type ISupportThread, type SupportAuthor, type SupportContext, type SupportStatus } from '../../models/SupportThread';
+import { SUPPORT_MAX_MESSAGES, type CreateInput } from './supportRules';
+
+/**
+ * Support threads in Mongo. Every read and write by the person is scoped to
+ * their own userId: someone else's thread answers exactly like a missing one.
+ * Email and socket delivery live in supportDelivery.ts, so this file (and its
+ * check) never sends anything.
+ */
+
+export interface SupportMessageView { id: string; from: SupportAuthor; body: string; createdAt: string }
+export interface SupportThreadView {
+  id: string;
+  status: SupportStatus;
+  sessionId?: string;
+  replyEmail?: string;
+  context?: SupportContext;
+  messages: SupportMessageView[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+const LIST_LIMIT = 5;
+const isId = (v: string): boolean => mongoose.Types.ObjectId.isValid(v) && /^[a-f0-9]{24}$/i.test(v);
+
+export function threadView(t: ISupportThread): SupportThreadView {
+  return {
+    id: String(t._id),
+    status: t.status,
+    ...(t.sessionId ? { sessionId: String(t.sessionId) } : {}),
+    ...(t.replyEmail ? { replyEmail: t.replyEmail } : {}),
+    ...(t.context ? { context: t.context } : {}),
+    messages: t.messages.map((m) => ({ id: String(m._id), from: m.from, body: m.body, createdAt: new Date(m.createdAt).toISOString() })),
+    createdAt: new Date(t.createdAt).toISOString(),
+    updatedAt: new Date(t.updatedAt).toISOString(),
+  };
+}
+
+export async function createThread(userId: string, input: CreateInput & { replyEmail?: string }): Promise<ISupportThread> {
+  const sessionId = input.context?.sessionId;
+  return SupportThread.create({
+    userId: new mongoose.Types.ObjectId(userId),
+    ...(sessionId ? { sessionId: new mongoose.Types.ObjectId(sessionId) } : {}),
+    role: input.context?.role ?? 'other',
+    ...(input.replyEmail ? { replyEmail: input.replyEmail } : {}),
+    ...(input.context ? { context: input.context } : {}),
+    messages: [{ from: 'person', body: input.body, createdAt: new Date() }],
+    status: 'open',
+  });
+}
+
+export async function getOwnThread(userId: string, threadId: string): Promise<ISupportThread | null> {
+  if (!isId(threadId) || !isId(userId)) return null;
+  return SupportThread.findOne({ _id: threadId, userId });
+}
+
+/** The person's latest threads, newest first, so a reopened panel shows replies that came while it was shut. */
+export async function listOwnThreads(userId: string): Promise<ISupportThread[]> {
+  if (!isId(userId)) return [];
+  return SupportThread.find({ userId }).sort({ updatedAt: -1 }).limit(LIST_LIMIT);
+}
+
+export type AppendResult = { thread: ISupportThread } | { refused: 'not-found' | 'too-many' };
+
+/**
+ * Adds the person's message in one atomic update: only their own thread, only
+ * while it is under the message cap. Writing to a closed thread reopens it.
+ */
+export async function appendPersonMessage(userId: string, threadId: string, body: string, replyEmail?: string): Promise<AppendResult> {
+  if (!isId(threadId) || !isId(userId)) return { refused: 'not-found' };
+  const thread = await SupportThread.findOneAndUpdate(
+    { _id: threadId, userId, [`messages.${SUPPORT_MAX_MESSAGES - 1}`]: { $exists: false } },
+    { $push: { messages: { from: 'person', body, createdAt: new Date() } }, $set: { status: 'open', ...(replyEmail ? { replyEmail } : {}) } },
+    { new: true },
+  );
+  if (thread) return { thread };
+  const exists = await SupportThread.exists({ _id: threadId, userId });
+  return { refused: exists ? 'too-many' : 'not-found' };
+}
+
+/** The team's reply (internal route). Not scoped to a user: the caller already proved the support key. */
+export async function addTeamReply(threadId: string, body: string, close: boolean): Promise<ISupportThread | null> {
+  if (!isId(threadId)) return null;
+  return SupportThread.findOneAndUpdate(
+    { _id: threadId },
+    { $push: { messages: { from: 'team', body, createdAt: new Date() } }, $set: { status: close ? 'closed' : 'open' } },
+    { new: true },
+  );
+}
+
+export async function findThreadForTeam(threadId: string): Promise<ISupportThread | null> {
+  return isId(threadId) ? SupportThread.findById(threadId) : null;
+}
+
+export async function markTeamNotified(threadId: string, at: Date): Promise<void> {
+  await SupportThread.updateOne({ _id: threadId }, { $set: { teamNotifiedAt: at } });
+}

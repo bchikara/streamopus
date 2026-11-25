@@ -71,6 +71,12 @@ interface Env {
   EMAIL_OUTBOX_DIR: string;
   /** Where the public contact form delivers. Empty disables the form (it answers 503). */
   CONTACT_INBOX: string;
+  /** Where support chat messages are emailed (services/support/). Empty: logged only. */
+  SUPPORT_EMAIL: string;
+  /** Shared secret for the team's reply route (/api/support/internal). Empty turns that route off. */
+  SUPPORT_REPLY_KEY: string;
+  /** The API's public address, for the thread link in the team's email. Empty: this server on localhost. */
+  SUPPORT_API_URL: string;
   /** Encrypts saved stream keys (Setups). Required in production; dev falls back to JWT_SECRET. */
   STREAM_KEY_SECRET: string;
 
@@ -187,6 +193,9 @@ export const env: Env = {
   // backend/.outbox, wherever the server is started from.
   EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || path.join(__dirname, '..', '..', '.outbox')),
   CONTACT_INBOX: optional('CONTACT_INBOX', ''),
+  SUPPORT_EMAIL: optional('SUPPORT_EMAIL', ''),
+  SUPPORT_REPLY_KEY: optional('SUPPORT_REPLY_KEY', ''),
+  SUPPORT_API_URL: optional('SUPPORT_API_URL', ''),
   STREAM_KEY_SECRET: IS_PROD ? required('STREAM_KEY_SECRET') : optional('STREAM_KEY_SECRET', ''),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),

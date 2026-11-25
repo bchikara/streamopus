@@ -22,6 +22,7 @@ import { PermissionHelp } from '@/components/studio/greenroom/PermissionHelp';
 import { ConnectHelp } from '@/components/studio/greenroom/ConnectHelp';
 import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
+import { SupportChat } from '@/components/support';
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */
@@ -292,10 +293,14 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
           <span className="text-[18px] text-black/25" aria-hidden="true">/</span>
           <span className="truncate text-[15px] text-[#4A4E55]">{studioName}</span>
         </div>
-        {/* Answers on the page first (ConnectHelp), with Contact us at its foot. */}
+        {/* Answers on the page first (ConnectHelp, Contact us at its foot), and a real person through SupportChat. */}
+        <div className="flex shrink-0 items-center gap-4 max-sm:gap-2">
+        <SupportChat page="green-room" sessionId={sessionId} role={serverRole}
+          checks={{ camera: ready ? cameraEnabled : null, micHeard: microphoneEnabled ? heard : null, headphones, uplinkMbps: uplink.state === 'done' ? uplink.mbps : null, permission: perm }} />
         <button type="button" onClick={() => setHelpOpen(true)} aria-label="Need help?" aria-haspopup="dialog" className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black ${FOCUS}`}>
           <HelpCircle className="h-4 w-4" aria-hidden="true" /> <span className="max-sm:hidden">Need help?</span>
         </button>
+        </div>
       </header>
       <ConnectHelp open={helpOpen} onClose={() => setHelpOpen(false)} sound={soundClock} />
 
