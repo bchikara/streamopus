@@ -29,8 +29,11 @@ export default defineConfig({
     channel: 'chrome',
     // No permissions here: they would reach Safari contexts too, where an explicit list
     // means "blocked". Chrome's fake-device flag grants camera and mic by itself.
+    // --disable-audio-output: a timer-driven fake speaker, so Web Audio runs whatever the machine's output
+    // is doing. With the lid closed and the built-in speakers still the default, Chrome's audio clock stalls
+    // at 0.005 s and every AudioContext (lossless WAV recorder, mic meters, Go-live mic check) gets no samples.
     launchOptions: {
-      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'],
     },
   },
 });
