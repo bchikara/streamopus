@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, guestJoins, guestLeavesGreenRoom, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
+import { E2E, guestJoins, hostEntersStudio, producerJoins, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
 import { API } from './support/editor';
 import { dropSetups, layersOf, makeSetup, rendererToken } from './support/scenes';
 
@@ -21,13 +21,6 @@ function producerLink(): string {
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{producerToken:"${token}"}})`);
   }
   return `/join/${token}`;
-}
-
-async function joinAs(page: Page, link: string, name: string): Promise<void> {
-  await page.goto(link);
-  await page.getByLabel('Your name').fill(name, { timeout: 120_000 });
-  await page.getByRole('button', { name: /Join now/i }).click();
-  await guestLeavesGreenRoom(page);
 }
 
 const bearer = async (page: Page): Promise<Record<string, string>> => {
@@ -79,7 +72,7 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     // Producer on a phone: the Show tab is there and big enough to tap.
     const pctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: SIGNED_OUT });
     const producer = await pctx.newPage();
-    await joinAs(producer, producerLink(), 'Show Producer');
+    await producerJoins(producer, producerLink());
     await producer.getByRole('tab', { name: 'Show' }).click();
     const ppanel = producer.getByRole('complementary').filter({ has: producer.getByRole('heading', { name: 'Show' }) });
     const fire = ppanel.getByRole('button', { name: 'Fire' });

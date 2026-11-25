@@ -35,6 +35,12 @@ const E2E = {
     { upsert: true },
   );
   const user = await db.collection('users').findOne({ email: E2E.email });
+  // A second real account: the producer link needs a signed-in Cue account (e2e producerJoins).
+  await db.collection('users').updateOne(
+    { email: process.env.E2E_PRODUCER_EMAIL || 'e2e-producer@test.local' },
+    { $set: { name: 'E2E Producer', password: await bcrypt.hash('TestPass123', 12), provider: 'local', emailVerified: true, tokenVersion: 0, plan: 'free', updatedAt: now }, $setOnInsert: { createdAt: now } },
+    { upsert: true },
+  );
 
   await db.collection('projects').updateOne(
     { _id: id(E2E.projectId) },

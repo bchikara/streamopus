@@ -46,7 +46,11 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
     at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(canPublishSources.length ? { canPublishSources } : {}) });
     const token = await at.toJwt();
 
-    res.json({ token, wsUrl });
+    // The identity goes back too: a studio tab that joined as someone else sees
+    // the browser's account changed under it and stops instead of rejoining.
+    // Two tabs of one account: LiveKit keeps the newer join and disconnects the
+    // older with DUPLICATE_IDENTITY, which that client shows without retrying.
+    res.json({ token, wsUrl, identity: resolvedIdentity });
   } catch (error) {
     logger.error('LiveKit token generation failed', error as Error);
     res.status(500).json({ error: 'Failed to generate token' });
