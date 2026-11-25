@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Brand } from '@/lib/stage/brand';
 import type { Layer } from '@/lib/stage/scene';
 import { TitleView } from './TitleView';
+import { PollAirView, QuestionAirView } from './InteractWidgets';
 
 /**
  * Widgets Cue draws itself, inside the scene renderer, so they appear in the
@@ -117,6 +118,8 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
     case 'ticker': return <Ticker p={p} id={layer.id} />;
     case 'goal': return <GoalBar p={p} />;
     case 'moment': return <Moment p={p} />;
+    case 'poll': return <PollAirView p={p} />;
+    case 'question': return <QuestionAirView p={p} />;
     // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
     case 'custom': return <iframe title={layer.name} srcDoc={`<style>html,body{margin:0;overflow:hidden;background:transparent}</style>${String(p.html)}`} scrolling="no" sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;
     default: return <Countdown p={p} edit={edit} at={now} />;
