@@ -31,7 +31,7 @@ interface ParticipantsSidebarProps {
   guestRules?: { rules: GuestCan; onChange: (key: keyof GuestCan, on: boolean) => void; mayUnmute: string[]; onAskUnmute: (userId: string) => void };
 }
 
-const PILL = 'inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium text-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const PILL = 'inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 max-sm:min-h-11 text-[13px] font-medium text-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 function Person({ name, sub, badge, micOn, camOn, hand, you, ask }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void } }) {
   return (
@@ -83,7 +83,7 @@ export function ParticipantsSidebar({
           <h2 id="cue-sheet-title" className="flex items-center gap-2 font-tape-display text-[18px] font-medium text-black">
             People <span className="text-[14px] font-normal text-[#4A4E55]">{participants.size + 1}</span>
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close people" className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+          <button type="button" onClick={onClose} aria-label="Close people" className="grid h-8 w-8 max-sm:h-11 max-sm:w-11 place-items-center rounded-full hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
             <X size={16} />
           </button>
         </div>

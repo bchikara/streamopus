@@ -75,9 +75,9 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
     <section aria-label="Backstage" className="px-2 pb-3 pt-1">
       <div className="mb-2 flex items-center gap-3">
         <h2 className="text-[13px] font-semibold text-black">Backstage <span className="font-normal text-[#4A4E55]">{waiting.length}</span></h2>
-        <p className="text-[12px] text-[#4A4E55]">Not seen, heard or recorded until you bring them on.</p>
+        <p className="text-[12px] text-[#4A4E55] max-sm:hidden">Not seen, heard or recorded until you bring them on.</p>
         {waiting.length >= 2 && (
-          <button type="button" onClick={() => emit('stage:all-on')} className="ml-auto rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+          <button type="button" onClick={() => emit('stage:all-on')} className="ml-auto rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold max-sm:min-h-11 text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
             Bring everyone on
           </button>
         )}
@@ -106,7 +106,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
           );
         })}
         {(missing.length > 0 || notOpened.length > 0) && (
-          <li className="flex w-[260px] shrink-0 flex-col justify-between rounded-[16px] border-[1.5px] border-dashed border-black/30 bg-white p-3">
+          <li className="flex w-[260px] shrink-0 flex-col max-sm:w-[240px] justify-between rounded-[16px] border-[1.5px] border-dashed border-black/30 bg-white p-3">
             <div>
               <p className="text-[12px] font-semibold text-[#4A4E55]">Not here yet</p>
               {missing.length > 0 && <p className="mt-1 text-[14px] text-black">{missing.join(', ')}</p>}

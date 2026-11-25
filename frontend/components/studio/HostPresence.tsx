@@ -128,7 +128,7 @@ export function HostPresence(props: HostPresenceProps) {
 
   if (awayUntil === null) return null;
   return (
-    <div role="status" className="pointer-events-none fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-cue-hair bg-cue-surface/95 px-5 py-2.5 text-sm text-cue-text shadow-cue-panel backdrop-blur">
+    <div role="status" className="pointer-events-none fixed left-1/2 top-20 z-50 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-full border border-cue-hair bg-cue-surface/95 px-5 py-2.5 text-sm text-cue-text shadow-cue-panel backdrop-blur">
       <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-cue-lime align-middle" aria-hidden="true" />
       The host is reconnecting. Everyone is still recording.
       <span className="ml-2 text-cue-muted">The show ends in {mmss(awayUntil - now)} if they do not come back.</span>

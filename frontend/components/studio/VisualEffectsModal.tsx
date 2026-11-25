@@ -217,7 +217,7 @@ export default function VisualEffectsModal({
   // fight it. Esc, focus trap, scroll lock and motion still come from Modal.
   return (
     <Modal open={isOpen} onClose={onClose} maxWidth="max-w-5xl" bare>
-          <div className={`${tapeFontVars} flex max-h-[90vh] w-full flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white font-tape text-black shadow-[0_6px_0_0_#000]`}>
+          <div className={`${tapeFontVars} flex max-h-[90vh] w-full flex-col overflow-hidden rounded-[24px] max-sm:max-h-[calc(100dvh-32px)] border-2 border-black bg-white font-tape text-black shadow-[0_6px_0_0_#000]`}>
             {/* Header */}
             <div className="flex items-center justify-between border-b border-black/10 px-6 py-5">
               <div className="flex items-center gap-2.5">

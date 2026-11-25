@@ -136,12 +136,12 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
         aria-expanded={open}
         aria-label="Recording options"
         title="Recording options"
-        className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black/15 bg-white text-black transition-colors hover:border-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
+        className="grid h-9 w-9 max-sm:h-11 max-sm:w-11 place-items-center rounded-full border-[1.5px] border-black/15 bg-white text-black transition-colors hover:border-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
       >
         <ChevronDown className="w-4 h-4" />
       </button>
       {open && (
-        <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 w-80 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000]">
+        <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 w-80 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000] max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:max-h-[60dvh] max-sm:w-auto max-sm:overflow-y-auto">
           <p className="mb-1 text-[14px] font-semibold">Every take saves</p>
           <p className="mb-4 text-[13px] text-[#4A4E55]">
             {audio.on ? 'Each person\u2019s mic as their own audio file. No cameras or screens.' : 'Each person\u2019s camera and mic as their own track.'}

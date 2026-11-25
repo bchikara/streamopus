@@ -452,7 +452,7 @@ export default function ChatSidebar({
             type="button"
             onClick={onClose}
             aria-label="Close chat"
-            className="grid h-8 w-8 place-items-center rounded-full text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
+            className="grid h-8 w-8 place-items-center max-sm:h-11 max-sm:w-11 rounded-full text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
           >
             <X className="h-4 w-4" />
           </button>
@@ -699,7 +699,8 @@ export default function ChatSidebar({
         {/* Input area */}
         <div
           className="flex-shrink-0 border-t-[1.5px] border-black bg-white p-3"
-          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+          // The docked Sheet already clears the home indicator on phones.
+          style={{ paddingBottom: '1rem' }}
         >
           {!canSend && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-center text-[14px] text-black">The host has turned off chat for guests. You can still read it.</p>}
           {canSend && !inputValue && (

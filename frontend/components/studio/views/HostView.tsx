@@ -252,7 +252,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
 
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-white font-tape text-black">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
 
       {Array.from(participants.values()).map((p) => (
@@ -289,8 +289,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onLiveStream={() => setShowLiveStreamPanel(true)}
       />
 
-      {/* Stage, then the open panel (docked, nothing covered), then the rail. */}
-      <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 pb-2 sm:pb-4 sm:pl-4 sm:pr-3">
+      {/* Stage, then the open panel (docked, nothing covered), then the rail. Phones stack the rail
+          above the stage; landscape phones keep clear of the notch (safe-area insets). */}
+      <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 pb-2 max-sm:flex-col max-sm:gap-1.5 sm:pb-4 sm:pl-[max(env(safe-area-inset-left),16px)] sm:pr-[max(env(safe-area-inset-right),12px)] [@media(max-height:480px)]:pb-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
 
           {/* Video Area */}
@@ -307,16 +308,16 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 />
                 <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
                 {backstage.talk?.mine && (
-                  <div role="status" className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border-2 border-black bg-[#C7F000] py-1.5 pl-4 pr-1.5 text-sm font-semibold text-black shadow-[0_3px_0_0_#000]">
+                  <div role="status" className="absolute left-1/2 top-4 z-20 flex w-max max-w-[calc(100%-24px)] max-sm:top-16 -translate-x-1/2 items-center gap-3 rounded-full border-2 border-black bg-[#C7F000] py-1.5 pl-4 pr-1.5 text-sm font-semibold text-black shadow-[0_3px_0_0_#000]">
                     Talking privately with {backstage.talk.name}
-                    <button type="button" onClick={backstage.endTalk} className="rounded-full bg-black px-3 py-1 text-xs font-semibold text-white">End talk</button>
+                    <button type="button" onClick={backstage.endTalk} className="shrink-0 rounded-full bg-black px-3 py-1 text-xs font-semibold text-white max-sm:py-2">End talk</button>
                   </div>
                 )}
                 {/* Off-air editing (OBS Studio Mode): edits to the scene on air wait here until sent. */}
                 {canRun && backstage.liveScene?.pending && (
-                  <div role="status" className="absolute left-1/2 top-3 z-30 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center gap-3 rounded-full border-2 border-black bg-white py-1.5 pl-4 pr-1.5 text-[13px] text-black shadow-[0_3px_0_0_#000]">
+                  <div role="status" className="absolute left-1/2 top-3 z-30 flex w-max max-w-[92%] max-sm:top-16 -translate-x-1/2 flex-wrap items-center gap-3 rounded-full border-2 border-black bg-white py-1.5 pl-4 pr-1.5 text-[13px] text-black shadow-[0_3px_0_0_#000]">
                     <span className="min-w-0">You changed <b>{backstage.liveScene.active.name}</b> while on air. Viewers still see the earlier version.</span>
-                    <button type="button" onClick={() => socket?.emit('scene:publish', { sessionId })} className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold">Send to air</button>
+                    <button type="button" onClick={() => socket?.emit('scene:publish', { sessionId })} className="shrink-0 rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold max-sm:py-2">Send to air</button>
                   </div>
                 )}
                 {canRun && backstage.liveScene?.active && (
@@ -324,7 +325,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                     {([['program', 'Program'], ['people', 'People']] as const).map(([v, label]) => (
                       <button key={v} type="button" role="radio" aria-checked={stageView === v} onClick={() => setStageView(v)}
                         title={v === 'program' ? 'What viewers see: the on-air scene' : 'Everyone on stage as tiles, to manage people'}
-                        className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${stageView === v ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>{label}</button>
+                        className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors max-sm:min-h-11 max-sm:px-4 max-sm:text-[13px] ${stageView === v ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>{label}</button>
                     ))}
                   </div>
                 )}
