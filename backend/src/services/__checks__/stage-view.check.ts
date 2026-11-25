@@ -5,7 +5,8 @@
 // A guest gets who is on stage, the rules, the on-air scene and show, their own talk and the
 // talkback that reaches them; never the scene list, unsent edits, the Show panel's prepared text,
 // other people's talk partners, or other guests' unmute permissions. The room metadata mirror
-// (readable by every participant) carries only what is on air. Needs nothing running.
+// (readable by every participant) carries only what is on air. The crew's lined-up next scene
+// (Studio Mode) reaches no guest. Needs nothing running.
 
 import { guestStageView, guestTalkback, onAirShow, roomMirror, talksFor } from '../stageView';
 import type { StageState } from '../stageState';
@@ -33,6 +34,7 @@ const full: StageState = {
   mayUnmute: [sam, ana],
   show: { ...DEFAULT_SHOW, ticker: { on: false, text: 'Draft ticker nobody should see' }, goal: { on: false, label: 'Secret goal', current: 3, target: 9 }, lowerThird: { id: 'lt', title: 'Prepared title', subtitle: 'x', seconds: 8, until: null, on: false }, lastMoment: 'Draft moment' },
   serverNow: 1000,
+  next: { setupId: 'setup-secret', sceneId: 'b', by: pat, byName: 'Yash Lineup', at: 900 },
 };
 
 // Sam: on stage, not in any talk.
@@ -52,6 +54,8 @@ check(g.talks.length === 1 && g.talks[0].by === host && g.talks[0].with === '', 
 check(!text.includes(ana), 'the other guest in a talk is never named to Sam');
 check(g.talkback.length === 1 && g.talkback[0].to === 'all', 'talkback: only what reaches Sam (to all)', g.talkback);
 
+check(g.next === null && !text.includes('Yash Lineup'), 'guest never gets the crew\'s lined-up next scene', g.next);
+
 // Ana: in the host's talk, and a producer's talkback target.
 const a = guestStageView(full, ana);
 check(a.talks.length === 1 && a.talks[0].by === host && a.talks[0].with === ana, 'a guest in a talk sees it in full');
@@ -66,13 +70,14 @@ check(shown.ticker.text === 'Live now' && shown.goal.label === 'Subs', 'on-air g
 // Room metadata (renderer; every participant can read it).
 const meta = roomMirror(full, full.scene?.active ?? null, brand);
 const metaText = JSON.stringify(meta);
+check(!metaText.includes('Yash Lineup') && !('next' in meta), 'metadata never carries the lined-up next scene');
 check(meta.talks.length === 1 && meta.talks[0].by === host && meta.talks[0].with === '', 'metadata talks: who is off air, not with whom');
 check(!metaText.includes(ana) || full.stage.includes(ana), 'metadata never names the backstage talk partner');
 check(!metaText.includes('Draft ticker') && !metaText.includes('Prepared title'), 'metadata show is on-air only');
 check(JSON.stringify(meta.stage) === JSON.stringify(full.stage) && meta.host === host, 'metadata keeps the stage for the renderer');
 
 // The crew copy is the full state (emitStage sends `state` itself to studio:<id>:control).
-check(full.scene?.scenes.length === 3 && full.talks[0].with === ana, 'the crew state is untouched by projecting');
+check(full.scene?.scenes.length === 3 && full.talks[0].with === ana && full.next?.sceneId === 'b', 'the crew state is untouched by projecting');
 
 process.stdout.write(`stage-view: ${pass} passed, ${fail} failed\n`);
 if (fail > 0) process.exit(1);

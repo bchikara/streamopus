@@ -31,6 +31,8 @@ interface Props {
   sources?: Map<string, MediaStream>;
   /** Studio Mode (OBS): the scene picked to go next, shown above the live one with a Transition button. */
   next?: Scene | null;
+  /** Who lined up `next` ('you' or a crew member's name); the pick is shared by the crew. */
+  nextBy?: string | null;
   onTransition?: () => void;
   /** Per-person framing, and the calls that change seats and framing for everyone. */
   looks?: Record<string, SeatLook>;
@@ -42,7 +44,7 @@ interface Props {
   programOnStage?: boolean;
 }
 
-export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, brand, sources, next, onTransition, looks = {}, onSwap, onLook, children, programOnStage = false }: Props) {
+export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, hostId, scene, brand, sources, next, nextBy, onTransition, looks = {}, onSwap, onLook, children, programOnStage = false }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const [format, setFormat] = useState<'landscape' | 'portrait' | 'square'>('landscape');
   const [showSeats, setShowSeats] = useState(false);
@@ -86,7 +88,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
         </div>
         {next && (
           <div className="space-y-2">
-            <p className="flex items-center justify-between text-[13px] font-semibold">Next: {next.name}
+            <p className="flex items-center justify-between text-[13px] font-semibold"><span>Next: {next.name}{nextBy && <span className="ml-2 font-normal text-[#4A4E55]">Lined up by {nextBy}</span>}</span>
               <button type="button" onClick={onTransition} className="rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">Transition</button>
             </p>
             <div className={`overflow-hidden rounded-[14px] border-[1.5px] border-dashed border-black bg-[#111] ${narrow ? 'mx-auto w-1/2' : ''}`}>

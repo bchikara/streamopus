@@ -2,6 +2,7 @@ import type { Server, Socket } from 'socket.io';
 import type { ShowState } from '../utils/showState';
 import type { LiveScene, StageState, Talk } from './stageState';
 import type { Talkback } from './talkback';
+import type { NextScene } from '../utils/nextScene';
 
 /**
  * Who gets which copy of the stage state (docs/research/reports "Cue studio
@@ -19,7 +20,8 @@ import type { Talkback } from './talkback';
  *   every client must stop playing them (lib/studio/routing.ts canHear), but
  *   who they are talking to is nobody else's business;
  * - push-to-talk only when it reaches them (to them, or to everyone);
- * - whether they themselves were asked to unmute, not the list of others.
+ * - whether they themselves were asked to unmute, not the list of others;
+ * - never the crew's lined-up next scene (Studio Mode, utils/nextScene.ts).
  *
  * Pure (types only), so a check can run it with nothing started
  * (services/__checks__/stage-view.check.ts).
@@ -77,6 +79,7 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
     mayUnmute: state.mayUnmute.filter((id) => id === me),
     show: onAirShow(state.show),
     serverNow: state.serverNow,
+    next: null,
   };
 }
 
@@ -114,4 +117,9 @@ export async function emitTalkbackTo(io: Server, sessionId: string, talkback: Ta
   io.to(control).emit('talkback-state', { sessionId, talkback });
   const sockets = await io.in(`studio:${sessionId}`).fetchSockets();
   for (const s of sockets) if (!s.rooms.has(control)) s.emit('talkback-state', { sessionId, talkback: guestTalkback(talkback, userOf(s.data)) });
+}
+
+/** The crew's lined-up scene changed: only the control room hears it (a guest's projection never carries it). */
+export function emitNextScene(io: Pick<Server, 'to'>, sessionId: string, next: NextScene | null): void {
+  io.to(`studio:${sessionId}:control`).emit('next-scene', { sessionId, next });
 }

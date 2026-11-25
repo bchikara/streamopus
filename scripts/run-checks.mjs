@@ -95,6 +95,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/producer-control.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/seat-handoff.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/stage-view.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/next-scene.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/live-view.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/studio-talks.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/program-on-air.check.ts']],

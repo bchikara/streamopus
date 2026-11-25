@@ -13,6 +13,8 @@ import { normalizeShow, type ShowState } from '../utils/showState';
 import { talkbacksOf, type Talkback } from './talkback';
 import { talksOf, type Talk } from './talkStore';
 import { emitStage, roomMirror } from './stageView';
+import { liveNextScene } from './nextSceneStore';
+import type { NextScene } from '../utils/nextScene';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -70,6 +72,8 @@ export interface StageState {
   /** The live show (utils/showState.ts) and the server clock when this was sent, so clients can correct their own clock for the countdown. */
   show: ShowState;
   serverNow: number;
+  /** Studio Mode's lined-up scene, shared by the crew (utils/nextScene.ts). Never sent to guests. */
+  next: NextScene | null;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -96,6 +100,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
+  const next = await liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes: live.scenes } : null);
   return {
     sessionId,
     hostId,
@@ -109,6 +114,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     mayUnmute: (s.mayUnmute ?? []).map(String),
     show,
     serverNow: Date.now(),
+    next,
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId) } : null,
   };
 }

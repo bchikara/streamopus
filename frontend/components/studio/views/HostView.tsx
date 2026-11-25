@@ -14,6 +14,7 @@ import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
 import { StreamPreviewPanel } from '@/components/stage/StreamPreviewPanel';
 import { SceneHotkeys, SceneList } from '@/components/stage/SceneStrip';
+import { useStudioMode } from '@/components/stage/useStudioMode';
 import { ProgramStage } from '@/components/stage/ProgramStage';
 import { SlideControls } from '@/components/stage/SlideControls';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
@@ -134,9 +135,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
     talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording,
   });
-  const [studioOn, setStudioOn] = useState(false);
-  const [nextScene, setNextScene] = useState<string | null>(null);
-  const studio = { on: studioOn, toggle: () => { setStudioOn((v) => !v); setNextScene(null); }, next: nextScene, setNext: setNextScene };
+  // Studio Mode: on/off is mine, the lined-up next scene is the crew's (components/stage/useStudioMode.ts).
+  const studio = useStudioMode({ socket, sessionId, scene: backstage.liveScene, me: backstage.me });
   // The call camera's device, remembered while it is off so the scene can turn the same camera off.
   const callCamDevice = useRef<string | null>(null);
   const camDev = localStream?.getVideoTracks()[0]?.getSettings().deviceId;
@@ -436,8 +436,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           scene={onAirScene}
           brand={liveScene?.brand}
           sources={programSources}
-          next={studioOn && nextScene ? liveScene?.scenes.find((x) => x.id === nextScene) ?? null : null}
-          onTransition={() => { if (liveScene && nextScene) socket?.emit('scene:set', { sessionId, setupId: liveScene.setupId, sceneId: nextScene }); setNextScene(null); }}
+          next={studio.next ? liveScene?.scenes.find((x) => x.id === studio.next) ?? null : null}
+          nextBy={studio.by}
+          onTransition={studio.transition}
           programOnStage={programOn}
         >
           <SceneList scene={liveScene} socket={socket} sessionId={sessionId} canEdit={isHost} screen={role === 'host' ? sceneSources : undefined} studio={studio} />
