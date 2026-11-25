@@ -60,12 +60,12 @@ test('bug 2: a producer starts and stops the take; the host recorded their own t
 
   const started = Date.now();
   await producer.getByRole('button', { name: /^Record$/ }).click({ timeout: 60_000 });
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await host.waitForTimeout(10_000);
   // The host's recorder really runs: it has captured bytes for this take.
   await expect.poll(() => host.evaluate(() => document.body.innerText.includes('your own recorder did not start')), { timeout: 5_000 }).toBe(false);
   await producer.getByRole('button', { name: /^Stop/ }).first().click();
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeHidden({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeHidden({ timeout: 30_000 });
 
   const { status, tracks } = await savedTracks(started);
   expect(status).toBe('ready');
@@ -106,7 +106,7 @@ test('bug 4: after a reload the Go live panel shows the running stream with End 
   await host.reload();
   await host.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 }).catch(() => undefined);
 
-  await host.getByRole('button', { name: /^Live/ }).first().click({ timeout: 60_000 });
+  await host.getByRole('button', { name: 'Manage stream' }).first().click({ timeout: 60_000 });
   const panel = host.getByRole('dialog', { name: 'You are live' });
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await expect(panel.getByText('YouTube Live')).toBeVisible();

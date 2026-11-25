@@ -27,6 +27,8 @@ test('editing the on-air scene during a take waits for Send to air', async ({ pa
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{recordProgram:true,live:{setupId:ObjectId("${setupId}"),sceneId:"${sceneId}"}}})`);
 
     await hostEntersStudio(host);
+    // The studio opens on People; the on-air design is in Stream view.
+    await host.getByRole('radiogroup', { name: 'Stage shows' }).getByRole('radio', { name: 'Stream view' }).click({ timeout: 60_000 });
     await host.getByRole('button', { name: /^Record$/ }).click();
     await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => mongo(`print(Boolean(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).live.pinned))`), { timeout: 15_000 }).toBe('true');

@@ -75,7 +75,7 @@ test('a guest never sees scenes; each role reads its own status line', async ({ 
 
     await host.getByRole('button', { name: /^Record$/ }).click();
     await expect(host.getByText(/Recording · \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
-    await expect(guest.getByText('You’re being recorded')).toBeVisible({ timeout: 30_000 });
+    await expect(guest.getByText('You’re being recorded', { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(scenesTab(guest)).toHaveCount(0);
     await host.getByRole('button', { name: /^Stop/ }).first().click();
     await expect(guest.getByText('Not recording').first()).toBeVisible({ timeout: 60_000 });
