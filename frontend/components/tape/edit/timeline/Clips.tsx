@@ -75,7 +75,7 @@ function GapBlock({ editor, b, n, count, picked, dx, height }: { editor: Editor;
       {b.w > 30 && (
         <button type="button" data-testid="edit-gap-close" onClick={(e) => { e.stopPropagation(); close(); }} onPointerDown={(e) => e.stopPropagation()}
           title="Close the gap: what follows moves up" aria-label={`Close gap ${n}`}
-          className={`absolute left-1/2 top-[calc(50%+8px)] z-[4] grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#C7F000] ${FOCUS_IN}`}>
+          className={`absolute left-1/2 top-[calc(50%+8px)] z-[7] grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#C7F000] ${FOCUS_IN}`}>
           <X size={11} aria-hidden />
         </button>
       )}
