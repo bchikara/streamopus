@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { AudioLines, Clapperboard, Download, Film, Image as ImageIcon, ListOrdered, Loader2, Repeat, Trash2, Users } from 'lucide-react';
-import { chaptersText } from '../../library/chapterText';
+import { youtubeProblems, youtubeText, YT_MIN_LENGTH_SEC } from '@/lib/edit/chapters';
 import { choiceOf, clock, filesByPerson, isActive, isStale, loudnessNote, loudnessText, percent, settingsText, sizeText, skippedText, statusText, type ExportView, type SavedEdit } from '@/lib/edit/exports';
-import { downloadLinks } from '@/lib/edit/exportsApi';
+import { downloadLinks, saveChaptersJson } from '@/lib/edit/exportsApi';
 import { FOCUS } from '../../ui';
 import type { Exports } from './useExports';
 import { TimelineFiles } from './TimelineFiles';
@@ -23,18 +23,36 @@ const MAIN = `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-f
 const ICON_BTN = `grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F1F2F4] hover:text-black disabled:opacity-40 ${FOCUS}`;
 const ICONS = { video: Film, audio: AudioLines, tracks: Users, still: ImageIcon, gif: Repeat, timeline: Clapperboard };
 
-/** The chapters written into the file as "0:00 Title" lines, for a YouTube description or podcast notes. */
-function CopyChapters({ chapters }: { chapters: NonNullable<ExportView['chapters']> }) {
+/**
+ * The chapters written into the file, three ways out: inside the file itself (ID3 CHAP in an MP3,
+ * chapter atoms in M4A/MP4), "0:00 Title" lines for a YouTube description or show notes, and a
+ * Podcasting 2.0 chapters file (application/json+chapters) for a host's <podcast:chapters> tag.
+ * Patterns borrowed: Descript and Riverside offer chapters as copyable timestamps next to the
+ * download; Hindenburg and Auphonic export the JSON file beside the MP3. The YouTube checks are the
+ * editor's (lib/edit/chapters.ts youtubeProblems), on the file's own times.
+ */
+function FileChapters({ e, chapters }: { e: ExportView; chapters: NonNullable<ExportView['chapters']> }) {
   const [said, setSaid] = useState('');
+  const [problem, setProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+  const list = chapters.map((c) => ({ edited: c.start, title: c.title }));
+  const checks = youtubeProblems(list, e.durationSec ?? (chapters.at(-1)?.start ?? 0) + YT_MIN_LENGTH_SEC).filter((p) => p.level === 'block');
   const copy = async () => {
-    const text = chaptersText(chapters.map((c, i) => ({ id: String(i), start: c.start, title: c.title, source: 'auto', edited: false })), 'youtube');
-    try { await navigator.clipboard.writeText(text); setSaid('Copied'); } catch { setSaid('Could not copy'); }
+    try { await navigator.clipboard.writeText(youtubeText(list)); setSaid('Copied'); } catch { setSaid('Could not copy'); }
   };
+  const json = async () => { setSaving(true); setProblem(await saveChaptersJson(e.id, e.files?.[0]?.name ?? e.name)); setSaving(false); };
   return (
-    <p className="mt-1.5 flex items-center gap-2 text-[12px] leading-snug text-[#4A4E55]">
-      <span className="min-w-0 flex-1">{chapters.length} chapters are in the file.</span>
-      <button type="button" data-testid="export-copy-chapters" onClick={() => void copy()} className={SMALL}><ListOrdered size={13} aria-hidden /> {said || 'Copy as timestamps'}</button>
-    </p>
+    <div data-testid="export-chapters-out" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">
+      <p className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-auto min-w-0">{chapters.length} chapters are in the file.</span>
+        <button type="button" data-testid="export-copy-chapters" onClick={() => void copy()} className={SMALL}><ListOrdered size={13} aria-hidden /> {said || 'Copy as timestamps'}</button>
+        <button type="button" data-testid="export-chapters-json" onClick={() => void json()} disabled={saving} title="Podcasting 2.0 chapters file (JSON) for your podcast host" className={SMALL}>
+          {saving ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />} Chapters JSON
+        </button>
+      </p>
+      {checks.length > 0 && <ul data-testid="export-youtube-checks" aria-label="YouTube checks" className="mt-1 space-y-0.5">{checks.map((p) => <li key={p.text}>{p.text}</li>)}</ul>}
+      {problem && <p role="alert" className="mt-1 font-medium text-[#C42A14]">{problem}</p>}
+    </div>
   );
 }
 const made = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -147,7 +165,7 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
       {e.status === 'ready' && e.kind !== 'tracks' && e.kind !== 'timeline' && (e.files?.length ?? 0) > 1 && <SideFiles e={e} busy={saving} onSave={(i) => void download(i)} />}
       {e.status === 'ready' && e.subtitles?.track && <p data-testid="export-caption-track-note" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">The MP4 has a subtitle track; players list it under subtitles.</p>}
       {e.status === 'ready' && e.skipped?.length ? <p data-testid="export-made-without" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{skippedText(e.skipped, true, e.kind)}</p> : null}
-      {e.status === 'ready' && e.chapters?.length ? <CopyChapters chapters={e.chapters} /> : null}
+      {e.status === 'ready' && e.chapters?.length ? <FileChapters e={e} chapters={e.chapters} /> : null}
       {e.status === 'ready' && loudnessNote(e.loudness) && <p data-testid="export-loudness-note" className="mt-1.5 text-[12px] leading-snug text-[#4A4E55]">{loudnessNote(e.loudness)}</p>}
       {stale && (
         <p data-testid="export-stale" className="mt-2 flex items-center gap-2 rounded-[12px] bg-[#F6F7F8] px-2.5 py-1.5 text-[12px] leading-snug text-[#2B2E33]">

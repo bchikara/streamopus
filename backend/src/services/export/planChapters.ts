@@ -76,7 +76,8 @@ export function fileChapters(doc: Pick<EditDoc, 'clips'>, chapters: TakeChapter[
   return placed.map((p, i) => ({ start: p.start, end: placed[i + 1]?.start ?? length, title: p.title })).filter((c) => c.end > c.start);
 }
 
-const escapeMeta = (s: string) => s.replace(/[\\=;#\n]/g, (m) => (m === '\n' ? ' ' : `\\${m}`));
+/** A value on one FFMETADATA line: `= ; # \` escaped with a backslash (ffmpeg's rule); line breaks become a space. */
+export const escapeMeta = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\\=;#]/g, (m) => `\\${m}`);
 
 /** The FFMETADATA file that gives ffmpeg the chapters (milliseconds). */
 export function ffmetadata(chapters: FileChapter[]): string {

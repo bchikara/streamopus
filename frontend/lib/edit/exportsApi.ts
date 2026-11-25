@@ -67,3 +67,27 @@ export async function deleteExport(exportId: string): Promise<boolean> {
   const r = await call<object>('DELETE', `/api/exports/${exportId}`);
   return r.status === 200 || r.status === 404;
 }
+
+/**
+ * Saves a finished export's chapters as a Podcasting 2.0 chapters file (GET /api/exports/:id/chapters.json,
+ * application/json+chapters, version 1.2.0) named after the audio file ("Episode.mp3" -> "Episode.chapters.json",
+ * the server's name; built here because a cross-origin answer hides Content-Disposition). Returns what went wrong, or ''.
+ */
+export async function saveChaptersJson(exportId: string, fileName: string): Promise<string> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/exports/${exportId}/chapters.json`, { credentials: 'include' });
+    if (!res.ok) return res.status === 404 ? 'This export does not exist any more.' : 'The chapters file could not be made. Try again.';
+    const name = `${fileName.replace(/\.[a-z0-9]{1,5}$/i, '') || 'chapters'}.chapters.json`;
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return '';
+  } catch {
+    return 'No connection to Cue. Check your internet and try again.';
+  }
+}

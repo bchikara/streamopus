@@ -13,6 +13,7 @@ import { exportOptions, optionsKey, sourceRate, type ExportOptions } from '../se
 import { availableCodecs, containerOf } from '../services/export/codecs';
 import { ChapterSet } from '../models/Chapter';
 import { getPresignedDownloadUrl } from '../services/r2Service';
+import { chaptersFileName, contentDisposition, podcastChapters, PODCAST_CHAPTERS_TYPE } from '../services/export/podcastChapters';
 import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
 import type { EditDoc } from '../utils/editSchema';
@@ -242,6 +243,27 @@ export const downloadExport = async (req: Request, res: Response): Promise<void>
   } catch (error) {
     logger.error('downloadExport failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not get the download' });
+  }
+};
+
+/**
+ * GET /api/exports/:id/chapters.json: the chapters written into a finished file as a Podcasting 2.0
+ * chapters file (application/json+chapters, version 1.2.0), saved next to the file's name. 409 when
+ * the export is not ready or has no chapters.
+ */
+export const downloadExportChapters = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const row = await ownedExport(req.params.id, userIdOf(req));
+    if (!row) { notFound(res); return; }
+    if (statusOf(row) !== 'ready' || !row.chapters?.length) { res.status(409).json({ success: false, message: 'This export has no chapters.' }); return; }
+    const fileName = row.files?.[0]?.name ?? `${row.name}.${row.format}`;
+    const body = podcastChapters(row.chapters, { durationSec: row.durationSec, title: row.name, fileName });
+    res.setHeader('Content-Type', `${PODCAST_CHAPTERS_TYPE}; charset=utf-8`);
+    res.setHeader('Content-Disposition', contentDisposition(chaptersFileName(fileName)));
+    res.send(JSON.stringify(body, null, 2));
+  } catch (error) {
+    logger.error('downloadExportChapters failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not make the chapters file' });
   }
 };
 

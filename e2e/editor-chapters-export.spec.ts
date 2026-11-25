@@ -1,0 +1,114 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { test, expect } from './support/test';
+import type { Locator, Page } from '@playwright/test';
+import { signIn } from './support/helpers';
+import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/editor';
+
+/**
+ * Chapters for a podcast export (components/tape/edit/marks/ChaptersPanel.tsx,
+ * export/ExportRow.tsx, backend services/export/podcastChapters.ts):
+ * - the Chapters panel: a start typed as "0:25" moves the chapter (saved to the
+ *   take), Markers to chapters turns an editor marker into a chapter;
+ * - a cut before a chapter moves it earlier in the edit;
+ * - the Podcast preset (MP3) carries the chapters as ID3 CHAP frames at their
+ *   edited times (ffprobe), with a CTOC table in the tag;
+ * - the export row copies "0:00 Title" lines and downloads a Podcasting 2.0
+ *   chapters file (version 1.2.0) with the same times as the MP3.
+ * The edit is named "E2E chapters export" and deleted at the end; the take's
+ * chapter list is put back as it was.
+ */
+
+const NAME = 'E2E chapters export';
+const TAKE = process.env.E2E_VIDEO_TAKE ?? '6afe33ed08a40795a0b2897d';
+const RENDER_MS = 480_000;
+
+type Chapter = { id: string; start: number; title: string };
+interface ExportRow { id: string; status: string; chapters?: Array<{ start: number; title: string }>; durationSec?: number }
+const chaptersOf = async (page: Page): Promise<Chapter[]> => ((await api(page, 'GET', `/api/recordings/${TAKE}/chapters`)).body as unknown as { chapters?: Chapter[] }).chapters ?? [];
+const exportsOf = async (page: Page, editId: string): Promise<ExportRow[]> => ((await api(page, 'GET', `/api/edits/${editId}/exports`)).body as unknown as { exports: ExportRow[] }).exports;
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'Export' });
+const ready = (row: Locator) => expect(row).toHaveAttribute('data-status', 'ready', { timeout: RENDER_MS });
+const probeChapters = (file: string) => (JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_chapters', '-of', 'json', file], { encoding: 'utf8' })) as { chapters: Array<{ start_time: string; tags?: { title?: string } }> }).chapters;
+
+async function download(page: Page, button: Locator, to: string): Promise<string> {
+  const [got] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), button.click()]);
+  await got.saveAs(to);
+  return to;
+}
+
+test('chapters export: edit starts in the panel, markers to chapters, MP3 with ID3 chapters, JSON and YouTube text', async ({ page, context }) => {
+  test.setTimeout(700_000);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await signIn(page);
+  const before = await chaptersOf(page);
+  const made = await api(page, 'POST', '/api/edits', { recordingId: TAKE, name: NAME });
+  expect(made.status).toBe(201);
+  const editId = made.body!.edit!.id;
+  try {
+    const put = await api(page, 'PUT', `/api/recordings/${TAKE}/chapters`, { chapters: [{ start: 0, title: 'E2E opening' }, { start: 15, title: 'E2E middle' }] });
+    test.skip(put.status >= 400, `chapters could not be set on the take (${put.status})`);
+    await page.goto(`/dashboard/edit/${editId}`);
+    await editorUp(page);
+
+    // Typed start: "E2E middle" moves from 0:15 to 0:25 (saved to the take).
+    await page.getByRole('tab', { name: 'Chapters' }).click();
+    const start = page.getByLabel('Start of the chapter E2E middle');
+    await expect(start).toHaveValue('0:15');
+    await start.fill('0:25');
+    await start.press('Enter');
+    await expect.poll(async () => Math.round((await chaptersOf(page)).find((c) => c.title === 'E2E middle')?.start ?? -1)).toBe(25);
+    await start.fill('nonsense');
+    await start.press('Enter');
+    await expect(page.getByText('Type a time like 1:05 or 1:02:03.')).toBeVisible();
+
+    // An editor marker at 0:40 becomes a chapter named after it.
+    await page.evaluate(() => (window as unknown as { __cuePlayer: { seek(t: number): void } }).__cuePlayer.seek(40));
+    await page.getByTestId('edit-add-marker').click();
+    await page.getByLabel(/Name of the marker at 0:40/).fill('E2E from a marker');
+    await page.getByLabel(/Name of the marker at 0:40/).press('Enter');
+    await page.getByTestId('edit-chapters-from-markers').click();
+    await expect.poll(async () => (await chaptersOf(page)).map((c) => c.title)).toContain('E2E from a marker');
+
+    // Cut 2-5 s: every later chapter lands 3 s earlier in the file.
+    await selectRange(page, 2, 5);
+    await page.keyboard.press('Delete');
+    await saved(page);
+    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue('0:22');
+
+    // Podcast preset: MP3 with chapters.
+    await page.getByTestId('export-open').click();
+    await sheet(page).locator('[data-preset="podcast"]').click();
+    await expect(sheet(page).getByTestId('export-chapters')).toBeChecked();
+    await sheet(page).getByTestId('export-start').click();
+    const row = sheet(page).getByTestId('export-row').first();
+    await ready(row);
+    const [done] = await exportsOf(page, editId);
+    expect(done.chapters?.map((c) => c.title)).toEqual(['E2E opening', 'E2E middle', 'E2E from a marker']);
+
+    const mp3 = await download(page, row.getByTestId('export-download'), test.info().outputPath('chapters.mp3'));
+    const inFile = probeChapters(mp3);
+    expect(inFile.map((c) => c.tags?.title)).toEqual(['E2E opening', 'E2E middle', 'E2E from a marker']);
+    inFile.forEach((c, i) => expect(Number(c.start_time)).toBeCloseTo(done.chapters![i].start, 1));
+    const tag = fs.readFileSync(mp3).subarray(0, 8192).toString('latin1');
+    expect(tag.includes('CTOC') && tag.includes('CHAP')).toBe(true);
+
+    // Podcasting 2.0 JSON: same times as the MP3.
+    const jsonFile = await download(page, row.getByTestId('export-chapters-json'), test.info().outputPath('chapters.json'));
+    const json = JSON.parse(fs.readFileSync(jsonFile, 'utf8')) as { version: string; chapters: Array<{ startTime: number; title: string }> };
+    expect(json.version).toBe('1.2.0');
+    expect(json.chapters.map((c) => c.title)).toEqual(['E2E opening', 'E2E middle', 'E2E from a marker']);
+    json.chapters.forEach((c, i) => expect(c.startTime).toBeCloseTo(Number(inFile[i].start_time), 1));
+
+    // YouTube text: first line 0:00, then the file's times.
+    await row.getByTestId('export-copy-chapters').click();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(text.split('\n')[0]).toBe('0:00 E2E opening');
+    expect(text.split('\n')).toHaveLength(3);
+    await page.screenshot({ path: test.info().outputPath('chapters-export.png') });
+  } finally {
+    await api(page, 'PUT', `/api/recordings/${TAKE}/chapters`, { chapters: before.map((c) => ({ start: c.start, title: c.title })) });
+    for (const e of await exportsOf(page, editId).catch(() => [])) await api(page, 'DELETE', `/api/exports/${e.id}`);
+    await removeEditsNamed(page, TAKE, NAME);
+  }
+});
