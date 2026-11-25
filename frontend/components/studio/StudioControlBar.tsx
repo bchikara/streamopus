@@ -258,7 +258,7 @@ function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
               <FileText size={16} /> {p.showScriptEditor ? 'Hide notes' : 'Notes'}
             </button>
             <button type="button" role="menuitem" className={ITEM} onClick={() => { p.onOpenTeleprompter(); setOpen(false); }}>
-              <Play size={16} /> Read notes as a teleprompter
+              <Play size={16} /> {p.offStage ? 'Host\u2019s prompter' : 'Read notes as a teleprompter'}
             </button>
           </>
         )}

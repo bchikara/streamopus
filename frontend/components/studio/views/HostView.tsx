@@ -61,6 +61,7 @@ import { useRemoteSceneSources } from '@/lib/stage/useRemoteSceneSources';
 import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
+import { useStudioPrompter } from '@/components/studio/prompter/useStudioPrompter';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -156,7 +157,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const beingRecorded = canRun ? isRecording : isRecording && backstage.place === 'stage';
 
   const marks = useMarks({ socket, sessionId, isRecording, canRun, userId: user?.id, notify: (t, m) => showToast(t, m, 3000) });
-  const script = useScriptTeleprompter(sessionId);
+  // The host's saves tell shared readers to fetch the script again (prompter/useStudioPrompter).
+  const scriptSavedRef = useRef<() => void>(() => undefined);
+  const script = useScriptTeleprompter(sessionId, () => scriptSavedRef.current());
   const {
     showScriptMenu, setShowScriptMenu,
     showScriptEditor, setShowScriptEditor,
@@ -167,6 +170,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     applyFormat, increaseFontSize, decreaseFontSize,
   } = script;
   const openTeleprompter = () => handleOpenTeleprompter(() => undefined, () => undefined);
+  const prompter = useStudioPrompter({ socket, sessionId, role, me: backstage.me, participants, isOpen: showTeleprompter, open: openTeleprompter, onSavedRef: scriptSavedRef });
 
   const { showShareMenu, setShowShareMenu, startScreenShare: rawStartScreenShare, stopScreenShare } = useScreenShare({
     socket,
@@ -328,8 +332,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               <Teleprompter
                 isOpen={showTeleprompter}
                 onClose={handleCloseTeleprompter}
-                scriptContent={scriptContent}
-                onEdit={() => { handleCloseTeleprompter(); setShowScriptEditor(true); }}
+                scriptContent={isProducer ? prompter.hostScript : scriptContent}
+                onEdit={isProducer ? undefined : () => { handleCloseTeleprompter(); setShowScriptEditor(true); }}
+                link={prompter.link}
               />
             </div>
           </section>

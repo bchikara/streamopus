@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, Mic, Pause, Pencil, Play, RotateCcw, X } from '
 import { CUE_EASE } from '@/components/cue/overlay';
 import { normalise, useVoiceFollow, voiceFollowSupported } from '@/hooks/useVoiceFollow';
 import { cleanRich } from '@/lib/text/cleanRich';
+import { usePrompterLink, type PrompterLink } from '@/components/studio/prompter/usePrompterLink';
 
 /**
  * The teleprompter, built from what people ask of one (owner, 2026-11-14):
@@ -23,6 +24,11 @@ import { cleanRich } from '@/lib/text/cleanRich';
  * flip and voice follow; app reviews ask for finer speed steps that stay
  * remembered, and bigger text): one window with its controls inside, drag the
  * bottom edge to resize, half-step speeds, Mirror for glass rigs.
+ * 2026-11-25 sharing (prompter/usePrompterLink.ts): the host can share the
+ * script with guests (follow along or scroll their own) and a producer can
+ * run the host's prompter, the way a teleprompter operator does on set
+ * (PromptSmart / Teleprompter.com remote control: the talent's screen says a
+ * remote is in charge and the talent can take it back).
  */
 
 interface TeleprompterProps {
@@ -31,6 +37,8 @@ interface TeleprompterProps {
   scriptContent: string;
   /** Opens the Notes panel to change the script. */
   onEdit?: () => void;
+  /** Shared prompter: lead (host), follow (view only, producer watching) or free (guest who scrolls). */
+  link?: PrompterLink;
 }
 
 const PREFS = 'cue:prompter';
@@ -74,7 +82,7 @@ function wrapWords(root: HTMLElement): HTMLSpanElement[] {
 }
 
 
-export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }: TeleprompterProps) {
+export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, link }: TeleprompterProps) {
   const reduced = useReducedMotion();
   const [playing, setPlaying] = useState(false);
   const [count, setCount] = useState(0);
@@ -105,6 +113,10 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
     c.scrollTo({ top: Math.max(0, el.offsetTop - c.clientHeight * READ_LINE), behavior: reduced ? 'auto' : 'smooth' });
   }, [reduced]);
   const voice = useVoiceFollow(isOpen && follow, words, scrollToWord);
+  const setSpeed = useCallback((v: number) => setPrefs((p) => ({ ...p, speed: v })), []);
+  usePrompterLink(link, { isOpen, box, text, playing, setPlaying, speed, setSpeed, size, renderKey: scriptContent });
+  // A follower has nothing to press; the host's window is steered while a producer runs it.
+  const steered = link?.kind === 'follow' || link?.locked === true;
 
   // Steady auto-scroll: speed 1-10 is about 0.12 lines a second per step.
   useEffect(() => {
@@ -157,10 +169,11 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return;
-      if (e.key === ' ') { e.preventDefault(); start(); }
+      if (e.key === 'Escape') onClose();
+      else if (steered) return;
+      else if (e.key === ' ') { e.preventDefault(); start(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); bump(1); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); bump(-1); }
-      else if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -184,26 +197,29 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
         >
           <header className="flex items-center gap-2 border-b border-[#E3E5E8] bg-white py-1.5 pl-4 pr-1.5">
             <p className="text-[13px] font-semibold">Teleprompter</p>
-            <p className="min-w-0 flex-1 truncate text-[12px] text-[#6B6F76]">{voice.error ?? 'Only you see this. It is not in the recording or the stream.'}</p>
+            <p className="min-w-0 flex-1 truncate text-[12px] text-[#6B6F76]">{voice.error ?? link?.status ?? 'Only you see this. It is not in the recording or the stream.'}</p>
+            {link?.header}
             {onEdit && <button type="button" onClick={onEdit} className={TOOL} aria-label="Edit script" title="Edit script"><Pencil className="h-4 w-4" /></button>}
             <button type="button" onClick={onClose} className={TOOL} aria-label="Close teleprompter" title="Close (Esc)"><X className="h-4 w-4" /></button>
           </header>
 
+          {link?.banner}
           <div className="relative transition-colors" style={{ background: SEE_BG[see] }}>
             {!empty && <span className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-[#C7F000]" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true" />}
             {!empty && <span className="pointer-events-none absolute left-2 z-10 -translate-y-1/2 text-black" style={{ top: `${READ_LINE * 100}%` }} aria-hidden="true">▶</span>}
             <div
               ref={box}
+              data-testid="prompter-scroll"
               onWheel={onManualScroll}
               onPointerUp={onManualScroll}
-              className="overflow-y-auto px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className={`${link?.kind === 'follow' ? 'overflow-hidden' : 'overflow-y-auto'} px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
               style={{ height, maskImage: empty ? undefined : 'linear-gradient(to bottom, transparent 0, black 18%, black 82%, transparent 100%)' }}
             >
               {empty ? (
                 <div className="grid h-full place-items-center text-center">
                   <div>
                     <p className="text-[18px] font-medium">No script yet</p>
-                    <p className="mt-1 text-[14px] text-[#4A4E55]">Write your intro, questions or talking points in Notes.</p>
+                    <p className="mt-1 text-[14px] text-[#4A4E55]">{link?.kind === 'lead' || !link ? 'Write your intro, questions or talking points in Notes.' : 'The host has not written a script yet.'}</p>
                     {onEdit && <button type="button" onClick={onEdit} className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-4 py-2 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000]"><Pencil className="h-4 w-4" /> Write your script</button>}
                   </div>
                 </div>
@@ -218,7 +234,15 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit }:
             {count > 0 && <div className="absolute inset-0 grid place-items-center bg-white/75 font-tape-display text-[72px] text-black" role="status" aria-live="assertive">{count}</div>}
           </div>
 
-          {!empty && (
+          {!empty && link?.controls}
+          {!empty && link?.kind === 'follow' && !link.controls && (
+            <div className="flex items-center justify-center gap-1 border-t border-[#E3E5E8] bg-white px-2 py-1.5">
+              <p className="px-2 text-[13px] font-medium text-[#4A4E55]">Following the host&apos;s prompter</p>
+              <button type="button" onClick={() => resize(-4)} className={`${TOOL} text-[13px] font-semibold`} aria-label="Smaller text">A−</button>
+              <button type="button" onClick={() => resize(4)} className={`${TOOL} text-[15px] font-semibold`} aria-label="Larger text">A+</button>
+            </div>
+          )}
+          {!empty && !steered && !link?.controls && (
             <div className="flex flex-wrap items-center justify-center gap-1 border-t border-[#E3E5E8] bg-white px-2 py-1.5">
               <button type="button" onClick={start} disabled={follow} title={follow ? 'Your voice moves the script' : 'Space'} className="flex h-9 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 text-[13px] font-semibold text-black disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
                 {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {playing ? 'Pause' : 'Start'}
