@@ -16,6 +16,12 @@ const GOOGLE_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
 let gsiInitialized = false;
 let gsiPrompted = false;
 
+/** Where to go once signed in: the page that sent them here (this site only, e.g. a producer join link), else home. */
+function afterSignInPath(): string {
+  const to = new URLSearchParams(window.location.search).get('redirect');
+  return to && to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\') ? to : '/dashboard';
+}
+
 export default function SignInPage() {
   const router = useRouter();
   const { login, googleLogin } = useAuth();
@@ -91,7 +97,7 @@ export default function SignInPage() {
         await refetchUser();
 
         setTimeout(() => {
-          router.push('/dashboard');
+          router.push(afterSignInPath());
         }, 1000);
       } else {
         // On the page, not only a toast: a failed sign-in must stay readable until they try again.
@@ -116,7 +122,7 @@ export default function SignInPage() {
         await refetchUser();
 
         setTimeout(() => {
-          router.push('/dashboard');
+          router.push(afterSignInPath());
         }, 1000);
       } else {
         showToast('error', result.message || 'Google sign in failed');

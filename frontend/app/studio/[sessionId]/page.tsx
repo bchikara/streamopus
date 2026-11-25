@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useRecording } from '@/contexts/RecordingContext';
@@ -17,6 +17,9 @@ import { tapeFontVars } from '@/components/tape/fonts';
 import { LoadFailed } from '@/components/tape/states/LoadFailed';
 import { asLoadError, failureOfResponse, type LoadError } from '@/lib/net/loadError';
 import { onReachability } from '@/lib/net/reachability';
+import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioIdentityGuard } from '@/hooks/useStudioIdentityGuard';
+import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 
 interface SessionData {
   _id: string;
@@ -55,11 +58,19 @@ export default function StudioPage({ params }: StudioPageProps) {
   const [access, setAccess] = useState<Access>('loading');
   const { startSession } = useRecording();
   const { setProjectIdForSession } = useSession();
+  const { removed, stopStudio } = useResilientStudio();
+  // Who this tab took its seat as. The profile is shared by every tab of the browser, so
+  // a guest link opened elsewhere can change it; this tab then stops instead of switching.
+  const [joinedUserId, setJoinedUserId] = useState<string | null>(null);
+  const joinedRef = useRef<string | null>(null);
+  useStudioIdentityGuard({ joinedUserId, profileUserId: user?.id ?? null, stop: stopStudio });
 
   // The server decides who may be here and as what: the owner is host,
   // crew (people who entered through the join link) have their given role.
   useEffect(() => {
-    if (!ref || userLoading) return;
+    if (!ref || userLoading || removed) return;
+    // Another account now (or signed out in another tab): the guard shows why; no re-seat as them.
+    if (joinedRef.current && user?.id !== joinedRef.current) return;
     // The profile failing to load (server down) is not being signed out.
     if (!user) {
       const why = userError ? asLoadError(userError) : null;
@@ -91,17 +102,18 @@ export default function StudioPage({ params }: StudioPageProps) {
         // survive navigation into this route, so rehydrate it here (MC-1).
         if (data.session.projectId) setProjectIdForSession(data.session.projectId);
         setUserRole(data.role);
+        if (!joinedRef.current && user.id) { joinedRef.current = user.id; setJoinedUserId(user.id); }
         setAccess('ok');
       })
       .catch((e: unknown) => { setFailure(asLoadError(e)); setAccess('failed'); });
-  }, [ref, user, userLoading, userError, round, setProjectIdForSession, searchParams]);
+  }, [ref, user, userLoading, userError, round, setProjectIdForSession, searchParams, removed]);
 
   // Cue reachable again: try once more by itself.
   useEffect(() => onReachability((up) => { if (up && access === 'failed') setRound((n) => n + 1); }), [access]);
 
   useEffect(() => {
-    if (access === 'signin') router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${ref}`)}`);
-  }, [access, ref, router]);
+    if (access === 'signin' && !removed) router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${ref}`)}`);
+  }, [access, ref, router, removed]);
 
   useEffect(() => {
     if (sessionId && userRole && entered && access === 'ok') startSession(sessionId);
@@ -125,6 +137,8 @@ export default function StudioPage({ params }: StudioPageProps) {
     try { sessionStorage.setItem(enteredKey(sessionId), '1'); } catch { /* still enters, just not remembered */ }
     setEntered(true);
   };
+
+  if (removed) return <StudioRemovedLine why={removed} nowName={user && user.id !== joinedUserId ? user.name : null} />;
 
   if (access === 'denied') {
     return (

@@ -9,6 +9,8 @@ import { GUEST_SESSION_KEY } from '@/components/tape/GuestHome';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { Wordmark } from '@/components/tape/SiteChrome';
+import { AlreadyOnShow, ProducerSignIn } from '@/components/tape/invite/JoinNotices';
+import { joinMode, type JoinViewer } from '@/lib/studio/joinMode';
 
 interface JoinSession {
   id: string;
@@ -26,7 +28,9 @@ interface JoinSession {
 /**
  * Public join page — the Google-Meet-style link target. Anyone with the link
  * resolves the session by its share token (no auth), then either joins as a
- * guest (just a display name) or signs in. No studio-creation flow.
+ * guest (just a display name) or signs in. No studio-creation flow. A browser
+ * already signed in as the host or a producer is never switched to a guest,
+ * and the producer link needs a real account (lib/studio/joinMode.ts).
  */
 export default function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -39,15 +43,24 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [guestName, setGuestName] = useState('');
+  /** Who the browser is signed in as, and their seat here (the server's answer). */
+  const [viewer, setViewer] = useState<JoinViewer | null>(null);
+  const userId = user?.id ?? null;
 
   useEffect(() => {
     let alive = true;
     setLoading(true); setError(null); setOffline(false);
-    fetch(`${API_BASE_URL}/api/sessions/join/${token}`, { signal: AbortSignal.timeout(15_000) })
+    let bearer: string | null = null;
+    try { bearer = localStorage.getItem('token'); } catch { /* the cookie still says who they are */ }
+    fetch(`${API_BASE_URL}/api/sessions/join/${token}`, {
+      credentials: 'include',
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+      signal: AbortSignal.timeout(15_000),
+    })
       .then(async (r) => {
         const body = await r.json().catch(() => ({}));
         if (!alive) return;
-        if (r.ok && body.session) setSession(body.session);
+        if (r.ok && body.session) { setSession(body.session); setViewer(body.viewer ?? null); }
         // Only the server saying the link is unknown or over blames the link; a fault on our side does not.
         else if (r.status >= 500 || r.status === 429 || (r.ok && !body.session)) setOffline('server');
         else setError(body.message || 'This join link is invalid or has expired.');
@@ -55,7 +68,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       .catch((e) => { logger.error('Join resolve failed', e); if (alive) setOffline('network'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [token, attempt]);
+  }, [token, attempt, userId]);
 
   // Back online: try the link again by itself.
   useEffect(() => {
@@ -103,6 +116,9 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     router.push(`/signin?redirect=${encodeURIComponent(`/join/${token}`)}`);
   };
 
+  const mode = joinMode(Boolean(session?.asProducer), Boolean(user), viewer);
+  const goToOwnSeat = () => { if (session) router.push(`/studio/${session.id}`); };
+
   const when = session?.date ? new Date(session.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
   const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
   const PRIMARY = `h-12 w-full rounded-full border-2 border-black bg-[#C7F000] text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${FOCUS}`;
@@ -141,7 +157,11 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               {session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">You help run the show.</span> Scenes, guests and recording, from off stage. You are not seen by viewers and not recorded.</p>}
               {session.audioOnly && !session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Audio only.</span> Only your voice is recorded, never your camera.</p>}
 
-              {user ? (
+              {mode.kind === 'already-crew' ? (
+                <AlreadyOnShow role={mode.role} name={mode.name} onJoinAsSelf={goToOwnSeat} />
+              ) : mode.kind === 'producer-sign-in' ? (
+                <ProducerSignIn guestName={mode.guestName} onSignIn={signInToJoin} />
+              ) : user ? (
                 <div className="mt-6 space-y-2">
                   <button type="button" onClick={joinAsMember} disabled={entering} className={PRIMARY}>
                     <span className="block truncate px-4">{entering ? 'Joining…' : `Continue as ${user.name}`}</span>
@@ -171,7 +191,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
 
               {enterError && <p role="alert" className="mt-3 text-center text-[14px] text-[#C42A14]">{enterError}</p>}
 
-              {!user && (
+              {mode.kind === 'guest' && (
                 <p className="mt-5 border-t border-black/10 pt-4 text-center text-[14px] text-[#4A4E55]">
                   Have an account?{' '}
                   <button type="button" onClick={signInToJoin} className={`inline-flex min-h-11 items-center font-medium text-black underline underline-offset-4 ${FOCUS}`}>Sign in to join</button>

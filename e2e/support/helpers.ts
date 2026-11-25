@@ -10,6 +10,15 @@ export const E2E = {
   db: process.env.E2E_MONGO_DB ?? 'opus',
 };
 
+/** A second real account for producer joins: the producer link needs a signed-in Cue account. */
+export const E2E_PRODUCER = {
+  email: process.env.E2E_PRODUCER_EMAIL ?? 'e2e-producer@test.local',
+  password: 'TestPass123',
+  name: 'E2E Producer',
+};
+/** bcrypt (cost 12) of E2E_PRODUCER.password, so the account can be made without the backend's libraries. */
+const E2E_PRODUCER_HASH = '$2b$12$MkJrpgiOOKbevL2TPoesDuG3sAjR3Fjrz1zXIb.Kd6s04LsTbnWBG';
+
 /** Runs a mongosh expression against the local database and returns what it prints. */
 export function mongo(expr: string): string {
   return execFileSync('mongosh', [E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
@@ -18,6 +27,11 @@ export function mongo(expr: string): string {
 /** Empty stage, nobody on the crew, no take running, no live scene. */
 export function resetSession(): void {
   mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{crew:[],stage:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1,guestCan:1,mayUnmute:1,show:1}})`);
+}
+
+/** Makes (or refreshes) the test producer account in the test database. Safe to run again. */
+export function ensureProducerAccount(): void {
+  mongo(`db.users.updateOne({email:"${E2E_PRODUCER.email}"},{$set:{name:"${E2E_PRODUCER.name}",password:"${E2E_PRODUCER_HASH}",provider:"local",emailVerified:true,updatedAt:new Date()},$setOnInsert:{tokenVersion:0,plan:"free",createdAt:new Date()}},{upsert:true})`);
 }
 
 /** For guests: the runner would otherwise give every context the host's session. */
@@ -49,6 +63,24 @@ export async function guestJoins(page: Page, name: string, opts: { withoutDevice
   await page.getByLabel('Your name').fill(name, { timeout: 120_000 });
   await page.getByRole('button', { name: /Join now/i }).click();
   await guestLeavesGreenRoom(page, opts);
+}
+
+/**
+ * Producer: the producer link asks a signed-out visitor to sign in, sign-in
+ * returns to the link, then "Continue as" and the green room. Use a context
+ * of its own (SIGNED_OUT), never the host's.
+ */
+export async function producerJoins(page: Page, link: string): Promise<void> {
+  ensureProducerAccount();
+  await page.goto(link);
+  await page.getByRole('button', { name: 'Sign in to join as producer' }).click({ timeout: 120_000 });
+  await page.waitForURL((u) => u.pathname.startsWith('/signin'), { timeout: 60_000 });
+  await page.getByPlaceholder('you@example.com').fill(E2E_PRODUCER.email);
+  await page.getByPlaceholder('Enter your password').fill(E2E_PRODUCER.password);
+  await page.getByPlaceholder('Enter your password').press('Enter');
+  await page.waitForURL((u) => u.pathname.startsWith('/join/'), { timeout: 120_000 });
+  await page.getByRole('button', { name: new RegExp(`^Continue as ${E2E_PRODUCER.name}`) }).click({ timeout: 120_000 });
+  await guestLeavesGreenRoom(page);
 }
 
 /** From the green room into the studio. */

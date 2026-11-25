@@ -7,15 +7,18 @@ import { logger } from '../utils/logger';
 import { startSignIn } from '../services/signInSession';
 import { roleInSession, SessionRole } from '../services/sessionAccess';
 import { notifyGuestJoined } from '../services/notifyEvents';
+import { isInvitedProducer, producerSeat } from '../utils/producerSeat';
+import { isProducerLink } from '../utils/sessionVisibility';
 
 /**
  * Entering a session through its join link (Riverside / StreamYard pattern:
  * a guest types a name and is in, no account). The link is the invitation.
  *
  * There are two links. The guest link seats people as guests, unless their
- * email is on the invite list as a producer. The producer link seats anyone
- * who opens it as a producer. Nobody can be made host by a link; the owner
- * enters as host.
+ * verified email is on the invite list as a producer. The producer link seats
+ * a producer, and only for a real signed-in account (utils/producerSeat.ts):
+ * signed out or an account-free guest is refused. Nobody can be made host by
+ * a link; the owner enters as host.
  *
  * Signed in: the visitor is added to the session's crew with that role.
  *
@@ -33,18 +36,15 @@ function cleanName(raw: unknown): string | null {
   return name.length > 0 ? name : null;
 }
 
-function invitedRole(session: ISession, email: string | undefined, viaProducerLink: boolean): 'producer' | 'guest' {
-  if (viaProducerLink) return 'producer';
-  if (!email) return 'guest';
-  const invite = session.invitees?.find((i) => i.email.toLowerCase() === email.toLowerCase());
-  return invite?.role === 'producer' ? 'producer' : 'guest';
+function invitedRole(invitedProducer: boolean, viaProducerLink: boolean): 'producer' | 'guest' {
+  return viaProducerLink || invitedProducer ? 'producer' : 'guest';
 }
 
-interface Seat { userId: string; name: string; email: string | undefined; viaProducerLink: boolean }
+interface Seat { userId: string; name: string; email: string | undefined; viaProducerLink: boolean; invitedProducer: boolean }
 
 async function addToCrew(session: ISession, seat: Seat): Promise<SessionRole> {
   const existing = roleInSession(session, seat.userId);
-  const role = invitedRole(session, seat.email, seat.viaProducerLink);
+  const role = invitedRole(seat.invitedProducer, seat.viaProducerLink);
   if (existing === 'host' || existing === 'producer') return existing;
   if (existing === 'guest') {
     // A guest who later opens the producer link is promoted, never demoted.
@@ -130,6 +130,27 @@ async function createGuest(name: string) {
   });
 }
 
+interface Caller { userId: string; name: string; email?: string; provider?: string; emailVerified?: boolean }
+
+async function signedInCaller(req: Request): Promise<Caller | null> {
+  const userId = req.user?.userId;
+  if (!userId) return null;
+  const user = await User.findById(userId).select('name email provider emailVerified');
+  if (!user) return null;
+  return { userId: String(user._id), name: user.name, email: user.email, provider: user.provider, emailVerified: user.emailVerified };
+}
+
+/** The producer link needs a real account; false once the refusal is sent. */
+function producerLinkAllowed(res: Response, session: ISession, caller: Caller | null): boolean {
+  const seat = producerSeat({ signedIn: Boolean(caller), provider: caller?.provider, email: caller?.email, emailVerified: caller?.emailVerified }, session.invitees);
+  if (!seat.allow) {
+    res.status(seat.status).json({ success: false, message: seat.message, needsAccount: true });
+    return false;
+  }
+  if (seat.via === 'shared-link') logger.info('Producer seat via shared link', { sessionId: String(session._id), userId: caller?.userId });
+  return true;
+}
+
 export const enterSession = async (req: Request, res: Response): Promise<void> => {
   try {
     const session = await findByLinkToken(req.params.token);
@@ -143,16 +164,14 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
     }
 
     const typedName = cleanName(req.body?.name);
-    let userId = req.user?.userId;
-    let email = req.user?.email;
-    let name = typedName;
-    let accessToken: string | undefined;
+    const caller = await signedInCaller(req);
+    const viaProducerLink = isProducerLink(session.producerToken, req.params.token);
+    if (viaProducerLink && !producerLinkAllowed(res, session, caller)) return;
 
-    if (userId) {
-      const user = await User.findById(userId).select('name email');
-      if (!user) userId = undefined;
-      else if (!name) name = user.name;
-    }
+    let userId = caller?.userId;
+    let email = caller?.email;
+    const name = typedName ?? caller?.name ?? null;
+    let accessToken: string | undefined;
 
     if (!userId) {
       if (!typedName) {
@@ -165,13 +184,13 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
       email = undefined;
     }
 
-    if (userId && session.removed?.some((r) => String(r) === String(userId))) {
+    if (session.removed?.some((r) => String(r) === String(userId))) {
       res.status(403).json({ success: false, message: 'The host removed you from this session' });
       return;
     }
 
-    const viaProducerLink = Boolean(session.producerToken && session.producerToken === req.params.token);
-    const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink });
+    const invitedProducer = caller ? isInvitedProducer({ ...caller, signedIn: true }, session.invitees) : false;
+    const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink, invitedProducer });
     void notifyGuestJoined(session, { userId: String(userId), name: name ?? 'Guest', role: String(role) });
     // Like sign-in, the token is also returned so the app can keep it the
     // same way it keeps a signed-in user's.

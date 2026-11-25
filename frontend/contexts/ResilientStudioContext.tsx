@@ -33,6 +33,7 @@ import { stageStore } from '@/lib/studio/stageStore';
 import { useLocalDevices } from '@/hooks/useLocalDevices';
 import { useAutoRejoin } from '@/hooks/useAutoRejoin';
 import { useStageRouting } from '@/hooks/useStageRouting';
+import { identityDecision, IdentityChangedError, userIdOfToken, type StudioRemoval } from '@/lib/studio/identityGuard';
 
 import type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting, ResilientStudioContextValue } from './studioTypes';
 export type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting } from './studioTypes';
@@ -116,6 +117,18 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     managerRef: studioManagerRef, sessionIdRef, socket, isCameraOn, isMicOn, setIsCameraOn, setIsMicOn,
   });
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
+  const [removed, setRemoved] = useState<StudioRemoval | null>(null);
+
+  // Out of the room for good (lib/studio/identityGuard.ts): no automatic rejoin, and no
+  // leave-studio from this tab, whose socket may already speak for the other account.
+  const stopStudio = useCallback((why: StudioRemoval) => {
+    logger.warn('[ResilientStudio] Stopped', { why });
+    sessionIdRef.current = null;
+    const manager = studioManagerRef.current;
+    studioManagerRef.current = null;
+    manager?.leave().catch((err) => logger.warn('[ResilientStudio] leave after stop failed', { error: String(err) }));
+    setRemoved((r) => r ?? why);
+  }, []);
 
   // LiveKit handles getUserMedia internally — local streams arrive via onLocalStreamsReady.
 
@@ -248,6 +261,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
         },
         onLocalTrackEnded: (source) => onDeviceLost(source),
         onEffectFallback: (message) => showToast('info', message),
+        onReplaced: () => stopStudio('replaced'),
+        onIdentityChanged: () => stopStudio('identity-changed'),
       });
 
       // The saved effect goes on before join, so the camera is processed before it is first published (no raw flash).
@@ -277,10 +292,11 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       // resumes local recording (idempotent — won't restart an in-progress one).
       socket.emit('query-recording-state', { sessionId: sid });
     } catch (err) {
+      if (err instanceof IdentityChangedError) { stopStudio('identity-changed'); setLivekitState('disconnected'); return; }
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
     }
-  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, wantedDevices]);
+  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, wantedDevices, stopStudio]);
 
   const { attempt: rejoinAttempt } = useAutoRejoin({
     livekitState, sessionIdRef, managerRef: studioManagerRef,
@@ -289,6 +305,10 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       const sid = sessionIdRef.current;
       // What they had on before the drop (the drop itself unpublished everything).
       const want = wantedDevices.current;
+      let current: string | null = null;
+      try { current = userIdOfToken(localStorage.getItem('token')); } catch { /* storage blocked: the token endpoint still checks */ }
+      // Rejoining as whoever the browser holds now would kick the other tab: stop instead.
+      if (u && current && identityDecision({ joinedUserId: u.userId, currentUserId: current }) !== 'rejoin') { stopStudio('identity-changed'); return; }
       if (u && sid) await joinSession(sid, u.userId, u.userName, u.role, { isCameraOn: want.camera, isMicOn: want.microphone });
     },
   });
@@ -511,6 +531,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     connectionMetrics,
     isReconnecting: isReconnectingDerived,
     isAutoRejoining,
+    removed,
+    stopStudio,
     // One ladder for both transports: the socket's reconnects and the video room's rejoins.
     reconnectAttempt: Math.max(reconnectAttempt, rejoinAttempt),
     maxRetries,

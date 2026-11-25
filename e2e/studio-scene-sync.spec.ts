@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, guestLeavesGreenRoom, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
+import { E2E, hostEntersStudio, producerJoins, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
 import { dropSetups, makeSetup, rendererToken } from './support/scenes';
 
 /**
@@ -22,13 +22,6 @@ function producerLink(): string {
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{producerToken:"${token}"}})`);
   }
   return `/join/${token}`;
-}
-
-async function joinAs(page: Page, link: string, name: string): Promise<void> {
-  await page.goto(link);
-  await page.getByLabel('Your name').fill(name, { timeout: 120_000 });
-  await page.getByRole('button', { name: /Join now/i }).click();
-  await guestLeavesGreenRoom(page);
 }
 
 const label = (page: Page) => page.locator('[data-layer="label"]').filter({ visible: true }).first();
@@ -60,7 +53,7 @@ test('scene switches by host and by producer reach the other side and the stream
 
     const pctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, storageState: SIGNED_OUT });
     const producer = await pctx.newPage();
-    await joinAs(producer, producerLink(), 'Sync Producer');
+    await producerJoins(producer, producerLink());
     await streamView(producer);
     await expect(label(producer)).toContainText('SCENE ONE', { timeout: 60_000 });
 

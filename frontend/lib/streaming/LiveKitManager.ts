@@ -1,23 +1,14 @@
 /**
- * LiveKitManager
- *
- * Single file replacing:
- *   lib/streaming/WebRTCStreamManager.ts    (1,326 lines)
- *   lib/streaming/MultiStreamManager.ts     (629 lines)
- *   lib/streaming/WebRTCReconnectionManager.ts (473 lines)
- *   lib/streaming/AdaptiveQualityManager.ts (501 lines)
- *   lib/streaming/StatsCollector.ts         (550 lines)
- *   lib/streaming/PublishingGuard.ts        (227 lines)
- *   lib/connection/ (9 files, 2,730 lines)
- *   lib/webrtc/ (2 files, 446 lines)
- *
- * LiveKit handles: reconnection, adaptive quality, simulcast, participant management,
- * data channels, and network stats — all built-in, zero custom code needed.
+ * LiveKitManager: the studio's single WebRTC runtime. LiveKit handles
+ * reconnection, adaptive quality, simulcast, participants, data channels and
+ * network stats.
  */
 
 import { apiOrigin } from '@/lib/api-config';
 import { readStudioSound } from '@/lib/prefs/studioSound';
+import { IdentityChangedError } from '@/lib/studio/identityGuard';
 import {
+  DisconnectReason,
   Room,
   RoomEvent,
   RemoteParticipant,
@@ -88,6 +79,10 @@ export interface LiveKitCallbacks {
   onLocalScreenShareEnded?: () => void;
   /** Fires when a local camera/mic track ends unexpectedly (permission revoked, device unplugged). */
   onLocalTrackEnded?: (source: 'camera' | 'microphone') => void;
+  /** The same account joined the room from another window; this one must not retry. */
+  onReplaced?: () => void;
+  /** A refreshed token answered for another account (signed in elsewhere in this browser). */
+  onIdentityChanged?: () => void;
 }
 
 export interface LocalStreams {
@@ -183,7 +178,10 @@ export class LiveKitManager {
       body: JSON.stringify({ roomName, identity, name: participantName }),
     });
     if (!res.ok) throw new Error(`Token fetch failed: ${res.statusText}`);
-    return res.json();
+    const body: { token: string; wsUrl: string; identity?: string } = await res.json();
+    // The browser's account changed in another tab: joining would arrive as that other person.
+    if (body.identity && body.identity !== identity) throw new IdentityChangedError();
+    return body;
   }
 
   private async refreshTokenForReconnect(): Promise<void> {
@@ -193,8 +191,9 @@ export class LiveKitManager {
       const { token } = await this.fetchToken(roomName, identity, participantName);
       await this.room.prepareConnection(wsUrl, token);
     } catch (err) {
-      // Non-fatal: LiveKit will retry with the existing token. If that token has expired
-      // the reconnect fails and surfaces via Disconnected, which the UI already handles.
+      // Another account now: stop instead of reconnecting as the old one.
+      if (err instanceof IdentityChangedError) { this.callbacks.onIdentityChanged?.(); void this.room.disconnect(); return; }
+      // Non-fatal: LiveKit retries with the existing token; an expired one surfaces via Disconnected.
       this.callbacks.onError(err instanceof Error ? err : new Error(String(err)));
     }
   }
@@ -487,7 +486,8 @@ export class LiveKitManager {
       this.callbacks.onConnectionQualityChanged(participant.identity, quality);
     });
 
-    room.on(RoomEvent.Disconnected, () => {
+    room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) this.callbacks.onReplaced?.();
       this.callbacks.onConnectionStateChanged(ConnectionState.Disconnected);
     });
 

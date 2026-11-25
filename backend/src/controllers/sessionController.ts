@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import { afterBookingSaved, afterBookingDeleted, bookingBefore, slotKey } from '../services/bookingChanges';
 import mongoose from 'mongoose';
-import Session from '../models/Session';
+import Session, { ISession } from '../models/Session';
+import User from '../models/User';
 import UserSessionScript from '../models/UserSessionScript';
 import { Project } from '../models/Project';
 import { logger } from '../utils/logger';
@@ -80,7 +81,17 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
  * PUBLIC — resolve a session by its share token (the Google-Meet-style join
  * link). No auth: anyone with the link can see the basic session info and the
  * room id to join. Returns only safe fields (no invitee emails, no internals).
+ * When the browser is signed in, `viewer` says as whom and their seat here, so
+ * the page never switches accounts silently (the host opening their own guest
+ * link, or a guest account opening the producer link).
  */
+async function linkViewer(session: ISession, userId: string | undefined): Promise<{ name: string; role: string | null; guestAccount: boolean } | null> {
+  if (!userId) return null;
+  const user = await User.findById(userId).select('name provider');
+  if (!user) return null;
+  return { name: user.name, role: roleInSession(session, userId), guestAccount: user.provider === 'guest' };
+}
+
 export const joinByToken = async (req: Request, res: Response): Promise<void> => {
   try {
     const { token } = req.params;
@@ -89,7 +100,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       return;
     }
     const session = await Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] }).select(
-      'name date startTime endTime timezone status projectId audioOnly producerToken'
+      'name date startTime endTime timezone status projectId audioOnly producerToken userId crew'
     );
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
@@ -110,6 +121,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
         // The producer link: the page tells them they run the show off camera.
         asProducer: isProducerLink(session.producerToken, token),
       },
+      viewer: await linkViewer(session, req.user?.userId),
     });
   } catch (error) {
     logger.error('Join-by-token error', error as Error);

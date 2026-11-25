@@ -2,6 +2,7 @@
 import type { Room } from 'livekit-client';
 import type { BackgroundEffect } from '@/lib/streaming/LiveKitManager';
 import type { DeviceNotice, LocalDevice } from '@/hooks/useLocalDevices';
+import type { StudioRemoval } from '@/lib/studio/identityGuard';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 export type ConnectionQuality = 'excellent' | 'good' | 'fair' | 'poor' | 'disconnected';
@@ -62,6 +63,9 @@ export interface ResilientStudioContextValue {
   connectionMetrics: ConnectionMetrics;
   isReconnecting: boolean;
   isAutoRejoining: boolean;
+  /** Set once this tab left the room for good: another account signed in here, or the studio opened elsewhere. */
+  removed: StudioRemoval | null;
+  stopStudio: (why: StudioRemoval) => void;
   reconnectAttempt: number;
   maxRetries: number;
 
