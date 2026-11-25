@@ -34,7 +34,7 @@ function seedScript(): void {
 }
 
 async function openPrompter(page: Page, item: RegExp): Promise<void> {
-  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByTitle('More', { exact: true }).click();
   await page.getByRole('menuitem', { name: item }).click();
   await expect(page.getByRole('region', { name: 'Teleprompter' })).toBeVisible({ timeout: 15_000 });
 }

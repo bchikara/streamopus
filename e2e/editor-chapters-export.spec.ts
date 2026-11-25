@@ -8,7 +8,7 @@ import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/e
 /**
  * Chapters for a podcast export (components/tape/edit/marks/ChaptersPanel.tsx,
  * export/ExportRow.tsx, backend services/export/podcastChapters.ts):
- * - the Chapters panel: a start typed as "0:25" moves the chapter (saved to the
+ * - the Chapters panel: a start typed as "0:10" moves the chapter (saved to the
  *   take), Markers to chapters turns an editor marker into a chapter;
  * - a cut before a chapter moves it earlier in the edit;
  * - the Podcast preset (MP3) carries the chapters as ID3 CHAP frames at their
@@ -16,7 +16,8 @@ import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/e
  * - the export row copies "0:00 Title" lines and downloads a Podcasting 2.0
  *   chapters file (version 1.2.0) with the same times as the MP3.
  * The edit is named "E2E chapters export" and deleted at the end; the take's
- * chapter list is put back as it was.
+ * chapter list is put back as it was. The take is about 22 s long, so every
+ * time below stays inside it with the 10 s gap chapters need.
  */
 
 const NAME = 'E2E chapters export';
@@ -51,22 +52,22 @@ test('chapters export: edit starts in the panel, markers to chapters, MP3 with I
     await page.goto(`/dashboard/edit/${editId}`);
     await editorUp(page);
 
-    // Typed start: "E2E middle" moves from 0:15 to 0:25 (saved to the take).
+    // Typed start: "E2E middle" moves from 0:15 to 0:10 (saved to the take).
     await page.getByRole('tab', { name: 'Chapters' }).click();
     const start = page.getByLabel('Start of the chapter E2E middle');
     await expect(start).toHaveValue('0:15');
-    await start.fill('0:25');
+    await start.fill('0:10');
     await start.press('Enter');
-    await expect.poll(async () => Math.round((await chaptersOf(page)).find((c) => c.title === 'E2E middle')?.start ?? -1)).toBe(25);
+    await expect.poll(async () => Math.round((await chaptersOf(page)).find((c) => c.title === 'E2E middle')?.start ?? -1)).toBe(10);
     await start.fill('nonsense');
     await start.press('Enter');
     await expect(page.getByText('Type a time like 1:05 or 1:02:03.')).toBeVisible();
 
-    // An editor marker at 0:40 becomes a chapter named after it.
-    await page.evaluate(() => (window as unknown as { __cuePlayer: { seek(t: number): void } }).__cuePlayer.seek(40));
+    // An editor marker at 0:21 becomes a chapter named after it.
+    await page.evaluate(() => (window as unknown as { __cuePlayer: { seek(t: number): void } }).__cuePlayer.seek(21));
     await page.getByTestId('edit-add-marker').click();
-    await page.getByLabel(/Name of the marker at 0:40/).fill('E2E from a marker');
-    await page.getByLabel(/Name of the marker at 0:40/).press('Enter');
+    await page.getByLabel(/Name of the marker at 0:21/).fill('E2E from a marker');
+    await page.getByLabel(/Name of the marker at 0:21/).press('Enter');
     await page.getByTestId('edit-chapters-from-markers').click();
     await expect.poll(async () => (await chaptersOf(page)).map((c) => c.title)).toContain('E2E from a marker');
 
@@ -74,7 +75,7 @@ test('chapters export: edit starts in the panel, markers to chapters, MP3 with I
     await selectRange(page, 2, 5);
     await page.keyboard.press('Delete');
     await saved(page);
-    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue('0:22');
+    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue('0:07');
 
     // Podcast preset: MP3 with chapters.
     await page.getByTestId('export-open').click();
