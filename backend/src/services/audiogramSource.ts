@@ -5,6 +5,7 @@ import { voices } from './transcriptStart';
 import { captionWordsFor } from './clipCaptionFile';
 import { DEFAULT_AUDIOGRAM, MAX_VOICES, imageFile, mainSpeaker, sanitizeAudiogram, type AudiogramStyle } from '../utils/audiogram';
 import { KEY_PREFIX } from './setupAssets';
+import { canInProject, workspaceScope } from './workspaceAccess';
 
 /**
  * What an audiogram is made from and starts with: the take's sound (the
@@ -32,9 +33,10 @@ export interface AudiogramDefaults { style: AudiogramStyle; cover: string | null
 /** The look a new audiogram starts with, from the show, the brand kit and the words in its range. */
 export async function audiogramDefaults(userId: string, recordingId: string, range: { startSec: number; endSec: number }): Promise<AudiogramDefaults> {
   const recording = await Recording.findById(recordingId).select('projectId').lean<{ projectId?: unknown }>();
+  const visible = recording ? await canInProject(userId, recording.projectId, 'view') : false;
   const [project, brand, words] = await Promise.all([
-    recording ? Project.findOne({ _id: recording.projectId, userId }).select('name thumbnail').lean<{ name?: string; thumbnail?: string }>() : null,
-    Brand.findOne({ userId }).sort({ updatedAt: -1 }).select('colors').lean<{ colors?: { background?: string; accent?: string } }>(),
+    visible && recording ? Project.findById(recording.projectId).select('name thumbnail').lean<{ name?: string; thumbnail?: string }>() : null,
+    Brand.findOne((await workspaceScope(userId)).filter).sort({ updatedAt: -1 }).select('colors').lean<{ colors?: { background?: string; accent?: string } }>(),
     captionWordsFor(recordingId),
   ]);
   const cover = project?.thumbnail && imageFile(project.thumbnail) ? project.thumbnail : null;

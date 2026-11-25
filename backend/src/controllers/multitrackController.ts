@@ -1,12 +1,13 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Project, Recording } from '../models/Project';
+import { Recording } from '../models/Project';
 import type { IMultitrack } from '../models/Multitrack';
 import { tooLarge } from '../services/media/admit';
 import { refuseStorage } from '../services/usage';
 import { createMultitrack, MultitrackError, multitrackView, readFiles, readNudges } from '../services/multitrack/multitrackImport';
 import { enqueueMultitrack } from '../queues/multitrackSyncQueue';
 import { logger } from '../utils/logger';
+import { actionFor, canInProject } from '../services/workspaceAccess';
 
 /**
  * Files imported together as one take, synced by their sound
@@ -29,7 +30,7 @@ async function ownedMultitrack(req: Request): Promise<{ _id: mongoose.Types.Obje
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) throw new MultitrackError(404, 'Not found');
   const rec = await Recording.findById(id).select('projectId multitrack').lean<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; multitrack?: IMultitrack }>();
-  if (!rec?.multitrack || !(await Project.exists({ _id: rec.projectId, userId: req.user?.userId }))) throw new MultitrackError(404, 'Not found');
+  if (!rec?.multitrack || !(await canInProject(String(req.user?.userId), rec.projectId, actionFor(req)))) throw new MultitrackError(404, 'Not found');
   return { _id: rec._id, multitrack: rec.multitrack };
 }
 
@@ -37,7 +38,7 @@ async function ownedMultitrack(req: Request): Promise<{ _id: mongoose.Types.Obje
 export const createMultitrackTake = handle(async (req) => {
   const userId = String(req.user?.userId);
   const { projectId, name } = req.body as { projectId?: unknown; name?: unknown };
-  if (typeof projectId !== 'string' || !mongoose.Types.ObjectId.isValid(projectId) || !(await Project.exists({ _id: projectId, userId }))) {
+  if (typeof projectId !== 'string' || !mongoose.Types.ObjectId.isValid(projectId) || !(await canInProject(userId, projectId, 'edit'))) {
     throw new MultitrackError(403, 'You cannot add files to this show.');
   }
   const files = readFiles(req.body);

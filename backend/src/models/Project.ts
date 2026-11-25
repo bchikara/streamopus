@@ -209,6 +209,8 @@ export interface IExport extends Document {
 
 export interface IProject extends Document {
   userId: mongoose.Types.ObjectId;
+  /** The team workspace it is in; absent on shows made before workspaces, which are in their maker's personal workspace (utils/workspaceRoles.ts docHome). */
+  workspaceId?: mongoose.Types.ObjectId;
   name: string;
   description?: string;
   thumbnail?: string;
@@ -524,6 +526,7 @@ const ProjectSchema = new Schema<IProject>(
       required: true,
       index: true,
     },
+    workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace' },
     name: {
       type: String,
       required: true,
@@ -571,6 +574,7 @@ const ProjectSchema = new Schema<IProject>(
 ProjectSchema.index({ userId: 1, createdAt: -1 });
 ProjectSchema.index({ userId: 1, lastViewedAt: -1 });
 ProjectSchema.index({ userId: 1, name: 1 });
+ProjectSchema.index({ workspaceId: 1, lastViewedAt: -1 });
 
 RecordingSchema.index({ projectId: 1, createdAt: -1 });
 // One Recording per studio take. Host and guests assemble their takes in

@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
-import Project from '../models/Project';
+import { canInProject } from './workspaceAccess';
 
 /**
  * One answer to "may this person be in this session, and as what?". The
@@ -30,18 +30,17 @@ export async function findSessionRole(sessionId: string, userId: string | undefi
 }
 
 /**
- * Uploads land in a project. The project owner may always upload. Someone
- * else may upload only into the project of a session they are crew on,
- * which is how a guest's own tracks reach the host's show.
+ * Uploads land in a project. Its owner, and editors of its workspace
+ * (services/workspaceAccess.ts), may always upload. Someone else may upload
+ * only into the project of a session they are crew on, which is how a
+ * guest's own tracks reach the host's show.
  */
 export async function canUploadTo(userId: string, projectId: string | undefined, sessionId: string | undefined): Promise<boolean> {
   if (!projectId || !mongoose.Types.ObjectId.isValid(projectId)) return false;
-  const project = await Project.findById(projectId).select('userId');
-  if (!project) return false;
   // A session named on the upload must really be this project's and the
   // caller's, owner included: it skips the storage limit and labels the
   // recording, so it cannot be borrowed from someone else's session.
-  if (!sessionId) return String(project.userId) === String(userId);
+  if (!sessionId) return canInProject(userId, projectId, 'edit');
   const found = await findSessionRole(sessionId, userId);
   return Boolean(found && found.session.projectId && String(found.session.projectId) === String(projectId));
 }

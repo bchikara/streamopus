@@ -10,6 +10,8 @@ import { docHashOf } from '../utils/docHash';
 import { Track } from '../models/Track';
 import { canvasFor, defaultEditDoc, editedDuration, type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
+import { editFor } from '../services/workspaceAccess';
+import type { WorkspaceAction } from '../utils/workspaceRoles';
 
 /**
  * The video editor's saved edits over REST (owner only). An edit belongs to
@@ -23,7 +25,7 @@ const MAX_NAME = 120;
 const MAX_SAVE_ID = 64;
 
 interface EditLean {
-  _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId;
+  _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; userId?: mongoose.Types.ObjectId;
   name: string; timeline: unknown; rev?: number; duration?: number; updatedAt: Date; lastSave?: string;
 }
 
@@ -38,11 +40,8 @@ function view(e: EditLean) {
   return { id: String(e._id), name: e.name, recordingId: String(e.recordingId), rev: e.rev ?? 1, docHash: docHashOf(docOf(e)), doc: docOf(e), updatedAt: e.updatedAt.toISOString(), ...(e.lastSave ? { lastSave: e.lastSave } : {}) };
 }
 
-/** The caller's edit, or null. The id must be a plain ObjectId string, so an operator object can never reach the filter. */
-async function ownedEdit(id: unknown, userId: string): Promise<EditLean | null> {
-  if (typeof id !== 'string' || !mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(userId)) return null;
-  return Edit.findOne({ _id: id, userId }).lean<EditLean>();
-}
+/** The edit when the caller may do `action` in its show's workspace, or null. The id must be a plain ObjectId string. */
+const ownedEdit = (id: unknown, userId: string, action: WorkspaceAction = 'edit'): Promise<EditLean | null> => editFor<EditLean>(id, userId, action);
 
 /** Saves are small; refuse a large body before any work is done for it. */
 export function editBodyLimit(req: Request, res: Response, next: NextFunction): void {
@@ -83,10 +82,10 @@ export const createEdit = async (req: Request, res: Response): Promise<void> => 
 };
 
 /** How many finished exports each of these edits has, in one query. */
-async function readyExportCounts(editIds: mongoose.Types.ObjectId[], userId: string): Promise<Map<string, number>> {
+async function readyExportCounts(editIds: mongoose.Types.ObjectId[]): Promise<Map<string, number>> {
   if (editIds.length === 0) return new Map();
   const rows = await Export.aggregate<{ _id: mongoose.Types.ObjectId; n: number }>([
-    { $match: { editId: { $in: editIds }, userId: new mongoose.Types.ObjectId(userId), status: { $in: ['ready', 'completed'] } } },
+    { $match: { editId: { $in: editIds }, status: { $in: ['ready', 'completed'] } } },
     { $group: { _id: '$editId', n: { $sum: 1 } } },
   ]);
   return new Map(rows.map((r) => [String(r._id), r.n]));
@@ -95,11 +94,11 @@ async function readyExportCounts(editIds: mongoose.Types.ObjectId[], userId: str
 /** GET /api/edits?recordingId=<id>: the take's edits, newest change first, each with its rev and how many exports are ready. */
 export const listEdits = async (req: Request, res: Response): Promise<void> => {
   try {
-    const recording = await ownedRecording(req.query.recordingId, userIdOf(req));
+    const recording = await ownedRecording(req.query.recordingId, userIdOf(req), 'view');
     if (!recording) { notFound(res); return; }
-    const edits = await Edit.find({ recordingId: recording._id, userId: userIdOf(req) })
+    const edits = await Edit.find({ recordingId: recording._id })
       .select('name recordingId duration rev updatedAt').sort({ updatedAt: -1 }).limit(MAX_EDITS_PER_RECORDING).lean<EditLean[]>();
-    const ready = await readyExportCounts(edits.map((e) => e._id), userIdOf(req));
+    const ready = await readyExportCounts(edits.map((e) => e._id));
     res.json({ success: true, edits: edits.map((e) => ({
       id: String(e._id), name: e.name, recordingId: String(e.recordingId), duration: e.duration ?? 0, rev: e.rev ?? 1,
       readyExports: ready.get(String(e._id)) ?? 0, updatedAt: e.updatedAt.toISOString(),
@@ -113,8 +112,8 @@ export const listEdits = async (req: Request, res: Response): Promise<void> => {
 /** GET /api/edits/:id: the edit and what it plays (the take's people and files, and each added source's, with its place on the source axis). */
 export const getEdit = async (req: Request, res: Response): Promise<void> => {
   try {
-    const edit = await ownedEdit(req.params.id, userIdOf(req));
-    const recording = edit && await ownedRecording(String(edit.recordingId), userIdOf(req));
+    const edit = await ownedEdit(req.params.id, userIdOf(req), 'view');
+    const recording = edit && await ownedRecording(String(edit.recordingId), userIdOf(req), 'view');
     if (!edit || !recording) { notFound(res); return; }
     const [source, sources] = await Promise.all([buildEditSource(recording), addedSources(docOf(edit), recording)]);
     res.json({ success: true, edit: view(edit), source, sources });
@@ -137,7 +136,7 @@ async function changesFrom(body: { name?: unknown; doc?: unknown }, edit: EditLe
     if (!recording) return { status: 404, message: 'Not found' };
     const clean = await sanitizeForTake(body.doc, recording);
     if (!clean.ok) return { status: 400, message: clean.message };
-    const timeline = await keepOwnSounds(clean.doc, userId);
+    const timeline = await keepOwnSounds(clean.doc, userId, edit.userId ? String(edit.userId) : undefined);
     set.timeline = timeline;
     // The same fingerprint GET and PUT answer with (docOf fills in people), kept so "All my edits" can compare exports without the document.
     set.docHash = docHashOf({ ...timeline, people: timeline.people ?? {} });
@@ -185,12 +184,12 @@ export const saveEdit = async (req: Request, res: Response): Promise<void> => {
     if ('status' in changes) { res.status(changes.status).json({ success: false, message: changes.message }); return; }
 
     const saved = await Edit.findOneAndUpdate(
-      { _id: edit._id, userId, ...revFilter(body) },
+      { _id: edit._id, ...revFilter(body) },
       { $set: { ...changes.set, lastSave: saveIdOf(body.saveId) }, $inc: { rev: 1 } },
       { new: true },
     ).lean<EditLean>();
     if (!saved) {
-      const now = await Edit.findOne({ _id: edit._id, userId }).select('rev').lean<{ rev?: number }>();
+      const now = await Edit.findOne({ _id: edit._id }).select('rev').lean<{ rev?: number }>();
       if (!now) { notFound(res); return; }
       res.status(409).json({ success: false, code: 'conflict', rev: now.rev ?? 1 });
       return;
@@ -232,7 +231,7 @@ export const deleteEdit = async (req: Request, res: Response): Promise<void> => 
     // Its exports go with it: the ones rendering are stopped and the stored files are removed.
     await purgeExports({ editId: edit._id });
     await deleteVersions({ editId: edit._id });
-    await Edit.deleteOne({ _id: edit._id, userId: userIdOf(req) });
+    await Edit.deleteOne({ _id: edit._id });
     await Project.updateMany({ edits: edit._id }, { $pull: { edits: edit._id } });
     res.status(200).json({ success: true, message: 'Edit deleted successfully' });
   } catch (error) {

@@ -4,6 +4,7 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { Project, Recording } from '../models/Project';
 import User from '../models/User';
 import { logger } from '../utils/logger';
+import { workspaceScope } from '../services/workspaceAccess';
 
 /**
  * GET /api/upload/in-flight — takes that are still uploading in the caller's
@@ -59,8 +60,8 @@ async function savedParts(firsts: UploadLean[]): Promise<Set<string>> {
 
 export const listInFlight = async (req: Request, res: Response): Promise<void> => {
   try {
-    const owner = new mongoose.Types.ObjectId(req.user!.userId);
-    const shows = await Project.find({ userId: owner }).select('_id name').lean<{ _id: mongoose.Types.ObjectId; name: string }[]>();
+    const { filter } = await workspaceScope(req.user!.userId);
+    const shows = await Project.find(filter).select('_id name').lean<{ _id: mongoose.Types.ObjectId; name: string }[]>();
     if (!shows.length) { res.json({ success: true, takes: [] }); return; }
     const showName = new Map(shows.map((s) => [String(s._id), s.name]));
 

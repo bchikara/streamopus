@@ -26,13 +26,19 @@ export interface Plan {
    * Pro 3, Business 10). Refused only when USAGE_ENFORCE is on, like the other limits.
    */
   producers: number;
+  /**
+   * Teammates a workspace on this plan may hold besides its owner, invites still
+   * waiting included (draft numbers, 2026-11-25: Free 1, Creator 2, Pro 5,
+   * Business 20). Refused only when USAGE_ENFORCE is on, like the other limits.
+   */
+  members: number;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1 },
-  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1 },
-  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3 },
-  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10 },
+  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1, members: 1 },
+  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1, members: 2 },
+  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3, members: 5 },
+  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10, members: 20 },
 };
 
 export const planOf = (id: unknown): Plan => PLANS[(typeof id === 'string' && id in PLANS ? id : 'free') as PlanId];

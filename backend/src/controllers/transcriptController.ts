@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Transcript, ITranslation } from '../models/Transcript';
-import { Project, Recording } from '../models/Project';
+import { Recording } from '../models/Project';
 import { logger } from '../utils/logger';
+import { actionFor, canInProject } from '../services/workspaceAccess';
 
 export const saveTranslation = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -14,7 +15,7 @@ export const saveTranslation = async (req: Request, res: Response): Promise<void
       return;
     }
     const recording = mongoose.Types.ObjectId.isValid(recordingId) ? await Recording.findById(recordingId).select('projectId') : null;
-    const owned = recording && (await Project.exists({ _id: recording.projectId, userId: req.user?.userId }));
+    const owned = recording && (await canInProject(String(req.user?.userId), recording.projectId, actionFor(req)));
 
     const transcript = owned ? await Transcript.findOne({ recordingId }) : null;
     if (!transcript) {

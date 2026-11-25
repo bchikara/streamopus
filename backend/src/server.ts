@@ -56,6 +56,7 @@ import editTemplateRoutes from './routes/editTemplateRoutes';
 import trackRoutes from './routes/trackRoutes';
 import exportRoutes from './routes/exportRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import workspaceRoutes from './routes/workspaceRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -187,6 +188,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/workspaces', workspaceRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.

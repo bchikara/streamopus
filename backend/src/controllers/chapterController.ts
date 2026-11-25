@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Project, Recording } from '../models/Project';
+import { Recording } from '../models/Project';
 import { generateChaptersForRecording, getChapters, saveChapters } from '../services/chapterService';
 import { logger } from '../utils/logger';
+import { actionFor, canInProject } from '../services/workspaceAccess';
 
 /**
  * A take's chapters over REST, for the Library (owner only):
@@ -14,7 +15,7 @@ export async function ownedRecording(req: Request) {
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
   const recording = await Recording.findById(id).select('projectId tempRecordingId duration')
     .lean<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; tempRecordingId?: string; duration?: number }>();
-  if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) return null;
+  if (!recording || !(await canInProject(String(req.user?.userId), recording.projectId, actionFor(req)))) return null;
   return recording;
 }
 

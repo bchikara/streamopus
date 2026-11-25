@@ -12,6 +12,7 @@ import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEve
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
+import { TeamSection } from './TeamSection';
 import { NotificationSection } from './NotificationSection';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { asLoadError } from '@/lib/net/loadError';
@@ -29,6 +30,7 @@ import { LinesSkeleton } from '../states/Skeleton';
 
 const SECTIONS = [
   { id: 'account', label: 'Account', intro: 'Who you are in Cue.' },
+  { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
   { id: 'plan', label: 'Plan & usage', intro: 'What your plan includes and what you have used this month.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
   { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.' },
@@ -70,6 +72,7 @@ function Section({ id }: { id: SectionId }) {
   const [reduce, setReduce] = useReduceMotion();
   switch (id) {
     case 'account': return <ProfileGate><AccountRows /></ProfileGate>;
+    case 'team': return <TeamSection />;
     case 'plan': return <PlanSection />;
     case 'security': return (
       <Group>

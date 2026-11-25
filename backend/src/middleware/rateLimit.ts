@@ -195,3 +195,13 @@ export const supportTeamLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
+
+/** Workspace invites send email: per signed-in person (after protect). */
+export const workspaceInviteLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 50,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `wsinv:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many invites in an hour. Try again later.' },
+});

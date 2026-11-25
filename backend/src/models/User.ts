@@ -12,6 +12,8 @@ export interface IUser extends Document {
   emailVerified: boolean;
   /** Billing plan (config/plans.ts); set by billing, free until then. */
   plan?: 'free' | 'creator' | 'pro' | 'business';
+  /** The workspace the app shows (services/workspaceAccess.ts); unset or left: the personal one. */
+  currentWorkspaceId?: mongoose.Types.ObjectId;
   /** Raised to sign the account out everywhere (services/tokenVersion). */
   tokenVersion?: number;
   emailVerificationToken?: string;
@@ -84,6 +86,7 @@ const userSchema = new Schema<IUser>(
       enum: ['free', 'creator', 'pro', 'business'],
       default: 'free',
     },
+    currentWorkspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace' },
     tokenVersion: {
       type: Number,
       default: 0,

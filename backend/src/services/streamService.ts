@@ -17,6 +17,7 @@ import type {
   StreamOptions,
   RecordingVideoStreamOptions,
 } from '../types/services';
+import { canOnDoc } from './workspaceAccess';
 
 export type { RangeHeader, StreamOptions, RecordingVideoStreamOptions } from '../types/services';
 
@@ -35,7 +36,7 @@ interface AccessTrack {
 }
 interface AccessRecording {
   tracks?: AccessTrack[];
-  projectId?: { userId?: { toString(): string } } | null;
+  projectId?: { userId?: { toString(): string }; workspaceId?: unknown } | null;
   videoUrl?: string;
 }
 
@@ -183,9 +184,9 @@ class StreamService {
         return { authorized: false };
       }
 
-      // Check if user owns the project
+      // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
       const project = recording.projectId;
-      if (!project || project.userId?.toString() !== userId) {
+      if (!project || !(await canOnDoc(userId, project, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
@@ -529,9 +530,9 @@ class StreamService {
         return { authorized: false };
       }
 
-      // Check if user owns the project
-      const project = recording.projectId as unknown as { userId?: { toString(): string } } | null;
-      if (!project || project.userId?.toString() !== userId) {
+      // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
+      const project = recording.projectId as unknown as { userId?: { toString(): string }; workspaceId?: unknown } | null;
+      if (!project || !(await canOnDoc(userId, project, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }

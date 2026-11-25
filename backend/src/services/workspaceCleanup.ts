@@ -1,0 +1,70 @@
+import mongoose from 'mongoose';
+import { Workspace, WorkspaceInvite } from '../models/Workspace';
+import { Edit, Export, Project } from '../models/Project';
+import Setup from '../models/Setup';
+import Brand from '../models/Brand';
+import type { WorkspaceRole } from '../utils/workspaceRoles';
+import { logger } from '../utils/logger';
+
+/**
+ * Before an account is deleted (services/accountDeletion.ts): what it made in
+ * other people's teams stays with those teams, and a team it owns passes to
+ * its longest-standing admin (else editor, else viewer). A team with nobody
+ * else in it goes with the account. Afterwards the account's own documents
+ * are deleted by maker as before.
+ */
+
+type Id = mongoose.Types.ObjectId;
+interface WsRow { _id: Id; ownerId: Id; personalOf?: Id; members: Array<{ userId: Id; role: WorkspaceRole; joinedAt: Date }> }
+
+const ORDER: WorkspaceRole[] = ['admin', 'editor', 'viewer'];
+
+/** Who takes over a team when its owner leaves for good, or null when nobody else is in it. */
+export function successorOf(ws: Pick<WsRow, 'members'>, leaving: string): Id | null {
+  const others = ws.members.filter((m) => String(m.userId) !== leaving);
+  for (const role of ORDER) {
+    const next = others.filter((m) => m.role === role).sort((a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime())[0];
+    if (next) return next.userId;
+  }
+  return null;
+}
+
+async function handOver(ws: WsRow, uid: Id): Promise<boolean> {
+  const next = successorOf(ws, String(uid));
+  if (!next) return false;
+  const members = ws.members.filter((m) => String(m.userId) !== String(uid)).map((m) => (String(m.userId) === String(next) ? { ...m, role: 'owner' as WorkspaceRole } : m));
+  await Workspace.updateOne({ _id: ws._id }, { $set: { ownerId: next, members } });
+  return true;
+}
+
+/** Documents this account made in a team move to the team's owner, so deleting the account leaves the team's work. */
+async function keepTeamWork(uid: Id): Promise<void> {
+  const teams = await Workspace.find({ personalOf: { $exists: false }, ownerId: { $ne: uid }, $or: [{ 'members.userId': uid }, { _id: { $in: await Project.distinct('workspaceId', { userId: uid, workspaceId: { $ne: null } }) } }] })
+    .select('ownerId').lean<Array<{ _id: Id; ownerId: Id }>>();
+  for (const t of teams) {
+    const mine = { userId: uid, workspaceId: t._id };
+    const shows = await Project.find(mine).distinct('_id');
+    await Promise.all([
+      Project.updateMany(mine, { $set: { userId: t.ownerId } }),
+      Setup.updateMany(mine, { $set: { userId: t.ownerId } }),
+      Brand.updateMany(mine, { $set: { userId: t.ownerId } }),
+      Edit.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
+      Export.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
+    ]);
+  }
+}
+
+export async function releaseWorkspaces(userId: string): Promise<void> {
+  if (!mongoose.Types.ObjectId.isValid(userId)) return;
+  const uid = new mongoose.Types.ObjectId(userId);
+  const owned = await Workspace.find({ ownerId: uid, personalOf: { $exists: false } }).lean<WsRow[]>();
+  const alone: Id[] = [];
+  for (const ws of owned) if (!(await handOver(ws, uid))) alone.push(ws._id);
+  await keepTeamWork(uid);
+  await Promise.all([
+    Workspace.updateMany({ 'members.userId': uid }, { $pull: { members: { userId: uid } } }),
+    Workspace.deleteMany({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }),
+    WorkspaceInvite.deleteMany({ $or: [{ invitedBy: uid }, { workspaceId: { $in: alone } }] }),
+  ]);
+  logger.info('Workspaces released for account deletion', { handedOver: owned.length - alone.length, removed: alone.length });
+}

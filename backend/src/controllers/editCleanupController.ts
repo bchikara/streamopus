@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Edit } from '../models/Project';
 import { cleanupFor } from '../services/editCleanup';
 import { buildEditSource, ownedRecording, type OwnedRecording } from '../services/editSource';
 import { oneSource } from '../services/editSources';
@@ -8,6 +7,7 @@ import { sourceShots } from '../services/editShots';
 import { DEFAULT_KEEP, DEFAULT_MIN_SILENCE } from '../utils/cleanupDetect';
 import { DEFAULT_MIN_BORING } from '../utils/boringDetect';
 import { logger } from '../utils/logger';
+import { actionFor, editFor } from '../services/workspaceAccess';
 
 const MIN_SILENCE_RANGE = [0.3, 30] as const;
 const MAX_KEEP = 2;
@@ -28,10 +28,8 @@ const idsOf = (raw: unknown): string[] => (typeof raw === 'string' ? Array.from(
 async function editTake(req: Request): Promise<OwnedRecording | null> {
   const userId = String(req.user?.userId);
   const id = req.params.id;
-  const edit = typeof id === 'string' && mongoose.Types.ObjectId.isValid(id) && mongoose.Types.ObjectId.isValid(userId)
-    ? await Edit.findOne({ _id: id, userId }).select('recordingId').lean<{ recordingId: mongoose.Types.ObjectId }>()
-    : null;
-  return edit ? ownedRecording(String(edit.recordingId), userId) : null;
+  const edit = await editFor<{ recordingId: mongoose.Types.ObjectId }>(id, userId, actionFor(req), 'recordingId');
+  return edit ? ownedRecording(String(edit.recordingId), userId, actionFor(req)) : null;
 }
 
 /**

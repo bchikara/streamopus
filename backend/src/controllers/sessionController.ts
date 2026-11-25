@@ -4,8 +4,8 @@ import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
 import User from '../models/User';
 import UserSessionScript from '../models/UserSessionScript';
-import { Project } from '../models/Project';
 import { logger } from '../utils/logger';
+import { actionFor, canInProject } from '../services/workspaceAccess';
 import { roleInSession } from '../services/sessionAccess';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
@@ -278,7 +278,7 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
     // orphaned and never appeared in the studio's Sessions tab.
     // Only one of the host's own shows: uploads trust session.projectId.
     if (projectId && mongoose.Types.ObjectId.isValid(projectId)) {
-      if (!(await Project.exists({ _id: projectId, userId: req.user?.userId }))) {
+      if (!(await canInProject(String(req.user?.userId), projectId, actionFor(req)))) {
         res.status(404).json({ success: false, message: 'Show not found' });
         return;
       }

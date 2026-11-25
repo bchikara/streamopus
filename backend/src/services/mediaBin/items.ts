@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Edit, Project, Recording } from '../../models/Project';
 import { cleanName, isUpload, MAX_ITEM_NAME } from './rules';
+import { canInProject, sameWorkspaceShows } from '../workspaceAccess';
 
 /**
  * The bin's items beyond adding them to an edit: the edits that use one (so an upload in use is never removed
@@ -18,8 +19,9 @@ const MAX_EDITS_LISTED = 20;
  */
 export async function editsUsing(userId: Id, recordingId: Id): Promise<Array<{ id: string; name: string }>> {
   const id = String(recordingId);
-  // By the owner's shows rather than Edit.userId, which edits made before it was kept do not have.
-  const shows = await Project.find({ userId: oid(userId) }).distinct('_id');
+  // By the shows of the recording's workspace rather than Edit.userId: teammates' edits count too.
+  const rec = await Recording.findById(oid(id)).select('projectId').lean<{ projectId: mongoose.Types.ObjectId }>();
+  const shows = rec && (await canInProject(String(userId), rec.projectId, 'view')) ? await sameWorkspaceShows(rec.projectId) : [];
   const rows = await Edit.find({ projectId: { $in: shows }, $or: [{ recordingId: oid(id) }, { 'timeline.sources.id': id }] })
     .select('name').sort({ updatedAt: -1 }).limit(MAX_EDITS_LISTED).lean<Array<{ _id: mongoose.Types.ObjectId; name: string }>>();
   return rows.map((r) => ({ id: String(r._id), name: r.name }));
@@ -46,7 +48,8 @@ export async function renameUpload(projectId: Id, recordingId: unknown, rawName:
 
 /** The owner's shows other than `except`, most recently changed first, each with how many takes and files it holds. */
 export async function otherShows(userId: Id, except: Id): Promise<Array<{ id: string; name: string; count: number }>> {
-  const shows = await Project.find({ userId: oid(userId), _id: { $ne: oid(except) } }).select('name').sort({ updatedAt: -1 }).limit(MAX_SHOWS)
+  const ids = !(await canInProject(String(userId), except, 'view')) ? [] : (await sameWorkspaceShows(except)).filter((s) => String(s) !== String(except));
+  const shows = await Project.find({ _id: { $in: ids } }).select('name').sort({ updatedAt: -1 }).limit(MAX_SHOWS)
     .lean<Array<{ _id: mongoose.Types.ObjectId; name: string }>>();
   if (shows.length === 0) return [];
   const counts = await Recording.aggregate<{ _id: mongoose.Types.ObjectId; n: number }>([
@@ -60,5 +63,5 @@ export async function otherShows(userId: Id, except: Id): Promise<Array<{ id: st
 /** The show when it is the owner's, else null (an id of another account reads as missing). */
 export async function ownedShow(userId: Id, showId: unknown): Promise<mongoose.Types.ObjectId | null> {
   if (typeof showId !== 'string' || !mongoose.Types.ObjectId.isValid(showId)) return null;
-  return (await Project.exists({ _id: showId, userId: oid(userId) })) ? oid(showId) : null;
+  return (await canInProject(String(userId), showId, 'view')) ? oid(showId) : null;
 }
