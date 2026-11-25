@@ -464,7 +464,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
           <div className="flex-shrink-0 border-b-[1.5px] border-black px-4 py-3.5">
             <div className="flex items-center justify-between">
               <h2 id="cue-sheet-title" className="font-tape-display text-[18px] font-medium text-black">Sounds</h2>
-              <button type="button" onClick={onClose} aria-label="Close sounds" className="grid h-8 w-8 place-items-center rounded-full text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+              <button type="button" onClick={onClose} aria-label="Close sounds" className="grid h-8 w-8 max-sm:h-11 max-sm:w-11 place-items-center rounded-full text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
                 <X className="h-4 w-4" />
               </button>
             </div>

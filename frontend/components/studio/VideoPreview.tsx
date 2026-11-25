@@ -104,7 +104,7 @@ export default function VideoPreview({
             </div>
             <button
               onClick={() => setShowEffectsModal(true)}
-              className="px-3 py-1.5 bg-black/45 backdrop-blur-md border border-cue-hair hover:bg-black/65 transition-all rounded-cue text-xs font-medium text-white flex items-center gap-1.5"
+              className="px-3 py-1.5 max-sm:min-h-11 bg-black/45 backdrop-blur-md border border-cue-hair hover:bg-black/65 transition-all rounded-cue text-xs font-medium text-white flex items-center gap-1.5"
             >
               <Sparkles className="w-3.5 h-3.5" />
               Effects

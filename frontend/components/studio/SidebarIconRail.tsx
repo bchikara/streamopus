@@ -6,8 +6,10 @@ import { Users, MessageCircle, Music, MonitorPlay, Clapperboard } from 'lucide-r
  * The studio's one side-panel switcher (Meet / Zoom pattern: a single panel
  * slot on the right, one tab open at a time, the active tab lit). Opening a
  * panel replaces the one that was open; clicking the lit tab closes it.
- * On phones it is a small row over the stage's top corner, so the video gets
- * the full width (Meet's mobile call screen keeps chat and people at the top).
+ * On phones it is a row of 44 px tabs above the stage (Meet's mobile call
+ * screen keeps chat and people at the top). It sits in the flow, not over the
+ * stage, so it never covers the producer's Program/People switch or the
+ * notices pinned to the stage's top edge.
  */
 
 export type StudioPanel = 'people' | 'chat' | 'media' | 'stream' | 'show';
@@ -36,7 +38,7 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
       role="tablist"
       aria-label="Studio panels"
       aria-orientation="vertical"
-      className="flex w-16 shrink-0 flex-col items-center gap-1 self-start rounded-[22px] border-2 border-black bg-white py-2 max-sm:absolute max-sm:right-3 max-sm:top-1 max-sm:z-20 max-sm:w-auto max-sm:flex-row max-sm:rounded-full max-sm:px-1 max-sm:py-1"
+      className="flex w-16 shrink-0 flex-col items-center gap-1 self-start rounded-[22px] border-2 border-black bg-white py-2 max-sm:order-first max-sm:w-auto max-sm:flex-row max-sm:self-end max-sm:rounded-full max-sm:px-1 max-sm:py-1"
     >
       {TABS.filter((t) => canRun || !t.runOnly).map(({ id, label, Icon }) => {
         const on = active === id;
@@ -48,7 +50,7 @@ export function SidebarIconRail({ canRun, isHost, active, joinRequestCount, onTo
             aria-selected={on}
             onClick={() => onToggle(id)}
             aria-label={label}
-            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors max-sm:w-10 max-sm:rounded-full max-sm:py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-black text-white' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
+            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:rounded-full max-sm:py-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-black text-white' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
           >
             <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
             <span className="text-[11px] font-medium leading-none max-sm:hidden">{label}</span>
