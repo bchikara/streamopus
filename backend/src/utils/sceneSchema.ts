@@ -40,7 +40,13 @@ export type Placement = Partial<Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' |
 export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
-export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom', 'title'] as const;
+export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social'] as const;
+/** Animated in and out (frontend lib/stage/motion.ts) and the media carousel's transitions (lib/stage/carousel.ts). */
+export const MOTION_STYLES = ['none', 'fade', 'slideLeft', 'slideBottom', 'wipe', 'pop', 'type'] as const;
+export const CAROUSEL_TRANSITIONS = ['cut', 'fade', 'slide', 'wipe'] as const;
+const SOCIAL_PLATFORMS = ['youtube', 'twitch', 'x', 'instagram', 'tiktok', 'linkedin', 'website'] as const;
+/** Layers that are drawn as graphics and may animate in and out. */
+const ANIMATED: readonly LayerType[] = ['image', 'slideshow', 'video', 'text', 'color', 'web', 'widget'];
 /** The video editor's title templates (frontend lib/edit/titles.ts): which one, and how its lower third is drawn. */
 export const TITLE_LOOKS = ['opening', 'lower', 'chapter', 'end', 'quote'] as const;
 export const TITLE_STYLES = ['brand', 'bar', 'pill', 'box', 'minimal'] as const;
@@ -94,6 +100,7 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       return {
         srcs, seconds: num(p.seconds, 2, 120, 8), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'),
         advance: oneOf(p.advance, ['auto', 'click'] as const, 'auto'), index: Math.round(num(p.index, 0, MAX_SLIDES - 1, 0)),
+        transition: oneOf(p.transition, CAROUSEL_TRANSITIONS, 'cut'),
       };
     }
     case 'web': {
@@ -111,8 +118,22 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
         look: oneOf(p.look, TITLE_LOOKS, 'lower'), style: oneOf(p.style, TITLE_STYLES, 'brand'), font: fontProp(p.font),
         logo: bool(p.logo, false), person: /^[\w-]{1,40}$/.test(String(p.person)) ? String(p.person) : '',
       } : {}),
+      // The social handles widget: one at a time or all in a row, which platforms (empty = every one the brand has).
+      ...(p.kind === 'social' ? {
+        layout: oneOf(p.layout, ['cycle', 'row'] as const, 'cycle'), seconds: num(p.seconds, 2, 60, 5),
+        only: str(p.only, 120).split(',').filter((x) => (SOCIAL_PLATFORMS as readonly string[]).includes(x)).join(','),
+      } : {}),
     };
   }
+}
+
+/** A graphic's in and out animation; only kept when one is set, so other layers are cleaned exactly as before. */
+function motionProps(type: LayerType, p: Record<string, unknown>): Layer['props'] {
+  if (!ANIMATED.includes(type) || (p.motionIn === undefined && p.motionOut === undefined)) return {};
+  const motionIn = oneOf(p.motionIn, MOTION_STYLES, 'none');
+  const motionOut = oneOf(p.motionOut, MOTION_STYLES, 'none');
+  if (motionIn === 'none' && motionOut === 'none') return {};
+  return { motionIn, motionOut, motionMs: num(p.motionMs, 100, 3000, 500), motionDelay: num(p.motionDelay, 0, 2000, 0) };
 }
 
 function filter(raw: unknown): Filter | null {
@@ -141,6 +162,7 @@ function layer(raw: unknown): Layer | null {
   const type = oneOf(l.type, LAYER_TYPES, 'color');
   if (!LAYER_TYPES.includes(l.type as LayerType)) return null;
   const c = (l.crop && typeof l.crop === 'object' ? l.crop : {}) as Record<string, unknown>;
+  const rawProps = (l.props && typeof l.props === 'object' ? l.props : {}) as Record<string, unknown>;
   return {
     id: id(l.id), type, name: str(l.name, 60, type),
     x: num(l.x, -100, 200, 0), y: num(l.y, -100, 200, 0), w: num(l.w, 0.5, 300, 100), h: num(l.h, 0.5, 300, 100),
@@ -150,7 +172,7 @@ function layer(raw: unknown): Layer | null {
     visible: bool(l.visible, true), locked: bool(l.locked, false),
     flipH: bool(l.flipH, false), flipV: bool(l.flipV, false), volume: num(l.volume, 0, 1, 1), muted: bool(l.muted, false),
     filters: Array.isArray(l.filters) ? l.filters.slice(0, 10).map(filter).filter((f): f is Filter => f !== null) : [],
-    props: props(type, (l.props && typeof l.props === 'object' ? l.props : {}) as Record<string, unknown>),
+    props: { ...props(type, rawProps), ...motionProps(type, rawProps) },
   };
 }
 

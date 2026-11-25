@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { assetUrl } from '@/lib/stage/assets';
 import { MAX_SLIDES, type Layer } from '@/lib/stage/scene';
+import { CAROUSEL_LABEL, CAROUSEL_TRANSITIONS, isVideoSrc, readTransition } from '@/lib/stage/carousel';
 import { BTN, CHECK, FIELD, Fit, FilePick, LABEL, sendFile, type Edit } from './SourceFields';
 
 /**
@@ -11,7 +12,9 @@ import { BTN, CHECK, FIELD, Fit, FilePick, LABEL, sendFile, type Edit } from './
  * `sound`, heard and never drawn) and the image slideshow, which can import a
  * PDF deck as one picture per page and be clicked through live (OBS Image
  * Slide Show with "Manual" playback; StreamYard and Riverside import PDF
- * slides the same way, one image per page).
+ * slides the same way, one image per page). On a timer it is a media
+ * carousel: pictures and short silent clips with OBS Image Slide Show's
+ * transitions (cut, crossfade, slide, wipe), in step on every renderer.
  */
 
 export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml';
@@ -73,8 +76,10 @@ export function SlideshowFields({ layer, set }: { layer: Layer; set: (p: Layer['
         <ul className="grid max-h-[220px] grid-cols-4 gap-1.5 overflow-y-auto">
           {srcs.map((s, i) => (
             <li key={`${s}${i}`} className={`group relative aspect-square overflow-hidden rounded-[8px] bg-[#F1F2F4] ${click && i === at ? 'outline outline-2 outline-black' : ''}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- presigned asset URL */}
-              <img src={assetUrl(s)} alt={`Slide ${i + 1}`} className="h-full w-full object-cover" />
+              {isVideoSrc(s)
+                ? <video src={assetUrl(s)} muted playsInline preload="metadata" aria-label={`Clip ${i + 1}`} className="h-full w-full object-cover" />
+                // eslint-disable-next-line @next/next/no-img-element -- presigned asset URL
+                : <img src={assetUrl(s)} alt={`Slide ${i + 1}`} className="h-full w-full object-cover" />}
               <span className="absolute bottom-0.5 left-0.5 rounded bg-white/90 px-1 text-[10px] font-semibold tabular-nums">{i + 1}</span>
               <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => put(srcs.filter((_, j) => j !== i), { index: Math.min(at, Math.max(0, srcs.length - 2)) })} className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><X size={12} aria-hidden /></button>
             </li>
@@ -83,7 +88,8 @@ export function SlideshowFields({ layer, set }: { layer: Layer; set: (p: Layer['
       )}
       <PdfImport onSlides={(urls) => put(srcs.length ? [...srcs, ...urls] : urls, srcs.length ? {} : { advance: 'click', index: 0 })} />
       <FilePick want="image" accept={IMAGE_ACCEPT} multiple label={srcs.length ? 'Add more images' : 'Choose images'} onFiles={(urls) => put([...srcs, ...urls])} />
-      <p className="text-[12px] text-[#6B6F76]">{srcs.length} of {MAX_SLIDES} images.</p>
+      {!click && <FilePick want="video" accept={VIDEO_ACCEPT} multiple label="Add short clips (played silent)" onFiles={(urls) => put([...srcs, ...urls])} />}
+      <p className="text-[12px] text-[#6B6F76]">{srcs.length} of {MAX_SLIDES} items.</p>
       <label className={LABEL}>Changes
         <select value={click ? 'click' : 'auto'} onChange={(e) => set({ advance: e.target.value })} className={`${FIELD} mt-0.5`}>
           <option value="auto">On a timer</option><option value="click">When I click Next (slides)</option>
@@ -96,9 +102,16 @@ export function SlideshowFields({ layer, set }: { layer: Layer; set: (p: Layer['
           <button type="button" aria-label="Next slide" disabled={at >= srcs.length - 1} onClick={() => set({ index: at + 1 })} className={STEP}><ChevronRight size={16} aria-hidden /></button>
         </div>
       ) : null}
-      <p className="text-[12px] leading-snug text-[#6B6F76]">{click ? 'Live, Next and Previous appear under the program in the studio. A presentation clicker (Page Down, Page Up) works too.' : 'Each image shows for the seconds you set, then the next.'}</p>
+      <p className="text-[12px] leading-snug text-[#6B6F76]">{click ? 'Live, Next and Previous appear under the program in the studio. A presentation clicker (Page Down, Page Up) works too.' : 'Each picture or clip shows for the seconds you set, then the next. The studio and the stream show the same one at the same time.'}</p>
       <div className="grid grid-cols-2 gap-2">
         {!click && <label className={LABEL}>Seconds each<input type="number" min={2} max={120} value={Number(layer.props.seconds)} onChange={(e) => e.target.value && set({ seconds: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>}
+        {!click && (
+          <label className={LABEL}>Transition
+            <select value={readTransition(layer.props.transition)} onChange={(e) => set({ transition: e.target.value })} className={`${FIELD} mt-0.5`}>
+              {CAROUSEL_TRANSITIONS.map((t) => <option key={t} value={t}>{CAROUSEL_LABEL[t]}</option>)}
+            </select>
+          </label>
+        )}
         <Fit value={layer.props.fit} set={(v) => set({ fit: v })} />
       </div>
     </>

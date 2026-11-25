@@ -7,6 +7,7 @@ import { kindOf } from './sources';
 import { FIELD, LABEL, SourceFields, type Edit } from './SourceFields';
 import type { Align } from './useWorkspace';
 import { FiltersSection } from './FiltersSection';
+import { ANIMATABLE, MotionSection } from './MotionSection';
 
 /**
  * Right panel, Figma's design panel: sections for Layout, Appearance, Crop and
@@ -101,6 +102,7 @@ export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene
         <input aria-label="Source name" value={layer.name} onChange={(e) => preview({ name: e.target.value })} onBlur={() => commit({})} className="min-w-0 flex-1 rounded-[6px] px-1 py-1 text-[14px] font-semibold outline-none hover:bg-[#F1F2F4] focus:bg-white focus:outline-2 focus:outline-black" />
       </div>
       <Section title={`${kind.label} settings`}><SourceFields layer={layer} preview={preview} commit={commit} onTest={onTest} scenes={scenes.filter((s) => s.id !== scene.id)} /></Section>
+      {ANIMATABLE.includes(layer.type) && !heardOnly(layer) && <Section title="Animation"><MotionSection layer={layer} preview={preview} commit={commit} /></Section>}
       {shows && (
         <Section title="Layout">
           <div className="flex gap-1.5">

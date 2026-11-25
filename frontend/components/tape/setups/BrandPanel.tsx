@@ -11,6 +11,7 @@ import { BrandContext, ColorField } from './scenes/ColorField';
 import { sample } from './scenes/EditorCanvas';
 import { FilePick } from './scenes/SourceFields';
 import { deleteBrand, saveBrand, setSetupBrand, type Setup } from './api';
+import { HandlesSection } from './HandlesSection';
 
 /**
  * A setup's brand kit (docs/setups/02 and 05). Pattern: Canva's brand kit and
@@ -84,6 +85,7 @@ function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
         </label>
         {draft.frame.border > 0 && <BrandContext.Provider value={draft}><ColorField label="Border colour" value={draft.frame.color} onChange={(v) => patch({ frame: { ...draft.frame, color: v } })} /></BrandContext.Provider>}
       </section>
+      <HandlesSection handles={draft.handles ?? {}} onChange={(handles) => patch({ handles })} heading={H} />
       <section className="space-y-2">
         <h2 className={H}>Logo</h2>
         <div className="flex items-center gap-3">

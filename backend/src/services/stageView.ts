@@ -1,5 +1,5 @@
 import type { Server, Socket } from 'socket.io';
-import type { ShowState } from '../utils/showState';
+import { OUT_GRACE_MS, type ShowState } from '../utils/showState';
 import type { LiveScene, StageState, Talk } from './stageState';
 import type { Talkback } from './talkback';
 import type { NextScene } from '../utils/nextScene';
@@ -48,12 +48,15 @@ export function guestTalkback(talkback: Talkback[], me: string): Talkback[] {
  * The show as viewers see it: graphics that are off carry no text. The
  * countdown stays (its numbers are on screen whenever the scene has one).
  */
-export function onAirShow(show: ShowState): ShowState {
+export function onAirShow(show: ShowState, now: number = Date.now()): ShowState {
+  // Taken off air a moment ago: still on screen while its out animation plays, so it keeps its text until then.
+  const leaving = (at: number | null | undefined) => typeof at === 'number' && at > 0 && now < at + OUT_GRACE_MS;
+  const lt = show.lowerThird;
   return {
     ...show,
-    goal: show.goal.on ? show.goal : { on: false, label: '', current: 0, target: 0 },
-    ticker: show.ticker.on ? show.ticker : { on: false, text: '' },
-    lowerThird: show.lowerThird?.on ? show.lowerThird : null,
+    goal: show.goal.on || leaving(show.goal.at) ? show.goal : { on: false, label: '', current: 0, target: 0, at: show.goal.at },
+    ticker: show.ticker.on || leaving(show.ticker.at) ? show.ticker : { on: false, text: '', at: show.ticker.at },
+    lowerThird: lt && (lt.on || leaving(lt.hiddenAt ?? lt.until)) ? lt : null,
     lastMoment: '',
   };
 }
@@ -78,7 +81,7 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
     scene: onAirScene(state.scene),
     guestCan: state.guestCan,
     mayUnmute: state.mayUnmute.filter((id) => id === me),
-    show: onAirShow(state.show),
+    show: onAirShow(state.show, state.serverNow),
     serverNow: state.serverNow,
     next: null,
     needConsent: state.needConsent.filter((id) => id === me),
@@ -93,7 +96,7 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
 export function roomMirror(state: StageState, scene: unknown, brand: unknown) {
   return {
     v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks,
-    scene, brand, show: onAirShow(state.show), talks: state.talks.map(hiddenTalk), at: Date.now(),
+    scene, brand, show: onAirShow(state.show, state.serverNow), talks: state.talks.map(hiddenTalk), at: Date.now(),
   };
 }
 

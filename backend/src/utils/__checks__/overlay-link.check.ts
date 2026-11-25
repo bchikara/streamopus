@@ -72,7 +72,7 @@ t('fade and cut transitions unchanged', graphicsOnly({ ...scene, transition: { t
 
 // Payload from the stage state
 const brand = { name: 'B' } as unknown as BrandKit;
-const show = { ...DEFAULT_SHOW, ticker: { on: false, text: 'prepared, not on air' }, goal: { on: true, label: 'Subs', current: 3, target: 10 } };
+const show = { ...DEFAULT_SHOW, ticker: { on: false, text: 'prepared, not on air', at: 0 }, goal: { on: true, label: 'Subs', current: 3, target: 10, at: 0 } };
 const live = { setupId: 'x', setupName: 'Setup', sceneId: 's1', scenes: [scene], active: scene, brand };
 const p = overlayFromStage({ scene: live, show, serverNow: 123 });
 t('payload carries graphics-only scene', p.scene?.layers.every((l) => l.type !== 'camera') === true && p.live);

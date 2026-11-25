@@ -6,6 +6,8 @@
  * Mirrors frontend lib/stage/brand.ts.
  */
 
+import { normalizeHandles, type SocialHandles } from './socialHandles';
+
 export const COLOR_TOKENS = ['accent', 'primary', 'background', 'surface', 'text'] as const;
 export type ColorToken = (typeof COLOR_TOKENS)[number];
 export const NAME_TAG_STYLES = ['bar', 'pill', 'box', 'minimal'] as const;
@@ -19,6 +21,8 @@ export interface BrandKit {
   nameTag: (typeof NAME_TAG_STYLES)[number];
   frame: { radius: number; border: number; color: string };
   logo: string;
+  /** The host's social handles (utils/socialHandles.ts), drawn by the Social handles widget. */
+  handles: SocialHandles;
 }
 
 export const DEFAULT_BRAND: BrandKit = {
@@ -28,6 +32,7 @@ export const DEFAULT_BRAND: BrandKit = {
   nameTag: 'bar',
   frame: { radius: 12, border: 0, color: '@accent' },
   logo: '',
+  handles: {},
 };
 
 const hex = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : d);
@@ -50,5 +55,6 @@ export function sanitizeBrand(input: unknown): BrandKit {
     nameTag: (NAME_TAG_STYLES as readonly string[]).includes(String(b.nameTag)) ? (b.nameTag as BrandKit['nameTag']) : d.nameTag,
     frame: { radius: num(fr.radius, 0, 48, d.frame.radius), border: num(fr.border, 0, 12, d.frame.border), color: isColorToken(fr.color) ? String(fr.color) : hex(fr.color, d.frame.color) },
     logo,
+    handles: normalizeHandles(b.handles),
   };
 }

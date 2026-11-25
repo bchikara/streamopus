@@ -1,5 +1,5 @@
 import {
-  AlarmClock, Bell, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
+  AlarmClock, AtSign, Bell, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
   Layers, Mic, Monitor, MonitorUp, Music, Palette, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { MAX_SLIDES, type Layer, type LayerType } from '@/lib/stage/scene';
@@ -38,7 +38,7 @@ const media: SourceKind[] = [
   { id: 'video', type: 'video', tab: 'media', label: 'Media file', hint: 'Intro, loop or BRB clip', Icon: Play, description: 'An intro, a loop or a BRB clip. MP4 (H.264) or WebM, up to 100 MB. iPhone HEVC videos need exporting as MP4 first.', supports: ['Loop or play once', 'Its sound, in the mixer'] },
   { id: 'sound', type: 'video', tab: 'media', label: 'Sound file', hint: 'Music, jingle or sound effect', Icon: Music, props: { sound: true, muted: false, loop: true }, description: 'Music, a jingle or a sound effect, heard in the stream. MP3, WAV or M4A, up to 100 MB. It starts when its scene goes on.', supports: ['Loop or play once', 'Volume and mute in the mixer', 'Heard, not shown'] },
   { id: 'image', type: 'image', tab: 'media', label: 'Image', hint: 'Logo, frame or overlay', Icon: ImageIcon, description: 'A logo, overlay or frame. PNG, JPG, GIF, WebP or SVG.', supports: ['Transparent PNG and GIF'] },
-  { id: 'slideshow', type: 'slideshow', tab: 'media', label: 'Image slideshow', hint: 'Rotating images', Icon: Images, description: 'Several images that change every few seconds, or a slide deck you click through live. Import a PDF to get one slide per page.', supports: [`Up to ${MAX_SLIDES} images`, 'Import slides from a PDF', 'On a timer or click through live'] },
+  { id: 'slideshow', type: 'slideshow', tab: 'media', label: 'Image slideshow', hint: 'Rotating images and clips', Icon: Images, description: 'Images and short silent clips that change every few seconds with a crossfade, slide or wipe, or a slide deck you click through live. Import a PDF to get one slide per page.', supports: [`Up to ${MAX_SLIDES} images or clips`, 'Crossfade, slide or wipe', 'Import slides from a PDF', 'On a timer or click through live'] },
   { id: 'text', type: 'text', tab: 'media', label: 'Text', hint: 'Titles and labels', Icon: Type, description: 'Titles, labels and messages in your own words.', supports: ['Font size, weight, colour', 'Background'] },
   { id: 'color', type: 'color', tab: 'media', label: 'Shape', hint: 'Box, circle, bar, frame', Icon: Shapes, description: 'A filled shape with an optional outline: a box, circle, pill, hexagon or diamond, a bar or a frame around a camera.', supports: ['Fill and outline colours', 'Six shapes', 'Lines and bars'] },
 ];
@@ -53,6 +53,7 @@ const cueWidgets: SourceKind[] = [
   W('lowerThird', 'Lower third', 'Name and title', Rows3, 'A name and a line under it, for guests, topics or links.', ['Accent colour', 'Two lines']),
   W('ticker', 'Ticker', 'Scrolling banner', ScrollText, 'A line of text that scrolls across the screen.', ['Speed', 'Colours']),
   W('goal', 'Goal bar', 'Progress to a goal', Goal, 'A progress bar towards a goal you update yourself, like a charity drive.', ['Title, current and target', 'Bar colour']),
+  W('social', 'Social handles', 'Where to follow you', AtSign, 'Your YouTube, Twitch, X, Instagram, TikTok, LinkedIn and website, one at a time or all in a row. Set the handles once in the Brand tab.', ['From your brand kit', 'Cycle or row', 'Simple one-colour marks']),
   W('custom', 'Custom widget', 'Your HTML, CSS and JS', Code, 'Your own HTML, CSS and JavaScript, run in a sandbox.', ['Anything a web page can draw']),
 ];
 const L = (kind: string, label: string, hint: string, Icon: LucideIcon, description: string): SourceKind =>
@@ -118,6 +119,7 @@ export function widgetStart(kind: string): Partial<Layer> {
     case 'lowerThird': return { x: 4, y: 76, w: 40, h: 14, props: { title: 'Your name', subtitle: 'What you do or where to find you', size: 2.6 } };
     case 'ticker': return { x: 0, y: 92, w: 100, h: 8, props: { text: 'Follow for more. New episodes every week.', size: 2.2, speed: 25, background: '#0A0A0Add' } };
     case 'goal': return { x: 60, y: 4, w: 36, h: 12, props: { title: 'Charity goal', current: 0, target: 500, size: 2.6 } };
+    case 'social': return { x: 66, y: 86, w: 30, h: 8, props: { layout: 'cycle', seconds: 5, only: '', size: 2.2, color: '@text', accent: '@accent', background: '@surface:dd', motionIn: 'slideBottom', motionOut: 'fade', motionMs: 500, motionDelay: 300 } };
     case 'custom': return { x: 30, y: 30, w: 40, h: 30, props: { html: '<style>body{margin:0;display:grid;place-items:center;height:100vh;font:700 8vw system-ui;color:#C7F000}</style><div id="t">Hello</div><script>setInterval(()=>{t.textContent=new Date().toLocaleTimeString()},1000)</script>' } };
     default: return {};
   }

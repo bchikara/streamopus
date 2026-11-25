@@ -173,7 +173,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
         ? await Setup.findOne({ _id: ownerSetup, userId: access.session.userId }).select('scenes')
         : await Setup.findOne({ userId: access.session.userId, isDefault: true }).select('scenes');
       if (!setup || !setup.scenes.some((x) => x.id === sceneId)) return deny(socket, 'That scene is not in this setup.');
-      await Session.updateOne({ _id: sessionId }, { $set: { live: { setupId: setup._id, sceneId } } });
+      await Session.updateOne({ _id: sessionId }, { $set: { live: { setupId: setup._id, sceneId, at: Date.now() } } });
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('scene:set failed', { sessionId, error: (error as Error).message });

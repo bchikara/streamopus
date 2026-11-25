@@ -1,8 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
+import { SlideshowView } from './Carousel';
+import { useLayerMotion } from './useLayerMotion';
+import { readTransition } from '@/lib/stage/carousel';
 import { TilePhoto } from '@/components/studio/TilePhoto';
 import { ChromaDefs, filterStyles } from './filters';
 import { SeatDrag, type SeatControls } from './SeatDrag';
@@ -126,6 +129,8 @@ interface Ctx {
   canvas: { w: number; h: number };
   /** The time widgets read, ms; the wall clock when not given. */
   clock?: number;
+  /** Drawing the stream itself (egress): animations play in full even where the viewer's system asks for less motion. */
+  output: boolean;
 }
 
 /**
@@ -195,20 +200,6 @@ export function roomForOverlays(scene: Scene, canvasH = CANVAS.landscape.h): Map
 }
 
 
-/** On a timer, or (`click`) the picture the host picked live: `index`, written into the scene by the server. */
-function Slideshow({ srcs, seconds, fit, asset, click = false, index = 0 }: { srcs: string[]; seconds: number; fit: string; asset: (s: string) => string; click?: boolean; index?: number }) {
-  const [timed, setI] = useState(0);
-  const i = click ? Math.max(0, Math.min(srcs.length - 1, index)) : timed;
-  useEffect(() => {
-    if (click || srcs.length < 2) return;
-    const id = window.setInterval(() => setI((n) => (n + 1) % srcs.length), seconds * 1000);
-    return () => window.clearInterval(id);
-  }, [srcs.length, seconds, click]);
-  if (!srcs.length) return null;
-  // eslint-disable-next-line @next/next/no-img-element -- exact file, also inside egress
-  return <img key={i} src={asset(srcs[i % srcs.length])} alt="" className="h-full w-full" style={{ objectFit: fit as 'contain' }} />;
-}
-
 /** The editor's typewriter entry (lib/edit/overlayMotion.ts): the first `shown` characters, the rest laid out but unseen so nothing moves. */
 function Typed({ text, shown }: { text: string; shown: number }) {
   const chars = Array.from(text);
@@ -245,7 +236,10 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'audio': case 'desktop': return null; // heard, never drawn; they live in the mixer
     case 'slideshow': {
       const srcs = String(p.srcs).split('|').filter(Boolean);
-      return srcs.length ? <Slideshow srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} click={p.advance === 'click'} index={Number(p.index) || 0} /> : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images" /> : null;
+      // On a timer it is a media carousel counted from when the layer came on (lib/stage/carousel.ts); `click`: the picture the host picked live.
+      return srcs.length
+        ? <SlideshowView srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} click={p.advance === 'click'} index={Number(p.index) || 0} transition={readTransition(p.transition)} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />
+        : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images or videos" /> : null;
     }
     case 'web': return p.url
       ? <iframe src={String(p.url)} title={layer.name} scrolling="no" sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
@@ -255,7 +249,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
       if (!child) return ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: choose a scene to show`} /> : null;
       return (
         <div className="absolute inset-0 overflow-hidden" style={{ containerType: 'size' }}>
-          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} brand={ctx.brand} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} clock={ctx.clock} />
+          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} brand={ctx.brand} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} clock={ctx.clock} output={ctx.output} />
         </div>
       );
     }
@@ -264,12 +258,32 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
   }
 }
 
-function layerTransform(l: Layer): string | undefined {
-  const t = [l.rotation ? `rotate(${l.rotation}deg)` : '', l.flipH ? 'scaleX(-1)' : '', l.flipV ? 'scaleY(-1)' : ''].filter(Boolean).join(' ');
+function layerTransform(l: Layer, motion?: string): string | undefined {
+  const t = [motion ?? '', l.rotation ? `rotate(${l.rotation}deg)` : '', l.flipH ? 'scaleX(-1)' : '', l.flipV ? 'scaleY(-1)' : ''].filter(Boolean).join(' ');
   return t || undefined;
 }
 
-export function LayerStage({ scene, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock }: {
+/**
+ * One layer in its box, with its in/out animation applied to the whole box
+ * (lib/stage/motion.ts): opacity, a move or scale before its own rotation, a
+ * wipe as a clip. A drop shadow must sit outside the clipped box, so it goes on an outer frame.
+ */
+function LayerFrame({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
+  const { frame: m, layer, hidden } = useLayerMotion(raw, ctx.output);
+  const fx = filterStyles(layer);
+  const canvasW = ctx.canvas.w;
+  return (
+    <div data-layer={layer.id} data-motion={m ? (hidden ? 'hidden' : 'on') : undefined} className="absolute" style={{ left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.w}%`, height: `${layer.h}%`, transform: layerTransform(layer, m?.transform), opacity: layer.opacity * (m ? m.opacity : 1), filter: fx.frame.filter, clipPath: m?.clipPath, visibility: hidden ? 'hidden' : undefined }}>
+      <ChromaDefs layer={layer} />
+      {/* A shape layer draws its own outline; clipping it would slice the outline off. */}
+      <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: layer.type === 'color' ? undefined : `${layer.radius / (canvasW / 100)}cqw`, clipPath: layer.type === 'color' ? undefined : fx.frame.clipPath }}>
+        <div className="absolute" style={{ ...cropBox(layer.crop), filter: fx.content.filter }}><LayerContent layer={layer} ctx={ctx} /></div>
+      </div>
+    </div>
+  );
+}
+
+export function LayerStage({ scene, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock, output = false }: {
   scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
   sources?: Map<string, MediaStream>;
   /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
@@ -282,27 +296,17 @@ export function LayerStage({ scene, people, screen, mode, accent, brand, asset, 
   brand?: Brand;
   /** The video editor only: the time widgets read (ms) instead of the wall clock. */
   clock?: number;
+  /** The stream output (egress): ignore the viewer's reduced-motion setting. */
+  output?: boolean;
 }) {
   const kit = brand ?? { ...DEFAULT_BRAND, colors: { ...DEFAULT_BRAND.colors, accent } };
   const ctx: Ctx = {
     people: placePeople(scene, people), screen, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
-    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock,
+    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock, output,
   };
   return (
     <>
-      {scene.layers.filter((l) => l.visible).map((layer) => {
-        const fx = filterStyles(layer);
-        // A drop shadow must sit outside the clipped box, so it goes on an outer frame.
-        return (
-          <div key={layer.id} data-layer={layer.id} className="absolute" style={{ left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.w}%`, height: `${layer.h}%`, transform: layerTransform(layer), opacity: layer.opacity, filter: fx.frame.filter }}>
-            <ChromaDefs layer={layer} />
-            {/* A shape layer draws its own outline; clipping it would slice the outline off. */}
-            <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: layer.type === 'color' ? undefined : `${layer.radius / (canvas.w / 100)}cqw`, clipPath: layer.type === 'color' ? undefined : fx.frame.clipPath }}>
-              <div className="absolute" style={{ ...cropBox(layer.crop), filter: fx.content.filter }}><LayerContent layer={layer} ctx={ctx} /></div>
-            </div>
-          </div>
-        );
-      })}
+      {scene.layers.filter((l) => l.visible).map((layer) => <LayerFrame key={layer.id} layer={layer} ctx={ctx} />)}
     </>
   );
 }

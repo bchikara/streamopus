@@ -126,7 +126,9 @@ export interface ISession extends Document {
    * streaming or recording, so edits in the scene editor reach viewers only
    * when the host sends them to air (services/stageState.ts).
    */
-  live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string; pinned?: { sceneId: string; scene: unknown; at: Date } };
+  live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string; pinned?: { sceneId: string; scene: unknown; at: Date };
+    /** Server time (ms) this scene went on air, so every renderer starts its in animations together. */
+    at?: number };
   /** Which picture each click-to-advance slideshow shows right now, by layer id (socket slide:set); survives scene switches. */
   slides?: Record<string, number>;
   /** The live show state (utils/showState.ts): lower third, countdown, goal, ticker, clean feed. Never written to the setup. */
@@ -345,6 +347,7 @@ const SessionSchema = new Schema<ISession>(
       setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
       sceneId: { type: String },
       pinned: { type: Schema.Types.Mixed },
+      at: { type: Number },
     },
     slides: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },

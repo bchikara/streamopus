@@ -19,6 +19,8 @@ export interface ShowCountdown {
   endsAt: number | null;
   /** Time left while paused. */
   remainingMs: number;
+  /** Server time it last came on screen or left it (idle is off screen), for its in and out animation; 0 unknown. */
+  at: number;
 }
 
 export interface ShowLowerThird {
@@ -30,19 +32,33 @@ export interface ShowLowerThird {
   /** Server time it hides itself; null while it stays up. */
   until: number | null;
   on: boolean;
+  /** Server time it was fired and taken down by hand (animation timing); 0 / null unknown. */
+  shownAt: number;
+  hiddenAt: number | null;
 }
+
+/** A scene layer the Show panel put on or took off air, and when (server time). */
+export interface ShowLayer { on: boolean; at: number }
 
 export interface ShowState {
   rev: number;
   clean: boolean;
   countdown: ShowCountdown;
-  goal: { on: boolean; label: string; current: number; target: number };
-  ticker: { on: boolean; text: string };
+  goal: { on: boolean; label: string; current: number; target: number; at: number };
+  ticker: { on: boolean; text: string; at: number };
   lowerThird: ShowLowerThird | null;
   /** The last moment fired, so the F key can fire it again. */
   lastMoment: string;
   /** The poll or question on stream (utils/interactState.ts airGraphic); filled in by the stage state, never stored on the session. */
   interact?: InteractAir | null;
+  /** Scene layers shown or hidden live from the Show panel, by layer id. */
+  layers: Record<string, ShowLayer>;
+  /**
+   * The on-air scene and the server time it went on air. Not stored with the
+   * show: filled from the session's `live` when the stage state is read, so
+   * every renderer starts a scene's in animations from the same moment.
+   */
+  scene: { id: string; at: number };
 }
 
 export type ShowAction =
@@ -52,10 +68,14 @@ export type ShowAction =
   | { type: 'moment'; text?: string; seconds?: number }
   | { type: 'countdown'; op: 'start' | 'pause' | 'reset' | 'toggle'; minutes?: number }
   | { type: 'goal'; on?: boolean; label?: string; current?: number; target?: number; delta?: number }
-  | { type: 'ticker'; on?: boolean; text?: string };
+  | { type: 'ticker'; on?: boolean; text?: string }
+  | { type: 'layer'; id: string; on: boolean };
 
 /** A one-off cue sent to the room as a LiveKit data message (never replayed to late joiners). */
 export interface ShowCue { kind: 'moment'; id: string; text: string; ms: number }
+
+/** Longest out animation (3 s plus a 2 s delay, frontend lib/stage/motion.ts): how long a graphic taken off air keeps its text. */
+export const OUT_GRACE_MS = 5000;
 
 export const SHOW_LIMITS = {
   title: 80, subtitle: 120, moment: 60, ticker: 280, goalLabel: 60,
@@ -63,16 +83,19 @@ export const SHOW_LIMITS = {
   momentDefaultSeconds: 3, momentMaxSeconds: 15,
   countdownMaxMinutes: 600, countdownDefaultMinutes: 5,
   goalMax: 1_000_000_000,
+  layers: 40,
 } as const;
 
 export const DEFAULT_SHOW: ShowState = {
   rev: 0,
   clean: false,
-  countdown: { phase: 'idle', durationMs: SHOW_LIMITS.countdownDefaultMinutes * 60_000, endsAt: null, remainingMs: SHOW_LIMITS.countdownDefaultMinutes * 60_000 },
-  goal: { on: false, label: 'Goal', current: 0, target: 100 },
-  ticker: { on: false, text: '' },
+  countdown: { phase: 'idle', durationMs: SHOW_LIMITS.countdownDefaultMinutes * 60_000, endsAt: null, remainingMs: SHOW_LIMITS.countdownDefaultMinutes * 60_000, at: 0 },
+  goal: { on: false, label: 'Goal', current: 0, target: 100, at: 0 },
+  ticker: { on: false, text: '', at: 0 },
   lowerThird: null,
   lastMoment: '',
+  layers: {},
+  scene: { id: '', at: 0 },
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -80,6 +103,25 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const clean = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
+const time = (v: unknown): number => Math.max(0, finite(v) ?? 0);
+const LAYER_ID = /^[\w-]{1,40}$/;
+
+function normalizeLayers(raw: unknown): Record<string, ShowLayer> {
+  if (!isObj(raw)) return {};
+  const out: Record<string, ShowLayer> = {};
+  for (const [id, v] of Object.entries(raw).slice(-SHOW_LIMITS.layers)) if (LAYER_ID.test(id) && isObj(v)) out[id] = { on: v.on === true, at: time(v.at) };
+  return out;
+}
+
+function normalizeLowerThird(lt: Record<string, unknown> | null): ShowLowerThird | null {
+  if (!lt || !clean(lt.title, SHOW_LIMITS.title)) return null;
+  const hiddenAt = finite(lt.hiddenAt);
+  return {
+    id: clean(lt.id, 40) || 'lt', title: clean(lt.title, SHOW_LIMITS.title), subtitle: clean(lt.subtitle, SHOW_LIMITS.subtitle),
+    seconds: clamp(Math.round(finite(lt.seconds) ?? 0), 0, SHOW_LIMITS.lowerThirdMaxSeconds), until: finite(lt.until), on: lt.on === true,
+    shownAt: time(lt.shownAt), hiddenAt: hiddenAt !== null && hiddenAt > 0 ? hiddenAt : null,
+  };
+}
 
 /** Reads whatever is stored on the session (older docs, partial writes) as a full state. */
 export function normalizeShow(raw: unknown): ShowState {
@@ -96,13 +138,14 @@ export function normalizeShow(raw: unknown): ShowState {
     clean: raw.clean === true,
     countdown: phase === 'running' && endsAt === null
       ? { ...DEFAULT_SHOW.countdown, durationMs, remainingMs: durationMs }
-      : { phase, durationMs, endsAt: phase === 'running' ? endsAt : null, remainingMs: clamp(finite(cd.remainingMs) ?? durationMs, 0, SHOW_LIMITS.countdownMaxMinutes * 60_000) },
-    goal: { on: goal.on === true, label: clean(goal.label, SHOW_LIMITS.goalLabel) || 'Goal', current: clamp(Math.round(finite(goal.current) ?? 0), 0, SHOW_LIMITS.goalMax), target: clamp(Math.round(finite(goal.target) ?? 100), 1, SHOW_LIMITS.goalMax) },
-    ticker: { on: ticker.on === true, text: clean(ticker.text, SHOW_LIMITS.ticker) },
-    lowerThird: lt && clean(lt.title, SHOW_LIMITS.title)
-      ? { id: clean(lt.id, 40) || 'lt', title: clean(lt.title, SHOW_LIMITS.title), subtitle: clean(lt.subtitle, SHOW_LIMITS.subtitle), seconds: clamp(Math.round(finite(lt.seconds) ?? 0), 0, SHOW_LIMITS.lowerThirdMaxSeconds), until: finite(lt.until), on: lt.on === true }
-      : null,
+      : { phase, durationMs, endsAt: phase === 'running' ? endsAt : null, remainingMs: clamp(finite(cd.remainingMs) ?? durationMs, 0, SHOW_LIMITS.countdownMaxMinutes * 60_000), at: time(cd.at) },
+    goal: { on: goal.on === true, label: clean(goal.label, SHOW_LIMITS.goalLabel) || 'Goal', current: clamp(Math.round(finite(goal.current) ?? 0), 0, SHOW_LIMITS.goalMax), target: clamp(Math.round(finite(goal.target) ?? 100), 1, SHOW_LIMITS.goalMax), at: time(goal.at) },
+    ticker: { on: ticker.on === true, text: clean(ticker.text, SHOW_LIMITS.ticker), at: time(ticker.at) },
+    lowerThird: normalizeLowerThird(lt),
     lastMoment: clean(raw.lastMoment, SHOW_LIMITS.moment),
+    layers: normalizeLayers(raw.layers),
+    // Filled from the session when the stage state is read (services/stageState.ts), never from the stored show.
+    scene: { id: '', at: 0 },
   };
 }
 
@@ -145,6 +188,9 @@ export function parseShowAction(body: unknown): Parsed {
     }
     case 'goal':
       return parseGoal(body);
+    case 'layer':
+      if (typeof body.id !== 'string' || !LAYER_ID.test(body.id) || typeof body.on !== 'boolean') return { ok: false, message: 'Pick a layer and on or off.' };
+      return { ok: true, action: { type: 'layer', id: body.id, on: body.on } };
     case 'ticker':
       if (body.on !== undefined && typeof body.on !== 'boolean') return { ok: false, message: 'Ticker on must be true or false.' };
       return { ok: true, action: { type: 'ticker', on: body.on as boolean | undefined, text: optText(body.text, SHOW_LIMITS.ticker) } };
@@ -163,22 +209,34 @@ export function countdownLeft(cd: ShowCountdown, now: number): number {
 function runCountdown(cd: ShowCountdown, op: 'start' | 'pause' | 'reset' | 'toggle', minutes: number | undefined, now: number): ShowCountdown {
   const durationMs = minutes !== undefined ? clamp(Math.round(minutes * 60_000), 1000, SHOW_LIMITS.countdownMaxMinutes * 60_000) : cd.durationMs;
   const action = op === 'toggle' ? (cd.phase === 'running' ? 'pause' : 'start') : op;
-  if (action === 'reset') return { phase: 'idle', durationMs, endsAt: null, remainingMs: durationMs };
+  if (action === 'reset') return { phase: 'idle', durationMs, endsAt: null, remainingMs: durationMs, at: cd.at };
   if (action === 'pause') {
     if (cd.phase !== 'running') return { ...cd, durationMs };
-    return { phase: 'paused', durationMs, endsAt: null, remainingMs: countdownLeft(cd, now) };
+    return { phase: 'paused', durationMs, endsAt: null, remainingMs: countdownLeft(cd, now), at: cd.at };
   }
   if (cd.phase === 'running') return cd;
   // Resume keeps what was left; a fresh start (or one that ran out while paused) uses the full length.
   const left = cd.phase === 'paused' && cd.remainingMs > 0 && minutes === undefined ? cd.remainingMs : durationMs;
-  return { phase: 'running', durationMs, endsAt: now + left, remainingMs: left };
+  return { phase: 'running', durationMs, endsAt: now + left, remainingMs: left, at: cd.at };
 }
 
-function runGoal(goal: ShowState['goal'], a: Extract<ShowAction, { type: 'goal' }>): ShowState['goal'] {
+function runGoal(goal: ShowState['goal'], a: Extract<ShowAction, { type: 'goal' }>, now: number): ShowState['goal'] {
   const target = a.target !== undefined ? clamp(Math.round(a.target), 1, SHOW_LIMITS.goalMax) : goal.target;
   const base = a.current !== undefined ? a.current : goal.current;
   const current = clamp(Math.round(base + (a.delta ?? 0)), 0, SHOW_LIMITS.goalMax);
-  return { on: a.on ?? goal.on, label: a.label !== undefined ? a.label || 'Goal' : goal.label, current, target };
+  const on = a.on ?? goal.on;
+  return { on, label: a.label !== undefined ? a.label || 'Goal' : goal.label, current, target, at: on !== goal.on ? now : goal.at };
+}
+
+/** The countdown after an action, stamped when it comes on screen (leaves idle) or goes off (back to idle). */
+function stampCountdown(prev: ShowCountdown, next: ShowCountdown, now: number): ShowCountdown {
+  return { ...next, at: (prev.phase === 'idle') !== (next.phase === 'idle') ? now : prev.at };
+}
+
+/** A layer put on or off air; the oldest entries drop out past the limit. */
+function runLayer(layers: Record<string, ShowLayer>, id: string, on: boolean, now: number): Record<string, ShowLayer> {
+  const rest = Object.entries(layers).filter(([k]) => k !== id).slice(-(SHOW_LIMITS.layers - 1));
+  return { ...Object.fromEntries(rest), [id]: { on, at: layers[id]?.on === on ? layers[id].at : now } };
 }
 
 export type ShowResult = { ok: true; show: ShowState; cue: ShowCue | null } | { ok: false; message: string };
@@ -198,10 +256,14 @@ export function reduceShow(prev: ShowState, action: ShowAction, now: number, id:
       if (!title) return { ok: false, message: 'Type a name for the lower third first.' };
       const subtitle = action.subtitle ?? (action.title === undefined ? prev.lowerThird?.subtitle ?? '' : '');
       const seconds = clamp(Math.round(action.seconds ?? prev.lowerThird?.seconds ?? SHOW_LIMITS.lowerThirdDefaultSeconds), 0, SHOW_LIMITS.lowerThirdMaxSeconds);
-      return { ok: true, show: { ...next, lowerThird: { id, title, subtitle, seconds, until: seconds > 0 ? now + seconds * 1000 : null, on: true } }, cue: null };
+      return { ok: true, show: { ...next, lowerThird: { id, title, subtitle, seconds, until: seconds > 0 ? now + seconds * 1000 : null, on: true, shownAt: now, hiddenAt: null } }, cue: null };
     }
-    case 'lowerThirdHide':
-      return { ok: true, show: { ...next, lowerThird: prev.lowerThird ? { ...prev.lowerThird, on: false, until: null } : null }, cue: null };
+    case 'lowerThirdHide': {
+      const lt = prev.lowerThird;
+      // Already gone by itself: keep the time it left, so its out animation is not played twice.
+      const hiddenAt = lt ? (lt.on ? (lt.until !== null && lt.until <= now ? lt.until : now) : lt.hiddenAt) : null;
+      return { ok: true, show: { ...next, lowerThird: lt ? { ...lt, on: false, until: null, hiddenAt } : null }, cue: null };
+    }
     case 'moment': {
       const text = action.text || prev.lastMoment;
       if (!text) return { ok: false, message: 'Type a moment first.' };
@@ -209,14 +271,16 @@ export function reduceShow(prev: ShowState, action: ShowAction, now: number, id:
       return { ok: true, show: { ...next, lastMoment: text }, cue: { kind: 'moment', id, text, ms: Math.round(seconds * 1000) } };
     }
     case 'countdown':
-      return { ok: true, show: { ...next, countdown: runCountdown(prev.countdown, action.op, action.minutes, now) }, cue: null };
+      return { ok: true, show: { ...next, countdown: stampCountdown(prev.countdown, runCountdown(prev.countdown, action.op, action.minutes, now), now) }, cue: null };
     case 'goal':
-      return { ok: true, show: { ...next, goal: runGoal(prev.goal, action) }, cue: null };
+      return { ok: true, show: { ...next, goal: runGoal(prev.goal, action, now) }, cue: null };
+    case 'layer':
+      return { ok: true, show: { ...next, layers: runLayer(prev.layers, action.id, action.on, now) }, cue: null };
     case 'ticker': {
       const text = action.text ?? prev.ticker.text;
       const on = action.on ?? prev.ticker.on;
       if (on && !text) return { ok: false, message: 'Type the ticker text first.' };
-      return { ok: true, show: { ...next, ticker: { on, text } }, cue: null };
+      return { ok: true, show: { ...next, ticker: { on, text, at: on !== prev.ticker.on ? now : prev.ticker.at } }, cue: null };
     }
   }
 }

@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { useStage } from '@/lib/studio/stageStore';
 import { clockOffset, readShow, type MomentCue, type ShowState } from '@/lib/stage/show';
 import { useMomentCue } from '@/lib/stage/useShow';
+import type { Layer } from '@/lib/stage/scene';
 
 /** One Show panel request (backend utils/showState.ts parseShowAction). */
 export type ShowAction =
@@ -16,7 +17,8 @@ export type ShowAction =
   | { type: 'moment'; text?: string; seconds?: number }
   | { type: 'countdown'; op: 'start' | 'pause' | 'reset' | 'toggle'; minutes?: number }
   | { type: 'goal'; on?: boolean; label?: string; current?: number; target?: number; delta?: number }
-  | { type: 'ticker'; on?: boolean; text?: string };
+  | { type: 'ticker'; on?: boolean; text?: string }
+  | { type: 'layer'; id: string; on: boolean };
 
 export interface StudioShow {
   show: ShowState | null;
@@ -25,6 +27,8 @@ export interface StudioShow {
   moment: MomentCue | null;
   busy: boolean;
   run: (action: ShowAction) => Promise<boolean>;
+  /** The on-air scene's layers, for the Show panel's Graphics switches. */
+  layers: Layer[];
 }
 
 /**
@@ -57,5 +61,7 @@ export function useStudioShow({ sessionId, room, notify }: { sessionId: string; 
     return true;
   }, [sessionId]);
 
-  return { show, offset, moment, busy, run };
+  const active = current?.scene?.active;
+  const layers = useMemo(() => active?.layers ?? [], [active]);
+  return { show, offset, moment, busy, run, layers };
 }

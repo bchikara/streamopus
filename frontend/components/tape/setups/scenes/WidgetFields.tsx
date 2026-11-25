@@ -3,6 +3,7 @@
 import type { Layer } from '@/lib/stage/scene';
 import { FIELD, LABEL, type Edit } from './SourceFields';
 import { ColorField } from './ColorField';
+import { PLATFORM_LABEL, SOCIAL_PLATFORMS, type SocialPlatform } from '@/lib/stage/handles';
 
 /** Settings for the widgets Cue draws itself (countdown, clock, lower third, ticker, goal, custom). */
 
@@ -31,6 +32,33 @@ export function Look({ p, set, number }: { p: Layer['props']; set: (v: Layer['pr
   );
 }
 
+/** Social handles: the handles live in the brand kit; here, which ones, and one at a time or all in a row. */
+function SocialFields({ p, set }: { p: Layer['props']; set: (v: Layer['props']) => void }) {
+  const only = String(p.only ?? '').split(',').filter(Boolean) as SocialPlatform[];
+  const toggle = (pl: SocialPlatform) => {
+    const next = only.length === 0 ? SOCIAL_PLATFORMS.filter((x) => x !== pl) : only.includes(pl) ? only.filter((x) => x !== pl) : [...only, pl];
+    set({ only: next.length === SOCIAL_PLATFORMS.length ? '' : next.join(',') });
+  };
+  return (
+    <>
+      <p className="text-[12px] leading-snug text-[#6B6F76]">Your handles come from the Brand tab, so every scene shows the same ones.</p>
+      <label className={LABEL}>Show
+        <select value={p.layout === 'row' ? 'row' : 'cycle'} onChange={(e) => set({ layout: e.target.value })} className={`${FIELD} mt-0.5`}>
+          <option value="cycle">One at a time</option><option value="row">All in a row</option>
+        </select>
+      </label>
+      {p.layout !== 'row' && <label className={LABEL}>Seconds each<input type="number" min={2} max={60} value={Number(p.seconds) || 5} onChange={(e) => e.target.value && set({ seconds: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>}
+      <fieldset className="flex flex-wrap gap-1.5"><legend className={`${LABEL} mb-1`}>Platforms</legend>
+        {SOCIAL_PLATFORMS.map((pl) => {
+          const on = only.length === 0 || only.includes(pl);
+          return <button key={pl} type="button" aria-pressed={on} onClick={() => toggle(pl)} className={`${SMALL} ${on ? '!bg-black text-white' : ''}`}>{PLATFORM_LABEL[pl]}</button>;
+        })}
+      </fieldset>
+      <Look p={p} set={set} number="Marks" />
+    </>
+  );
+}
+
 export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview: Edit; commit: Edit }) {
   const p = layer.props;
   const set = (props: Layer['props']) => commit({ props });
@@ -53,6 +81,7 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
       </>
     );
     case 'lowerThird': return <>{t('Name', 'title')}{t('Second line', 'subtitle')}<Look p={p} set={set} /></>;
+    case 'social': return <SocialFields p={p} set={set} />;
     case 'ticker': return (
       <>
         {t('Message', 'text', true)}

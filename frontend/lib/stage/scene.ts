@@ -121,7 +121,7 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     desktop: { name: 'Game or desktop audio', x: 2, y: 88, w: 14, h: 8, props: {} },
     display: { name: 'Screen capture', x: 0, y: 0, w: 100, h: 100, props: { fit: 'contain', audio: true } },
     audio: { name: 'Audio input', x: 2, y: 88, w: 14, h: 8, props: { device: '', deviceId: '' } },
-    slideshow: { name: 'Slideshow', w: 40, h: 40, props: { srcs: '', seconds: 8, fit: 'contain', advance: 'auto', index: 0 } },
+    slideshow: { name: 'Slideshow', w: 40, h: 40, props: { srcs: '', seconds: 8, fit: 'contain', advance: 'auto', index: 0, transition: 'fade' } },
     web: { name: 'Web page', w: 40, h: 40, props: { url: '', widget: '' } },
     scene: { name: 'Scene', x: 0, y: 0, w: 100, h: 100, props: { sceneId: '' } },
     widget: { name: 'Widget', x: 30, y: 40, w: 40, h: 20, props: { ...WIDGET_DEFAULTS } },
