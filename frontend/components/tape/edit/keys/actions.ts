@@ -4,7 +4,7 @@ import type { OrderMove } from '@/lib/edit/overlays';
 import type { Editor } from '../editor';
 import { addChapterHere, addMarkerHere, deleteChapter, deleteMarker, jumpMark } from '../marks/ops';
 import { deleteOverlay, deleteSection, duplicateOverlay, orderOverlay } from '../overlays/ops';
-import { copyGroup, deleteGroup, duplicateGroup, hasCopied, nudgeGroup, pasteGroup, selectAll } from '../selection/ops';
+import { copyGroup, deleteGroup, duplicateGroup, hasCopied, liftGroup, liftStretch, nudgeGroup, pasteGroup, selectAll } from '../selection/ops';
 import { deleteSound, duplicateSound, splitSoundAtPlayhead } from '../sound/ops';
 import type { TimelineView } from '../timeline/useTimelineView';
 import { removeTransition } from '../transitions/ops';
@@ -38,6 +38,14 @@ function remove({ editor }: KeyCtx): boolean {
   }
 }
 
+/** Lift (Premiere's Delete): clips leave a gap; a stretch leaves a gap as long; anything else is deleted as usual. */
+function lift(c: KeyCtx): boolean {
+  const sel = c.editor.selection;
+  if (sel?.kind === 'range') return liftStretch(c.editor, sel.from, sel.to);
+  if (sel?.kind === 'clip' || sel?.kind === 'many') return liftGroup(c.editor);
+  return remove(c);
+}
+
 function nudge({ editor }: KeyCtx, dir: -1 | 1): boolean {
   const kind = editor.selection?.kind;
   if (kind === 'clip') { editor.ops.nudgeClip(dir); return true; }
@@ -54,7 +62,7 @@ function duplicate({ editor }: KeyCtx): boolean {
 
 function paste({ editor }: KeyCtx): boolean {
   if (hasCopied()) return pasteGroup(editor);
-  editor.store.say('Nothing is copied yet. Select layers, sounds or markers and copy them first.');
+  editor.store.say('Nothing is copied yet. Select clips, layers, sounds or markers and copy them first.');
   return true;
 }
 
@@ -100,6 +108,7 @@ export const RUN: Record<string, Run> = {
   'edit.markIn': ({ editor }) => editor.ops.mark('in'),
   'edit.markOut': ({ editor }) => editor.ops.mark('out'),
   'edit.delete': remove,
+  'edit.lift': lift,
   'edit.nudgeEarlier': (c) => nudge(c, -1),
   'edit.nudgeLater': (c) => nudge(c, 1),
   'edit.undo': ({ editor }) => editor.store.undo(),

@@ -26,7 +26,7 @@
 export type PresetId = 'cue' | 'premiere';
 export const PRESETS: ReadonlyArray<{ id: PresetId; name: string; about: string }> = [
   { id: 'cue', name: 'Cue', about: 'S splits, M marks, C adds a chapter.' },
-  { id: 'premiere', name: 'Premiere-like', about: '⌘K splits, Shift+M and ⌥⇧M jump between markers, Shift+Delete deletes, \\ fits the edit.' },
+  { id: 'premiere', name: 'Premiere-like', about: '⌘K splits, Shift+M and ⌥⇧M jump between markers, Delete lifts (leaves a gap), Shift+Delete ripple deletes, \\ fits the edit.' },
 ];
 
 export interface Action { id: string; group: string; label: string; keys: Record<PresetId, string[]> }
@@ -50,7 +50,9 @@ export const ACTIONS: ReadonlyArray<Action> = [
   { id: 'edit.split', group: 'Editing', label: 'Split at the playhead (a selected sound splits alone)', keys: each(['s', 'mod+b'], ['mod+k']) },
   { id: 'edit.markIn', group: 'Editing', label: 'Start a range at the playhead', keys: both('i') },
   { id: 'edit.markOut', group: 'Editing', label: 'End a range at the playhead', keys: both('o') },
-  { id: 'edit.delete', group: 'Editing', label: 'Delete the selection; clips close up', keys: each(['backspace', 'delete'], ['backspace', 'delete', 'shift+delete']) },
+  // Premiere: Delete lifts (Clear) and Shift+Delete is Ripple Delete; Cue keeps Delete as the closing-up delete it always was.
+  { id: 'edit.delete', group: 'Editing', label: 'Delete the selection; clips close up (ripple)', keys: each(['backspace', 'delete'], ['shift+backspace', 'shift+delete']) },
+  { id: 'edit.lift', group: 'Editing', label: 'Lift: delete the selected clips leaving a gap (nothing after moves)', keys: each(['shift+backspace', 'shift+delete'], ['backspace', 'delete']) },
   { id: 'edit.nudgeEarlier', group: 'Editing', label: 'Move the selection earlier (a clip one place, others one frame)', keys: both('alt+arrowleft') },
   { id: 'edit.nudgeLater', group: 'Editing', label: 'Move the selection later (a clip one place, others one frame)', keys: both('alt+arrowright') },
   { id: 'edit.undo', group: 'Editing', label: 'Undo', keys: both('mod+z') },
@@ -68,8 +70,8 @@ export const ACTIONS: ReadonlyArray<Action> = [
   { id: 'trim.slide', group: 'Trimming', label: 'Slide the selected clip between its neighbours', keys: both('u') },
   { id: 'select.all', group: 'Selection', label: 'Select everything on the timeline', keys: both('mod+a') },
   { id: 'select.none', group: 'Selection', label: 'Clear the selection', keys: both('escape') },
-  { id: 'edit.copy', group: 'Selection', label: 'Copy the selected layers, sounds and markers', keys: both('mod+c') },
-  { id: 'edit.paste', group: 'Selection', label: 'Paste at the playhead', keys: both('mod+v') },
+  { id: 'edit.copy', group: 'Selection', label: 'Copy the selected clips, or layers, sounds and markers', keys: both('mod+c') },
+  { id: 'edit.paste', group: 'Selection', label: 'Paste at the playhead (clips go in there; what follows moves later)', keys: both('mod+v') },
   { id: 'edit.duplicate', group: 'Selection', label: 'Duplicate the selection after itself', keys: both('mod+d') },
   { id: 'text.find', group: 'Selection', label: 'Find and replace in the transcript', keys: both('mod+f') },
   { id: 'order.forward', group: 'Added sources', label: 'Bring the selected layer forward', keys: both(']') },

@@ -11,7 +11,7 @@
  * Checked by lib/edit/__checks__/text.check.mjs.
  */
 
-import { MIN_CLIP_SEC, round3, SOURCE_STRIDE, spoken, totalLength, type EditDoc } from './doc';
+import { MIN_CLIP_SEC, ownsTake, round3, SOURCE_STRIDE, spoken, totalLength, type EditDoc } from './doc';
 import { cutSource, deleteWords, keepOf, MAX_EDIT_CLIPS, REMOVED, restoreRange, restoreWords, type TextOptions, type TextWord, type WordMap } from './text';
 
 export interface FillerSuggestion {
@@ -97,7 +97,7 @@ export function isApplied(doc: EditDoc, words: ReadonlyArray<TextWord>, map: Wor
   }
   const cut = silenceCut(s, pauseOf(opts), opts);
   if (!cut) return false;
-  return !doc.clips.some((c) => c.end > cut.start + EPS && c.start < cut.end - EPS);
+  return !doc.clips.some((c) => ownsTake(c) && c.end > cut.start + EPS && c.start < cut.end - EPS);
 }
 
 /** Brings one removed suggestion back, leaving the cuts around it alone. */

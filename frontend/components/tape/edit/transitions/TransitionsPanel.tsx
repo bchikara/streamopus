@@ -6,6 +6,7 @@ import { MAX_TRANSITION_SEC, MIN_TRANSITION_SEC, showsBoth, TRANSITION_KINDS, ty
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CARD_PICK, FOCUS } from '@/components/tape/ui';
 import type { Editor } from '../editor';
+import { SoundAcross } from './SoundAcross';
 import { changeTransition, clearTransitions, makeDefault, playAround, removeTransition, transitionAll } from './ops';
 
 /**
@@ -108,6 +109,7 @@ function Picked({ editor, clip, placed }: { editor: Editor; clip: string; placed
         </>
       )}
       {!t && <p className={NOTE}>No transition here: it is a straight cut. Pick one above.</p>}
+      <SoundAcross editor={editor} clip={clip} at={join.at} />
     </section>
   );
 }

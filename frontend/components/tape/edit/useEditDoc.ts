@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import type { Edit } from '@/lib/edit/api';
-import type { EditDoc } from '@/lib/edit/doc';
+import { settleRepeats, type EditDoc } from '@/lib/edit/doc';
 import { clearDraft, unsavedDraft, type KeptDraft } from '@/lib/edit/draft';
 import { reanchor } from '@/lib/edit/sounds';
 import { useAutosave } from './useAutosave';
@@ -82,9 +82,9 @@ export function useEditDoc(edit: Edit) {
   const saving = useAutosave(edit.id, { rev: edit.rev, docHash: edit.docHash }, read, onStored);
   const { queue } = saving;
 
-  // Sounds kept with a moment of the take follow it through every change (lib/edit/sounds.ts).
+  // Sounds kept with a moment of the take follow it through every change (lib/edit/sounds.ts); a repeat left alone keeps its stretch (lib/edit/doc.ts settleRepeats).
   const show = useCallback((raw: EditDoc) => {
-    const next = reanchor(raw);
+    const next = reanchor(settleRepeats(raw));
     committed.current = next;
     latest.current = next;
     setDoc(next);
@@ -96,7 +96,7 @@ export function useEditDoc(edit: Edit) {
   const { push } = history;
 
   /** Live change during a drag: shown at once, not yet an undo step, not saved. */
-  const preview = useCallback((raw: EditDoc) => { const next = reanchor(raw); latest.current = next; setDoc(next); }, []);
+  const preview = useCallback((raw: EditDoc) => { const next = reanchor(settleRepeats(raw)); latest.current = next; setDoc(next); }, []);
   /** Finished change: one named undo step, then saved. */
   const commit = useCallback((next: EditDoc, label: string) => { push(label); show(next); }, [push, show]);
   /** End of a drag: what is on screen becomes one undo step. */

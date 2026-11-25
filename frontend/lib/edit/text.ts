@@ -23,8 +23,8 @@
  * Checked by lib/edit/__checks__/text.check.mjs.
  */
 
-import { MIN_CLIP_SEC, newClipId, rangesOf, round3, spans, SOURCE_STRIDE, withPieceAudio, joinClips, type EditClip, type EditDoc } from './doc';
-import { isFreeze, isReversed, offsetAt, speedOf } from './clipTime';
+import { MIN_CLIP_SEC, newClipId, ownsTake, rangesOf, round3, spans, SOURCE_STRIDE, withPieceAudio, joinClips, type EditClip, type EditDoc } from './doc';
+import { isReversed, offsetAt, speedOf } from './clipTime';
 
 export interface TextWord { start: number; end: number; text: string; confidence?: number; speaker?: string; /** The stored speaker label when `speaker` is the name shown (lib/edit/speakers.ts). */ speakerId?: string }
 
@@ -69,7 +69,7 @@ interface Placed { start: number; end: number; from: number; clip: EditClip }
 
 /** The clips in take order, each with the edited time it starts at. Freeze frames show no stretch of the take and are left out. */
 function placed(doc: EditDoc): Placed[] {
-  return spans(doc).filter((s) => !isFreeze(s.clip)).map((s) => ({ start: s.clip.start, end: s.clip.end, from: s.from, clip: s.clip })).sort((a, b) => a.start - b.start);
+  return spans(doc).filter((s) => ownsTake(s.clip)).map((s) => ({ start: s.clip.start, end: s.clip.end, from: s.from, clip: s.clip })).sort((a, b) => a.start - b.start);
 }
 
 /** Index of the last clip starting at or before `t`, or -1. */
@@ -208,7 +208,8 @@ export function cutSource(doc: EditDoc, start: number, end: number): EditDoc | n
   const out: EditClip[] = [];
   let changed = false;
   for (const c of doc.clips) {
-    if (isFreeze(c) || c.end <= start + EPS || c.start >= end - EPS) { out.push(c); continue; }
+    // A repeat (a copy played again) is its own instance: words deleted in the transcript leave it as it is.
+    if (!ownsTake(c) || c.end <= start + EPS || c.start >= end - EPS) { out.push(c); continue; }
     changed = true;
     // The pieces keep the clip's speed and direction; a reversed clip plays its later piece first, so there the
     // later piece keeps the fade in and the earlier one the fade out.
@@ -244,8 +245,8 @@ export function deleteWords(doc: EditDoc, words: ReadonlyArray<TextWord>, from: 
  */
 function restorePiece(doc: EditDoc, start: number, end: number): EditDoc {
   const clips = [...doc.clips];
-  const i = clips.findIndex((c) => !isFreeze(c) && Math.abs(c.end - start) <= EPS);
-  const j = clips.findIndex((c) => !isFreeze(c) && Math.abs(c.start - end) <= EPS);
+  const i = clips.findIndex((c) => ownsTake(c) && Math.abs(c.end - start) <= EPS);
+  const j = clips.findIndex((c) => ownsTake(c) && Math.abs(c.start - end) <= EPS);
   if (i >= 0 && j === i + 1 && speedOf(clips[i]) === speedOf(clips[j]) && !isReversed(clips[i]) && !isReversed(clips[j])) clips.splice(i, 2, joinClips(clips[i], clips[j]));
   else if (i >= 0) clips[i] = { ...clips[i], end: round3(end) };
   else if (j >= 0) clips[j] = { ...clips[j], start: round3(start) };
@@ -254,6 +255,7 @@ function restorePiece(doc: EditDoc, start: number, end: number): EditDoc {
     let before = -1;
     let after = -1;
     clips.forEach((c, k) => {
+      if (!ownsTake(c)) return;
       if (c.end <= start + EPS && (before < 0 || c.end > clips[before].end)) before = k;
       if (c.start >= end - EPS && (after < 0 || c.start < clips[after].start)) after = k;
     });
@@ -271,7 +273,7 @@ export function cutsOf(doc: EditDoc, duration: number): Array<{ start: number; e
   const out: Array<{ start: number; end: number }> = [];
   // Each source on its own (added sources sit apart on the source axis; the space between them is no take at all).
   for (const r of rangesOf(doc, duration)) {
-    const sorted = doc.clips.filter((c) => c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
+    const sorted = doc.clips.filter((c) => ownsTake(c) && c.start >= r.at - EPS && c.start < r.end).sort((a, b) => a.start - b.start);
     if (r.id !== null && sorted.length === 0) continue;
     let at = r.at;
     for (const c of sorted) {

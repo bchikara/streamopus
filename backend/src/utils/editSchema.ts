@@ -34,7 +34,11 @@ export const LOUDNESS = ['off', '-14', '-16'] as const;
  * held `hold` seconds, silent) are only stored when used (utils/clipTime.ts), so an edit without them hashes as before.
  * `audio`: the clip's own sound (utils/clipGain.ts); absent when untouched.
  */
-export interface EditClip { id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio; /** Fit or Fill and Ken Burns of an image clip (utils/keyframes.ts); freeze-frame clips only, absent when untouched. */ image?: ImageLook }
+export interface EditClip {
+  id: string; start: number; end: number; speed?: number; reverse?: boolean; hold?: number; audio?: ClipAudio; /** Fit or Fill and Ken Burns of an image clip (utils/keyframes.ts); freeze-frame clips only, absent when untouched. */ image?: ImageLook;
+  /** A copy that plays a stretch of the take again; it never counts as keeping that stretch (frontend lib/edit/clipCopy.ts). */ repeat?: boolean;
+  /** On a `hold` clip: a lifted clip's place, nothing shown or heard (services/export/planTimeline.ts). */ gap?: boolean;
+}
 /**
  * Volume 0..2 on everyone heard in the clip, fades at its edges (EDITED seconds), `detached` when its sound plays from a row of its own,
  * `keys`: volume points [SOURCE seconds, multiplier] (utils/clipGain.ts), absent when there are none.
@@ -132,6 +136,8 @@ export const MAX_SOUNDS = 50;
 export const MAX_LAYOUTS = 500;
 export const MAX_PEOPLE = 100;
 export const MIN_CLIP_SEC = 0.05;
+/** The longest a gap may be (frontend lib/edit/doc.ts MAX_GAP_SEC). */
+export const MAX_GAP_SEC = 14400;
 /** The longest an edit may run (added sounds are placed on edited time, which clips can repeat). */
 const MAX_EDITED_SEC = 24 * 3600;
 const MAX_FADE_SEC = 30;
@@ -184,6 +190,7 @@ function freeze(item: Raw, ranges: SourceRange[], id: string): EditClip | null {
   const r = ranges.find((x) => (item.start as number) >= x.at - 0.0005 && (item.start as number) <= x.end) ?? ((item.start as number) < 0 ? ranges[0] : undefined);
   if (!r) return null;
   const at = clamp(item.start, r.at, r.end);
+  if (item.gap === true) return { id, start: at, end: at, hold: round3(clamp(item.hold, MIN_CLIP_SEC, MAX_GAP_SEC)), gap: true };
   const image = sanitizeImageLook(item.image);
   return { id, start: at, end: at, hold: clampFreeze(item.hold), ...(image ? { image } : {}) };
 }
@@ -205,7 +212,7 @@ function clips(raw: unknown[], ranges: SourceRange[]): EditClip[] {
     const start = clamp(item.start, r.at, r.end);
     const end = clamp(item.end, r.at, r.end);
     const audio = clipAudio(item.audio, r.at, r.end);
-    if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end, ...timing(item), ...(audio ? { audio } : {}) });
+    if (round3(end - start) >= MIN_CLIP_SEC) out.push({ id: id(item.id), start, end, ...timing(item), ...(audio ? { audio } : {}), ...(item.repeat === true ? { repeat: true } : {}) });
   }
   return out;
 }
