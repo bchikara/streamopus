@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from faster_whisper import WhisperModel
+from engines import config_from_env, load_engine
 import os
 import sys
 import requests
@@ -21,9 +21,10 @@ CORS(app)
 BACKEND_URL = os.environ.get('BACKEND_URL', 'http://localhost:8000')
 PROGRESS_MIN_STEP = 5
 
-print("Loading faster-whisper model (small, int8)...")
-model = WhisperModel("small", device="cpu", compute_type="int8")
-print("Model loaded")
+CONFIG = config_from_env()
+print(f"Loading {CONFIG['engine']} engine, model {CONFIG['model']}...")
+engine = load_engine(CONFIG)
+print(f"Model loaded: {engine.name} {engine.model_name} on {engine.device} ({engine.compute_type})")
 
 sio = None
 sio_connected = False
@@ -76,7 +77,8 @@ def health():
     return jsonify({
         'status': 'healthy',
         'service': 'transcription',
-        'model': 'whisper-small',
+        'engine': engine.name,
+        'model': engine.model_name,
         'timestamp': datetime.now().isoformat()
     })
 
@@ -96,60 +98,22 @@ def transcribe_audio():
         if not os.path.exists(audio_path):
             return jsonify({'success': False, 'error': f'Audio file not found: {audio_path}'}), 404
 
-        segments_iterator, info = model.transcribe(audio_path, word_timestamps=True, language=language)
-
         if recording_id:
             send_progress_update(recording_id, 10, 'Transcription started...')
 
-        segments = []
-        estimated_duration = info.duration if info.duration > 0 else 60
-        last_progress = 10
+        last_progress = [10]
 
-        for segment in segments_iterator:
-            segments.append(segment)
-            if estimated_duration > 0 and segment.end > 0:
-                segment_progress = min(int(10 + (segment.end / estimated_duration) * 80), 90)
-                if recording_id and segment_progress >= last_progress + PROGRESS_MIN_STEP:
-                    send_progress_update(recording_id, segment_progress, f'Processing... {segment_progress}%')
-                    last_progress = segment_progress
+        def on_progress(percent):
+            if recording_id and percent >= last_progress[0] + PROGRESS_MIN_STEP:
+                send_progress_update(recording_id, percent, f'Processing... {percent}%')
+                last_progress[0] = percent
+
+        transcript = engine.transcribe(audio_path, language=language, on_progress=on_progress)
 
         if recording_id:
             send_progress_update(recording_id, 95, 'Finalizing transcript...')
 
-        full_text = ' '.join(segment.text.strip() for segment in segments)
-
-        words = []
-        for segment in segments:
-            if hasattr(segment, 'words') and segment.words:
-                for word in segment.words:
-                    word_text = str(word.word).strip()
-                    if not word_text:
-                        continue
-                    words.append({
-                        'start': round(word.start, 2),
-                        'end': round(word.end, 2),
-                        'text': word_text,
-                        'confidence': round(word.probability, 2) if hasattr(word, 'probability') else 1.0
-                    })
-            else:
-                segment_text = segment.text.strip()
-                if segment_text:
-                    words.append({
-                        'start': round(segment.start, 2),
-                        'end': round(segment.end, 2),
-                        'text': segment_text,
-                        'confidence': 1.0
-                    })
-
-        return jsonify({
-            'success': True,
-            'transcript': {
-                'language': info.language,
-                'words': words,
-                'fullText': full_text.strip(),
-                'duration': round(info.duration, 2)
-            }
-        })
+        return jsonify({'success': True, 'transcript': transcript})
 
     except Exception as e:
         import traceback
@@ -157,18 +121,27 @@ def transcribe_audio():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+AVAILABLE_MODELS = [
+    {'name': 'tiny', 'size': '39 MB', 'accuracy': 'lowest'},
+    {'name': 'base', 'size': '74 MB', 'accuracy': 'low'},
+    {'name': 'small', 'size': '244 MB', 'accuracy': 'medium'},
+    {'name': 'medium', 'size': '769 MB', 'accuracy': 'high'},
+    {'name': 'large-v3', 'size': '1550 MB', 'accuracy': 'highest'},
+]
+
+
 @app.route('/models', methods=['GET'])
 def list_models():
     return jsonify({
-        'engine': 'faster-whisper',
-        'current_model': 'small',
-        'compute_type': 'int8',
+        'engine': engine.name,
+        'current_model': engine.model_name,
+        'device': engine.device,
+        'compute_type': engine.compute_type,
+        'beam_size': CONFIG['beam_size'],
+        'vad_filter': CONFIG['vad_filter'] if CONFIG['engine'] == 'faster' else False,
         'available_models': [
-            {'name': 'tiny', 'size': '39 MB', 'accuracy': 'lowest'},
-            {'name': 'base', 'size': '74 MB', 'accuracy': 'low'},
-            {'name': 'small', 'size': '244 MB', 'accuracy': 'medium', 'current': True},
-            {'name': 'medium', 'size': '769 MB', 'accuracy': 'high'},
-            {'name': 'large', 'size': '1550 MB', 'accuracy': 'highest'},
+            {'name': m['name'], 'size': m['size'], 'accuracy': m['accuracy'], 'current': m['name'] == engine.model_name}
+            for m in AVAILABLE_MODELS
         ]
     })
 
