@@ -100,7 +100,7 @@ export function ClipWords({ words, range, limits, now, locked, onRange, onSeek }
           <span
             key={`${w.start}-${k}`} onClick={() => click(w, place)} data-place={place}
             title={place === 'in' ? 'Play from here' : place === 'before' ? 'Start the clip here' : 'End the clip here'}
-            className={`cursor-pointer rounded px-[1px] ${place === 'in' ? 'text-black' : 'text-[#9AA0A8] hover:text-black'} ${k === active ? 'bg-[#C7F000]' : ''}`}
+            className={`cursor-pointer rounded px-[1px] ${place === 'in' ? 'text-black' : 'text-[#6B6F76] hover:text-black'} ${k === active ? 'bg-[#C7F000]' : ''}`}
           >{w.text}{' '}</span>
         );
       })}

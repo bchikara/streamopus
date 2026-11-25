@@ -180,7 +180,9 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
                     placeholder="Your name"
                     autoFocus
                     autoComplete="name"
-                    className="h-12 w-full rounded-[14px] border-[1.5px] border-black/25 bg-white px-4 text-[16px] text-black sm:text-[15px] outline-none placeholder:text-[#9AA0A8] focus:border-black"
+                    aria-invalid={Boolean(enterError) || undefined}
+                    aria-describedby={enterError ? "join-error" : undefined}
+                    className="h-12 w-full rounded-[14px] border-[1.5px] border-[#878C93] bg-white px-4 text-[16px] text-black sm:text-[15px] outline-none placeholder:text-[#6B6F76] focus:border-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
                   />
                   <button type="button" onClick={joinAsGuest} disabled={!guestName.trim() || entering} className={PRIMARY}>
                     {entering ? 'Joining…' : 'Join now'}
@@ -189,7 +191,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
                 </div>
               )}
 
-              {enterError && <p role="alert" className="mt-3 text-center text-[14px] text-[#C42A14]">{enterError}</p>}
+              {enterError && <p id="join-error" role="alert" className="mt-3 text-center text-[14px] text-[#C42A14]">{enterError}</p>}
 
               {mode.kind === 'guest' && (
                 <p className="mt-5 border-t border-black/10 pt-4 text-center text-[14px] text-[#4A4E55]">

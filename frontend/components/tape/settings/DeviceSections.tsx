@@ -14,6 +14,7 @@ import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { readStudioSound, writeStudioSound, STUDIO_SOUND_DEFAULT, type StudioSound } from '@/lib/prefs/studioSound';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { Group, Row, Toggle } from './parts';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * Audio and video (Zoom's Audio and Video tabs, Discord's Voice & Video):
@@ -122,7 +123,7 @@ export function AudioSection() {
       </Group>
       <Group title="Studio sound">
         <Row title="Sound profile" hint="Standard cleans up a laptop mic in a normal room. Original sound keeps your mic exactly as it is, for music or a good mic in a quiet room (Zoom calls it the same).">
-          <div role="radiogroup" aria-label="Sound profile" className={SEGMENTED}>
+          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Sound profile" className={SEGMENTED}>
             <button type="button" role="radio" aria-checked={!original && sound.echoCancellation && sound.noiseSuppression && sound.autoGainControl} onClick={() => setProcessing(STUDIO_SOUND_DEFAULT)} className={SEGMENT}>Standard</button>
             <button type="button" role="radio" aria-checked={original} onClick={() => setProcessing({ echoCancellation: false, noiseSuppression: false, autoGainControl: false })} className={SEGMENT}>Original sound</button>
           </div>
@@ -207,7 +208,7 @@ export function VideoSection() {
         </Row>
         <Toggle label="Mirror my video" hint="See yourself like a mirror. Only your own view; guests, recordings and the stream always get the true picture." on={mirror} onChange={setMirror} />
         <Row title="Camera quality" hint={limits ? `What your camera sends and records. This camera goes up to ${qualityLabel(limits.top)}${limits.maxFps ? ` at ${limits.maxFps} fps` : ''}.` : 'What your camera sends and records. Higher needs a faster computer and connection; 4K only if your camera supports it.'}>
-          <div role="radiogroup" aria-label="Camera quality" className={SEGMENTED}>
+          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Camera quality" className={SEGMENTED}>
             {(['720p', '1080p', '4k'] as const).map((q) => {
               const fits = qualityFits(q, limits);
               return <button key={q} type="button" role="radio" aria-checked={qualitySettings.videoQuality === q} disabled={!fits} title={fits ? undefined : `This camera tops out at ${qualityLabel(limits!.top)}`} onClick={() => updateQualitySettings({ videoQuality: q })} className={`${SEGMENT} disabled:cursor-not-allowed disabled:opacity-40`}>{qualityLabel(q)}</button>;

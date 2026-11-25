@@ -51,7 +51,7 @@ export function Editable({ value, label, onSave, className = '', showPencil = fa
         type="button"
         aria-label={`Rename ${shown}`}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditing(true); }}
-        className={`grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#9AA0A8] ${showPencil ? 'opacity-100' : 'opacity-0'} transition-opacity hover:bg-[#EEF0F2] hover:text-black focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black group-hover/edit:opacity-100`}
+        className={`grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#6B6F76] ${showPencil ? 'opacity-100' : 'opacity-0'} transition-opacity hover:bg-[#EEF0F2] hover:text-black focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black group-hover/edit:opacity-100`}
       >
         <Pencil size={13} />
       </button>

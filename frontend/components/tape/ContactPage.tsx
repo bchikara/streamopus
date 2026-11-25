@@ -8,6 +8,7 @@ import { tapeFontVars } from './fonts';
 import { SiteFooter, SiteNav } from './SiteChrome';
 import { CONTACT_EMAIL } from './site';
 import { ReadArt, ReplyArt, SendArt } from './contact-art';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * Contact, Linear / Stripe pattern: one short form, the topic as a choice
@@ -33,7 +34,7 @@ type Status = { kind: 'idle' } | { kind: 'sending' } | { kind: 'sent'; email: st
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const CHIP_FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#4A4E55]';
-const FIELD = `w-full rounded-[12px] border-[1.5px] border-[#C9CDD2] bg-white px-4 py-3 text-[16px] transition-colors placeholder:text-[#9AA0A8] hover:border-black focus:border-black focus:outline-none`;
+const FIELD = `w-full rounded-[12px] border-[1.5px] border-[#878C93] bg-white px-4 py-3 text-[16px] transition-colors placeholder:text-[#6B6F76] hover:border-black focus:border-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black`;
 
 export function ContactPage() {
   return (
@@ -109,7 +110,7 @@ function ContactForm() {
       <p className="mb-6 text-[22px] font-medium tracking-[-0.01em]">Send us a message</p>
       <fieldset>
         <legend className="text-[15px] font-medium">What is it about?</legend>
-        <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Topic">
+        <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Topic">
           {TOPICS.map((t) => (
             <button
               key={t.id}

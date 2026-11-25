@@ -124,13 +124,13 @@ export default function ResetPasswordPage() {
             name="password"
             value={formData.password}
             onChange={handleChange}
-            className={`${authInput} ${errors.password ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.password) || undefined} aria-describedby={errors.password ? 'password-error' : 'password-hint'} className={`${authInput} ${errors.password ? authInputError : ''}`}
             placeholder="Enter new password"
           />
           {errors.password ? (
-            <p className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>
+            <p id="password-error" className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>
           ) : (
-            <p className="mt-1 text-xs text-[#4A4E55]">Min 8 chars with uppercase, lowercase &amp; number</p>
+            <p id="password-hint" className="mt-1 text-xs text-[#4A4E55]">Min 8 chars with uppercase, lowercase &amp; number</p>
           )}
         </div>
 
@@ -142,11 +142,11 @@ export default function ResetPasswordPage() {
             name="confirmPassword"
             value={formData.confirmPassword}
             onChange={handleChange}
-            className={`${authInput} ${errors.confirmPassword ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.confirmPassword) || undefined} aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined} className={`${authInput} ${errors.confirmPassword ? authInputError : ''}`}
             placeholder="Confirm new password"
           />
           {errors.confirmPassword && (
-            <p className="mt-1 text-sm text-[#C42A14]">{errors.confirmPassword}</p>
+            <p id="confirmPassword-error" className="mt-1 text-sm text-[#C42A14]">{errors.confirmPassword}</p>
           )}
         </div>
 

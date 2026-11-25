@@ -8,6 +8,7 @@ import { isReplyableEmail, type SupportContext } from '@/lib/support/supportCont
 import { DiagnosticsCard } from './DiagnosticsCard';
 import type { SupportMessage } from './supportApi';
 import type { SupportChatState } from './useSupportChat';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
  * The support chat window. Intercom's and Crisp's messenger pattern: a small
@@ -69,6 +70,8 @@ export function SupportPanel({ chat, context, onClose }: Props) {
   const [email, setEmail] = useState('');
   const [include, setInclude] = useState(true);
   const box = useRef<HTMLTextAreaElement>(null);
+  // Escape closes and focus goes back to the Help button; Tab may leave (it is not modal).
+  const panel = useFocusScope<HTMLElement>(true, onClose, { trap: false, autoFocus: false, closeOnBlur: false });
   useEffect(() => { box.current?.focus(); }, []);
 
   const isNew = !chat.thread;
@@ -85,14 +88,14 @@ export function SupportPanel({ chat, context, onClose }: Props) {
 
   return (
     <section
+      ref={panel}
       role="dialog"
-      aria-label="Chat with support"
-      onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
+      aria-labelledby="support-title"
       className={`${tapeFontVars} font-tape fixed bottom-4 right-4 z-[60] flex max-h-[min(620px,calc(100dvh-32px))] w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden text-black max-sm:bottom-2 max-sm:right-2 max-sm:w-[calc(100vw-16px)] ${DIALOG}`}
     >
       <header className="flex items-start gap-3 border-b border-[#E3E5E8] px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="font-tape-display text-[18px] font-semibold leading-tight">Chat with support</h2>
+          <h2 id="support-title" className="font-tape-display text-[18px] font-semibold leading-tight">Chat with support</h2>
           <p className="text-[12px] text-[#4A4E55]">Real people on the Cue team</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close support chat" className={`grid h-8 w-8 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={17} /></button>

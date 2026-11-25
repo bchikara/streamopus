@@ -64,7 +64,7 @@ export function MixMeter({ editor }: { editor: Editor }) {
       </svg>
       <button type="button" data-testid="edit-mix-clip" aria-pressed={clipped} onClick={() => setClipped(false)}
         aria-label={clipped ? 'The mix reached full scale. Clear' : 'No clipping'} title={clipped ? 'The mix reached full scale (0 dBFS) since you last cleared this: lower a voice or a sound. Click to clear.' : 'Lights red if the mix reaches full scale'}
-        className={`h-2.5 w-2.5 shrink-0 rounded-full border border-black ${clipped ? 'bg-[#FF3B1F]' : 'bg-white'} ${FOCUS}`} />
+        className={`relative h-2.5 w-2.5 shrink-0 rounded-full border border-black before:absolute before:content-[''] before:-inset-[7px] ${clipped ? 'bg-[#FF3B1F]' : 'bg-white'} ${FOCUS}`} />
       <span data-testid="edit-mix-lufs" className="w-[58px] shrink-0 whitespace-nowrap text-[12px] tabular-nums text-[#4A4E55]" aria-live="off">{lufs} LUFS</span>
     </div>
   );

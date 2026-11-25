@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ImageIcon } from 'lucide-react';
 import { setHold, spoken } from '@/lib/edit/doc';
 import { clampFreeze, MAX_FREEZE_SEC, MIN_FREEZE_SEC } from '@/lib/edit/clipTime';
 import { EASE_LABEL, EASES, type Ease } from '@/lib/edit/keyframes';
 import { setImageEase, setImageLook, setKenBurns } from '@/lib/edit/images';
 import { FOCUS, MENU } from '@/components/tape/ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import type { Editor } from '../editor';
 import { imageTarget, imageUi, useEditingImage, type ImageTarget } from './imageUi';
 
@@ -42,20 +43,20 @@ function Length({ editor, t }: { editor: Editor; t: ImageTarget }) {
 }
 
 function Panel({ editor, t, onClose }: { editor: Editor; t: ImageTarget; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useFocusScope<HTMLDivElement>(true, onClose, { trap: false });
   const editing = useEditingImage();
   useEffect(() => {
     const away = (e: PointerEvent) => { const el = e.target as HTMLElement; if (!ref.current?.contains(el) && !el.closest('[data-testid="edit-image"]') && !el.closest('[data-testid="kb-editor"]')) onClose(); };
     window.addEventListener('pointerdown', away);
     return () => window.removeEventListener('pointerdown', away);
-  }, [onClose]);
+  }, [onClose, ref]);
   const { store } = editor;
   const look = t.clip.image;
   const kb = Boolean(look?.to);
   const commit = (next: ReturnType<typeof setImageLook>, label: string) => { if (next) store.commit(next, label); };
   const frame = () => { editor.select({ kind: 'clip', id: t.clip.id }); editor.player.seek(t.from); imageUi.edit(editing === t.clip.id ? null : t.clip.id); };
   return (
-    <div ref={ref} role="dialog" aria-label="Image" data-testid="image-panel" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
+    <div ref={ref} role="dialog" aria-label="Image" data-testid="image-panel"
       className={`${MENU} absolute left-0 top-10 z-40 w-[284px] space-y-2.5 !p-3`}>
       <p className="truncate text-[12px] text-[#4A4E55]">{t.source.title}</p>
       <div role="group" aria-label="How the picture fits" className="flex gap-1.5">

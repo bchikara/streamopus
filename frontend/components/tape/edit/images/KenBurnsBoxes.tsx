@@ -4,7 +4,7 @@ import { useRef, type KeyboardEvent, type PointerEvent as ReactPointerEvent } fr
 import { canvasOf } from '@/lib/edit/layout';
 import { baseView, CENTRE, MAX_IMAGE_ZOOM, MIN_IMAGE_ZOOM, viewOf, type ImageFrame, type View } from '@/lib/edit/keyframes';
 import { setImageLook } from '@/lib/edit/images';
-import { FOCUS } from '@/components/tape/ui';
+import { FOCUS_DARK } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { imageClipOf, imageUi, stillUrl, useEditingImage, type ImageTarget } from './imageUi';
 
@@ -107,7 +107,7 @@ function Box({ which, v, pic, onStart, onKey }: { which: Which; v: View; pic: { 
   return (
     <div role="button" tabIndex={0} data-testid={`kb-${start ? 'start' : 'end'}`} aria-label={`${start ? 'Start' : 'End'} framing. Drag to move it, drag its corner to zoom; arrow keys move it, + and - zoom.`}
       onPointerDown={(e) => onStart(e, 'move')} onKeyDown={onKey}
-      className={`absolute cursor-move touch-none border-2 ${start ? '' : 'border-dashed'} ${FOCUS}`} style={style}>
+      className={`absolute cursor-move touch-none border-2 ${start ? '' : 'border-dashed'} ${FOCUS_DARK}`} style={style}>
       <span className="absolute left-0 top-0 rounded-br-[6px] px-1.5 py-0.5 text-[11px] font-semibold text-black" style={{ background: color }}>{start ? 'Start' : 'End'}</span>
       <span data-handle="zoom" onPointerDown={(e) => onStart(e, 'zoom')} title="Drag to zoom" className="absolute bottom-0 right-0 h-3.5 w-3.5 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none rounded-[3px] border-2 bg-black" style={{ borderColor: color }} />
     </div>
@@ -135,7 +135,7 @@ function Boxes({ editor, target, host }: { editor: Editor; target: ImageTarget; 
       {to && <Box which="to" v={to} pic={d.pic} onStart={(e, kind) => d.start(e, 'to', kind, to)} onKey={(e) => d.nudge(e, 'to', to)} />}
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/70 px-3 py-2 text-[12px] text-white">
         <span className="min-w-0 flex-1">{to ? 'Drag the Start and End boxes; the clip moves from one to the other.' : 'Drag the box to frame the picture.'}</span>
-        <button type="button" data-testid="kb-done" onClick={() => imageUi.edit(null)} className={`rounded-full bg-[#C7F000] px-3 py-1 font-semibold text-black ${FOCUS}`}>Done</button>
+        <button type="button" data-testid="kb-done" onClick={() => imageUi.edit(null)} className={`rounded-full bg-[#C7F000] px-3 py-1 font-semibold text-black ${FOCUS_DARK}`}>Done</button>
       </div>
     </div>
   );

@@ -87,7 +87,7 @@ function RenameField({ name, onDone }: { name: string; onDone: (next: string | n
   return (
     <input ref={input} value={draft} maxLength={120} aria-label={`New name for ${name}`} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { e.preventDefault(); onDone(null); } }}
-      className="w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1 text-[16px] font-medium outline-none focus-visible:shadow-[0_0_0_3px_#C7F000]" />
+      className="w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1 text-[16px] font-medium outline-none focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black" />
   );
 }
 

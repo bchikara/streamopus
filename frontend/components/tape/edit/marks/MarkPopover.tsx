@@ -6,6 +6,7 @@ import { Trash2 } from 'lucide-react';
 import { MARKER_COLORS } from '@/lib/edit/markers';
 import type { MarkerColor } from '@/lib/edit/doc';
 import { BTN_SECONDARY, FOCUS, INPUT, MENU } from '@/components/tape/ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
  * Naming, colouring and deleting one marker or chapter, in place under it.
@@ -20,7 +21,7 @@ export interface PopoverTarget { kind: 'marker' | 'chapter'; id: string; label: 
 export function MarkPopover({ target, onRename, onColor, onDelete, onClose }: {
   target: PopoverTarget; onRename: (label: string) => void; onColor: (c: MarkerColor) => void; onDelete: () => void; onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useFocusScope<HTMLDivElement>(true, onClose, { trap: false });
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(target.label);
   useEffect(() => {
@@ -28,7 +29,7 @@ export function MarkPopover({ target, onRename, onColor, onDelete, onClose }: {
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     window.addEventListener('pointerdown', away);
     return () => window.removeEventListener('pointerdown', away);
-  }, [onClose]);
+  }, [onClose, ref]);
   const save = () => { if (name.trim() && name.trim() !== target.label) onRename(name); };
   const left = Math.max(8, Math.min(target.anchor.left - 20, window.innerWidth - 268));
   const below = target.anchor.bottom + 6;
@@ -36,7 +37,6 @@ export function MarkPopover({ target, onRename, onColor, onDelete, onClose }: {
   const what = target.kind === 'marker' ? 'marker' : 'chapter';
   return createPortal(
     <div ref={ref} role="dialog" aria-label={`Edit ${what} ${target.label}`} data-testid="edit-mark-popover"
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
       className={`${MENU} fixed z-50 w-[260px] !p-3`} style={{ left, top }}>
       <form onSubmit={(e) => { e.preventDefault(); save(); onClose(); }}>
         <label className="block text-[12px] font-medium text-[#4A4E55]" htmlFor="mark-name">{target.kind === 'marker' ? 'Marker' : 'Chapter'} at {target.time}</label>

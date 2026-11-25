@@ -60,10 +60,11 @@ export function TopBar({ source, store, onHelp, exportWhere }: { source: EditSou
   return (
     <>
     <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2">
+      <h1 className="sr-only">Editing {store.name}</h1>
       <BackLink source={source} store={store} />
       <div className="flex min-w-0 max-w-[46%] items-center gap-1.5 px-1 text-[14px]">
         <span className="hidden max-w-[220px] truncate text-[#6B6F76] xl:inline">{source.title}</span>
-        <span className="hidden text-[#9AA0A8] xl:inline" aria-hidden>/</span>
+        <span className="hidden text-[#6B6F76] xl:inline" aria-hidden>/</span>
         <Editable value={store.name} label="Edit name" showPencil className="text-[14px] font-semibold" onSave={store.rename} />
       </div>
       <span className="mx-1.5 h-6 w-px shrink-0 bg-[#E3E5E8]" />

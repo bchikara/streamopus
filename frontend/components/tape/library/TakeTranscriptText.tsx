@@ -108,7 +108,7 @@ export function TakeTranscriptText(p: Props) {
                     const filler = fillers ? fillers.starts[wi] >= 0 : false;
                     return (
                       <span key={wi} data-w={wi} data-filler={filler || undefined} title="Double click to correct the spelling" onClick={() => onSeek(w.start)} onDoubleClick={() => fixes.correct(wi)}
-                        className={`cursor-pointer rounded-[3px] hover:bg-[#E9EBEE] ${fixes.correcting === wi ? 'bg-[#C7F000]' : ''} ${filler ? 'text-[#7A7F87] underline decoration-wavy decoration-[#B9BEC5] underline-offset-[5px]' : ''}`}>
+                        className={`cursor-pointer rounded-[3px] hover:bg-[#E9EBEE] ${fixes.correcting === wi ? 'bg-[#C7F000]' : ''} ${filler ? 'text-[#6B6F76] underline decoration-wavy decoration-[#B9BEC5] underline-offset-[5px]' : ''}`}>
                         {w.text.trim()}{' '}
                       </span>
                     );

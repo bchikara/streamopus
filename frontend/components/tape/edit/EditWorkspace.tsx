@@ -36,6 +36,7 @@ import { useSteady } from './picture/useSteady';
 import { useSources, useWordSources } from './sources/useSources';
 import { useTemplateOnOpen } from './templates/useTemplateOnOpen';
 import { SELECTED, FOCUS } from '../ui';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * The video and podcast editor's workspace.
@@ -145,7 +146,7 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   const timelineShown = Math.max(timelineH, editor ? timelineNeeds(sources.people.length, Math.min(4, overlayLanes(editor).count) + punchRows(store.doc) + angleRows(editor)) + soundsHeight(Math.min(2, soundLanes(store.doc).count)) : 0);
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
+    <main aria-label="Editor" className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
       <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} />
       {store.save === 'conflict' && <ConflictBar onKeep={store.keepMine} />}
       {editor && (
@@ -158,11 +159,11 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
             <Splitter axis="x" invert label="Resize the side panel" size={sideW} onSize={setSideW} onReset={resetSideW} />
             <aside aria-label={SIDE_PANELS.length > 1 ? 'Panels' : SIDE_PANELS[0].label} className="flex shrink-0 flex-col border-l border-[#E3E5E8] bg-[#F7F8F9]" style={{ width: sideW }}>
               {SIDE_PANELS.length > 1 ? (
-                <div role="tablist" aria-label="Panels" className="flex flex-wrap gap-1 border-b border-[#E3E5E8] bg-white p-1.5">
-                  {SIDE_PANELS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={panel === p.id} onClick={() => setPanel(p.id)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] ${panel === p.id ? SELECTED : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><p.Icon size={14} /> {p.label}</button>)}
+                <div role="tablist" aria-label="Panels" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="flex flex-wrap gap-1 border-b border-[#E3E5E8] bg-white p-1.5">
+                  {SIDE_PANELS.map((p) => <button key={p.id} type="button" role="tab" id={`edit-tab-${p.id}`} aria-controls="edit-panel" aria-selected={panel === p.id} tabIndex={panel === p.id ? 0 : -1} onClick={() => setPanel(p.id)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] ${panel === p.id ? SELECTED : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><p.Icon size={14} aria-hidden /> {p.label}</button>)}
                 </div>
               ) : <h2 className="border-b border-[#E3E5E8] bg-white px-4 py-3 text-[14px] font-semibold">{SIDE_PANELS[0].label}</h2>}
-              <div className="min-h-0 flex-1 overflow-y-auto"><Panel editor={editor} /></div>
+              <div id="edit-panel" role={SIDE_PANELS.length > 1 ? 'tabpanel' : undefined} aria-labelledby={SIDE_PANELS.length > 1 ? `edit-tab-${panel}` : undefined} className="min-h-0 flex-1 overflow-y-auto"><Panel editor={editor} /></div>
             </aside>
           </div>
           <Splitter axis="y" invert label="Resize the timeline" size={timelineH} onSize={setTimelineH} onReset={resetTimelineH} />
@@ -171,7 +172,7 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
       )}
       {editor && <AddSource editor={editor} open={adding} onClose={() => setAdding(false)} />}
       {help && <ShortcutSheet keymap={keys} onClose={() => setHelp(false)} />}
-    </div>
+    </main>
   );
 }
 

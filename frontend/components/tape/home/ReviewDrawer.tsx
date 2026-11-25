@@ -9,6 +9,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { Bone } from '../states/Skeleton';
 import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
 import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
  * (Closes instantly on purpose: an exit animation here left an invisible
@@ -62,7 +63,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
   const [i, setI] = useState(0);
   const [undo, setUndo] = useState<Moment | null>(null);
   const [made, setMade] = useState<Record<string, number>>({});
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useFocusScope<HTMLDivElement>(Boolean(takeId), onClose);
   const timer = useRef<number>(0);
   const review = useRef<ClipReviewHandle>(null);
   const openId = useRef<string | null>(null);
@@ -77,7 +78,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
       setList(clips.filter((m) => m.status !== 'discarded'));
     });
     if (round === 0) setTimeout(() => panel.current?.focus(), 30);
-  }, [takeId, round]);
+  }, [takeId, round, panel]);
 
   openId.current = list?.[i]?._id ?? null;
   const pending = (list ?? []).filter((m) => m.status === 'suggested');
@@ -119,8 +120,8 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
   const onKey = (e: KeyboardEvent | React.KeyboardEvent) => {
     const cur = (list ?? [])[i];
     const onButton = (e.target as HTMLElement | null)?.tagName === 'BUTTON';
-    if (e.key === 'Escape') onClose();
-    else if (!(e.key === ' ' && onButton) && review.current?.key(e)) e.preventDefault();
+    if (e.key === 'Escape') return;
+    if (!(e.key === ' ' && onButton) && review.current?.key(e)) e.preventDefault();
     else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); setI((x) => Math.min((list?.length ?? 1) - 1, x + 1)); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
     else if (e.key.toLowerCase() === 'k') void keep(cur);
@@ -140,7 +141,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [takeId]);
+  }, [takeId, panel]);
 
   return (
     <>
@@ -159,7 +160,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
               </div>
               <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><X size={18} /></button>
             </header>
-            <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {!list && failed && <LoadFailed error={failed} what="these moments" onRetry={() => setRound((n) => n + 1)} compact />}
               {!list && !failed && <div role="status" aria-busy="true" aria-label="Loading moments" className="space-y-3">{[0, 1, 2].map((k) => <Bone key={k} className="h-[136px] rounded-[16px]" />)}</div>}
               {list && !list.length && <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">All done. Every moment in this take has been reviewed.</p>}
@@ -198,7 +199,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                         {outOfDate(m) && <button type="button" onClick={() => { void keep(m); }} className={`rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Make it again</button>}
                       </div>
                     ) : m.status === 'error' ? (
-                      <p className="mt-3 text-[14px] text-[#C42A14]">This clip could not be made. Press K to try again.</p>
+                      <p role="alert" className="mt-3 text-[14px] text-[#C42A14]">This clip could not be made. Press K to try again.</p>
                     ) : (
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         <button type="button" onClick={() => skip(m)} className={`flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] bg-white py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><X size={15} /> Skip</button>

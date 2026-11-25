@@ -35,6 +35,8 @@ import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 
 const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere' } as const;
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 const TOOL = `grid h-9 w-9 place-items-center rounded-[10px] text-[#2B2E33] hover:bg-[#F1F2F4] disabled:opacity-30 ${FOCUS}`;
 const QUICK: Array<{ type: LayerType; label: string; Icon: typeof Camera }> = [
   { type: 'camera', label: 'Webcam', Icon: Camera }, { type: 'display', label: 'Screen', Icon: Monitor },
@@ -67,11 +69,13 @@ export const EDITOR_SHORTCUTS: [string, string][] = [['Click, ⌘-click, Shift-c
 
 function Shortcuts() {
   const [open, setOpen] = useState(false);
+  // Escape or Tab-out closes the list; focus goes back to the keyboard button.
+  const list = useFocusScope<HTMLDListElement>(open, () => setOpen(false), { trap: false });
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={TOOL}><Keyboard size={17} /></button>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="scene-editor-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={TOOL}><Keyboard size={17} aria-hidden /></button>
       {open && (
-        <dl className="absolute left-0 top-11 z-40 grid w-[280px] grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-[12px] border-2 border-black bg-white p-3 text-[12px] text-[#4A4E55] shadow-[0_4px_0_0_#000]">
+        <dl ref={list} id="scene-editor-shortcuts" className="absolute left-0 top-11 z-40 grid w-[280px] grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-[12px] border-2 border-black bg-white p-3 text-[12px] text-[#4A4E55] shadow-[0_4px_0_0_#000]">
           {EDITOR_SHORTCUTS.map(([k, v]) => <Fragment key={k}><dt className="font-medium text-black">{k}</dt><dd>{v}</dd></Fragment>)}
         </dl>
       )}
@@ -145,21 +149,22 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
     <BrandContext.Provider value={brand}>
     <div className="fixed inset-0 flex flex-col bg-[#ECEDEF] text-black">
       <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2">
-        <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} /></Link>
+        <h1 className="sr-only">Scene editor: {scene.name}</h1>
+        <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} aria-hidden /></Link>
         <div className="flex min-w-[200px] max-w-[360px] shrink-0 items-center gap-1 px-1 text-[14px]"><SetupTitle setupId={setupId} name={setupName} /><span className="text-[#6B6F76]">/</span> <span className="truncate font-semibold">{scene.name}</span></div>
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
-        <button type="button" onClick={doc.undo} disabled={!doc.canUndo} aria-label={doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo'} title={doc.undoLabel ? `Undo ${doc.undoLabel} (⌘Z)` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} /></button>
-        <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} /></button>
+        <button type="button" onClick={doc.undo} disabled={!doc.canUndo} aria-label={doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo'} title={doc.undoLabel ? `Undo ${doc.undoLabel} (⌘Z)` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} aria-hidden /></button>
+        <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} aria-hidden /></button>
         <Shortcuts />
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
-        <button type="button" onClick={() => setAdding(true)} className={`${BTN_PRIMARY_SM} whitespace-nowrap !text-[13px]`}><Plus size={15} /> Add source</button>
+        <button type="button" onClick={() => setAdding(true)} className={`${BTN_PRIMARY_SM} whitespace-nowrap !text-[13px]`}><Plus size={15} aria-hidden /> Add source</button>
         {QUICK.map(({ type, label, Icon }) => (
-          <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} /><span className="hidden 2xl:inline">{label}</span></button>
+          <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} aria-hidden /><span className="hidden 2xl:inline">{label}</span></button>
         ))}
-        <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} /><span className="hidden 2xl:inline">Crop</span></button>
-        <div role="radiogroup" aria-label="Canvas" className="ml-auto flex rounded-full border-[1.5px] border-black bg-white p-0.5">
+        <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} aria-hidden /><span className="hidden 2xl:inline">Crop</span></button>
+        <div role="radiogroup" aria-label="Canvas" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className="ml-auto flex rounded-full border-[1.5px] border-black bg-white p-0.5">
           {CANVAS_MODES.map((m, i) => (
-            <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}
+            <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} tabIndex={canvasMode === i ? 0 : -1} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}
               className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${canvasMode === i ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{m.label}</button>
           ))}
         </div>
@@ -168,7 +173,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
             className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}>Sync from 16:9</button>
         )}
         <PeopleStepper value={people} onChange={setPeople} disabled={!scene.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)} />
-        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} />}{SAVE_TEXT[doc.save]}</p>
+        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} aria-hidden />}{SAVE_TEXT[doc.save]}</p>
         <EditorGoLive setupId={setupId} name={setupName} saved={doc.save === 'saved'} />
         <Link href={`/dashboard/setups?setup=${setupId}`} className={`${BTN_SECONDARY} ml-2 !py-1.5 !text-[13px] font-semibold`}>Done</Link>
       </header>
@@ -211,7 +216,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
           <>
             <Splitter axis="x" invert label="Resize properties" size={propsW} onSize={setPropsW} onReset={resetProps} />
             <aside aria-label="Properties" className="relative shrink-0 overflow-y-auto border-l border-[#E3E5E8] bg-white" style={{ width: propsW }}>
-              <button type="button" onClick={() => { w.setSelected([]); setSceneSettings(false); }} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} /></button>
+              <button type="button" onClick={() => { w.setSelected([]); setSceneSettings(false); }} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} aria-hidden /></button>
               {layer ? (
                 <Inspector layer={layer} scene={scene} scenes={doc.scenes} onTest={local.preview} onRenameScene={(n) => w.sceneOps.rename(scene.id, n)} onAlign={(a) => w.layerOps.align([layer.id], a)}
                   preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)} />

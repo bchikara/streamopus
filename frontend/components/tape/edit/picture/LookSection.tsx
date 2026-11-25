@@ -77,7 +77,7 @@ function Swatch({ id, name, on, thumb, onPick, onRemove }: { id: string; name: s
       </button>
       {onRemove && (
         <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}
-          className={`absolute right-0.5 top-0.5 hidden h-5 w-5 place-items-center rounded-full bg-white/90 text-black group-hover:grid group-focus-within:grid ${FOCUS}`}><X size={12} aria-hidden /></button>
+          className={`absolute right-0.5 top-0.5 hidden h-5 w-5 place-items-center rounded-full before:absolute before:content-[''] before:-inset-[2px] bg-white/90 text-black group-hover:grid group-focus-within:grid ${FOCUS}`}><X size={12} aria-hidden /></button>
       )}
     </div>
   );

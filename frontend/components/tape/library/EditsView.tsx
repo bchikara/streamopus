@@ -76,9 +76,9 @@ function Toolbar({ params, set, searchRef }: { params: EditListParams; set: (p: 
   });
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000] sm:max-w-[320px]">
+      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black sm:max-w-[320px]">
         <Search size={16} className="text-[#6B6F76]" aria-hidden />
-        <input ref={searchRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Search edits, shows, takes" aria-label="Search your edits" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#9AA0A8]" />
+        <input ref={searchRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Search edits, shows, takes" aria-label="Search your edits" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#6B6F76]" />
         <kbd aria-hidden className={`hidden sm:inline ${KBD}`}>/</kbd>
       </label>
       <div role="group" aria-label="Exports" className={`${SEGMENTED} overflow-x-auto`}>
@@ -102,7 +102,7 @@ function ShowsRail({ shows, total, current, pick }: { shows: Array<{ id: string;
         {[{ id: null, name: 'All edits', edits: total }, ...shows].map((s) => (
           <li key={s.id ?? 'all'}>
             <button type="button" aria-pressed={current === s.id} onClick={() => pick(s.id)} className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-[15px] ${current === s.id ? SELECTED : 'hover:bg-[#F5F6F7]'} ${FOCUS}`}>
-              <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${current === s.id ? 'text-white/70' : 'text-[#9AA0A8]'}`}>{s.edits ?? ''}</span>
+              <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${current === s.id ? 'text-white/70' : 'text-[#6B6F76]'}`}>{s.edits ?? ''}</span>
             </button>
           </li>
         ))}

@@ -43,7 +43,7 @@ export function PostCalendar() {
               <span className="font-semibold tabular-nums">{p.date}</span>
             </p>
             {'src' in p ? <PostTile post={p} /> : (
-              <div className="mt-1.5 grid aspect-[9/16] place-items-center rounded-[10px] border-[1.5px] border-dashed border-[#C9CDD2] text-[#9AA0A8]">
+              <div className="mt-1.5 grid aspect-[9/16] place-items-center rounded-[10px] border-[1.5px] border-dashed border-[#C9CDD2] text-[#6B6F76]">
                 <Plus size={18} />
               </div>
             )}

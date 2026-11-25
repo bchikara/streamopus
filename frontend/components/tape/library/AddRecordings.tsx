@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -11,8 +11,10 @@ import { MultitrackFiles } from './MultitrackFiles';
 import { MultitrackSync } from './MultitrackSync';
 import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { VoiceoverMaker } from './VoiceoverMaker';
 import type { LibraryShow } from './data';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * Bring recordings made elsewhere into a show (Riverside's "Upload files" in a
@@ -60,11 +62,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   const done = items.length > 0 && items.every((i) => i.state === 'done');
 
   // Closing mid-upload is fine: the upload tray carries on (and warns before the tab is left).
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
+  const panel = useFocusScope(true, onClose);
 
   const add = (list: FileList | File[] | null) => {
     const all = Array.from(list ?? []);
@@ -124,11 +122,11 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Add recordings" className={`flex max-h-[90vh] w-full max-w-[560px] flex-col ${DIALOG}`}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Add recordings" aria-describedby="add-rec-what" className={`flex max-h-[90vh] w-full max-w-[560px] flex-col ${DIALOG}`}>
         <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div>
             <h2 className="font-tape-display text-[28px] font-medium leading-tight">Add recordings</h2>
-            <p className="mt-1 text-[15px] text-[#4A4E55]">Video or audio made somewhere else, or a voiceover from text, kept with your shows.</p>
+            <p id="add-rec-what" className="mt-1 text-[15px] text-[#4A4E55]">Video or audio made somewhere else, or a voiceover from text, kept with your shows.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`}><X size={18} /></button>
         </div>
@@ -142,7 +140,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           </label>
           {show === NEW && <input value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} placeholder="Name of the new show" aria-label="Name of the new show" className={`${INPUT} -mt-2`} />}
 
-          <div role="radiogroup" aria-label="What to add" className={`${SEGMENTED} w-fit`}>
+          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="What to add" className={`${SEGMENTED} w-fit`}>
             <button type="button" role="radio" aria-checked={mode === 'files'} onClick={() => setMode('files')} className={SEGMENT}>Files</button>
             <button type="button" role="radio" aria-checked={mode === 'voice'} onClick={() => setMode('voice')} className={SEGMENT}>Voiceover</button>
           </div>
@@ -159,7 +157,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           )}
 
           {items.length >= 2 && mode === 'files' && (
-            <div role="radiogroup" aria-label="How these files go together" className={`${SEGMENTED} w-fit flex-wrap`}>
+            <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="How these files go together" className={`${SEGMENTED} w-fit flex-wrap`}>
               <button type="button" role="radio" aria-checked={arrange === 'after'} disabled={busy || Boolean(takeId)} onClick={() => setArrange('after')} className={SEGMENT}>One after another</button>
               <button type="button" role="radio" aria-checked={arrange === 'together'} disabled={busy || Boolean(takeId)} onClick={() => setArrange('together')} className={SEGMENT}>Together, same moment</button>
             </div>

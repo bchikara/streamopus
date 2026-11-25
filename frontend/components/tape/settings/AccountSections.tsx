@@ -11,6 +11,7 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { BTN_SECONDARY, FOCUS } from '../ui';
 import { PHOTO_ACCEPT, removeAvatar, uploadAvatar } from '@/lib/profile/avatarUpload';
 import { Group, Row } from './parts';
+import { useFocusWhen } from '@/lib/a11y/useFocusScope';
 
 /** Profile, sign-in and your data: the account half of Settings. */
 
@@ -35,13 +36,14 @@ export function NameField() {
     <form onSubmit={save} className="flex flex-wrap items-end gap-3">
       <label className="min-w-[240px] flex-1">
         <span className="sr-only">Your name</span>
-        <input value={name} onChange={(e) => { setName(e.target.value); setState('idle'); }} maxLength={80} className={`w-full rounded-[12px] border-[1.5px] border-black px-3 py-2.5 text-[16px] ${FOCUS}`} />
+        <input value={name} onChange={(e) => { setName(e.target.value); setState('idle'); }} maxLength={80} aria-invalid={state === 'error' || undefined} aria-describedby={state === 'error' ? 'name-error' : undefined} className={`w-full rounded-[12px] border-[1.5px] border-black px-3 py-2.5 text-[16px] ${FOCUS}`} />
       </label>
       <button type="submit" disabled={!dirty || state === 'saving'} className={PILL}>
         {state === 'saving' ? <Loader2 size={15} className="animate-spin" /> : state === 'saved' ? <Check size={15} /> : null}
         {state === 'saved' ? 'Saved' : 'Save'}
       </button>
-      {state === 'error' && <p role="alert" className="w-full text-[14px] text-[#C42A14]">Could not save. Try again.</p>}
+      <span role="status" className="sr-only">{state === 'saved' ? 'Name saved' : ''}</span>
+      {state === 'error' && <p id="name-error" role="alert" className="w-full text-[14px] text-[#C42A14]">Could not save. Try again.</p>}
     </form>
   );
 }
@@ -64,6 +66,7 @@ export function Password() {
       <button type="button" onClick={() => void send()} disabled={state === 'sending' || state === 'sent'} className={`mt-3 ${PILL}`}>
         {state === 'sending' && <Loader2 size={15} className="animate-spin" />}{state === 'sent' ? <><Check size={15} /> Link sent</> : 'Email me a link'}
       </button>
+      <span role="status" className="sr-only">{state === 'sent' ? 'Link sent' : ''}</span>
       {state === 'error' && <p role="alert" className="mt-2 text-[14px] text-[#C42A14]">Could not send the email. Try again later.</p>}
     </div>
   );
@@ -75,6 +78,7 @@ export function DeleteAccount() {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const [state, setState] = useState<'idle' | 'deleting' | 'error'>('idle');
+  const back = useFocusWhen(!open);
   const remove = async () => {
     setState('deleting');
     const r = await authApi.deleteAccount();
@@ -82,11 +86,11 @@ export function DeleteAccount() {
     await logout();
     router.replace('/');
   };
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className={`${PILL} text-[#C42A14]`}><Trash2 size={15} /> Delete my account</button>;
+  if (!open) return <button ref={back} type="button" onClick={() => setOpen(true)} className={`${PILL} text-[#C42A14]`}><Trash2 size={15} /> Delete my account</button>;
   return (
-    <div className="rounded-[16px] border-2 border-[#C42A14] p-4">
-      <p className="text-[15px] font-semibold">This deletes everything, for good.</p>
-      <p className="mt-1 text-[14px] text-[#4A4E55]">Every show and recording with its files, your sessions and their chat, setups and stream keys, brands, templates and uploads. Download anything you want to keep first.</p>
+    <div role="group" aria-labelledby="delete-account-h" aria-describedby="delete-account-what" onKeyDown={(e) => { if (e.key === 'Escape' && state !== 'deleting') { e.preventDefault(); setOpen(false); setTyped(''); } }} className="rounded-[16px] border-2 border-[#C42A14] p-4">
+      <p id="delete-account-h" className="text-[15px] font-semibold">This deletes everything, for good.</p>
+      <p id="delete-account-what" className="mt-1 text-[14px] text-[#4A4E55]">Every show and recording with its files, your sessions and their chat, setups and stream keys, brands, templates and uploads. Download anything you want to keep first.</p>
       <label className="mt-3 block text-[14px]">Type <b>delete</b> to confirm
         <input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus className={`mt-1.5 block w-full max-w-[240px] rounded-[12px] border-[1.5px] border-black px-3 py-2 text-[15px] ${FOCUS}`} />
       </label>
@@ -213,13 +217,14 @@ export function TermsLinkField() {
     <form onSubmit={save} className="flex flex-wrap items-end gap-3">
       <label className="min-w-[240px] flex-1">
         <span className="sr-only">Link to your terms for guests</span>
-        <input type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => { setUrl(e.target.value); setState('idle'); }} maxLength={300} className={`w-full rounded-[12px] border-[1.5px] border-black px-3 py-2.5 text-[16px] ${FOCUS}`} />
+        <input type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => { setUrl(e.target.value); setState('idle'); }} maxLength={300} aria-invalid={state === 'error' || undefined} aria-describedby={state === 'error' ? 'terms-error' : undefined} className={`w-full rounded-[12px] border-[1.5px] border-black px-3 py-2.5 text-[16px] ${FOCUS}`} />
       </label>
       <button type="submit" disabled={!dirty || state === 'saving'} className={PILL}>
         {state === 'saving' ? <Loader2 size={15} className="animate-spin" /> : state === 'saved' ? <Check size={15} /> : null}
         {state === 'saved' ? 'Saved' : 'Save'}
       </button>
-      {state === 'error' && <p role="alert" className="w-full text-[14px] text-[#4A4E55]">Use a full https:// link, or leave it empty.</p>}
+      <span role="status" className="sr-only">{state === 'saved' ? 'Link saved' : ''}</span>
+      {state === 'error' && <p id="terms-error" role="alert" className="w-full text-[14px] text-[#4A4E55]">Use a full https:// link, or leave it empty.</p>}
     </form>
   );
 }

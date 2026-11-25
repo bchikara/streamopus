@@ -37,12 +37,13 @@ function Row({ label, children, id }: { label: string; children: ReactNode; id?:
   );
 }
 
-function Slider({ e, k, label, min, max, step, value, onValue }: { e: LookEdit; k: string; label: string; min: number; max: number; step: number; value: number; onValue: (v: number) => Partial<CaptionLook> }) {
+/** `text` reads the value out with its unit; by default, how far along its range it is, as a percent. */
+function Slider({ e, k, label, min, max, step, value, onValue, text }: { e: LookEdit; k: string; label: string; min: number; max: number; step: number; value: number; onValue: (v: number) => Partial<CaptionLook>; text?: (v: number) => string }) {
   const id = useId();
   const undoName = `Captions: ${label.replace(/ \(.*\)$/, '').toLowerCase()}`;
   return (
     <Row label={label} id={id}>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} data-testid={`caption-${k}`}
+      <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={text ? text(value) : `${Math.round(((value - min) / (max - min || 1)) * 100)}%`} data-testid={`caption-${k}`}
         onChange={(ev) => e.live(onValue(Number(ev.target.value)))}
         onPointerUp={() => e.done(undoName)} onKeyUp={() => e.done(undoName)} onBlur={() => e.done(undoName)}
         className={`w-full accent-black ${FOCUS}`} />
@@ -123,10 +124,10 @@ export function LookControls({ e }: { e: LookEdit }) {
       <Slider e={e} k="radius" label="Corners" min={0} max={0.6} step={0.02} value={look.radius} onValue={(radius) => ({ radius })} />
       <Choice label="Case" options={[['as-is', 'As said'], ['upper', 'ABC'], ['lower', 'abc']]} value={look.case} onPick={(v) => e.set({ case: v }, 'Captions: case')} />
       <Choice label="Position" options={[['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']]} value={look.place} onPick={(place) => { const y = { ...look.y }; delete y[format]; e.set({ place, y }, 'Captions: position'); }} />
-      <Slider e={e} k="height" label="Height" min={0} max={100} step={1} value={yOf(look, format)} onValue={(v) => ({ y: { ...look.y, [format]: v } })} />
+      <Slider e={e} k="height" label="Height" min={0} max={100} step={1} value={yOf(look, format)} text={(v) => `${v}%`} onValue={(v) => ({ y: { ...look.y, [format]: v } })} />
       <Choice label="Align" options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]} value={look.align} onPick={(align) => e.set({ align }, 'Captions: align')} />
       <Choice label="Lines" options={[[1, 'One'], [2, 'Two']]} value={look.lines} onPick={(lines) => e.set({ lines }, 'Captions: lines')} />
-      <Slider e={e} k="chars" label={`Letters a line (${look.maxChars})`} min={8} max={60} step={1} value={look.maxChars} onValue={(maxChars) => ({ maxChars })} />
+      <Slider e={e} k="chars" label={`Letters a line (${look.maxChars})`} min={8} max={60} step={1} value={look.maxChars} text={(v) => `${v} letters`} onValue={(maxChars) => ({ maxChars })} />
       <Choice label="Words a line" options={[[0, 'Any'], [1, '1'], [2, '2'], [3, '3'], [5, '5']]} value={look.maxWords} onPick={(maxWords) => e.set({ maxWords }, 'Captions: words a line')} />
     </div>
   );

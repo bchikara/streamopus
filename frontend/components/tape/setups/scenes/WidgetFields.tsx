@@ -7,7 +7,7 @@ import { ColorField } from './ColorField';
 /** Settings for the widgets Cue draws itself (countdown, clock, lower third, ticker, goal, custom). */
 
 const toLocal = (ms: number) => { if (!ms) return ''; const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
-const SMALL = 'rounded-full border-[1.5px] border-black bg-white px-2.5 py-1 text-[12px] font-medium hover:bg-[#F6F7F8]';
+const SMALL = 'rounded-full border-[1.5px] border-black bg-white px-2.5 py-1 text-[12px] font-medium hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 export function Txt({ label, k, p, preview, commit, area }: { label: string; k: string; p: Layer['props']; preview: Edit; commit: Edit; area?: boolean }) {
   const common = { value: String(p[k] ?? ''), onBlur: () => commit({}), className: `${FIELD} mt-0.5` };

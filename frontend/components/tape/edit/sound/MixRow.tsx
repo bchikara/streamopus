@@ -21,7 +21,7 @@ import type { Editor } from '../editor';
  * Solo is the preview only, as in every editor: it is not saved and does not change the export.
  */
 
-const SELECT = `mt-0.5 w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] outline-none focus-visible:shadow-[0_0_0_3px_#C7F000]`;
+const SELECT = `mt-0.5 w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] outline-none focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black`;
 const SLIDER = `h-1 min-w-0 flex-1 accent-black ${FOCUS}`;
 const COMP_SEGMENT = SEGMENT.replace('px-4 py-1.5 text-[14px]', 'flex-1 px-2 py-1 text-[12px]');
 

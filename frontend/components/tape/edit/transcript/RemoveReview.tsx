@@ -55,7 +55,7 @@ export function RemoveReview({ query, matches, words, map, onPlay, onRemove, onC
               <input type="checkbox" aria-label={`Remove “${c.text}” at ${timecode(at % SOURCE_STRIDE)}`} checked={!out[i] && !skip.has(i)} disabled={out[i]} onChange={() => toggle(i)} className="mt-1.5 h-4 w-4 shrink-0 accent-black" />
               <button type="button" aria-label={`Play from just before ${timecode(at % SOURCE_STRIDE)}`} title="Play from a second before" onClick={() => onPlay(Math.max(0, at - 1))}
                 className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Play size={12} aria-hidden /></button>
-              <p className={`min-w-0 flex-1 text-[13px] leading-snug ${out[i] ? 'text-[#9AA0A8] line-through' : 'text-[#4A4E55]'}`}>
+              <p className={`min-w-0 flex-1 text-[13px] leading-snug ${out[i] ? 'text-[#6B6F76] line-through' : 'text-[#4A4E55]'}`}>
                 <span className="mr-1.5 tabular-nums text-[12px] text-[#6B6F76]">{timecode(at % SOURCE_STRIDE)}</span>
                 {c.before} <strong className="rounded-[3px] bg-[#FFF1B3] px-0.5 font-semibold text-black">{c.text}</strong> {c.after}
                 {out[i] && <span className="ml-1 no-underline">(already cut)</span>}

@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Gauge, Pause } from 'lucide-react';
 import { clipLength, spoken } from '@/lib/edit/doc';
 import { clampFreeze, clampSpeed, MAX_FREEZE_SEC, MAX_SPEED, MIN_FREEZE_SEC, MIN_SPEED, speedLabel } from '@/lib/edit/clipTime';
 import { FOCUS, MENU } from '@/components/tape/ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import type { Editor } from '../editor';
 import { applyReverse, applySpeed, freezeAtPlayhead, setFreezeLength, speedTarget, timingNow } from './ops';
 
@@ -34,20 +35,20 @@ function NumberField({ value, min, max, step, label, onSet }: { value: number; m
 }
 
 function Panel({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useFocusScope<HTMLDivElement>(true, onClose, { trap: false });
   // The slider shows where it is while it moves; the change is one undo step, made when it is let go.
   const [sliding, setSliding] = useState<number | null>(null);
   useEffect(() => {
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('[data-testid="edit-speed"]')) onClose(); };
     window.addEventListener('pointerdown', away);
     return () => window.removeEventListener('pointerdown', away);
-  }, [onClose]);
+  }, [onClose, ref]);
   const st = speedTarget(editor);
   if (!st) return null;
   const now = timingNow(editor, st);
   const freeze = st.freezeId ? editor.store.doc.clips.find((c) => c.id === st.freezeId) : undefined;
   return (
-    <div ref={ref} role="dialog" aria-label="Speed" data-testid="speed-panel" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
+    <div ref={ref} role="dialog" aria-label="Speed" data-testid="speed-panel"
       className={`${MENU} absolute left-0 top-10 z-40 w-[272px] !p-3`}>
       <p className="text-[12px] text-[#4A4E55]">For {st.name}</p>
       {freeze ? (

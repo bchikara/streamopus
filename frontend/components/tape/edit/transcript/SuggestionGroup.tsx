@@ -90,7 +90,7 @@ export function SuggestionGroup({ title, none, items, words, doc, map, opts, onC
             <li key={s.id} data-testid="cleanup-item" data-out={applied[i] || undefined} className="flex items-start gap-2 px-3 py-2.5" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 58px' }}>
               <button type="button" aria-label={`Play from just before ${timecode(s.start % SOURCE_STRIDE)}`} title="Play from a second before" onClick={() => onPlay(Math.max(s.start - (s.start % SOURCE_STRIDE), s.start - 1))}
                 className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Play size={12} aria-hidden /></button>
-              <p className={`min-w-0 flex-1 text-[13px] leading-snug ${applied[i] ? 'text-[#9AA0A8] line-through' : ''}`}>
+              <p className={`min-w-0 flex-1 text-[13px] leading-snug ${applied[i] ? 'text-[#6B6F76] line-through' : ''}`}>
                 <span className="mr-1.5 tabular-nums text-[12px] text-[#6B6F76]">{timecode(s.start % SOURCE_STRIDE)}</span>
                 {sourceOf?.(s.start) && <span className="mr-1.5 rounded-full bg-[#F6F7F8] px-1.5 py-px text-[11px] font-medium text-[#4A4E55]">{sourceOf(s.start)}</span>}
                 <Line s={s} words={words} quietText={quietText} />

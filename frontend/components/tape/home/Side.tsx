@@ -85,7 +85,7 @@ export function NeedsYou({ needs, onReview }: { needs: Need[]; onReview: (takeId
                 ) : (
                   <Link href={n.href} data-need className={row}>{dot}{body}</Link>
                 )}
-                <button type="button" onClick={() => snooze(n.key)} aria-label={`Snooze until tomorrow: ${n.text}`} title="Snooze until tomorrow" className={`absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-[#9AA0A8] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}>
+                <button type="button" onClick={() => snooze(n.key)} aria-label={`Snooze until tomorrow: ${n.text}`} title="Snooze until tomorrow" className={`absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}>
                   <Clock size={14} />
                 </button>
               </li>
