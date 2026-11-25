@@ -140,7 +140,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const alone = backstage.place === 'stage' && s.participants.size === 0;
   return (
     <section aria-label="Stage" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
-      <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} upload={backstage.upload} />
+      <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} />
       <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
       {alone && (
         <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000]">

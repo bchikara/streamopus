@@ -5,6 +5,7 @@ import { MessageCircle } from 'lucide-react';
 import VideoPlayer from '@/components/studio/VideoPlayer';
 import { useToast } from '@/contexts/ToastContext';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
+import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
 
 /**
  * What a guest sees while backstage: an unmistakable state (users asked for
@@ -19,8 +20,6 @@ interface Props {
   talkingWith: string | null;
   localStream: MediaStream | null;
   isCameraOn: boolean;
-  /** Their own recording's upload, after being sent back mid-show. */
-  upload?: { pending: number; percent: number | null; failed: number; completed: number };
 }
 
 export function useOnStageAnnouncement(place: Props['place']): void {
@@ -33,15 +32,7 @@ export function useOnStageAnnouncement(place: Props['place']): void {
   }, [place, showToast]);
 }
 
-function uploadLine(upload: Props['upload']): string | null {
-  if (!upload) return null;
-  if (upload.failed > 0) return 'Part of your recording did not upload. Keep this tab open and tell the host.';
-  if (upload.pending > 0) return `Your part is still saving${upload.percent !== null ? ` (${upload.percent}%)` : ''}. Keep this tab open.`;
-  if (upload.completed > 0) return 'Your part is saved. You’re safe to leave whenever you like.';
-  return null;
-}
-
-export function GuestBackstage({ place, hostName, talkingWith, localStream, isCameraOn, upload }: Props) {
+export function GuestBackstage({ place, hostName, talkingWith, localStream, isCameraOn }: Props) {
   const [mirror] = useSelfMirror();
   if (place === 'stage' && talkingWith) {
     return (
@@ -63,9 +54,8 @@ export function GuestBackstage({ place, hostName, talkingWith, localStream, isCa
             ? <>Talking privately with <span className="text-black">{talkingWith}</span>. Nobody else can hear you, and this isn’t recorded.</>
             : <>{hostName && hostName.toLowerCase() !== 'someone' ? hostName : 'The host'} will bring you on. Nobody on stage can see or hear you, and you’re not being recorded. Keep this tab open.</>}
         </p>
-        {uploadLine(upload) && (
-          <p className={`mt-2 text-[14px] font-medium ${upload && upload.failed > 0 ? 'text-[#C42A14]' : 'text-black'}`}>{uploadLine(upload)}</p>
-        )}
+        {/* Their own recording, after being sent back mid-show: uploading, then safe to close. */}
+        <MyUploadLine className="mt-2" />
       </div>
       {/* Your own small picture, dark like every video tile (Meet's self-view corner). */}
       <div className="absolute bottom-4 right-4 z-20 aspect-video w-[200px] overflow-hidden rounded-[16px] border-2 border-black bg-[#14161A] shadow-[0_4px_0_0_#000] max-sm:bottom-3 max-sm:right-3 max-sm:aspect-[3/4] max-sm:w-[96px]">

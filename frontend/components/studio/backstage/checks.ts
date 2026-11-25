@@ -1,4 +1,5 @@
 import type { GuestStatus } from '@/lib/studio/stageStore';
+import { formatTimeLeft, type UploadReport } from '@/lib/recording/uploadProgress';
 
 /**
  * Turn a guest's device report and connection into the few facts a host acts
@@ -16,7 +17,7 @@ function shortLabel(label: string): string {
   return label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').replace(/^Default - /, '').trim();
 }
 
-export function deviceChecks(status: GuestStatus | undefined, quality: string | undefined, now: number): Check[] {
+export function deviceChecks(status: GuestStatus | undefined, quality: string | undefined, now: number, upload?: UploadReport): Check[] {
   if (!status || now - status.at > STALE_MS) {
     return [{ key: 'report', label: 'Checking devices', detail: 'Waiting for their device report', tone: 'off' }];
   }
@@ -39,9 +40,19 @@ export function deviceChecks(status: GuestStatus | undefined, quality: string | 
       ? { key: 'net', label: 'Connection lost', detail: 'They are reconnecting', tone: 'bad' }
       : { key: 'net', label: 'Network good', detail: 'Connection is stable', tone: 'ok' };
   const checks = [mic, cam, ears, net];
-  const up = status.upload;
-  if (up && up.failed > 0) checks.push({ key: 'upload', label: 'Upload failed', detail: 'Part of their recording did not upload. Ask them to keep the tab open.', tone: 'bad' });
-  else if (up && up.pending > 0) checks.push({ key: 'upload', label: `Saving${up.percent !== null ? ` ${up.percent}%` : ''}`, detail: 'Their recording is still uploading. Ask them to keep the tab open.', tone: 'warn' });
-  else if (up && up.completed > 0) checks.push({ key: 'upload', label: 'Recording saved', detail: 'Their recording is uploaded. They are safe to leave.', tone: 'ok' });
+  const check = uploadCheck(upload);
+  if (check) checks.push(check);
   return checks;
+}
+
+/** Their recording's upload (socket `upload-status`), so the host knows when they are safe to leave. */
+function uploadCheck(up: UploadReport | undefined): Check | null {
+  if (!up) return null;
+  if (up.phase === 'failed') return { key: 'upload', label: 'Upload failed', detail: 'Part of their recording did not upload. Ask them to keep the tab open.', tone: 'bad' };
+  if (up.phase === 'uploading' || up.phase === 'finishing') {
+    const left = formatTimeLeft(up.secondsLeft);
+    return { key: 'upload', label: up.phase === 'finishing' ? 'Finishing upload' : `Uploading ${up.percent ?? 0}%`, detail: `Their recording is still uploading${left ? `, ${left}` : ''}. Ask them to keep the tab open.`, tone: 'warn' };
+  }
+  if (up.phase === 'saved') return { key: 'upload', label: 'Saved', detail: 'Their recording is uploaded. They are safe to leave.', tone: 'ok' };
+  return null;
 }

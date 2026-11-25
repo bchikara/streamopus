@@ -3,7 +3,9 @@
 import { HelpCircle } from 'lucide-react';
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { CHIP, FOCUS } from '@/components/tape/ui';
-import { useRecording } from '@/contexts/RecordingContext';
+import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
+import { useMyUpload } from '@/lib/recording/uploadProgressStore';
+import { selfUploadLine } from '@/lib/recording/uploadProgress';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
@@ -21,21 +23,18 @@ import { clock, guestStatus } from '@/lib/studio/statusLine';
 /**
  * One status, worded for the guest (owner decision studio-scenes-when-needed):
  * "You're being recorded" with a red dot, "You're live", "Not recording", and
- * backstage "Backstage · not seen or recorded". Their own take saving afterwards
- * and a stalled capture replace it, since those need them to act.
+ * backstage "Backstage · not seen or recorded". Their own take uploading
+ * afterwards ("Safe to close" once done) and a stalled capture replace it.
  */
 function RecordingStatus({ recording, live, place, durationMs }: { recording: boolean; live: boolean; place: Place | null; durationMs: number }) {
   const health = useCaptureHealth();
-  const { uploadStats } = useRecording();
+  const upload = useMyUpload();
   const audioOnly = useAudioOnly();
   if (recording && health.state === 'stalled') {
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
-  if (uploadStats.uploading > 0 && !recording) {
-    const pct = uploadStats.totalSize ? Math.min(99, Math.round((uploadStats.uploadedSize / uploadStats.totalSize) * 100)) : 0;
-    return <span role="status" className="text-[14px] text-[#4A4E55] tabular-nums">Saving your recording · {pct}% · keep this tab open</span>;
-  }
-  if (uploadStats.failed > 0 && !recording) return <span role="alert" className="text-[14px] font-medium text-[#C42A14]">Part of your recording did not save. Keep this tab open.</span>;
+  // After a take, their own upload replaces the line until it is safe to close (backstage says it there instead).
+  if (!recording && place !== 'backstage' && selfUploadLine(upload)) return <MyUploadLine />;
   const st = guestStatus({ place, recording, live, audioOnly });
   if (st.tone === 'recording') {
     return (

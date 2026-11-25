@@ -71,12 +71,11 @@ export function useBackstageStatusReport(options: {
   camStream: MediaStream | null;
   micOn: boolean;
   camOn: boolean;
-  upload: GuestStatus['upload'];
 }): void {
-  const { socket, sessionId, enabled, micStream, camStream, micOn, camOn, upload } = options;
+  const { socket, sessionId, enabled, micStream, camStream, micOn, camOn } = options;
   const readPeak = usePeakLevel(enabled ? micStream : null);
-  const latest = useRef({ micStream, camStream, micOn, camOn, upload });
-  latest.current = { micStream, camStream, micOn, camOn, upload };
+  const latest = useRef({ micStream, camStream, micOn, camOn });
+  latest.current = { micStream, camStream, micOn, camOn };
 
   useEffect(() => {
     if (!socket || !enabled) return;
@@ -96,7 +95,6 @@ export function useBackstageStatusReport(options: {
         micPermission: await permission('microphone'),
         camPermission: await permission('camera'),
         device,
-        upload: now.upload,
       };
       socket.emit('backstage:status', { sessionId, status });
     };

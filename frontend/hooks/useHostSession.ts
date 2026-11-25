@@ -13,6 +13,8 @@ import { connectionStateManager } from '@/lib/connection/ConnectionStateManager'
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
 import { recordingModeStore } from '@/lib/studio/recordingModeStore';
 import { pickTakeStreams } from '@/lib/recording/takeStreams';
+import { leaveWarning } from '@/lib/recording/uploadProgress';
+import { uploadProgressStore } from '@/lib/recording/uploadProgressStore';
 import { hostTrackMissing } from '@/lib/recording/takeTrigger';
 import { logger } from '@/lib/logger';
 
@@ -186,13 +188,13 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   }, [socket, user, router, showToast]);
 
   useEffect(() => {
-    // A guest leaving never ends the session: they are only asked while their own take is recording or saving.
+    // A guest leaving never ends the session: they are only asked while their own take is recording or uploading.
+    // Same words as the status line (lib/recording/uploadProgress.ts leaveWarning): uploading means keep the tab open.
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      const guestTakeOpen = isRecording || recordingOrchestrator.getStats().uploading > 0;
-      if (role === 'guest' ? guestTakeOpen : participants.size > 0) {
-        e.preventDefault();
-        e.returnValue = role === 'guest' ? 'Your recording is still saving. Leave anyway?' : role === 'host' ? 'Leave the studio? A producer keeps the show running; with no producer here it ends if you are not back in a few minutes.' : 'Leave the studio? The show goes on without you.';
-      }
+      const message = leaveWarning({ role, recording: isRecording, upload: uploadProgressStore.get(), othersHere: participants.size > 0 });
+      if (!message) return;
+      e.preventDefault();
+      e.returnValue = message;
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -274,8 +276,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     setIsRecordingTransitioning(true);
     try {
       // Audio only: the mic alone, whatever the camera is doing (lib/recording/takeStreams.ts).
+      // A shared screen is its own track, as for guests and for the host's take started by a producer (useGuestRecordingTrigger).
       const audioOnly = recordingModeStore.get().audioOnly;
-      const streams = pickTakeStreams({ isCameraOn, isMicOn, localStream: localRecordStream ?? localStream, localMicStream }, { audioOnly, withScreen: false });
+      const streams = pickTakeStreams({ isCameraOn, isMicOn, localStream: localRecordStream ?? localStream, localMicStream, localScreenStream }, { audioOnly, withScreen: true });
 
       if (Object.keys(streams).length === 0) {
         throw new Error(audioOnly ? 'Cannot start recording: Please connect a microphone first' : 'Cannot start recording: Please enable camera or microphone first');

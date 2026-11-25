@@ -7,6 +7,9 @@ import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { GuestRulesCard } from '@/components/studio/GuestRules';
 import type { GuestCan } from '@/lib/studio/routing';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, LIST_CARD } from '@/components/tape/ui';
+import { PersonUploadTag, useFreshUploads, useUploadingNames } from '@/components/studio/upload/PersonUpload';
+import { useMyUpload } from '@/lib/recording/uploadProgressStore';
+import { toReport, waitingLine, type UploadReport } from '@/lib/recording/uploadProgress';
 
 interface SidebarUser {
   name?: string;
@@ -32,7 +35,7 @@ interface ParticipantsSidebarProps {
 /** Row-sized ui.ts buttons; 44 px tall on phones. */
 const SMALL = '!px-3 !py-1 !text-[13px] max-sm:min-h-11';
 
-function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void }; offStage?: boolean }) {
+function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage, upload }: { name: string; sub?: string; badge?: string; micOn: boolean; camOn: boolean; hand?: boolean; you?: boolean; ask?: { asked: boolean; onAsk: () => void }; offStage?: boolean; upload?: UploadReport }) {
   return (
     <li className="flex items-center gap-3 px-3 py-2.5">
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black text-[14px] font-semibold ${you ? 'bg-[#C7F000]' : 'bg-white'}`}>{name.charAt(0).toUpperCase() || 'G'}</span>
@@ -43,6 +46,7 @@ function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage }: { 
         </p>
         {sub && <p className="truncate text-[12px] text-[#4A4E55]">{sub}</p>}
       </div>
+      <PersonUploadTag report={upload} name={you ? 'You' : name} />
       {hand && <Hand size={16} aria-label="Hand raised" />}
       {ask && !micOn && <button type="button" onClick={ask.onAsk} disabled={ask.asked} aria-label={ask.asked ? `${name} can unmute now` : `Ask ${name} to unmute`} className={`${BTN_SECONDARY} ${SMALL} shrink-0`}>{ask.asked ? 'Asked' : 'Ask to unmute'}</button>}
       {/* A producer's mic is push-to-talk and they have no camera: no red "muted" for them, it is their normal state. */}
@@ -77,6 +81,9 @@ export function ParticipantsSidebar({
   const myName = user?.name || (isHost ? 'Host' : 'You');
   // Host and producers both invite (server: controllers/inviteController.ts).
   const runs = isHost || role === 'producer';
+  const myUpload = useMyUpload();
+  const uploads = useFreshUploads();
+  const waiting = waitingLine(useUploadingNames(participants));
   return (
     <Sheet
       open={isOpen}
@@ -98,10 +105,11 @@ export function ParticipantsSidebar({
       <div className="space-y-4 p-4">
         <HandQueue participants={participants} canRun={runs} onMuteAll={onMuteAll} />
 
+        {runs && waiting && <p role="status" data-testid="people-waiting-upload" className="px-1 text-[13px] text-[#4A4E55]">{waiting}</p>}
         <ul aria-label="In the room" className={LIST_CARD}>
-          {!meProducer && <Person you name={myName} sub={user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} />}
+          {!meProducer && <Person you name={myName} sub={user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} upload={toReport(myUpload)} />}
           {people.map((p) => (
-            <Person key={p.userId} name={p.userName || 'Guest'} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand}
+            <Person key={p.userId} name={p.userName || 'Guest'} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} upload={runs ? uploads[p.userId] : undefined}
               ask={guestRules && !guestRules.rules.unmute && (p.role ?? 'guest') === 'guest' ? { asked: guestRules.mayUnmute.includes(p.userId), onAsk: () => guestRules.onAskUnmute(p.userId) } : undefined} />
           ))}
         </ul>

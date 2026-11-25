@@ -67,6 +67,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/recording/__checks__/take-journal.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/take-origin.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/take-trigger.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/upload-progress.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/upload/__checks__/upload-resume.check.mjs']],
   ['frontend', 'node', ['lib/stage/__checks__/brand.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/layout.check.mjs']],

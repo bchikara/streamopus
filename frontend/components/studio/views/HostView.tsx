@@ -24,6 +24,7 @@ import { MediaSidebar } from '@/components/studio/sidebars';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
 import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
+import { useUploadingNames } from '@/components/studio/upload/PersonUpload';
 import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
@@ -122,6 +123,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
     sessionId, socket, role, user, participants, isRecording,
     localStream, localMicStream, isCameraOn, isMicOn,
   });
+  const stillUploading = useUploadingNames(participants);
   const sessionName = backstage.sessionName || 'Studio';
   // Scenes only when a stream or the finished show is made, or a setup is chosen to go live (lib/studio/sceneVisibility.ts).
   const scenes = useStudioScenes(sessionId, role, backstage.liveScene);
@@ -277,7 +279,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 talkingWith={role === 'guest' ? backstage.talk?.name ?? null : null}
                 localStream={localStream}
                 isCameraOn={isCameraOn}
-                upload={backstage.upload}
               />
               <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
               {programOn && liveScene?.active && <SlideControls scene={liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
@@ -385,6 +386,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
             connectionState={connectionState}
             connectionMetrics={connectionMetrics}
             socket={socket}
+            stillUploading={stillUploading}
             leaveSession={leaveSession}
           />
         </div>
