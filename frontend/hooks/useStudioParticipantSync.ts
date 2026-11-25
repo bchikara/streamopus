@@ -45,6 +45,7 @@ export function useStudioParticipantSync({ socket, setParticipants }: UseStudioP
           hasRaisedHand: existing?.hasRaisedHand ?? false,
           isScreenSharing: data.isScreenSharing ?? existing?.isScreenSharing ?? false,
           connectionState: existing?.connectionState || 'connecting',
+          photo: existing?.photo ?? null,
         });
         return next;
       });

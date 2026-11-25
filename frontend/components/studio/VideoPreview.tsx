@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Video, VideoOff, Mic, MicOff, Sparkles } from 'lucide-react';
+import { TilePhoto } from '@/components/studio/TilePhoto';
 import dynamic from 'next/dynamic';
 
 // Loaded the first time someone opens Effects, not with the green room.
@@ -29,6 +30,8 @@ interface VideoPreviewProps {
   onToggleCamera: () => void;
   onToggleMicrophone: () => void;
   quality?: string;
+  /** Their photo, shown while the camera is off the way their tile will show it. */
+  photo?: string | null;
 }
 
 export default function VideoPreview({
@@ -38,6 +41,7 @@ export default function VideoPreview({
   onToggleCamera,
   onToggleMicrophone,
   quality = 'Auto',
+  photo,
 }: VideoPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [showEffectsModal, setShowEffectsModal] = useState(false);
@@ -102,8 +106,8 @@ export default function VideoPreview({
         />
         {(!cameraEnabled || !stream) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <div className="mb-3 grid h-20 w-20 place-items-center rounded-full bg-white/10">
-              <VideoOff className="h-9 w-9 text-white/70" strokeWidth={1.5} aria-hidden="true" />
+            <div className="mb-3 grid h-20 w-20 place-items-center overflow-hidden rounded-full bg-white/10">
+              <TilePhoto src={photo} fallback={<VideoOff className="h-9 w-9 text-white/70" strokeWidth={1.5} aria-hidden="true" />} />
             </div>
             <p className="text-[14px] font-medium text-white/80">Camera is off</p>
           </div>

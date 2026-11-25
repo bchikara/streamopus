@@ -6,6 +6,7 @@ import Session, { ISession } from '../models/Session';
 import User from '../models/User';
 import Participant from '../models/Participant';
 import { logger } from '../utils/logger';
+import { participantMetadata } from '../utils/tilePhoto';
 import { producerCapVerdict, RECORDING_MESSAGE, roleChangeVerdict, type CrewRole, type ProducerCap, type Verdict } from '../utils/roleChange';
 import { findSessionRole } from './sessionAccess';
 import { planFor } from './usage';
@@ -60,7 +61,9 @@ async function applyToRoom(session: ISession, userId: string, role: CrewRole): P
   const sessionId = String(session._id);
   try {
     const { apiKey, apiSecret, host } = livekitConfig();
-    await new RoomServiceClient(host, apiKey, apiSecret).updateParticipant(sessionId, userId, { permission: permissionFor(role, session), metadata: JSON.stringify({ role }) });
+    // The metadata is replaced whole, so the tile photo is written again with the new role.
+    const user = await User.findById(userId).select('picture').lean<{ picture?: string | null }>();
+    await new RoomServiceClient(host, apiKey, apiSecret).updateParticipant(sessionId, userId, { permission: permissionFor(role, session), metadata: participantMetadata(role, user?.picture) });
   } catch (error) {
     // Not in the video room right now: the token they get on joining carries the new grant.
     logger.debug('Role change: not in the LiveKit room', { sessionId, userId, error: (error as Error).message });

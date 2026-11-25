@@ -14,6 +14,8 @@ import { hostConnected } from '../services/hostPresence';
 import { hostSetupGroups, type CanvasGroup } from '../services/hostSetups';
 import { mayStartStream } from '../utils/producerControl';
 import { listLiveStreams, pushLiveState } from '../services/liveStreams';
+import User from '../models/User';
+import { participantMetadata } from '../utils/tilePhoto';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -38,10 +40,12 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
     const room = String(access.session._id);
 
     const { apiKey, apiSecret, wsUrl } = livekitConfig();
+    // The tile photo comes from the account (Settings, or a guest's green room), never from the caller's request.
+    const me = await User.findById(resolvedIdentity).select('picture').lean<{ picture?: string | null }>().catch(() => null);
     const at = new AccessToken(apiKey, apiSecret, {
       identity: resolvedIdentity,
       name: resolvedName,
-      metadata: JSON.stringify({ role: access.role }),
+      metadata: participantMetadata(access.role, me?.picture),
       ttl: '6h',
     });
     // A guest's grant leaves out the screen while the host has screen sharing off for guests.

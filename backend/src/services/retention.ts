@@ -5,7 +5,9 @@ import RefreshToken from '../models/RefreshToken';
 import { Track } from '../models/Track';
 import { Project, Recording } from '../models/Project';
 import { deleteAccountWithContents } from './accountDeletion';
-import { GUEST_INACTIVE_DAYS, SWEEP_BATCH, SWEEP_EVERY_MS, cutoff, guestExpired } from '../utils/retention';
+import { GUEST_INACTIVE_DAYS, GUEST_PHOTO_HOURS, SWEEP_BATCH, SWEEP_EVERY_MS, cutoff, guestExpired, guestPhotoExpired } from '../utils/retention';
+import { ownAvatarKey } from '../controllers/avatarController';
+import { deleteObject } from './r2Service';
 import { logger } from '../utils/logger';
 
 /**
@@ -55,8 +57,31 @@ export async function sweepInactiveGuests(now = Date.now()): Promise<number> {
   return deleted;
 }
 
+/**
+ * A name-only guest's tile photo is for the session they joined: cleared
+ * GUEST_PHOTO_HOURS after it was added. The account's change time is left as
+ * it was, so clearing the photo never extends the account's own 90 days.
+ */
+export async function clearOldGuestPhotos(now = Date.now()): Promise<number> {
+  const rows = await User.find({ provider: 'guest', picture: { $regex: '^/api/user/avatar/' }, updatedAt: { $lt: new Date(now - GUEST_PHOTO_HOURS * 3600 * 1000) } })
+    .select('_id provider picture updatedAt').limit(SWEEP_BATCH).lean<Array<{ _id: Id; provider: string; picture?: string | null; updatedAt: Date }>>();
+  let cleared = 0;
+  for (const u of rows) {
+    if (!guestPhotoExpired(u, now)) continue;
+    const key = ownAvatarKey(u.picture);
+    if (key) await deleteObject(key).catch(() => undefined);
+    await User.updateOne({ _id: u._id }, { $unset: { picture: 1 } }, { timestamps: false });
+    cleared++;
+  }
+  if (cleared) logger.info('Retention: guest tile photos cleared', { cleared, hours: GUEST_PHOTO_HOURS });
+  return cleared;
+}
+
 export function startRetentionSweeps(): void {
-  const tick = () => { void sweepInactiveGuests().catch((e: Error) => logger.warn('Retention sweep failed', { error: e.message })); };
+  const tick = () => {
+    void sweepInactiveGuests().catch((e: Error) => logger.warn('Retention sweep failed', { error: e.message }));
+    void clearOldGuestPhotos().catch((e: Error) => logger.warn('Guest photo sweep failed', { error: e.message }));
+  };
   setInterval(tick, SWEEP_EVERY_MS).unref();
   setTimeout(tick, 60_000).unref();
 }

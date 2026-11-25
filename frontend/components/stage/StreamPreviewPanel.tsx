@@ -10,6 +10,7 @@ import { SceneRenderer, type StageTile } from './SceneRenderer';
 import type { Scene } from '@/lib/stage/scene';
 import { assetUrl } from '@/lib/stage/assets';
 import { programScreen, programTiles } from './programTiles';
+import { useMyTilePhoto } from '@/components/studio/TilePhoto';
 
 /**
  * The Scenes panel: "what viewers see" on top (the same SceneRenderer the
@@ -50,7 +51,8 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
   const [showSeats, setShowSeats] = useState(false);
   const portrait = format === 'portrait';
   const narrow = format === 'portrait' ? 'mx-auto w-[62%]' : format === 'square' ? 'mx-auto w-[80%]' : '';
-  const tiles: StageTile[] = programTiles({ onStage, stageOrder, me, hostId, looks });
+  const myPhoto = useMyTilePhoto();
+  const tiles: StageTile[] = programTiles({ onStage, stageOrder, me: { ...me, photo: myPhoto }, hostId, looks });
   const selected = tiles.find((t) => t.key === picked) ?? null;
   const seats = onSwap ? { selected: selected?.key ?? null, onSelect: (k: string) => setPicked((cur) => (cur === k ? null : k)), onSwap, accent: '#C7F000' } : undefined;
   const screen = programScreen(onStage);

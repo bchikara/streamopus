@@ -42,5 +42,18 @@ export function guestExpired(g: GuestFacts, now: number, days = GUEST_INACTIVE_D
   return now - lastActive(g) >= days * DAY_MS;
 }
 
+/**
+ * A name-only guest's tile photo (added in the green room) is for the session
+ * they joined: cleared this long after it was added (a studio token lasts 6 h),
+ * even while the account itself is kept.
+ */
+export const GUEST_PHOTO_HOURS = 24;
+
+/** Should this guest's stored photo be cleared? Only Cue-stored photos of name-only guests. */
+export function guestPhotoExpired(g: { provider: string; picture?: string | null; updatedAt: Date }, now: number, hours = GUEST_PHOTO_HOURS): boolean {
+  if (g.provider !== 'guest' || !g.picture || !g.picture.startsWith('/api/user/avatar/')) return false;
+  return now - g.updatedAt.getTime() >= hours * 3600 * 1000;
+}
+
 /** The cutoff date for a period in days. */
 export const cutoff = (now: number, days: number): Date => new Date(now - days * DAY_MS);

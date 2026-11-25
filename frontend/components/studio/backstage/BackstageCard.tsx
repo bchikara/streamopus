@@ -1,5 +1,6 @@
 'use client';
 
+import { TilePhoto } from '@/components/studio/TilePhoto';
 import { AlertTriangle, Check as CheckIcon, Minus, X, MessageCircle, ArrowUp, PhoneOff } from 'lucide-react';
 import VideoPlayer from '@/components/studio/VideoPlayer';
 import { RemoveButton } from './RemoveButton';
@@ -23,6 +24,8 @@ export interface BackstageCardProps {
   name: string;
   device?: string;
   stream: MediaStream | null;
+  /** Their photo while the camera is off; initials without one. */
+  photo?: string | null;
   camOn: boolean;
   micLevel: number;
   checks: Check[];
@@ -47,7 +50,7 @@ export function BackstageCard(p: BackstageCardProps) {
       <div className="relative h-[84px] w-[112px] shrink-0 max-sm:h-[72px] max-sm:w-[96px] overflow-hidden rounded-[12px] bg-[#111]">
         {p.stream && p.camOn
           ? <VideoPlayer stream={p.stream} muted className="h-full w-full object-cover" />
-          : <span className="grid h-full w-full place-items-center text-2xl font-semibold text-white/70">{p.name.charAt(0).toUpperCase()}</span>}
+          : <span className="grid h-full w-full place-items-center"><span className="grid h-14 w-14 place-items-center overflow-hidden rounded-full text-2xl font-semibold text-white/70 max-sm:h-12 max-sm:w-12"><TilePhoto src={p.photo} fallback={p.name.charAt(0).toUpperCase()} /></span></span>}
         <span className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-black/50" aria-hidden="true">
           <span className="block h-full rounded-full bg-[#C7F000] transition-[width] duration-150" style={{ width: `${Math.round(p.micLevel * 100)}%` }} />
         </span>

@@ -176,6 +176,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
             userId: p.identity,
             userName: p.name || existing?.userName || p.identity,
             role: p.role || existing?.role || 'guest',
+            photo: p.photo,
             stream: p.cameraStream,
             screenStream: p.screenStream,
             mediaStream: p.audioStream,

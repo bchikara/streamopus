@@ -20,6 +20,7 @@ import { headphonesFromOutput } from '@/lib/studio/greenRoomChecks';
 import { ReadinessList } from '@/components/studio/greenroom/ReadinessList';
 import { PermissionHelp } from '@/components/studio/greenroom/PermissionHelp';
 import { ConnectHelp } from '@/components/studio/greenroom/ConnectHelp';
+import { GuestPhoto } from '@/components/studio/greenroom/GuestPhoto';
 import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { SupportChat } from '@/components/support';
@@ -327,6 +328,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
                   onToggleCamera={toggleCamera}
                   onToggleMicrophone={toggleMicrophone}
                   quality={getQualityLabel()}
+                  photo={user?.picture}
                 />
               </div>
             ) : perm === 'unknown' ? (
@@ -367,6 +369,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
               />
             </label>
             {nameError && <p className="mt-1.5 text-[13px] text-[#C42A14]">Add your name so others know who you are.</p>}
+            <GuestPhoto name={userName} />
             {serverRole === 'guest' && (
               <p role="note" data-testid="green-room-consent" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
                 {consent?.text ?? 'This show is recorded. By joining the stage you agree to be recorded and to the host’s use of the recording.'}

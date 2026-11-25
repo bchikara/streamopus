@@ -9,6 +9,7 @@ import type { Brand } from './brand';
 import { readShow, type MomentCue, type ShowState } from './show';
 import { useMomentCue } from './useShow';
 import { rendererMaySubscribe } from './rendererAudio';
+import { readPhoto } from '@/lib/studio/participantMeta';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -89,7 +90,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const people = order.map((id) => room.remoteParticipants.get(id)).filter((p): p is RemoteParticipant => Boolean(p));
       const tiles = people.map((p) => {
         const cam = p.getTrackPublication(Track.Source.Camera);
-        return { key: p.identity, name: p.name || 'Guest', stream: streamOf(cam), cameraOn: Boolean(cam && !cam.isMuted && cam.isSubscribed), speaking: p.isSpeaking, host: p.identity === host, ...looks[p.identity] };
+        return { key: p.identity, name: p.name || 'Guest', photo: readPhoto(p.metadata), stream: streamOf(cam), cameraOn: Boolean(cam && !cam.isMuted && cam.isSubscribed), speaking: p.isSpeaking, host: p.identity === host, ...looks[p.identity] };
       });
       const sharer = people.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
@@ -100,7 +101,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,
       RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted,
-      RoomEvent.RoomMetadataChanged, RoomEvent.ActiveSpeakersChanged].forEach((e) => room.on(e, refresh));
+      RoomEvent.RoomMetadataChanged, RoomEvent.ParticipantMetadataChanged, RoomEvent.ActiveSpeakersChanged].forEach((e) => room.on(e, refresh));
     room.connect(url, token, { autoSubscribe: false }).then(refresh).catch(() => setView((v) => ({ ...v, failed: true })));
     return () => { void room.disconnect(); roomRef.current = null; setRoom(null); };
   }, [url, token]);
