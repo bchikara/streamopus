@@ -42,10 +42,10 @@ export function DockButton({ label, icon, onClick, active, danger, title, disabl
     <div className="relative flex flex-col items-center gap-1">
       <button type="button" onClick={onClick} title={title ?? label} aria-pressed={pressed} disabled={disabled}
         style={level > 0.04 ? { boxShadow: `0 0 0 ${Math.round(2 + Math.min(1, level) * 5)}px #C7F000` } : undefined}
-        className={`grid h-10 w-10 place-items-center rounded-full border-[1.5px] transition-[colors,box-shadow] sm:h-11 sm:w-11 duration-75 disabled:opacity-40 ${tone} ${FOCUS}`}>
+        className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-[colors,box-shadow] duration-75 disabled:opacity-40 ${tone} ${FOCUS}`}>
         {icon}
       </button>
-      <span className={`hidden whitespace-nowrap text-[11px] font-medium leading-none sm:block ${danger ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{label}</span>
+      <span className={`hidden whitespace-nowrap text-[11px] font-medium leading-none sm:block [@media(max-height:480px)]:hidden ${danger ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{label}</span>
       {children}
     </div>
   );
@@ -64,13 +64,17 @@ export function Popover({ open, onClose, children, align = 'center' }: { open: b
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div ref={ref} role="menu" className={`absolute bottom-full z-50 mb-3 max-h-[60vh] w-72 overflow-y-auto rounded-[16px] border-2 border-black bg-white py-1 text-black shadow-[0_4px_0_0_#000] ${align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}>
+    // Phones: a sheet just above the dock, full width (Meet's mobile menus), so a menu opened from a
+    // button near the edge never runs off the screen.
+    <div ref={ref} role="menu" className={`absolute bottom-full z-50 mb-3 max-h-[60vh] w-72 overflow-y-auto rounded-[16px] border-2 border-black bg-white py-1 text-black shadow-[0_4px_0_0_#000] ${align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'} ${PHONE_SHEET}`}>
       {children}
     </div>
   );
 }
 
-export const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8]';
+export const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8] max-sm:min-h-12';
+/** Phone placement for anything that opens from the dock: fixed, full width, just above the dock. */
+const PHONE_SHEET = 'max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:w-auto max-sm:max-h-[55dvh] max-sm:translate-x-0';
 
 function GuestRecIndicator({ isRecording }: { isRecording: boolean }) {
   const audioOnly = useAudioOnly();
@@ -137,6 +141,8 @@ interface StudioControlBarProps {
   /** Hide your own tile from your view (you stay on stage for everyone else). */
   selfViewHidden?: boolean;
   onToggleSelfView?: () => void;
+  /** Producers: off stage with no tile, so nobody would see a screen share, a reaction or a raised hand (lib/studio/routing.ts). */
+  offStage?: boolean;
 }
 
 const SIGNAL: Record<string, { bars: number; label: string }> = {
@@ -175,7 +181,7 @@ export function MicControl(p: MicControlProps) {
     <DockButton label={p.isMicOn ? 'Mute' : 'Muted'} danger={!p.isMicOn} onClick={p.onToggleMic} pressed={!p.isMicOn} title={p.isMicOn ? 'Mute your mic' : 'Unmute your mic'}
       level={p.isMicOn ? level : 0} icon={p.isMicOn ? <Mic size={19} /> : <MicOff size={19} />}>
       <button type="button" aria-label="Microphone and speaker" onClick={() => p.setShowSpeakerMenu(!p.showSpeakerMenu)}
-        className={`absolute -right-1 top-0 grid h-5 w-5 place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
+        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={p.showSpeakerMenu} onClose={() => p.setShowSpeakerMenu(false)}>
         <DockDeviceList kind="microphone" locked={p.isRecording} onPicked={() => p.setShowSpeakerMenu(false)} />
         <p className="mt-1 border-t border-black/10 px-4 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-wide text-[#6B6F76]">Sound plays through</p>
@@ -190,7 +196,7 @@ export function MicControl(p: MicControlProps) {
           ))}
       </Popover>
       {nudge.show && (
-        <div role="alert" className="absolute bottom-full left-1/2 z-40 mb-3 w-max -translate-x-1/2 rounded-full border-2 border-black bg-white px-4 py-2 text-[14px] font-medium text-black shadow-[0_3px_0_0_#000]">
+        <div role="alert" className="absolute bottom-full left-1/2 z-40 mb-3 w-max -translate-x-1/2 rounded-full max-sm:fixed max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:max-w-[calc(100vw-24px)] border-2 border-black bg-white px-4 py-2 text-[14px] font-medium text-black shadow-[0_3px_0_0_#000]">
           You’re talking while muted.{' '}
           <button type="button" onClick={() => { nudge.dismiss(); p.onToggleMic(); }} className="ml-1 font-semibold underline">Unmute</button>
         </div>
@@ -199,16 +205,17 @@ export function MicControl(p: MicControlProps) {
   );
 }
 
-export function CameraControl(p: CameraControlProps) {
-  const [open, setOpen] = useState(false);
+/** The camera menu's open state is the dock's, so phones (no small arrow) can open it from More. */
+export function CameraControl(p: CameraControlProps & { open: boolean; setOpen: (v: boolean) => void }) {
+  const { open, setOpen } = p;
   const [mirror, setMirror] = useSelfMirror();
   const [effects, setEffects] = useState(false);
   return (
     <>
     <DockButton label={p.isCameraOn ? 'Camera' : 'Camera off'} danger={!p.isCameraOn} pressed={!p.isCameraOn} onClick={p.onToggleCamera}
       title={p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera'} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />}>
-      <button type="button" aria-label="Camera settings" onClick={() => setOpen((v) => !v)}
-        className={`absolute -right-1 top-0 grid h-5 w-5 place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
+      <button type="button" aria-label="Camera settings" onClick={() => setOpen(!open)}
+        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={open} onClose={() => setOpen(false)}>
         <DockDeviceList kind="camera" locked={p.isRecording} onPicked={() => setOpen(false)} />
         <button type="button" role="menuitemcheckbox" aria-checked={mirror} onClick={() => setMirror(!mirror)} className={`${ITEM} mt-1 border-t border-black/10`}>
@@ -226,11 +233,18 @@ export function CameraControl(p: CameraControlProps) {
   );
 }
 
-function MoreControl(p: StudioControlBarProps) {
+function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <DockButton label="More" icon={<MoreHorizontal size={19} />} onClick={() => setOpen((v) => !v)} active={p.showScriptEditor || p.showTeleprompter}>
       <Popover open={open} onClose={() => setOpen(false)}>
+        {/* Phones have no room for the small device arrows on the mic and camera: their menus live here (Meet mobile's "More"). */}
+        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.setShowSpeakerMenu(true); }}>
+          <Mic size={16} /> Microphone and speaker
+        </button>
+        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.onOpenCamera(); }}>
+          <Video size={16} /> Camera and effects
+        </button>
         {p.canRecord && (
           <>
             <button type="button" role="menuitem" className={ITEM} onClick={() => { if (p.showTeleprompter) p.setShowTeleprompter(false); p.setShowScriptEditor(!p.showScriptEditor); setOpen(false); }}>
@@ -290,41 +304,47 @@ export function useCanShareScreen(): boolean {
 
 export function StudioControlBar(p: StudioControlBarProps) {
   const canShare = useCanShareScreen();
-  // Phones: icons only, tighter spacing, no dividers, so the whole bar fits a 360 px screen (Meet's mobile call bar).
+  const [camMenu, setCamMenu] = useState(false);
+  // Phones: icons only, 44 px targets, tighter spacing, no dividers, so the whole bar fits a 360 px screen
+  // (Meet's mobile call bar). A producer's phone bar keeps record, mark, mic, camera, More and leave;
+  // React and Raise hand are left off there. Landscape phones drop the labels to give the stage height.
   return (
-    <div className="flex justify-center px-2 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 sm:px-4 sm:pb-4">
-      <div className="flex max-w-full items-center gap-1.5 rounded-[28px] border-2 border-black bg-white px-2.5 py-2 shadow-[0_4px_0_0_#000] sm:items-end sm:gap-3.5 sm:px-5 sm:pb-2 sm:pt-2.5">
+    <div className="flex justify-center px-2 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 max-sm:px-1.5 sm:px-4 sm:pb-4 [@media(max-height:480px)]:pb-[max(env(safe-area-inset-bottom),6px)] [@media(max-height:480px)]:pt-1">
+      <div className="flex max-w-full items-center gap-1.5 rounded-[28px] border-2 border-black bg-white px-2.5 py-2 shadow-[0_4px_0_0_#000] max-sm:gap-1 max-sm:px-2 sm:items-end sm:gap-3.5 sm:px-5 sm:pb-2 sm:pt-2.5 [@media(max-height:480px)]:items-center [@media(max-height:480px)]:py-1.5">
         {p.canRecord ? (
-          <div className="flex items-center gap-2 self-center sm:pb-3">
+          <div className="flex items-center gap-2 self-center max-sm:gap-1 sm:pb-3 [@media(max-height:480px)]:pb-0">
             <button type="button" onClick={p.isRecording ? p.onStopRecording : p.onStartRecording} disabled={p.isRecordingTransitioning}
               title={p.isRecordingTransitioning ? 'One moment' : p.isRecording ? 'Stop recording' : 'Start recording'}
-              className={`inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>
+              className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 max-sm:px-3 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>
               {p.isRecording ? <span className="h-3 w-3 rounded-[3px] bg-[#FF3B1F]" aria-hidden="true" /> : <span className="h-3 w-3 rounded-full bg-white" aria-hidden="true" />}
-              {p.isRecordingTransitioning ? 'One moment…' : p.isRecording ? `Stop · ${clock(p.recordingDuration)}` : 'Record'}
+              {p.isRecordingTransitioning ? <span className="max-sm:hidden">One moment…</span> : p.isRecording ? <span><span className="max-sm:hidden">Stop · </span>{clock(p.recordingDuration)}</span> : <span className="max-sm:hidden">Record</span>}
             </button>
             {p.isRecording && p.onMark && (
               <button type="button" onClick={p.onMark} title="Mark this moment (K)" aria-label={`Mark this moment. ${p.markCount ?? 0} marked so far`}
-                className={`inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 text-[14px] font-semibold tabular-nums text-black hover:bg-[#F6F7F8] ${FOCUS}`}>
-                <Flag size={16} aria-hidden="true" /><span className="hidden sm:inline">Mark</span>{(p.markCount ?? 0) > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#C7F000] px-1 text-[12px]">{p.markCount}</span>}
+                className={`relative inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 text-[14px] font-semibold tabular-nums text-black hover:bg-[#F6F7F8] max-sm:w-11 max-sm:justify-center max-sm:px-0 ${FOCUS}`}>
+                <Flag size={16} aria-hidden="true" /><span className="hidden sm:inline">Mark</span>{(p.markCount ?? 0) > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#C7F000] px-1 text-[12px] max-sm:absolute max-sm:-right-1 max-sm:-top-1 max-sm:border max-sm:border-black">{p.markCount}</span>}
               </button>
             )}
-            <RecordOptions sessionId={p.sessionId} isRecording={p.isRecording} socket={p.socket} onShowToast={p.onShowToast} />
+            <span className={p.isRecording ? 'max-sm:hidden' : 'contents'}><RecordOptions sessionId={p.sessionId} isRecording={p.isRecording} socket={p.socket} onShowToast={p.onShowToast} /></span>
           </div>
         ) : <div className="self-center sm:pb-3"><GuestRecIndicator isRecording={p.isRecording} /></div>}
 
         <span className="mx-1 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <MicControl {...p} />
-        <CameraControl {...p} />
-        {(canShare || p.isScreenSharing) && <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
+        <CameraControl {...p} open={camMenu} setOpen={setCamMenu} />
+        {/* Producers (offStage) have no tile, so a share, a raised hand or a reaction would reach nobody. */}
+        {(canShare || p.isScreenSharing) && !p.offStage && <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
           onClick={p.isScreenSharing ? p.onStopScreenShare : p.onStartScreenShare} title={p.isScreenSharing ? 'Stop sharing your screen' : 'Share your screen'}
           icon={p.isScreenSharing ? <MonitorOff size={19} /> : <Monitor size={19} />} />}
-        {!p.isHost && (
-          <DockButton label={p.hasRaisedHand ? 'Lower hand' : 'Raise hand'} active={p.hasRaisedHand} pressed={p.hasRaisedHand} onClick={p.onToggleRaiseHand} icon={<Hand size={19} />} />
+        {!p.isHost && !p.offStage && (
+          <span className={p.canRecord ? 'contents max-sm:hidden' : 'contents'}><DockButton label={p.hasRaisedHand ? 'Lower hand' : 'Raise hand'} active={p.hasRaisedHand} pressed={p.hasRaisedHand} onClick={p.onToggleRaiseHand} icon={<Hand size={19} />} /></span>
         )}
-        <DockButton label="React" icon={<Smile size={19} />} onClick={() => p.setShowReactionPicker(!p.showReactionPicker)} active={p.showReactionPicker}>
-          <EmojiReactionPicker isOpen={p.showReactionPicker} onClose={() => p.setShowReactionPicker(false)} onSelectEmoji={p.onSendReaction} />
-        </DockButton>
-        <MoreControl {...p} />
+        {!p.offStage && (
+          <span className={p.canRecord ? 'contents max-sm:hidden' : 'contents'}><DockButton label="React" icon={<Smile size={19} />} onClick={() => p.setShowReactionPicker(!p.showReactionPicker)} active={p.showReactionPicker}>
+            <EmojiReactionPicker isOpen={p.showReactionPicker} onClose={() => p.setShowReactionPicker(false)} onSelectEmoji={p.onSendReaction} />
+          </DockButton></span>
+        )}
+        <MoreControl {...p} onOpenCamera={() => setCamMenu(true)} />
         <span className="mx-1 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <Signal quality={p.connectionQuality} state={p.connectionState} rtt={p.connectionMetrics?.rtt} loss={p.connectionMetrics?.packetLoss} />
         <LeaveControl {...p} />

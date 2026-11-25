@@ -10,6 +10,7 @@ import { useStage } from '@/lib/studio/stageStore';
 import type { CrewEntry, Invitee } from '@/hooks/useSessionInfo';
 import { BackstageCard } from './BackstageCard';
 import { deviceChecks } from './checks';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 
 /**
  * The backstage strip under the stage, for the host and producers: who is
@@ -72,12 +73,12 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
   const now = Date.now();
 
   return (
-    <section aria-label="Backstage" className="px-2 pb-3 pt-1">
+    <section aria-label="Backstage" className="px-1 pb-1 pt-3">
       <div className="mb-2 flex items-center gap-3">
-        <h2 className="text-[13px] font-semibold text-black">Backstage <span className="font-normal text-[#4A4E55]">{waiting.length}</span></h2>
-        <p className="text-[12px] text-[#4A4E55]">Not seen, heard or recorded until you bring them on.</p>
+        <h2 className="text-[13px] font-semibold text-black md:font-tape-display md:text-[15px] md:font-medium">Backstage <span className="font-normal text-[#4A4E55]">{waiting.length}</span></h2>
+        <p className="text-[12px] text-[#4A4E55] max-sm:hidden">Not seen, heard or recorded until you bring them on.</p>
         {waiting.length >= 2 && (
-          <button type="button" onClick={() => emit('stage:all-on')} className="ml-auto rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+          <button type="button" onClick={() => emit('stage:all-on')} className={`${BTN_PRIMARY_SM} ml-auto !px-3 !py-1 !text-[13px] max-sm:min-h-11`}>
             Bring everyone on
           </button>
         )}
@@ -106,7 +107,7 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
           );
         })}
         {(missing.length > 0 || notOpened.length > 0) && (
-          <li className="flex w-[260px] shrink-0 flex-col justify-between rounded-[16px] border-[1.5px] border-dashed border-black/30 bg-white p-3">
+          <li className="flex w-[260px] shrink-0 flex-col max-sm:w-[240px] justify-between rounded-[16px] border-[1.5px] border-dashed border-black/30 bg-white p-3 md:rounded-[20px] md:border-2 md:border-[#C9CDD2]">
             <div>
               <p className="text-[12px] font-semibold text-[#4A4E55]">Not here yet</p>
               {missing.length > 0 && <p className="mt-1 text-[14px] text-black">{missing.join(', ')}</p>}
@@ -117,10 +118,10 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
               )}
             </div>
             <div className="mt-2 flex gap-1.5">
-              <button type="button" onClick={copy} className="flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[12px] font-semibold text-black hover:bg-[#F6F7F8]">
+              <button type="button" onClick={copy} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px] font-semibold`}>
                 {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copied ? 'Copied' : 'Copy their link'}
               </button>
-              <button type="button" onClick={onInvite} className="flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold text-[#4A4E55] hover:text-black"><UserPlus className="h-3 w-3" /> Invite</button>
+              <button type="button" onClick={onInvite} className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold text-[#4A4E55] hover:text-black ${FOCUS}`}><UserPlus className="h-3 w-3" /> Invite</button>
             </div>
           </li>
         )}

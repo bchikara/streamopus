@@ -34,6 +34,8 @@ interface HostPresenceProps {
   toggleMic: () => void;
   toggleCamera: () => void;
   notify: (message: string) => void;
+  /** A producer: they keep running the show while the host reconnects, and recorded nothing themselves. */
+  runsShow?: boolean;
 }
 
 /** Obeys the host's mute: off only, never on. */
@@ -113,9 +115,9 @@ export function HostPresence(props: HostPresenceProps) {
   if (awayUntil === null) return null;
   // Meet's "host lost connection" line: one calm pill under the top bar, nothing blocked.
   return (
-    <div role="status" className="pointer-events-none fixed left-1/2 top-[4.25rem] z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] text-black shadow-[0_3px_0_0_#000]">
+    <div role="status" className="pointer-events-none fixed left-1/2 top-[4.25rem] z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] text-black shadow-[0_3px_0_0_#000]">
       <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#C7F000] ring-1 ring-black" aria-hidden="true" />
-      <span className="font-medium">The host is reconnecting.</span>
+      <span className="font-medium">{props.runsShow ? 'The host is reconnecting. Recording goes on and you can keep running the show.' : 'The host is reconnecting.'}</span>
       <span className="text-[#4A4E55]">The show ends in {mmss(awayUntil - now)} if they do not come back.</span>
     </div>
   );

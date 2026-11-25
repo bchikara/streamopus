@@ -95,9 +95,10 @@ function DeviceSelect({ label, kind, devices, value, disabled, onPick }: { label
   );
 }
 
-export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { isRecording, qualitySettings, updateQualitySettings } = useRecording();
-  const { localStream, localMicStream, setCaptureQuality, switchDevice } = useResilientStudio();
+/** `offStage`: a producer, who is never recorded, gets only the camera and mic (Riverside hides recording quality from producers). */
+export function StudioSettings({ isOpen, onClose, offStage = false }: { isOpen: boolean; onClose: () => void; offStage?: boolean }) {
+  const { isRecording } = useRecording();
+  const { localStream, localMicStream, switchDevice } = useResilientStudio();
   const { settings } = useMediaSettings();
   const devices = useDevices(isOpen);
   const audioOnly = useAudioOnly();
@@ -112,25 +113,37 @@ export function StudioSettings({ isOpen, onClose }: { isOpen: boolean; onClose: 
   };
   const lock = isRecording || busy;
   return (
-    <Modal open={isOpen} onClose={onClose} title="Settings" description="Your camera and mic, and how your own recording is saved. Each person records on their own computer." maxWidth="max-w-lg">
+    <Modal open={isOpen} onClose={onClose} title="Settings" description={offStage ? 'Your camera and mic. You are producing, so nothing of yours is recorded.' : 'Your camera and mic, and how your own recording is saved. Each person records on their own computer.'} maxWidth="max-w-lg">
       <div className="max-h-[66vh] space-y-5 overflow-y-auto pr-1">
         {isRecording && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">Locked while recording, so a take never changes source halfway. Change it before the next take.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <DeviceSelect label="Camera" kind="videoinput" devices={devices} value={settings.selectedCamera} disabled={lock} onPick={(id) => void run(() => switchDevice('camera', id))} />
           <DeviceSelect label="Microphone" kind="audioinput" devices={devices} value={settings.selectedMicrophone} disabled={lock} onPick={(id) => void run(() => switchDevice('microphone', id))} />
         </div>
-        {audioOnly && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">This session records audio only. The video choice sets what others see, not what is saved.</p>}
-        <Choice name="Video" options={VIDEO} value={qualitySettings.videoQuality} disabled={lock}
-          off={(v) => (qualityFits(v as VideoQuality, limits) ? null : `This camera tops out at ${qualityLabel(limits!.top)}`)}
-          onChange={(v) => { updateQualitySettings({ videoQuality: v }); void run(() => setCaptureQuality(v)); }} />
-        {actual?.width && actual.height ? (
-          <p className="-mt-3 text-[13px] text-[#4A4E55]">
-            {busy ? 'Reopening your camera…' : `Your camera is giving ${actual.width}×${actual.height}${actual.frameRate ? ` at ${Math.round(actual.frameRate)} fps` : ''}.${audioOnly ? '' : ' Recordings are saved at this size.'}`}
-          </p>
-        ) : null}
-        <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />
-        {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} This browser records it as {audioCodec()}{qualitySettings.audioQuality === 'wav' ? ', plus an uncompressed 48 kHz WAV of every mic for editing' : ''}.</p>}
+        {!offStage && <RecordingChoices lock={lock} busy={busy} limits={limits} actual={actual} mic={mic} audioOnly={audioOnly} run={run} />}
       </div>
     </Modal>
+  );
+}
+
+function RecordingChoices({ lock, busy, limits, actual, mic, audioOnly, run }: {
+  lock: boolean; busy: boolean; limits: ReturnType<typeof cameraLimits>; actual: MediaTrackSettings | undefined; mic: string | null; audioOnly: boolean; run: (job: () => Promise<void>) => Promise<void>;
+}) {
+  const { qualitySettings, updateQualitySettings } = useRecording();
+  const { setCaptureQuality } = useResilientStudio();
+  return (
+    <>
+      {audioOnly && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">This session records audio only. The video choice sets what others see, not what is saved.</p>}
+      <Choice name="Video" options={VIDEO} value={qualitySettings.videoQuality} disabled={lock}
+        off={(v) => (qualityFits(v as VideoQuality, limits) ? null : `This camera tops out at ${qualityLabel(limits!.top)}`)}
+        onChange={(v) => { updateQualitySettings({ videoQuality: v }); void run(() => setCaptureQuality(v)); }} />
+      {actual?.width && actual.height ? (
+        <p className="-mt-3 text-[13px] text-[#4A4E55]">
+          {busy ? 'Reopening your camera…' : `Your camera is giving ${actual.width}×${actual.height}${actual.frameRate ? ` at ${Math.round(actual.frameRate)} fps` : ''}.${audioOnly ? '' : ' Recordings are saved at this size.'}`}
+        </p>
+      ) : null}
+      <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />
+      {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} This browser records it as {audioCodec()}{qualitySettings.audioQuality === 'wav' ? ', plus an uncompressed 48 kHz WAV of every mic for editing' : ''}.</p>}
+    </>
   );
 }

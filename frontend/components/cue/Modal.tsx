@@ -50,10 +50,12 @@ export function Modal({
       {open && (
         <motion.div
           style={{ zIndex: 'var(--z-dialog)' }}
-          className="fixed inset-0 flex items-center justify-center p-6"
+          // Scrolls when the dialog is taller than the screen (landscape phones); m-auto on the panel
+          // centres it without clipping its top the way items-center would.
+          className="fixed inset-0 flex overflow-y-auto p-4 sm:p-6"
           {...motionProps.backdrop}
         >
-          <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
+          <div className="fixed inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
           <motion.div
             ref={panelRef}
             role={role}
@@ -61,7 +63,7 @@ export function Modal({
             aria-labelledby={titleId}
             aria-describedby={descId}
             tabIndex={-1}
-            className={`relative w-full ${maxWidth} focus:outline-none`}
+            className={`relative m-auto w-full ${maxWidth} focus:outline-none`}
             {...motionProps.panel}
           >
             {bare ? (
@@ -83,7 +85,7 @@ export function Modal({
                     <button
                       onClick={onClose}
                       aria-label="Close"
-                      className="-mr-1 -mt-1 flex-shrink-0 rounded-full p-1.5 text-[#4A4E55] transition-colors hover:bg-[#F6F7F8] hover:text-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
+                      className="-mr-1 -mt-1 flex-shrink-0 rounded-full p-1.5 text-[#4A4E55] max-sm:p-3 transition-colors hover:bg-[#F6F7F8] hover:text-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
                     >
                       <X size={18} />
                     </button>

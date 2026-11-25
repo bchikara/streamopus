@@ -128,7 +128,7 @@ export function VideoTile({
       <button
         onClick={() => onTogglePin(participant.id)}
         aria-label={pinnedParticipantId === participant.id ? 'Unpin' : 'Pin'}
-        className={`absolute top-3 right-3 w-10 h-10 rounded-full border-[1.5px] border-black flex items-center justify-center transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${
+        className={`absolute top-3 right-3 w-10 h-10 rounded-full border-[1.5px] border-black flex items-center justify-center transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-90 ${
           pinnedParticipantId === participant.id
             ? 'bg-[#C7F000]'
             : 'bg-white hover:bg-[#F6F7F8]'

@@ -113,7 +113,7 @@ export default function VideoPreview({
           <div className="absolute left-3 right-3 top-3 flex items-center justify-between">
             <span className="rounded-full bg-black/75 px-2.5 py-1 text-[12px] font-medium text-white">{quality}</span>
             <button type="button" onClick={() => setShowEffectsModal(true)}
-              className="flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              className="flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium text-black hover:bg-[#F6F7F8] max-sm:min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               Effects
             </button>

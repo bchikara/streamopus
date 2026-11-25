@@ -55,7 +55,7 @@ export function StudioLoading({
   // A clean light page: the wordmark and one status card. Grey placeholder
   // tiles read as empty boxes on white (owner, 2026-11-12).
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-white font-tape text-black" role="status" aria-live="polite" data-variant={variant}>
+    <div className="flex h-dvh flex-col overflow-hidden bg-white font-tape text-black" role="status" aria-live="polite" data-variant={variant}>
       <header className="flex h-[60px] flex-shrink-0 items-center px-5 sm:px-6">
         <Wordmark className="!text-[20px]" />
       </header>

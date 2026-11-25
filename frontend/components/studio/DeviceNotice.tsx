@@ -33,10 +33,14 @@ export function DeviceNotice() {
     <div role="alert" className="fixed left-1/2 top-[7.5rem] z-50 flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-[16px] border-2 border-black bg-white px-4 py-3 text-[14px] text-black shadow-[0_4px_0_0_#000]">
       <Icon className="h-4 w-4 shrink-0 text-[#C42A14]" aria-hidden="true" />
       <p className="flex-1">{deviceNotice.reason === 'lost' ? copy.lost : copy.blocked}</p>
-      <button type="button" onClick={() => retryDevice(deviceNotice.device)} className={`shrink-0 ${BTN_PRIMARY_SM}`}>
+      <button
+        type="button"
+        onClick={() => retryDevice(deviceNotice.device)}
+        className={`${BTN_PRIMARY_SM} shrink-0 !px-3.5 !py-1 !text-[13px]`}
+      >
         {deviceNotice.reason === 'lost' ? copy.action : 'Try again'}
       </button>
-      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}>
+      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className={`shrink-0 rounded-full p-1 text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}>
         <X className="h-4 w-4" />
       </button>
     </div>

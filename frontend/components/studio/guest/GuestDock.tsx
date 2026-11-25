@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { Eye, EyeOff, Hand, Keyboard, MessageCircle, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users } from 'lucide-react';
+import { Eye, EyeOff, Hand, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video } from 'lucide-react';
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import {
@@ -72,12 +72,15 @@ export function GuestPanelTabs({ panel, onPanel, peopleCount, unread, compact = 
   );
 }
 
-function GuestMore({ selfHidden, onToggleSelf, onSettings }: Pick<GuestDockProps, 'selfHidden' | 'onToggleSelf' | 'onSettings'>) {
+function GuestMore({ selfHidden, onToggleSelf, onSettings, onOpenMic, onOpenCamera }: Pick<GuestDockProps, 'selfHidden' | 'onToggleSelf' | 'onSettings'> & { onOpenMic: () => void; onOpenCamera: () => void }) {
   const [open, setOpen] = useState(false);
   const pick = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
     <DockButton label="More" icon={<MoreHorizontal size={19} />} onClick={() => setOpen((v) => !v)} pressed={open}>
       <Popover open={open} onClose={() => setOpen(false)}>
+        {/* Phones have no room for the small device arrows: their menus live here (Meet mobile's "More"). */}
+        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={pick(onOpenMic)}><Mic size={16} /> Microphone and speaker</button>
+        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={pick(onOpenCamera)}><Video size={16} /> Camera and effects</button>
         <button type="button" role="menuitem" className={ITEM} onClick={pick(onSettings)}><Settings size={16} /> Settings</button>
         <button type="button" role="menuitem" className={ITEM} onClick={pick(onToggleSelf)}>
           {selfHidden ? <Eye size={16} /> : <EyeOff size={16} />} {selfHidden ? 'Show my video to me' : 'Hide my video from me'}
@@ -105,6 +108,7 @@ function PlaceChip({ place }: { place: Place | null }) {
 export function GuestDock(p: GuestDockProps) {
   const canShare = useCanShareScreen();
   const [reacting, setReacting] = useState(false);
+  const [camMenu, setCamMenu] = useState(false);
   return (
     <footer className="relative z-20 flex items-end justify-center gap-3 px-2 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-5 sm:pb-4">
       <div className="hidden min-w-0 items-center gap-3 self-center lg:flex">
@@ -112,11 +116,11 @@ export function GuestDock(p: GuestDockProps) {
         <Signal quality={p.connection.quality} state={p.connection.state} rtt={p.connection.rtt} loss={p.connection.loss} />
       </div>
 
-      <div className="flex max-w-full items-center gap-1.5 justify-self-center rounded-[28px] border-2 border-black bg-white px-2.5 py-2 shadow-[0_4px_0_0_#000] sm:items-end sm:gap-3 sm:px-5 sm:pb-2 sm:pt-2.5">
+      <div className="flex max-w-full items-center gap-1.5 justify-self-center rounded-[28px] border-2 border-black bg-white px-2.5 py-2 shadow-[0_4px_0_0_#000] max-sm:gap-1 max-sm:px-2 sm:items-end sm:gap-3 sm:px-5 sm:pb-2 sm:pt-2.5">
         <MicControl micStream={p.mic.stream} isMicOn={p.mic.on} onToggleMic={p.mic.toggle} isRecording={p.recording}
           showSpeakerMenu={p.speakers.menuOpen} setShowSpeakerMenu={p.speakers.setMenuOpen}
           audioOutputDevices={p.speakers.devices} selectedSpeaker={p.speakers.selected} onSelectSpeaker={p.speakers.select} />
-        <CameraControl isCameraOn={p.camera.on} onToggleCamera={p.camera.toggle} isRecording={p.recording} />
+        <CameraControl isCameraOn={p.camera.on} onToggleCamera={p.camera.toggle} isRecording={p.recording} open={camMenu} setOpen={setCamMenu} />
         {(canShare || p.share.on) && (
           <DockButton label={p.share.on ? 'Stop share' : 'Share'} active={p.share.on} pressed={p.share.on}
             onClick={p.share.on ? p.share.stop : p.share.start} title={p.share.on ? 'Stop sharing your screen' : 'Share your screen'}
@@ -126,7 +130,8 @@ export function GuestDock(p: GuestDockProps) {
         <DockButton label="React" icon={<Smile size={19} />} onClick={() => setReacting((v) => !v)} active={reacting} pressed={reacting}>
           <EmojiReactionPicker isOpen={reacting} onClose={() => setReacting(false)} onSelectEmoji={p.onReact} />
         </DockButton>
-        <GuestMore selfHidden={p.selfHidden} onToggleSelf={p.onToggleSelf} onSettings={p.onSettings} />
+        <GuestMore selfHidden={p.selfHidden} onToggleSelf={p.onToggleSelf} onSettings={p.onSettings}
+          onOpenMic={() => p.speakers.setMenuOpen(true)} onOpenCamera={() => setCamMenu(true)} />
         <span className="mx-0.5 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
         <span className="lg:hidden"><Signal quality={p.connection.quality} state={p.connection.state} rtt={p.connection.rtt} loss={p.connection.loss} /></span>
         <LeaveControl isHost={false} leaveSession={p.leave} socket={p.socket} sessionId={p.sessionId} onShowToast={p.notify} />

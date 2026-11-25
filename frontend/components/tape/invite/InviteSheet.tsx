@@ -196,14 +196,14 @@ export function InviteSheet({ session, onClose, onChanged, extra }: { session: S
   const when = slot.end > Date.now() ? `${dayLabel(slot.start)}, ${clock(slot.start)}` : null;
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={`Invite people to ${session.name}`} className={`flex max-h-[90vh] w-full max-w-[560px] flex-col ${DIALOG}`}>
+    <div className={`${tapeFontVars} fixed inset-0 z-[90] grid place-items-center bg-black/30 p-4 max-sm:p-3 font-tape text-black antialiased`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={`Invite people to ${session.name}`} className={`flex max-h-[90dvh] w-full max-w-[560px] flex-col ${DIALOG}`}>
         <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div className="min-w-0">
             <h2 className="font-tape-display text-[28px] font-medium leading-tight">Invite people</h2>
             <p className="mt-1 truncate text-[15px] text-[#4A4E55]">{session.name}{when ? ` · ${when}` : ''}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 max-sm:h-11 max-sm:w-11 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-6 pt-3">

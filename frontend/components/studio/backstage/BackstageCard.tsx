@@ -16,7 +16,7 @@ const TONE: Record<Tone, { cls: string; Icon: typeof CheckIcon }> = {
   ok: { cls: 'text-black', Icon: CheckIcon },
   warn: { cls: 'text-black', Icon: AlertTriangle },
   bad: { cls: 'text-[#C42A14]', Icon: X },
-  off: { cls: 'text-cue-faint', Icon: Minus },
+  off: { cls: 'text-[#9AA0A8]', Icon: Minus },
 };
 
 export interface BackstageCardProps {
@@ -35,12 +35,12 @@ export interface BackstageCardProps {
   onRemove: () => void;
 }
 
-const BTN = 'flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50';
+const BTN = 'flex items-center gap-1.5 rounded-full px-3 py-1 max-sm:min-h-11 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50';
 
 export function BackstageCard(p: BackstageCardProps) {
   return (
-    <li className="flex w-[320px] shrink-0 gap-3 rounded-[16px] border-[1.5px] border-black bg-white p-3" aria-label={`${p.name}, backstage`}>
-      <div className="relative h-[84px] w-[112px] shrink-0 overflow-hidden rounded-[12px] bg-[#111]">
+    <li className="flex w-[320px] shrink-0 gap-3 max-sm:w-[min(300px,calc(100vw-40px))] rounded-[16px] md:rounded-[20px] border-[1.5px] border-black bg-white p-3" aria-label={`${p.name}, backstage`}>
+      <div className="relative h-[84px] w-[112px] shrink-0 max-sm:h-[72px] max-sm:w-[96px] overflow-hidden rounded-[12px] bg-[#111]">
         {p.stream && p.camOn
           ? <VideoPlayer stream={p.stream} muted className="h-full w-full object-cover" />
           : <span className="grid h-full w-full place-items-center text-2xl font-semibold text-white/70">{p.name.charAt(0).toUpperCase()}</span>}
@@ -64,7 +64,7 @@ export function BackstageCard(p: BackstageCardProps) {
         </ul>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {p.talk === 'with-me'
-            ? <button type="button" onClick={p.onEndTalk} className={`${BTN} border-[1.5px] border-black bg-black text-white`}><PhoneOff className="h-3 w-3" /> End talk</button>
+            ? <button type="button" onClick={p.onEndTalk} className={`${BTN} border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8]`}><PhoneOff className="h-3 w-3" /> End talk</button>
             : <button type="button" onClick={p.onTalk} disabled={p.talk === 'with-other' || Boolean(p.talkBlockedReason)} title={p.talkBlockedReason ?? (p.talk === 'with-other' ? `Talking with ${p.talkPartner}` : 'Talk privately. Not recorded, not heard on stage.')} className={`${BTN} border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8]`}><MessageCircle className="h-3 w-3" /> Talk</button>}
           <button type="button" onClick={p.onBringOn} className={`${BTN} border-[1.5px] border-black bg-[#C7F000] text-black`}><ArrowUp className="h-3 w-3" /> Bring on</button>
           <RemoveButton name={p.name} onRemove={p.onRemove} className={`${BTN} text-[#4A4E55] hover:bg-[#FF3B1F] hover:text-white`} />

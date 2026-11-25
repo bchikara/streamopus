@@ -107,7 +107,7 @@ export function RecordingSafetyOverlays() {
     <div
       aria-live="polite"
       style={{ zIndex: 'var(--z-assurance)' }}
-      className="pointer-events-none fixed bottom-4 right-4 flex w-full max-w-sm flex-col items-end gap-2"
+      className="pointer-events-none fixed bottom-4 right-4 flex w-full max-w-sm flex-col items-end gap-2 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+84px)] max-sm:left-3 max-sm:right-3 max-sm:w-auto"
     >
       <AnimatePresence>
         {interrupted && (
