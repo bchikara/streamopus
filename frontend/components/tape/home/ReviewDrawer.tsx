@@ -61,6 +61,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
   const [round, setRound] = useState(0);
   const [i, setI] = useState(0);
   const [undo, setUndo] = useState<Moment | null>(null);
+  const [made, setMade] = useState<Record<string, number>>({});
   const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<number>(0);
   const review = useRef<ClipReviewHandle>(null);
@@ -98,7 +99,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
       rendered: c.status === 'ready' ? { ...span(x), cropBias: x.cropBias ?? 0.5 } : x.rendered,
       renders: c.formats ? c.formats.filter((f) => f.made).map((f) => ({ aspect: f.aspect })) : x.renders,
     } : x)) ?? l);
-  });
+  }, (id, fraction) => setMade((p) => ({ ...p, [id]: fraction })));
   const skip = useCallback((m?: Moment) => {
     if (!m || m.status !== 'suggested') return;
     setList((l) => l?.filter((x) => x._id !== m._id) ?? l);
@@ -192,7 +193,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                     )}
                     {kept ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-[14px] font-semibold">
-                        <span className="flex items-center gap-2">{m.status === 'ready' ? <Check size={16} /> : <Loader2 size={16} className="animate-spin" />} {m.status === 'ready' ? (outOfDate(m) ? 'Clip ready, made before your last change' : 'Clip ready') : 'Making the clip'}</span>
+                        <span className="flex items-center gap-2">{m.status === 'ready' ? <Check size={16} /> : <Loader2 size={16} className="animate-spin" />} {m.status === 'ready' ? (outOfDate(m) ? 'Clip ready, made before your last change' : 'Clip ready') : `Making the clip${made[m._id] !== undefined ? ` (${Math.round(made[m._id] * 100)}%)` : ''}`}</span>
                         {m.status === 'ready' && <ClipDownload clipId={m._id} shapes={m.renders?.map((r) => r.aspect)} />}
                         {outOfDate(m) && <button type="button" onClick={() => { void keep(m); }} className={`rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Make it again</button>}
                       </div>

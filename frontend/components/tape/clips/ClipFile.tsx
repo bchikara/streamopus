@@ -32,16 +32,19 @@ export function ClipDownload({ clipId, shapes = [], className = BTN_SECONDARY }:
   );
 }
 
-export interface WatchedClip { id: string; status: string; startSec: number; endSec: number; renderUpToDate: boolean; formats?: Array<{ aspect: string; made: boolean }> }
+export interface WatchedClip { id: string; status: string; startSec: number; endSec: number; renderUpToDate: boolean; formats?: Array<{ aspect: string; made: boolean }>; renderProgress?: number | null }
 
 /**
  * While clips are being made, asks every few seconds how they are doing and
  * reports each one that changed, so "Making the clip" turns into the file
- * without a reload.
+ * without a reload. `onProgress` hears how far each one is (a long clip takes
+ * minutes per shape).
  */
-export function useRenderWatch(renderingIds: string[], onClip: (clip: WatchedClip) => void): void {
+export function useRenderWatch(renderingIds: string[], onClip: (clip: WatchedClip) => void, onProgress?: (id: string, fraction: number) => void): void {
   const cb = useRef(onClip);
   cb.current = onClip;
+  const progress = useRef(onProgress);
+  progress.current = onProgress;
   const ids = renderingIds.join(',');
   useEffect(() => {
     if (!ids) return;
@@ -50,6 +53,7 @@ export function useRenderWatch(renderingIds: string[], onClip: (clip: WatchedCli
         void api.get(`/api/clips/${id}`).then((r) => {
           const clip = (r as { clip?: WatchedClip }).clip;
           if (clip && clip.status !== 'rendering') cb.current(clip);
+          else if (clip && typeof clip.renderProgress === 'number') progress.current?.(id, clip.renderProgress);
         });
       });
     }, 3000);

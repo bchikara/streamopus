@@ -3,9 +3,11 @@ import { Clip, type IClip } from '../models/Clip';
 import { Transcript } from '../models/Transcript';
 import { findClipSourceTrack } from '../services/clipSource';
 import { formatState, renderUpToDate, targetsOf } from '../services/clipFormatService';
-import { ASPECTS } from '../utils/platformFormats';
+import { followPlanFor } from '../services/clipFollowPlan';
+import { ASPECTS, FOLLOW_ASPECTS, clipMaxSec } from '../utils/platformFormats';
+import type { CropKey } from '../utils/clipFollow';
 import {
-  CLIP_MAX_SEC, CLIP_MIN_SEC, CONTEXT_SEC,
+  CLIP_MIN_SEC, CONTEXT_SEC,
   effectiveClip, validateCropBias, validateRange, wordsBetween,
 } from '../services/clipAdjustService';
 import { logger } from '../utils/logger';
@@ -33,6 +35,8 @@ export function present(clip: IClip) {
     startSec: now.startSec,
     endSec: now.endSec,
     cropBias: now.cropBias,
+    /** Follow the speaker is wanted (on unless turned off); the review says whether the take can. */
+    follow: now.follow,
     adjusted: now.adjusted,
     /** False when a ready file was cut with older values than the ones shown. */
     renderUpToDate: renderUpToDate(clip),
@@ -41,7 +45,22 @@ export function present(clip: IClip) {
     targets: targetsOf(clip),
     /** Each shape it needs: made yet, and cut with the current values. */
     formats: formatState(clip),
+    /** How far the render in flight is, 0..1; null when none is running or it has not reported yet. */
+    renderProgress: clip.status === 'rendering' && typeof clip.renderProgress === 'number' ? clip.renderProgress : null,
   };
+}
+
+/** Follow the speaker for the review: whether this take can, and the crop keys of each narrow shape (SOURCE seconds). */
+async function followReview(clip: IClip, track: Awaited<ReturnType<typeof findClipSourceTrack>>) {
+  const plan = await followPlanFor(track);
+  const keys: Partial<Record<string, CropKey[]>> = {};
+  const w = track?.width ?? 0;
+  const h = track?.height ?? 0;
+  if (plan.from !== 'none' && w > 0 && h > 0) {
+    // Every narrow shape, so a shape chosen while reviewing previews without a reload.
+    for (const aspect of FOLLOW_ASPECTS) keys[aspect] = plan.keysFor(aspect, w, h);
+  }
+  return { from: plan.from, people: plan.people, available: plan.from !== 'none', keys };
 }
 
 /** Length of the take a clip is cut from; 0 when nothing has measured it. */
@@ -94,7 +113,9 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
         ? { trackId: String(track._id), width: track.width ?? null, height: track.height ?? null, durationSec: track.duration || transcript?.duration || 0 }
         : null,
       words,
-      limits: { minSec: CLIP_MIN_SEC, maxSec: CLIP_MAX_SEC },
+      // 10 min when every chosen platform takes it (YouTube, TikTok, LinkedIn), else 3 min.
+      limits: { minSec: CLIP_MIN_SEC, maxSec: clipMaxSec(targetsOf(clip)) },
+      follow: await followReview(clip, track),
       // The main shape; `clip.formats` lists every shape it is made in.
       output: (() => { const a = ASPECTS[formatState(clip)[0]?.aspect ?? '9:16']; return { aspect: a.id, aspectW: a.w, aspectH: a.h }; })(),
     });
@@ -105,16 +126,17 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
 };
 
 /**
- * PATCH /api/clips/:id/adjust — save the person's start, end and crop position.
- * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }`.
+ * PATCH /api/clips/:id/adjust — save the person's start, end, crop position and Follow the speaker.
+ * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }` and/or `{ follow: boolean }`.
  * A range outside the take or the length limits is refused, not clamped.
  */
 export const adjustClip = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
-    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown };
+    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown; follow?: unknown };
     const hasRange = body.startSec !== undefined || body.endSec !== undefined;
-    if (!hasRange && body.cropBias === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
+    if (!hasRange && body.cropBias === undefined && body.follow === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
+    if (body.follow !== undefined && typeof body.follow !== 'boolean') { res.status(400).json({ success: false, message: 'follow must be true or false' }); return; }
 
     const clip = await Clip.findOne({ _id: req.params.id, userId: req.user!.userId });
     if (!clip) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
@@ -128,9 +150,10 @@ export const adjustClip = async (req: Request, res: Response): Promise<void> => 
       if (!bias.ok) { res.status(400).json({ success: false, message: bias.message }); return; }
       clip.cropBias = bias.cropBias;
     }
+    if (typeof body.follow === 'boolean') clip.follow = body.follow;
     if (hasRange) {
       const track = await findClipSourceTrack(String(clip.recordingId));
-      const range = validateRange(body.startSec, body.endSec, await takeLength(String(clip.recordingId), track?.duration));
+      const range = validateRange(body.startSec, body.endSec, await takeLength(String(clip.recordingId), track?.duration), clipMaxSec(targetsOf(clip)));
       if (!range.ok) { res.status(400).json({ success: false, message: range.message }); return; }
       // Back on the suggestion means "not adjusted": store nothing rather than a copy.
       const same = range.startSec === clip.startSec && range.endSec === clip.endSec;
@@ -145,13 +168,13 @@ export const adjustClip = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
-/** DELETE /api/clips/:id/adjust — back to the suggested start and end, crop to the centre. */
+/** DELETE /api/clips/:id/adjust — back to the suggested start and end, crop to the centre, Follow the speaker to its default. */
 export const resetClipAdjust = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
     const clip = await Clip.findOneAndUpdate(
       { _id: req.params.id, userId: req.user!.userId, status: { $ne: 'rendering' } },
-      { $unset: { adjustedStartSec: '', adjustedEndSec: '', cropBias: '' } },
+      { $unset: { adjustedStartSec: '', adjustedEndSec: '', cropBias: '', follow: '' } },
       { new: true },
     );
     if (!clip) {

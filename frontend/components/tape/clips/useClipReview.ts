@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { Limits, Range, Word } from '@/lib/clips/adjust';
-import type { AspectId, Target } from '@/lib/clips/platformFormats';
+import { DEFAULT_TARGETS, clipMaxSec, type AspectId, type Target } from '@/lib/clips/platformFormats';
+import type { FollowInfo } from '@/lib/clips/follow';
 
 /**
  * One clip in the review sheet: what to play, the words around it, and the
@@ -15,6 +16,10 @@ import type { AspectId, Target } from '@/lib/clips/platformFormats';
 export interface ReviewClip {
   id: string; recordingId: string; title: string; status: string;
   suggested: Range; startSec: number; endSec: number; cropBias: number;
+  /** Follow the speaker is wanted (on unless turned off); `follow` in the review says whether the take can. */
+  follow: boolean;
+  /** How far the render in flight is, 0..1; null when none is running. */
+  renderProgress?: number | null;
   adjusted: boolean; renderUpToDate: boolean;
   /** Where it will be posted, and each shape it is made in (lib/clips/platformFormats). */
   targets: Target[];
@@ -25,9 +30,10 @@ interface ReviewData {
   clip: ReviewClip; source: ReviewSource | null; words: Word[];
   limits: { minSec: number; maxSec: number };
   output: { aspect: string; aspectW: number; aspectH: number };
+  follow: FollowInfo;
 }
 type Reply = { success?: boolean; message?: string; clip?: ReviewClip; kept?: 'all' | 'start' | 'best' };
-type Patch = { startSec?: number; endSec?: number; cropBias?: number };
+type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean };
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const SAVE_DELAY_MS = 450;
@@ -39,6 +45,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   const retry = useCallback(() => setRound((n) => n + 1), []);
   const [range, setRangeState] = useState<Range>({ startSec: 0, endSec: 0 });
   const [bias, setBiasState] = useState(0.5);
+  const [follow, setFollowState] = useState(true);
   const [save, setSave] = useState<SaveState>('idle');
   const [problem, setProblem] = useState('');
   const pending = useRef<Patch | null>(null);
@@ -86,9 +93,11 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       if (!live) return;
       const body = r as Partial<ReviewData> & { success?: boolean };
       if (!body.success || !body.clip || !body.limits || !body.output) { setFailed(true); return; }
-      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output });
+      const follow: FollowInfo = body.follow ?? { from: 'none', people: 0, available: false, keys: {} };
+      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output, follow });
       setRangeState({ startSec: body.clip.startSec, endSec: body.clip.endSec });
       setBiasState(body.clip.cropBias);
+      setFollowState(body.clip.follow !== false);
     });
     // Leaving the clip (next card, closing the sheet) must not drop a change still waiting to be saved.
     return () => { live = false; void send(); };
@@ -96,6 +105,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
 
   const setRange = useCallback((next: Range) => { setRangeState(next); queue({ startSec: next.startSec, endSec: next.endSec }); }, [queue]);
   const setBias = useCallback((next: number) => { setBiasState(next); queue({ cropBias: next }); }, [queue]);
+  const setFollow = useCallback((next: boolean) => { setFollowState(next); queue({ follow: next }); }, [queue]);
 
   /** Back to the suggested start and end, crop to the centre. */
   const reset = useCallback(async () => {
@@ -108,6 +118,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       accept(r.clip);
       setRangeState({ startSec: r.clip.startSec, endSec: r.clip.endSec });
       setBiasState(r.clip.cropBias);
+      setFollowState(r.clip.follow !== false);
       setProblem(''); setSave('saved');
     } else { setProblem(r.message ?? 'Could not reset this clip.'); setSave('error'); }
   }, [clipId, accept]);
@@ -137,6 +148,8 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
     return null;
   }, [clipId, accept, send]);
 
-  const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data?.limits.maxSec ?? 180, takeSec: data?.source?.durationSec ?? 0 };
-  return { data, failed, retry, range, bias, save, problem, limits, setRange, setBias, reset, flush: send, setTargets, trimToFit };
+  // The longest clip follows the platforms chosen (10 min for YouTube, TikTok, LinkedIn; else 3), as the server judges it.
+  const targets = data?.clip.targets?.length ? data.clip.targets : [...DEFAULT_TARGETS];
+  const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data ? clipMaxSec(targets) : 180, takeSec: data?.source?.durationSec ?? 0 };
+  return { data, failed, retry, range, bias, follow, save, problem, limits, setRange, setBias, setFollow, reset, flush: send, setTargets, trimToFit };
 }

@@ -11,7 +11,9 @@ import { ClipPlayer, type ClipPlayerHandle } from './ClipPlayer';
 import { ClipTrim, ClipWords } from './ClipTrim';
 import { useClipReview, type ReviewClip } from './useClipReview';
 import { lengthOf, setEdgeAt, type Edge } from '@/lib/clips/adjust';
-import { ASPECTS, DEFAULT_TARGETS, aspectsOf, safeZoneFor, type AspectId } from '@/lib/clips/platformFormats';
+import { ASPECTS, DEFAULT_TARGETS, FOLLOW_ASPECTS, aspectsOf, safeZoneFor, type AspectId } from '@/lib/clips/platformFormats';
+import { movesWithin, type FollowInfo } from '@/lib/clips/follow';
+import { Switch } from '../settings/parts';
 import { LengthNote, PlatformPicker } from './ClipFormats';
 
 /**
@@ -28,6 +30,11 @@ import { LengthNote, PlatformPicker } from './ClipFormats';
  * Platforms are chosen per clip (ClipFormats, Opus Clip / Riverside Magic
  * Clips): the preview switches between the shapes they need, with a safe-zone
  * guide on vertical ones, and Keep makes one file per shape.
+ *
+ * Follow the speaker (Riverside Magic Clips' and OpusClip's active-speaker
+ * reframe for vertical clips): one switch above the crop, on by default when
+ * the take shows more than one person; while it is on the crop moves by
+ * itself in the preview and the fixed crop controls step aside.
  */
 
 export interface ClipReviewHandle {
@@ -59,6 +66,20 @@ function CropRow({ label, bias, locked, note, canSpread, onBias, onSpread }: { l
       </div>
       {canSpread && <button type="button" disabled={locked} onClick={onSpread} className={`rounded px-1 text-[13px] font-medium underline underline-offset-4 ${FOCUS}`}>Use for every moment in this take</button>}
       <span className="w-full text-[12px] text-[#6B6F76]" role="status">{note || 'Or drag the frame on the picture.'}</span>
+    </div>
+  );
+}
+
+/** Follow the speaker: one switch and a line on what it does here. */
+function FollowRow({ info, on, locked, moves, onFollow }: { info: FollowInfo; on: boolean; locked: boolean; moves: boolean; onFollow: (next: boolean) => void }) {
+  const what = info.from === 'speakers' ? 'The crop moves to whoever is talking.' : 'The crop keeps the people in frame as they move.';
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="clip-follow">
+      <Switch label="Follow the speaker" on={on} onChange={(next) => { if (!locked) onFollow(next); }} />
+      <span className="text-[14px] font-medium">Follow the speaker</span>
+      <span className="w-full text-[12px] text-[#6B6F76]" role="status">
+        {!on ? 'Off: one fixed crop for the whole clip.' : moves ? what : `${what} Nobody else talks in this part, so it holds still.`}
+      </span>
     </div>
   );
 }
@@ -102,6 +123,10 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
   const shapes = aspectsOf(targets);
   const shown = picked && shapes.includes(picked) ? picked : shapes[0] ?? '9:16';
   const aspect = { w: ASPECTS[shown].w, h: ASPECTS[shown].h, label: shown };
+  const follow = r.data.follow;
+  const canFollow = follow.available && FOLLOW_ASPECTS.includes(shown) && canCrop === true;
+  const keys = canFollow && r.follow ? follow.keys[shown] ?? null : null;
+  const moves = Boolean(keys && movesWithin(keys, r.range.startSec, r.range.endSec));
 
   return (
     <div
@@ -114,7 +139,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       }}
     >
       {source
-        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} />
+        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} />
         : <p className="rounded-[14px] bg-[#1B1D21] p-6 text-center text-[14px] text-white/80">This take has no video to play yet.</p>}
       <LengthNote lengthSec={lengthOf(r.range)} targets={targets} locked={Boolean(locked)} onTrim={r.trimToFit} />
       <ClipWords words={words} range={r.range} limits={r.limits} now={now} locked={Boolean(locked)} onRange={r.setRange} onSeek={(sec) => player.current?.playFrom(sec)} />
@@ -126,14 +151,15 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       {(!folded || unfolded) && (
         <>
         <PlatformPicker targets={targets} locked={Boolean(locked)} onTargets={(next) => { void r.setTargets(next); }} />
-        <ClipTrim words={words} range={r.range} limits={r.limits} locked={Boolean(locked)} onRange={r.setRange} suggested={clip.suggested} onReset={() => { void r.reset(); }} canReset={clip.adjusted || r.bias !== 0.5 || r.range.startSec !== clip.suggested.startSec || r.range.endSec !== clip.suggested.endSec} />
-        {canCrop === true && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
+        <ClipTrim words={words} range={r.range} limits={r.limits} locked={Boolean(locked)} onRange={r.setRange} suggested={clip.suggested} onReset={() => { void r.reset(); }} canReset={clip.adjusted || r.bias !== 0.5 || !r.follow || r.range.startSec !== clip.suggested.startSec || r.range.endSec !== clip.suggested.endSec} />
+        {canFollow && <FollowRow info={follow} on={r.follow} locked={Boolean(locked)} moves={moves} onFollow={r.setFollow} />}
+        {canCrop === true && !(canFollow && r.follow) && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
         {canCrop === false && <p className="text-[13px] text-[#4A4E55]">This video is already upright, so nothing is cut from the sides.</p>}
         </>
       )}
       <p className="text-[13px]" role="status" data-testid="clip-save">
         {r.save === 'error' ? <span className="text-[#C42A14]">{r.problem}</span>
-          : locked ? <span className="text-[#4A4E55]">Being made now. You can change it once that finishes.</span>
+          : locked ? <span className="text-[#4A4E55]">Being made now{typeof clip.renderProgress === 'number' ? ` (${Math.round(clip.renderProgress * 100)}%)` : ''}. You can change it once that finishes.</span>
           : <span className="text-[#6B6F76]">{r.save === 'saving' ? 'Saving…' : r.save === 'saved' ? 'Saved' : `Made as ${shapes.join(', ')} on Keep.`}</span>}
       </p>
     </div>

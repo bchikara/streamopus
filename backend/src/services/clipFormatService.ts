@@ -1,7 +1,7 @@
 import type { IClipRender } from '../models/Clip';
 import type { ITranscriptWord } from '../models/Transcript';
 import {
-  ASPECTS, DEFAULT_TARGETS, aspectsOf, isAspect, lengthLimit, trimToFit,
+  ASPECTS, DEFAULT_TARGETS, FOLLOW_ASPECTS, aspectsOf, isAspect, lengthLimit, trimToFit,
   type AspectId, type FitRange, type Target,
 } from '../utils/platformFormats';
 import { effectiveClip, type ClipRangeFields, type EffectiveClip } from './clipAdjustService';
@@ -49,9 +49,16 @@ export function rendersOf(clip: ClipFormatFields): IClipRender[] {
   }];
 }
 
-/** True when this file was cut with the clip's current start, end and crop. */
-export const renderMatches = (r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias'>, cut: EffectiveClip): boolean =>
-  r.startSec === cut.startSec && r.endSec === cut.endSec && r.cropBias === cut.cropBias;
+/**
+ * True when this file was cut with the clip's current start, end, crop and
+ * Follow the speaker setting (wide 16:9 files never follow). A file made
+ * before the setting existed counts as current until the person chooses one.
+ */
+export function renderMatches(r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias' | 'aspect' | 'follow'>, cut: EffectiveClip): boolean {
+  const same = r.startSec === cut.startSec && r.endSec === cut.endSec && r.cropBias === cut.cropBias;
+  if (!same || !isAspect(r.aspect) || !FOLLOW_ASPECTS.includes(r.aspect)) return same;
+  return r.follow === undefined ? !cut.followSet || !cut.follow : r.follow === cut.follow;
+}
 
 /** Each shape the clip needs, and whether its made file is current. */
 export function formatState(clip: ClipFormatFields): Array<{ aspect: AspectId; made: boolean; upToDate: boolean }> {

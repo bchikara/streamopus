@@ -2,9 +2,9 @@ import { Request, Response } from 'express';
 import { Clip } from '../models/Clip';
 import { Transcript, type ITranscriptWord } from '../models/Transcript';
 import { validateRange } from '../services/clipAdjustService';
-import { fitClip } from '../services/clipFormatService';
+import { fitClip, targetsOf } from '../services/clipFormatService';
 import { findClipSourceTrack } from '../services/clipSource';
-import { cleanTargets } from '../utils/platformFormats';
+import { cleanTargets, clipMaxSec } from '../utils/platformFormats';
 import { logger } from '../utils/logger';
 import { present } from './clipAdjustController';
 
@@ -59,7 +59,7 @@ export const fitClipToFormats = async (req: Request, res: Response): Promise<voi
     const fit = fitClip(clip, transcript?.words ?? [], takeSec);
     if (fit.kept === 'all') { res.json({ success: true, kept: 'all', clip: present(clip) }); return; }
 
-    const range = validateRange(fit.range.startSec, fit.range.endSec, takeSec);
+    const range = validateRange(fit.range.startSec, fit.range.endSec, takeSec, clipMaxSec(targetsOf(clip)));
     if (!range.ok) { res.status(400).json({ success: false, message: range.message }); return; }
     const same = range.startSec === clip.startSec && range.endSec === clip.endSec;
     clip.adjustedStartSec = same ? undefined : range.startSec;
