@@ -39,6 +39,11 @@ async function pickScene(page: Page, name: string): Promise<void> {
   await page.getByRole('region', { name: 'Scenes' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
 }
 
+/** The studio opens on People; the stream's design is one click away. */
+async function streamView(page: Page): Promise<void> {
+  await page.getByRole('radiogroup', { name: 'Stage shows' }).getByRole('radio', { name: 'Stream view' }).click({ timeout: 60_000 });
+}
+
 test.beforeEach(() => resetSession());
 test.afterAll(() => resetSession());
 
@@ -50,11 +55,13 @@ test('scene switches by host and by producer reach the other side and the stream
     const setupId = await makeSetup(host, 'E2E scene sync', [scene('one', 'Opening', 'SCENE ONE'), scene('two', 'Interview', 'SCENE TWO')]);
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${setupId}"),sceneId:"one"}}})`);
     await hostEntersStudio(host);
+    await streamView(host);
     await expect(label(host)).toContainText('SCENE ONE', { timeout: 60_000 });
 
     const pctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, storageState: SIGNED_OUT });
     const producer = await pctx.newPage();
     await joinAs(producer, producerLink(), 'Sync Producer');
+    await streamView(producer);
     await expect(label(producer)).toContainText('SCENE ONE', { timeout: 60_000 });
 
     const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });

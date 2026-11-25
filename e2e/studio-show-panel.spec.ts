@@ -35,6 +35,11 @@ const bearer = async (page: Page): Promise<Record<string, string>> => {
   return t ? { Authorization: `Bearer ${t}` } : {};
 };
 
+/** The studio opens on People; the stream's design is one click away. */
+async function streamView(page: Page): Promise<void> {
+  await page.getByRole('radiogroup', { name: 'Stage shows' }).getByRole('radio', { name: 'Stream view' }).click({ timeout: 60_000 });
+}
+
 test.beforeEach(() => resetSession());
 test.afterAll(() => resetSession());
 
@@ -51,6 +56,7 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     const savedBefore = JSON.stringify(layersOf(setupId, 'show1'));
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${setupId}"),sceneId:"show1"}}})`);
     await hostEntersStudio(host);
+    await streamView(host);
     const program = host.locator('[data-layer="logo"]').filter({ visible: true }).first().locator('xpath=ancestor::div[contains(@class,"aspect-video")][1]');
     await expect(program.locator('[data-layer="logo"]')).toContainText('CUE LIVE', { timeout: 60_000 });
 
@@ -80,6 +86,7 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     const pctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: SIGNED_OUT });
     const producer = await pctx.newPage();
     await joinAs(producer, producerLink(), 'Show Producer');
+    await streamView(producer);
     await producer.getByRole('tab', { name: 'Show' }).click();
     const ppanel = producer.getByRole('complementary').filter({ has: producer.getByRole('heading', { name: 'Show' }) });
     const fire = ppanel.getByRole('button', { name: 'Fire' });

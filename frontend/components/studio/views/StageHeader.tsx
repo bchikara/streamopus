@@ -36,9 +36,10 @@ export function StageHeader({ sceneName, onStageCount, view, onView, pending, ta
     <div className="flex flex-wrap items-center gap-2 px-1 pb-2.5">
       {sceneName ? (
         <div role="radiogroup" aria-label="Stage shows" className="flex gap-0.5 rounded-full border-[1.5px] border-black bg-white p-0.5">
-          {([['program', 'Program'], ['people', 'People']] as const).map(([v, label]) => (
+          {/* People first and by default: whoever joins sees the faces in the call; the stream's design view is one click away (owner, 2026-11-24). */}
+          {([['people', 'People'], ['program', 'Stream view']] as const).map(([v, label]) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => onView(v)}
-              title={v === 'program' ? 'What viewers see: the on-air scene' : 'Everyone on stage as tiles, to manage people'} className={SEG}>{label}</button>
+              title={v === 'program' ? 'What viewers of the stream see: the on-air scene with its design' : 'Everyone in the call as tiles'} className={SEG}>{label}</button>
           ))}
         </div>
       ) : (

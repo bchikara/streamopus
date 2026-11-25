@@ -97,7 +97,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // Hide-self-view (Jitsi #8477, 25 reactions: a top 'Zoom fatigue' fix). You stay on stage for everyone else.
   const [selfViewHidden, setSelfViewHidden] = useState(false);
   // Program (the on-air scene, as viewers see it) or People (the plain grid).
-  const [stageView, setStageView] = useState<StageView>('program');
+  const [stageView, setStageView] = useState<StageView>('people');
   const session = useHostSession(sessionId, role);
   const {
     user, isJoined, error, joinRequests,
