@@ -47,6 +47,8 @@ export interface StitchedTake {
   /** The picture's size (every segment is fitted to the first one's), when there is a picture. */
   width?: number;
   height?: number;
+  /** Stretches holding real media, on the take's clock (holes filled with black and silence are left out). */
+  covered: Array<{ fromSec: number; toSec: number }>;
 }
 
 /**
@@ -228,6 +230,17 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   return { outputPath, mimeType: hasVideo ? 'video/mp4' : 'audio/mp4' };
 }
 
+/** Where each segment sits in the output, after the filled hole before it. */
+export function coveredSpans(durations: number[], gaps: number[]): Array<{ fromSec: number; toSec: number }> {
+  let at = 0;
+  return durations.map((d, i) => {
+    at += gaps[i] ?? 0;
+    const span = { fromSec: Math.round(at * 1000) / 1000, toSec: Math.round((at + d) * 1000) / 1000 };
+    at += d;
+    return span;
+  });
+}
+
 /** Rejects an output that lost a segment's worth of media while exiting 0. */
 export function assertDurationMatches(outputSec: number, inputSec: number): void {
   const tolerance = Math.max(DURATION_TOLERANCE_SEC, inputSec * DURATION_TOLERANCE_RATIO);
@@ -286,7 +299,8 @@ export async function stitchTakeSegments(segmentPaths: string[], startsMs?: numb
     logger.info('Take stitched', { segments: probes.length, mode, inputSec, gapSec, durationSec, size });
     const hasAudio = probes.some((p) => !!p.audio);
     const picture = soundOnly ? undefined : probes.find((p) => p.video)?.video;
-    return { outputPath, durationSec, size, mimeType, mode, segmentCount: probes.length, hasAudio, ...(picture ? { width: picture.width, height: picture.height } : {}) };
+    const covered = coveredSpans(probes.map((p) => p.durationSec), mode === 'copy' ? [] : gaps);
+    return { outputPath, durationSec, size, mimeType, mode, segmentCount: probes.length, hasAudio, covered, ...(picture ? { width: picture.width, height: picture.height } : {}) };
   } catch (error) {
     fs.rmSync(workDir, { recursive: true, force: true });
     throw error;

@@ -67,6 +67,7 @@ import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
 import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
+import './queues/backupCopyQueue';
 import './queues/mediaPrepareQueue';
 import './queues/multitrackSyncQueue';
 import { startExportRecovery } from './queues/editExportQueue';

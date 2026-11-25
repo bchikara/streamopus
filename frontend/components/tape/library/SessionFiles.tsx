@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react';
 import { BTN_SECONDARY, LIST_CARD } from '../ui';
 import { SafetyNote } from './SafetyNote';
+import { BackupNote } from './BackupNote';
 import { downloadUrl, length, type FileTrack, type SessionTake } from './data';
 
 /**
@@ -37,6 +38,7 @@ export function SessionFiles({ takes }: { takes: SessionTake[] }) {
             Take {n + 1}
             <span className="text-[14px] font-normal text-[#6B6F76]">{new Date(take.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · {length(take.duration)}{take.audioOnly ? ' · Audio only' : ''}</span>
           </h3>
+          <BackupNote used={take.backupUsed} />
           {take.tracks.length === 0 ? <p className="text-[15px] text-[#6B6F76]">No tracks in this take.</p> : (
             <ul className={LIST_CARD}>
               {take.tracks.map((t) => (

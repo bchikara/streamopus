@@ -104,6 +104,8 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/tile-photo.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/take-stitch.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/take-gaps.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/backupCopy/__checks__/backup-plan.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/backupCopy/__checks__/backup-egress.check.ts']],
   ['backend', 'node', ['src/services/__checks__/clip-render.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/clip-formats-render.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/clip-follow-render.check.mjs']],

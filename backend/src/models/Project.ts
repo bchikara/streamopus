@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import type { IMultitrack } from './Multitrack';
+import type { RecordingBackupCopy } from '../types/backupCopy';
 
 export interface ITrack {
   id: string;
@@ -114,6 +115,8 @@ export interface IRecording extends Document {
   recordingEndedAt?: Date;
   /** Where the host paused the take, on its finished timeline (utils/takePauses.ts); the paused stretch is not in it. */
   pauses?: Array<{ atSec: number; durationSec: number }>;
+  /** The server's backup copy of each person (services/backupCopy/). */
+  backupCopy?: RecordingBackupCopy;
 
   createdAt: Date;
   updatedAt: Date;
@@ -371,12 +374,9 @@ const RecordingSchema = new Schema<IRecording>(
       type: Schema.Types.ObjectId,
       ref: 'ProcessingJob',
     },
-    recordingStartedAt: {
-      type: Date,
-    },
-    recordingEndedAt: {
-      type: Date,
-    },
+    recordingStartedAt: { type: Date },
+    recordingEndedAt: { type: Date },
+    backupCopy: { type: Schema.Types.Mixed, default: undefined },
     pauses: { type: [{ _id: false, atSec: Number, durationSec: Number }], default: undefined },
   },
   {
