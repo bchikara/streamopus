@@ -101,6 +101,11 @@ export interface EditDoc {
   zooms?: EditZoom[];
   /** Multicam switches anchored to SOURCE time (lib/edit/angles.ts); absent when there are none. */
   angles?: EditAngle[];
+  /**
+   * Per camera file (its track id): seconds its picture plays later than recorded, from Sync by sound or a
+   * nudge (lib/edit/angleSync.ts; backend utils/camOffsets.ts). Absent when none, so an old edit is unchanged.
+   */
+  camOffsets?: Record<string, number>;
   /** Transitions at cuts (lib/edit/transitions.ts), one per clip they lead into; absent when there are none. */
   transitions?: EditTransition[];
   /** What Add and Apply to all use, when the user chose one (else a 0.5 s cross dissolve). */

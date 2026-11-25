@@ -87,12 +87,12 @@ export class TransitionDriver {
       if (inA) {
         const d = this.deckFor(c, w, 'a', before);
         if (d) c.level(d, g.a);
-        if (d && both && !before) this.drive(c, d, Math.min(w.aEnd + (t - w.at), w.aLimit) - c.spec.offset, w.aEnd + (t - w.at) > w.aLimit, running, rate);
+        if (d && both && !before) this.drive(c, d, Math.min(w.aEnd + (t - w.at), w.aLimit) - c.spec.offset - c.shift, w.aEnd + (t - w.at) > w.aLimit, running, rate);
       }
       if (inB) {
         const d = this.deckFor(c, w, 'b', before);
         if (d) c.level(d, g.b);
-        if (d && both && before) this.drive(c, d, Math.max(w.bStart - (w.at - t), w.bLimit) - c.spec.offset, w.bStart - (w.at - t) < w.bLimit, running && rate > 0, rate);
+        if (d && both && before) this.drive(c, d, Math.max(w.bStart - (w.at - t), w.bLimit) - c.spec.offset - c.shift, w.bStart - (w.at - t) < w.bLimit, running && rate > 0, rate);
       }
     }
   }

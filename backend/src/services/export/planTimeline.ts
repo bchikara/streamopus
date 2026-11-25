@@ -11,6 +11,7 @@ import { audioJoins, framedTransitions, withTransitions, type AudioJoin, type Tr
 import { editedLength, isFreeze, sameRun, type ClipTiming } from '../../utils/clipTime';
 import { isPlain, sameTiming, srcAtFrame, timingKeys, timingOfClip, type Timing } from './timing';
 import { shotAt, sortedAngles, type EditAngle } from '../../utils/angles';
+import { camOffsetOf } from '../../utils/camOffsets';
 
 /**
  * The first half of the export planner: an EditDoc and the take it edits
@@ -54,6 +55,7 @@ export interface Tile {
   /** Keyframes on the tile (utils/tileKeys.ts, drawn by tileMotion.ts); absent when there are none. */ keys?: OverlayKey[];
   /** An image clip's picture (stillGraph.ts): drawn from `trackId` with its framing of each frame. */ image?: StillTile;
   /** A removed background's files (backgroundMasks.ts), set just before the chunk is drawn. */ bgFiles?: BackgroundFiles;
+  /** A camera moved by Sync by sound or a nudge (utils/camOffsets.ts): its file is read this many seconds earlier. */ shift?: number;
 }
 /**
  * A stretch of the edit that plays one stretch of one source under one layout. `srcStart` is on the
@@ -276,6 +278,15 @@ const onCams = (seats: PlanSeat[], cams: ReadonlyMap<string, string>): PlanSeat[
   return cam && cam !== s.trackId ? { ...s, trackId: cam } : s;
 }));
 
+/** Each camera tile with its sync offset (utils/camOffsets.ts); a shared screen never moves. */
+export function shifted(tiles: Tile[], doc: Pick<EditDoc, 'camOffsets'>): Tile[] {
+  if (!doc.camOffsets) return tiles;
+  return tiles.map((t) => {
+    const shift = t.kind === 'camera' ? camOffsetOf(doc, t.trackId) : 0;
+    return shift ? { ...t, shift } : t;
+  });
+}
+
 /** A run split wherever the layout or the camera changes inside it. */
 function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: Canvas, fps: number, owners: ReadonlyMap<string, string> = new Map()): Segment[] {
   const marks = viewMarks(doc, cut, fps);
@@ -288,7 +299,7 @@ function segmentsOfCut(doc: EditDoc, cut: AudioCut, seats: PlanSeat[], canvas: C
       frames: (starts[i + 1] ?? cut.frames) - at,
       srcStart: srcAtFrame(cut, at, fps),
       offset: cut.offset,
-      tiles: tilesFor(onCams(seats, view.cams), view.layout, doc.format, canvas),
+      tiles: shifted(tilesFor(onCams(seats, view.cams), view.layout, doc.format, canvas), doc),
       ...timingKeys(cut),
     };
   });
