@@ -121,11 +121,6 @@ export function sourceAt(sources: ReadonlyArray<PlanSource>, t: number): PlanSou
   return hit;
 }
 
-/** 4K is offered when someone on the canvas was recorded at 1440p or more. */
-export function allows4k(sources: SourcesIn): boolean {
-  return asSources(sources).some((src) => src.people.some((p) => [p.video, p.screen].some((m) => Math.min(m?.width ?? 0, m?.height ?? 0) >= 1440)));
-}
-
 const hidden = (doc: EditDoc, id: string) => doc.people[id]?.hidden === true;
 
 /** Who is on the canvas, in the preview's order: every person not hidden as their camera (or a plain tile when they have no picture), then any screen they shared. */

@@ -84,7 +84,7 @@ export const isFiltered = (p: EditListParams): boolean => Boolean(p.q.trim() || 
 
 export const percent = (progress: number): number => Math.min(100, Math.max(0, Math.round(progress * 100)));
 
-const KIND_WORD: Record<ExportKind, string> = { video: 'Video', audio: 'Audio', tracks: 'Separate tracks', still: 'Still', gif: 'GIF' };
+const KIND_WORD: Record<ExportKind, string> = { video: 'Video', audio: 'Audio', tracks: 'Separate tracks', still: 'Still', gif: 'GIF', timeline: 'Timeline' };
 
 /** What was exported last, in a few words: "Video 1080p", "Audio MP3". */
 export function exportName(last: Pick<LastExport, 'kind' | 'format' | 'resolution'>): string {

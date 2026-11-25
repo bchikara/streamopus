@@ -41,8 +41,8 @@ export const allowsHighRate = (source: number | null): boolean => (source ?? 0) 
 
 /** Captions as files: `sidecar` writes SRT and VTT next to the file, `track` a subtitle track inside the MP4. `cues`: the editor's, EDITED seconds of the whole edit. */
 export interface SubtitleOptions { cues: FileCue[]; sidecar: boolean; track: boolean; language?: string }
-export interface ExportOptions { fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; chapters?: boolean; preset?: string; subtitles?: SubtitleOptions }
-type Kind = 'video' | 'audio' | 'tracks' | 'still' | 'gif';
+export interface ExportOptions { /** A timeline export copies the original media into it. */ withMedia?: boolean; fps?: number; range?: { from: number; to: number }; at?: number; gifWidth?: number; chapters?: boolean; preset?: string; subtitles?: SubtitleOptions }
+type Kind = 'video' | 'audio' | 'tracks' | 'still' | 'gif' | 'timeline';
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -96,7 +96,8 @@ export function exportOptions(body: Record<string, unknown>, kind: Kind, lengthS
     if (!(GIF_WIDTHS as readonly unknown[]).includes(width)) return 'Choose a GIF width of 320, 480 or 640 pixels.';
     out.gifWidth = width as number;
   }
-  if (body.chapters === true && (kind === 'video' || (kind === 'audio' && audioFormat !== 'wav'))) out.chapters = true;
+  if (kind === 'timeline' && body.withMedia === true) out.withMedia = true;
+  if (body.chapters === true && (kind === 'video' || kind === 'timeline' || (kind === 'audio' && audioFormat !== 'wav'))) out.chapters = true;
   if (typeof body.preset === 'string' && (PRESETS as readonly string[]).includes(body.preset)) out.preset = body.preset;
   const subtitles = subtitlesOf(body.subtitles, kind);
   if (typeof subtitles === 'string') return subtitles;
@@ -124,6 +125,6 @@ function subtitlesOf(raw: unknown, kind: Kind): SubtitleOptions | null | string 
 
 /** What makes two requests the same export (the controller's activeKey): two different ones may run side by side. */
 export function optionsKey(o: ExportOptions): string {
-  const key = [o.fps ?? '', o.range ? `${o.range.from}-${o.range.to}` : '', o.at ?? '', o.gifWidth ?? '', o.chapters ? 'ch' : ''].join(':');
+  const key = [...(o.withMedia ? ['m'] : []), o.fps ?? '', o.range ? `${o.range.from}-${o.range.to}` : '', o.at ?? '', o.gifWidth ?? '', o.chapters ? 'ch' : ''].join(':');
   return o.subtitles ? `${key}:cc${o.subtitles.sidecar ? 'f' : ''}${o.subtitles.track ? 't' : ''}` : key;
 }

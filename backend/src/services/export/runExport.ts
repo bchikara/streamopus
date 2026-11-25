@@ -7,6 +7,8 @@ import { addedSources } from '../editSources';
 import type { EditDoc } from '../../utils/editSchema';
 import { logger } from '../../utils/logger';
 import { audioJob, gifJob, stillJob, tracksJob, videoJob, type JobEnv, type JobResult, type LocalFile } from './exportJobs';
+import { timelineJob } from './timelineJob';
+import { fillPictureSizes } from './trackSizes';
 import { claimExport, endExport, registerRun, removeWorkDir, saveProgress, unregisterRun, workDirOf, type ExportRow } from './exportStore';
 import { CancelledError, killLeftovers } from './ffmpegRun';
 import { ExportError } from './inputs';
@@ -77,8 +79,11 @@ async function loadJob(row: ExportRow, workDir: string, signal: AbortSignal, rep
   // Added sources are checked again against the take's show (one may have been deleted or moved since).
   const added = await addedSources(doc, recording);
   if (added.length < (doc.sources?.length ?? 0)) throw new ExportError(ADDED_GONE);
+  const sources = planSources(source, added);
+  // 4K is checked against every picture's size; takes recorded in Cue get theirs read from the file once (trackSizes.ts).
+  if (row.resolution === '4k') await fillPictureSizes(sources, doc);
   return {
-    doc: { ...doc, people: doc.people ?? {} }, source, sources: planSources(source, added), name: row.name, workDir, signal, report,
+    doc: { ...doc, people: doc.people ?? {} }, source, sources, name: row.name, workDir, signal, report,
     resolution: (row.resolution ?? '1080p') as Resolution, audioFormat: (['wav', 'mp3', 'm4a'].includes(row.format) ? row.format : 'mp3') as AudioFormat,
     userId: String(row.userId), ...optionsOf(row),
   };
@@ -90,13 +95,14 @@ function optionsOf(row: ExportRow): Partial<JobEnv> {
     ...(row.fps ? { fps: row.fps } : {}),
     ...(row.range ? { range: { from: row.range.from, to: row.range.to } } : {}),
     ...(typeof row.at === 'number' ? { at: row.at } : {}),
+    ...(row.kind === 'timeline' ? { timelineFormat: row.format === 'xml' ? 'xml' as const : 'fcpxml' as const, withMedia: row.withMedia === true } : {}),
     ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}),
     ...(row.takeChapters?.length ? { chapters: row.takeChapters.map((c) => ({ startSec: c.startSec, title: c.title })) } : {}),
     ...(row.subtitles && row.subtitleCues?.length ? { subtitles: { cues: row.subtitleCues.map((c) => ({ start: c.start, end: c.end, text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) })), sidecar: Boolean(row.subtitles.sidecar), track: Boolean(row.subtitles.track), ...(row.subtitles.language ? { language: row.subtitles.language } : {}) } } : {}),
   };
 }
 
-const JOBS: Record<string, (e: JobEnv) => Promise<JobResult>> = { audio: audioJob, tracks: tracksJob, still: stillJob, gif: gifJob, video: videoJob };
+const JOBS: Record<string, (e: JobEnv) => Promise<JobResult>> = { audio: audioJob, tracks: tracksJob, still: stillJob, gif: gifJob, video: videoJob, timeline: timelineJob };
 
 async function store(row: ExportRow, files: LocalFile[], signal: AbortSignal, report: (f: number) => void, uploaded: string[]) {
   const total = files.reduce((sum, f) => sum + fs.statSync(f.path).size, 0);

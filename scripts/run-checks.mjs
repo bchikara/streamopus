@@ -134,6 +134,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/clip-time.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-range.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-subtitles.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-timeline.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-4k.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-options-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-transitions.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/cleanSound/__checks__/clean-chain.check.ts']],

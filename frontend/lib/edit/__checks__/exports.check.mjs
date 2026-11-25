@@ -20,7 +20,9 @@ t('video is offered on a take with cameras', X.videoOffer(VIDEO, doc()).ok);
 t('video is not offered on a sound-only take, with the reason', !X.videoOffer(SOUND, doc()).ok && /sound only/.test(X.videoOffer(SOUND, doc()).why));
 t('video is not offered when everyone on camera is hidden', !X.videoOffer(VIDEO, doc({ people: { a: { hidden: true }, b: { hidden: true } } })).ok);
 t('video is offered with one of two hidden', X.videoOffer(VIDEO, doc({ people: { a: { hidden: true } } })).ok);
-t('4K needs a 1440p source', !X.offers4k(VIDEO) && X.offers4k({ audioOnly: false, people: [{ ...A, video: cam(2560, 1440) }] }) && X.offers4k({ audioOnly: false, people: [{ ...A, screen: cam(3840, 2160) }] }));
+t('4K needs every picture at 1440p', !X.offers4k(VIDEO) && X.offers4k({ audioOnly: false, people: [{ ...A, video: cam(2560, 1440) }] }) && !X.offers4k({ audioOnly: false, people: [{ ...A, screen: cam(3840, 2160) }] }) && X.offers4k({ audioOnly: false, people: [{ ...A, video: cam(3840, 2160), screen: cam(2560, 1600) }] }));
+t('4K: a soft camera of a hidden person does not count; an angle does', X.offers4k({ audioOnly: false, people: [{ ...A, video: cam(3840, 2160) }, B] }, doc({ people: { b: { hidden: true } } })) && !X.offers4k({ audioOnly: false, people: [{ ...A, video: cam(3840, 2160), angles: [cam(1920, 1080)] }] }));
+t('4K: sound only is never 4K', !X.offers4k({ audioOnly: true, people: [{ id: 'a', name: 'Ada', audio: {} }] }));
 t('4K: a tall 1080 x 1920 phone camera is not enough', !X.offers4k({ audioOnly: false, people: [{ ...A, video: cam(1080, 1920) }] }));
 t('canvas in words', X.canvasText('landscape', '720p') === 'Landscape 16:9, 1280 × 720' && X.canvasText('portrait', '1080p') === 'Portrait 9:16, 1080 × 1920' && X.canvasText('square', '4k') === 'Square 1:1, 2160 × 2160');
 
@@ -65,6 +67,9 @@ t('percent is held to 0..100', X.percent(1.4) === 100 && X.percent(-1) === 0 && 
 t('earlier version, no fingerprints (older exports): a finished export older than the saved edit', X.isStale(row({ status: 'ready', rev: 3 }), { rev: 5, docHash: 'h2' }) && !X.isStale(row({ status: 'ready', rev: 5 }), { rev: 5, docHash: 'h2' }) && !X.isStale(row({ status: 'ready', rev: 3 }), null) && !X.isStale(row({ status: 'error', rev: 3 }), { rev: 5, docHash: 'h2' }));
 t('earlier version: a rename (newer rev, same document) does not count', !X.isStale(row({ status: 'ready', rev: 3, docHash: 'h1' }), { rev: 9, docHash: 'h1' }));
 t('earlier version: a changed document counts, and undoing back to it does not', X.isStale(row({ status: 'ready', rev: 3, docHash: 'h1' }), { rev: 4, docHash: 'h2' }) && !X.isStale(row({ status: 'ready', rev: 3, docHash: 'h1' }), { rev: 5, docHash: 'h1' }));
+t('timeline in words', X.settingsText(row({ kind: 'timeline', format: 'fcpxml', resolution: undefined })) === 'Timeline · FCPXML' && X.settingsText(row({ kind: 'timeline', format: 'xml', resolution: undefined })) === 'Timeline · Premiere XML');
+t('timeline body: the editor, media copied only when asked, chapters', JSON.stringify(X.bodyOf({ kind: 'timeline', resolution: '1080p', audioFormat: 'mp3', timelineFormat: 'xml' })) === '{"kind":"timeline","timelineFormat":"xml"}' && JSON.stringify(X.bodyOf({ kind: 'timeline', resolution: '1080p', audioFormat: 'mp3', withMedia: true, chapters: true })) === '{"kind":"timeline","timelineFormat":"fcpxml","withMedia":true,"chapters":true}');
+t('timeline: export again keeps the editor and the media choice', JSON.stringify(X.bodyOf(X.choiceOf(row({ kind: 'timeline', format: 'xml', resolution: undefined, withMedia: true })))) === '{"kind":"timeline","timelineFormat":"xml","withMedia":true}');
 t('export again keeps the settings', JSON.stringify(X.bodyOf(X.choiceOf(row()))) === '{"kind":"video","resolution":"720p"}' && JSON.stringify(X.bodyOf(X.choiceOf(row({ kind: 'audio', format: 'wav', resolution: undefined })))) === '{"kind":"audio","audioFormat":"wav"}' && JSON.stringify(X.bodyOf(X.choiceOf(row({ kind: 'tracks' })))) === '{"kind":"tracks"}');
 
 // Not started

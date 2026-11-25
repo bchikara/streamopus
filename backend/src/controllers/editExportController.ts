@@ -6,12 +6,15 @@ import { enqueueExport } from '../queues/editExportQueue';
 import { buildEditSource, ownedRecording } from '../services/editSource';
 import { addedSources, sanitizeForTake } from '../services/editSources';
 import { ACTIVE_STATUSES, cancelExport, MAX_ACTIVE_PER_USER, purgeExports, statusOf, viewOf, type ExportRow } from '../services/export/exportStore';
-import { allows4k, planSources, seatsOf, type PlanSource } from '../services/export/planTimeline';
+import { planSources, seatsOf, type PlanSource } from '../services/export/planTimeline';
+import { fourKGate } from '../services/export/fourK';
+import { fillPictureSizes } from '../services/export/trackSizes';
 import { exportOptions, optionsKey, sourceRate, type ExportOptions } from '../services/export/exportOptions';
 import { ChapterSet } from '../models/Chapter';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
+import type { EditDoc } from '../utils/editSchema';
 
 /**
  * The editor's exports over REST (owner only): start one, follow it, download
@@ -19,7 +22,8 @@ import { logger } from '../utils/logger';
  * Anything that is not the caller's answers 404, so ids cannot be probed.
  */
 
-const KINDS = ['video', 'audio', 'tracks', 'still', 'gif'] as const;
+const KINDS = ['video', 'audio', 'tracks', 'still', 'gif', 'timeline'] as const;
+const TIMELINE_FORMATS = ['fcpxml', 'xml'] as const;
 const RESOLUTIONS = ['720p', '1080p', '4k'] as const;
 const AUDIO_FORMATS = ['wav', 'mp3', 'm4a'] as const;
 const LINK_SEC = 3600;
@@ -47,7 +51,7 @@ async function ownedExport(id: unknown, userId: string, withDoc = false): Promis
   return (await Project.exists({ _id: row.projectId, userId })) ? row : null;
 }
 
-interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'wav' | 'mp3' | 'm4a' | 'png' | 'gif' }
+interface Asked { kind: Kind; resolution?: string; format: 'mp4' | 'wav' | 'mp3' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml' }
 
 /** What the body asks for, or the reason it cannot be used. */
 function asked(body: Record<string, unknown>): Asked | string {
@@ -58,6 +62,10 @@ function asked(body: Record<string, unknown>): Asked | string {
     return resolution ? { kind, resolution, format: kind === 'still' ? 'png' : 'mp4' } : 'Choose 720p, 1080p or 4K.';
   }
   if (kind === 'gif') return { kind, format: 'gif' };
+  if (kind === 'timeline') {
+    const format = body.timelineFormat === undefined ? 'fcpxml' : oneOf(body.timelineFormat, TIMELINE_FORMATS);
+    return format ? { kind, format } : 'Choose FCPXML (Final Cut Pro, DaVinci Resolve) or XML (Premiere Pro).';
+  }
   if (kind === 'audio') {
     const format = body.audioFormat === undefined ? 'mp3' : oneOf(body.audioFormat, AUDIO_FORMATS);
     return format ? { kind, format } : 'Choose WAV, MP3 or M4A.';
@@ -88,7 +96,8 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
     if (want.kind === 'video' || want.kind === 'still' || want.kind === 'gif') {
       if (!sources.some((src) => src.still || seatsOf(src, clean.doc).some((s) => s.trackId))) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
-      if (want.resolution === '4k' && !allows4k(sources)) { res.status(409).json({ success: false, message: 'These recordings are not sharp enough for 4K. Choose 1080p.' }); return; }
+      const sharp = want.resolution === '4k' ? await sharpness(sources, clean.doc) : null;
+      if (sharp && !sharp.ok) { res.status(409).json({ success: false, message: sharp.why }); return; }
     }
     const options = optionsFor(req.body ?? {}, want, clean.doc.clips, sources);
     if (typeof options === 'string') { res.status(400).json({ success: false, message: options }); return; }
@@ -106,6 +115,32 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
   } catch (error) {
     logger.error('createExport failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not start the export' });
+  }
+};
+
+/** 4K or why not, after reading the sizes of pictures that have none stored (takes recorded in Cue). */
+async function sharpness(sources: PlanSource[], doc: EditDoc) {
+  await fillPictureSizes(sources, doc);
+  return fourKGate(sources, doc);
+}
+
+/**
+ * GET /api/edits/:id/exports/sharpness: whether the saved edit can be exported in 4K, with the reason when not
+ * (`{ fourK: { ok, why? } }`). Reads and keeps picture sizes not known yet, so the export sheet asks it once when opened.
+ */
+export const getExportSharpness = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = userIdOf(req);
+    const edit = await ownedEdit(req.params.id, userId);
+    const recording = edit && await ownedRecording(String(edit.recordingId), userId);
+    if (!edit || !recording) { notFound(res); return; }
+    const clean = await sanitizeForTake(edit.timeline, recording);
+    if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
+    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+    res.json({ success: true, fourK: await sharpness(sources, clean.doc) });
+  } catch (error) {
+    logger.error('getExportSharpness failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not check the picture sizes' });
   }
 };
 
@@ -135,7 +170,7 @@ async function insertExport(userId: string, edit: EditLean, doc: unknown, want: 
       projectId: edit.projectId, editId: edit._id, recordingId: edit.recordingId, userId, name: edit.name, format: want.format,
       ...(want.resolution ? { resolution: want.resolution } : {}), status: 'queued', kind: want.kind, rev: edit.rev ?? 1, doc, docHash: storedHash(edit), progress: 0, activeKey,
       ...(o.fps ? { fps: o.fps } : {}), ...(o.range ? { range: o.range } : {}), ...(o.at !== undefined ? { at: o.at } : {}), ...(o.gifWidth ? { gifWidth: o.gifWidth } : {}),
-      ...(o.preset ? { preset: o.preset } : {}), ...(takeChapters.length ? { takeChapters } : {}),
+      ...(o.preset ? { preset: o.preset } : {}), ...(o.withMedia ? { withMedia: true } : {}), ...(takeChapters.length ? { takeChapters } : {}),
       ...(o.subtitles ? { subtitles: { sidecar: o.subtitles.sidecar, track: o.subtitles.track, ...(o.subtitles.language ? { language: o.subtitles.language } : {}) }, subtitleCues: o.subtitles.cues } : {}),
     });
     try {

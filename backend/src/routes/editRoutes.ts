@@ -1,7 +1,7 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { editorLimiter } from '../middleware/rateLimit';
-import { createExport, listExports } from '../controllers/editExportController';
+import { createExport, getExportSharpness, listExports } from '../controllers/editExportController';
 import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, listEdits, saveEdit } from '../controllers/editController';
 import { getEditCleanup, getEditShots } from '../controllers/editCleanupController';
 import { listAllEdits } from '../controllers/editLibraryController';
@@ -26,6 +26,7 @@ router.post('/:id/duplicate', duplicateEdit);
 router.delete('/:id', deleteEdit);
 router.post('/:id/exports', createExport);
 router.get('/:id/exports', listExports);
+router.get('/:id/exports/sharpness', getExportSharpness);
 router.get('/:id/versions', listVersions);
 router.post('/:id/versions', editBodyLimit, createVersion);
 router.get('/:id/versions/:vid', getVersion);
