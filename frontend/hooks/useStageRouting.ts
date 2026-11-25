@@ -1,7 +1,7 @@
 import { useCallback, useEffect, type MutableRefObject } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
-import { canHear, canSee, type StageState } from '@/lib/studio/routing';
+import { canHear, canSee, type StageState, type Talkback } from '@/lib/studio/routing';
 import { stageStore, type GuestStatus } from '@/lib/studio/stageStore';
 
 /**
@@ -34,11 +34,14 @@ export function useStageRouting(options: {
     const onState = (state: StageState) => stageStore.setState(state);
     const onStatus = ({ userId, status, at }: { userId: string; status: Omit<GuestStatus, 'at'>; at: number }) => stageStore.setStatus(userId, { ...status, at });
     const onStageError = ({ message }: { message: string }) => onError(message);
+    const onTalkback = ({ sessionId, talkback }: { sessionId: string; talkback: Talkback[] }) => stageStore.setTalkback(sessionId, talkback);
     socket.on('stage-state', onState);
+    socket.on('talkback-state', onTalkback);
     socket.on('backstage-status', onStatus);
     socket.on('stage-error', onStageError);
     return () => {
       socket.off('stage-state', onState);
+      socket.off('talkback-state', onTalkback);
       socket.off('backstage-status', onStatus);
       socket.off('stage-error', onStageError);
     };

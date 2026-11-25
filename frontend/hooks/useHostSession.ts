@@ -119,7 +119,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
         await withTimeout(
           // Camera and mic as the person left them in the green room (it used to always open both).
-          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role, { isCameraOn: mediaSettingsRef.current.cameraEnabled !== false, isMicOn: mediaSettingsRef.current.microphoneEnabled !== false }),
+          // Producers publish no camera, and their mic only as a muted push-to-talk track (components/studio/producer/useTalkback.ts).
+          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role, role === 'producer' ? { isCameraOn: false, isMicOn: false } : { isCameraOn: mediaSettingsRef.current.cameraEnabled !== false, isMicOn: mediaSettingsRef.current.microphoneEnabled !== false }),
           30000,
           'joinSession'
         );
@@ -207,7 +208,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       const guestTakeOpen = isRecording || recordingOrchestrator.getStats().uploading > 0;
       if (role === 'guest' ? guestTakeOpen : participants.size > 0) {
         e.preventDefault();
-        e.returnValue = role === 'guest' ? 'Your recording is still saving. Leave anyway?' : 'If you leave, the session will end for all participants. Are you sure?';
+        e.returnValue = role === 'guest' ? 'Your recording is still saving. Leave anyway?' : role === 'host' ? 'Leave the studio? A producer keeps the show running; with no producer here it ends if you do not come back.' : 'Leave the studio? The show goes on without you.';
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);

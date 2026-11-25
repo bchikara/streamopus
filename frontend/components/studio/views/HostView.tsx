@@ -50,6 +50,9 @@ import { useShowScene } from '@/lib/stage/useShow';
 import { useSpeakerChoice, useStudioReactions } from './hostViewHooks';
 import { StageHeader, type StageView } from './StageHeader';
 import { ProducerSelf } from './ProducerSelf';
+import { useProducerSeat } from '@/components/studio/producer/useProducerSeat';
+import { ProducerLivePanel } from '@/components/studio/producer/ProducerLivePanel';
+import { TalkbackChip } from '@/components/studio/producer/ProducerPresence';
 import { useStudioScenes } from './useStudioScenes';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
@@ -91,8 +94,8 @@ function EmptyStage() {
 export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const isHost = role === 'host';
   const isProducer = role === 'producer';
-  // Producers run the show with the host: record, invite, scenes, Show panel, manage guests.
-  // Going live (the host's destinations and stream keys) and ending the session for everyone stay with the host.
+  // Producers run the show with the host: record, invite, scenes, Show panel, manage guests, and go live with the
+  // host's saved setups while the host is in. No camera, no screen share, push-to-talk only; ending the session stays with the host.
   const canRun = role !== 'guest';
   const router = useRouter();
 
@@ -125,6 +128,10 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const scenes = useStudioScenes(sessionId, role, backstage.liveScene);
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
   const { getRoom } = useResilientStudio();
+  const producer = useProducerSeat({
+    enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
+    talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording,
+  });
   const [studioOn, setStudioOn] = useState(false);
   const [nextScene, setNextScene] = useState<string | null>(null);
   const studio = { on: studioOn, toggle: () => { setStudioOn((v) => !v); setNextScene(null); }, next: nextScene, setNext: setNextScene };
@@ -261,7 +268,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 onView={setStageView}
                 pending={scenes.vis.sendToAir ? { onSend: () => socket?.emit('scene:publish', { sessionId }) } : undefined}
                 talk={backstage.talk?.mine ? { name: backstage.talk.name, onEnd: backstage.endTalk, offAir: isHost && hostTalkLive } : undefined}
-                self={isProducer ? <ProducerSelf name={myName} stream={localStream} micStream={localMicStream} cameraOn={isCameraOn} micOn={isMicOn} /> : undefined}
+                self={isProducer ? <ProducerSelf name={myName} talking={producer.talkback.talking} to={producer.to} micStream={producer.talkback.micStream} /> : undefined}
               />
             )}
             <div className="relative min-h-0 flex-1">
@@ -336,6 +343,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
             isHost={isHost}
             canRecord={canRun}
             offStage={isProducer}
+            talkback={producer.dock}
             sessionId={sessionId}
             isRecording={beingRecorded}
             isRecordingTransitioning={isRecordingTransitioning}
@@ -460,22 +468,25 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           flips, so the exit animation never plays and the modal hard-cuts out. */}
       <InvitePeopleModal isOpen={showInvitePeople} onClose={() => setShowInvitePeople(false)} sessionId={sessionId} />
       <StudioSettings isOpen={showStudioSettings} onClose={() => setShowStudioSettings(false)} offStage={isProducer} />
-      <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={requestedSetup ?? liveScene?.setupId}
+      {isProducer && <ProducerLivePanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} preferSetupId={liveScene?.setupId} />}
+      {!isProducer && <LiveStreamPanel isOpen={showLiveStreamPanel} onClose={() => setShowLiveStreamPanel(false)} sessionId={sessionId} roomName={sessionId} preferSetupId={requestedSetup ?? liveScene?.setupId}
         preflight={canRun ? {
           micOn: isMicOn, cameraOn: isCameraOn, micStream: localMicStream ?? null, scene: liveScene ?? null,
           failed: sceneSources.failed, needs: sceneSources.needs,
           onScene: (sceneId) => { if (liveScene) socket?.emit('scene:set', { sessionId, setupId: liveScene.setupId, sceneId }); },
-        } : undefined} />
+        } : undefined} />}
 
       <DeviceNotice />
       <StudioShortcuts
-        isMicOn={isMicOn} toggleMic={toggleMic} toggleCamera={toggleCamera}
+        isMicOn={isProducer ? producer.talkback.talking : isMicOn} toggleMic={isProducer ? (producer.talkback.talking ? producer.talkback.stop : producer.talkback.start) : toggleMic}
+        toggleCamera={toggleCamera} pushToTalkOnly={isProducer}
         toggleRaiseHand={role === 'guest' ? toggleRaiseHand : undefined}
         mark={canRun && isRecording ? marks.mark : undefined} undoMark={marks.undo}
         sceneKeys={sceneKeys}
         extraRows={canRun ? SHOW_KEY_ROWS : undefined}
       />
 
+      <TalkbackChip me={backstage.me} participants={participants} />
       {role !== 'host' && (
         <HostPresence
           socket={socket} sessionId={sessionId} onLeave={leaveSession}

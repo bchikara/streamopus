@@ -163,14 +163,13 @@ export function StudioTopBar(p: StudioTopBarProps) {
         <div className="flex flex-1 items-center justify-end gap-2 max-sm:flex-none">
           {live.live && p.holdingScene && <HoldingReminder key={p.holdingScene} scene={p.holdingScene} />}
           {/* Live state is in the status line; this is the way into the stream's controls, amber when a destination fails. */}
-          {live.live && p.isHost ? (
+          {live.live && p.canRun ? (
             <button type="button" onClick={p.onLiveStream} aria-label="Manage stream" className={`${BTN_SECONDARY} max-sm:min-h-11 ${live.failing ? '!bg-[#FFB020]' : ''}`}>
               <Radio size={15} />{live.failing ? <span>{live.failing} of {live.destinations} failing</span> : <span className="max-sm:hidden">Stream</span>}
             </button>
-          ) : live.live && live.failing > 0 ? (
-            <span role="status" className="hidden rounded-full border-[1.5px] border-black bg-[#FFB020] px-3 py-1 text-[13px] font-semibold sm:inline-block">{live.failing} of {live.destinations} failing</span>
-          ) : p.isHost && (
-            <button type="button" onClick={p.onLiveStream} aria-label="Go live" className={`${BTN_SECONDARY} max-sm:min-h-11`}><Radio size={15} /><span className="max-sm:hidden">Go live</span></button>
+          ) : p.canRun && (
+            // Producers go live too, with the host's saved setups and only while the host is in (components/studio/producer/ProducerLivePanel.tsx).
+            <button type="button" onClick={p.onLiveStream} aria-label="Go live" title={p.isHost ? 'Go live' : 'Go live with the host’s setup (while the host is in the studio)'} className={`${BTN_SECONDARY} max-sm:min-h-11`}><Radio size={15} /><span className="max-sm:hidden">Go live</span></button>
           )}
           <div ref={menuRef} className="relative">
             <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] max-sm:h-11 max-sm:w-11 ${FOCUS}`}>
@@ -190,8 +189,8 @@ export function StudioTopBar(p: StudioTopBarProps) {
 
       {live.dropped && (
         <div role="alert" className="relative z-20 mx-5 flex max-sm:mx-3 flex-wrap items-center gap-3 rounded-[16px] border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[14px] font-medium text-white sm:mx-6">
-          <span className="flex-1">Your stream stopped. Viewers are no longer seeing the show.{!p.isHost && ' Ask the host to go live again.'}</span>
-          {p.isHost && <button type="button" onClick={() => { live.dismiss(); p.onLiveStream(); }} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] font-semibold`}>Go live again</button>}
+          <span className="flex-1">Your stream stopped. Viewers are no longer seeing the show.</span>
+          {p.canRun && <button type="button" onClick={() => { live.dismiss(); p.onLiveStream(); }} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] font-semibold`}>Go live again</button>}
           <button type="button" onClick={live.dismiss} className={`rounded-full px-2 py-1 text-[13px] underline ${FOCUS}`}>Dismiss</button>
         </div>
       )}

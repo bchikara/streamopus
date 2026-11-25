@@ -325,6 +325,7 @@ The panel follows the tape theme: light background, black type, Tape display fon
 - Fire and Lower third come first. Settings-like parts (TTS voice, goal mode) fold into "More".
 
 **Hotkeys** (check against `StudioShortcuts.tsx`, where M is mic, V camera, K mark, H hand, Space talk and ? help; scene hotkeys win when they clash):
+- Producers: hold Space for push-to-talk to their chosen target (host, one person, or everyone in the studio); M and V do nothing for them (no camera, mic is push-to-talk only). T stays free for the test alert.
 - F fire the last moment, L show the last lower third, Shift+L hide it.
 - G clean feed.
 - T test alert, R replay last.

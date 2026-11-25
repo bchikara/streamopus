@@ -143,6 +143,8 @@ interface StudioControlBarProps {
   onToggleSelfView?: () => void;
   /** Producers: off stage with no tile, so nobody would see a screen share, a reaction or a raised hand (lib/studio/routing.ts). */
   offStage?: boolean;
+  /** Producers: the push-to-talk control, in place of mic and camera (they never publish a camera). */
+  talkback?: ReactNode;
 }
 
 const SIGNAL: Record<string, { bars: number; label: string }> = {
@@ -239,12 +241,14 @@ function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
     <DockButton label="More" icon={<MoreHorizontal size={19} />} onClick={() => setOpen((v) => !v)} active={p.showScriptEditor || p.showTeleprompter}>
       <Popover open={open} onClose={() => setOpen(false)}>
         {/* Phones have no room for the small device arrows on the mic and camera: their menus live here (Meet mobile's "More"). */}
-        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.setShowSpeakerMenu(true); }}>
-          <Mic size={16} /> Microphone and speaker
-        </button>
-        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.onOpenCamera(); }}>
-          <Video size={16} /> Camera and effects
-        </button>
+        {!p.talkback && <>
+          <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.setShowSpeakerMenu(true); }}>
+            <Mic size={16} /> Microphone and speaker
+          </button>
+          <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.onOpenCamera(); }}>
+            <Video size={16} /> Camera and effects
+          </button>
+        </>}
         {p.canRecord && (
           <>
             <button type="button" role="menuitem" className={ITEM} onClick={() => { if (p.showTeleprompter) p.setShowTeleprompter(false); p.setShowScriptEditor(!p.showScriptEditor); setOpen(false); }}>
@@ -330,8 +334,10 @@ export function StudioControlBar(p: StudioControlBarProps) {
         ) : <div className="self-center sm:pb-3"><GuestRecIndicator isRecording={p.isRecording} /></div>}
 
         <span className="mx-1 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden="true" />
-        <MicControl {...p} />
-        <CameraControl {...p} open={camMenu} setOpen={setCamMenu} />
+        {p.talkback ?? <>
+          <MicControl {...p} />
+          <CameraControl {...p} open={camMenu} setOpen={setCamMenu} />
+        </>}
         {/* Producers (offStage) have no tile, so a share, a raised hand or a reaction would reach nobody. */}
         {(canShare || p.isScreenSharing) && !p.offStage && <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
           onClick={p.isScreenSharing ? p.onStopScreenShare : p.onStartScreenShare} title={p.isScreenSharing ? 'Stop sharing your screen' : 'Share your screen'}

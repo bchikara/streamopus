@@ -17,12 +17,18 @@ import { logger } from '@/lib/logger';
  * screen. The end screen keeps the tab useful while this person's recording
  * finishes uploading, instead of sending them away mid-upload.
  *
+ * With a producer in the room the show goes on while the host is away (owner
+ * decision 2026-11-24): no countdown, and once the host has been gone past
+ * the grace period a producer may end the session for everyone.
+ *
  * Also what the host does to you (socket/handlers/moderationHandlers.ts): a
  * mute turns your mic or camera off (only you can turn it back on) with a
  * short notice, and being removed ends the show for you the same way.
  */
 
-type EndReason = 'host-left' | 'host-ended' | 'removed';
+type EndReason = 'host-left' | 'host-ended' | 'producer-ended' | 'removed';
+/** `host-away` from the server: no countdown (`endsAt` null) while a producer covers. */
+interface Away { endsAt: number | null; covered: boolean; canEndAt: number }
 
 interface HostPresenceProps {
   socket: Socket | null;
@@ -76,49 +82,68 @@ function mmss(ms: number): string {
 export function HostPresence(props: HostPresenceProps) {
   const { socket, sessionId, onLeave } = props;
   useHostMute(props);
-  const [awayUntil, setAwayUntil] = useState<number | null>(null);
+  const [away, setAway] = useState<Away | null>(null);
   const [ended, setEnded] = useState<EndReason | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const uploading = useUploadsPending(ended !== null);
 
   useEffect(() => {
     if (!socket) return;
-    const away = (e: { sessionId: string; endsAt: number }) => { if (e.sessionId === sessionId) setAwayUntil(e.endsAt); };
-    const back = (e: { sessionId: string }) => { if (e.sessionId === sessionId) setAwayUntil(null); };
+    const onAway = (e: { sessionId: string; endsAt: number | null; covered?: boolean; canEndAt?: number }) => {
+      if (e.sessionId === sessionId) setAway({ endsAt: e.endsAt, covered: e.covered === true, canEndAt: e.canEndAt ?? Number.POSITIVE_INFINITY });
+    };
+    const back = (e: { sessionId: string }) => { if (e.sessionId === sessionId) setAway(null); };
     const over = (e: { sessionId: string; reason?: string }) => {
       if (e.sessionId !== sessionId) return;
-      setAwayUntil(null);
-      setEnded(e.reason === 'host-left' || e.reason === 'removed' ? e.reason : 'host-ended');
+      setAway(null);
+      setEnded(e.reason === 'host-left' || e.reason === 'removed' || e.reason === 'producer-ended' ? e.reason : 'host-ended');
       // Finish this person's take first (the room already sent recording-stopped), then leave the call.
       recordingOrchestrator.stop()
         .catch((err) => logger.error('[HostPresence] stop before leaving failed', err as Error))
         .finally(onLeave);
     };
     const removed = (e: { sessionId: string }) => over({ sessionId: e.sessionId, reason: 'removed' });
-    socket.on('host-away', away);
+    socket.on('host-away', onAway);
     socket.on('host-back', back);
     socket.on('session-ended', over);
     socket.on('removed-from-session', removed);
-    return () => { socket.off('host-away', away); socket.off('host-back', back); socket.off('session-ended', over); socket.off('removed-from-session', removed); };
+    return () => { socket.off('host-away', onAway); socket.off('host-back', back); socket.off('session-ended', over); socket.off('removed-from-session', removed); };
   }, [socket, sessionId, onLeave]);
 
   useEffect(() => {
-    if (awayUntil === null) return;
+    if (away === null) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [awayUntil]);
+  }, [away]);
 
   if (ended) {
     return <EndScreen ended={ended} uploading={uploading} />;
   }
 
-  if (awayUntil === null) return null;
-  // Meet's "host lost connection" line: one calm pill under the top bar, nothing blocked.
+  if (away === null) return null;
+  return <AwayNotice away={away} now={now} runsShow={props.runsShow === true} onEnd={() => socket?.emit('end-session', sessionId)} />;
+}
+
+/** Meet's "host lost connection" line: one calm pill under the top bar, nothing blocked. */
+function AwayNotice({ away, now, runsShow, onEnd }: { away: Away; now: number; runsShow: boolean; onEnd: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const mayEnd = runsShow && away.covered && now >= away.canEndAt;
+  const line = away.covered
+    ? (runsShow ? 'The host is reconnecting. Recording and the stream go on, and you have the show.' : 'The host is reconnecting. The show goes on.')
+    : 'The host is reconnecting.';
   return (
-    <div role="status" className="pointer-events-none fixed left-1/2 top-[4.25rem] z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] text-black shadow-[0_3px_0_0_#000]">
+    <div role="status" data-testid="host-away" className="pointer-events-none fixed left-1/2 top-[4.25rem] z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] text-black shadow-[0_3px_0_0_#000]">
       <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#C7F000] ring-1 ring-black" aria-hidden="true" />
-      <span className="font-medium">{props.runsShow ? 'The host is reconnecting. Recording goes on and you can keep running the show.' : 'The host is reconnecting.'}</span>
-      <span className="text-[#4A4E55]">The show ends in {mmss(awayUntil - now)} if they do not come back.</span>
+      <span className="font-medium">{line}</span>
+      {away.endsAt !== null && <span className="text-[#4A4E55]">The show ends in {mmss(away.endsAt - now)} if they do not come back.</span>}
+      {mayEnd && !confirming && <button type="button" onClick={() => setConfirming(true)} className="pointer-events-auto font-semibold underline">End for everyone</button>}
+      {mayEnd && confirming && (
+        <span className="pointer-events-auto flex items-center gap-2">
+          <span className="text-[#4A4E55]">Stop recording and close the room?</span>
+          <button type="button" onClick={onEnd} className="font-semibold text-[#C42A14] underline">End it</button>
+          <button type="button" onClick={() => setConfirming(false)} className="underline">Keep going</button>
+        </span>
+      )}
     </div>
   );
 }
@@ -130,7 +155,7 @@ function EndScreen({ ended, uploading }: { ended: EndReason; uploading: boolean 
       <div className={`w-full max-w-md p-8 text-center ${DIALOG}`}>
         <h1 id="show-ended-title" className="mb-2 font-tape-display text-[28px] font-medium leading-tight tracking-tight">{ended === 'removed' ? 'You were removed' : 'The show has ended'}</h1>
         <p className="mb-6 text-[15px] text-[#4A4E55]">
-          {ended === 'removed' ? 'The host removed you from this session.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
+          {ended === 'removed' ? 'The host removed you from this session.' : ended === 'producer-ended' ? 'The host did not come back, so the producer ended the show and the recording was saved.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
         </p>
         {uploading !== null && (
           <p role="status" className="mb-6 flex items-center justify-center gap-2 text-[14px] font-medium">
