@@ -12,6 +12,7 @@ import { registerChatHandlers } from './handlers/chatHandlers';
 import { registerStageHandlers } from './handlers/stageHandlers';
 import { registerModerationHandlers } from './handlers/moderationHandlers';
 import { registerTalkbackHandlers } from './handlers/talkbackHandlers';
+import { registerCueHandlers } from './handlers/cueHandlers';
 
 export function initializeStudioSignaling(io: Server): void {
   io.on('connection', (socket: Socket) => {
@@ -28,6 +29,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerStageHandlers(io, socket);
     registerModerationHandlers(io, socket);
     registerTalkbackHandlers(io, socket);
+    registerCueHandlers(io, socket);
   });
 
   logger.info('Studio signaling handlers initialized');
