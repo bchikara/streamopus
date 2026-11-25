@@ -50,8 +50,23 @@ t('off says nothing', C.cleanLine([v('a', 'preparing', 0.5)], false).text === ''
 t('preparing: one share for all voices, with how many are done', C.cleanLine([v('a', 'ready', 1), v('b', 'preparing', 0.5)], true).text === 'Preparing clean sound… 75% · 1 of 2 voices');
 t('one voice preparing has no count', C.cleanLine([v('a', 'queued')], true).text === 'Preparing clean sound… 0%');
 t('all ready', C.cleanLine([v('a', 'ready', 1), v('b', 'ready', 1)], true).tone === 'ready' && C.cleanLine([v('a', 'ready', 1)], true).text === 'Playing the cleaned voice.');
-t('a failure is said calmly and says exports still clean', /exports still clean/.test(C.cleanLine([v('a', 'ready', 1), v('b', 'error')], true).text) && C.cleanLine([v('a', 'error')], true).tone === 'failed');
+t('a failure is said calmly and says exports still apply it', /exports still apply it/.test(C.cleanLine([v('a', 'ready', 1), v('b', 'error')], true).text) && C.cleanLine([v('a', 'error')], true).tone === 'failed');
 t('working and ready sets', C.stillWorking([v('a', 'ready'), v('b', 'queued')]) && !C.stillWorking([v('a', 'ready'), v('b', 'error')]) && [...C.readySet([v('a', 'ready'), v('b', 'error')])].join() === 'a:light' && [...C.readySet([{ ...v('a', 'ready'), strength: 'a60' }])].join() === 'a:a60');
+
+// Studio sound (the fuller chain on the server, backend services/cleanSound/studio.ts).
+const studio = { loudness: '-16', enhance: true, enhanceMode: 'studio' };
+t('studio: 60 by default, its own stored names', C.editCleanAmount(studio) === 60 && C.strengthKey(60, 'studio') === 's60' && C.modeOf(studio) === 'studio' && C.modeOf({}) === 'clean');
+t('studio: the slider amount wins over the default', C.editCleanAmount({ ...studio, enhanceAmount: 30 }) === 30);
+const sdoc = { audio: { ...studio, enhanceAmount: 70 }, people: { ada: { voice: { clean: 0 } }, bo: { voice: { clean: 40 } } } };
+t('studio: each person\'s copy, 0 means as recorded (no copy)', C.personStrength(sdoc, 'ada') === null && C.personStrength(sdoc, 'bo') === 's40' && C.personStrength(sdoc, 'cy') === 's70');
+t('noise removal at 0 also asks for nothing', C.personStrength({ audio: { loudness: '-16', enhanceAmount: 0 }, people: {} }, 'x') === null);
+const strengthOf = (id) => C.personStrength(sdoc, id);
+const two = { ...source, people: [{ id: 'ada', name: 'Ada', audio: ref('micA') }, { id: 'bo', name: 'Bo', audio: ref('micB') }] };
+t('nobody at 0 is asked for or swapped', [...C.wantedCopies([two], strengthOf)].map(([k, ids]) => `${k}:${ids}`).join() === 's40:micB'
+  && C.withCleanSound(two, new Set(['micA:s70', 'micB:s40']), strengthOf).people[0] === two.people[0]
+  && C.withCleanSound(two, new Set(['micB:s40']), strengthOf).people[1].audio.url === '/api/stream/track/micB?v=clean-s40');
+t('studio lines', C.cleanLine([v('a', 'queued')], true, 'studio').text === 'Preparing studio sound… 0%' && C.cleanLine([v('a', 'ready', 1)], true, 'studio').text === 'Playing the voice with studio sound.');
+t('studio hints: 0 is as recorded, the default range keeps the room', C.amountHint(0, 'studio').startsWith('As recorded') && /room/.test(C.amountHint(60, 'studio')) && C.strengthLabel(studio) === 'studio 60%');
 
 console.log(fail ? `\n${fail} FAILED` : '\nall passed');
 process.exit(fail ? 1 : 0);

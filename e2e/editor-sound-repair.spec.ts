@@ -183,7 +183,9 @@ test('sound repair: clean-up strength, de-ess, room echo and mouth clicks per pe
     // Clean-up on, then its strength from 40% to 60% (two steps of ten, applied on release).
     await page.getByRole('tab', { name: 'Sound' }).click();
     const card = page.getByTestId('clean-sound');
-    await card.getByRole('switch', { name: 'Clean up voices' }).click();
+    await card.getByRole('switch', { name: 'Studio sound' }).click();
+    // This spec measures noise removal on its own (Studio sound is e2e/editor-studio-sound.spec.ts).
+    await card.getByRole('radio', { name: 'Noise only' }).click();
     await saved(page);
     const strength = card.getByTestId('clean-sound-strength');
     await expect(strength).toHaveValue('40');

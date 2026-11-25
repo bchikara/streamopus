@@ -38,7 +38,7 @@ async function handle(req: Request, res: Response, start: boolean): Promise<void
   const ids = idsOf(source.ids);
   const strength = source.strength ?? 'light';
   if (!ids || !isStrength(strength)) {
-    res.status(400).json({ success: false, message: `ids (1 to ${MAX_TRACKS}) and a strength (light, strong or a10..a100) are needed` });
+    res.status(400).json({ success: false, message: `ids (1 to ${MAX_TRACKS}) and a strength (light, strong, a10..a100 or s10..s100) are needed` });
     return;
   }
   const tracks = await ownedTracks(ids, String(req.user?.userId));

@@ -87,10 +87,11 @@ export interface EditDoc {
   captions: EditCaptions;
   /**
    * `enhance`: sound clean-up on each voice (services/cleanSound/); `enhanceLevel`: how strong, light when absent;
-   * `enhanceAmount`: the strength 10..100 in tens, set by the editor's slider, used instead of `enhanceLevel` when present.
+   * `enhanceAmount`: the strength 0..100 in tens (0 = as recorded), set by the editor's slider, used instead of `enhanceLevel` when present.
+   * `enhanceMode`: 'studio' for Studio sound (services/cleanSound/studio.ts: the fuller chain, 60 by default); absent = noise removal only.
    * `duckDb`: how far ducked sounds go down under speech (utils/mix.ts); absent for the automatic ducking.
    */
-  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; enhanceAmount?: number; duckDb?: number };
+  audio: { loudness: (typeof LOUDNESS)[number]; enhance?: boolean; enhanceLevel?: 'light' | 'strong'; enhanceAmount?: number; enhanceMode?: 'studio'; duckDb?: number };
   /**
    * Other takes and added files of the same show that clips play from (absent when there are none).
    * SOURCE time is one axis for every source: the edit's own take sits at 0 and each added source at
@@ -464,7 +465,7 @@ export function sanitizeEditDoc(input: unknown, sourceDuration: number, known: R
       overlays: overlays(list(input.overlays), extent),
       sounds: sounds(list(input.sounds), extent, kept, ranges),
       captions: sanitizeCaptions(input.captions, extent),
-      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}), ...enhanceAmountOf(audio.enhanceAmount), ...duckOf(audio.duckDb) },
+      audio: { loudness: oneOf(audio.loudness, LOUDNESS, '-16'), ...(typeof audio.enhance === 'boolean' ? { enhance: audio.enhance } : {}), ...(audio.enhanceLevel === 'light' || audio.enhanceLevel === 'strong' ? { enhanceLevel: audio.enhanceLevel } : {}), ...enhanceAmountOf(audio.enhanceAmount), ...(audio.enhanceMode === 'studio' ? { enhanceMode: 'studio' as const } : {}), ...duckOf(audio.duckDb) },
       // Only present when used, so an edit of one take is stored (and hashed) exactly as before.
       ...(added.length ? { sources: added } : {}),
       ...withZooms(input.zooms, extent),
