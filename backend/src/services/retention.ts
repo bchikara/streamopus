@@ -9,6 +9,7 @@ import { GUEST_INACTIVE_DAYS, GUEST_PHOTO_HOURS, SWEEP_BATCH, SWEEP_EVERY_MS, cu
 import { ownAvatarKey } from '../controllers/avatarController';
 import { deleteObject } from './r2Service';
 import { sweepBackupCopies } from './backupCopy/retention';
+import { purgeOldRegistrants } from './webinarRetention';
 import { logger } from '../utils/logger';
 
 /**
@@ -83,6 +84,7 @@ export function startRetentionSweeps(): void {
     void sweepInactiveGuests().catch((e: Error) => logger.warn('Retention sweep failed', { error: e.message }));
     void clearOldGuestPhotos().catch((e: Error) => logger.warn('Guest photo sweep failed', { error: e.message }));
     void sweepBackupCopies().catch((e: Error) => logger.warn('Backup copy sweep failed', { error: e.message }));
+    void purgeOldRegistrants().catch((e: Error) => logger.warn('Webinar registrant sweep failed', { error: e.message }));
   };
   setInterval(tick, SWEEP_EVERY_MS).unref();
   setTimeout(tick, 60_000).unref();

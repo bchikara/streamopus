@@ -19,6 +19,8 @@ import { Comment } from '../models/Comment';
 import { ShareLink } from '../models/ShareLink';
 import { LlmUsage } from '../models/LlmUsage';
 import { consentsForExport } from './recordingConsent';
+import Webinar from '../models/Webinar';
+import Registrant from '../models/Registrant';
 import { logger } from '../utils/logger';
 
 /**
@@ -92,6 +94,9 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     reviewLinks: await ShareLink.find({ ownerId: uid }).select('-tokenHash -sealed').lean(),
     // Agreements to be recorded this person gave, and the log of who agreed in the sessions they host.
     recordingConsents: await consentsForExport(uid),
+    // Registration pages for the host's shows and the people who registered (watch-link nonces and hashes left out).
+    webinars: await Webinar.find({ userId: uid }).select('-sent').lean(),
+    registrants: await Registrant.find({ userId: uid }).select('-nonce -tokenHash').lean(),
     aiWritingUsage: await LlmUsage.find({ userId: uid }).sort({ createdAt: -1 }).lean(),
   };
 }

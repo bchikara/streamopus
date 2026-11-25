@@ -1,0 +1,151 @@
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import Session, { ISession } from '../models/Session';
+import Webinar, { IWebinar } from '../models/Webinar';
+import Registrant from '../models/Registrant';
+import Brand from '../models/Brand';
+import { Export } from '../models/Project';
+import { registerLinkOf, stateOf } from '../services/webinarService';
+import { registrantsCsv } from '../services/webinarIcs';
+import {
+  sanitizeCapacity, sanitizeExpiresDays, sanitizeFields, sanitizeOffsets, sanitizeRetentionDays,
+} from '../utils/webinarRules';
+import { sanitizeWatchUrl } from '../utils/watchEmbed';
+import { logger } from '../utils/logger';
+
+/**
+ * The host's side of registration: settings (fields, capacity, reminders,
+ * where to watch live, the replay, how long registrants are kept), the
+ * registrant table, the CSV export, and closing registration. Owner only:
+ * registrants' details are the host's, not their producers'.
+ */
+
+async function ownSession(req: Request): Promise<ISession | null> {
+  const id = String(req.params.sessionId ?? '');
+  if (!mongoose.Types.ObjectId.isValid(id) || !req.user?.userId) return null;
+  return Session.findOne({ _id: id, userId: req.user.userId });
+}
+
+const notFound = (res: Response) => res.status(404).json({ success: false, message: 'Session not found' });
+const fail = (res: Response, what: string) => (error: unknown) => {
+  logger.error(what, error as Error);
+  res.status(500).json({ success: false, message: 'Something went wrong. Try again.' });
+};
+
+function settingsOf(w: IWebinar, session: ISession) {
+  return {
+    publicId: w.publicId, url: registerLinkOf(w), open: w.open, state: stateOf(w, session), capacity: w.capacity ?? null, registered: w.registered,
+    fields: w.fields, brandId: w.brandId ? String(w.brandId) : null, watchUrl: w.watchUrl ?? '', reminderOffsets: w.reminderOffsets,
+    liveEmail: w.liveEmail, replay: { enabled: w.replay.enabled, exportId: w.replay.exportId ? String(w.replay.exportId) : null, expiresDays: w.replay.expiresDays ?? null },
+    retentionDays: w.retentionDays, exportedAt: w.exportedAt ?? null, purgedAt: w.purgedAt ?? null,
+  };
+}
+
+/** The host's brands and finished exports of this session's takes, to pick from. */
+async function choices(session: ISession) {
+  const brands = await Brand.find({ userId: session.userId }).select('name').sort({ updatedAt: -1 }).lean<Array<{ _id: unknown; name: string }>>();
+  const exports = await Export.find({ userId: session.userId, status: { $in: ['ready', 'completed'] }, kind: { $nin: ['still', 'gif', 'timeline', 'tracks'] } })
+    .sort({ createdAt: -1 }).limit(30).select('name createdAt').lean<Array<{ _id: unknown; name: string; createdAt?: Date }>>();
+  return { brands: brands.map((b) => ({ id: String(b._id), name: b.name })), exports: exports.map((e) => ({ id: String(e._id), name: e.name, at: e.createdAt ?? null })) };
+}
+
+/** GET /api/webinars/session/:sessionId */
+export const getWebinar = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    if (!session) { notFound(res); return; }
+    const w = await Webinar.findOne({ sessionId: session._id });
+    res.json({ success: true, webinar: w ? settingsOf(w, session) : null, choices: await choices(session) });
+  } catch (e) { fail(res, 'Webinar settings read failed')(e); }
+};
+
+type Patch = Record<string, unknown>;
+
+/** Builds the $set from the body; a message when something is not allowed. */
+async function patchOf(body: Record<string, unknown>, session: ISession): Promise<Patch | string> {
+  const set: Patch = {};
+  if (typeof body.open === 'boolean') set.open = body.open;
+  if ('capacity' in body) set.capacity = sanitizeCapacity(body.capacity);
+  if ('fields' in body) { const f = sanitizeFields(body.fields); if (typeof f === 'string') return f; set.fields = f; }
+  if ('watchUrl' in body) { const u = sanitizeWatchUrl(body.watchUrl); if (body.watchUrl && !u) return 'The watch address must start with https://'; set.watchUrl = u; }
+  if ('reminderOffsets' in body) set.reminderOffsets = sanitizeOffsets(body.reminderOffsets);
+  if (typeof body.liveEmail === 'boolean') set.liveEmail = body.liveEmail;
+  if ('retentionDays' in body) set.retentionDays = sanitizeRetentionDays(body.retentionDays);
+  if ('brandId' in body) {
+    const id = typeof body.brandId === 'string' && mongoose.Types.ObjectId.isValid(body.brandId) ? body.brandId : null;
+    if (id && !(await Brand.exists({ _id: id, userId: session.userId }))) return 'That brand kit is not yours.';
+    set.brandId = id;
+  }
+  const replay = body.replay && typeof body.replay === 'object' ? body.replay as Record<string, unknown> : null;
+  if (replay) {
+    if (typeof replay.enabled === 'boolean') set['replay.enabled'] = replay.enabled;
+    if ('expiresDays' in replay) set['replay.expiresDays'] = sanitizeExpiresDays(replay.expiresDays);
+    if ('exportId' in replay) {
+      const id = typeof replay.exportId === 'string' && mongoose.Types.ObjectId.isValid(replay.exportId) ? replay.exportId : null;
+      if (id && !(await Export.exists({ _id: id, userId: session.userId }))) return 'That export is not yours.';
+      set['replay.exportId'] = id;
+    }
+  }
+  return set;
+}
+
+/** PUT /api/webinars/session/:sessionId — creates the registration page on first save. */
+export const putWebinar = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    if (!session) { notFound(res); return; }
+    const set = await patchOf((req.body ?? {}) as Record<string, unknown>, session);
+    if (typeof set === 'string') { res.status(400).json({ success: false, message: set }); return; }
+    const w = await Webinar.findOneAndUpdate(
+      { sessionId: session._id },
+      { $set: set, $setOnInsert: { userId: session.userId } },
+      { new: true, upsert: true, setDefaultsOnInsert: true },
+    );
+    if (!session.audienceRegistration) await Session.updateOne({ _id: session._id }, { $set: { audienceRegistration: true } });
+    res.json({ success: true, webinar: settingsOf(w, session) });
+  } catch (e) { fail(res, 'Webinar settings save failed')(e); }
+};
+
+/** GET /api/webinars/session/:sessionId/registrants */
+export const getRegistrants = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
+    if (!session || !w) { notFound(res); return; }
+    const rows = await Registrant.find({ webinarId: w._id }).sort({ createdAt: -1 }).limit(5000)
+      .select('name email answers createdAt unsubscribedAt lastWatchedAt').lean<Array<{ _id: unknown; name: string; email: string; answers: unknown[]; createdAt: Date; unsubscribedAt?: Date; lastWatchedAt?: Date }>>();
+    res.json({
+      success: true, fields: w.fields,
+      registrants: rows.map((r) => ({ id: String(r._id), name: r.name, email: r.email, answers: r.answers, registeredAt: r.createdAt, unsubscribed: Boolean(r.unsubscribedAt), watched: Boolean(r.lastWatchedAt) })),
+    });
+  } catch (e) { fail(res, 'Registrants read failed')(e); }
+};
+
+/** GET /api/webinars/session/:sessionId/registrants.csv — exporting keeps the list past the retention period. */
+export const getRegistrantsCsv = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
+    if (!session || !w) { notFound(res); return; }
+    const rows = await Registrant.find({ webinarId: w._id }).sort({ createdAt: 1 }).lean<Array<{ name: string; email: string; answers: Array<{ fieldId: string; label: string; value: string }>; createdAt: Date; unsubscribedAt?: Date }>>();
+    await Webinar.updateOne({ _id: w._id }, { $set: { exportedAt: new Date() } });
+    const csv = registrantsCsv(w.fields, rows.map((r) => ({ name: r.name, email: r.email, registeredAt: r.createdAt, answers: r.answers, unsubscribed: Boolean(r.unsubscribedAt) })));
+    const file = `${session.name.replace(/[^\w -]+/g, '').trim().slice(0, 60) || 'registrants'} registrants.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(`﻿${csv}`);
+  } catch (e) { fail(res, 'Registrants export failed')(e); }
+};
+
+/** DELETE /api/webinars/session/:sessionId/registrants/:id — frees their seat. */
+export const deleteRegistrant = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
+    if (!session || !w || !mongoose.Types.ObjectId.isValid(String(req.params.id))) { notFound(res); return; }
+    const r = await Registrant.deleteOne({ _id: req.params.id, webinarId: w._id });
+    if (r.deletedCount) await Webinar.updateOne({ _id: w._id, registered: { $gt: 0 } }, { $inc: { registered: -1 } });
+    res.json({ success: true, removed: r.deletedCount === 1 });
+  } catch (e) { fail(res, 'Registrant removal failed')(e); }
+};

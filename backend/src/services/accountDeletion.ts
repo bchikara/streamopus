@@ -1,4 +1,6 @@
 import path from 'path';
+import Webinar from '../models/Webinar';
+import Registrant from '../models/Registrant';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import User from '../models/User';
@@ -106,6 +108,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Marker.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     deleteInteract(sessionIds.map(String)),
     Session.deleteMany({ userId: uid }),
+    Webinar.deleteMany({ userId: uid }),
+    Registrant.deleteMany({ userId: uid }),
     Setup.deleteMany({ userId: uid }),
     Brand.deleteMany({ userId: uid }),
     Template.deleteMany({ userId: uid }),
