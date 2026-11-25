@@ -21,7 +21,7 @@ test('upload state: both see progress then Safe to close; host sees the guest Sa
   await bringOn(host, 'E2E Guest');
 
   await host.getByRole('button', { name: /^Record$/ }).click();
-  await expect(host.getByText(/Recording \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await expect(guest.getByText('You’re being recorded')).toBeVisible();
   await host.waitForTimeout(8_000);
   await host.getByRole('button', { name: /^Stop/ }).first().click();
