@@ -28,7 +28,10 @@ test('a guest who joins late is seen moving by the host, and sees the host', asy
   await guestJoins(guest, 'Late Guest');
   const t0 = Date.now();
   await bringOn(host, 'Late Guest');
-  await host.getByRole('radio', { name: 'People' }).click().catch(() => undefined);
+  // The People / Stream view switch shows only when a setup is chosen to go live (lib/studio/sceneVisibility.ts);
+  // a plain call is always the People view.
+  const people = host.getByRole('radio', { name: 'People' });
+  if (await people.count()) await people.click();
   await expect.poll(() => movingRemoteVideos(host), { timeout: 20_000, intervals: [500] }).toBeGreaterThan(0);
   const hostSees = Date.now() - t0;
   await expect.poll(() => movingRemoteVideos(guest), { timeout: 20_000, intervals: [500] }).toBeGreaterThan(0);
