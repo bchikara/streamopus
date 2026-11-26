@@ -12,6 +12,7 @@ import { AnnotationLayer } from '@/components/stage/AnnotationLayer';
 import { ProgramDuck, useProgramDuck } from '@/components/stage/programDuck';
 import { BoardContext } from '@/components/stage/BoardView';
 import { useBoardFeed } from '@/components/stage/useBoardFeed';
+import { useRendererHealth } from '@/lib/stage/useRendererHealth';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -64,6 +65,8 @@ function Template() {
   // The voices a ducked clip goes under: everyone on air plus the host's microphone sources (not screen or computer sound).
   const voices = useMemo(() => [...view.audio, ...heard.filter((a) => a.key.startsWith('audio:') || a.key.startsWith('camera:')).map((a) => a.stream)], [view.audio, heard]);
   const duck = useProgramDuck(voices);
+  // How the page is drawing, for the studio's Health panel (lib/stage/useRendererHealth.ts).
+  useRendererHealth(view.room, params.get('token'), format);
 
   useEffect(() => {
     if (started.current || (!view.connected && !view.failed)) return;

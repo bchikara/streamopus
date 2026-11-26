@@ -19,6 +19,7 @@ import { mayStartStream } from '../utils/producerControl';
 import { listLiveStreams, pushLiveState } from '../services/liveStreams';
 import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
+import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -76,7 +77,7 @@ const CANVAS: Record<Exclude<Canvas, 'landscape'>, { layout: string; width: numb
 };
 
 /** One egress for one canvas. Cue's own renderer (stage only, branded) when configured; LiveKit's grid otherwise. */
-async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string): Promise<{ egressId: string; status: unknown }> {
+export async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string): Promise<{ egressId: string; status: unknown }> {
   const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
   const canvas = format === 'landscape' ? null : CANVAS[format];
   const { apiKey, apiSecret, host } = livekitConfig();
@@ -136,6 +137,8 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     for (const t of targets) started.push({ format: t.format, ...(await startCanvasEgress(room, t.format, t.urls as string[], hostId)) });
     // Go live from a rehearsal: the run-through ends and the real show starts in the same room (utils/rehearsal.ts).
     await endRehearsalFor(room);
+    // Stream health watches each destination from here on (services/streamHealth/monitor.ts).
+    targets.forEach((t, i) => watchStream(room, started[i].egressId, t.format, t.urls as string[]));
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
     if (io) {
@@ -224,6 +227,7 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
 
     const info = await egressClient.updateStream(egressId, addUrls, removeUrls);
     logger.info('LiveKit egress updated', { egressId, added: addUrls.length, removed: removeUrls.length });
+    noteStreamUpdate(egressId, addUrls, removeUrls);
     pushLive(room);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {

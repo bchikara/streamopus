@@ -49,6 +49,9 @@ import { BTN_PRIMARY } from '@/components/tape/ui';
 import '../../../app/studio/script-editor.css';
 import { StudioShortcuts, useMarks } from '@/components/studio/StudioShortcuts';
 import { ShowPanel } from '@/components/studio/show/ShowPanel';
+import { StreamHealthPanel } from '@/components/studio/health/StreamHealthPanel';
+import { HealthNotice } from '@/components/studio/health/HealthNotice';
+import { useStreamHealth } from '@/hooks/useStreamHealth';
 import { useStudioShow } from '@/components/studio/show/useStudioShow';
 import { SHOW_KEY_ROWS, useShowKeys } from '@/components/studio/show/useShowKeys';
 import { useShowScene } from '@/lib/stage/useShow';
@@ -217,6 +220,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const togglePanel = (next: StudioPanel) => { setShowScriptEditor(false); setPanel((cur) => (cur === next ? null : next)); };
   useEffect(() => { if (showScriptEditor) setPanel(null); }, [showScriptEditor]);
   const closePanel = () => setPanel(null);
+  // Stream health for the host and producers (components/studio/health).
+  const streamHealth = useStreamHealth(sessionId, canRun && isJoined);
   // A producer draws the host's scene sources from the room (the stream renderer's tracks), so their Stream view matches the stream.
   const hostSources = useRemoteSceneSources({ getRoom, watch: watchSceneSources, hostId: backstage.hostId, enabled: isProducer && isJoined && (stageView === 'program' || panel === 'stream') });
   const programSources = isProducer ? hostSources : sceneSources.streams;
@@ -321,6 +326,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 isCameraOn={isCameraOn}
               />
               <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
+              {canRun && panel !== 'health' && <HealthNotice alerts={streamHealth.health?.alerts ?? []} onOpen={() => setPanel('health')} />}
               <RecordCountdown onCancel={canRun ? takeControls.cancel : undefined} />
               <WhiteboardStage board={board} colors={boardColors(liveScene?.brand?.colors)} title={sessionName} />
               {programOn && <ProgramAnnotateBar a={annotate} scene={liveScene?.active} />}
@@ -496,6 +502,10 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
       )}
       {canRun && <ShowPanel isOpen={panel === 'show'} onClose={closePanel} studio={showCtl} />}
       {canRun && <WhiteboardPanel isOpen={panel === 'board'} onClose={closePanel} board={board} participants={participants} title={sessionName} />}
+      {canRun && (
+        <StreamHealthPanel isOpen={panel === 'health'} onClose={closePanel} state={streamHealth}
+          guests={[...participants.values()].filter((p) => p.role === 'guest').map((p) => ({ id: p.userId, name: p.userName, quality: p.connectionQuality }))} />
+      )}
       <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />
       <ChatSidebar
         isOpen={panel === 'chat'}

@@ -17,7 +17,7 @@ const WORKER_TIMEOUT_MS = 2500;
 interface UpdateClient { updateStream: (id: string, add: string[], remove: string[]) => Promise<unknown> }
 
 /** Does the egress worker behind this stream still answer? A timeout or "unavailable" means it is gone. */
-async function workerAnswers(client: UpdateClient, egressId: string): Promise<boolean> {
+export async function workerAnswers(client: UpdateClient, egressId: string): Promise<boolean> {
   const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), WORKER_TIMEOUT_MS));
   try {
     const result = await Promise.race([client.updateStream(egressId, [], []).then(() => 'ok' as const), timeout]);
