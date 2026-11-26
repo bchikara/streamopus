@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Check, Minus, Plus } from 'lucide-react';
 import { tapeFontVars } from './fonts';
 import { SiteFooter, SiteNav } from './SiteChrome';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * Pricing in the landing's language. Plans and prices come from
@@ -115,7 +116,7 @@ export function PricingPage() {
 
 function CycleSwitch({ cycle, onChange }: { cycle: Cycle; onChange: (c: Cycle) => void }) {
   return (
-    <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-[#E3E5E8] p-1" role="radiogroup" aria-label="Billing period">
+    <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-[#E3E5E8] p-1" role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Billing period">
       {(['monthly', 'yearly'] as const).map((c) => (
         <button
           key={c}

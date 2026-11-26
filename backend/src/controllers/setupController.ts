@@ -8,6 +8,9 @@ import Brand from '../models/Brand';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
+import { refreshOverlay } from '../services/overlayLink';
+import { actionFor, canOnDoc, homeFilter, sameHome, VIEW_ONLY_MESSAGE, workspaceScope } from '../services/workspaceAccess';
+import { can } from '../utils/workspaceRoles';
 
 /**
  * Setups: saved go-live kits (destinations + quality). Keys are encrypted at
@@ -72,13 +75,20 @@ export async function refreshLiveSessions(setupId: string, userId: string, isDef
   await Promise.all(sessions.map((x) => broadcastStage(io, String(x._id))));
 }
 
+/**
+ * The setup when the caller may do what the request does in its workspace
+ * (services/workspaceAccess.ts): viewers read, editors change and go live.
+ */
 async function owned(req: Request): Promise<ISetup | null> {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return null;
-  return Setup.findOne({ _id: req.params.id, userId: req.user?.userId });
+  const setup = await Setup.findById(req.params.id);
+  return setup && (await canOnDoc(String(req.user?.userId), setup, actionFor(req))) ? setup : null;
 }
 
+/** The setups of the workspace the app shows. */
 export const listSetups = async (req: Request, res: Response): Promise<void> => {
-  const setups = await Setup.find({ userId: req.user?.userId }).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
+  const { filter } = await workspaceScope(String(req.user?.userId));
+  const setups = await Setup.find(filter).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
   res.json({ success: true, setups: setups.map(listed) });
 };
 
@@ -91,9 +101,11 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
     if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
     const scenes = req.body?.scenes === undefined ? undefined : sanitizeScenes(req.body.scenes);
     if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
-    const first = (await Setup.countDocuments({ userId: req.user?.userId })) === 0;
+    const scope = await workspaceScope(String(req.user?.userId));
+    if (!can(scope.role, 'edit')) { res.status(403).json({ success: false, message: VIEW_ONLY_MESSAGE }); return; }
+    const first = (await Setup.countDocuments(scope.filter)) === 0;
     const setup = await Setup.create({
-      userId: req.user?.userId, name, destinations, isDefault: first,
+      ...scope.fields, name, destinations, isDefault: first,
       quality: req.body?.quality === '720p' ? '720p' : '1080p',
       ...(scenes ? { scenes } : {}),
     });
@@ -110,7 +122,7 @@ export const duplicateSetup = async (req: Request, res: Response): Promise<void>
     const src = await owned(req);
     if (!src) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
     const copy = await Setup.create({
-      userId: src.userId, name: `${src.name} copy`.slice(0, 60), isDefault: false, quality: src.quality,
+      userId: req.user?.userId, ...(src.workspaceId ? { workspaceId: src.workspaceId } : {}), name: `${src.name} copy`.slice(0, 60), isDefault: false, quality: src.quality,
       destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4, format: d.format })),
       scenes: src.scenes,
     });
@@ -130,7 +142,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
     if (req.body?.brandId !== undefined) {
       const bid = req.body.brandId;
       if (bid === null) setup.set('brandId', undefined);
-      else if (typeof bid === 'string' && mongoose.Types.ObjectId.isValid(bid) && await Brand.exists({ _id: bid, userId: setup.userId })) setup.set('brandId', bid);
+      else if (typeof bid === 'string' && mongoose.Types.ObjectId.isValid(bid) && await sameHome(setup, await Brand.findById(bid).select('userId workspaceId').lean())) setup.set('brandId', bid);
       else { res.status(400).json({ success: false, message: 'That brand is not yours.' }); return; }
     }
     if (req.body?.scenes !== undefined) {
@@ -152,7 +164,10 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       setup.set('destinations', destinations);
     }
     await setup.save();
-    if (req.body?.scenes !== undefined || req.body?.brandId !== undefined) await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+    if (req.body?.scenes !== undefined || req.body?.brandId !== undefined) {
+      await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+      if (setup.overlayHash) await refreshOverlay(String(setup._id));
+    }
     res.json({ success: true, setup: listed(setup) });
   } catch (error) {
     logger.error('Update setup failed', error as Error);
@@ -165,7 +180,7 @@ export const deleteSetup = async (req: Request, res: Response): Promise<void> =>
   if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
   await setup.deleteOne();
   if (setup.isDefault) {
-    const next = await Setup.findOne({ userId: req.user?.userId }).sort({ lastUsedAt: -1, createdAt: -1 });
+    const next = await Setup.findOne(await homeFilter(setup)).sort({ lastUsedAt: -1, createdAt: -1 });
     if (next) { next.isDefault = true; await next.save(); }
   }
   res.json({ success: true });
@@ -174,7 +189,7 @@ export const deleteSetup = async (req: Request, res: Response): Promise<void> =>
 export const makeDefault = async (req: Request, res: Response): Promise<void> => {
   const setup = await owned(req);
   if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
-  await Setup.updateMany({ userId: req.user?.userId }, { $set: { isDefault: false } });
+  await Setup.updateMany(await homeFilter(setup), { $set: { isDefault: false } });
   setup.isDefault = true;
   await setup.save();
   res.json({ success: true });

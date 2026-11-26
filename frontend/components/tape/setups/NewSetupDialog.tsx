@@ -21,15 +21,16 @@ export function NewSetupDialog({ open, onClose, onCreate, busy, error, mine = []
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   const [hover, setHover] = useState<string | null>(null);
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-label="Start a setup" className={`m-auto w-[min(1040px,calc(100vw-32px))] p-0 text-black backdrop:bg-black/30 ${DIALOG}`}>
+    <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-labelledby="new-setup-title" aria-describedby="new-setup-desc" className={`m-auto w-[min(1040px,calc(100vw-32px))] p-0 text-black backdrop:bg-black/30 ${DIALOG}`}>
       <div className="flex items-start gap-3 px-6 pb-2 pt-5">
         <div>
-          <h2 className="font-tape-display text-[30px] font-medium leading-tight">Start a setup</h2>
-          <p className="mt-1 text-[15px] text-[#4A4E55]">Pick a starting point. It opens in the scene editor, where you can change everything. Name and stream keys come later.</p>
+          <h2 id="new-setup-title" className="font-tape-display text-[30px] font-medium leading-tight">Start a setup</h2>
+          <p id="new-setup-desc" className="mt-1 text-[15px] text-[#4A4E55]">Pick a starting point. It opens in the scene editor, where you can change everything. Name and stream keys come later.</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className={`ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
+        <button type="button" onClick={onClose} aria-label="Close" className={`ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} aria-hidden /></button>
       </div>
       {error && <p role="alert" className="mx-6 mt-2 rounded-[12px] bg-[#FFF1EE] px-3 py-2 text-[14px] text-[#7A1A0B]">{error}</p>}
+      <p role="status" className="sr-only">{busy ? 'Opening the editor' : ''}</p>
       <div className="max-h-[72vh] overflow-y-auto px-6 pb-6 pt-3">
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[...mine, ...SCENE_TEMPLATES].map((t) => {
@@ -46,7 +47,7 @@ export function NewSetupDialog({ open, onClose, onCreate, busy, error, mine = []
                   </span>
                   <span className="mt-1 block px-1.5 text-[14px] text-[#4A4E55]">{scenes.map((s) => s.name).join(' · ')}</span>
                   <span className={`mt-3 flex items-center gap-1.5 px-1.5 pb-1 text-[14px] font-semibold ${working || hover === t.id ? 'text-black' : 'text-[#6B6F76]'}`}>
-                    {working ? <><Loader2 size={15} className="animate-spin" /> Opening the editor</> : <>Use this <ArrowRight size={15} /></>}
+                    {working ? <><Loader2 size={15} className="animate-spin" aria-hidden /> Opening the editor</> : <>Use this <ArrowRight size={15} aria-hidden /></>}
                   </span>
                 </button>
               </li>
@@ -54,7 +55,7 @@ export function NewSetupDialog({ open, onClose, onCreate, busy, error, mine = []
           })}
           <li>
             <button type="button" disabled={!!busy} onClick={() => onCreate(null)} className={`flex h-full min-h-[220px] w-full flex-col items-center justify-center p-2 text-center disabled:opacity-60 ${CARD_NEW}`}>
-              {busy === 'blank' ? <Loader2 className="animate-spin" size={22} /> : <Plus size={24} />}
+              {busy === 'blank' ? <Loader2 className="animate-spin" size={22} aria-hidden /> : <Plus size={24} aria-hidden />}
               <span className="mt-2 font-tape-display text-[20px] font-medium">Blank</span>
               <span className="mt-1 text-[14px] text-[#4A4E55]">One scene with everyone on stage</span>
             </button>

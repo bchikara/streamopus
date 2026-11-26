@@ -52,7 +52,7 @@ export function SoundAcross({ editor, clip, at, title = 'Sound across the cut' }
       {!blocked && now.kind && (
         <label className="block text-[12px] font-medium">
           <span className="flex justify-between"><span>{now.kind === 'j' ? 'Next sound starts early by' : 'Sound runs on by'}</span><span className="tabular-nums text-[#4A4E55]" data-testid="edit-jl-frames">{frames(now.sec)} frames</span></span>
-          <input type="range" min={1} max={Math.max(1, frames(limit))} step={1} value={frames(now.sec)} aria-label={`${now.kind === 'j' ? 'J' : 'L'}-cut length in frames`} data-testid="edit-jl-amount"
+          <input type="range" min={1} max={Math.max(1, frames(limit))} step={1} value={frames(now.sec)} aria-label={`${now.kind === 'j' ? 'J' : 'L'}-cut length in frames`} aria-valuetext={`${frames(now.sec)} frames`} data-testid="edit-jl-amount"
             onChange={(e) => drag(Number(e.target.value))} onPointerUp={settle} onKeyUp={settle} onBlur={settle} className="mt-1 w-full accent-black" />
         </label>
       )}

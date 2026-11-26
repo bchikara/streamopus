@@ -1,11 +1,12 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import Session, { ISession } from '../../models/Session';
-import { broadcastStage, endTalksOf, readStageState } from '../../services/stageState';
+import { broadcastStage, endTalksOf, presentUserIds, readStageState } from '../../services/stageState';
 import { attachTake, recordHostConsent } from '../../services/recordingConsent';
 import { blockingTake, waitingMessage } from '../../utils/recordingConsent';
 import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
 import { rememberAudioOnlyTake } from '../../services/recordingMode';
+import { startBackupCopies, stopBackupCopies } from '../../services/backupCopy';
 import { endTakeOnSession, resetTakeControl, takeControlPayload } from '../../services/takeControl';
 import { roleIn, runsSession } from './access';
 
@@ -103,6 +104,8 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       // host and producer screen agrees; a failure never stops the per-person recording.
       const program = await startProgramRecording(sessionId, recordingId);
       if (program.state !== 'off') io.to(`studio:${sessionId}`).emit('program-recording', { sessionId, recordingId, ...program });
+      // The server's backup copy of each person on stage (services/backupCopy/); never stops the take.
+      await startBackupCopies(sessionId, recordingId, await presentUserIds(io, sessionId));
     } catch (error) {
       logger.error('Error starting recording', { sessionId, error: (error as Error).message });
     }
@@ -119,6 +122,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       // An open pause closes here: ending while paused keeps everything before the pause.
       await endTakeOnSession(session);
       await stopProgramRecording(sessionId);
+      await stopBackupCopies(sessionId);
 
       io.to(`studio:${sessionId}`).emit('recording-stopped', {
         sessionId,

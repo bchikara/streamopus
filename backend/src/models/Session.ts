@@ -61,6 +61,8 @@ export interface ISession extends Document {
   takePauses?: Array<{ takeId: string; cuts: Array<{ atSec: number; durationSec: number }> }>;
   /** The server recording of the program for the take being recorded (services/programRecording.ts). */
   programRecording?: { egressId: string; recordingId: string; key: string; startedAt: Date };
+  /** The server's backup copy of each person during the running take (services/backupCopy/). */
+  backupCopies?: Array<{ id: string; userId: string; takeId: string; state: 'starting' | 'running' | 'ended'; egressId?: string; key?: string; startedAt: Date }>;
 
   // Participant event tracking (for distributed recording sync)
   participantEvents: Array<{
@@ -124,7 +126,9 @@ export interface ISession extends Document {
    * streaming or recording, so edits in the scene editor reach viewers only
    * when the host sends them to air (services/stageState.ts).
    */
-  live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string; pinned?: { sceneId: string; scene: unknown; at: Date } };
+  live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string; pinned?: { sceneId: string; scene: unknown; at: Date };
+    /** Server time (ms) this scene went on air, so every renderer starts its in animations together. */
+    at?: number };
   /** Which picture each click-to-advance slideshow shows right now, by layer id (socket slide:set); survives scene switches. */
   slides?: Record<string, number>;
   /** The live show state (utils/showState.ts): lower third, countdown, goal, ticker, clean feed. Never written to the setup. */
@@ -276,6 +280,7 @@ const SessionSchema = new Schema<ISession>(
     recordingPausedAt: { type: Date },
     recordingPauses: { type: [{ _id: false, from: Date, to: Date }], default: undefined },
     takePauses: { type: [{ _id: false, takeId: String, cuts: [{ _id: false, atSec: Number, durationSec: Number }] }], default: undefined },
+    backupCopies: { type: [{ _id: false, id: String, userId: String, takeId: String, state: String, egressId: String, key: String, startedAt: Date }], default: undefined },
     programRecording: {
       egressId: String,
       recordingId: String,
@@ -342,6 +347,7 @@ const SessionSchema = new Schema<ISession>(
       setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
       sceneId: { type: String },
       pinned: { type: Schema.Types.Mixed },
+      at: { type: Number },
     },
     slides: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },

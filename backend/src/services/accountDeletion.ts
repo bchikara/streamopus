@@ -1,4 +1,6 @@
 import path from 'path';
+import Webinar from '../models/Webinar';
+import Registrant from '../models/Registrant';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import User from '../models/User';
@@ -21,16 +23,20 @@ import { deleteVersions } from './editVersions';
 import { deleteSoundFiles } from './soundLibrary';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
+import { releaseWorkspaces } from './workspaceCleanup';
 import { logger } from '../utils/logger';
 import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
+import { deleteInteract } from './interactStore';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
 import { forgetConsentsOf } from './recordingConsent';
+import { forgetReviewOf } from './review/reviewCleanup';
+import { Asset, AssetFolder } from '../models/Asset';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -64,16 +70,20 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   if (!user) return null;
   const uid = new mongoose.Types.ObjectId(userId);
 
+  // Work made in other people's teams stays with them; teams this account owns pass on.
+  await releaseWorkspaces(userId);
   const projects = await Project.find({ userId: uid }).select('_id');
   for (const p of projects) await deleteProjectWithContents(String(p._id), userId);
 
   const sessions = await Session.find({ userId: uid }).select('_id');
   const sessionIds = sessions.map((s) => s._id);
 
-  const [setups, brands, templates] = await Promise.all([
+  const [setups, brands, templates, library] = await Promise.all([
     Setup.find({ userId: uid }).lean(), Brand.find({ userId: uid }).lean(), Template.find({ userId: uid }).lean(),
+    Asset.find({ userId: uid }).select('src copies').lean(),
   ]);
-  const assets = assetKeys([...setups, ...brands, ...templates]);
+  // The asset library holds files nothing refers to any more too (uploaded straight into it).
+  const assets = assetKeys([...setups, ...brands, ...templates, ...library]);
   const photo = ownAvatarKey(user.picture);
   if (photo) assets.push(photo);
 
@@ -99,7 +109,10 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Participant.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     UserSessionScript.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     Marker.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
+    deleteInteract(sessionIds.map(String)),
     Session.deleteMany({ userId: uid }),
+    Webinar.deleteMany({ userId: uid }),
+    Registrant.deleteMany({ userId: uid }),
     Setup.deleteMany({ userId: uid }),
     Brand.deleteMany({ userId: uid }),
     Template.deleteMany({ userId: uid }),
@@ -111,6 +124,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     MetadataDraft.deleteMany({ userId: uid }),
     Edit.deleteMany({ userId: uid }),
     MediaFolder.deleteMany({ userId: uid }),
+    Asset.deleteMany({ userId: uid }),
+    AssetFolder.deleteMany({ userId: uid }),
     deleteVersions({ userId: uid }),
     deleteSoundFiles(uid),
     LookFile.deleteMany({ userId: uid }),
@@ -121,6 +136,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     StreamRun.deleteMany({ userId: uid }),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
+    // Review comments and links: on their work they go; written on others' work they stay as "Former member".
+    forgetReviewOf(uid),
   ]);
   // Their place in other people's sessions (crew lists) goes too.
   await Session.updateMany({ 'crew.userId': uid }, { $pull: { crew: { userId: uid } } });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Bell, CheckCircle2, Download, FileText, Sparkles, UserPlus } from 'lucide-react';
+import { AlertCircle, AtSign, Bell, CheckCircle2, Download, FileText, MessageSquare, Sparkles, UserPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
 import { logger } from '@/lib/logger';
@@ -12,7 +12,8 @@ import {
 } from '@/lib/notifications/api';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
-import { FOCUS, MENU } from '../ui';
+import { FOCUS, FOCUS_INSET, MENU } from '../ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
  * The bell in the app bar and its inbox. Linear's inbox: a count on the bell,
@@ -29,6 +30,7 @@ const POLL_MS = 60_000;
 const ICONS: Record<NotificationKind, LucideIcon> = {
   export_ready: Download, export_failed: AlertCircle, take_ready: CheckCircle2, upload_failed: AlertCircle,
   transcript_ready: FileText, clips_ready: Sparkles, guest_joined: UserPlus,
+  comment_mention: AtSign, comment_reply: MessageSquare, comment_new: MessageSquare,
 };
 
 export function ago(iso: string, now = Date.now()): string {
@@ -70,25 +72,25 @@ function Row({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNotification) =
   return (
     <li>
       <button type="button" onClick={() => onOpen(n)} data-testid="notification-row" data-read={n.read ? 'true' : 'false'} data-kind={n.kind}
-        className={`flex w-full items-start gap-3 rounded-[10px] px-3 py-2.5 text-left hover:bg-[#F6F7F8] ${FOCUS}`}>
+        className={`flex w-full items-start gap-3 rounded-[10px] px-3 py-2.5 text-left hover:bg-[#F6F7F8] ${FOCUS_INSET}`}>
         <Icon size={16} aria-hidden className={`mt-0.5 shrink-0 ${failed ? 'text-[#C42A14]' : 'text-black'}`} />
         <span className="min-w-0 flex-1">
           <span className={`block text-[14px] leading-snug ${n.read ? 'text-[#4A4E55]' : 'font-semibold text-black'}`}>{n.title}</span>
           {n.body && <span className="mt-0.5 block truncate text-[13px] text-[#4A4E55]">{n.body}</span>}
           <span className="mt-0.5 block text-[12px] text-[#6B6F76]">{ago(n.createdAt)}</span>
         </span>
-        {!n.read && <span aria-label="Unread" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-black" />}
+        {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-black"><span className="sr-only">Unread</span></span>}
       </button>
     </li>
   );
 }
 
-function Panel({ q, onOpen, onAllRead, onOlder }: {
-  q: ReturnType<typeof useInbox>; onOpen: (n: AppNotification) => void; onAllRead: () => void; onOlder: () => void;
+function Panel({ q, onOpen, onAllRead, onOlder, panelRef }: {
+  panelRef: React.Ref<HTMLDivElement>; q: ReturnType<typeof useInbox>; onOpen: (n: AppNotification) => void; onAllRead: () => void; onOlder: () => void;
 }) {
   const data = q.data;
   return (
-    <div role="dialog" aria-label="Notifications" className={`absolute right-0 top-full z-40 mt-2 w-[min(380px,calc(100vw-32px))] ${MENU}`}>
+    <div ref={panelRef} role="dialog" aria-label="Notifications" className={`absolute right-0 top-full z-40 mt-2 w-[min(380px,calc(100vw-32px))] ${MENU}`}>
       <div className="flex items-center justify-between gap-3 px-3 pb-1.5 pt-1">
         <p className="text-[15px] font-semibold">Notifications</p>
         {data && data.unread > 0 && (
@@ -105,7 +107,7 @@ function Panel({ q, onOpen, onAllRead, onOlder }: {
           <ul>{data.notifications.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)}</ul>
         )}
         {data?.next && (
-          <button type="button" onClick={onOlder} className={`w-full rounded-[10px] px-3 py-2 text-[13px] font-medium text-[#4A4E55] hover:bg-[#F6F7F8] ${FOCUS}`}>Show older</button>
+          <button type="button" onClick={onOlder} className={`w-full rounded-[10px] px-3 py-2 text-[13px] font-medium text-[#4A4E55] hover:bg-[#F6F7F8] ${FOCUS_INSET}`}>Show older</button>
         )}
       </div>
     </div>
@@ -121,10 +123,10 @@ export function NotificationBell() {
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
   }, [open]);
+  const panel = useFocusScope(open, () => setOpen(false), { trap: false });
 
   const read = useCallback((target: { ids: string[] } | { all: true }) => {
     const ids = 'ids' in target ? new Set(target.ids) : null;
@@ -161,7 +163,7 @@ export function NotificationBell() {
           <span data-testid="notifications-count" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums">{unread > 9 ? '9+' : unread}</span>
         )}
       </button>
-      {open && <Panel q={q} onOpen={openOne} onAllRead={() => read({ all: true })} onOlder={older} />}
+      {open && <Panel panelRef={panel} q={q} onOpen={openOne} onAllRead={() => read({ all: true })} onOlder={older} />}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { CLEAN_MIN } from '@/lib/edit/cleanSound';
 import { FOCUS } from '@/components/tape/ui';
 
 /**
- * The clean-up strength slider (10-100% in tens). It moves freely and applies on release: each step
+ * The clean-up / Studio sound strength slider (0-100% in tens; 0 = as recorded). It moves freely and applies on release: each step
  * is a cleaned copy made on the server, so dragging past six values must not ask for six copies.
  */
 export function CleanAmountSlider({ label, ariaLabel, amount, onCommit, testId }: { label: string; ariaLabel: string; amount: number; onCommit: (n: number) => void; testId: string }) {

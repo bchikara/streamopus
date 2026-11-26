@@ -2,19 +2,24 @@
 
 import { useState } from 'react';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
+import { BackupNote } from './BackupNote';
 import { SessionFiles } from './SessionFiles';
 import { TakeAudio, voicesOf } from './TakeAudio';
 import { SessionMoments } from './SessionMoments';
 import { SessionTranscript } from './SessionTranscript';
 import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
-import { canEdit, length, trackUrl, useSessionDetail, when, type Moment, type SessionDetail } from './data';
+import { TakeReview } from './TakeReview';
+import { canEdit, length, trackUrl, useLibrary, useSessionDetail, when, type Moment, type SessionDetail } from './data';
+import { AddRecordings } from './AddRecordings';
+import { sessionTabOf, type SessionTab } from '@/lib/nav/oldRoutes';
 import { PrepStatus } from './PrepNote';
 import { MultitrackSync } from './MultitrackSync';
 import { LoadFailed } from '../states/LoadFailed';
@@ -23,12 +28,15 @@ import { SessionSkeleton } from '../states/Skeleton';
 /**
  * One session, opened. Modes on the same object rather than separate pages
  * (Lightroom's Library/Develop, Resolve's pages): Overview, Transcript, Files,
- * Moments. The chosen take carries across modes.
+ * Moments. The chosen take carries across modes. `?tab=` opens a mode (old
+ * show-page links land here through lib/nav/oldRoutes.ts). Translation and
+ * AI voice sit in the Transcript mode; Add recordings brings files into this
+ * session's show.
  * Publish arrives as a fourth mode once publishing is real; until then it is
  * not shown. Research: docs/APP_STRUCTURE_RESEARCH.md.
  */
 
-type Mode = 'overview' | 'transcript' | 'files' | 'moments';
+type Mode = SessionTab | 'review';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: string; onTake: (id: string) => void }) {
@@ -54,7 +62,7 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         {playable
-          ? <video key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
+          ? <video key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" aria-label="Take player" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
           : voicesOf(take).length > 0 ? <TakeAudio key={take.id} take={take} />
           : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">{take.audioOnly ? 'This take has no audio to play yet.' : 'This take has no video to play yet.'}</div>}
         <div className="mt-3"><TakePicker item={item} takeId={take.id} onTake={onTake} /></div>
@@ -64,7 +72,7 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
           <div><dt className="text-[13px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'Added' : 'Recorded'}</dt><dd>{when(item.at)}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
-          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{take.prep?.multitrack ? 'The files you added together, lined up by their sound.' : item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p></dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{take.prep?.multitrack ? 'The files you added together, lined up by their sound.' : item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p><BackupNote used={take.backupUsed} /></dd></div>
         </dl>
         <div className="space-y-2">
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
@@ -84,10 +92,15 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
 
 export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const { item, status, setItem, q } = useSessionDetail(sessionKey);
-  const [mode, setMode] = useState<Mode>('overview');
+  const params = useSearchParams();
+  const [adding, setAdding] = useState(false);
+  const shows = useLibrary(adding).data?.shows;
   // `?take=<id>` opens the session on that take (the editor's back link returns to the take being edited).
-  const asked = useSearchParams().get('take') ?? '';
+  const asked = params.get('take') ?? '';
   const [takeId, setTakeId] = useState(asked);
+  // A review link or comment notification opens the Review tab (?review=1, ?comment=<id>).
+  const askedComment = params.get('comment');
+  const [mode, setMode] = useState<Mode>(params.get('review') || askedComment ? 'review' : sessionTabOf(params.get('tab')) ?? 'overview');
   const take = item?.takes.find((t) => t.id === takeId) ?? item?.takes[0];
   const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
   const onAddClip = (m: Moment) => setItem((cur) => cur && { ...cur, clips: [m, ...cur.clips.filter((c) => c.id !== m.id)] });
@@ -97,6 +110,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
     { id: 'transcript', label: 'Transcript' },
     { id: 'files', label: 'Files' },
     { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
+    { id: 'review', label: 'Review' },
   ];
 
   return (
@@ -114,29 +128,37 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
               <h1 className="min-w-0"><SessionTitle item={item} onRenamed={(name) => setItem((cur) => cur && { ...cur, name })} /></h1>
               <div className="flex flex-wrap items-start gap-2">
+                <button type="button" onClick={() => setAdding(true)} className={BTN_SECONDARY}><Upload size={15} aria-hidden /> Add recordings</button>
                 <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />
                 <DeleteSession item={item} />
               </div>
             </div>
-            <div role="tablist" aria-label="Session" className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
+            <div role="tablist" aria-label="Session" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
               {modes.map((m) => (
-                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
+                <button key={m.id} type="button" role="tab" id={`session-tab-${m.id}`} aria-controls="session-panel" aria-selected={mode === m.id} tabIndex={mode === m.id ? 0 : -1} onClick={() => setMode(m.id)} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{m.label}</button>
               ))}
             </div>
-            <div role="tabpanel" className="mt-8">
+            <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${mode}`} className="mt-8">
               {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onSynced={q.retry} />}
               {mode === 'transcript' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
-                  <SessionTranscript key={take.id} take={take} people={new Set(take.tracks.map((t) => t.person)).size} />
+                  <SessionTranscript key={take.id} take={take} showId={item.showId} people={new Set(take.tracks.map((t) => t.person)).size} />
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
+              {mode === 'review' && take && (
+                <>
+                  <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
+                  <TakeReview key={take.id} take={take} focus={askedComment} />
+                </>
+              )}
               {mode === 'moments' && <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} onAdd={onAddClip} />}
             </div>
           </>
         )}
       </main>
+      {adding && item && shows && <AddRecordings shows={shows} defaultShow={item.showId} onClose={() => setAdding(false)} onDone={q.retry} />}
     </div>
   );
 }

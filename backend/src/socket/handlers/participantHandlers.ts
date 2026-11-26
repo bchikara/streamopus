@@ -8,6 +8,7 @@ import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '.
 import { emitStage, sendStage } from '../../services/stageView';
 import mongoose from 'mongoose';
 import { recordingSyncPayload } from './recordingHandlers';
+import { ensureBackupCopy } from '../../services/backupCopy';
 import { hostAway, hostBack, producerJoined, producerLeft, tellJoiner } from '../../services/hostPresence';
 import {
   socketToParticipant,
@@ -26,6 +27,9 @@ async function afterLeaving(io: Server, sessionId: string, leaving: { sessionId?
   if (role === 'host') hostAway(io, sessionId);
   if (role === 'producer') await producerLeft(io, sessionId);
 }
+
+/** The studio joins the socket room before LiveKit; the backup copy needs them in the video room. */
+const BACKUP_JOIN_DELAY_MS = 5000;
 
 interface JoinStudioData {
   studioId: string;
@@ -96,6 +100,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       if (role === 'host') hostBack(io, sessionId);
       else tellJoiner(socket, sessionId);
       if (role === 'producer') producerJoined(io, sessionId);
+      // Joined or came back mid-take: their backup copy starts (or restarts) once their video has had time to connect.
+      if (role !== 'producer') setTimeout(() => { void ensureBackupCopy(sessionId, userId); }, BACKUP_JOIN_DELAY_MS).unref();
 
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);

@@ -2,6 +2,7 @@ import type { Server, Socket } from 'socket.io';
 import Session from '../models/Session';
 import SessionStateService from './SessionStateService';
 import { stopProgramRecording } from './programRecording';
+import { stopBackupCopies } from './backupCopy';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { endTakeOnSession } from './takeControl';
@@ -138,6 +139,7 @@ export async function stopTakeForEveryone(io: Server, sessionId: string): Promis
   if (!session?.recordingActive) return;
   const recordingId = await endTakeOnSession(session);
   await stopProgramRecording(sessionId);
+  await stopBackupCopies(sessionId);
   io.to(room(sessionId)).emit('recording-stopped', { sessionId, recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(), recordingId });
 }
 

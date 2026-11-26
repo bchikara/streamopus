@@ -223,67 +223,71 @@ export default function SignupPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Full Name */}
         <div>
-          <label className={authLabel}>Full name</label>
+          <label htmlFor="fullName" className={authLabel}>Full name</label>
           <input
+            id="fullName"
             type="text"
             name="fullName"
             value={formData.fullName}
             onChange={handleChange}
             required
-            className={`${authInput} ${errors.fullName ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.fullName) || undefined} aria-describedby={errors.fullName ? 'fullName-error' : undefined} className={`${authInput} ${errors.fullName ? authInputError : ''}`}
             placeholder="John Doe"
           />
-          {errors.fullName && <p className="mt-1 text-sm text-[#C42A14]">{errors.fullName}</p>}
+          {errors.fullName && <p id="fullName-error" className="mt-1 text-sm text-[#C42A14]">{errors.fullName}</p>}
         </div>
 
         {/* Email */}
         <div>
-          <label className={authLabel}>Email address</label>
+          <label htmlFor="email" className={authLabel}>Email address</label>
           <input
+            id="email"
             type="email"
             name="email"
             value={formData.email}
             onChange={handleChange}
             required
-            className={`${authInput} ${errors.email ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.email) || undefined} aria-describedby={errors.email ? 'email-error' : undefined} className={`${authInput} ${errors.email ? authInputError : ''}`}
             placeholder="you@example.com"
           />
-          {errors.email && <p className="mt-1 text-sm text-[#C42A14]">{errors.email}</p>}
+          {errors.email && <p id="email-error" className="mt-1 text-sm text-[#C42A14]">{errors.email}</p>}
         </div>
 
         {/* Password */}
         <div>
-          <label className={authLabel}>Password</label>
+          <label htmlFor="password" className={authLabel}>Password</label>
           <input
+            id="password"
             type="password"
             name="password"
             value={formData.password}
             onChange={handleChange}
             required
             minLength={8}
-            className={`${authInput} ${errors.password ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.password) || undefined} aria-describedby={errors.password ? 'password-error' : 'password-hint'} className={`${authInput} ${errors.password ? authInputError : ''}`}
             placeholder="••••••••"
           />
           {errors.password ? (
-            <p className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>
+            <p id="password-error" className="mt-1 text-sm text-[#C42A14]">{errors.password}</p>
           ) : (
-            <p className="mt-1 text-xs text-[#4A4E55]">Min 8 chars with uppercase, lowercase &amp; number</p>
+            <p id="password-hint" className="mt-1 text-xs text-[#4A4E55]">Min 8 chars with uppercase, lowercase &amp; number</p>
           )}
         </div>
 
         {/* Confirm Password */}
         <div>
-          <label className={authLabel}>Confirm password</label>
+          <label htmlFor="confirmPassword" className={authLabel}>Confirm password</label>
           <input
+            id="confirmPassword"
             type="password"
             name="confirmPassword"
             value={formData.confirmPassword}
             onChange={handleChange}
             required
-            className={`${authInput} ${errors.confirmPassword ? authInputError : ''}`}
+            aria-invalid={Boolean(errors.confirmPassword) || undefined} aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined} className={`${authInput} ${errors.confirmPassword ? authInputError : ''}`}
             placeholder="••••••••"
           />
-          {errors.confirmPassword && <p className="mt-1 text-sm text-[#C42A14]">{errors.confirmPassword}</p>}
+          {errors.confirmPassword && <p id="confirmPassword-error" className="mt-1 text-sm text-[#C42A14]">{errors.confirmPassword}</p>}
         </div>
 
         {/* Terms Agreement */}

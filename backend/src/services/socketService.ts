@@ -7,6 +7,7 @@ import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
 import { setSocketRef } from './socketRef';
+import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/overlaySocket';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -37,6 +38,9 @@ export function initializeSocket(httpServer: HTTPServer): Server {
 
   io.use(async (socket: Socket, next) => {
     try {
+      // An overlay link page (OBS browser source) carries the link's secret, not an account.
+      const overlay = overlayTokenOf(socket);
+      if (overlay !== null) { const refused = await authOverlaySocket(socket, overlay); return refused ? next(refused) : next(); }
       // Prefer the explicit handshake token (unambiguous); fall back to the
       // cookie. Cookie order is unreliable when a client-set and a server-set
       // accessToken cookie share a name, so it must not be the primary source.
@@ -60,6 +64,7 @@ export function initializeSocket(httpServer: HTTPServer): Server {
   });
 
   io.on('connection', (socket: Socket) => {
+    if (joinOverlaySocket(socket)) return;
     logger.debug('Socket connected', { socketId: socket.id, userId: (socket as AuthedSocket).userId });
 
     socket.on('disconnect', () => {

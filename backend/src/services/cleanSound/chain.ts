@@ -61,16 +61,29 @@ const LEVELS: Record<number, { wet: number; nr: number }> = {
   10: { wet: 0.2, nr: 0 }, 20: { wet: 0.45, nr: 0 }, 30: { wet: 0.65, nr: 0 }, 40: { wet: 0.85, nr: 0 }, 50: { wet: 0.95, nr: 0 },
   60: { wet: 1, nr: 0 }, 70: { wet: 1, nr: 6 }, 80: { wet: 1, nr: 12 }, 90: { wet: 1, nr: 18 }, 100: { wet: 1, nr: 24 },
 };
-/** The stored name of an amount: `light`, `strong`, else `a<amount>`. */
-export const strengthKey = (amount: number): CleanStrength => (amount === LIGHT_AMOUNT ? 'light' : amount === STRONG_AMOUNT ? 'strong' : `a${amount}`);
+/**
+ * Which processing an edit asks for: `clean` is noise removal only (this file's chain); `studio` is
+ * Studio sound, the fuller chain over the same steps (studio.ts): noise removal, echo, de-ess, voice
+ * EQ, a gentle compressor and the level, blended with the original by the strength.
+ */
+export type CleanMode = 'clean' | 'studio';
+/** Studio sound's strength when the edit has not set one: subtle, since users distrust over-processed voices. */
+export const STUDIO_DEFAULT = 60;
+/** The stored name of an amount: `light`, `strong`, else `a<amount>`; Studio sound is `s<amount>`. */
+export const strengthKey = (amount: number, mode: CleanMode = 'clean'): CleanStrength =>
+  (mode === 'studio' ? `s${amount}` : amount === LIGHT_AMOUNT ? 'light' : amount === STRONG_AMOUNT ? 'strong' : `a${amount}`);
 export function amountOfStrength(strength: CleanStrength): number {
   if (strength === 'light') return LIGHT_AMOUNT;
   if (strength === 'strong') return STRONG_AMOUNT;
   return Number(strength.slice(1));
 }
+export const isStudio = (strength: CleanStrength): boolean => strength.startsWith('s') && strength !== 'strong';
 const levelOf = (strength: CleanStrength): { wet: number; nr: number } => LEVELS[amountOfStrength(strength)] ?? LEVELS[LIGHT_AMOUNT];
 /** Bumped whenever the processing changes: copies made by an older engine are made again. */
 export const CLEAN_ENGINE = 'clean-1';
+/** The same for Studio sound (studio.ts). */
+export const STUDIO_ENGINE = 'studio-1';
+export const engineOf = (strength: CleanStrength): string => (isStudio(strength) ? STUDIO_ENGINE : CLEAN_ENGINE);
 export const CLEAN_RATE = 48000;
 /** How far behind its input RNNoise's output is, in samples at 48 kHz (measured: exactly one 10 ms frame). */
 export const RNNOISE_DELAY = 480;
@@ -140,27 +153,35 @@ export function levelGain(lufs: number, truePeak: number): number {
 }
 
 export const isStrength = (v: unknown): v is CleanStrength =>
-  v === 'light' || v === 'strong' || (typeof v === 'string' && /^a\d{2,3}$/.test(v) && CLEAN_AMOUNTS.includes(Number(v.slice(1))) && strengthKey(Number(v.slice(1))) === v);
+  v === 'light' || v === 'strong' || (typeof v === 'string' && /^[as]\d{2,3}$/.test(v) && CLEAN_AMOUNTS.includes(Number(v.slice(1)))
+    && strengthKey(Number(v.slice(1)), v.startsWith('s') ? 'studio' : 'clean') === v);
 
-/** Where a copy is stored: one folder per track, named by strength and engine, so a new engine never reads an old file. */
+/** Where a copy is stored: one folder per track, named by strength and engine (the settings), so a new engine never reads an old file. */
 export const cleanKeys = (trackId: string, strength: CleanStrength): { key: string; previewKey: string } => ({
-  key: `uploads/clean-sound/${trackId}/${strength}-${CLEAN_ENGINE}.flac`,
-  previewKey: `uploads/clean-sound/${trackId}/${strength}-${CLEAN_ENGINE}.m4a`,
+  key: `uploads/clean-sound/${trackId}/${strength}-${engineOf(strength)}.flac`,
+  previewKey: `uploads/clean-sound/${trackId}/${strength}-${engineOf(strength)}.m4a`,
 });
 
-/** The row is a finished copy of this file made by this engine. */
+/** The row is a finished copy of this file made by the current engine for its kind (noise removal or Studio sound). */
 export function isCurrent(row: { status: string; engine: string; sourceKey: string; key?: string } | null | undefined, sourceKey: string): boolean {
-  return Boolean(row && row.status === 'ready' && row.engine === CLEAN_ENGINE && row.sourceKey === sourceKey && row.key);
+  return Boolean(row && row.status === 'ready' && (row.engine === CLEAN_ENGINE || row.engine === STUDIO_ENGINE) && row.sourceKey === sourceKey && row.key);
 }
 
-/** The edit's clean-up amount: `audio.enhanceAmount`, else the old `enhanceLevel` (strong 80, light or nothing 40). */
-export const editCleanAmount = (audio: { enhanceLevel?: unknown; enhanceAmount?: unknown }): number =>
-  cleanAmount(audio.enhanceAmount) ?? (audio.enhanceLevel === 'strong' ? STRONG_AMOUNT : LIGHT_AMOUNT);
+type AudioAsk = { enhanceLevel?: unknown; enhanceAmount?: unknown; enhanceMode?: unknown };
+export const modeOf = (audio: AudioAsk): CleanMode => (audio.enhanceMode === 'studio' ? 'studio' : 'clean');
 
-/** The strength an edit asks for; light when it says nothing. */
-export const cleanStrengthOf = (audio: { enhanceLevel?: unknown; enhanceAmount?: unknown }): CleanStrength => strengthKey(editCleanAmount(audio));
+/** The edit's amount: `audio.enhanceAmount`, else Studio sound's default, else the old `enhanceLevel` (strong 80, light or nothing 40). 0 = as recorded. */
+export const editCleanAmount = (audio: AudioAsk): number =>
+  cleanAmount(audio.enhanceAmount) ?? (modeOf(audio) === 'studio' ? STUDIO_DEFAULT : audio.enhanceLevel === 'strong' ? STRONG_AMOUNT : LIGHT_AMOUNT);
 
-/** The strength for one person: their own (`people[id].voice.clean`) when set, else the edit's. */
-export function cleanStrengthFor(doc: { audio: { enhanceLevel?: unknown; enhanceAmount?: unknown }; people: Record<string, { voice?: VoiceFx }> }, personId: string): CleanStrength {
-  return strengthKey(cleanAmount(doc.people[personId]?.voice?.clean) ?? editCleanAmount(doc.audio));
+/** The strength an edit asks for; light when it says nothing; null at 0 (as recorded, no copy). */
+export const cleanStrengthOf = (audio: AudioAsk): CleanStrength | null => {
+  const amount = editCleanAmount(audio);
+  return amount > 0 ? strengthKey(amount, modeOf(audio)) : null;
+};
+
+/** The strength for one person: their own (`people[id].voice.clean`) when set, else the edit's; null at 0 (their sound as recorded). */
+export function cleanStrengthFor(doc: { audio: AudioAsk; people: Record<string, { voice?: VoiceFx }> }, personId: string): CleanStrength | null {
+  const amount = cleanAmount(doc.people[personId]?.voice?.clean) ?? editCleanAmount(doc.audio);
+  return amount > 0 ? strengthKey(amount, modeOf(doc.audio)) : null;
 }

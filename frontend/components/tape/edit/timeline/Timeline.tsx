@@ -14,6 +14,7 @@ import { AngleRow, angleRows } from '../multicam/AngleRow';
 import { SOUND_H, soundLanes, SoundRows, soundsHeight } from './SoundRows';
 import { CutCard, CutPoints, cutsOf, Playhead } from './Marks';
 import { MarkerStrip } from '../marks/MarkerStrip';
+import { CommentPins } from '../comments/CommentPins';
 import { SelectionChip } from '../selection/SelectionChip';
 import { Toolbar } from './Toolbar';
 import { ShotTicks, useShots } from './ShotTicks';
@@ -71,9 +72,9 @@ function Gutter({ editor, peaks, laneH, height, rows, sounds }: { editor: Editor
         return (
           <li key={p.id} className="flex items-center gap-1.5 px-3 text-[12px] font-medium text-[#2B2E33]" style={{ height: laneH }}>
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-black bg-[#C7F000] text-[10px] font-bold" aria-hidden>{p.name.charAt(0).toUpperCase()}</span>
-            <span className={`truncate ${muted ? 'text-[#9AA0A8]' : ''}`}>{p.name}</span>
-            {muted && <VolumeX size={12} className="shrink-0 text-[#9AA0A8]" aria-label="Muted" />}
-            {id && peaks.stateOf(id) === 'loading' && !peaks.waveOf(id) && <Loader2 size={11} className="shrink-0 animate-spin text-[#9AA0A8]" aria-label="Drawing the sound" />}
+            <span className={`truncate ${muted ? 'text-[#6B6F76]' : ''}`}>{p.name}</span>
+            {muted && <VolumeX size={12} className="shrink-0 text-[#6B6F76]" aria-label="Muted" />}
+            {id && peaks.stateOf(id) === 'loading' && !peaks.waveOf(id) && <Loader2 size={11} className="shrink-0 animate-spin text-[#6B6F76]" aria-label="Drawing the sound" />}
           </li>
         );
       })}
@@ -187,6 +188,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             <Rows editor={editor} view={view} top={rowsTop} height={height} from={shownFrom} to={shownTo} />
             <SoundRows editor={editor} view={view} top={TRACK_TOP + trackH + rowsHeight(upper + 1 + added) + ROWS_PAD} height={height} from={shownFrom} to={shownTo} />
             <MarkerStrip editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
+            <CommentPins editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
             <ShotTicks ticks={shotTimes} pps={view.pps} from={shownFrom} to={shownTo} />
             <Joins editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />
             {!drag.ghost && !drag.moving && <RollZones editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />}

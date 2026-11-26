@@ -23,6 +23,7 @@ import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useGoLiveRequest } from '@/components/studio/backstage/useGoLiveRequest';
 import { MediaSidebar } from '@/components/studio/sidebars';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
+import { PlaybackAudio } from '@/components/studio/playback/PlaybackAudio';
 import Teleprompter from '@/components/studio/Teleprompter';
 import ChatSidebar from '@/components/studio/ChatSidebar';
 import { useUploadingNames } from '@/components/studio/upload/PersonUpload';
@@ -63,6 +64,8 @@ import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
 import { useStudioPrompter } from '@/components/studio/prompter/useStudioPrompter';
+import { useInteract } from '@/components/studio/interact/useInteract';
+import { InteractPanel } from '@/components/studio/interact/InteractPanel';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -138,6 +141,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
   const { getRoom, watchSceneSources } = useResilientStudio();
   const cue = useCueCards({ socket, sessionId, participants, canSend: canRun });
+  const interact = useInteract(socket, sessionId);
   const producer = useProducerSeat({
     enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
     talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording, onCue: () => cue.open(),
@@ -233,6 +237,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
+      <PlaybackAudio sessionId={sessionId} role={role} />
 
       {Array.from(participants.values()).map((p) => (
         <ParticipantAudioControl
@@ -464,6 +469,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         </StreamPreviewPanel>
       )}
       {canRun && <ShowPanel isOpen={panel === 'show'} onClose={closePanel} studio={showCtl} />}
+      <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />
       <ChatSidebar
         isOpen={panel === 'chat'}
         onClose={closePanel}

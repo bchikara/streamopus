@@ -7,10 +7,12 @@ import { WidgetFields } from './WidgetFields';
 import { IMAGE_ACCEPT, MediaFields, SlideshowFields } from './MediaFields';
 import { ColorField } from './ColorField';
 import { FONTS } from '@/lib/stage/brand';
+import { assetForScene } from '@/lib/assets/api';
+import { FromLibrary } from '@/components/tape/library/assets/FromLibrary';
 
 /** The settings that belong to one kind of source (OBS's Properties dialog). */
 
-export const FIELD = 'w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] tabular-nums outline-none focus-visible:shadow-[0_0_0_3px_#C7F000]';
+export const FIELD = 'w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] tabular-nums outline-none focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black';
 export const LABEL = 'block text-[12px] text-[#6B6F76]';
 export const CHECK = 'flex items-center gap-2 text-[13px]';
 export const BTN = 'w-full rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium hover:bg-black hover:text-white disabled:opacity-40';
@@ -59,6 +61,8 @@ export function FilePick({ accept, multiple, label, want, onFiles }: { accept: s
     <div>
       <input ref={input} type="file" accept={accept} multiple={multiple} className="sr-only" aria-label={label} onChange={(e) => void pick(e.target.files)} />
       <button type="button" onClick={() => input.current?.click()} className={BTN}>{label}</button>
+      {/* Uploads above land in the asset library too; this reuses one (services/assets/ on the server). */}
+      <div className="mt-1.5"><FromLibrary want={want} use={async (a) => { const r = await assetForScene(a.id); if (!r.ok) return r.message; onFiles([r.value]); return null; }} /></div>
       {state && <p role="status" className="mt-1 text-[12px] text-[#4A4E55]">{state}</p>}
     </div>
   );

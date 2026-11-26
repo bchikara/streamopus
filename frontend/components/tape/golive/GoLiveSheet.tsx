@@ -11,6 +11,8 @@ import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { useStartLive } from './useStartLive';
 import { CARD_PICK } from '../ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * Go live starts from a setup, the way streamers already work: OBS and
@@ -57,26 +59,26 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
       setSetups(sorted);
       setPick((p) => p || sorted[0]?.id || '');
     });
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
-    window.addEventListener('keydown', esc);
-    return () => { alive = false; window.removeEventListener('keydown', esc); };
+    return () => { alive = false; };
   }, [open, round]);
 
   const chosen = setups?.find((s) => s.id === pick);
   const lastUsed = setups?.find((s) => s.lastUsedAt)?.id;
+  // Escape closes, Tab stays inside, focus returns to the Go live button (lib/a11y/useFocusScope).
+  const panel = useFocusScope(open, () => close.current());
   const go = (live: boolean) => void start({ setupId: chosen?.id, name: chosen?.name, live });
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-          <motion.div role="dialog" aria-modal="true" aria-label="Go live" initial={{ y: 8 }} animate={{ y: 0 }} className="flex max-h-[90vh] w-full max-w-[520px] flex-col rounded-[24px] border-2 border-black bg-white shadow-[0_6px_0_0_#000]">
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-labelledby="golive-title" aria-describedby="golive-desc" initial={{ y: 8 }} animate={{ y: 0 }} className="flex max-h-[90vh] w-full max-w-[520px] flex-col rounded-[24px] border-2 border-black bg-white shadow-[0_6px_0_0_#000]">
             <div className="flex items-start justify-between gap-3 px-6 pb-3 pt-5">
               <div>
-                <h2 className="font-tape-display text-[28px] font-medium leading-tight">Go live</h2>
-                <p className="mt-1 text-[15px] text-[#4A4E55]">Pick the setup: its scenes and where it streams.</p>
+                <h2 id="golive-title" className="font-tape-display text-[28px] font-medium leading-tight">Go live</h2>
+                <p id="golive-desc" className="mt-1 text-[15px] text-[#4A4E55]">Pick the setup: its scenes and where it streams.</p>
               </div>
-              <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
+              <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} aria-hidden /></button>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-6">
@@ -87,12 +89,12 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
               ) : setups.length === 0 ? (
                 <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">No setups yet. You can go live with just your camera, or <Link href="/dashboard/setups" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>make a setup</Link> with scenes and destinations first.</p>
               ) : (
-                <ul role="radiogroup" aria-label="Setup" className="space-y-2">
+                <ul role="radiogroup" aria-label="Setup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className="space-y-2">
                   {setups.map((s) => (
                     <li key={s.id} className="relative">
-                      <button type="button" role="radio" aria-checked={pick === s.id} onClick={() => setPick(s.id)}
+                      <button type="button" role="radio" aria-checked={pick === s.id} tabIndex={pick === s.id || (!setups.some((x) => x.id === pick) && s === setups[0]) ? 0 : -1} onClick={() => setPick(s.id)}
                         className={`flex w-full items-start gap-3 !p-3.5 !pr-32 text-left ${CARD_PICK}`}>
-                        <span className={`mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 border-black ${pick === s.id ? 'bg-black' : ''}`}>{pick === s.id && <span className="h-1.5 w-1.5 rounded-full bg-[#C7F000]" />}</span>
+                        <span aria-hidden className={`mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 border-black ${pick === s.id ? 'bg-black' : ''}`}>{pick === s.id && <span className="h-1.5 w-1.5 rounded-full bg-[#C7F000]" />}</span>
                         <span className="min-w-0">
                           <span className="flex items-center gap-2 text-[16px] font-semibold">{s.name}{s.id === lastUsed ? <span className="rounded-full bg-[#C7F000] px-2 py-0.5 text-[11px] font-semibold">Last used</span> : s.isDefault && <span className="rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[11px] font-semibold ring-1 ring-[#E3E5E8]">Default</span>}</span>
                           <span className="mt-0.5 block text-[14px] text-[#4A4E55]">{s.scenes.length} scene{s.scenes.length === 1 ? '' : 's'} · {where(s)}</span>
@@ -109,10 +111,10 @@ export function GoLiveSheet({ open, onClose }: { open: boolean; onClose: () => v
 
             <div className="mt-4 flex flex-col gap-2 border-t border-[#E3E5E8] px-6 py-4 sm:flex-row-reverse">
               <button type="button" onClick={() => go(true)} disabled={!!busy || setups === null} className={`flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-5 py-3 text-[15px] font-semibold shadow-[0_4px_0_0_#000] transition-transform active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`}>
-                {busy === 'live' ? <Loader2 size={16} className="animate-spin" /> : <Radio size={16} />} Go live
+                {busy === 'live' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Radio size={16} aria-hidden />} Go live
               </button>
               <button type="button" onClick={() => go(false)} disabled={!!busy || setups === null} className={`flex flex-1 items-center justify-center gap-2 rounded-full border-[1.5px] border-black px-5 py-3 text-[15px] font-medium hover:bg-[#F6F7F8] disabled:opacity-60 ${FOCUS}`}>
-                {busy === 'room' ? <Loader2 size={16} className="animate-spin" /> : <Users size={16} />} Open the studio first
+                {busy === 'room' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Users size={16} aria-hidden />} Open the studio first
               </button>
             </div>
             <p className="-mt-2 px-6 pb-4 text-[13px] text-[#6B6F76]">Open the studio first to bring guests on before you start. Either way, you check your camera in the green room on the way in.</p>

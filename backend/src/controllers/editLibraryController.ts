@@ -7,6 +7,7 @@ import {
 } from '../services/editLibrary';
 import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
+import { workspaceScope } from '../services/workspaceAccess';
 
 /**
  * GET /api/edits/all: every edit the caller has made, across shows and takes,
@@ -78,7 +79,8 @@ async function showCounts(userId: Id, shows: Array<{ _id: Id; name: string }>) {
 }
 
 async function pageOf(userId: Id, query: EditListQuery) {
-  const shows = await Project.find({ userId }).select('name').lean<Array<{ _id: Id; name: string }>>();
+  // Your edits in the shows of the workspace the app shows (services/workspaceAccess.ts).
+  const shows = await Project.find((await workspaceScope(String(userId))).filter).select('name').lean<Array<{ _id: Id; name: string }>>();
   const projectIds = showScope(shows.map((s) => s._id), query.showId);
   await backfillDocHashes(userId);
   const [names, byExport] = await Promise.all([nameMatches(query.q, shows, projectIds), exportFilter(userId, query.has)]);

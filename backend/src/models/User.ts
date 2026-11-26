@@ -12,6 +12,8 @@ export interface IUser extends Document {
   emailVerified: boolean;
   /** Billing plan (config/plans.ts); set by billing, free until then. */
   plan?: 'free' | 'creator' | 'pro' | 'business';
+  /** The workspace the app shows (services/workspaceAccess.ts); unset or left: the personal one. */
+  currentWorkspaceId?: mongoose.Types.ObjectId;
   /** Raised to sign the account out everywhere (services/tokenVersion). */
   tokenVersion?: number;
   emailVerificationToken?: string;
@@ -19,7 +21,7 @@ export interface IUser extends Document {
   passwordResetToken?: string;
   passwordResetExpires?: Date;
   /** Which notification kinds also arrive by email (models/Notification.ts); in-app always shows them. */
-  notificationPrefs?: { email: string[] };
+  notificationPrefs?: { email: string[]; emailOff?: string[] };
   useCase?: string;
   teamSize?: string;
   // Social media links
@@ -84,6 +86,7 @@ const userSchema = new Schema<IUser>(
       enum: ['free', 'creator', 'pro', 'business'],
       default: 'free',
     },
+    currentWorkspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace' },
     tokenVersion: {
       type: Number,
       default: 0,
@@ -106,6 +109,7 @@ const userSchema = new Schema<IUser>(
     },
     notificationPrefs: {
       email: { type: [String], default: [] },
+      emailOff: { type: [String], default: undefined },
     },
     useCase: {
       type: String,

@@ -1,0 +1,111 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { BTN_PRIMARY, INPUT, LIST_CARD } from '../ui';
+import { FieldsEditor } from './FieldsEditor';
+import { RemindersEditor } from './RemindersEditor';
+import { saveSettings, type Choices, type WebinarField, type WebinarSettings } from './api';
+
+/**
+ * The registration settings, one card per decision (settings rows in white
+ * cards, the tape look), saved together with one button. Opening and closing
+ * registration is not here: it is the switch at the top of the page and takes
+ * effect at once.
+ */
+
+interface Draft {
+  capacity: string; fields: WebinarField[]; reminderOffsets: number[]; liveEmail: boolean; watchUrl: string;
+  replayEnabled: boolean; exportId: string; expiresDays: string; brandId: string; retentionDays: string;
+}
+
+const draftOf = (w: WebinarSettings): Draft => ({
+  capacity: w.capacity ? String(w.capacity) : '', fields: w.fields, reminderOffsets: w.reminderOffsets, liveEmail: w.liveEmail, watchUrl: w.watchUrl,
+  replayEnabled: w.replay.enabled, exportId: w.replay.exportId ?? '', expiresDays: w.replay.expiresDays ? String(w.replay.expiresDays) : '',
+  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays),
+});
+
+const num = (v: string): number | null => (v.trim() && Number(v) >= 1 ? Math.floor(Number(v)) : null);
+
+function patchOf(d: Draft): Record<string, unknown> {
+  return {
+    capacity: num(d.capacity), fields: d.fields, reminderOffsets: d.reminderOffsets, liveEmail: d.liveEmail, watchUrl: d.watchUrl.trim(),
+    replay: { enabled: d.replayEnabled, exportId: d.exportId || null, expiresDays: num(d.expiresDays) },
+    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30,
+  };
+}
+
+function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="space-y-2 p-4 sm:p-5">
+      <p className="text-[15px] font-semibold">{title}</p>
+      {hint && <p className="text-[14px] text-[#4A4E55]">{hint}</p>}
+      {children}
+    </div>
+  );
+}
+
+function ReplayRow({ d, set, choices }: { d: Draft; set: (p: Partial<Draft>) => void; choices: Choices }) {
+  return (
+    <Row title="Replay" hint="After the show, registrants watch the replay on their page and get a Replay is ready email.">
+      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replayEnabled} onChange={(e) => set({ replayEnabled: e.target.checked })} className="h-4 w-4 accent-black" /> Share a replay</label>
+      {d.replayEnabled && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-[14px]"><span className="mb-1 block text-[#4A4E55]">Play</span>
+            <select value={d.exportId} onChange={(e) => set({ exportId: e.target.value })} className={INPUT}>
+              <option value="">The finished show recording</option>
+              {choices.exports.map((x) => <option key={x.id} value={x.id}>Export: {x.name}</option>)}
+            </select>
+          </label>
+          <label className="block text-[14px]"><span className="mb-1 block text-[#4A4E55]">Available for (days, empty = no limit)</span>
+            <input type="number" min={1} max={365} value={d.expiresDays} onChange={(e) => set({ expiresDays: e.target.value })} className={INPUT} />
+          </label>
+        </div>
+      )}
+    </Row>
+  );
+}
+
+export function RegistrationSettings({ sessionId, settings, choices, onSaved }: { sessionId: string; settings: WebinarSettings; choices: Choices; onSaved: (w: WebinarSettings) => void }) {
+  const [d, setD] = useState<Draft>(() => draftOf(settings));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const set = (p: Partial<Draft>) => { setD((prev) => ({ ...prev, ...p })); setNote(null); };
+  const save = async () => {
+    setBusy(true);
+    const r = await saveSettings(sessionId, patchOf(d)).catch(() => 'Could not reach Cue. Try again.');
+    if (typeof r === 'string') setNote(r); else { onSaved(r); setD(draftOf(r)); setNote('Saved'); }
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-4">
+      <div className={LIST_CARD}>
+        <Row title="Questions" hint="Name, email and the email consent box are always asked."><FieldsEditor fields={d.fields} onChange={(fields) => set({ fields })} /></Row>
+        <Row title="Capacity" hint="Registration shows Full once this many people signed up. Empty means no limit.">
+          <input type="number" min={1} aria-label="Capacity" value={d.capacity} onChange={(e) => set({ capacity: e.target.value })} className={`${INPUT} max-w-[180px]`} placeholder="No limit" />
+        </Row>
+        <Row title="Reminders" hint="Emailed to everyone registered who has not turned emails off.">
+          <RemindersEditor offsets={d.reminderOffsets} onChange={(reminderOffsets) => set({ reminderOffsets })} />
+          <label className="flex items-center gap-2 pt-1 text-[14px]"><input type="checkbox" checked={d.liveEmail} onChange={(e) => set({ liveEmail: e.target.checked })} className="h-4 w-4 accent-black" /> Email &ldquo;We&apos;re live&rdquo; when the stream starts</label>
+        </Row>
+        <Row title="Where to watch live" hint="A YouTube link plays right on the watch page; any other link becomes a Watch on button.">
+          <input type="url" aria-label="Watch link" placeholder="https://www.youtube.com/live/..." value={d.watchUrl} onChange={(e) => set({ watchUrl: e.target.value })} className={INPUT} />
+        </Row>
+        <ReplayRow d={d} set={set} choices={choices} />
+        <Row title="Look" hint="The page and emails use this brand kit's logo and accent colour.">
+          <select aria-label="Brand kit" value={d.brandId} onChange={(e) => set({ brandId: e.target.value })} className={`${INPUT} max-w-[320px]`}>
+            <option value="">Automatic (the setup's or your newest)</option>
+            {choices.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </Row>
+        <Row title="Keep registrants for" hint="Days after the show, then names, emails and answers are deleted. Exporting the CSV keeps them until you delete the booking.">
+          <input type="number" min={1} max={365} aria-label="Days to keep registrants" value={d.retentionDays} onChange={(e) => set({ retentionDays: e.target.value })} className={`${INPUT} max-w-[180px]`} />
+        </Row>
+      </div>
+      <div className="flex items-center gap-3">
+        <button type="button" disabled={busy} onClick={() => void save()} className={BTN_PRIMARY}>{busy && <Loader2 size={16} className="animate-spin" />} Save settings</button>
+        {note && <p role="status" className="text-[15px] text-[#4A4E55]">{note}</p>}
+      </div>
+    </div>
+  );
+}

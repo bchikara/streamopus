@@ -19,7 +19,7 @@ export function EditorGoLive({ setupId, name, saved }: { setupId: string; name: 
     <button type="button" disabled={!saved || !!busy} onClick={() => void start({ setupId, name, live: true })}
       title={saved ? 'Open the studio with this setup and go live' : 'Saving your scenes first'}
       className={`ml-2 flex items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-black px-3.5 py-1.5 text-[13px] font-semibold hover:bg-[#F1F2F4] disabled:opacity-50 ${FOCUS}`}>
-      {busy ? <Loader2 size={14} className="animate-spin" /> : <Radio size={14} />} Go live
+      {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Radio size={14} aria-hidden />} Go live
     </button>
   );
 }

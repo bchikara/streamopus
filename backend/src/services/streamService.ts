@@ -17,6 +17,7 @@ import type {
   StreamOptions,
   RecordingVideoStreamOptions,
 } from '../types/services';
+import { canOnDoc } from './workspaceAccess';
 
 export type { RangeHeader, StreamOptions, RecordingVideoStreamOptions } from '../types/services';
 
@@ -35,7 +36,7 @@ interface AccessTrack {
 }
 interface AccessRecording {
   tracks?: AccessTrack[];
-  projectId?: { userId?: { toString(): string } } | null;
+  projectId?: { userId?: { toString(): string }; workspaceId?: unknown } | null;
   videoUrl?: string;
 }
 
@@ -183,9 +184,9 @@ class StreamService {
         return { authorized: false };
       }
 
-      // Check if user owns the project
+      // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
       const project = recording.projectId;
-      if (!project || project.userId?.toString() !== userId) {
+      if (!project || !(await canOnDoc(userId, project, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
@@ -252,6 +253,11 @@ class StreamService {
     return body;
   }
 
+  /** One stored file by key, with range support, for callers that already checked access (a clip playing into a live show). */
+  async sendStoredFile(res: Response, key: string, range: string | undefined, mimeType: string): Promise<void> {
+    await this.sendKey(res, key, range, mimeType);
+  }
+
   /** Sends one stored file, with range support (the clean copies, services/cleanSound/). */
   private async sendKey(res: Response, key: string, range: string | undefined, mimeType: string): Promise<void> {
     const info = await this.getR2FileInfo(key);
@@ -279,8 +285,8 @@ class StreamService {
       return;
     }
 
-    // ?v=clean-light|clean-strong|clean-a<amount>: the cleaned voice (services/cleanSound/), never the original in its place.
-    const cleanWanted = /^clean-(light|strong|a\d{2,3})$/.exec(String(req.query.v ?? ''));
+    // ?v=clean-light|clean-strong|clean-a<amount>|clean-s<amount> (studio sound): the cleaned voice (services/cleanSound/), never the original in its place.
+    const cleanWanted = /^clean-(light|strong|[as]\d{2,3})$/.exec(String(req.query.v ?? ''));
     if (cleanWanted) {
       const row = await CleanSound.findOne({ trackId, strength: cleanWanted[1] }).select('status engine sourceKey key previewKey').lean<{ status: string; engine: string; sourceKey: string; key?: string; previewKey?: string }>();
       if (!row?.previewKey || !isCurrent(row, String(access.s3Key))) { res.status(404).json({ error: 'No clean copy yet' }); return; }
@@ -529,9 +535,9 @@ class StreamService {
         return { authorized: false };
       }
 
-      // Check if user owns the project
-      const project = recording.projectId as unknown as { userId?: { toString(): string } } | null;
-      if (!project || project.userId?.toString() !== userId) {
+      // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
+      const project = recording.projectId as unknown as { userId?: { toString(): string }; workspaceId?: unknown } | null;
+      if (!project || !(await canOnDoc(userId, project, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }

@@ -13,7 +13,9 @@ import { API_BASE_URL } from '@/lib/api-config';
  */
 export interface TakePrep { state: 'preparing' | 'ready' | 'error'; editable: boolean; step?: string; /** Files imported together: the sync's state (backend services/multitrack/). */ multitrack?: 'uploading' | 'syncing' | 'ready' | 'error'; progress?: number; error?: string; transcript?: 'waiting' | 'started' | 'refused' | 'skipped' | 'failed'; transcriptNote?: string }
 /** `audioOnly`: the take has sound and no picture (recorded in audio-only mode, or nobody had a camera on). */
-export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; audioOnly?: boolean; createdAt: string; prep?: TakePrep }
+/** Someone whose part of the take came (wholly or in stretches) from the server's backup copy. */
+export interface BackupUsed { person: string; whole: boolean; stretches: Array<{ fromSec: number; toSec: number }> }
+export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[] }
 /** Whether the editor can open this take: it has a length, and an added file has been read and can play. */
 export const canEdit = (t: LibraryTake): boolean => t.duration > 0 && (!t.prep || t.prep.editable);
 export interface LibraryItem {

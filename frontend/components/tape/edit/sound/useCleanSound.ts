@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { EditSource } from '@/lib/edit/api';
 import type { EditDoc } from '@/lib/edit/doc';
-import { cleanOn, personCleanAmount, readySet, stillWorking, strengthKey, wantedCopies, withCleanSound, type CleanStrength, type CleanView } from '@/lib/edit/cleanSound';
+import { cleanOn, personStrength, readySet, stillWorking, wantedCopies, withCleanSound, type CleanStrength, type CleanView } from '@/lib/edit/cleanSound';
 import { startClean } from '@/lib/edit/cleanSoundApi';
 
 /**
@@ -13,6 +13,11 @@ import { startClean } from '@/lib/edit/cleanSoundApi';
  * preview switches to each copy as soon as it is ready (`clean`). The state
  * is shared with the Sound panel through a small store, so the workspace asks
  * once and the panel only reads.
+ *
+ * A/B compare: `setHearOriginal(true)` makes the preview play every voice as
+ * recorded without touching the edit (no undo step, no save), the way
+ * Descript's Studio Sound and Adobe Podcast Enhance let you flip between the
+ * processed and the original voice while listening.
  */
 
 const POLL_MS = 3000;
@@ -28,8 +33,15 @@ const subscribe = (fn: () => void) => { subs.add(fn); return () => { subs.delete
 /** What the Sound panel shows. */
 export const useCleanState = (): CleanState => useSyncExternalStore(subscribe, () => current, () => OFF);
 
+let original = false;
+const origSubs = new Set<() => void>();
+/** The A/B switch: true plays the voices as recorded in the preview only. */
+export function setHearOriginal(next: boolean): void { if (original === next) return; original = next; for (const fn of origSubs) fn(); }
+const subscribeOriginal = (fn: () => void) => { origSubs.add(fn); return () => { origSubs.delete(fn); }; };
+export const useHearOriginal = (): boolean => useSyncExternalStore(subscribeOriginal, () => original, () => false);
+
 /** "light:a,b|a60:c": what to ask for, as one string so the effect runs only when it changes. */
-function askKey(sources: EditSource[], strengthFor: (personId: string) => CleanStrength): string {
+function askKey(sources: EditSource[], strengthFor: (personId: string) => CleanStrength | null): string {
   return [...wantedCopies(sources, strengthFor)].map(([strength, ids]) => `${strength}:${ids.join(',')}`).sort().join('|');
 }
 
@@ -50,12 +62,13 @@ export function useCleanSound(sources: EditSource[], doc: Pick<EditDoc, 'audio' 
   const on = cleanOn(doc);
   const strengths = useMemo(() => {
     const ids = new Set(sources.flatMap((s) => s.people.map((p) => p.id)));
-    return Object.fromEntries([...ids].map((id) => [id, strengthKey(personCleanAmount(doc, id))])) as Record<string, CleanStrength>;
+    return Object.fromEntries([...ids].map((id) => [id, personStrength(doc, id)])) as Record<string, CleanStrength | null>;
   }, [sources, doc]);
   const strengthsKey = JSON.stringify(strengths);
   // Keyed by the text, so an edit that changes nobody's strength keeps the same function (and the player is not rebuilt).
-  const stable = useMemo(() => JSON.parse(strengthsKey) as Record<string, CleanStrength>, [strengthsKey]);
-  const strengthFor = useCallback((id: string): CleanStrength => stable[id] ?? 'light', [stable]);
+  const stable = useMemo(() => JSON.parse(strengthsKey) as Record<string, CleanStrength | null>, [strengthsKey]);
+  const strengthFor = useCallback((id: string): CleanStrength | null => (id in stable ? stable[id] : 'light'), [stable]);
+  const hearOriginal = useHearOriginal();
   const key = useMemo(() => askKey(sources, strengthFor), [sources, strengthFor]);
   const [views, setViews] = useState<CleanView[]>([]);
   const [offline, setOffline] = useState(false);
@@ -77,9 +90,11 @@ export function useCleanSound(sources: EditSource[], doc: Pick<EditDoc, 'audio' 
   }, [on, key]);
 
   useEffect(() => { publish({ on, views: on ? views : [], offline: on && offline }); }, [on, views, offline]);
-  useEffect(() => () => publish(OFF), []);
+  useEffect(() => () => { publish(OFF); setHearOriginal(false); }, []);
+  // Turning the processing off ends a comparison, so turning it on again starts on the processed voice.
+  useEffect(() => { if (!on) setHearOriginal(false); }, [on]);
 
-  const readyKey = on ? [...readySet(views)].sort().join(',') : '';
+  const readyKey = on && !hearOriginal ? [...readySet(views)].sort().join(',') : '';
   const clean = useCallback(
     (s: EditSource) => (readyKey ? withCleanSound(s, new Set(readyKey.split(',')), strengthFor) : s),
     [readyKey, strengthFor],

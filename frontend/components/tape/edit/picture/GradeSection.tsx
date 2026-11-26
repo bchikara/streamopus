@@ -173,7 +173,7 @@ function SecondaryControls({ editor, target }: { editor: Editor; target: Picture
       {picking && <p role="status" className="rounded-[10px] bg-[#F4FBD0] px-2.5 py-1.5 text-[12px] text-black">Click the colour to change in {target.name}’s picture. Esc to stop.</p>}
       <label className="flex items-center gap-2.5 text-[12px] text-[#4A4E55]">
         <span className="w-[74px] shrink-0">Hue</span>
-        <input type="range" min={SECONDARY_LIMITS.hue[0]} max={359} step={1} value={s.hue} aria-label="Hue range middle" data-testid="grade-hsl-hue"
+        <input type="range" min={SECONDARY_LIMITS.hue[0]} max={359} step={1} value={s.hue} aria-label="Hue range middle" aria-valuetext={`${s.hue} degrees`} data-testid="grade-hsl-hue"
           onChange={(e) => change({ ...s, hue: Number(e.target.value) })} onPointerUp={() => target.settle('Changed the colour range')}
           className={`h-2 min-w-0 flex-1 appearance-none rounded-full ${FOCUS}`} style={{ background: 'linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red)' }} />
         <span className="w-11 shrink-0 text-right tabular-nums">{s.hue}°</span>

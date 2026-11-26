@@ -4,7 +4,8 @@ import { failureOf, getData } from '@/lib/net/loadError';
 /** The inbox (backend services/notifications.ts): what happened while you were elsewhere. */
 
 export type NotificationKind =
-  | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined';
+  | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined'
+  | 'comment_mention' | 'comment_reply' | 'comment_new';
 
 export interface AppNotification {
   id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
@@ -21,6 +22,9 @@ export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string;
   { kind: 'transcript_ready', label: 'Transcript ready', hint: 'The words of a recording are written out.' },
   { kind: 'clips_ready', label: 'Clip ideas found', hint: 'Moments worth sharing were found in a recording.' },
   { kind: 'guest_joined', label: 'Someone joined', hint: 'A guest or producer came in by your link.' },
+  { kind: 'comment_mention', label: 'Mentioned in a comment', hint: 'Someone wrote @ and your name on a take or edit.' },
+  { kind: 'comment_reply', label: 'Replies to comments', hint: 'Someone answered a review thread you are in.' },
+  { kind: 'comment_new', label: 'New review comments', hint: 'A reviewer commented on your take or edit.' },
 ];
 
 export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed']);

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Project, Recording } from '../models/Project';
 import { logger } from '../utils/logger';
+import { actionFor, canInProject } from '../services/workspaceAccess';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { removeRecording } from '../services/recordingDelete';
 import { startTranscription } from '../services/transcriptStart';
@@ -19,14 +20,14 @@ export const generateTranscript = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const project = await Project.findOne({ _id: recording.projectId, userId: user.userId });
+    const project = (await canInProject(user.userId, recording.projectId, 'edit')) ? await Project.findById(recording.projectId) : null;
     if (!project) {
       res.status(403).json({ success: false, message: 'Unauthorized' });
       return;
     }
 
-    // AI time is the take's real length, charged to the show's owner (the caller here). Same path as the automatic start.
-    const started = await startTranscription(recording, user.userId);
+    // AI time is the take's real length, charged to the show's maker. Same path as the automatic start.
+    const started = await startTranscription(recording, String(project.userId));
     if (!started.ok) {
       res.status(started.status).json({ success: false, message: started.message, ...(started.limit ? { limit: started.limit } : {}) });
       return;
@@ -54,7 +55,7 @@ export const translateAudioTrack = async (req: Request, res: Response): Promise<
     }
 
     const recording = mongoose.Types.ObjectId.isValid(recordingId) ? await Recording.findById(recordingId) : null;
-    if (!recording || !(await Project.exists({ _id: recording.projectId, userId: req.user?.userId }))) {
+    if (!recording || !(await canInProject(String(req.user?.userId), recording.projectId, actionFor(req)))) {
       res.status(404).json({ success: false, message: 'Recording not found' });
       return;
     }
@@ -97,7 +98,8 @@ export const translateAudioTrack = async (req: Request, res: Response): Promise<
 
     await recording.save();
 
-    await audioTranslationQueue.add({ recordingId, targetLanguage, voiceId, trackId });
+    // The job fills the track it was given: the existing one when this language and voice were made before.
+    await audioTranslationQueue.add({ recordingId, targetLanguage, voiceId, trackId: actualTrackId });
 
     const { QueueManagementService } = await import('../services/queueManagementService');
     await QueueManagementService.broadcastQueuePositions();
@@ -126,7 +128,7 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const project = await Project.findOne({ _id: recording.projectId, userId: user.userId });
+    const project = (await canInProject(user.userId, recording.projectId, 'edit')) ? await Project.findById(recording.projectId) : null;
     if (!project) {
       res.status(403).json({ success: false, message: 'Unauthorized' });
       return;

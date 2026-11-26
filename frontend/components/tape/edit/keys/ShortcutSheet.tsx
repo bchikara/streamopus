@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } fr
 import { Plus, RotateCcw, Search, X } from 'lucide-react';
 import { ACTIONS, checkBind, comboOf, conflictsOf, DEFAULT_PREFS, GROUPS, PRESETS, resetAction, showCombo, withKeys, type Action } from '@/lib/edit/keymap';
 import { BTN_SECONDARY, DIALOG, FOCUS, INPUT, KBD, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { focusables } from '@/lib/a11y/useFocusScope';
 import type { Keymap } from './useKeymap';
 
 /**
@@ -61,11 +62,11 @@ function Row({ action, keymap, recording, onRecord }: { action: Action; keymap: 
         )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1">
-        {keys.length === 0 && !live && <span className="text-[12px] text-[#9AA0A8]">Not set</span>}
+        {keys.length === 0 && !live && <span className="text-[12px] text-[#6B6F76]">Not set</span>}
         {keys.map((k) => (
           <span key={k} className={`${KBD} inline-flex items-center gap-1 ${conflicts.has(k) ? '!border-[#FF3B1F] !text-[#7A1A0B]' : ''}`} title={conflicts.has(k) ? 'This key is used by another action too' : undefined}>
             {showCombo(k, keymap.mac)}
-            <button type="button" onClick={() => remove(k)} aria-label={`Remove ${showCombo(k, keymap.mac)} from ${action.label}`} className={`-mr-0.5 rounded text-[#9AA0A8] hover:text-black ${FOCUS}`}><X size={11} aria-hidden /></button>
+            <button type="button" onClick={() => remove(k)} aria-label={`Remove ${showCombo(k, keymap.mac)} from ${action.label}`} className={`-mr-0.5 rounded text-[#6B6F76] hover:text-black ${FOCUS}`}><X size={11} aria-hidden /></button>
           </span>
         ))}
         <button type="button" data-testid="shortcut-record" onClick={() => onRecord(live ? null : { id: action.id })} onKeyDown={live ? listen : undefined} onBlur={() => { if (live && !recording?.problem) onRecord(null); }}
@@ -77,6 +78,17 @@ function Row({ action, keymap, recording, onRecord }: { action: Action; keymap: 
       </div>
     </li>
   );
+}
+
+/** Tab and Shift+Tab stay inside the sheet (it is modal). */
+function trapTab(e: KeyboardEvent<HTMLDivElement>): void {
+  if (e.key !== 'Tab') return;
+  const items = focusables(e.currentTarget);
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 
 export function ShortcutSheet({ keymap, onClose }: { keymap: Keymap; onClose: () => void }) {
@@ -104,7 +116,7 @@ export function ShortcutSheet({ keymap, onClose }: { keymap: Keymap; onClose: ()
   const changedCount = Object.keys(keymap.prefs.changed).length;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 p-6" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" data-testid="shortcut-sheet"
+      <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" data-testid="shortcut-sheet" onKeyDown={trapTab}
         className={`${DIALOG} flex max-h-full w-full max-w-[880px] flex-col p-6`}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-tape-display text-[22px] font-medium tracking-[-0.02em]">Keyboard shortcuts</h2>
@@ -115,7 +127,7 @@ export function ShortcutSheet({ keymap, onClose }: { keymap: Keymap; onClose: ()
             {PRESETS.map((p) => <button key={p.id} type="button" role="radio" aria-checked={keymap.prefs.preset === p.id} title={p.about} onClick={() => keymap.setPrefs({ ...keymap.prefs, preset: p.id })} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{p.name}</button>)}
           </div>
           <label className="relative min-w-[200px] flex-1">
-            <Search size={14} aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9AA0A8]" />
+            <Search size={14} aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6F76]" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search actions or keys" aria-label="Search actions or keys" className={`${INPUT} !py-1.5 !pl-8 !text-[13px]`} />
           </label>
           {changedCount > 0 && <button type="button" onClick={() => keymap.setPrefs({ ...DEFAULT_PREFS, preset: keymap.prefs.preset })} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px]`}><RotateCcw size={13} aria-hidden /> Reset all ({changedCount})</button>}

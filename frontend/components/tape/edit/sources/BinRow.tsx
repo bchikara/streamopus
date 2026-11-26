@@ -7,6 +7,8 @@ import type { BinFolder, BinItem } from '@/lib/edit/api';
 import { cleanName, MAX_ITEM_NAME } from '@/lib/edit/mediaBin';
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_SECONDARY, CHIP, FOCUS, INPUT, MENU, MENU_ITEM } from '@/components/tape/ui';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import type { Editor } from '../editor';
 import { addFromBin, BIN_DRAG, replaceFromBin } from './ops';
 import type { BinActions } from './useBin';
@@ -45,13 +47,12 @@ function Thumb({ item }: { item: BinItem }) {
 function MoreMenu({ item, folders, inFolder, onRename, onRemove, onMove }: { item: BinItem; folders: BinFolder[]; inFolder: string | null; onRename: () => void; onRemove: () => void; onMove: (to: string | null) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const menu = useFocusScope<HTMLDivElement>(open, () => setOpen(false), { trap: false });
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
+    return () => document.removeEventListener('mousedown', away);
   }, [open]);
   const pick = (fn: () => void) => () => { setOpen(false); fn(); };
   const targets = [...(inFolder ? [{ id: null, name: 'Top level' }] : []), ...folders.filter((f) => f.id !== inFolder).map((f) => ({ id: f.id as string | null, name: f.name }))];
@@ -59,7 +60,7 @@ function MoreMenu({ item, folders, inFolder, onRename, onRemove, onMove }: { ite
     <div ref={box} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${item.name}`} data-testid="bin-item-more" className={ROW_BTN}><MoreHorizontal size={13} aria-hidden /></button>
       {open && (
-        <div role="menu" className={`${MENU} absolute right-0 z-20 mt-1 w-[220px]`}>
+        <div ref={menu} role="menu" aria-label={`Actions for `} onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className={`${MENU} absolute right-0 z-20 mt-1 w-[220px]`}>
           {item.upload && <button type="button" role="menuitem" className={MENU_ITEM} onClick={pick(onRename)}><Pencil size={14} aria-hidden /> Rename</button>}
           {targets.map((t) => <button key={t.id ?? 'top'} type="button" role="menuitem" data-testid="bin-move-target" className={MENU_ITEM} onClick={pick(() => onMove(t.id))}><FolderInput size={14} aria-hidden /> <span className="truncate">Move to {t.name}</span></button>)}
           {item.upload && <button type="button" role="menuitem" data-testid="bin-item-remove" className={MENU_ITEM} onClick={pick(onRemove)}><Trash2 size={14} aria-hidden /> Remove from show</button>}

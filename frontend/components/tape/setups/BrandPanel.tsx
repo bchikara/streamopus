@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { BTN_PRIMARY_SM } from '../ui';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { SceneRenderer } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
@@ -10,6 +11,7 @@ import { BrandContext, ColorField } from './scenes/ColorField';
 import { sample } from './scenes/EditorCanvas';
 import { FilePick } from './scenes/SourceFields';
 import { deleteBrand, saveBrand, setSetupBrand, type Setup } from './api';
+import { HandlesSection } from './HandlesSection';
 
 /**
  * A setup's brand kit (docs/setups/02 and 05). Pattern: Canva's brand kit and
@@ -42,7 +44,7 @@ function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
     <div className="space-y-6">
       <label className="block text-[13px] text-[#6B6F76]">Brand name<input value={draft.name} onChange={(e) => patch({ name: e.target.value })} className={`${FIELD} mt-1`} /></label>
       <section className="space-y-2">
-        <h3 className={H}>Colours</h3>
+        <h2 className={H}>Colours</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {COLOR_TOKENS.map((t) => (
             <label key={t} className="flex items-center gap-2 rounded-[12px] border-[1.5px] border-[#E3E5E8] p-2 text-[14px]">
@@ -53,7 +55,7 @@ function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
         </div>
       </section>
       <section className="grid grid-cols-2 gap-3">
-        <h3 className={`${H} col-span-2`}>Fonts</h3>
+        <h2 className={`${H} col-span-2`}>Fonts</h2>
         {(['heading', 'body'] as const).map((k) => (
           <label key={k} className="block text-[13px] text-[#6B6F76]">{k === 'heading' ? 'Headings' : 'Body and name tags'}
             <select value={draft.fonts[k]} onChange={(e) => patch({ fonts: { ...draft.fonts, [k]: e.target.value } })} className={`${FIELD} mt-1`} style={{ fontFamily: `'${draft.fonts[k]}'` }}>
@@ -63,28 +65,29 @@ function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
         ))}
       </section>
       <section className="space-y-2">
-        <h3 className={H}>Name tags</h3>
-        <div role="radiogroup" aria-label="Name tag style" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <h2 className={H}>Name tags</h2>
+        <div role="radiogroup" aria-label="Name tag style" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {TAGS.map((t) => (
-            <button key={t.id} type="button" role="radio" aria-checked={draft.nameTag === t.id} onClick={() => patch({ nameTag: t.id })}
+            <button key={t.id} type="button" role="radio" aria-checked={draft.nameTag === t.id} tabIndex={draft.nameTag === t.id ? 0 : -1} onClick={() => patch({ nameTag: t.id })}
               className={`flex flex-col items-start gap-2 rounded-[12px] border-[1.5px] p-2.5 text-left text-[13px] font-medium ${draft.nameTag === t.id ? 'border-black' : 'border-[#E3E5E8] hover:border-[#9AA0A8]'} ${FOCUS}`}>
-              <span className="grid h-12 w-full place-items-end justify-start rounded-[8px] bg-[#2B2E33] p-1.5"><TagSample style={t.id} brand={draft} /></span>{t.label}
+              <span aria-hidden className="grid h-12 w-full place-items-end justify-start rounded-[8px] bg-[#2B2E33] p-1.5"><TagSample style={t.id} brand={draft} /></span>{t.label}
             </button>
           ))}
         </div>
       </section>
       <section className="space-y-3">
-        <h3 className={H}>Webcam frame</h3>
+        <h2 className={H}>Webcam frame</h2>
         <label className="block text-[13px] text-[#6B6F76]">Corner radius: {draft.frame.radius}px
-          <input type="range" min={0} max={48} value={draft.frame.radius} onChange={(e) => patch({ frame: { ...draft.frame, radius: Number(e.target.value) } })} className="mt-1 w-full accent-black" />
+          <input type="range" min={0} max={48} value={draft.frame.radius} aria-valuetext={`${draft.frame.radius} pixels`} onChange={(e) => patch({ frame: { ...draft.frame, radius: Number(e.target.value) } })} className="mt-1 w-full accent-black" />
         </label>
         <label className="block text-[13px] text-[#6B6F76]">Border: {draft.frame.border ? `${draft.frame.border}px` : 'none'}
-          <input type="range" min={0} max={12} value={draft.frame.border} onChange={(e) => patch({ frame: { ...draft.frame, border: Number(e.target.value) } })} className="mt-1 w-full accent-black" />
+          <input type="range" min={0} max={12} value={draft.frame.border} aria-valuetext={draft.frame.border ? `${draft.frame.border} pixels` : 'No border'} onChange={(e) => patch({ frame: { ...draft.frame, border: Number(e.target.value) } })} className="mt-1 w-full accent-black" />
         </label>
         {draft.frame.border > 0 && <BrandContext.Provider value={draft}><ColorField label="Border colour" value={draft.frame.color} onChange={(v) => patch({ frame: { ...draft.frame, color: v } })} /></BrandContext.Provider>}
       </section>
+      <HandlesSection handles={draft.handles ?? {}} onChange={(handles) => patch({ handles })} heading={H} />
       <section className="space-y-2">
-        <h3 className={H}>Logo</h3>
+        <h2 className={H}>Logo</h2>
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- the creator's own uploaded file */}
           {draft.logo ? <img src={assetUrl(draft.logo)} alt="Brand logo" className="h-12 max-w-[140px] rounded-[8px] bg-[#F1F2F4] object-contain p-1" /> : <span className="text-[14px] text-[#6B6F76]">No logo yet. Image sources set to “Brand logo” show it.</span>}
@@ -144,20 +147,20 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
               {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </label>
-          <button type="button" onClick={() => void create()} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3.5 py-2 text-[14px] font-medium hover:bg-black hover:text-white ${FOCUS}`}><Plus size={15} /> New brand</button>
+          <button type="button" onClick={() => void create()} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3.5 py-2 text-[14px] font-medium hover:bg-black hover:text-white ${FOCUS}`}><Plus size={15} aria-hidden /> New brand</button>
         </div>
         {!draft && <p className="rounded-[14px] bg-[#F5F6F7] p-3 text-[14px] text-[#4A4E55]">This setup uses Cue’s default look. Make a brand to set your colours, fonts, name tags and webcam frames; any setup can share it.</p>}
         {draft && <Editor draft={draft} set={(b) => { setDraft(b); setState('idle'); }} />}
         {draft && (
           <div className="sticky bottom-0 flex items-center gap-3 border-t border-[#E3E5E8] bg-white py-3" title="Saving updates every setup that uses this brand, live streams included">
             <button type="button" disabled={!dirty || state === 'saving'} onClick={() => void save()} className={BTN_PRIMARY_SM}>{state === 'saving' ? 'Saving…' : 'Save brand'}</button>
-            {state === 'saved' && !dirty && <span className="flex items-center gap-1 text-[14px] text-[#4A4E55]"><Check size={15} /> Saved</span>}
+            <span role="status">{state === 'saved' && !dirty && <span className="flex items-center gap-1 text-[14px] text-[#4A4E55]"><Check size={15} aria-hidden /> Saved</span>}</span>
             {state === 'error' && <span role="alert" className="text-[14px] text-[#C42A14]">Could not save the brand. Try again.</span>}
             {!confirmDel
-              ? <button type="button" onClick={() => setConfirmDel(true)} className={`ml-auto flex items-center gap-1 text-[14px] text-[#6B6F76] hover:text-black ${FOCUS}`}><Trash2 size={15} /> Delete brand</button>
-              : <span role="alertdialog" aria-label="Delete this brand?" className="ml-auto flex items-center gap-2 text-[14px]">Delete <b>{current?.name}</b>? Setups using it go back to the default look.
+              ? <button type="button" onClick={() => setConfirmDel(true)} className={`ml-auto flex items-center gap-1 text-[14px] text-[#6B6F76] hover:text-black ${FOCUS}`}><Trash2 size={15} aria-hidden /> Delete brand</button>
+              : <span role="alertdialog" aria-label="Delete this brand?" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setConfirmDel(false); } }} className="ml-auto flex items-center gap-2 text-[14px]">Delete <b>{current?.name}</b>? Setups using it go back to the default look.
                   <button type="button" onClick={() => void remove()} className={`rounded-full bg-[#C42A14] px-3 py-1 font-medium text-white ${FOCUS}`}>Delete</button>
-                  <button type="button" onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-3 py-1 font-medium ${FOCUS}`}>Keep</button>
+                  <button type="button" autoFocus onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-3 py-1 font-medium ${FOCUS}`}>Keep</button>
                 </span>}
           </div>
         )}

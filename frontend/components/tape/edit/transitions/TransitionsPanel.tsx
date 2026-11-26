@@ -90,7 +90,7 @@ function Picked({ editor, clip, placed }: { editor: Editor; clip: string; placed
         <>
           <label className="block text-[12px] font-medium">
             <span className="flex justify-between"><span>Length</span><span className="tabular-nums text-[#4A4E55]" data-testid="edit-transition-length">{secs(t.dur)}</span></span>
-            <input type="range" min={MIN_TRANSITION_SEC} max={MAX_TRANSITION_SEC} step={0.1} value={t.dur} aria-label="Transition length in seconds"
+            <input type="range" min={MIN_TRANSITION_SEC} max={MAX_TRANSITION_SEC} step={0.1} value={t.dur} aria-label="Transition length in seconds" aria-valuetext={secs(t.dur)}
               onChange={(e) => { const next = setTransition(editor.store.doc, clip, { dur: Number(e.target.value) }); if (next) editor.store.preview(next); }}
               onPointerUp={() => editor.store.settle('Changed a transition\'s length')} onKeyUp={() => editor.store.settle('Changed a transition\'s length')} onBlur={() => editor.store.settle('Changed a transition\'s length')} className="mt-1 w-full accent-black" />
           </label>

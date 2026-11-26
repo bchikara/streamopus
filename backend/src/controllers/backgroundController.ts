@@ -6,6 +6,9 @@ import path from 'path';
 import mongoose from 'mongoose';
 import Background from '../models/Background';
 import { logger } from '../utils/logger';
+import { assetOwnerFor } from '../services/assets/owner';
+import { registerAsset } from '../services/assets/registry';
+import { forgetAssetBySrc } from '../services/assets/manage';
 
 const MAX_BACKGROUNDS = 30;
 
@@ -72,6 +75,8 @@ export const uploadBackground = async (req: Request, res: Response): Promise<voi
     const name = String(req.body.name || req.file.originalname).slice(0, 120);
 
     const background = await Background.create({ userId: new mongoose.Types.ObjectId(userId), url, name });
+    const owner = assetOwnerFor(userId);
+    if (owner) await registerAsset(owner, { src: url, kind: 'image', name, sizeBytes: req.file.size, source: 'background', backgroundId: background._id as mongoose.Types.ObjectId });
 
     logger.debug('Background uploaded via REST', { userId, name });
     res.status(201).json({ success: true, data: background });
@@ -95,6 +100,8 @@ export const deleteBackground = async (req: Request, res: Response): Promise<voi
     }
 
     await Background.findByIdAndDelete(req.params.id);
+    const owner = assetOwnerFor(userId);
+    if (owner) await forgetAssetBySrc(owner, String(background.url));
     // The file goes too, or a "deleted" image would stay reachable by its address.
     const name = path.basename(String(background.url));
     if (String(background.url).startsWith('/uploads/backgrounds/') && /^[\w.-]+$/.test(name)) {

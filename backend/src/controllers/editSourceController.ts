@@ -1,13 +1,14 @@
 import { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import multer from 'multer';
-import { Edit } from '../models/Project';
 import { ownedRecording } from '../services/editSource';
 import { binOf, oneSource } from '../services/editSources';
 import { MAX_STILL_BYTES, prepareStill } from '../services/media/still';
 import { createStillRecording } from '../services/stillRecording';
 import { refuseStorage } from '../services/usage';
 import { logger } from '../utils/logger';
+import { actionFor, editFor } from '../services/workspaceAccess';
+import type { WorkspaceAction } from '../utils/workspaceRoles';
 
 /**
  * The editor's media bin over REST (owner only): every take and added file of
@@ -18,17 +19,16 @@ import { logger } from '../utils/logger';
 const userIdOf = (req: Request) => String(req.user?.userId);
 const notFound = (res: Response) => { res.status(404).json({ success: false, message: 'Not found' }); };
 
-/** The take of the caller's edit, or null. */
-export async function takeOf(editId: unknown, userId: string) {
-  if (typeof editId !== 'string' || !mongoose.Types.ObjectId.isValid(editId) || !mongoose.Types.ObjectId.isValid(userId)) return null;
-  const edit = await Edit.findOne({ _id: editId, userId }).select('recordingId').lean<{ recordingId: mongoose.Types.ObjectId }>();
-  return edit ? ownedRecording(String(edit.recordingId), userId) : null;
+/** The take of an edit the caller may do `action` to (services/workspaceAccess.ts), or null. */
+export async function takeOf(editId: unknown, userId: string, action: WorkspaceAction = 'edit') {
+  const edit = await editFor<{ recordingId: mongoose.Types.ObjectId }>(editId, userId, action, 'recordingId');
+  return edit ? ownedRecording(String(edit.recordingId), userId, action) : null;
 }
 
 /** GET /api/edits/:id/sources/:recordingId: what a take or file of the same show plays (people and files), to add it to the edit. 409 while it is still being prepared. */
 export const getSource = async (req: Request, res: Response): Promise<void> => {
   try {
-    const take = await takeOf(req.params.id, userIdOf(req));
+    const take = await takeOf(req.params.id, userIdOf(req), actionFor(req));
     if (!take) { notFound(res); return; }
     const source = await oneSource(take, req.params.recordingId);
     if (!source) {
@@ -68,7 +68,7 @@ const nameOf = (v: unknown, fallback: string): string => (typeof v === 'string' 
 export const uploadImage = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = userIdOf(req);
-    const take = await takeOf(req.params.id, userId);
+    const take = await takeOf(req.params.id, userId, actionFor(req));
     if (!take) { notFound(res); return; }
     const file = req.file;
     if (!file) { res.status(400).json({ success: false, message: 'Choose a picture.' }); return; }

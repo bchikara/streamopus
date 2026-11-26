@@ -163,7 +163,9 @@ test('sound clean-up: prepared in the background, heard in the preview, applied 
     const card = page.getByTestId('clean-sound');
     await expect(card).toHaveAttribute('data-on', 'false');
     const cleanRequest = page.waitForRequest((r) => /\/api\/stream\/track\/[a-f0-9]+\?v=clean-light/.test(r.url()), { timeout: 240_000 });
-    await card.getByRole('switch', { name: 'Clean up voices' }).click();
+    await card.getByRole('switch', { name: 'Studio sound' }).click();
+    // This spec measures noise removal on its own (Studio sound is e2e/editor-studio-sound.spec.ts).
+    await card.getByRole('radio', { name: 'Noise only' }).click();
     await saved(page);
     const status = page.getByTestId('clean-sound-status');
     await expect(status).toContainText(/Preparing clean sound|Playing the cleaned voice/, { timeout: 30_000 });

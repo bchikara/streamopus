@@ -39,7 +39,7 @@ export function FindBar({ find, input, onLeave, onReview }: Props) {
   const count = find.matches.length;
   return (
     <div className="space-y-1.5" data-testid="transcript-find">
-      <div role="search" className="flex items-center gap-0.5 rounded-[12px] border-[1.5px] border-black bg-white pl-1 pr-1 focus-within:shadow-[0_0_0_3px_#C7F000]">
+      <div role="search" className="flex items-center gap-0.5 rounded-[12px] border-[1.5px] border-black bg-white pl-1 pr-1 focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">
         <button type="button" aria-label={open ? 'Hide replace' : 'Show replace'} aria-expanded={open} title="Replace" onClick={() => setOpen((v) => !v)} className={ICON}>
           {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
         </button>
@@ -50,7 +50,7 @@ export function FindBar({ find, input, onLeave, onReview }: Props) {
             if (e.key === 'Enter') { e.preventDefault(); find.step(e.shiftKey ? -1 : 1); }
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (has) find.onQuery(''); else onLeave(); }
           }}
-          className="min-w-0 flex-1 bg-transparent py-2 pl-1 text-[14px] outline-none placeholder:text-[#9AA0A8] [&::-webkit-search-cancel-button]:hidden" />
+          className="min-w-0 flex-1 bg-transparent py-2 pl-1 text-[14px] outline-none placeholder:text-[#6B6F76] [&::-webkit-search-cancel-button]:hidden" />
         {has && <span role="status" data-testid="transcript-match-count" className="shrink-0 whitespace-nowrap px-1 text-[12px] tabular-nums text-[#4A4E55]">{count === 0 ? 'No matches' : `${find.current + 1} of ${count}`}</span>}
         <button type="button" aria-label="Match case" title="Match case" aria-pressed={find.options.matchCase === true} onClick={() => find.setOption('matchCase', !find.options.matchCase)} className={TOGGLE}><CaseSensitive size={16} aria-hidden /></button>
         <button type="button" aria-label="Whole words" title="Whole words" aria-pressed={find.options.wholeWord === true} onClick={() => find.setOption('wholeWord', !find.options.wholeWord)} className={TOGGLE}><WholeWord size={16} aria-hidden /></button>
@@ -68,7 +68,7 @@ export function FindBar({ find, input, onLeave, onReview }: Props) {
             <input type="text" value={typed} placeholder="Replace with" aria-label="Replace with" autoComplete="off" spellCheck={false}
               onChange={(e) => setTyped(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void find.replace(typed, e.metaKey || e.ctrlKey); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); input.current?.focus(); } }}
-              className="w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2 text-[14px] outline-none placeholder:text-[#9AA0A8] focus-visible:shadow-[0_0_0_3px_#C7F000]" />
+              className="w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2 text-[14px] outline-none placeholder:text-[#6B6F76] focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black" />
           )}
           <div className="flex flex-wrap items-center gap-1.5">
             {find.canReplace && (

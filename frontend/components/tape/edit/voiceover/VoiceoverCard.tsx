@@ -90,7 +90,7 @@ function Setup({ editor, v }: { editor: Editor; v: VoiceState }) {
         <Choice label="The edit's sound while you record" value={v.monitor} options={MONITORS} onPick={setMonitor} />
         <p className="flex items-start gap-1.5 text-[12px] leading-snug text-[#6B6F76]"><Headphones size={13} className="mt-px shrink-0" aria-hidden />{v.monitor === 'mute' ? 'Wearing headphones? Choose Quieter or Full to hear the edit as you talk. Through speakers it would be recorded too.' : 'Use headphones: through speakers the edit is recorded into your voice and sounds like an echo.'}</p>
       </div>
-      <label className={`flex items-start gap-2 text-[13px] ${range ? '' : 'text-[#9AA0A8]'}`}>
+      <label className={`flex items-start gap-2 text-[13px] ${range ? '' : 'text-[#6B6F76]'}`}>
         <input type="checkbox" data-testid="edit-voiceover-replace" className="mt-0.5" disabled={!range} checked={Boolean(range) && v.replace} onChange={(e) => setReplaceChoice(e.target.checked)} />
         <span>Replace the selection{range ? ` (${timecode(range.from)} to ${timecode(range.to)})` : ''}
           <span className="block text-[12px] text-[#6B6F76]">{range ? 'Records over just that part and mutes what the people say there. Stops at its end.' : 'Drag across the timeline to pick a part to record over.'}</span>

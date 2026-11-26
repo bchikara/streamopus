@@ -46,8 +46,8 @@ function schema(): void {
   const old = doc({ ...OLD_DOC, people: { [P]: { voice: { eq: 'warm', gate: -45 } } }, audio: { loudness: '-16', enhance: true, enhanceLevel: 'strong' } });
   check(JSON.stringify(old.people[P].voice) === '{"eq":"warm","gate":-45}' && JSON.stringify(old.audio) === '{"loudness":"-16","enhance":true,"enhanceLevel":"strong"}', 'an old voice and clean-up setting come back exactly as they were', old);
   const d = doc({ ...OLD_DOC, people: { [P]: { voice: { deess: 250, dereverb: 33.4, declick: 0, clean: 47 } }, [Q]: { voice: { clean: 2, deess: 'x' } } }, audio: { loudness: '-16', enhance: true, enhanceAmount: 63 } });
-  check(JSON.stringify(d.people[P].voice) === '{"deess":100,"dereverb":33,"clean":50}' && d.people[Q].voice === undefined, 'repair amounts held to 1..100 (0 is off), a clean-up strength to tens', d.people);
-  check(d.audio.enhanceAmount === 60 && doc({ ...OLD_DOC, audio: { loudness: '-16', enhanceAmount: 3 } }).audio.enhanceAmount === undefined, 'the edit\'s clean-up amount kept in tens, nonsense dropped', d.audio);
+  check(JSON.stringify(d.people[P].voice) === '{"deess":100,"dereverb":33,"clean":50}' && JSON.stringify(d.people[Q].voice) === '{"clean":0}', 'repair amounts held to 1..100 (0 is off), a clean-up strength to tens (2 rounds to 0: as recorded)', d.people);
+  check(d.audio.enhanceAmount === 60 && doc({ ...OLD_DOC, audio: { loudness: '-16', enhanceAmount: 3 } }).audio.enhanceAmount === 0 && doc({ ...OLD_DOC, audio: { loudness: '-16', enhanceAmount: -5 } }).audio.enhanceAmount === undefined, 'the edit\'s clean-up amount kept in tens (0 = as recorded), nonsense dropped', d.audio);
 
   // The ffmpeg graph of an edit without repair is the same string it was before (EQ biquads, then agate).
   const plain: VoiceFx = { eq: 'boost', gate: -45 };

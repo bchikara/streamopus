@@ -12,6 +12,7 @@ import { Sheet } from '@/components/cue/Sheet';
 import { AudioTrack } from './TrackTile';
 import { MediaTrackList } from './MediaTrackList';
 import { MediaAudioPlayer } from './MediaAudioPlayer';
+import { ClipPanel } from '@/components/studio/playback/ClipPanel';
 
 interface MediaSidebarProps {
   isOpen: boolean;
@@ -473,6 +474,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         }
       >
 
+            <ClipPanel />
             <MediaTrackList
               viewMode={viewMode}
               setViewMode={setViewMode}

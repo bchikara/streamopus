@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { BTN_PRIMARY, SEGMENT, SEGMENTED } from '../ui';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import { Plus, Trash2 } from 'lucide-react';
 import { PlatformMark } from './PlatformMark';
 import { FIXED_URL, KEY_HELP, defaultFormat, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
@@ -24,14 +25,14 @@ function DestinationRow({ d, onChange, onRemove }: { d: DestinationDraft; onChan
         <select aria-label="Platform" value={d.platform} onChange={(e) => { const p = e.target.value as Platform; onChange({ ...d, platform: p, rtmpUrl: FIXED_URL[p] ?? '', format: defaultFormat(p) }); }} className={`${FIELD} !w-auto`}>
           {PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_NAME[p]}</option>)}
         </select>
-        <div role="radiogroup" aria-label="Canvas for this destination" className="flex shrink-0 rounded-full bg-[#F1F2F4] p-0.5">
+        <div role="radiogroup" aria-label="Canvas for this destination" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className="flex shrink-0 rounded-full bg-[#F1F2F4] p-0.5">
           {([['landscape', '16:9', 'Send the landscape 16:9 version'], ['portrait', '9:16', 'Send the vertical 9:16 version (TikTok, Reels, Shorts)'], ['square', '1:1', 'Send the square 1:1 version (feed posts)']] as const).map(([f, label, hint]) => (
-            <button key={f} type="button" role="radio" aria-checked={d.format === f} onClick={() => onChange({ ...d, format: f })} title={hint}
+            <button key={f} type="button" role="radio" aria-checked={d.format === f} tabIndex={d.format === f ? 0 : -1} onClick={() => onChange({ ...d, format: f })} title={hint}
               className={`rounded-full px-2.5 py-1.5 text-[13px] font-medium ${d.format === f ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{label}</button>
           ))}
         </div>
         <input aria-label="Label (optional)" value={d.label} onChange={(e) => onChange({ ...d, label: e.target.value })} placeholder="Label, e.g. Main channel" className={`${FIELD} min-w-0 flex-1`} />
-        <button type="button" onClick={onRemove} aria-label={`Remove ${PLATFORM_NAME[d.platform]}`} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#6B6F76] hover:bg-[#F5F6F7] hover:text-black ${FOCUS}`}><Trash2 size={16} /></button>
+        <button type="button" onClick={onRemove} aria-label={`Remove ${PLATFORM_NAME[d.platform]}`} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#6B6F76] hover:bg-[#F5F6F7] hover:text-black ${FOCUS}`}><Trash2 size={16} aria-hidden /></button>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-[13px] text-[#6B6F76]">Stream URL
@@ -77,12 +78,12 @@ export function SetupEditor({ initial, saving, error, onSave, onDelete, onMakeDe
         <ul className="mt-4 space-y-3">
           {draft.destinations.map((d, i) => <DestinationRow key={d.id ?? `new-${i}`} d={d} onChange={(nd) => setDest(i, nd)} onRemove={() => setDraft((s) => ({ ...s, destinations: s.destinations.filter((_, n) => n !== i) }))} />)}
         </ul>
-        <button type="button" onClick={add} className={`mt-3 flex items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] px-4 py-2 text-[15px] font-medium hover:border-black ${FOCUS}`}><Plus size={16} /> Add a destination</button>
+        <button type="button" onClick={add} className={`mt-3 flex items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] px-4 py-2 text-[15px] font-medium hover:border-black ${FOCUS}`}><Plus size={16} aria-hidden /> Add a destination</button>
       </section>
 
       {error && <p role="alert" className="rounded-[12px] bg-[#FFF1EE] px-4 py-3 text-[15px] text-[#C42A14]">{error}</p>}
       <div className="flex flex-wrap items-center gap-3 border-t border-[#E3E5E8] pt-6">
-        <button type="submit" disabled={saving} className={BTN_PRIMARY}>{saving ? 'Saving…' : 'Save setup'}</button>
+        <button type="submit" disabled={saving} aria-busy={saving || undefined} className={BTN_PRIMARY}>{saving ? 'Saving…' : 'Save setup'}</button>
         {onMakeDefault && !isDefault && <button type="button" onClick={onMakeDefault} className={`rounded-full border-[1.5px] border-black px-5 py-3 text-[15px] font-medium hover:bg-black hover:text-white ${FOCUS}`}>Use by default</button>}
         {onDelete && <button type="button" onClick={onDelete} className={`ml-auto rounded-full px-4 py-3 text-[15px] font-medium text-[#C42A14] hover:bg-[#FFF1EE] ${FOCUS}`}>Delete setup</button>}
       </div>

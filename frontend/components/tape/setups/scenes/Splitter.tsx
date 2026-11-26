@@ -30,7 +30,7 @@ export function Splitter({ axis, label, size, onSize, onReset, invert = false }:
   const start = useRef<{ p: number; size: number } | null>(null);
   const sign = invert ? -1 : 1;
   return (
-    <div role="separator" aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'} aria-label={label} aria-valuenow={Math.round(size)} tabIndex={0}
+    <div role="separator" aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'} aria-label={label} aria-valuenow={Math.round(size)} aria-valuetext={`${Math.round(size)} pixels`} tabIndex={0}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); start.current = { p: axis === 'x' ? e.clientX : e.clientY, size }; }}
       onPointerMove={(e) => { const s = start.current; if (s) onSize(s.size + sign * ((axis === 'x' ? e.clientX : e.clientY) - s.p)); }}
       onPointerUp={() => { start.current = null; }}

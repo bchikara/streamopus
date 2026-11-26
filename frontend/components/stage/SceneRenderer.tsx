@@ -76,6 +76,10 @@ interface RendererProps {
   placed?: boolean;
   /** The setup's brand kit; scenes' colour and font tokens resolve to it. */
   brand?: Brand;
+  /** No canvas colour: graphics over the viewer's own picture (the overlay link page, OBS browser source). */
+  transparent?: boolean;
+  /** This is the stream itself (egress): animations ignore reduced-motion, which applies to the studio only. */
+  output?: boolean;
 }
 
 /** Fonts a scene's text layers picked by name (not through the brand's tokens). */
@@ -90,15 +94,15 @@ const fallback = (safe: { top: number; bottom: number; side: number }): Scene =>
 const FALLBACK = { portrait: fallback(PORTRAIT_SAFE), square: fallback(SQUARE_SAFE) };
 const ASPECT_CLASS: Record<CanvasFormat, string> = { landscape: 'aspect-video', portrait: 'aspect-[9/16]', square: 'aspect-square' };
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape', placed = false, brand }: RendererProps) {
+export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape', placed = false, brand, transparent = false, output = false }: RendererProps) {
   const other = format === 'landscape' ? null : format;
   const shown = scene ?? (other ? FALLBACK[other] : null);
   if (shown) {
     return (
-      <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: brand?.colors.background ?? look.background, containerType: 'size' }}>
+      <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: transparent ? 'transparent' : brand?.colors.background ?? look.background, containerType: 'size' }}>
         {brand && <link rel="stylesheet" href={fontsHref(brand, fontsOf(scene))} />}
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset}
-          render={(s) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} brand={brand} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} />} />
+          render={(s) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} brand={brand} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} output={output} />} />
       </div>
     );
   }

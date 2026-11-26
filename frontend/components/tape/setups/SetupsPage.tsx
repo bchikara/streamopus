@@ -13,8 +13,10 @@ import { SetupGallery, usedText, type CardActions } from './SetupGallery';
 import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import type { SceneTemplate } from './scenes/templates';
 import { BrandPanel } from './BrandPanel';
+import { OverlayLinkPanel } from './OverlayLinkPanel';
 import { useStartLive } from '../golive/useStartLive';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import type { Brand } from '@/lib/stage/brand';
 import { getData } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
@@ -30,7 +32,7 @@ import { StaleNote } from '../states/DataView';
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-type Mode = 'scenes' | 'destinations' | 'brand';
+type Mode = 'scenes' | 'destinations' | 'brand' | 'overlay';
 
 /** Loading, failure, Try again and refresh-on-reconnect from lib/net/useApiData (components/tape/states). */
 function useSetups() {
@@ -59,48 +61,48 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
   };
   return (
     <>
-      <button type="button" onClick={() => go(null)} className={`mt-6 flex items-center gap-1.5 rounded-full text-[14px] text-[#4A4E55] hover:text-black ${FOCUS}`}><ArrowLeft size={16} /> All setups</button>
+      <button type="button" onClick={() => go(null)} className={`mt-6 flex items-center gap-1.5 rounded-full text-[14px] text-[#4A4E55] hover:text-black ${FOCUS}`}><ArrowLeft size={16} aria-hidden /> All setups</button>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <h2 className="font-tape-display text-[clamp(1.8rem,3vw,2.6rem)] font-medium leading-tight tracking-[-0.02em]">{setup.name}</h2>
+        <h1 className="font-tape-display text-[clamp(1.8rem,3vw,2.6rem)] font-medium leading-tight tracking-[-0.02em]">{setup.name}</h1>
         {setup.isDefault && <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-semibold">Default</span>}
         <span className="text-[14px] text-[#6B6F76]">{setup.quality} · {usedText(setup.lastUsedAt)}</span>
         <div className="ml-auto flex gap-2">
-          {!setup.isDefault && <button type="button" onClick={() => void makeDefault(setup.id).then(onChanged)} className={BTN_SECONDARY}><Star size={15} /> Make default</button>}
+          {!setup.isDefault && <button type="button" onClick={() => void makeDefault(setup.id).then(onChanged)} className={BTN_SECONDARY}><Star size={15} aria-hidden /> Make default</button>}
           <button type="button" disabled={templated === 'saving'} onClick={() => void saveAsTemplate()} title="Save these scenes and this brand as a template for new setups (stream keys are not included)"
             className={BTN_SECONDARY}>
-            {templated === 'saved' ? <Check size={15} /> : <LayoutTemplate size={15} />}{templated === 'saved' ? 'Saved as template' : templated === 'error' ? 'Could not save. Retry' : 'Save as template'}
+            {templated === 'saved' ? <Check size={15} aria-hidden /> : <LayoutTemplate size={15} aria-hidden />}<span aria-live="polite">{templated === 'saved' ? 'Saved as template' : templated === 'error' ? 'Could not save. Retry' : 'Save as template'}</span>
           </button>
-          <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={BTN_SECONDARY}><Copy size={15} /> Duplicate</button>
-          <Link href={`/dashboard/setups/${setup.id}/scenes`} className={BTN_SECONDARY}><Pencil size={15} /> Edit scenes</Link>
+          <button type="button" onClick={() => void duplicateSetup(setup.id).then(onChanged)} className={BTN_SECONDARY}><Copy size={15} aria-hidden /> Duplicate</button>
+          <Link href={`/dashboard/setups/${setup.id}/scenes`} className={BTN_SECONDARY}><Pencil size={15} aria-hidden /> Edit scenes</Link>
         </div>
       </div>
       {/* A setup is for going live: start straight from it (OBS and Streamlabs users press Go live from their scenes), or open the room first for guests. */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void start({ setupId: setup.id, name: setup.name, live: true })} disabled={!!busy}
           className={BTN_PRIMARY}>
-          {busy === 'live' ? <Loader2 size={16} className="animate-spin" /> : <Radio size={16} />} Go live with this setup
+          {busy === 'live' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Radio size={16} aria-hidden />} Go live with this setup
         </button>
         <button type="button" onClick={() => void start({ setupId: setup.id, name: setup.name, live: false })} disabled={!!busy}
           className={BTN_SECONDARY}>
-          {busy === 'room' ? <Loader2 size={16} className="animate-spin" /> : <Users size={16} />} Open in studio
+          {busy === 'room' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Users size={16} aria-hidden />} Open in studio
         </button>
         <span className="text-[13px] text-[#6B6F76]">{setup.destinations.length ? `Streams to ${setup.destinations.length} destination${setup.destinations.length === 1 ? '' : 's'}` : 'Add destinations below, or when you go live'}</span>
       </div>
-      <div role="tablist" aria-label="Setup" className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
-        {(['scenes', 'brand', 'destinations'] as const).map((m) => (
-          <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
-            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : m === 'brand' ? 'Brand' : `Destinations (${setup.destinations.length})`}
+      <div role="tablist" aria-label="Setup" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
+        {(['scenes', 'brand', 'destinations', 'overlay'] as const).map((m) => (
+          <button key={m} type="button" role="tab" id={`setup-tab-${m}`} aria-controls="setup-panel" aria-selected={mode === m} tabIndex={mode === m ? 0 : -1} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
+            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : m === 'brand' ? 'Brand' : m === 'overlay' ? 'Overlay link' : `Destinations (${setup.destinations.length})`}
           </button>
         ))}
       </div>
-      <div className="mt-6">
-        {mode === 'brand' ? <BrandPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} brand={brandOf(setup, brands)} /> : (
+      <div id="setup-panel" role="tabpanel" aria-labelledby={`setup-tab-${mode}`} className="mt-6">
+        {mode === 'overlay' ? <OverlayLinkPanel setupId={setup.id} /> : mode === 'brand' ? <BrandPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} brand={brandOf(setup, brands)} /> : (
           <div className="max-w-[820px]">
             {confirmDel && (
-              <div role="alertdialog" aria-label={`Delete ${setup.name}?`} className="mb-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
+              <div role="alertdialog" aria-label={`Delete ${setup.name}?`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setConfirmDel(false); } }} className="mb-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
                 <p className="text-[15px]">Delete <b>{setup.name}</b>? Its scenes and saved stream keys go with it.</p>
                 <button type="button" onClick={() => void deleteSetup(setup.id).then(() => { go(null); onChanged(); })} className={`ml-auto rounded-full bg-[#C42A14] px-4 py-2 text-[14px] font-medium text-white ${FOCUS}`}>Delete</button>
-                <button type="button" onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium ${FOCUS}`}>Keep it</button>
+                <button type="button" autoFocus onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium ${FOCUS}`}>Keep it</button>
               </div>
             )}
             {setup.destinations.length === 0 && <p className="mb-5 rounded-[14px] bg-[#FFF6E5] p-3 text-[14px] text-[#5C4100]">This setup doesn’t stream anywhere yet. Add a platform and its stream key, then pick this setup when you go live.</p>}
@@ -122,7 +124,7 @@ export function SetupsPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const selectedId = params.get('setup');
   const asked = params.get('mode');
-  const mode: Mode = asked === 'destinations' || asked === 'brand' ? asked : 'scenes';
+  const mode: Mode = asked === 'destinations' || asked === 'brand' || asked === 'overlay' ? asked : 'scenes';
   const [brands, setBrands] = useState<Brand[]>([]);
   const [templates, setTemplates] = useState<UserTemplate[]>([]);
   useEffect(() => { void listBrands().then(setBrands); void listTemplates().then(setTemplates); }, []);
@@ -160,7 +162,7 @@ export function SetupsPage() {
               <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Setups</h1>
               <p className="mt-2 max-w-[60ch] text-[16px] text-[#4A4E55]">Everything a show needs, saved once: its scenes, look and where it streams. Pick one when you go live.</p>
             </div>
-            <button type="button" onClick={() => setCreating(true)} className={BTN_PRIMARY}><Plus size={17} /> New setup</button>
+            <button type="button" onClick={() => setCreating(true)} className={BTN_PRIMARY}><Plus size={17} aria-hidden /> New setup</button>
           </div>
         )}
         {!setups && q.error && <LoadFailed className="mt-8" error={q.error} what="your setups" onRetry={load} />}

@@ -9,6 +9,7 @@ import { aspectsFor, renderFor } from '../services/clipFormatService';
 import { isAspect } from '../utils/platformFormats';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { logger } from '../utils/logger';
+import { canInProject } from '../services/workspaceAccess';
 
 /**
  * Clips REST surface. Per API_DESIGN.md these are flat list reads, simple
@@ -68,7 +69,7 @@ export const detectClipsForRecording = async (req: Request, res: Response): Prom
     }
 
     // Ownership is on the project, so verify there rather than trusting the body.
-    const project = await Project.findOne({ _id: recording.projectId, userId: user.userId });
+    const project = (await canInProject(user.userId, recording.projectId, 'edit')) ? await Project.findById(recording.projectId) : null;
     if (!project) {
       res.status(404).json({ success: false, message: 'Recording not found or unauthorized' });
       return;

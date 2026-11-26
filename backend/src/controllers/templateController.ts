@@ -4,6 +4,7 @@ import Template, { type ITemplate } from '../models/Template';
 import Brand from '../models/Brand';
 import { sanitizeScenes } from '../utils/sceneSchema';
 import { logger } from '../utils/logger';
+import { canOnDoc } from '../services/workspaceAccess';
 
 /** REST for a user's own scene presets and setup templates (S1b). */
 
@@ -27,7 +28,7 @@ export const createTemplate = async (req: Request, res: Response): Promise<void>
     }
     const name = typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim().slice(0, 60) : scenes[0].name;
     const bid = req.body?.brandId;
-    const brandId = kind === 'setup' && typeof bid === 'string' && mongoose.Types.ObjectId.isValid(bid) && await Brand.exists({ _id: bid, userId: req.user?.userId }) ? bid : undefined;
+    const brandId = kind === 'setup' && typeof bid === 'string' && mongoose.Types.ObjectId.isValid(bid) && await canOnDoc(String(req.user?.userId), await Brand.findById(bid).select('userId workspaceId').lean(), 'view') ? bid : undefined;
     const t = await Template.create({ userId: req.user?.userId, kind, name, scenes, brandId });
     res.status(201).json({ success: true, template: shape(t) });
   } catch (error) {

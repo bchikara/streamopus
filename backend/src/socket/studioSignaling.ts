@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import SessionStateService from '../services/SessionStateService';
 import { logger } from '../utils/logger';
+import { isOverlaySocket } from './overlaySocket';
 import { registerSessionHandlers } from './handlers/sessionHandlers';
 import { registerRecordingHandlers } from './handlers/recordingHandlers';
 import { registerTakeControlHandlers } from './handlers/takeControlHandlers';
@@ -16,9 +17,12 @@ import { registerTalkbackHandlers } from './handlers/talkbackHandlers';
 import { registerNextSceneHandlers } from './handlers/nextSceneHandlers';
 import { registerCueHandlers } from './handlers/cueHandlers';
 import { registerPrompterHandlers } from './handlers/prompterHandlers';
+import { registerInteractHandlers } from './handlers/interactHandlers';
 
 export function initializeStudioSignaling(io: Server): void {
   io.on('connection', (socket: Socket) => {
+    // Overlay link pages only listen (socket/overlaySocket.ts): no studio handlers.
+    if (isOverlaySocket(socket)) return;
     logger.debug('Studio client connected', { socketId: socket.id });
 
     registerSessionHandlers(io, socket);
@@ -36,6 +40,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerNextSceneHandlers(io, socket);
     registerCueHandlers(io, socket);
     registerPrompterHandlers(io, socket);
+    registerInteractHandlers(io, socket);
   });
 
   logger.info('Studio signaling handlers initialized');

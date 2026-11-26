@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search } from 'lucide-react';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
  * ⌘K (Raycast / Linear): every place and action in the studio by typing.
@@ -40,9 +41,10 @@ export const SHORTCUTS: [string, string][] = [
 
 /** The shortcut sheet behind "?": every key the home understands, in one place. */
 export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const panel = useFocusScope(open, onClose);
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); onClose(); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === '?') { e.preventDefault(); onClose(); } };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [open, onClose]);
@@ -50,7 +52,7 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-[80] grid place-items-center bg-black/25 px-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-          <motion.div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()} initial={{ scale: 0.97 }} animate={{ scale: 1 }} exit={{ scale: 0.97 }} className="w-full max-w-[420px] rounded-[22px] border-2 border-black bg-white p-6 shadow-[0_6px_0_0_#000]">
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()} initial={{ scale: 0.97 }} animate={{ scale: 1 }} exit={{ scale: 0.97 }} className="w-full max-w-[420px] rounded-[22px] border-2 border-black bg-white p-6 shadow-[0_6px_0_0_#000]">
             <h2 className="font-tape-display text-[24px] font-medium">Keyboard shortcuts</h2>
             <dl className="mt-4 divide-y divide-[#E3E5E8]">
               {SHORTCUTS.map(([k, v]) => (
@@ -78,37 +80,42 @@ export function CommandK({ open, onClose, commands }: { open: boolean; onClose: 
     return commands.filter((c) => { const hay = `${c.label} ${c.hint ?? ''} ${c.keywords ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)); }).slice(0, 10);
   }, [commands, q]);
   useEffect(() => { if (open) { setQ(''); setI(0); setTimeout(() => input.current?.focus(), 10); } }, [open]);
+  const panel = useFocusScope(open, onClose);
   const go = (c?: Command) => { if (!c) return; onClose(); if (c.run) c.run(); else if (c.href) router.push(c.href); };
+  // Combobox pattern (WAI-ARIA APG): focus stays in the field, the highlighted option is announced.
+  const active = list[i] ? `cmdk-opt-${i}` : undefined;
   return (
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-[80] flex items-start justify-center bg-black/25 px-4 pt-[14vh]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div
+            ref={panel}
             role="dialog" aria-modal="true" aria-label="Go anywhere in your studio"
             className="w-full max-w-[560px] overflow-hidden rounded-[22px] border-2 border-black bg-white shadow-[0_6px_0_0_#000]"
             initial={{ y: -8, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: -8, scale: 0.98 }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose();
               if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(list.length - 1, x + 1)); }
               if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
               if (e.key === 'Enter') { e.preventDefault(); go(list[i]); }
             }}
           >
             <label className="flex items-center gap-3 border-b border-[#E3E5E8] px-5 py-4">
-              <Search size={18} className="text-[#6B6F76]" />
-              <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setI(0); }} placeholder="Find a show or a take, or type an action" className="w-full bg-transparent text-[17px] outline-none placeholder:text-[#9AA0A8]" />
-              <kbd className="rounded-md border border-[#C9CDD2] px-1.5 text-[12px] text-[#6B6F76]">esc</kbd>
+              <Search size={18} aria-hidden className="text-[#6B6F76]" />
+              <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setI(0); }} placeholder="Find a show or a take, or type an action"
+                role="combobox" aria-label="Go anywhere in your studio" aria-expanded={list.length > 0} aria-controls="cmdk-list" aria-autocomplete="list" aria-activedescendant={active}
+                className="w-full bg-transparent text-[17px] outline-none placeholder:text-[#6B6F76]" />
+              <kbd aria-hidden className="rounded-md border border-[#C9CDD2] px-1.5 text-[12px] text-[#6B6F76]">esc</kbd>
             </label>
-            <ul className="max-h-[50vh] overflow-y-auto p-2" role="listbox">
+            <ul id="cmdk-list" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-2" role="listbox">
               {list.length ? list.map((c, k) => (
-                <li key={c.id} role="option" aria-selected={k === i}>
-                  <button type="button" onMouseEnter={() => setI(k)} onClick={() => go(c)} className={`flex w-full items-center justify-between rounded-[12px] px-3 py-2.5 text-left text-[15px] ${k === i ? 'bg-black text-white' : ''}`}>
+                <li key={c.id} id={`cmdk-opt-${k}`} role="option" aria-selected={k === i}>
+                  <button type="button" tabIndex={-1} onMouseEnter={() => setI(k)} onClick={() => go(c)} className={`flex w-full items-center justify-between rounded-[12px] px-3 py-2.5 text-left text-[15px] ${k === i ? 'bg-black text-white' : ''}`}>
                     <span className="truncate">{c.label}</span>
                     {c.hint && <span className={`ml-3 shrink-0 text-[13px] ${k === i ? 'text-white/60' : 'text-[#6B6F76]'}`}>{c.hint}</span>}
                   </button>
                 </li>
-              )) : <li className="px-3 py-3 text-[15px] text-[#6B6F76]">Nothing matches. Try a show name.</li>}
+              )) : <li role="option" aria-selected={false} aria-disabled="true" className="px-3 py-3 text-[15px] text-[#6B6F76]">Nothing matches. Try a show name.</li>}
             </ul>
           </motion.div>
         </motion.div>

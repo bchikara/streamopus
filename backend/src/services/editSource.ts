@@ -3,6 +3,8 @@ import { Project, Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import User from '../models/User';
+import { canInProject } from './workspaceAccess';
+import type { WorkspaceAction } from '../utils/workspaceRoles';
 
 /**
  * What the video editor plays for a take: each person's picture, shared
@@ -49,12 +51,12 @@ interface TrackLean {
   hasAudio?: boolean; proxy?: { status?: string }; fps?: number;
 }
 
-/** The take when it is the caller's (its show belongs to them), otherwise null. Ids must be plain strings. */
-export async function ownedRecording(recordingId: unknown, userId: string): Promise<OwnedRecording | null> {
+/** The take when the caller may do `action` in its show's workspace (services/workspaceAccess.ts), otherwise null. Ids must be plain strings. */
+export async function ownedRecording(recordingId: unknown, userId: string, action: WorkspaceAction = 'edit'): Promise<OwnedRecording | null> {
   if (typeof recordingId !== 'string' || !mongoose.Types.ObjectId.isValid(recordingId) || !mongoose.Types.ObjectId.isValid(userId)) return null;
   const recording = await Recording.findById(recordingId)
     .select('projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable still').lean<OwnedRecording>();
-  if (!recording || !(await Project.exists({ _id: recording.projectId, userId }))) return null;
+  if (!recording || !(await canInProject(userId, recording.projectId, action))) return null;
   return recording;
 }
 

@@ -44,6 +44,7 @@ import recordingRoutes from './routes/recordingRoutes';
 import clipRoutes from './routes/clipRoutes';
 import libraryRoutes from './routes/libraryRoutes';
 import setupRoutes from './routes/setupRoutes';
+import overlayRoutes from './routes/overlayRoutes';
 import brandRoutes from './routes/brandRoutes';
 import templateRoutes from './routes/templateRoutes';
 import voiceRoutes from './routes/voiceRoutes';
@@ -51,11 +52,17 @@ import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
 import captionStyleRoutes from './routes/captionStyleRoutes';
 import editSoundRoutes from './routes/editSoundRoutes';
+import assetRoutes from './routes/assetRoutes';
 import editLookRoutes from './routes/editLookRoutes';
 import editTemplateRoutes from './routes/editTemplateRoutes';
 import trackRoutes from './routes/trackRoutes';
 import exportRoutes from './routes/exportRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import commentRoutes from './routes/commentRoutes';
+import shareRoutes from './routes/shareRoutes';
+import reviewRoutes from './routes/reviewRoutes';
+import workspaceRoutes from './routes/workspaceRoutes';
+import webinarRoutes from './routes/webinarRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -67,6 +74,7 @@ import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
 import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
+import './queues/backupCopyQueue';
 import './queues/mediaPrepareQueue';
 import './queues/multitrackSyncQueue';
 import { startExportRecovery } from './queues/editExportQueue';
@@ -177,16 +185,23 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/usage', usageRoutes);
   app.use('/api/uploads/multipart', multipartRoutes);
   app.use('/api/setups', setupRoutes);
+  app.use('/api/overlay', overlayRoutes);
   app.use('/api/brands', brandRoutes);
   app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
   app.use('/api/caption-styles', captionStyleRoutes);
   app.use('/api/edit-sounds', editSoundRoutes);
+  app.use('/api/assets', assetRoutes);
   app.use('/api/edit-looks', editLookRoutes);
   app.use('/api/edit-templates', editTemplateRoutes);
   app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/comments', commentRoutes);
+  app.use('/api/shares', shareRoutes);
+  app.use('/api/review', reviewRoutes);
+  app.use('/api/workspaces', workspaceRoutes);
+  app.use('/api/webinars', webinarRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.

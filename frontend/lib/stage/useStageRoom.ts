@@ -9,6 +9,7 @@ import type { Brand } from './brand';
 import { readShow, type MomentCue, type ShowState } from './show';
 import { useMomentCue } from './useShow';
 import { rendererMaySubscribe } from './rendererAudio';
+import { rendererWantsTrack } from './playback';
 import { readPhoto } from '@/lib/studio/participantMeta';
 
 /**
@@ -84,7 +85,8 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const { stage, host, order, looks, scene, brand, show, talks } = readMeta(room.metadata);
       const onStage = (p: RemoteParticipant) => rendererMaySubscribe(stage, p.identity, p.metadata);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
-        const want = onStage(p);
+        // The clip's room track is never taken: this page plays the file itself (lib/stage/playback.ts).
+        const want = rendererWantsTrack(onStage(p), pub.trackName);
         if (pub.isDesired !== want) pub.setSubscribed(want);
       }));
       const people = order.map((id) => room.remoteParticipants.get(id)).filter((p): p is RemoteParticipant => Boolean(p));

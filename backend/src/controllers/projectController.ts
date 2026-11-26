@@ -5,13 +5,15 @@ import { Track } from '../models/Track';
 import Session from '../models/Session';
 import { deleteProjectWithContents } from '../services/recordingPurge';
 import { logger } from '../utils/logger';
+import { projectAccess, workspaceScope } from '../services/workspaceAccess';
 
 export const deleteProject = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const user = req.user!;
+    const access = await projectAccess(req.user!.userId, id, 'edit');
+    if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
 
-    if (!(await deleteProjectWithContents(id, user.userId))) {
+    if (!(await deleteProjectWithContents(id, String(access.project.userId)))) {
       res.status(404).json({ success: false, message: 'Project not found' });
       return;
     }
@@ -45,7 +47,10 @@ export const createProject = async (req: Request, res: Response): Promise<void> 
       }
       sessionId = body.sessionId;
     }
-    const project = await Project.create({ userId: req.user?.userId, name, description, ...(sessionId ? { sessionId } : {}), recordings: [], edits: [], exports: [] });
+    // A new show lands in the workspace the app shows, made by the caller; viewers cannot add one.
+    const scope = await workspaceScope(String(req.user?.userId));
+    if (scope.role === 'viewer') { res.status(403).json({ success: false, message: 'Viewers cannot add shows. Ask an admin for Editor access.' }); return; }
+    const project = await Project.create({ ...scope.fields, name, description, ...(sessionId ? { sessionId } : {}), recordings: [], edits: [], exports: [] });
     res.status(201).json({ success: true, show: { id: String(project._id), name: project.name } });
   } catch (error) {
     logger.error('Create project failed', error as Error);
@@ -58,7 +63,9 @@ export const renameProject = async (req: Request, res: Response): Promise<void> 
   try {
     const name = cleanName((req.body as { name?: unknown })?.name);
     if (!name || !mongoose.Types.ObjectId.isValid(req.params.id)) { res.status(400).json({ success: false, message: 'Give the show a name' }); return; }
-    const project = await Project.findOneAndUpdate({ _id: req.params.id, userId: req.user?.userId }, { name }, { new: true });
+    const access = await projectAccess(String(req.user?.userId), req.params.id, 'edit');
+    if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
+    const project = await Project.findOneAndUpdate({ _id: access.project._id }, { name }, { new: true });
     if (!project) { res.status(404).json({ success: false, message: 'Show not found' }); return; }
     res.json({ success: true, show: { id: String(project._id), name: project.name } });
   } catch (error) {
@@ -74,8 +81,8 @@ export const renameProject = async (req: Request, res: Response): Promise<void> 
  */
 export const listProjects = async (req: Request, res: Response): Promise<void> => {
   try {
-    const userId = new mongoose.Types.ObjectId(String(req.user?.userId));
-    const projects = await Project.find({ userId }).sort({ lastViewedAt: -1, updatedAt: -1 })
+    const { filter } = await workspaceScope(String(req.user?.userId));
+    const projects = await Project.find(filter).sort({ lastViewedAt: -1, updatedAt: -1 })
       .select('name thumbnail lastViewedAt').lean<Array<{ _id: mongoose.Types.ObjectId; name: string; thumbnail?: string; lastViewedAt?: Date }>>();
     const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) }, still: { $exists: false } }).sort({ createdAt: -1 })
       .select('projectId name duration status thumbnail createdAt tracks').lean<Array<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; duration?: number; status?: string; thumbnail?: string; createdAt: Date; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
