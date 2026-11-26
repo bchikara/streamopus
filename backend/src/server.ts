@@ -3,6 +3,7 @@ import { monitoringOn, Sentry } from './services/monitoring';
 import { env } from './config/env';
 
 import { startInviteReminders } from './services/inviteReminders';
+import { startUploadWatch } from './services/uploadNotice';
 import { startRetentionSweeps } from './services/retention';
 import { startStreamUsage } from './services/usage';
 import { pushLiveState } from './services/liveStreams';
@@ -244,6 +245,8 @@ startServer()
   .then(async (server) => {
     await recoverTranscripts().catch((e: Error) => logger.error('Transcript recovery failed', { error: e.message }));
     startInviteReminders();
+    // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
+    startUploadWatch();
     // Deletes what the retention schedule promises (docs/legal/DATA_RETENTION.md): unused name-only guests.
     startRetentionSweeps();
     // A stream that fails or drops between polls reaches every studio's live chip and Go live panel.

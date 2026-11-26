@@ -5,38 +5,15 @@ import { cloneScenes, type SceneTemplate } from './scenes/templates';
 
 /** Setups over REST (/api/setups). Shapes mirror controllers/setupController.ts. */
 
-export const PLATFORMS = ['youtube', 'twitch', 'facebook', 'linkedin', 'kick', 'tiktok', 'instagram', 'custom'] as const;
-export type Platform = (typeof PLATFORMS)[number];
-
-export const PLATFORM_NAME: Record<Platform, string> = {
-  youtube: 'YouTube', twitch: 'Twitch', facebook: 'Facebook', linkedin: 'LinkedIn', kick: 'Kick', tiktok: 'TikTok', instagram: 'Instagram', custom: 'Custom RTMP',
-};
-
-/** Where each platform shows your stream key, so nobody has to search for it. */
-export const KEY_HELP: Record<Platform, string> = {
-  youtube: 'YouTube Studio → Create → Go live → Stream. Copy the stream key.',
-  twitch: 'Twitch Creator Dashboard → Settings → Stream → Primary stream key.',
-  facebook: 'Facebook Live Producer → Streaming software → Stream key.',
-  linkedin: 'LinkedIn event → Stream with external tool. Copy both the stream URL and key.',
-  kick: 'Kick Dashboard → Settings → Stream URL & Key. Copy both.',
-  tiktok: 'TikTok LIVE Studio or Live Center → Stream key. Copy both URL and key.',
-  instagram: 'Instagram Live Producer gives a URL and key per stream. Copy both.',
-  custom: 'Paste the RTMP URL and stream key your service gives you.',
-};
-
-/** Platforms whose stream URL never changes; Cue fills it in. */
-export const FIXED_URL: Partial<Record<Platform, string>> = {
-  youtube: 'rtmp://a.rtmp.youtube.com/live2',
-  twitch: 'rtmp://live.twitch.tv/app',
-  facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
-};
+export {
+  PLATFORMS, PLATFORM_NAME, KEY_HELP, FIXED_URL, SUGGESTED_URL, startUrl, defaultFormat, limitText, limitWarning, outputOf, type Platform,
+} from './platforms';
+import { defaultFormat, type Platform } from './platforms';
 
 export interface SetupDestination { id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' | 'square' }
 export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; destinations: SetupDestination[]; scenes: Scene[]; scenesRev?: number; brandId?: string | null }
 
 export interface DestinationDraft { id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' | 'square' }
-/** TikTok and Instagram take vertical video; everyone else starts landscape. */
-export const defaultFormat = (p: string): 'landscape' | 'portrait' => (p === 'tiktok' || p === 'instagram' ? 'portrait' : 'landscape');
 export interface SetupDraft { id?: string; name: string; quality: '720p' | '1080p'; destinations: DestinationDraft[] }
 
 type Body = { success?: boolean; message?: string; setups?: Setup[]; setup?: Setup };

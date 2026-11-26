@@ -73,6 +73,9 @@ const PLATFORMS: ReadonlyArray<[RegExp, string]> = [
   [/linkedin|licdn/i, 'LinkedIn'],
   [/(^|\.)x\.com$|twitter|pscp\.tv|periscope/i, 'X'],
   [/kick\.com|kick-live/i, 'Kick'],
+  [/rumble\.com/i, 'Rumble'],
+  [/trovo\.live/i, 'Trovo'],
+  [/dlive\.tv/i, 'DLive'],
 ];
 
 /** The platform an RTMP address goes to, by name; never the address or key itself. */

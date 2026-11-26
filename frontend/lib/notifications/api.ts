@@ -5,7 +5,7 @@ import { failureOf, getData } from '@/lib/net/loadError';
 
 export type NotificationKind =
   | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined'
-  | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision';
+  | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision' | 'upload_unfinished';
 
 export interface AppNotification {
   id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
@@ -17,8 +17,9 @@ export interface NotificationPage { notifications: AppNotification[]; unread: nu
 export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string; hint: string }> = [
   { kind: 'export_ready', label: 'Export finished', hint: 'Your file is ready to download.' },
   { kind: 'export_failed', label: 'Export failed', hint: 'An export could not be finished.' },
-  { kind: 'take_ready', label: 'Ready to edit', hint: 'A file you added can be opened in the editor.' },
+  { kind: 'take_ready', label: 'Ready to edit', hint: 'A studio take or a file you added can be opened in the editor.' },
   { kind: 'upload_failed', label: 'File could not be prepared', hint: 'A file you added could not be read.' },
+  { kind: 'upload_unfinished', label: 'Upload did not finish', hint: 'Someone\'s recording stopped arriving from their browser, or arrived with gaps.' },
   { kind: 'transcript_ready', label: 'Transcript ready', hint: 'The words of a recording are written out.' },
   { kind: 'clips_ready', label: 'Clip ideas found', hint: 'Moments worth sharing were found in a recording.' },
   { kind: 'guest_joined', label: 'Someone joined', hint: 'A guest or producer came in by your link.' },
@@ -29,7 +30,7 @@ export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string;
   { kind: 'approval_decision', label: 'Approval decisions', hint: 'Your request was approved, or changes were asked for.' },
 ];
 
-export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed']);
+export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed', 'upload_unfinished']);
 
 const isPage = (b: Record<string, unknown>): NotificationPage | undefined =>
   Array.isArray(b.notifications) && typeof b.unread === 'number'

@@ -3,26 +3,31 @@
 import { useState } from 'react';
 import { BTN_PRIMARY, SEGMENT, SEGMENTED } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
-import { Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { PlatformMark } from './PlatformMark';
-import { FIXED_URL, KEY_HELP, defaultFormat, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
+import { FIXED_URL, KEY_HELP, SUGGESTED_URL, defaultFormat, limitText, limitWarning, outputOf, startUrl, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
 
 /**
  * Edit one setup: its name, quality and destinations. A destination needs a
  * platform and a stream key; the stream URL fills itself in where the
- * platform's address never changes. Saved keys stay hidden ("•••• 1234").
+ * platform's address never changes (and is suggested where it usually is the
+ * same). Saved keys stay hidden ("•••• 1234"). Each destination says the most
+ * its platform takes, and one calm line when this setup would send more
+ * (Restream and OBS warn the same way before going live, not after).
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const FIELD = 'w-full rounded-[12px] border border-[#C9CDD2] bg-white px-3 py-2.5 text-[15px] outline-none focus:border-black';
 
-function DestinationRow({ d, onChange, onRemove }: { d: DestinationDraft; onChange: (d: DestinationDraft) => void; onRemove: () => void }) {
+function DestinationRow({ d, quality, onChange, onRemove }: { d: DestinationDraft; quality: SetupDraft['quality']; onChange: (d: DestinationDraft) => void; onRemove: () => void }) {
   const fixed = FIXED_URL[d.platform];
+  const limit = limitText(d.platform);
+  const warning = limitWarning(d.platform, outputOf(quality, d.format));
   return (
     <li className="rounded-[16px] border-[1.5px] border-black bg-white p-4">
       <div className="flex items-center gap-3">
         <PlatformMark platform={d.platform} className="h-8 w-8" />
-        <select aria-label="Platform" value={d.platform} onChange={(e) => { const p = e.target.value as Platform; onChange({ ...d, platform: p, rtmpUrl: FIXED_URL[p] ?? '', format: defaultFormat(p) }); }} className={`${FIELD} !w-auto`}>
+        <select aria-label="Platform" value={d.platform} onChange={(e) => { const p = e.target.value as Platform; onChange({ ...d, platform: p, rtmpUrl: startUrl(p), format: defaultFormat(p) }); }} className={`${FIELD} !w-auto`}>
           {PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_NAME[p]}</option>)}
         </select>
         <div role="radiogroup" aria-label="Canvas for this destination" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className="flex shrink-0 rounded-full bg-[#F1F2F4] p-0.5">
@@ -38,13 +43,18 @@ function DestinationRow({ d, onChange, onRemove }: { d: DestinationDraft; onChan
         <label className="block text-[13px] text-[#6B6F76]">Stream URL
           {fixed
             ? <span className="mt-1 block truncate rounded-[12px] bg-[#F5F6F7] px-3 py-2.5 text-[15px] text-[#4A4E55]">{fixed}</span>
-            : <input value={d.rtmpUrl} onChange={(e) => onChange({ ...d, rtmpUrl: e.target.value })} placeholder="rtmps://…" className={`${FIELD} mt-1`} />}
+            : <input value={d.rtmpUrl} onChange={(e) => onChange({ ...d, rtmpUrl: e.target.value })} placeholder={SUGGESTED_URL[d.platform] ?? 'rtmps://…'} className={`${FIELD} mt-1`} />}
         </label>
         <label className="block text-[13px] text-[#6B6F76]">Stream key
           <input type="password" autoComplete="off" value={d.streamKey} onChange={(e) => onChange({ ...d, streamKey: e.target.value })} placeholder={d.keyLast4 ? `Saved, ends in ${d.keyLast4}. Paste to replace.` : 'Paste your stream key'} className={`${FIELD} mt-1`} />
         </label>
       </div>
-      <p className="mt-2 text-[13px] text-[#6B6F76]">{KEY_HELP[d.platform]}</p>
+      <p className="mt-2 text-[13px] text-[#6B6F76]">{KEY_HELP[d.platform]}{limit ? ` ${limit}` : ''}</p>
+      {warning && (
+        <p role="status" data-testid="platform-limit-warning" className="mt-2 flex items-start gap-2 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">
+          <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />{warning}
+        </p>
+      )}
     </li>
   );
 }
@@ -76,7 +86,7 @@ export function SetupEditor({ initial, saving, error, onSave, onDelete, onMakeDe
         <h2 className="text-[17px] font-medium">Where it goes</h2>
         <p className="mt-1 text-[15px] text-[#4A4E55]">Going live with this setup sends your show to every destination at once.</p>
         <ul className="mt-4 space-y-3">
-          {draft.destinations.map((d, i) => <DestinationRow key={d.id ?? `new-${i}`} d={d} onChange={(nd) => setDest(i, nd)} onRemove={() => setDraft((s) => ({ ...s, destinations: s.destinations.filter((_, n) => n !== i) }))} />)}
+          {draft.destinations.map((d, i) => <DestinationRow key={d.id ?? `new-${i}`} d={d} quality={draft.quality} onChange={(nd) => setDest(i, nd)} onRemove={() => setDraft((s) => ({ ...s, destinations: s.destinations.filter((_, n) => n !== i) }))} />)}
         </ul>
         <button type="button" onClick={add} className={`mt-3 flex items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] px-4 py-2 text-[15px] font-medium hover:border-black ${FOCUS}`}><Plus size={16} aria-hidden /> Add a destination</button>
       </section>
