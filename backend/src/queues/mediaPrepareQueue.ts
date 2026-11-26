@@ -1,6 +1,7 @@
 import Queue from 'bull';
 import { env } from '../config/env';
 import { prepareGaveUp, prepareRecording } from '../services/media/prepare';
+import { prepareTakePreview } from '../services/media/takePreview';
 import { logger } from '../utils/logger';
 
 /**
@@ -9,9 +10,12 @@ import { logger } from '../utils/logger';
  * transcript. One job per recording. A restart mid-job runs it again from
  * the top (each step overwrites its own result), and the copy is made in
  * ffmpeg outside this process, so the lock keeps being renewed meanwhile.
+ * A job with `trackId` makes the editor's light copy of one assembled studio
+ * take instead (services/media/takePreview.ts): 4K and 60 fps takes edit from
+ * a 720p copy.
  */
 
-export interface MediaPrepareJob { recordingId: string; userId: string }
+export interface MediaPrepareJob { recordingId: string; userId: string; trackId?: string }
 
 const ATTEMPTS = 3;
 
@@ -30,13 +34,25 @@ export function enqueuePrepare(data: MediaPrepareJob): Promise<unknown> {
   });
 }
 
+/** One studio take's video track: its light copy for the editor. Failure leaves the original playing. */
+export function enqueueTakePreview(data: Required<MediaPrepareJob>): Promise<unknown> {
+  return mediaPrepareQueue.add(data, {
+    jobId: `take-preview-${data.trackId}`,
+    attempts: 2,
+    backoff: { type: 'exponential', delay: 10_000 },
+    removeOnComplete: 200,
+    removeOnFail: 200,
+  });
+}
+
 mediaPrepareQueue.process(2, async (job) => {
-  await prepareRecording(job.data.recordingId);
+  if (job.data.trackId) await prepareTakePreview(job.data.trackId);
+  else await prepareRecording(job.data.recordingId);
 });
 
 mediaPrepareQueue.on('failed', (job, err) => {
   logger.error('Media prepare job failed', { recordingId: job?.data?.recordingId, attempt: job?.attemptsMade, error: err.message });
-  if (job && job.attemptsMade >= ATTEMPTS) void prepareGaveUp(job.data.recordingId, err.message).catch(() => undefined);
+  if (job && !job.data.trackId && job.attemptsMade >= ATTEMPTS) void prepareGaveUp(job.data.recordingId, err.message).catch(() => undefined);
 });
 
 mediaPrepareQueue.on('error', (error) => {

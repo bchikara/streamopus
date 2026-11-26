@@ -5,6 +5,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
+import { countedFps, outputFps, streamFps } from './media/frameRate';
 
 const execFileAsync = promisify(execFile);
 
@@ -34,6 +35,12 @@ export interface SegmentProbe {
   audio?: { codec: string; sampleRate: number; channels: number };
   /** The file's video and audio streams in container order, e.g. "video,audio". */
   order?: string;
+  /**
+   * Frames a second of the picture. Kept out of `video` on purpose: a stream
+   * copy does not depend on it, and a variable-rate WebM reads slightly
+   * differently segment to segment.
+   */
+  fps?: number;
 }
 
 export interface StitchedTake {
@@ -49,6 +56,8 @@ export interface StitchedTake {
   /** The picture's size (every segment is fitted to the first one's), when there is a picture. */
   width?: number;
   height?: number;
+  /** Frames a second of the output picture (a 60 fps take stays 60 fps). */
+  fps?: number;
   /** Stretches holding real media, on the take's clock (holes filled with black and silence are left out). */
   covered: Array<{ fromSec: number; toSec: number }>;
 }
@@ -73,6 +82,8 @@ interface FfprobeStream {
   height?: number;
   sample_rate?: string;
   channels?: number;
+  r_frame_rate?: string;
+  avg_frame_rate?: string;
 }
 
 /**
@@ -94,7 +105,7 @@ async function measureDurationSec(filePath: string): Promise<number> {
 export async function probeSegment(filePath: string): Promise<SegmentProbe> {
   const { stdout } = await execFileAsync('ffprobe', [
     '-v', 'error',
-    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels,r_frame_rate,avg_frame_rate',
     '-of', 'json', filePath,
   ]);
   const parsed = JSON.parse(stdout) as { format?: { duration?: string }; streams?: FfprobeStream[] };
@@ -107,13 +118,25 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
     ? headerDuration
     : await measureDurationSec(filePath);
 
+  const fps = v ? streamFps(v) ?? await countFps(filePath, durationSec) : undefined;
   return {
     path: filePath,
     durationSec,
+    ...(fps ? { fps } : {}),
     order: streams.map((s) => s.codec_type).filter((t) => t === 'video' || t === 'audio').join(','),
     video: v ? { codec: String(v.codec_name), width: Number(v.width), height: Number(v.height) } : undefined,
     audio: a ? { codec: String(a.codec_name), sampleRate: Number(a.sample_rate), channels: Number(a.channels) } : undefined,
   };
+}
+
+/** A header with no usable rate: count the picture's packets (demux only, no decode). */
+async function countFps(filePath: string, durationSec: number): Promise<number | undefined> {
+  try {
+    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', filePath]);
+    return countedFps(Number(stdout.trim()), durationSec);
+  } catch {
+    return undefined;
+  }
 }
 
 const isPcm = (p: SegmentProbe): boolean => (p.audio?.codec ?? '').startsWith('pcm_');
@@ -192,12 +215,15 @@ export function gapsBetween(probes: SegmentProbe[], startsMs?: number[]): number
  * need gaps filled. Every segment is scaled into the first segment's frame
  * (letterboxed, never stretched); a segment with no audio contributes
  * generated silence, and a gap becomes black and silence of its length, so the
- * audio and video timelines stay the length of the take.
+ * audio and video timelines stay the length of the take. The frame rate is the
+ * take's own (media/frameRate.ts outputFps): a 60 fps take stays 60 fps, and
+ * the picture is never scaled below the first segment's size (4K stays 4K).
  */
 export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = []): { filter: string; hasVideo: boolean; hasAudio: boolean } {
   const target = probes.find((p) => p.video)?.video;
   const hasVideo = !!target;
   const hasAudio = probes.some((p) => p.audio);
+  const fps = outputFps(probes.map((p) => (p.video ? p.fps : undefined)));
   const parts: string[] = [];
   const labels: string[] = [];
   let pieces = 0;
@@ -205,17 +231,17 @@ export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = [])
   probes.forEach((p, i) => {
     const gap = gaps[i] ?? 0;
     if (gap > 0) {
-      if (hasVideo && target) { parts.push(`color=c=black:s=${target.width}x${target.height}:r=30:d=${gap}[gv${i}]`); labels.push(`[gv${i}]`); }
+      if (hasVideo && target) { parts.push(`color=c=black:s=${target.width}x${target.height}:r=${fps}:d=${gap}[gv${i}]`); labels.push(`[gv${i}]`); }
       if (hasAudio) { parts.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${gap}[ga${i}]`); labels.push(`[ga${i}]`); }
       pieces++;
     }
     pieces++;
     if (hasVideo && target) {
       const fit = `scale=${target.width}:${target.height}:force_original_aspect_ratio=decrease`;
-      const pad = `pad=${target.width}:${target.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
+      const pad = `pad=${target.width}:${target.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}`;
       parts.push(p.video
         ? `[${i}:v]${fit},${pad}[v${i}]`
-        : `color=c=black:s=${target.width}x${target.height}:r=30:d=${p.durationSec}[v${i}]`);
+        : `color=c=black:s=${target.width}x${target.height}:r=${fps}:d=${p.durationSec}[v${i}]`);
       labels.push(`[v${i}]`);
     }
     if (hasAudio) {
@@ -323,8 +349,9 @@ export async function stitchTakeSegments(segmentPaths: string[], startsMs?: numb
     logger.info('Take stitched', { segments: probes.length, mode, inputSec, gapSec, durationSec, size });
     const hasAudio = probes.some((p) => !!p.audio);
     const picture = soundOnly ? undefined : probes.find((p) => p.video)?.video;
+    const fps = picture ? outputFps(probes.map((p) => (p.video ? p.fps : undefined))) : undefined;
     const covered = coveredSpans(probes.map((p) => p.durationSec), mode === 'copy' ? [] : gaps);
-    return { outputPath, durationSec, size, mimeType, mode, segmentCount: probes.length, hasAudio, covered, ...(picture ? { width: picture.width, height: picture.height } : {}) };
+    return { outputPath, durationSec, size, mimeType, mode, segmentCount: probes.length, hasAudio, covered, ...(picture ? { width: picture.width, height: picture.height, fps } : {}) };
   } catch (error) {
     fs.rmSync(workDir, { recursive: true, force: true });
     throw error;

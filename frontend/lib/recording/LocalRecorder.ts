@@ -3,23 +3,8 @@ import type { RecordingQualitySettings } from '@/types/recording';
 import { StreamWaveformGenerator } from './StreamWaveformGenerator';
 import { PcmRecorder } from './PcmRecorder';
 import { segmentOffsetMs } from './takePauses';
+import { asFrameRate, audioBitrate, codecOfMime, isVideoQuality, pickVideoMime, recordedSetting, videoBitrate } from './qualityBudget';
 
-const VIDEO_QUALITY_BITRATES = {
-  '480p': 500_000,
-  '720p': 2_500_000,
-  '1080p': 5_000_000,
-  '4k': 20_000_000,
-};
-
-const AUDIO_QUALITY_BITRATES = {
-  voice: 64_000,
-  high: 192_000,
-  maximum: 320_000,
-  // Opus tops out at 510 kbps; asking for more was silently capped.
-  lossless: 510_000,
-  // Lossless WAV is a separate 'wav' stream (PcmRecorder); the camera's own sound stays at the Opus maximum.
-  wav: 510_000,
-};
 
 /**
  * One continuous stretch of recorded media. A take is one or more segments:
@@ -149,24 +134,28 @@ export class LocalRecorder {
   }
 
   private getSupportedMimeType(kind: 'video' | 'audio'): string {
-    const candidates = kind === 'video'
-      ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
-      : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
-    return candidates.find((t) => MediaRecorder.isTypeSupported(t)) ?? (kind === 'video' ? 'video/webm' : 'audio/webm');
+    if (kind === 'video') return pickVideoMime((t) => MediaRecorder.isTypeSupported(t));
+    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    return candidates.find((t) => MediaRecorder.isTypeSupported(t)) ?? 'audio/webm';
   }
 
-  /** Options follow the actual stream, so a camera take that fell back to mic-only records audio. */
+  /**
+   * Options follow the actual stream, so a camera take that fell back to
+   * mic-only records audio. The picture's bitrate follows what the camera
+   * really gives (size and rate, lib/recording/qualityBudget.ts), so a 60 fps
+   * camera gets 60 fps bits and a 1080p choice on a 720p webcam does not
+   * waste them.
+   */
   private getRecorderOptions(stream: MediaStream): MediaRecorderOptions {
-    const { videoQuality, audioQuality } = this.opts.qualitySettings;
-    const audioBits = (AUDIO_QUALITY_BITRATES as Record<string, number>)[audioQuality];
+    const { videoQuality, audioQuality, frameRate } = this.opts.qualitySettings;
+    const audioBits = audioBitrate(audioQuality);
     if (stream.getVideoTracks().length === 0) {
       return { mimeType: this.getSupportedMimeType('audio'), audioBitsPerSecond: audioBits };
     }
-    return {
-      mimeType: this.getSupportedMimeType('video'),
-      videoBitsPerSecond: (VIDEO_QUALITY_BITRATES as Record<string, number>)[videoQuality],
-      audioBitsPerSecond: audioBits,
-    };
+    const mimeType = this.getSupportedMimeType('video');
+    const chosen = { quality: isVideoQuality(videoQuality) ? videoQuality : '1080p', fps: asFrameRate(frameRate) } as const;
+    const actual = stream.getVideoTracks()[0]?.getSettings?.();
+    return { mimeType, videoBitsPerSecond: videoBitrate(recordedSetting(chosen, actual), codecOfMime(mimeType)), audioBitsPerSecond: audioBits };
   }
 
   async start(): Promise<void> {

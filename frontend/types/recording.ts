@@ -119,6 +119,8 @@ export interface Recording {
 
 export interface RecordingQualitySettings {
   videoQuality: string;
+  /** Frames a second the camera opens and records at (60 only where the camera and plan allow it). Missing means 30. */
+  frameRate?: 30 | 60;
   streamingQuality: string;
   audioQuality: string;
   noiseReduction: boolean;

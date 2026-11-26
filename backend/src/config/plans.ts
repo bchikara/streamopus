@@ -43,13 +43,22 @@ export interface Plan {
    * server's UPLOAD_MAX_GB still caps it. Applies always: the server downloads it.
    */
   urlImportGb: number;
+  /**
+   * The largest picture and the fastest frame rate each person records at
+   * (draft numbers, 2026-11-25: Free 1080p at 30 fps, Creator 4K at 30, Pro and
+   * Business 4K at 60). 4K and 60 fps are the heavy ones: a 4K 60 fps hour is
+   * about 14 GB before assembly. The browser greys out what the plan does not
+   * include, only when USAGE_ENFORCE is on, like the other limits.
+   */
+  maxQuality: '1080p' | '4k';
+  maxFps: 30 | 60;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1, backupCopy: false, members: 1, urlImportGb: 2 },
-  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 2, urlImportGb: 10 },
-  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 5, urlImportGb: 20 },
-  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 20, urlImportGb: 50 },
+  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1, backupCopy: false, members: 1, urlImportGb: 2, maxQuality: '1080p', maxFps: 30 },
+  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 2, urlImportGb: 10, maxQuality: '4k', maxFps: 30 },
+  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 5, urlImportGb: 20, maxQuality: '4k', maxFps: 60 },
+  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 20, urlImportGb: 50, maxQuality: '4k', maxFps: 60 },
 };
 
 export const planOf = (id: unknown): Plan => PLANS[(typeof id === 'string' && id in PLANS ? id : 'free') as PlanId];
