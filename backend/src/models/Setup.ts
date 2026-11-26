@@ -8,7 +8,7 @@ import { defaultScenes, type Scene } from '../utils/sceneSchema';
  * characters are ever listed.
  */
 
-export const PLATFORMS = ['youtube', 'twitch', 'facebook', 'linkedin', 'kick', 'tiktok', 'instagram', 'custom'] as const;
+export const PLATFORMS = ['youtube', 'twitch', 'facebook', 'linkedin', 'kick', 'tiktok', 'instagram', 'rumble', 'trovo', 'dlive', 'custom'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export interface ISetupDestination {

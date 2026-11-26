@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, AtSign, Bell, CheckCircle2, Download, FileText, MessageSquare, Sparkles, UserPlus } from 'lucide-react';
+import { AlertCircle, AtSign, CloudOff, Bell, CheckCircle2, Download, FileText, MessageSquare, Sparkles, UserPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
 import { logger } from '@/lib/logger';
@@ -31,7 +31,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   export_ready: Download, export_failed: AlertCircle, take_ready: CheckCircle2, upload_failed: AlertCircle,
   transcript_ready: FileText, clips_ready: Sparkles, guest_joined: UserPlus,
   comment_mention: AtSign, comment_reply: MessageSquare, comment_new: MessageSquare,
-  approval_request: CheckCircle2, approval_decision: CheckCircle2,
+  approval_request: CheckCircle2, approval_decision: CheckCircle2, upload_unfinished: CloudOff,
 };
 
 export function ago(iso: string, now = Date.now()): string {
@@ -62,7 +62,9 @@ function useInbox() {
     socket.on('notification', added);
     socket.on('notifications-read', read);
     socket.on('connect', retry);
-    return () => { socket.off('notification', added); socket.off('notifications-read', read); socket.off('connect', retry); };
+    // A line was retitled or taken back (an upload that finished after all): reload the page of lines.
+    socket.on('notifications-changed', retry);
+    return () => { socket.off('notification', added); socket.off('notifications-read', read); socket.off('connect', retry); socket.off('notifications-changed', retry); };
   }, [socket, setData, retry]);
   return q;
 }
