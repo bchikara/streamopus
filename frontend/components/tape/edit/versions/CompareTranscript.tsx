@@ -26,7 +26,7 @@ function Paragraph({ p, onJump }: { p: DiffParagraph; onJump: (source: number) =
       <p className="text-[11px] font-semibold text-[#6B6F76]">{p.speaker || 'Speaker'} · {clock(p.start % SOURCE_STRIDE)}</p>
       <p className="text-[13px] leading-[1.6]">
         {p.runs.map((r) => (r.mark === 'skip'
-          ? <span key={`s${r.from}`} className="text-[#9AA0A8]" title={`${r.count} words unchanged`}> … </span>
+          ? <span key={`s${r.from}`} className="text-[#6B6F76]" title={`${r.count} words unchanged`}> … </span>
           : (
             <span key={`${r.mark}${r.from}`}>
               {' '}

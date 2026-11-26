@@ -53,7 +53,7 @@ export function RetakeCard({ g, keeper, words, map, name, source, onPlay, onAcce
             <li key={a.from} data-testid="retake-attempt" data-kept={kept || undefined} className={`flex items-start gap-2 rounded-[10px] border-l-[3px] py-1 pl-2 pr-1 ${kept ? 'border-[#C7F000] bg-[#F7FBE5]' : 'border-transparent bg-[#F6F7F8]'}`}>
               <PlayButton at={a.start} onPlay={onPlay} label={`Play attempt ${k + 1}`} />
               <div className="min-w-0 flex-1">
-                <p className={`text-[13px] leading-snug ${kept ? 'text-black' : 'text-[#7A7F87] line-through decoration-dashed decoration-[1.5px]'}`}>{textOf(words, a.from, a.to)}</p>
+                <p className={`text-[13px] leading-snug ${kept ? 'text-black' : 'text-[#6B6F76] line-through decoration-dashed decoration-[1.5px]'}`}>{textOf(words, a.from, a.to)}</p>
                 <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#6B6F76]">
                   {kept ? <span className="font-semibold text-black">Keeping this one</span> : state === 'pending' && <button type="button" className={LINK} data-testid="retake-use" onClick={() => onUse(k)}>Use this one instead</button>}
                   {!a.complete && <span>breaks off</span>}
@@ -89,7 +89,7 @@ export function DullCard({ d, applied, saves, source, onPlay, onTighten, onResto
             <span className="tabular-nums">{timecode(d.start % SOURCE_STRIDE)}–{timecode(d.end % SOURCE_STRIDE)}</span>
             {source && <span className="rounded-full bg-[#F6F7F8] px-1.5 py-px text-[11px] font-medium text-[#4A4E55]">{source}</span>}
           </p>
-          <p className={applied ? 'text-[#9AA0A8]' : 'text-black'}>{dullLabel(d)}</p>
+          <p className={applied ? 'text-[#6B6F76]' : 'text-black'}>{dullLabel(d)}</p>
           <p className="text-[12px] text-[#4A4E55]">
             {applied ? 'Tightened.' : d.kind === 'crosstalk' ? `Keeps the first and last seconds, saves ${spoken(saves)}.` : `Shortens each pause to a beat, saves ${spoken(saves)}. No words are cut.`}
           </p>
