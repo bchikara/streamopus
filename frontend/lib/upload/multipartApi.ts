@@ -8,7 +8,17 @@ import { HttpFailure } from './retry';
  * stays a TypeError from fetch.
  */
 
+/**
+ * Set on the phone page behind a "From your phone" link (app/u/[token]): every
+ * upload request then carries the link (X-Upload-Token) instead of a sign-in,
+ * and the server limits it to that link's show (backend middleware/phoneUploadAuth).
+ */
+let uploadToken: string | null = null;
+export function setUploadLink(token: string | null): void { uploadToken = token; }
+export const sendingWithLink = (): boolean => uploadToken !== null;
+
 const authHeaders = (): Record<string, string> => {
+  if (uploadToken) return { 'X-Upload-Token': uploadToken };
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
@@ -17,7 +27,7 @@ export async function multipartRest<T>(path: string, method: string, body?: unkn
   const res = await fetch(`${apiOrigin()}/api/uploads/multipart${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    credentials: 'include',
+    credentials: uploadToken ? 'omit' : 'include',
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = (await res.json().catch(() => ({}))) as { message?: string };

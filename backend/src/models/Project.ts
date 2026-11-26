@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import type { IMultitrack } from './Multitrack';
 import type { RecordingBackupCopy } from '../types/backupCopy';
+import type { ImportTags } from '../services/media/importTags';
 
 export interface ITrack {
   id: string;
@@ -117,6 +118,8 @@ export interface IRecording extends Document {
   pauses?: Array<{ atSec: number; durationSec: number }>;
   /** The server's backup copy of each person (services/backupCopy/). */
   backupCopy?: RecordingBackupCopy;
+  /** Added files: date, type, length and picture size read from the file (services/media/importTags.ts). */
+  importTags?: ImportTags;
 
   createdAt: Date;
   updatedAt: Date;
@@ -339,15 +342,8 @@ const RecordingSchema = new Schema<IRecording>(
       default: 'pending',
     },
     transcriptProgress: { type: Number, min: 0, max: 100 },
-    status: {
-      type: String,
-      enum: ['processing', 'ready', 'error'],
-      default: 'processing',
-    },
-    takeParts: {
-      type: Schema.Types.Mixed,
-      default: undefined,
-    },
+    status: { type: String, enum: ['processing', 'ready', 'error'], default: 'processing' },
+    takeParts: { type: Schema.Types.Mixed, default: undefined },
     still: {
       type: new Schema({ width: { type: Number, required: true }, height: { type: Number, required: true } }, { _id: false }),
       default: undefined,
@@ -379,6 +375,7 @@ const RecordingSchema = new Schema<IRecording>(
     recordingStartedAt: { type: Date },
     recordingEndedAt: { type: Date },
     backupCopy: { type: Schema.Types.Mixed, default: undefined },
+    importTags: { type: Schema.Types.Mixed, default: undefined },
     pauses: { type: [{ _id: false, atSec: Number, durationSec: Number }], default: undefined },
   },
   {

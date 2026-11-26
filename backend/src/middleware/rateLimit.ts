@@ -292,3 +292,22 @@ export const workspaceInviteLimiter = rateLimit({
   keyGenerator: (req) => `wsinv:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many invites in an hour. Try again later.' },
 });
+
+/** The phone page behind a "From your phone" link: a wide ceiling per connection, so a script cannot walk through tokens. */
+export const phoneLinkIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests from this connection. Try again in a few minutes.' },
+});
+
+/** Imports from a link: each one downloads a whole file on the server. Per signed-in person (after protect). */
+export const urlImportLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `urlimp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'That is a lot of imports in one hour. Try again a little later.' },
+});

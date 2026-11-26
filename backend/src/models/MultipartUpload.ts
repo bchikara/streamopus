@@ -22,6 +22,10 @@ export interface IMultipartUpload extends Document {
   fingerprint?: string;
   /** Library files: bytes per part, so a resumed upload cuts the file the same way. */
   partSize?: number;
+  /** Sent from a phone with a "From your phone" link (services/phoneUpload.ts): that link's id. */
+  phoneUploadId?: mongoose.Types.ObjectId;
+  /** A whole file once it became a recording. */
+  recordingId?: mongoose.Types.ObjectId;
   uploadId: string; // R2 multipart upload ID
   key: string; // R2 object key (path in bucket)
   bucket: string; // R2 bucket name
@@ -62,6 +66,8 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     multitrack: { type: String, maxlength: 40 },
     fingerprint: { type: String, maxlength: 120 },
     partSize: { type: Number, min: 1 },
+    phoneUploadId: { type: Schema.Types.ObjectId, ref: 'PhoneUpload', index: true, sparse: true },
+    recordingId: { type: Schema.Types.ObjectId, ref: 'Recording' },
     uploadId: { type: String, required: true, unique: true, index: true },
     key: { type: String, required: true },
     bucket: { type: String, required: true, default: 'opus' },
