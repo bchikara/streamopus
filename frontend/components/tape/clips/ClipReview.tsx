@@ -13,6 +13,8 @@ import { useClipReview, type ReviewClip } from './useClipReview';
 import { lengthOf, setEdgeAt, type Edge } from '@/lib/clips/adjust';
 import { ASPECTS, DEFAULT_TARGETS, FOLLOW_ASPECTS, aspectsOf, safeZoneFor, type AspectId } from '@/lib/clips/platformFormats';
 import { movesWithin, type FollowInfo } from '@/lib/clips/follow';
+import { autoFrameNote, type AutoFrameInfo } from '@/lib/clips/autoFrame';
+import { useAutoFrame } from './useAutoFrame';
 import { Switch } from '../settings/parts';
 import { LengthNote, PlatformPicker } from './ClipFormats';
 import { CaptionsRow, type ClipCaptionView } from './ClipCaptions';
@@ -39,6 +41,10 @@ import type { AudiogramPreviewHandle } from './AudiogramPreview';
  * reframe for vertical clips): one switch above the crop, on by default when
  * the take shows more than one person; while it is on the crop moves by
  * itself in the preview and the fixed crop controls step aside.
+ *
+ * Auto-frame faces (openshorts-style face-tracked 9:16 crops, OpusClip ReframeAnything): one
+ * switch, off by default; while on, the preview plays the server's face-tracked path (both axes)
+ * and the other crop controls step aside. No face found: Follow the speaker or the fixed crop stays.
  *
  * Captions (Submagic / Opus Clip animated captions): one row of styles; the
  * preview draws the chosen one over the player from the same rules the file
@@ -92,6 +98,23 @@ function FollowRow({ info, on, locked, moves, onFollow }: { info: FollowInfo; on
   );
 }
 
+/** Auto-frame faces: one switch and a line on what it does here. */
+function AutoFrameRow({ on, locked, note, onChange }: { on: boolean; locked: boolean; note: string; onChange: (next: boolean) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="clip-auto-frame">
+      <Switch label="Auto-frame faces" on={on} onChange={(next) => { if (!locked) onChange(next); }} />
+      <span className="text-[14px] font-medium">Auto-frame faces</span>
+      <span className="w-full text-[12px] text-[#6B6F76]" role="status" data-testid="clip-auto-frame-note">{note}</span>
+    </div>
+  );
+}
+
+/** The face-tracked keys of the shape shown, when Auto-frame faces is on and found a face. */
+function framedKeys(on: boolean, info: AutoFrameInfo | null, shape: AspectId) {
+  const keys = on && info?.found ? info.keys[shape] : undefined;
+  return keys && keys.length ? keys : null;
+}
+
 export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipReview({ clipId, onClip, others = 0, folded = false }, ref) {
   const r = useClipReview(clipId, onClip);
   const player = useRef<ClipPlayerHandle>(null);
@@ -106,6 +129,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
   const [picked, setPicked] = useState<AspectId | null>(null);
   const locked = r.data?.clip.status === 'rendering';
   const words = useMemo(() => r.data?.words ?? [], [r.data?.words]);
+  const framing = useAutoFrame(clipId, r.autoFrame && r.data?.clip.kind !== 'audiogram', r.range);
 
   const edgeHere = (edge: Edge) => {
     const next = setEdgeAt(words, r.range, edge, playing()?.time() ?? r.range.startSec, r.limits);
@@ -155,6 +179,8 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
   const canFollow = follow.available && FOLLOW_ASPECTS.includes(shown) && canCrop === true;
   const keys = canFollow && r.follow ? follow.keys[shown] ?? null : null;
   const moves = Boolean(keys && movesWithin(keys, r.range.startSec, r.range.endSec));
+  const canFrame = FOLLOW_ASPECTS.includes(shown) && canCrop !== null && Boolean(source);
+  const frameKeys = canFrame ? framedKeys(r.autoFrame, framing.info, shown) : null;
 
   return (
     <div
@@ -167,7 +193,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       }}
     >
       {source
-        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} captions={captionView} />
+        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} frameKeys={frameKeys} captions={captionView} />
         : <p className="rounded-[14px] bg-[#1B1D21] p-6 text-center text-[14px] text-white/80">This take has no video to play yet.</p>}
       <LengthNote lengthSec={lengthOf(r.range)} targets={targets} locked={Boolean(locked)} onTrim={r.trimToFit} />
       <ClipWords words={words} range={r.range} limits={r.limits} now={now} locked={Boolean(locked)} onRange={r.setRange} onSeek={(sec) => player.current?.playFrom(sec)} />
@@ -179,10 +205,11 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       {(!folded || unfolded) && (
         <>
         <PlatformPicker targets={targets} locked={Boolean(locked)} onTargets={(next) => { void r.setTargets(next); }} />
-        <ClipTrim words={words} range={r.range} limits={r.limits} locked={Boolean(locked)} onRange={r.setRange} suggested={clip.suggested} onReset={() => { void r.reset(); }} canReset={clip.adjusted || r.bias !== 0.5 || !r.follow || r.range.startSec !== clip.suggested.startSec || r.range.endSec !== clip.suggested.endSec} />
+        <ClipTrim words={words} range={r.range} limits={r.limits} locked={Boolean(locked)} onRange={r.setRange} suggested={clip.suggested} onReset={() => { void r.reset(); }} canReset={clip.adjusted || r.bias !== 0.5 || !r.follow || r.autoFrame || r.range.startSec !== clip.suggested.startSec || r.range.endSec !== clip.suggested.endSec} />
         <CaptionsRow value={r.captions} locked={Boolean(locked)} phrases={captionView ? captionView.cues.length : 1} onChange={r.setCaptions} />
-        {canFollow && <FollowRow info={follow} on={r.follow} locked={Boolean(locked)} moves={moves} onFollow={r.setFollow} />}
-        {canCrop === true && !(canFollow && r.follow) && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
+        {canFrame && <AutoFrameRow on={r.autoFrame} locked={Boolean(locked)} note={autoFrameNote(r.autoFrame, framing.busy, framing.info, follow.from === 'speakers')} onChange={r.setAutoFrame} />}
+        {canFollow && !frameKeys && <FollowRow info={follow} on={r.follow} locked={Boolean(locked)} moves={moves} onFollow={r.setFollow} />}
+        {canCrop === true && !(canFollow && r.follow) && !frameKeys && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
         {canCrop === false && <p className="text-[13px] text-[#4A4E55]">This video is already upright, so nothing is cut from the sides.</p>}
         </>
       )}

@@ -38,6 +38,8 @@ export interface ClipRangeFields {
   cropBias?: number | null;
   /** Follow the speaker; absent means the default (on where it can be done). */
   follow?: boolean | null;
+  /** Auto-frame faces; absent: off. */
+  autoFrame?: boolean | null;
   /** Animated captions preset; absent: off. */
   captionStyle?: string | null;
   /** 'audiogram' for a waveform clip (utils/audiogram); absent: video. */
@@ -55,6 +57,8 @@ export interface EffectiveClip {
   follow: boolean;
   /** The person chose it themselves, rather than the default. */
   followSet: boolean;
+  /** Auto-frame faces is wanted (off unless the person turned it on). */
+  autoFrame: boolean;
   /** The caption style burned into every shape, or 'off'. */
   captions: ClipCaptionChoice;
   /** An audiogram's look (utils/audiogram audiogramLook); '' for a video clip. */
@@ -76,6 +80,7 @@ export function effectiveClip(clip: ClipRangeFields): EffectiveClip {
     adjusted: startSec !== clip.startSec || endSec !== clip.endSec,
     follow: clip.follow !== false,
     followSet: typeof clip.follow === 'boolean',
+    autoFrame: clip.autoFrame === true,
     captions: captionPreset(clip.captionStyle)?.id ?? 'off',
     look: clip.kind === 'audiogram' && clip.audiogram ? audiogramLook(clip.audiogram) : '',
   };

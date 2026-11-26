@@ -7,6 +7,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import { ASPECTS, type AspectId } from '../utils/platformFormats';
 import type { CropKey } from '../utils/clipFollow';
+import type { FrameKey } from '../utils/autoFrame';
+import { frameCropOffsets } from './clipAutoFrame/filter';
 
 // No shell: paths and file names are arguments, never parsed as commands.
 const execFileAsync = promisify(execFile);
@@ -53,6 +55,8 @@ export interface RenderClipParams {
   aspect?: AspectId;
   /** Follow the speaker: [CLIP seconds, crop position] (utils/clipFollow clipKeys); replaces cropBias when it moves. */
   followKeys?: ReadonlyArray<CropKey>;
+  /** Auto-frame faces: [CLIP seconds, crop x, crop y] (utils/autoFrame clipFrameKeys); replaces cropBias and followKeys when given. */
+  frameKeys?: ReadonlyArray<FrameKey>;
   /** Share of this cut done, 0..1, a few times a second. */
   onProgress?: (fraction: number) => void;
   /** An ASS file (utils/clipCaptions buildAss) burned in after the crop, in the same pass. */
@@ -91,7 +95,9 @@ export interface RenderedClip {
  * slack to crop, so cropping by width would fail. There we crop height instead
  * and accept the full width.
  */
-export function buildCropFilter(cropBias = 0.5, aspect: AspectId = DEFAULT_ASPECT, followKeys: ReadonlyArray<CropKey> = []): string {
+export function buildCropFilter(
+  cropBias = 0.5, aspect: AspectId = DEFAULT_ASPECT, followKeys: ReadonlyArray<CropKey> = [], frameKeys: ReadonlyArray<FrameKey> = [],
+): string {
   const bias = Math.min(Math.max(cropBias, 0), 1);
   const { width, height } = ASPECTS[aspect];
   const moving = followExpression(followKeys);
@@ -108,8 +114,10 @@ export function buildCropFilter(cropBias = 0.5, aspect: AspectId = DEFAULT_ASPEC
 
   // Offset the window by the bias across whatever slack exists. With no slack
   // (iw - cropW == 0) this is 0 regardless of bias, which is correct.
-  const x = `(iw-${cropW})*${moving ?? bias.toFixed(4)}`;
-  const y = `(ih-${cropH})/2`;
+  // Auto-frame faces moves the window on both axes (services/clipAutoFrame/filter.ts).
+  const framed = frameKeys.length ? frameCropOffsets(frameKeys, cropW, cropH) : null;
+  const x = framed?.x ?? `(iw-${cropW})*${moving ?? bias.toFixed(4)}`;
+  const y = framed?.y ?? `(ih-${cropH})/2`;
 
   return [
     `crop=${cropW}:${cropH}:${x}:${y}`,
@@ -250,7 +258,7 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
 
   // The captions file is named relative to ffmpeg's working folder, so no path ever needs filtergraph escaping.
   const captions = params.captionsPath && fs.existsSync(params.captionsPath) ? params.captionsPath : null;
-  const filter = buildCropFilter(cropBias, aspect, params.followKeys ?? []) + (captions ? `,${captionFilter(captions)}` : '');
+  const filter = buildCropFilter(cropBias, aspect, params.followKeys ?? [], params.frameKeys ?? []) + (captions ? `,${captionFilter(captions)}` : '');
   const args = [
     '-hide_banner', '-loglevel', 'error', '-y',
     '-ss', startSec.toFixed(3),
@@ -281,6 +289,7 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
     durationSec: Number(durationSec.toFixed(2)),
     aspect,
     followed: Boolean(params.followKeys && params.followKeys.length > 1),
+    autoFramed: Boolean(params.frameKeys?.length),
     captioned: Boolean(captions),
     size,
     elapsedMs: Date.now() - startedAt,

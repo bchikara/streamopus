@@ -36,7 +36,8 @@ export const listClips = async (req: Request, res: Response): Promise<void> => {
     if (req.query.kind === 'audiogram') filter.kind = 'audiogram';
     else if (req.query.kind !== 'all') filter.kind = { $ne: 'audiogram' };
 
-    const clips = await Clip.find(filter).sort({ score: -1, createdAt: -1 }).limit(limit);
+    // The face samples of Auto-frame faces are the server's working data, not part of a clip shown in a list.
+    const clips = await Clip.find(filter).select('-autoFrameCache').sort({ score: -1, createdAt: -1 }).limit(limit);
 
     res.json({ success: true, clips, count: clips.length });
   } catch (error) {
@@ -212,7 +213,7 @@ export const getClipDownloadUrl = async (req: Request, res: Response): Promise<v
       return;
     }
     const clip = await Clip.findOne({ _id: req.params.id, userId: user.userId })
-      .select('status s3Key url size title renders rendered aspectRatio rendererVersion startSec endSec adjustedStartSec adjustedEndSec cropBias follow captionStyle kind audiogram');
+      .select('status s3Key url size title renders rendered aspectRatio rendererVersion startSec endSec adjustedStartSec adjustedEndSec cropBias follow autoFrame captionStyle kind audiogram');
 
     if (!clip) {
       res.status(404).json({ success: false, message: 'Clip not found' });
