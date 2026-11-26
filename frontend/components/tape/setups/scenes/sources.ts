@@ -1,6 +1,6 @@
 import {
   AlarmClock, AtSign, Bell, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
-  Layers, Mic, Monitor, MonitorUp, Music, Palette, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
+  Layers, Mic, Monitor, MonitorUp, Music, Palette, PenLine, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { MAX_SLIDES, type Layer, type LayerType } from '@/lib/stage/scene';
 import { DESIGNS } from './designs';
@@ -54,6 +54,7 @@ const cueWidgets: SourceKind[] = [
   W('ticker', 'Ticker', 'Scrolling banner', ScrollText, 'A line of text that scrolls across the screen.', ['Speed', 'Colours']),
   W('goal', 'Goal bar', 'Progress to a goal', Goal, 'A progress bar towards a goal you update yourself, like a charity drive.', ['Title, current and target', 'Bar colour']),
   W('social', 'Social handles', 'Where to follow you', AtSign, 'Your YouTube, Twitch, X, Instagram, TikTok, LinkedIn and website, one at a time or all in a row. Set the handles once in the Brand tab.', ['From your brand kit', 'Cycle or row', 'Simple one-colour marks']),
+  W('whiteboard', 'Whiteboard', 'The studio whiteboard', PenLine, 'The whiteboard you draw on in the studio, live: the page on screen now. Open it from Whiteboard in the studio.', ['Pen, shapes, text and sticky notes', 'Pages', 'Guests can draw when you allow it']),
   W('custom', 'Custom widget', 'Your HTML, CSS and JS', Code, 'Your own HTML, CSS and JavaScript, run in a sandbox.', ['Anything a web page can draw']),
 ];
 const L = (kind: string, label: string, hint: string, Icon: LucideIcon, description: string): SourceKind =>
@@ -100,7 +101,7 @@ export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.m
  */
 const LIVE_ONLY: readonly LayerType[] = ['camera', 'display', 'desktop', 'audio', 'person', 'grid', 'screen'];
 // Sound files and designs are left out too: the editor has its own sounds, and adds one layer at a time.
-export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-') && !k.id.startsWith('d-') && k.id !== 'sound';
+export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-') && !k.id.startsWith('d-') && k.id !== 'sound' && k.id !== 'w-whiteboard';
 
 /** Label and icon for a layer already in a scene (widgets by their kind). */
 export function kindOf(l: Pick<Layer, 'type' | 'props'>): SourceKind {
@@ -120,6 +121,8 @@ export function widgetStart(kind: string): Partial<Layer> {
     case 'ticker': return { x: 0, y: 92, w: 100, h: 8, props: { text: 'Follow for more. New episodes every week.', size: 2.2, speed: 25, background: '#0A0A0Add' } };
     case 'goal': return { x: 60, y: 4, w: 36, h: 12, props: { title: 'Charity goal', current: 0, target: 500, size: 2.6 } };
     case 'social': return { x: 66, y: 86, w: 30, h: 8, props: { layout: 'cycle', seconds: 5, only: '', size: 2.2, color: '@text', accent: '@accent', background: '@surface:dd', motionIn: 'slideBottom', motionOut: 'fade', motionMs: 500, motionDelay: 300 } };
+    // 16:9 like the board's page, so it is never stretched.
+    case 'whiteboard': return { x: 2, y: 17, w: 64, h: 64 };
     case 'custom': return { x: 30, y: 30, w: 40, h: 30, props: { html: '<style>body{margin:0;display:grid;place-items:center;height:100vh;font:700 8vw system-ui;color:#C7F000}</style><div id="t">Hello</div><script>setInterval(()=>{t.textContent=new Date().toLocaleTimeString()},1000)</script>' } };
     default: return {};
   }

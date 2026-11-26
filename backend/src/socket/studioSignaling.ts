@@ -20,6 +20,7 @@ import { registerPrompterHandlers } from './handlers/prompterHandlers';
 import { registerInteractHandlers } from './handlers/interactHandlers';
 import { registerAttendeeHandlers } from './handlers/attendeeHandlers';
 import { registerPresenterHandlers } from './handlers/presenterHandlers';
+import { registerWhiteboardHandlers } from './handlers/whiteboardHandlers';
 
 export function initializeStudioSignaling(io: Server): void {
   io.on('connection', (socket: Socket) => {
@@ -45,6 +46,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerInteractHandlers(io, socket);
     registerAttendeeHandlers(io, socket);
     registerPresenterHandlers(io, socket);
+    registerWhiteboardHandlers(io, socket);
   });
 
   logger.info('Studio signaling handlers initialized');

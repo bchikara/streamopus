@@ -10,6 +10,7 @@ import { logger } from '../utils/logger';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { roleInSession } from '../services/sessionAccess';
 import { deleteInteract } from '../services/interactStore';
+import { deleteBoards } from '../services/whiteboardStore';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
 
@@ -343,6 +344,7 @@ export const deleteSession = async (req: Request, res: Response): Promise<void> 
     await Session.findByIdAndDelete(id);
     await deleteInteract([id]);
     await Meeting.deleteMany({ sessionId: session._id });
+    await deleteBoards([id]);
     await deleteWebinarsOf({ sessionId: session._id });
     afterBookingDeleted(session);
     res.status(200).json({ success: true, message: 'Session deleted successfully' });

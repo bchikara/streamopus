@@ -32,6 +32,7 @@ import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
 import { deleteInteract } from './interactStore';
+import { deleteBoards } from './whiteboardStore';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
@@ -116,6 +117,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     UserSessionScript.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     Marker.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     deleteInteract(sessionIds.map(String)),
+    deleteBoards(sessionIds.map(String)),
     Session.deleteMany({ userId: uid }),
     Meeting.deleteMany({ userId: uid }),
     Webinar.deleteMany({ userId: uid }),

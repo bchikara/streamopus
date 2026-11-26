@@ -10,6 +10,8 @@ import { sourceKey, type Scene } from '@/lib/stage/scene';
 import { MediaAudible } from '@/components/stage/SyncedMedia';
 import { AnnotationLayer } from '@/components/stage/AnnotationLayer';
 import { ProgramDuck, useProgramDuck } from '@/components/stage/programDuck';
+import { BoardContext } from '@/components/stage/BoardView';
+import { useBoardFeed } from '@/components/stage/useBoardFeed';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -50,6 +52,8 @@ function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>, hostOf
 function Template() {
   const params = useSearchParams();
   const view = useStageRoom(params.get('url'), params.get('token'));
+  // The studio whiteboard, for the board on air and Whiteboard scene sources (LiveKit data, topic `whiteboard`).
+  const board = useBoardFeed(view.room, params.get('token'));
   // The live show (lower third, moment, countdown, goal, ticker, clean feed) on top of the scene. Egress runs on synced servers, so no clock offset.
   const scene = useShowScene(view.scene, view.show, 0, view.moment);
   // LiveKit passes the egress `layout`: 'portrait' is the 9:16 stream (1080x1920), 'square' the 1:1 one (1080x1080).
@@ -76,7 +80,9 @@ function Template() {
         {/* A clip played into the show is heard here, from the file on the server's clock (components/stage/SyncedMedia.tsx). */}
         <MediaAudible.Provider value>
           <ProgramDuck.Provider value={duck}>
-            <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
+            <BoardContext.Provider value={board}>
+              <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
+            </BoardContext.Provider>
           </ProgramDuck.Provider>
         </MediaAudible.Provider>
         {/* Marks drawn while presenting are placed on the 16:9 program; the 9:16 and 1:1 versions re-place layers, so they go without. */}

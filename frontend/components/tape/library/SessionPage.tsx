@@ -11,6 +11,7 @@ import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
 import { BackupNote } from './BackupNote';
 import { TakeTags } from './TakeTags';
+import { SessionWhiteboard } from './SessionWhiteboard';
 import { SessionFiles } from './SessionFiles';
 import { TakeAudio, voicesOf } from './TakeAudio';
 import { SessionMoments } from './SessionMoments';
@@ -153,6 +154,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
               {mode === 'history' && <ShowHistory showId={item.showId} showName={item.showName} />}
+              {/* The key is the session id unless the take has no session (rec-<id>). */}
+              {mode === 'files' && !item.key.startsWith('rec-') && <SessionWhiteboard sessionId={item.key} name={item.name} />}
               {mode === 'review' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />

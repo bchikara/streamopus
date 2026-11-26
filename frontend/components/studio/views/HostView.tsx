@@ -72,6 +72,11 @@ import { PersonControls } from '@/components/studio/attendee/PersonControls';
 import { spotlightOrder } from '@/lib/studio/attendeeControls';
 import { ProgramAnnotateBar, ProgramAnnotateOverlay, useProgramAnnotate } from '@/components/studio/presenter/ProgramAnnotate';
 import { PresenterEntry, PresenterGrants } from '@/components/studio/presenter/PresenterGrants';
+import { useWhiteboard } from '@/components/studio/whiteboard/useWhiteboard';
+import { WhiteboardStage } from '@/components/studio/whiteboard/WhiteboardStage';
+import { WhiteboardPanel } from '@/components/studio/whiteboard/WhiteboardPanel';
+import { BoardContext } from '@/components/stage/BoardView';
+import { boardColors } from '@/lib/stage/whiteboardSync';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -151,6 +156,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // Rehearsal, hand queue, Mute all, Spotlight, Presenter (components/studio/attendee/).
   const attendee = useAttendee({ socket, sessionId });
   useHandSync({ socket, sessionId, me: backstage.me, up: hasRaisedHand, toggle: toggleRaiseHand });
+  // The shared whiteboard (tracker web-whiteboard): on the stage while open, on the stream as a scene source.
+  const board = useWhiteboard({ socket, sessionId, me: backstage.me, role });
   const producer = useProducerSeat({
     enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
     talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording, onCue: () => cue.open(),
@@ -246,6 +253,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const liveScene = backstage.liveScene;
 
   return (
+    <BoardContext.Provider value={board.doc}>
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
       <PlaybackAudio sessionId={sessionId} role={role} />
@@ -314,6 +322,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               />
               <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
               <RecordCountdown onCancel={canRun ? takeControls.cancel : undefined} />
+              <WhiteboardStage board={board} colors={boardColors(liveScene?.brand?.colors)} title={sessionName} />
               {programOn && <ProgramAnnotateBar a={annotate} scene={liveScene?.active} />}
               {role === 'guest' && <PresenterEntry sessionId={sessionId} me={backstage.me} />}
               {programOn && liveScene?.active && <SlideControls scene={liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
@@ -486,6 +495,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         </StreamPreviewPanel>
       )}
       {canRun && <ShowPanel isOpen={panel === 'show'} onClose={closePanel} studio={showCtl} />}
+      {canRun && <WhiteboardPanel isOpen={panel === 'board'} onClose={closePanel} board={board} participants={participants} title={sessionName} />}
       <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />
       <ChatSidebar
         isOpen={panel === 'chat'}
@@ -568,5 +578,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         />
       )}
     </div>
+    </BoardContext.Provider>
   );
 }
