@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { E2E, signIn } from './support/helpers';
+import { E2E, SIGNED_OUT, signIn } from './support/helpers';
 import { API, api, editorUp, findVideoTake, removeEditsNamed, saved, seek } from './support/editor';
 
 /**
@@ -59,7 +59,7 @@ test('review: take comments, share link, reviewer without account, mentions, res
   expect(made.status).toBe(201);
   const editId = made.body!.edit!.id;
   const opened = (await raw(page, 'GET', `/api/edits/${editId}`)).body as { source: { sessionKey: string } };
-  const reviewer = await browser.newContext({ ignoreHTTPSErrors: true });
+  const reviewer = await browser.newContext({ ignoreHTTPSErrors: true, storageState: SIGNED_OUT });
   try {
     // ---- the owner comments on the take in the Library's Review tab
     await page.goto(`/dashboard/library/${opened.source.sessionKey}?take=${takeId}&review=1`);
