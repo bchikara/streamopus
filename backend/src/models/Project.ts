@@ -438,21 +438,9 @@ const EditSchema = new Schema<IEdit>(
 const ExportSchema = new Schema<IExport>(
   {
     thumbnail: { type: String },
-    projectId: {
-      type: Schema.Types.ObjectId,
-      ref: 'Project',
-      required: true,
-      index: true,
-    },
-    editId: {
-      type: Schema.Types.ObjectId,
-      ref: 'Edit',
-    },
-    recordingId: {
-      type: Schema.Types.ObjectId,
-      ref: 'Recording',
-      required: true,
-    },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    editId: { type: Schema.Types.ObjectId, ref: 'Edit' },
+    recordingId: { type: Schema.Types.ObjectId, ref: 'Recording', required: true },
     name: {
       type: String,
       required: true,
