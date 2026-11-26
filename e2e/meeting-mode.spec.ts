@@ -1,0 +1,127 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium, type Browser } from '@playwright/test';
+import { test, expect } from './support/test';
+import { guestLeavesGreenRoom, mongo, signIn, SIGNED_OUT } from './support/helpers';
+
+/**
+ * Meeting mode end to end (components/studio/meeting, backend services/meetingLive.ts):
+ * the host starts a meeting from Today, a guest joins by the link, both are told
+ * "Transcribing this meeting — no audio or video is saved" on arrival and in a
+ * lasting chip, there is no Record button and no scenes, the guest's speech
+ * (Chrome's fake mic playing a spoken WAV made with macOS `say`) appears in the
+ * live transcript under their name, the host pauses and resumes for everyone,
+ * the guest opts out and back in, and after End the host lands on the meeting's
+ * page in the Library with the saved transcript.
+ *
+ * Needs the local transcription service on :5002 (it is not started here).
+ * The pure rules have their own checks: backend utils/__checks__/meeting-*.check.ts,
+ * frontend lib/meeting/__checks__/.
+ */
+
+const NOTICE = 'Transcribing this meeting — no audio or video is saved';
+const SPEECH = 'Good morning team. The launch plan is ready and the budget review moves to Thursday. Please send your notes before Friday.';
+
+function speechWav(dir: string): string {
+  const file = path.join(dir, 'meeting-speech.wav');
+  if (!fs.existsSync(file)) {
+    // Repeated so the fake mic (which loops the file) keeps talking through several windows.
+    execFileSync('say', ['-o', file, '--data-format=LEI16@48000', `${SPEECH} ${SPEECH} ${SPEECH}`]);
+  }
+  return file;
+}
+
+function latestMeetingSession(): { id: string; token: string } {
+  return JSON.parse(mongo('const s=db.sessions.find({kind:"meeting"}).sort({createdAt:-1}).limit(1).toArray()[0]; print(JSON.stringify({id:String(s._id),token:s.shareToken}))')) as { id: string; token: string };
+}
+
+let guestBrowser: Browser | null = null;
+let made: { id: string; token: string } | null = null;
+
+test.afterEach(async () => {
+  await guestBrowser?.close();
+  guestBrowser = null;
+  if (made) mongo(`db.meetings.deleteMany({sessionId:ObjectId("${made.id}")}); db.sessions.deleteOne({_id:ObjectId("${made.id}")})`);
+  made = null;
+});
+
+test('meeting: notice for everyone, no Record, live transcript with speakers, pause, opt-out, saved page', async ({ page: host }) => {
+  test.setTimeout(420_000);
+  await signIn(host);
+  await host.goto('/dashboard');
+  await host.getByRole('button', { name: /Start a meeting/ }).click();
+  await host.waitForURL(/\/studio\//, { timeout: 60_000 });
+  made = latestMeetingSession();
+  await expect(host.getByTestId('green-room-meeting')).toContainText(NOTICE);
+  await host.getByRole('button', { name: /Enter studio|Join now/i }).first().click({ timeout: 120_000 });
+  await expect(host.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
+
+  // The notice on arrival and the lasting chip. Nothing that records or composes a show.
+  await expect(host.getByTestId('meeting-join-notice')).toContainText(NOTICE);
+  await host.getByRole('button', { name: 'Got it' }).click();
+  await expect(host.getByTestId('meeting-chip')).toContainText(NOTICE);
+  await expect(host.getByRole('button', { name: /^Record$/ })).toHaveCount(0);
+  await expect(host.getByRole('button', { name: /Go live/ })).toHaveCount(0);
+  await expect(host.getByText('Scenes', { exact: true })).toHaveCount(0);
+
+  // The guest: a separate Chrome whose fake mic speaks.
+  guestBrowser = await chromium.launch({
+    channel: 'chrome',
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${speechWav(test.info().outputDir)}`, '--autoplay-policy=no-user-gesture-required'],
+  });
+  const ctx = await guestBrowser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, storageState: SIGNED_OUT, baseURL: test.info().project.use.baseURL });
+  const guest = await ctx.newPage();
+  await guest.goto(`/join/${made.token}`);
+  await expect(guest.getByText(NOTICE).first()).toBeVisible({ timeout: 60_000 });
+  await guest.getByLabel('Your name').fill('Meeting Guest', { timeout: 120_000 });
+  await guest.getByRole('button', { name: /Join now/i }).click();
+  await guestLeavesGreenRoom(guest);
+  await expect(guest.getByTestId('meeting-join-notice')).toContainText(NOTICE);
+  await guest.getByRole('button', { name: 'Got it' }).click();
+  await expect(guest.getByTestId('meeting-chip')).toContainText(NOTICE);
+  await expect(guest.getByRole('button', { name: /^Record$/ })).toHaveCount(0);
+
+  // Live lines under the guest's name, on both screens.
+  const hostPanel = host.getByTestId('meeting-transcript');
+  await expect(hostPanel.getByText('Meeting Guest').first()).toBeVisible({ timeout: 90_000 });
+  await expect(hostPanel).toContainText(/launch|budget|morning|team/i, { timeout: 60_000 });
+  await expect(guest.getByTestId('meeting-transcript').getByText('Meeting Guest').first()).toBeVisible({ timeout: 30_000 });
+  await host.screenshot({ path: test.info().outputPath('meeting-live.png') });
+
+  // The host pauses for everyone, then resumes.
+  await host.getByRole('button', { name: 'Pause transcription' }).click();
+  await expect(guest.getByTestId('meeting-chip')).toContainText('Transcription paused by the host');
+  await expect(host.getByTestId('meeting-chip')).toContainText('Transcription paused by the host');
+  await host.getByRole('button', { name: 'Resume transcription' }).click();
+  await expect(guest.getByTestId('meeting-chip')).toContainText(NOTICE);
+
+  // The guest opts out: the host sees it on their tile and in the panel; then back in.
+  await guest.getByRole('button', { name: 'Transcribed' }).click();
+  await expect(guest.getByRole('button', { name: 'Not transcribed' })).toBeVisible();
+  await expect(host.getByText('Not transcribed', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(host.getByText(/Not transcribed:\s*Meeting Guest/)).toBeVisible();
+  await guest.getByRole('button', { name: 'Not transcribed' }).click();
+  await expect(host.getByText(/Not transcribed:/)).toHaveCount(0, { timeout: 20_000 });
+
+  // End: the host lands on the meeting's page in the Library.
+  await host.getByRole('button', { name: 'End' }).click();
+  await host.getByRole('menuitem', { name: /End meeting/ }).click();
+  await host.getByRole('button', { name: 'End meeting' }).click();
+  await host.waitForURL(/\/dashboard\/library\/meeting\/[0-9a-f]{24}/, { timeout: 60_000 });
+  const page = host.getByTestId('meeting-page-transcript');
+  await expect(page.getByText('Meeting Guest').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page).toContainText(/launch|budget|morning|team/i);
+  await expect(host.getByText('Transcript only. No audio or video was saved.')).toBeVisible();
+  await expect(host.getByTestId('meeting-notes-summary')).toBeVisible();
+  await host.getByLabel('Search the transcript').fill('budget');
+  await expect(host.getByText(/\d+ matching line/)).toBeVisible();
+  const srt = host.waitForEvent('download');
+  await host.getByRole('button', { name: 'SRT' }).click();
+  expect((await srt).suggestedFilename()).toMatch(/Transcript\.srt$/);
+  await host.screenshot({ path: test.info().outputPath('meeting-page.png') });
+
+  // Nothing was recorded: no takes in the meeting's session, no media for it.
+  expect(mongo(`print(db.recordings.countDocuments({sessionId:ObjectId("${made.id}")}))`)).toBe('0');
+  await ctx.close();
+});

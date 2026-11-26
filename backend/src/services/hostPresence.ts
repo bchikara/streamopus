@@ -1,3 +1,4 @@
+import { endMeetingOf } from './meetingLive';
 import type { Server, Socket } from 'socket.io';
 import Session from '../models/Session';
 import SessionStateService from './SessionStateService';
@@ -158,6 +159,7 @@ async function graceOver(io: Server, sessionId: string): Promise<void> {
     }
     forget(sessionId);
     await stopTakeForEveryone(io, sessionId);
+    await endMeetingOf(sessionId);
     await SessionStateService.updateSessionStatus(sessionId, 'ended');
     io.to(room(sessionId)).emit('session-ended', { sessionId, reason: 'host-left' });
     logger.info('Session ended: the host did not come back', { sessionId });

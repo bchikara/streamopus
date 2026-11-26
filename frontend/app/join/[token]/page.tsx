@@ -21,6 +21,8 @@ interface JoinSession {
   timezone: string;
   status: string;
   audioOnly?: boolean;
+  /** A meeting: transcribed, never recorded. */
+  kind?: 'show' | 'meeting';
   /** Opened through the producer link: they run the show off camera. */
   asProducer?: boolean;
 }
@@ -155,6 +157,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               )}
               {/* Riverside's producer invite: what a producer does, and that they are not on camera or recorded. */}
               {session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">You help run the show.</span> Scenes, guests and recording, from off stage. You are not seen by viewers and not recorded.</p>}
+              {session.kind === 'meeting' && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host.</p>}
               {session.audioOnly && !session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Audio only.</span> Only your voice is recorded, never your camera.</p>}
 
               {mode.kind === 'already-crew' ? (

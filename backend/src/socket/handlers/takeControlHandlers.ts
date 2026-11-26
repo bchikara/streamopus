@@ -27,7 +27,7 @@ function registerCountdown(io: Server, socket: Socket): void {
     try {
       if (!(await runsSession(socket, sessionId))) return;
       const session = await Session.findById(sessionId);
-      if (!session || session.recordingActive) return;
+      if (!session || session.recordingActive || session.kind === 'meeting') return;
       const now = Date.now();
       const running = liveCountdown(session.recordingCountdown, now);
       if (running && running.endsAt > now) {

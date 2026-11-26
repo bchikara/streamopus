@@ -108,6 +108,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     // Producers go live only with the host's saved setups and only while the host is in the studio (utils/producerControl.ts).
     const verdict = mayStartStream({ role, hostPresent: role === 'producer' ? await hostConnected(room) : true, usesHostSetup: typeof body.setupId === 'string' && Boolean(body.setupId) });
     if (!verdict.ok || !access) { res.status(verdict.ok ? 403 : verdict.status).json({ error: verdict.ok ? 'Only the host or a producer can start a stream' : verdict.message }); return; }
+    if (access.session.kind === 'meeting') { res.status(409).json({ error: 'A meeting is not streamed or recorded' }); return; }
 
     // Streams are billed to the session's host.
     const hostId = String(access.session.userId);

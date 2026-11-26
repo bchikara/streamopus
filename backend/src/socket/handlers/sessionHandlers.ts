@@ -4,6 +4,7 @@ import SessionStateService from '../../services/SessionStateService';
 import { endAbsence, HOST_GRACE_MS, hostAwaySince, stopTakeForEveryone } from '../../services/hostPresence';
 import { producerMayEndSession } from '../../utils/producerControl';
 import { hostsSession, roleIn, socketUserId } from './access';
+import { endMeetingOf } from '../../services/meetingLive';
 
 /** The host ends the session; a producer may too once the host has been gone past the grace period (services/hostPresence.ts). */
 async function mayEnd(socket: Socket, sessionId: string): Promise<'host' | 'producer' | null> {
@@ -54,6 +55,7 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
       // orchestrator finalizes its upload — otherwise guests would be left recording
       // until they happen to handle session-ended.
       await stopTakeForEveryone(io, sessionId);
+      await endMeetingOf(sessionId);
 
       await SessionStateService.updateSessionStatus(sessionId, 'ended');
       io.to(`studio:${sessionId}`).emit('session-ended', { sessionId, reason: by === 'host' ? 'host-ended' : 'producer-ended' });

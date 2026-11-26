@@ -1,3 +1,4 @@
+import Meeting from '../models/Meeting';
 import path from 'path';
 import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
@@ -111,6 +112,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Marker.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     deleteInteract(sessionIds.map(String)),
     Session.deleteMany({ userId: uid }),
+    Meeting.deleteMany({ userId: uid }),
     Webinar.deleteMany({ userId: uid }),
     Registrant.deleteMany({ userId: uid }),
     Setup.deleteMany({ userId: uid }),

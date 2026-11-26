@@ -52,6 +52,7 @@ export function CallSheetHome() {
   const commands: Command[] = [
     { id: 'rec', label: 'Start a take', hint: 'R', run: actions.record, keywords: 'record new' },
     { id: 'invite', label: 'Copy a guest link', hint: 'I', run: actions.invite, keywords: 'invite guest join' },
+    { id: 'meeting', label: 'Start a meeting', run: actions.meeting, keywords: 'meeting team transcript call notes' },
     { id: 'live', label: 'Go live', hint: 'L', run: () => setGoLive(true), keywords: 'stream broadcast twitch youtube' },
     { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule?book=1', keywords: 'schedule calendar' },
     { id: 'library', label: 'Library', hint: 'G L', href: '/dashboard/library', keywords: 'shows recordings sessions' },
@@ -93,7 +94,7 @@ export function CallSheetHome() {
             </div>
           )}
           <aside className="order-first space-y-8 lg:order-none lg:sticky lg:top-24 lg:self-start">
-            <Console onRecord={actions.record} onInvite={actions.invite} onGoLive={() => setGoLive(true)} busy={actions.busy} />
+            <Console onRecord={actions.record} onInvite={actions.invite} onGoLive={() => setGoLive(true)} onMeeting={actions.meeting} busy={actions.busy} />
             {/* Before the first take there is nothing to need you and no shows to list. */}
             {(home.takes.length > 0 || home.needs.length > 0) && <NeedsYou needs={home.needs} onReview={onReview} />}
             <div className="hidden lg:block"><Crew name={user?.name} picture={user?.picture} present={home.present} /></div>

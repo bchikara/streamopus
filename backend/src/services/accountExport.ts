@@ -20,6 +20,7 @@ import { ShareLink } from '../models/ShareLink';
 import { LlmUsage } from '../models/LlmUsage';
 import { consentsForExport } from './recordingConsent';
 import Webinar from '../models/Webinar';
+import Meeting from '../models/Meeting';
 import Registrant from '../models/Registrant';
 import { logger } from '../utils/logger';
 
@@ -96,6 +97,8 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     recordingConsents: await consentsForExport(uid),
     // Registration pages for the host's shows and the people who registered (watch-link nonces and hashes left out).
     webinars: await Webinar.find({ userId: uid }).select('-sent').lean(),
+    // Meeting transcripts this person hosted (text only; meetings keep no audio).
+    meetings: await Meeting.find({ userId: uid }).lean(),
     registrants: await Registrant.find({ userId: uid }).select('-nonce -tokenHash').lean(),
     aiWritingUsage: await LlmUsage.find({ userId: uid }).sort({ createdAt: -1 }).lean(),
   };

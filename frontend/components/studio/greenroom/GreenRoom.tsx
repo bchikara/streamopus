@@ -41,6 +41,8 @@ interface LobbySession {
   invitees?: { email: string; role: string }[];
   /** The host set this session to record sound only. */
   audioOnly?: boolean;
+  /** A meeting: transcribed, never recorded. */
+  kind?: 'show' | 'meeting';
 }
 
 /* Live mic level (0..1) from a stream — proves the mic works, the #1 job of a
@@ -113,7 +115,9 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   const [consent, setConsent] = useState<ConsentNotice | null>(null);
   useEffect(() => { if (serverRole === 'guest') void fetchConsent(sessionId).then(setConsent); }, [serverRole, sessionId]);
   // The line shows from the first paint (the host's name fills in when it arrives), so pressing Join is always an informed yes.
-  const agreeOnJoin = async () => { if (serverRole === 'guest' && !consent?.agreed) await sendConsent(sessionId, true, 'join'); };
+  const isMeeting = sessionData?.session.kind === 'meeting';
+  // A meeting records nothing, so there is no recording consent to give; its notice is below.
+  const agreeOnJoin = async () => { if (serverRole === 'guest' && !isMeeting && !consent?.agreed) await sendConsent(sessionId, true, 'join'); };
 
   // Fetch session (REST)
   useEffect(() => {
@@ -370,7 +374,12 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             </label>
             {nameError && <p className="mt-1.5 text-[13px] text-[#C42A14]">Add your name so others know who you are.</p>}
             <GuestPhoto name={userName} />
-            {serverRole === 'guest' && (
+            {isMeeting && (
+              <p role="note" data-testid="green-room-meeting" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
+                <span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host. You can turn off transcription of your mic once you are in.
+              </p>
+            )}
+            {serverRole === 'guest' && !isMeeting && (
               <p role="note" data-testid="green-room-consent" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
                 {consent?.text ?? 'This show is recorded. By joining the stage you agree to be recorded and to the host’s use of the recording.'}
                 {consent?.termsUrl && <> <a href={consent.termsUrl} target="_blank" rel="noopener noreferrer" className={`underline underline-offset-2 ${FOCUS}`}>{consent.hostName}&apos;s terms</a></>}

@@ -21,12 +21,16 @@ import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useStudioIdentityGuard } from '@/hooks/useStudioIdentityGuard';
 import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 import { RoleChangeWatcher } from '@/components/studio/roles/RoleChangeWatcher';
+import { MeetingStudio } from '@/components/studio/meeting/MeetingStudio';
 
 interface SessionData {
   _id: string;
   userId: string;
   projectId?: string;
   slug?: string;
+  name?: string;
+  /** 'meeting': transcript only, nothing recorded (components/studio/meeting). */
+  kind?: 'show' | 'meeting';
 }
 
 /** Set for this tab once they pass the green room, so a refresh drops them straight back into the studio. */
@@ -57,6 +61,7 @@ export default function StudioPage({ params }: StudioPageProps) {
   const [round, setRound] = useState(0);
   const [userRole, setUserRole] = useState<StudioRole | null>(null);
   const [access, setAccess] = useState<Access>('loading');
+  const [meeting, setMeeting] = useState<{ name: string } | null>(null);
   const { startSession } = useRecording();
   const { setProjectIdForSession } = useSession();
   const { removed, stopStudio } = useResilientStudio();
@@ -103,6 +108,7 @@ export default function StudioPage({ params }: StudioPageProps) {
         // survive navigation into this route, so rehydrate it here (MC-1).
         if (data.session.projectId) setProjectIdForSession(data.session.projectId);
         setUserRole(data.role);
+        setMeeting(data.session.kind === 'meeting' ? { name: data.session.name ?? '' } : null);
         if (!joinedRef.current && user.id) { joinedRef.current = user.id; setJoinedUserId(user.id); }
         setAccess('ok');
       })
@@ -174,6 +180,8 @@ export default function StudioPage({ params }: StudioPageProps) {
 
   if (!entered) return <GreenRoom sessionId={sessionId} onEnter={enter} />;
 
+  // A meeting has its own room: people, chat and the live transcript, never the recording studio.
+  if (meeting) return <><MeetingStudio sessionId={sessionId} role={userRole === 'audience' ? 'guest' : userRole} title={meeting.name} />{userRole !== 'host' && <RoleChangeWatcher sessionId={sessionId} role={userRole} />}</>;
   if (userRole === 'host') return <HostView sessionId={sessionId} />;
   // The host can change a producer's or guest's seat mid-session; this tab then reloads into the new view.
   return (
