@@ -292,3 +292,16 @@ export const workspaceInviteLimiter = rateLimit({
   keyGenerator: (req) => `wsinv:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many invites in an hour. Try again later.' },
 });
+
+/**
+ * Live meeting transcript chunks: one every 6 s per person while they talk
+ * (150 in 15 minutes), per signed-in person. A ceiling, not a working limit.
+ */
+export const meetingChunkLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 250,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many transcript chunks. Try again in a few minutes.' },
+});

@@ -22,6 +22,8 @@ export interface Session {
   endTime: string;
   timezone: string;
   description?: string;
+  /** 'meeting': transcript only, nothing recorded. Missing means a show. */
+  kind?: 'show' | 'meeting';
   invitees: Invitee[];
   preRecordedContent: boolean;
   audienceRegistration: boolean;
@@ -56,6 +58,8 @@ interface CreateSessionInput {
   liveStreamDestinations?: boolean;
   preRecordedMediaIds?: string[];
   streamDestinations?: string[];
+  /** 'meeting': a team meeting with a live transcript and no recording. */
+  kind?: 'show' | 'meeting';
 }
 
 interface UpdateSessionInput {

@@ -19,6 +19,8 @@
 | A name-only guest's tile photo (added in the green room, shown on their tile and the stream while the camera is off) | For the session only: cleared **24 hours** after it was added (`GUEST_PHOTO_HOURS`), sooner when the guest removes it, and with the guest account. Clearing it does not reset the account's 90-day clock. Signed-in people's photos are their account photo (Settings) and follow the account row. | Retention sweep every 6 h: `clearOldGuestPhotos` in `services/retention.ts`, rule `guestPhotoExpired` in `utils/retention.ts` (check: `utils/__checks__/tile-photo.check.ts`) |
 | A guest's own tracks in a host's recording | As long as the host keeps the recording (the host owns it). The guest's account deletion does not remove them. | By design; see "Open decisions" |
 | Automatic edit versions | Thinned as they age: all from the last hour, one per hour for a day, one per day for 30 days, one per week after, never more than 60 automatic ones. Named versions until deleted. | `utils/versionThin.ts`, `services/editVersions.ts` |
+| Meeting transcripts (sessions of kind Meeting: each line's text, speaker name and user id, time from the start; who opted out; pauses) | Until the host deletes the meeting (Library > Meetings), the session, or the account. A guest's lines stay in the host's transcript when the guest deletes their account, like their tracks in a recording (see Gaps). Included in the host's data export. | `models/Meeting.ts`; `controllers/meetingController.ts deleteMeeting`, `controllers/sessionController.ts deleteSession`, `services/accountDeletion.ts`, `services/accountExport.ts` |
+| Meeting audio (each person's mic, in 8-second windows, for the live transcript) | **Not stored.** Held in the browser's memory until sent, written to a private server temp folder only while the local transcription service reads it, and deleted when that call returns (success or not). Never uploaded to storage, never logged. Nothing is captured while the host has transcription paused, for a person who opted out, or with the mic off. | `frontend/lib/meeting/recorder.ts`, `services/meetingTranscribe.ts` (`finally` removes the folder) |
 | Sessions (bookings), invitee emails, crew list, green-room device check results (camera on, mic on, headphones, upload speed) | Until the host deletes the session or the account | `controllers/sessionController.ts`, `services/accountDeletion.ts` |
 | Webinar registrants (name, email, answers to the host's questions, consent time and wording, the visitor's time zone, unsubscribed, last opened the watch page) and the registration page settings | Registrants deleted **N days after the show** (host's setting, default **30**, 1 to 365; `retentionDays`), **unless the host exported the list** (CSV), then kept until the session or the account is deleted. Always deleted with the session and with the host's account. Included in the host's data export (watch-link nonce and hash left out). Watch links are stored only as a SHA-256 hash plus a nonce; the link itself is never stored. | Retention sweep every 6 h: `purgeOldRegistrants` in `services/webinarRetention.ts`, rule `registrantsDeleteAt` in `utils/webinarRules.ts` (check: `services/__checks__/webinar.check.ts`); `controllers/sessionController.ts deleteSession`, `services/accountDeletion.ts`, `services/accountExport.ts` |
 | Studio chat messages and participant rows | Until the host's account is deleted (or the sender's account) | `services/accountDeletion.ts` (gap: deleting a single session leaves them; see "Gaps") |
@@ -66,6 +68,15 @@ Every person who is recorded agrees first, once per session (`utils/recordingCon
 - **Host deletes their account:** every consent record of their sessions is deleted (the recordings go with the account).
 - **Export:** a person's export lists the agreements they gave and, for a host, a minimal log of who agreed in their sessions (name, text, version, time, takes).
 
+## Meeting transcription notice
+
+Meetings (`Session.kind = 'meeting'`) record nothing; they keep a text transcript only (`services/meetingLive.ts`).
+
+- **Everyone is told before and during:** the join page and the green room say "Transcribing this meeting — no audio or video is saved"; in the room a notice card shows on arrival and a chip with the same words stays at the top for everyone the whole time. When the host pauses, the chip says "Transcription paused by the host" for everyone.
+- **Each person can step out:** "Don't transcribe me" on the arrival card and a "Transcribed" switch in the bar. Their browser then sends nothing; the server also refuses any chunk from them, and drops words of theirs still waiting. Their tile and the transcript panel say "Not transcribed". They can turn it back on.
+- **The host can pause and resume** for everyone; chunks that overlap a pause are refused whole.
+- **No separate consent record** is made for meetings (unlike recordings): there is no recording to consent to, and the notice plus the opt-out are the control. Whether some places need explicit agreement for transcription (all-party consent states) is an open question below.
+
 ## Gaps (known, not yet built)
 
 1. Deleting a single session does not delete its chat messages and participant rows; they go only with the account.
@@ -75,6 +86,7 @@ Every person who is recorded agrees first, once per session (`utils/recordingCon
 
 ## Open decisions for the owner (and lawyer)
 
+- Meeting transcripts: notice plus per-person opt-out, without a recorded agreement. Confirm this is enough where all-party consent applies to transcription, or add an agree step on joining a meeting.
 - The 90-day period for unused name-only guests.
 - Keeping anonymised consent records for the host after a guest deletes their account (vs deleting them).
 - Treating the host's Record press as their consent (no separate prompt for the host).

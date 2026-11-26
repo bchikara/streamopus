@@ -15,7 +15,7 @@ import { saveOnboarding } from '@/lib/onboarding/useOnboarding';
  * every item is done.
  */
 
-export interface StartHandlers { record: () => void; invite: () => void; goLive: () => void; busy: 'record' | 'invite' | null }
+export interface StartHandlers { record: () => void; invite: () => void; goLive: () => void; busy: 'record' | 'invite' | 'meeting' | null }
 
 function Action({ item, primary, on }: { item: Item; primary: boolean; on: StartHandlers }) {
   const cls = primary ? BTN_PRIMARY_SM : BTN_SECONDARY;

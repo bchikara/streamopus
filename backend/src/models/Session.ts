@@ -5,6 +5,8 @@ export interface ISession extends Document {
   userId: mongoose.Types.ObjectId;
   projectId?: mongoose.Types.ObjectId;
   name: string;
+  /** 'meeting': a team meeting with a live transcript and nothing recorded (services/meetingLive.ts). Missing means 'show'. */
+  kind?: 'show' | 'meeting';
   date: Date;
   startTime: string;
   endTime: string;
@@ -183,6 +185,7 @@ const SessionSchema = new Schema<ISession>(
       required: true,
       trim: true,
     },
+    kind: { type: String, enum: ['show', 'meeting'], default: 'show' },
     date: {
       type: Date,
       required: true,

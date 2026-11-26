@@ -62,6 +62,7 @@ const KEEP = (
   <>
     <ul>
       <li><strong>Your account, recordings, shows, sessions and their chat:</strong> until you delete them or your account.</li>
+      <li><strong>Meetings:</strong> only the text transcript is kept (who said what, and when), until the host deletes it, the session, or their account. The sound of your mic is used to write the text and deleted straight away; no audio or video of a meeting is ever saved. You can turn off transcription of your own mic in any meeting.</li>
       <li><strong>Name-only guest accounts:</strong> deleted after 90 days without use, unless they appear in a recording.</li>
       <li><strong>A guest&apos;s tile photo:</strong> removed a day after it was added, or sooner when the guest removes it.</li>
       <li><strong>Webinar registrations</strong> (name, email and answers given on a host&apos;s registration page): deleted 30 days after the show by default (the host can choose 1 to 365 days), or kept with the show if the host exports the list; always deleted with the show or the host&apos;s account. You can stop the emails for an event with the link in any of them.</li>

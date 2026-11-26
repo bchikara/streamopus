@@ -1,0 +1,44 @@
+import { API_BASE_URL } from '@/lib/api-config';
+import type { MeetingLine } from './files';
+
+/** REST for meetings (backend routes/meetingRoutes.ts). */
+
+export interface LiveMeeting { id: string; status: 'live' | 'ended'; startedAt: number; paused: boolean; optedOut: string[]; lines: MeetingLine[] }
+export type MeetingRole = 'host' | 'producer' | 'guest';
+
+function auth(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T | null }> {
+  try {
+    const r = await fetch(`${API_BASE_URL}${path}`, { ...init, credentials: 'include', headers: { ...auth(), ...(init.headers as Record<string, string> | undefined) } });
+    const body = (await r.json().catch(() => null)) as T | null;
+    return { ok: r.ok, status: r.status, body };
+  } catch {
+    return { ok: false, status: 0, body: null };
+  }
+}
+
+const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+export async function fetchLiveMeeting(sessionId: string) {
+  return call<{ meeting?: LiveMeeting; role?: MeetingRole; serverNow?: number; message?: string }>(`/api/meetings/session/${sessionId}`);
+}
+
+export async function sendPause(sessionId: string, paused: boolean) {
+  return call<{ meeting?: Omit<LiveMeeting, 'lines'>; message?: string }>(`/api/meetings/session/${sessionId}/pause`, json({ paused }));
+}
+
+export async function sendOptOut(sessionId: string, optOut: boolean) {
+  return call<{ meeting?: Omit<LiveMeeting, 'lines'>; message?: string }>(`/api/meetings/session/${sessionId}/opt-out`, json({ optOut }));
+}
+
+/** One window of this browser's own mic. The blob is not kept after this call. */
+export async function sendChunk(sessionId: string, audio: Blob, query: string) {
+  return call<{ code?: string }>(`/api/meetings/session/${sessionId}/chunks?${query}`, {
+    method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm' }, body: audio,
+  });
+}

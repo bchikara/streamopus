@@ -58,7 +58,8 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       if (!(await runsSession(socket, sessionId))) return;
 
       const session = await Session.findById(sessionId);
-      if (!session) return;
+      // A meeting is never recorded: transcript only.
+      if (!session || session.kind === 'meeting') return;
 
       if (session.recordingActive) {
         socket.emit('recording-already-active', { sessionId, recordingStartTime: session.recordingStartTime?.getTime() });

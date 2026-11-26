@@ -20,6 +20,7 @@ import { StaleNote } from '../states/DataView';
 import { EditsView } from './EditsView';
 import { AssetsView } from './assets/AssetsView';
 import { PodcastsView } from '../podcasts/PodcastsView';
+import { MeetingsView } from './meetings/MeetingsView';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 
@@ -109,8 +110,9 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
 }
 
 // Sessions, every edit (tab=edits), or the asset library (tab=assets): one Library, three views of the work.
-type LibraryTab = 'sessions' | 'edits' | 'assets' | 'podcasts';
-const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', podcasts: 'Podcasts' };
+// Meetings (tab=meetings): transcripts of team meetings, which keep no audio or video.
+type LibraryTab = 'sessions' | 'edits' | 'assets' | 'podcasts' | 'meetings';
+const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', podcasts: 'Podcasts', meetings: 'Meetings' };
 
 export function LibraryPage() {
   const params = useSearchParams();
@@ -135,7 +137,7 @@ export function LibraryPage() {
   const router = useRouter();
   const pathname = usePathname();
   const asked = params.get('tab');
-  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'podcasts' ? asked : 'sessions';
+  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'podcasts' || asked === 'meetings' ? asked : 'sessions';
   const pickTab = (t: LibraryTab) => router.replace(t === 'sessions' ? pathname : `${pathname}?tab=${t}`, { scroll: false });
   const selected = useListKeys(items, searchRef, tab === 'sessions');
 
@@ -147,7 +149,9 @@ export function LibraryPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
-            {tab === 'assets'
+            {tab === 'meetings'
+              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Transcripts of your meetings. No audio or video is kept.</p>
+              : tab === 'assets'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Pictures, logos, videos and sounds to reuse anywhere.</p>
               : tab === 'edits'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
@@ -155,7 +159,7 @@ export function LibraryPage() {
               : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
           <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`shrink-0 ${SEGMENTED}`}>
-            {(['sessions', 'edits', 'assets', 'podcasts'] as const).map((t) => (
+            {(['sessions', 'edits', 'assets', 'podcasts', 'meetings'] as const).map((t) => (
               <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={SEGMENT}>{TAB_LABEL[t]}</button>
             ))}
           </div>
@@ -176,7 +180,7 @@ export function LibraryPage() {
           </div>}
         </div>
 
-        {tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        {tab === 'meetings' ? <MeetingsView /> : tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
             <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">

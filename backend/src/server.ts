@@ -67,6 +67,7 @@ import webinarRoutes from './routes/webinarRoutes';
 import approvalRoutes from './routes/approvalRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import quoteRoutes from './routes/quoteRoutes';
+import meetingRoutes from './routes/meetingRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -213,6 +214,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/podcasts', podcastRouter);
   // Public: podcast feeds and episode files (no sign-in; podcast apps keep these addresses).
   app.use('/api/pod', podcastFeedRouter);
+  app.use('/api/meetings', meetingRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.
