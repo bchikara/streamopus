@@ -62,6 +62,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/looks.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/duck.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/versions.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/version-compare.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/voiceover.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/speed.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/timeline-workflow.check.mjs']],

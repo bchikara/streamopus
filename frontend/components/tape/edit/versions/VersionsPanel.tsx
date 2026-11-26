@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } 
 import { History, Loader2 } from 'lucide-react';
 import { spoken, type EditDoc } from '@/lib/edit/doc';
 import { versionSummaryLine } from '@/lib/edit/versionDiff';
-import { deleteVersion, getVersion, listVersions, renameVersion, restoreVersion, saveVersion, type VersionSummary } from '@/lib/edit/versionsApi';
+import { deleteVersion, getVersion, listVersions, renameVersion, saveVersion, type VersionSummary } from '@/lib/edit/versionsApi';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, INPUT, LIST_CARD } from '@/components/tape/ui';
 import type { Editor } from '../editor';
+import { ComparePanel } from './ComparePanel';
+import { restoreWholeVersion, versionTitle as title } from './restore';
 
 /**
  * Versions of the edit: Google Docs' and Figma's version history, for the
@@ -16,13 +18,14 @@ import type { Editor } from '../editor';
  * clean-up"). Picking a version says what it would change in plain words
  * before anything happens; restoring keeps the current edit as a version
  * first and is one undo step. Deleting asks once, inline (Linear, GitHub).
+ * Compare (ComparePanel.tsx) shows what changed between a version and now, or
+ * two versions, word by word and part by part.
  */
 
 /** The side panel for versions (its id in panels.ts). */
 export const VERSIONS_PANEL = 'versions';
 const SMALL = `rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[12px] font-medium hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const title = (v: VersionSummary) => v.name || 'Saved automatically';
 
 function SaveForm({ editor, onSaved }: { editor: Editor; onSaved: () => void }) {
   const [name, setName] = useState('');
@@ -50,7 +53,7 @@ function SaveForm({ editor, onSaved }: { editor: Editor; onSaved: () => void }) 
 }
 
 /** The open version: what it would change, restore, rename, delete. */
-function Opened({ editor, v, onChanged }: { editor: Editor; v: VersionSummary; onChanged: () => void }) {
+function Opened({ editor, v, onChanged, onCompare }: { editor: Editor; v: VersionSummary; onChanged: () => void; onCompare: () => void }) {
   const { store, source } = editor;
   const [doc, setDoc] = useState<EditDoc | null | 'failed'>(null);
   const [mode, setMode] = useState<'' | 'rename' | 'delete' | 'busy'>('');
@@ -59,13 +62,9 @@ function Opened({ editor, v, onChanged }: { editor: Editor; v: VersionSummary; o
   useEffect(() => { let alive = true; void getVersion(editor.editId, v.id).then((got) => { if (alive) setDoc(got ? got.doc : 'failed'); }); return () => { alive = false; }; }, [editor.editId, v.id]);
   const restore = async () => {
     setMode('busy');
-    const flushed = await store.flush();
-    const r = flushed.ok ? await restoreVersion(editor.editId, v.id) : { message: 'Your latest changes are not saved yet. Try again in a moment.' };
+    const ok = await restoreWholeVersion(editor, v);
     setMode('');
-    if (!r.doc) { store.say(r.message ?? 'Could not restore it.'); return; }
-    store.commit(r.doc, `Restored “${title(v)}”`);
-    store.say(`Restored “${title(v)}”. What you had is kept as a version, and Undo brings it back.`);
-    onChanged();
+    if (ok) onChanged();
   };
   const rename = async (e: FormEvent) => {
     e.preventDefault();
@@ -103,6 +102,7 @@ function Opened({ editor, v, onChanged }: { editor: Editor; v: VersionSummary; o
       ) : (
         <div className="flex flex-wrap gap-1.5">
           <button type="button" data-testid="edit-version-restore" disabled={v.current || mode === 'busy' || doc === 'failed'} onClick={() => void restore()} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px] !font-semibold`}>{v.current ? 'This is the edit now' : 'Restore this version'}</button>
+          <button type="button" data-testid="edit-version-compare-open" disabled={v.current || doc === 'failed'} onClick={onCompare} className={SMALL}>Compare with now</button>
           <button type="button" onClick={() => setMode('rename')} className={SMALL}>{v.auto ? 'Name it' : 'Rename'}</button>
           <button type="button" onClick={() => setMode('delete')} className={SMALL}>Delete</button>
         </div>
@@ -115,9 +115,11 @@ function Opened({ editor, v, onChanged }: { editor: Editor; v: VersionSummary; o
 export function VersionsPanel({ editor }: { editor: Editor }) {
   const [versions, setVersions] = useState<VersionSummary[] | null | 'failed'>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [comparing, setComparing] = useState<string | null>(null);
   const savedRev = editor.store.saved.rev;
   const load = useCallback(() => { void listVersions(editor.editId).then((v) => setVersions(v ?? 'failed')); }, [editor.editId]);
   useEffect(() => { load(); }, [load, savedRev]);
+  if (comparing && Array.isArray(versions)) return <ComparePanel editor={editor} versions={versions} first={comparing} onClose={() => setComparing(null)} onChanged={load} />;
   return (
     <div className="space-y-4 p-3">
       <SaveForm editor={editor} onSaved={load} />
@@ -138,7 +140,7 @@ export function VersionsPanel({ editor }: { editor: Editor }) {
                   </span>
                   {v.current && <span className={CHIP}>Now</span>}
                 </button>
-                {open === v.id && <Opened editor={editor} v={v} onChanged={load} />}
+                {open === v.id && <Opened editor={editor} v={v} onChanged={load} onCompare={() => setComparing(v.id)} />}
               </li>
             ))}
           </ul>
