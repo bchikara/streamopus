@@ -112,7 +112,7 @@ test('quote card from a suggested line, designed, saved, downloaded, with a vide
     await expect(suggestions.getByText('A turn of phrase').first()).toBeVisible();
     await expect(suggestions.getByText(/What would you tell/)).toHaveCount(0);
     await expect(suggestions.getByText(/basically a lot of stuff/)).toHaveCount(0);
-    await expect(section.getByTestId('quote-ai-off')).toContainText('AI ranking is not set up yet');
+    await expect(section.getByTestId('quote-ai-off')).toContainText('AI ranking is not set up on this server yet');
 
     // 2. Any sentence, by search.
     await section.getByRole('tab', { name: 'Pick any sentence' }).click();
@@ -154,8 +154,8 @@ test('quote card from a suggested line, designed, saved, downloaded, with a vide
     expect(streams.find((s) => s.codec_type === 'video')?.width).toBe(1080);
 
     // 6. Delete.
-    page.once('dialog', (d) => { void d.accept(); });
     await row.getByRole('button', { name: 'Delete this quote card' }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this quote card?' }).getByRole('button', { name: 'Delete' }).click();
     await expect(section.getByTestId('quote-card-row')).toHaveCount(0);
   } finally {
     await cleanUp(page);

@@ -43,7 +43,7 @@ function OneReport({ r }: { r: Report }) {
         {r.destinations.map((d, i) => (
           <li key={i} className="text-[14px]">
             <span className="font-medium">{d.platform === 'Custom' ? d.host || 'Custom' : d.platform}</span>{' '}
-            <span className={d.endState === 'failed' ? 'text-[#FF3B1F]' : 'text-[#4A4E55]'}>{destLine(d)}</span>
+            <span className={d.endState === 'failed' ? 'text-[#C42A14]' : 'text-[#4A4E55]'}>{destLine(d)}</span>
           </li>
         ))}
       </ul>

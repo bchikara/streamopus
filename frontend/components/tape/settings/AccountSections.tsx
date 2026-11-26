@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/auth';
 import { authApi, userApi } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import { BTN_SECONDARY, FOCUS } from '../ui';
+import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { PHOTO_ACCEPT, removeAvatar, uploadAvatar } from '@/lib/profile/avatarUpload';
 import { Group, Row } from './parts';
 import { useFocusWhen } from '@/lib/a11y/useFocusScope';
@@ -118,15 +119,16 @@ export function SignOutEverywhere() {
   const router = useRouter();
   const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const go = async () => {
-    if (!window.confirm('Sign out on every device, including this one?')) return;
+    if (!await confirm({ title: 'Sign out on every device?', body: 'Every sign-in ends, this one included.', confirmLabel: 'Sign out everywhere', tone: 'neutral' })) return;
     setBusy(true);
     const token = localStorage.getItem('token');
     await fetch(`${API_BASE_URL}/api/auth/logout-everywhere`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => undefined);
     await logout().catch(() => undefined);
     router.replace('/signin');
   };
-  return <button type="button" onClick={() => void go()} disabled={busy} className={PILL}><LogOut size={15} /> {busy ? 'Signing out…' : 'Sign out everywhere'}</button>;
+  return <><button type="button" onClick={() => void go()} disabled={busy} className={PILL}><LogOut size={15} /> {busy ? 'Signing out…' : 'Sign out everywhere'}</button>{dialog}</>;
 }
 
 /** GDPR access and portability: one JSON file with everything, files as 7-day links. */

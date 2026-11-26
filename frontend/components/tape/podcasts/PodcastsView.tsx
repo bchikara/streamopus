@@ -42,7 +42,7 @@ function NewPodcast({ onCancel }: { onCancel: () => void }) {
     <form onSubmit={create} className="rounded-[20px] border-[1.5px] border-black bg-white p-4" aria-label="New podcast">
       <label className="block text-[14px] font-medium" htmlFor="new-podcast-title">Podcast name</label>
       <input id="new-podcast-title" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} className={`mt-1.5 ${INPUT}`} placeholder="The name listeners will see" />
-      {error && <p role="alert" className="mt-2 text-[14px] text-[#FF3B1F]">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[14px] text-[#C42A14]">{error}</p>}
       <div className="mt-3 flex gap-2">
         <button type="submit" disabled={busy || !title.trim()} className={BTN_PRIMARY}>{busy ? 'Creating' : 'Create podcast'}</button>
         <button type="button" onClick={onCancel} className={BTN_SECONDARY}>Cancel</button>

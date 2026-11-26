@@ -39,7 +39,7 @@ function LinkRow({ s, onChanged }: { s: ShareLinkView; onChanged: () => void }) 
       {!off && s.url && (
         <div className="flex items-center gap-2">
           <input readOnly value={s.url} aria-label="Review link" data-testid="share-url" onFocus={(e) => e.currentTarget.select()} className={`${INPUT} py-1.5 text-[13px]`} />
-          <button type="button" onClick={() => void copy()} data-testid="share-copy" className={`inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>{copied ? <><Check size={13} aria-hidden /> Copied</> : <><Copy size={13} aria-hidden /> Copy</>}</button>
+          <button type="button" onClick={() => void copy()} data-testid="share-copy" className={`inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>{copied ? <><Check size={13} aria-hidden /> Copied</> : <><Copy size={13} aria-hidden /> Copy link</>}</button>
         </div>
       )}
       {!off && (

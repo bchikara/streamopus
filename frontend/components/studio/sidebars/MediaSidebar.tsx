@@ -105,7 +105,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost, sceneKeys = NO_K
         const blob = await response.blob();
         url = URL.createObjectURL(blob);
       } catch (error) {
-        logger.error(`❌ [Media] Failed to load preset audio: ${track.name}`, error);
+        logger.error(`[Media] Failed to load preset audio: ${track.name}`, error);
         throw new Error(`Audio file not found: ${track.filename}. Please add the file to /public/audio/`);
       }
     } else if (track.blob) {
@@ -199,7 +199,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost, sceneKeys = NO_K
                 await audioRef.current.play();
                 setIsPlaying(true);
               } catch (error) {
-                logger.error('❌ [Media] Auto-play failed:', error);
+                logger.error('[Media] Auto-play failed:', error);
               }
             }
           }
@@ -219,7 +219,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost, sceneKeys = NO_K
                 await audioRef.current.play();
                 setIsPlaying(true);
               } catch (error) {
-                logger.error('❌ [Media] Auto-play failed (fallback):', error);
+                logger.error('[Media] Auto-play failed (fallback):', error);
               }
             }
           }
@@ -290,7 +290,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost, sceneKeys = NO_K
       try {
         await startMediaAudioStream(audioRef.current);
       } catch (error) {
-        logger.error('❌ [Media] Failed to start media stream:', error);
+        logger.error('[Media] Failed to start media stream:', error);
         setPlayMode(previousMode);
         return;
       }
