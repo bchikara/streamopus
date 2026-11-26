@@ -85,6 +85,11 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
     serverNow: state.serverNow,
     next: null,
     needConsent: state.needConsent.filter((id) => id === me),
+    // Everyone sees the rehearsal, the hand queue (names are public in People), the spotlight and who presents.
+    rehearsal: state.rehearsal,
+    hands: state.hands,
+    spotlight: state.spotlight,
+    presenters: state.presenters,
   };
 }
 
@@ -96,7 +101,7 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
 export function roomMirror(state: StageState, scene: unknown, brand: unknown) {
   return {
     v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks,
-    scene, brand, show: onAirShow(state.show, state.serverNow), talks: state.talks.map(hiddenTalk), at: Date.now(),
+    scene, brand, show: onAirShow(state.show, state.serverNow), talks: state.talks.map(hiddenTalk), spotlight: state.spotlight, at: Date.now(),
   };
 }
 

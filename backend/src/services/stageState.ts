@@ -19,6 +19,7 @@ import { needingConsent } from '../utils/recordingConsent';
 import { consentedAmong } from './recordingConsent';
 import { emitOverlayFromStage } from './overlayFeed';
 import { interactAirOf } from './interactStore';
+import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeState';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -84,6 +85,11 @@ export interface StageState {
    * without a record, which stops a take from starting. A guest sees only themselves.
    */
   needConsent: string[];
+  /** Rehearsal, raised hands, spotlight and presenters (services/attendeeState.ts). */
+  rehearsal: AttendeeView['rehearsal'];
+  hands: AttendeeView['hands'];
+  spotlight: AttendeeView['spotlight'];
+  presenters: AttendeeView['presenters'];
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -92,7 +98,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show');
+  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -132,6 +138,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     serverNow: Date.now(),
     next,
     needConsent,
+    ...attendeeViewOf(s, hostId, stage),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId) } : null,
   };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { HelpCircle, MessageCircle, MonitorPlay, MoreHorizontal, Radio, Settings } from 'lucide-react';
 import { SupportChat, openSupportChat } from '@/components/support';
@@ -111,6 +111,8 @@ interface StudioTopBarProps {
   live: LiveStatus;
   /** "Plan the stream" in More, while scenes are hidden (lib/studio/sceneVisibility.ts). */
   onPlanStream?: () => void;
+  /** "Rehearse" beside Go live while nothing is live (components/studio/attendee/Rehearsal.tsx). */
+  rehearse?: ReactNode;
 }
 
 export function StudioTopBar(p: StudioTopBarProps) {
@@ -151,6 +153,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
         <div className="flex flex-1 items-center justify-end gap-2 max-sm:flex-none">
           {live.live && p.holdingScene && <HoldingReminder key={p.holdingScene} scene={p.holdingScene} />}
           {/* Live state is in the status line; this is the way into the stream's controls, amber when a destination fails. */}
+          {!live.live && p.rehearse}
           {live.live && p.canRun ? (
             <button type="button" onClick={p.onLiveStream} aria-label="Manage stream" className={`${BTN_SECONDARY} max-sm:min-h-11 ${live.failing ? '!bg-[#FFB020]' : ''}`}>
               <Radio size={15} />{live.failing ? <span>{live.failing} of {live.destinations} failing</span> : <span className="max-sm:hidden">Stream</span>}

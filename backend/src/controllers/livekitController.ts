@@ -10,6 +10,7 @@ import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
 import { guestSources } from '../services/guestPermissions';
+import { endRehearsalFor } from '../services/attendeeState';
 import { guestCanOf } from '../services/stageState';
 import { guestLiveView } from '../services/liveView';
 import { hostConnected } from '../services/hostPresence';
@@ -50,9 +51,9 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       metadata: participantMetadata(access.role, me?.picture),
       ttl: '6h',
     });
-    // A guest's grant leaves out the screen while the host has screen sharing off for guests.
+    // A guest's grant leaves out the screen while the host has screen sharing off for guests, unless they were made a presenter.
     // Producers publish only the push-to-talk mic: never a camera or a screen (owner decision 2026-11-24).
-    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session)) : access.role === 'producer' ? [TrackSource.MICROPHONE] : [];
+    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session), (access.session.presenters ?? []).map(String).includes(String(resolvedIdentity))) : access.role === 'producer' ? [TrackSource.MICROPHONE] : [];
     at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(canPublishSources.length ? { canPublishSources } : {}) });
     const token = await at.toJwt();
 
@@ -132,6 +133,8 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     await syncStageToRoom(room);
     const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
     for (const t of targets) started.push({ format: t.format, ...(await startCanvasEgress(room, t.format, t.urls as string[], hostId)) });
+    // Go live from a rehearsal: the run-through ends and the real show starts in the same room (utils/rehearsal.ts).
+    await endRehearsalFor(room);
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
     if (io) {
