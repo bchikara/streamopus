@@ -17,6 +17,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { StaleNote } from '../states/DataView';
 import { EditsView } from './EditsView';
+import { AssetsView } from './assets/AssetsView';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 
@@ -105,6 +106,10 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
   return index;
 }
 
+// Sessions, every edit (tab=edits), or the asset library (tab=assets): one Library, three views of the work.
+type LibraryTab = 'sessions' | 'edits' | 'assets';
+const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets' };
+
 export function LibraryPage() {
   const params = useSearchParams();
   const { data, failed, reload, q: libQ } = useLibrary();
@@ -127,8 +132,9 @@ export function LibraryPage() {
   // Sessions or every edit (tab=edits): one Library, two views of the work (see EditsView for why it is not its own page).
   const router = useRouter();
   const pathname = usePathname();
-  const tab: 'sessions' | 'edits' = params.get('tab') === 'edits' ? 'edits' : 'sessions';
-  const pickTab = (t: 'sessions' | 'edits') => router.replace(t === 'edits' ? `${pathname}?tab=edits` : pathname, { scroll: false });
+  const asked = params.get('tab');
+  const tab: LibraryTab = asked === 'edits' || asked === 'assets' ? asked : 'sessions';
+  const pickTab = (t: LibraryTab) => router.replace(t === 'sessions' ? pathname : `${pathname}?tab=${t}`, { scroll: false });
   const selected = useListKeys(items, searchRef, tab === 'sessions');
 
   return (
@@ -139,13 +145,15 @@ export function LibraryPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
-            {tab === 'edits'
+            {tab === 'assets'
+              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Pictures, logos, videos and sounds to reuse anywhere.</p>
+              : tab === 'edits'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
               : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
           <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`shrink-0 ${SEGMENTED}`}>
-            {(['sessions', 'edits'] as const).map((t) => (
-              <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={SEGMENT}>{t === 'sessions' ? 'Sessions' : 'Edits'}</button>
+            {(['sessions', 'edits', 'assets'] as const).map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={SEGMENT}>{TAB_LABEL[t]}</button>
             ))}
           </div>
           {tab === 'sessions' && <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -165,7 +173,7 @@ export function LibraryPage() {
           </div>}
         </div>
 
-        {tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        {tab === 'assets' ? <AssetsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
             <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">

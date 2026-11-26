@@ -184,6 +184,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-codecs-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-rules.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/media-bin.check.mjs']],
+  ['backend', 'npx', ['tsx', 'src/services/assets/__checks__/asset-rules.check.ts']],
+  ['frontend', 'node', [...STRIP, 'lib/assets/__checks__/asset-library.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/edit-transitions.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/cleanSound/__checks__/clean-chain.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/cleanSound/__checks__/studio-chain.check.ts']],

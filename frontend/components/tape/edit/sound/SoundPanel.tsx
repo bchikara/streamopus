@@ -11,7 +11,9 @@ import { soundUrl } from '@/lib/edit/player/soundBed';
 import { timecode } from '@/lib/edit/timeline';
 import { BTN_PRIMARY_SM, FOCUS, LIST_CARD } from '@/components/tape/ui';
 import type { Editor } from '../editor';
-import { forgetSound, refreshLibrary, uploadFiles, useLibrary } from './library';
+import { addSound, forgetSound, refreshLibrary, uploadFiles, useLibrary } from './library';
+import { assetAsEditorSound } from '@/lib/assets/api';
+import { FromLibrary } from '@/components/tape/library/assets/FromLibrary';
 import { LoadError } from '@/lib/net/loadError';
 import { isReachable } from '@/lib/net/reachability';
 import { LoadFailed } from '../../states/LoadFailed';
@@ -125,6 +127,14 @@ export function SoundPanel({ editor }: { editor: Editor }) {
         <CleanSoundCard editor={editor} />
         <input ref={input} type="file" multiple accept={ACCEPT_AUDIO} data-testid="edit-sound-file" className="sr-only" tabIndex={-1} onChange={(e) => { send(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         <button type="button" onClick={() => input.current?.click()} className={`${BTN_PRIMARY_SM} w-full`}><Upload size={15} aria-hidden /> Upload music or a sound</button>
+        <FromLibrary want="sound" use={async (a) => {
+          const r = await assetAsEditorSound(a.id);
+          if (!r.ok) return r.message;
+          addSound(r.value);
+          setOpen(r.value.id);
+          store.say(`${r.value.name} is in your sounds. Add it at the playhead, or use it as the intro or outro.`);
+          return null;
+        }} />
         <p className="px-1 text-[12px] leading-snug text-[#6B6F76]">MP3, WAV, M4A, AAC or OGG, up to 50 MB. Music starts at 15% and is lowered under speech; effects play at full volume.</p>
         {lib.uploading.map((u) => (
           <p key={u.id} role="status" className="flex items-center gap-2 px-1 text-[13px]"><Loader2 size={13} className="animate-spin" aria-hidden /> Uploading {u.name}… {Math.round(u.progress * 100)}%</p>

@@ -3,6 +3,9 @@ import multer from 'multer';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { KEY_PREFIX, MAX_PDF_BYTES, MAX_VIDEO_BYTES, storeAsset, storeSlides } from '../services/setupAssets';
 import { logger } from '../utils/logger';
+import { assetOwnerOf } from '../services/assets/owner';
+import { registerAsset } from '../services/assets/registry';
+import { nameFromFile } from '../services/assets/rules';
 
 /**
  * Images, videos, sounds and PDF slides used as scene layers (logos,
@@ -38,7 +41,10 @@ export const uploadSetupAsset = async (req: Request, res: Response): Promise<voi
     const want = WANT.find((w) => w === asked) ?? 'any';
     const r = await storeAsset(file.buffer, want);
     if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
-    res.status(201).json({ success: true, url: r.url, kind: r.kind });
+    // Every upload lands in the asset library too, so it can be picked again anywhere (services/assets/).
+    const owner = assetOwnerOf(req);
+    const row = owner ? await registerAsset(owner, { src: r.url, kind: r.kind, name: nameFromFile(file.originalname, 'Untitled'), sizeBytes: file.size, source: 'scene' }) : null;
+    res.status(201).json({ success: true, url: r.url, kind: r.kind, assetId: row ? String(row._id) : null });
   } catch (error) {
     logger.error('Setup asset upload failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not upload that file. Try again.' });
@@ -52,6 +58,9 @@ export const uploadSlides = async (req: Request, res: Response): Promise<void> =
     if (!file) { res.status(400).json({ success: false, message: 'Choose a PDF.' }); return; }
     const r = await storeSlides(file.buffer);
     if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
+    const owner = assetOwnerOf(req);
+    const deck = nameFromFile(file.originalname, 'Slides');
+    if (owner) for (const [i, url] of r.urls.entries()) await registerAsset(owner, { src: url, kind: 'image', name: `${deck} page ${i + 1}`, sizeBytes: 0, source: 'scene', tags: ['slides'] });
     res.status(201).json({ success: true, urls: r.urls, more: r.more });
   } catch (error) {
     logger.error('Slides import failed', error as Error);

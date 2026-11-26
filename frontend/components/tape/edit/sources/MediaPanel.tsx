@@ -13,6 +13,8 @@ import type { Editor } from '../editor';
 import { BinRow } from './BinRow';
 import { FolderCrumb, FolderRow } from './BinFolders';
 import { useBin, type BinActions } from './useBin';
+import { assetIntoBin } from '@/lib/assets/api';
+import { FromLibrary } from '@/components/tape/library/assets/FromLibrary';
 
 /**
  * The media bin: every take and added file of the show, to put into this edit.
@@ -168,6 +170,7 @@ export function MediaPanel({ editor }: { editor: Editor }) {
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-[13px] leading-snug text-[#4A4E55]">{foreign ? 'Takes and files of your other shows. Adding one uses it in this edit; nothing is copied.' : 'Takes, files and pictures of this show. Add one at the playhead, at the end, or drag it onto the timeline.'}</p>
         <button type="button" onClick={() => input.current?.click()} disabled={!showId || foreign} className={`${BTN_SECONDARY} shrink-0 !px-3 !py-1.5 !text-[13px]`}><Upload size={14} aria-hidden /> Add files</button>
+        {!foreign && showId && <FromLibrary want="any" label="Library" className={`${BTN_SECONDARY} shrink-0 !px-3 !py-1.5 !text-[13px]`} use={async (a) => { const r = await assetIntoBin(a.id, editor.editId); if (!r.ok) return r.message; void refresh(); setNote(`${a.name} added to this show.`); return null; }} />}
         <input ref={input} type="file" accept={ACCEPT} multiple hidden data-testid="bin-file-input" onChange={(e) => { void uploads.send(e.target.files); e.target.value = ''; }} />
       </div>
       <ShowSwitch bin={bin} />

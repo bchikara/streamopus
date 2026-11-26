@@ -7,6 +7,8 @@ import { WidgetFields } from './WidgetFields';
 import { IMAGE_ACCEPT, MediaFields, SlideshowFields } from './MediaFields';
 import { ColorField } from './ColorField';
 import { FONTS } from '@/lib/stage/brand';
+import { assetForScene } from '@/lib/assets/api';
+import { FromLibrary } from '@/components/tape/library/assets/FromLibrary';
 
 /** The settings that belong to one kind of source (OBS's Properties dialog). */
 
@@ -59,6 +61,8 @@ export function FilePick({ accept, multiple, label, want, onFiles }: { accept: s
     <div>
       <input ref={input} type="file" accept={accept} multiple={multiple} className="sr-only" aria-label={label} onChange={(e) => void pick(e.target.files)} />
       <button type="button" onClick={() => input.current?.click()} className={BTN}>{label}</button>
+      {/* Uploads above land in the asset library too; this reuses one (services/assets/ on the server). */}
+      <div className="mt-1.5"><FromLibrary want={want} use={async (a) => { const r = await assetForScene(a.id); if (!r.ok) return r.message; onFiles([r.value]); return null; }} /></div>
       {state && <p role="status" className="mt-1 text-[12px] text-[#4A4E55]">{state}</p>}
     </div>
   );

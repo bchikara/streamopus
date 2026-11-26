@@ -7,6 +7,9 @@ import { SoundFile, type ISoundFile } from '../models/SoundFile';
 import { checkSound, MAX_SOUND_BYTES, PEAKS_PER_SEC, removeStoredSound, SOUND_KEY_PREFIX, SOUND_MIME, storeSound, type SoundFormat } from '../services/soundFiles';
 import { streamService } from '../services/streamService';
 import { logger } from '../utils/logger';
+import { assetOwnerFor } from '../services/assets/owner';
+import { registerAsset } from '../services/assets/registry';
+import { forgetAssetBySrc } from '../services/assets/manage';
 
 /**
  * The sounds a person uploads for the editor (music, effects, voiceovers),
@@ -29,7 +32,7 @@ function bytesOf(v: unknown): Uint8Array {
   return inner instanceof Uint8Array ? inner : new Uint8Array(0);
 }
 
-const view = (s: SoundLean) => ({
+export const soundView = (s: SoundLean) => ({
   id: String(s._id), name: s.name, src: `/api/setups/assets/${s.file}`, file: s.file, format: s.format,
   sizeBytes: s.sizeBytes, duration: s.duration, createdAt: s.createdAt.toISOString(),
 });
@@ -60,7 +63,10 @@ export const uploadSound = async (req: Request, res: Response): Promise<void> =>
       userId: userIdOf(req), file: stored, name, format: checked.format, mime: SOUND_MIME[checked.format],
       sizeBytes: bytes.length, duration: checked.duration, peaks: checked.peaks,
     });
-    res.status(201).json({ success: true, sound: view(row.toObject() as SoundLean) });
+    const owner = assetOwnerFor(userIdOf(req));
+    // The same sound shows in the asset library, so it can be reused anywhere (services/assets/).
+    if (owner) await registerAsset(owner, { src: `/api/setups/assets/${stored}`, kind: 'sound', name, sizeBytes: bytes.length, mime: SOUND_MIME[checked.format], source: 'editor', soundId: row._id as mongoose.Types.ObjectId });
+    res.status(201).json({ success: true, sound: soundView(row.toObject() as SoundLean) });
   } catch (error) {
     logger.error('uploadSound failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not upload that sound.' });
@@ -71,7 +77,7 @@ export const uploadSound = async (req: Request, res: Response): Promise<void> =>
 export const listSounds = async (req: Request, res: Response): Promise<void> => {
   try {
     const rows = await SoundFile.find({ userId: userIdOf(req) }).select('-peaks').sort({ createdAt: -1 }).limit(500).lean<SoundLean[]>();
-    res.json({ success: true, sounds: rows.map(view) });
+    res.json({ success: true, sounds: rows.map(soundView) });
   } catch (error) {
     logger.error('listSounds failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load your sounds.' });
@@ -100,7 +106,7 @@ export const renameSound = async (req: Request, res: Response): Promise<void> =>
     if (!name) { res.status(400).json({ success: false, message: 'Give the sound a name.' }); return; }
     const s = validId(req.params.id) ? await SoundFile.findOneAndUpdate({ _id: req.params.id, userId: userIdOf(req) }, { $set: { name } }, { new: true }).select('-peaks').lean<SoundLean>() : null;
     if (!s) { notFound(res); return; }
-    res.json({ success: true, sound: view(s) });
+    res.json({ success: true, sound: soundView(s) });
   } catch (error) {
     logger.error('renameSound failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not rename the sound.' });
@@ -117,6 +123,8 @@ export const deleteSound = async (req: Request, res: Response): Promise<void> =>
     if (using > 0) { res.status(409).json({ success: false, message: `It is used in ${using === 1 ? 'an edit' : `${using} edits`}. Remove it there first.` }); return; }
     await SoundFile.deleteOne({ _id: s._id, userId });
     if (!(await removeStoredSound(s.file))) logger.warn('Stored sound not deleted', { file: s.file });
+    const owner = assetOwnerFor(userId);
+    if (owner) await forgetAssetBySrc(owner, `/api/setups/assets/${s.file}`);
     res.json({ success: true });
   } catch (error) {
     logger.error('deleteSound failed', error as Error);

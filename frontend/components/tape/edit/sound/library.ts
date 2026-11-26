@@ -60,3 +60,6 @@ export async function uploadFiles(files: File[], onDone: (sound: LibrarySound | 
 
 export function forgetSound(id: string): void { set({ sounds: state.sounds.filter((s) => s.id !== id) }); }
 export function replaceSound(next: LibrarySound): void { set({ sounds: state.sounds.map((s) => (s.id === next.id ? next : s)) }); }
+
+/** A sound taken from the asset library (it may already be in the list). */
+export function addSound(next: LibrarySound): void { set({ sounds: [next, ...state.sounds.filter((s) => s.id !== next.id)] }); }
