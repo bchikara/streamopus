@@ -18,6 +18,7 @@ import { registerNextSceneHandlers } from './handlers/nextSceneHandlers';
 import { registerCueHandlers } from './handlers/cueHandlers';
 import { registerPrompterHandlers } from './handlers/prompterHandlers';
 import { registerInteractHandlers } from './handlers/interactHandlers';
+import { registerBreakoutHandlers } from './handlers/breakoutHandlers';
 
 export function initializeStudioSignaling(io: Server): void {
   io.on('connection', (socket: Socket) => {
@@ -41,6 +42,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerCueHandlers(io, socket);
     registerPrompterHandlers(io, socket);
     registerInteractHandlers(io, socket);
+    registerBreakoutHandlers(io, socket);
   });
 
   logger.info('Studio signaling handlers initialized');

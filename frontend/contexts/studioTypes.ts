@@ -87,6 +87,8 @@ export interface ResilientStudioContextValue {
     config?: { isCameraOn?: boolean; isMicOn?: boolean }
   ) => Promise<void>;
   leaveSession: () => void;
+  /** Move this tab's video to the room lib/streaming/roomSwitch.ts names (breakout rooms), keeping its devices. */
+  switchRoom: () => Promise<void>;
 
   toggleCamera: () => void;
   toggleMic: () => void;

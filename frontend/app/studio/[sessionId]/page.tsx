@@ -21,6 +21,7 @@ import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useStudioIdentityGuard } from '@/hooks/useStudioIdentityGuard';
 import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 import { RoleChangeWatcher } from '@/components/studio/roles/RoleChangeWatcher';
+import { BreakoutLayer } from '@/components/studio/breakouts/BreakoutLayer';
 
 interface SessionData {
   _id: string;
@@ -174,12 +175,14 @@ export default function StudioPage({ params }: StudioPageProps) {
 
   if (!entered) return <GreenRoom sessionId={sessionId} onEnter={enter} />;
 
-  if (userRole === 'host') return <HostView sessionId={sessionId} />;
+  // Breakout rooms sit over every view (components/studio/breakouts).
+  if (userRole === 'host') return <><HostView sessionId={sessionId} /><BreakoutLayer sessionId={sessionId} role="host" /></>;
   // The host can change a producer's or guest's seat mid-session; this tab then reloads into the new view.
   return (
     <>
       {userRole === 'producer' ? <ProducerView sessionId={sessionId} /> : <GuestView sessionId={sessionId} />}
       <RoleChangeWatcher sessionId={sessionId} role={userRole} />
+      <BreakoutLayer sessionId={sessionId} role={userRole === 'producer' ? 'producer' : 'guest'} />
     </>
   );
 }

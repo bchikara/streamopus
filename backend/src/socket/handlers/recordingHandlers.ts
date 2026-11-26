@@ -9,6 +9,7 @@ import { rememberAudioOnlyTake } from '../../services/recordingMode';
 import { startBackupCopies, stopBackupCopies } from '../../services/backupCopy';
 import { endTakeOnSession, resetTakeControl, takeControlPayload } from '../../services/takeControl';
 import { roleIn, runsSession } from './access';
+import { breakoutsOpen } from '../../services/breakouts';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -63,6 +64,11 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         return;
       }
 
+      // Nothing in a breakout is recorded: no take while rooms are open (services/breakouts.ts).
+      if (await breakoutsOpen(sessionId)) {
+        socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: 'Breakout rooms are open. Bring everyone back before recording.' });
+        return;
+      }
       const gate = await consentGate(session, sessionId);
       if (gate.ids.length) {
         // Calm, not an error: the take starts once they agree (their screen shows the line).
