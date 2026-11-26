@@ -16,6 +16,7 @@ import type { TimelineView } from './timeline/useTimelineView';
  * the last-clicked tool would fire again instead.
  */
 
+const SLIDER_KEY = /^(Arrow|Home$|End$|PageUp$|PageDown$)/;
 const TYPING = 'input:not([type="range"]), textarea, select, [contenteditable="true"]';
 
 export function useEditorKeys(editor: Editor | null, view: RefObject<TimelineView | null>, onHelp: () => void, paused: boolean) {
@@ -27,8 +28,8 @@ export function useEditorKeys(editor: Editor | null, view: RefObject<TimelineVie
       const target = e.target instanceof Element ? e.target : document.body;
       const now = live.current;
       if (!now.editor || target.closest(TYPING) || target.closest('[role="dialog"], [role="alertdialog"]')) return;
-      // A focused slider keeps its own arrow keys (volume, zoom).
-      if (target.closest('input[type="range"]') && e.key.startsWith('Arrow')) return;
+      // A focused slider keeps its own keys (volume, zoom, strength): arrows, Home/End, Page Up/Down (WAI-ARIA slider).
+      if (target.closest('input[type="range"]') && SLIDER_KEY.test(e.key)) return;
       // An open trimmer has the frame-step keys, Enter and Escape (trim/session.ts).
       if (trimKey(now.editor, e)) { e.preventDefault(); return; }
       const combo = comboOf(e);
