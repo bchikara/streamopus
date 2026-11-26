@@ -66,6 +66,7 @@ import workspaceRoutes from './routes/workspaceRoutes';
 import webinarRoutes from './routes/webinarRoutes';
 import approvalRoutes from './routes/approvalRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
+import quoteRoutes from './routes/quoteRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -75,6 +76,7 @@ import './queues/waveformQueue';
 import './queues/recordingProcessingQueue';
 import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
+import './queues/quoteVideoQueue';
 import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
 import './queues/backupCopyQueue';
@@ -184,6 +186,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/voices', voiceRoutes);
   app.use('/api/transcripts', transcriptRoutes);
   app.use('/api/clips', clipRoutes);
+  app.use('/api/quotes', quoteRoutes);
   app.use('/api/library', libraryRoutes);
   app.use('/api/usage', usageRoutes);
   app.use('/api/uploads/multipart', multipartRoutes);
