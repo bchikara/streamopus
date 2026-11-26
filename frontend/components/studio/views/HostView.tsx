@@ -66,6 +66,8 @@ import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
 import { useStudioPrompter } from '@/components/studio/prompter/useStudioPrompter';
 import { useInteract } from '@/components/studio/interact/useInteract';
 import { InteractPanel } from '@/components/studio/interact/InteractPanel';
+import { ProgramAnnotateBar, ProgramAnnotateOverlay, useProgramAnnotate } from '@/components/studio/presenter/ProgramAnnotate';
+import { PresenterEntry, PresenterGrants } from '@/components/studio/presenter/PresenterGrants';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -204,6 +206,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // A producer draws the host's scene sources from the room (the stream renderer's tracks), so their Stream view matches the stream.
   const hostSources = useRemoteSceneSources({ getRoom, watch: watchSceneSources, hostId: backstage.hostId, enabled: isProducer && isJoined && (stageView === 'program' || panel === 'stream') });
   const programSources = isProducer ? hostSources : sceneSources.streams;
+  // Drawing on the program while presenting (tracker web-annotation); marks show for everyone watching Program.
+  const annotate = useProgramAnnotate({ socket, sessionId, enabled: canRun && stageView === 'program' && Boolean(backstage.liveScene?.active), canDraw: canRun });
 
   const speaker = useSpeakerChoice(localStream);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
@@ -301,6 +305,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
               />
               <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
               <RecordCountdown onCancel={canRun ? takeControls.cancel : undefined} />
+              {programOn && <ProgramAnnotateBar a={annotate} scene={liveScene?.active} />}
+              {role === 'guest' && <PresenterEntry sessionId={sessionId} me={backstage.me} />}
               {programOn && liveScene?.active && <SlideControls scene={liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
               {programOn && liveScene?.active ? (
                 <ProgramStage
@@ -314,6 +320,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   looks={backstage.looks}
                   me={me}
                   hostId={backstage.hostId}
+                  overlay={<ProgramAnnotateOverlay a={annotate} />}
                 />
               ) : stageEmpty ? <EmptyStage /> : (
                 <ParticipantGrid
@@ -444,6 +451,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
         onCue={canRun ? cue.open : undefined}
         roleMenu={isHost ? { sessionId, isRecording } : undefined}
+        extra={canRun ? <PresenterGrants socket={socket} sessionId={sessionId} participants={participants} /> : undefined}
       />
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
       {canRun && (

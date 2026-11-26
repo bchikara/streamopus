@@ -19,6 +19,7 @@ import { needingConsent } from '../utils/recordingConsent';
 import { consentedAmong } from './recordingConsent';
 import { emitOverlayFromStage } from './overlayFeed';
 import { interactAirOf } from './interactStore';
+import { emitPresenterStage } from './presenterFeed';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -84,6 +85,8 @@ export interface StageState {
    * without a record, which stops a take from starting. A guest sees only themselves.
    */
   needConsent: string[];
+  /** Guests who may advance slides and draw on them (utils/presenter.ts); the host and producers always may. */
+  presenters?: string[];
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -92,7 +95,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show');
+  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show presenters');
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -132,6 +135,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     serverNow: Date.now(),
     next,
     needConsent,
+    presenters: (s.presenters ?? []).map(String),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId) } : null,
   };
 }
@@ -223,6 +227,8 @@ export async function broadcastStage(io: Server, sessionId: string): Promise<voi
   await mirrorStageToRoom(state);
   // The setup's overlay link pages (OBS browser sources) follow the same change.
   await emitOverlayFromStage(io, state);
+  // Presenter windows (/studio/<id>/presenter) follow the slides too.
+  await emitPresenterStage(io, state);
 }
 
 /** People whose sockets are in the room right now (user ids). */

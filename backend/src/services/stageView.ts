@@ -85,6 +85,8 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
     serverNow: state.serverNow,
     next: null,
     needConsent: state.needConsent.filter((id) => id === me),
+    // Who may present is visible to everyone, like a presenter badge in Zoom.
+    presenters: state.presenters ?? [],
   };
 }
 
