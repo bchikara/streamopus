@@ -44,6 +44,8 @@ export interface TurnRowProps {
   jumps: ReadonlyMap<number, number>;
   /** Word index to the first word of its filler (-1: none), when fillers are shown (useFillers.ts); null when hidden. */
   fillers: Int32Array | null;
+  /** Per word: 1 an earlier retake attempt (struck through as a preview), 2 the attempt kept; null when none are shown. */
+  retakes: Uint8Array | null;
   /** The speaker label can be clicked to rename (TextFixes.tsx). */
   renamable: boolean;
 }
@@ -63,6 +65,8 @@ function wordClass(p: TurnRowProps, i: number): string {
   else c += 'hover:bg-[#E9EBEE] ';
   if (removed) c += `line-through decoration-[1.5px] ${selected ? 'text-[#5B6068]' : 'text-[#9AA0A8]'} `;
   else if (p.state[i] === PARTIAL) c += 'underline decoration-dotted decoration-[#9AA0A8] underline-offset-4 ';
+  else if (p.retakes && p.retakes[i] === 1) c += `${selected ? '' : 'bg-[#F6F7F8] text-[#7A7F87] '}line-through decoration-dashed decoration-[1.5px] `;
+  else if (p.retakes && p.retakes[i] === 2) c += 'underline decoration-[#C7F000] decoration-[3px] underline-offset-[5px] ';
   else if (p.fillers && p.fillers[i] >= 0) c += `${selected ? '' : 'text-[#7A7F87] '}underline decoration-wavy decoration-[#B9BEC5] underline-offset-[5px] `;
   if (i === p.cursor) c += 'group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-black ';
   // The drop caret: a black bar on the side the moved words will land, drawn without moving the text.
@@ -81,7 +85,7 @@ function TurnRowInner(p: TurnRowProps) {
     // Where the play order leaves the take's order (a moved sentence): the time it plays at, so the text never hides a rearrangement.
     if (jump !== undefined) out.push(<span key={`j${i}`} data-testid="transcript-jump" title={`Plays at ${timecode(jump)} in the edit`} className="mr-1 inline-flex select-none items-center gap-0.5 rounded-full bg-[#F6F7F8] px-1.5 align-[2px] text-[11px] font-medium tabular-nums text-[#4A4E55] ring-1 ring-[#E3E5E8]"><CornerDownRight size={10} aria-hidden />{timecode(jump)}</span>);
     const filler = p.fillers ? p.fillers[i] : -1;
-    out.push(<Tag key={i} id={wordId(p.uid, i)} data-w={i} data-state={removed ? 'removed' : p.state[i] === PARTIAL ? 'partial' : 'kept'} data-active={i === p.active || undefined} data-filler={filler >= 0 || undefined} className={wordClass(p, i)}>{w.text.trim()}{filler >= 0 && !removed && (i + 1 > p.turn.to || p.fillers?.[i + 1] !== filler) ? '' : ' '}</Tag>);
+    out.push(<Tag key={i} id={wordId(p.uid, i)} data-w={i} data-state={removed ? 'removed' : p.state[i] === PARTIAL ? 'partial' : 'kept'} data-active={i === p.active || undefined} data-filler={filler >= 0 || undefined} data-retake={p.retakes?.[i] === 1 ? 'earlier' : p.retakes?.[i] === 2 ? 'kept' : undefined} className={wordClass(p, i)}>{w.text.trim()}{filler >= 0 && !removed && (i + 1 > p.turn.to || p.fillers?.[i + 1] !== filler) ? '' : ' '}</Tag>);
     // After the last word of a kept filler: one click cuts it (the edit's own undo brings it back).
     if (filler >= 0 && !removed && (i + 1 > p.turn.to || p.fillers?.[i + 1] !== filler)) out.push(<span key={`f${i}`}><button type="button" data-filler-x={filler} data-testid="filler-remove" aria-label={`Remove filler “${p.words.slice(filler, i + 1).map((x) => x.text.trim()).join(' ')}”`} title="Remove this filler" className="mx-0.5 inline-grid size-4 place-items-center rounded-full align-[1px] text-[#7A7F87] ring-1 ring-[#D5D8DC] hover:bg-black hover:text-white hover:ring-black"><X size={10} aria-hidden /></button>{' '}</span>);
   }

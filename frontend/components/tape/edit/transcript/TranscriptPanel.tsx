@@ -18,6 +18,9 @@ import { plural, useWordActions } from './usePanelActions';
 import { FixBars, useTextFixes } from './TextFixes';
 import type { SpeakerTools } from './fixHistory';
 import { useFillerLookup, useRemoveFiller, useShowFillers } from './useFillers';
+import { RetakesView } from './RetakesView';
+import { useRetakes, type RetakesFetcher } from './useRetakes';
+import { retakeMarks } from '@/lib/edit/retakes';
 
 /**
  * Edit by reading. The take's transcript, by speaker turn; deleting words
@@ -80,9 +83,11 @@ export interface TranscriptPanelProps {
   fillers?: ReadonlyArray<readonly [number, number]>;
   /** Renaming and merging speakers; without it speaker names are plain text. */
   speakerTools?: SpeakerTools;
+  /** Find retakes and Tighten (useRetakes.ts); without it the Retakes tab is not shown. */
+  retakes?: RetakesFetcher;
 }
 
-type Tab = 'transcript' | 'cleanup';
+type Tab = 'transcript' | 'cleanup' | 'retakes';
 interface NoticeAction { label: string; run: () => void }
 interface Notice { text: string; action?: NoticeAction }
 type SayFn = (text: string, act?: (() => void) | NoticeAction) => void;
@@ -112,6 +117,16 @@ function useTimelineSync(words: ReadonlyArray<TextWord>, doc: EditDoc, selection
   return places.length;
 }
 
+/** Retake highlights for the text: the words accepting would remove and the attempt kept, for every group not set aside. */
+function useRetakeMarks(r: ReturnType<typeof useRetakes>, count: number, map: ReturnType<typeof mapWords>): Uint8Array | null {
+  const { found, dismissed, keeperOf } = r;
+  return useMemo(() => {
+    if (!found) return null;
+    const chosen = found.retakes.filter((g) => !dismissed.has(g.id)).map((g) => ({ group: g, keeper: keeperOf(g) }));
+    return retakeMarks(count, map, chosen);
+  }, [found, dismissed, keeperOf, count, map]);
+}
+
 export function TranscriptPanel(props: TranscriptPanelProps) {
   const { words, doc, onChange, currentSourceTime, onSeek, speakers, duration, cleanup, onPlayFrom, minKeepSec, emptyNote, sourceOf } = props;
   const uid = useId();
@@ -122,6 +137,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
   const view = useRef<TranscriptViewHandle | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
   const found = useCleanup(cleanup);
+  const retakes = useRetakes(props.retakes);
 
   const map = useMemo(() => mapWords(words, doc), [words, doc]);
   const jumps = useMemo(() => playJumps(words, doc, map), [words, doc, map]);
@@ -141,6 +157,8 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
   const [showFillers, setShowFillers] = useShowFillers();
   const fillers = useFillerLookup(words.length, props.fillers, showFillers);
   const removeFiller = useRemoveFiller({ words, doc, map, opts, fillers, onChange, say });
+  const retakeWords = useRetakeMarks(retakes, words.length, map);
+  const showWords = useCallback((from: number, to: number) => { setTab('transcript'); setSelection({ anchor: from, focus: to }); }, []);
   const focusFind = useCallback(() => { setTab('transcript'); searchInput.current?.focus(); searchInput.current?.select(); }, []);
   useFindRequest(focusFind);
   useEffect(() => setReviewing(false), [find.query, find.options]);
@@ -157,6 +175,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
           <div className={SEGMENTED} role="group" aria-label="Transcript or clean up">
             <button type="button" aria-pressed={tab === 'transcript'} onClick={() => setTab('transcript')} className={`${SEGMENT} flex-1 !px-3 !text-[13px]`}>Transcript</button>
             <button type="button" aria-pressed={tab === 'cleanup'} onClick={() => setTab('cleanup')} className={`${SEGMENT} flex-1 !px-3 !text-[13px]`}>Clean up</button>
+            {props.retakes && <button type="button" aria-pressed={tab === 'retakes'} onClick={() => setTab('retakes')} className={`${SEGMENT} flex-1 !px-3 !text-[13px]`}>Retakes</button>}
           </div>
         )}
         {tab === 'transcript' && !empty && <FindBar find={find} input={searchInput} onLeave={() => view.current?.focus()} onReview={() => setReviewing(true)} />}
@@ -167,7 +186,9 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
           </label>
         )}
       </div>
-      {tab === 'cleanup' ? (
+      {tab === 'retakes' ? (
+        <RetakesView retakes={retakes} words={words} doc={doc} map={map} opts={opts} onChange={onChange} onPlay={onPlayFrom ?? onSeek} onSay={say} onShow={showWords} nameOf={nameOf} sourceOf={sourceOf} />
+      ) : tab === 'cleanup' ? (
         <CleanupView cleanup={found} words={words} doc={doc} map={map} duration={duration} minKeepSec={minKeepSec} onChange={onChange} onPlay={onPlayFrom ?? onSeek} onSay={say} sourceOf={sourceOf} />
       ) : empty ? note : reviewing && find.matches.length > 0 ? (
         <RemoveReview query={find.query} matches={find.matches} words={words} map={map} onPlay={onPlayFrom ?? onSeek} onRemove={find.removeChosen} onClose={() => setReviewing(false)} />
@@ -175,7 +196,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
         <TranscriptView handle={view} words={words} turns={turns} map={map} uid={uid} nameOf={nameOf} active={active} selection={selection} onSelect={setSelection}
           matches={find.matches} current={find.matches[find.current] ?? null} onSeek={onSeek} onRemove={remove} onRestore={restore} onCopy={copy} onFind={focusFind}
           onCut={moves.cut} onPaste={moves.paste} onMove={moves.move} onNudge={moves.nudge} onMoveTurn={moves.moveParagraph} jumps={jumps}
-          fillers={fillers?.starts ?? null} onRemoveFiller={removeFiller} onCorrectWord={props.onCorrect ? fixes.correct : undefined} onSpeaker={props.speakerTools ? fixes.editSpeaker : undefined} />
+          fillers={fillers?.starts ?? null} retakes={retakeWords} onRemoveFiller={removeFiller} onCorrectWord={props.onCorrect ? fixes.correct : undefined} onSpeaker={props.speakerTools ? fixes.editSpeaker : undefined} />
       )}
       {tab === 'transcript' && <FixBars fixes={fixes} words={words} speakers={props.speakerTools} />}
       <div className="flex min-h-[52px] items-center gap-2 border-t border-[#E3E5E8] bg-white px-3 py-2">

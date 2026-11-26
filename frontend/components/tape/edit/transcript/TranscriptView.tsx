@@ -55,6 +55,8 @@ interface Props {
   handle: Ref<TranscriptViewHandle>;
   /** Fillers shown in the text (useFillers.ts), or null. */
   fillers: Int32Array | null;
+  /** Retake highlights per word (lib/edit/retakes.ts retakeMarks), or null. */
+  retakes?: Uint8Array | null;
   /** Cuts the filler starting at word `i`. */
   onRemoveFiller: (i: number) => void;
   /** Double click or F2 on a word: fix its spelling (TextFixes.tsx); absent when words cannot be corrected. */
@@ -143,7 +145,7 @@ export function TranscriptView(p: Props) {
       active={active >= t.from && active <= t.to ? active : -1} selFrom={has ? Math.max(selFrom, t.from) : -1} selTo={has ? Math.min(selTo, t.to) : -1}
       cursor={cursor >= t.from && cursor <= t.to ? cursor : -1} matches={matchesIn(p.matches, t.from, t.to)}
       current={p.current && p.current.from <= t.to && p.current.to >= t.from ? p.current : null} measure={rows.measure}
-      drop={drop >= t.from && drop <= t.to + 1 ? drop : -1} jumps={p.jumps} fillers={p.fillers} renamable={Boolean(p.onSpeaker)} />);
+      drop={drop >= t.from && drop <= t.to + 1 ? drop : -1} jumps={p.jumps} fillers={p.fillers} retakes={p.retakes ?? null} renamable={Boolean(p.onSpeaker)} />);
   }
   return (
     <div className="relative min-h-0 flex-1">

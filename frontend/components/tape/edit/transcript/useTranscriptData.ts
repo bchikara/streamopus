@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { SpeakerEntry } from '@/lib/edit/speakers';
 import type { TextWord } from '@/lib/edit/text';
 import type { SourceFound } from '@/lib/edit/smartTools';
+import type { EditSourceRef } from '@/lib/edit/doc';
+import { placeRetakes, type SourceRetakes } from '@/lib/edit/retakes';
+import type { AiInfo, RefineAnswer, RetakesFetcher, Verdict } from './useRetakes';
 import type { CleanupFetcher, CleanupFound } from './useCleanup';
 import { MIN_BORING_FLOOR_SEC, MIN_SILENCE_FLOOR_SEC } from './useCleanup';
 
@@ -74,4 +77,34 @@ export function useCleanupFetcher(editId: string, sourceIds: ReadonlyArray<strin
     if (place) return place(main, Array.isArray(r.sources) ? r.sources : []);
     return { ...main, boring: main.boring ?? [] };
   }, [editId, ids, place]);
+}
+
+interface RetakesReply extends Partial<SourceRetakes> { success?: boolean; sources?: Array<SourceRetakes & { id: string }>; ai?: AiInfo }
+interface RefineReply { success?: boolean; code?: string; message?: string; verdicts?: Verdict[] }
+export interface PlaceInput { mainId: string; refs: ReadonlyArray<EditSourceRef>; parts: ReadonlyArray<{ id: string; from: number; count: number }>; words: ReadonlyArray<TextWord> }
+
+/**
+ * Find retakes and Tighten for this edit (GET /api/edits/:id/retakes, the take and every added source),
+ * placed on the source axis and in the combined word list; the AI check through POST .../retakes/refine.
+ * `place` is read when the answer arrives, so the newest words and sources are used.
+ */
+export function useRetakesFetcher(editId: string, sourceIds: ReadonlyArray<string>, place: () => PlaceInput): RetakesFetcher {
+  const ids = sourceIds.join(',');
+  const latest = useRef(place);
+  useEffect(() => { latest.current = place; });
+  return useMemo(() => ({
+    key: editId,
+    load: async () => {
+      const r = (await api.get(`/api/edits/${editId}/retakes${ids ? `?sources=${ids}` : ''}`)) as RetakesReply;
+      if (!r.success || !Array.isArray(r.retakes) || !Array.isArray(r.dull)) return null;
+      const main: SourceRetakes = { retakes: r.retakes, dull: r.dull, levels: r.levels, version: r.version, hasWords: r.hasWords };
+      return { ...placeRetakes(main, Array.isArray(r.sources) ? r.sources : [], latest.current()), ai: r.ai ?? { available: false } };
+    },
+    refine: async (): Promise<RefineAnswer> => {
+      const r = (await api.post(`/api/edits/${editId}/retakes/refine`, {})) as RefineReply;
+      if (r.success && Array.isArray(r.verdicts)) return { status: 'ok', verdicts: r.verdicts };
+      if (r.code === 'ai-unavailable') return { status: 'off', message: r.message ?? 'AI review is not set up on this server' };
+      return { status: 'failed', message: r.message ?? 'The AI check did not answer this time.' };
+    },
+  }), [editId, ids]);
 }
