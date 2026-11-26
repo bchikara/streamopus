@@ -7,6 +7,7 @@ import { Readable } from 'stream';
 import { promisify } from 'util';
 import { uploadDirect } from './r2Service';
 import { checkSound, SOUND_MIME, type SoundFormat } from './soundFiles';
+import { pdfPageTexts } from './slideNotes';
 
 /**
  * Files used as scene layers (controllers/setupAssetController.ts). The type
@@ -139,7 +140,7 @@ async function fitLongSide(file: string): Promise<void> {
   try { await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vf', scale, '-q:v', '3', out], { timeout: 30_000 }); fs.renameSync(out, file); } catch { /* keep the full-size page */ }
 }
 
-export type Slides = { ok: true; urls: string[]; more: boolean } | { ok: false; status: number; message: string };
+export type Slides = { ok: true; urls: string[]; more: boolean; texts: string[] } | { ok: false; status: number; message: string };
 
 /** Turns a PDF's pages (up to MAX_SLIDES) into stored pictures for a slideshow. */
 export async function storeSlides(buffer: Buffer): Promise<Slides> {
@@ -155,6 +156,8 @@ export async function storeSlides(buffer: Buffer): Promise<Slides> {
     if (!files.length) return refuse('That PDF has no pages.') as Slides;
     const urls: string[] = [];
     for (const f of files.slice(0, MAX_SLIDES)) urls.push(await store(fs.readFileSync(f), `${randomUUID()}.jpg`, 'image/jpeg', 'image'));
-    return { ok: true, urls, more: files.length > MAX_SLIDES };
+    // Each page's text becomes that slide's default speaker notes (services/slideNotes.ts).
+    const texts = await pdfPageTexts(input, urls.length);
+    return { ok: true, urls, more: files.length > MAX_SLIDES, texts };
   });
 }

@@ -40,6 +40,8 @@ interface ParticipantsSidebarProps {
   /** Host and producers: per-person stage controls (attendee/PersonControls) and the hand queue's actions. */
   personControls?: (p: StudioParticipant) => ReactNode;
   onPersonAction?: (action: PersonAction, userId: string) => void;
+  /** Host and producers: more cards under the guest rules (who can advance slides). */
+  extra?: ReactNode;
 }
 
 /** Row-sized ui.ts buttons; 44 px tall on phones. */
@@ -86,6 +88,7 @@ export function ParticipantsSidebar({
   roleMenu,
   personControls,
   onPersonAction,
+  extra,
 }: ParticipantsSidebarProps) {
   // Non-modal: you check who is here while running the show, so the room stays
   // usable. Invite lives in the top bar; it is repeated only in the empty state.
@@ -145,6 +148,7 @@ export function ParticipantsSidebar({
         )}
 
         {guestRules && <GuestRulesCard rules={guestRules.rules} onChange={guestRules.onChange} />}
+        {extra}
 
         {everyone.length === 0 && (
           <div className="px-4 py-6 text-center">

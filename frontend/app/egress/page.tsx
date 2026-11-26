@@ -8,6 +8,7 @@ import { useShowScene } from '@/lib/stage/useShow';
 import { assetUrl } from '@/lib/stage/assets';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
 import { MediaAudible } from '@/components/stage/SyncedMedia';
+import { AnnotationLayer } from '@/components/stage/AnnotationLayer';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -66,11 +67,13 @@ function Template() {
   return (
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
-      <div className="w-full">
+      <div className="relative w-full">
         {/* A clip played into the show is heard here, from the file on the server's clock (components/stage/SyncedMedia.tsx). */}
         <MediaAudible.Provider value>
           <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
         </MediaAudible.Provider>
+        {/* Marks drawn while presenting are placed on the 16:9 program; the 9:16 and 1:1 versions re-place layers, so they go without. */}
+        {format === 'landscape' && <AnnotationLayer state={view.annot} output />}
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
       {sceneSound(view.scene, view.sources.audio, view.hostOffAir).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}

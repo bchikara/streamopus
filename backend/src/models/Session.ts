@@ -100,7 +100,7 @@ export interface ISession extends Document {
   /** A private run-through before going live (utils/rehearsal.ts); `rehearsalTakeIds` are takes recorded in one. */
   rehearsal?: { on: boolean; record: boolean; since: Date };
   rehearsalTakeIds?: string[];
-  /** Raised hands in the order they went up; who is spotlit in the stream; guests allowed to share a screen (utils/attendeeControls.ts). */
+  /** Raised hands in the order they went up; who is spotlit in the stream; presenters: guests who may share a screen, advance slides and draw on them (utils/attendeeControls.ts, utils/presenter.ts). */
   hands?: Array<{ userId: mongoose.Types.ObjectId; at: Date }>;
   spotlight?: mongoose.Types.ObjectId | null;
   presenters?: mongoose.Types.ObjectId[];

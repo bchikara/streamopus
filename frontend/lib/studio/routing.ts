@@ -49,6 +49,7 @@ export interface StageState {
   rehearsal?: { on: boolean; record: boolean; since: number };
   hands?: Array<{ userId: string; at: number }>;
   spotlight?: string | null;
+  /** Guests who present: may share a screen, advance slides and draw on them (attendee controls, utils/presenter.ts). */
   presenters?: string[];
 }
 

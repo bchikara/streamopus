@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import { getPresignedDownloadUrl } from '../services/r2Service';
+import { saveDefaultNotes } from '../services/slideNotes';
 import { KEY_PREFIX, MAX_PDF_BYTES, MAX_VIDEO_BYTES, storeAsset, storeSlides } from '../services/setupAssets';
 import { logger } from '../utils/logger';
 import { assetOwnerOf } from '../services/assets/owner';
@@ -61,6 +62,7 @@ export const uploadSlides = async (req: Request, res: Response): Promise<void> =
     const owner = assetOwnerOf(req);
     const deck = nameFromFile(file.originalname, 'Slides');
     if (owner) for (const [i, url] of r.urls.entries()) await registerAsset(owner, { src: url, kind: 'image', name: `${deck} page ${i + 1}`, sizeBytes: 0, source: 'scene', tags: ['slides'] });
+    await saveDefaultNotes(owner ? String(owner.userId) : null, r.urls, r.texts).catch((e: Error) => logger.warn('Slide notes not saved', { error: e.message }));
     res.status(201).json({ success: true, urls: r.urls, more: r.more });
   } catch (error) {
     logger.error('Slides import failed', error as Error);

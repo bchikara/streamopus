@@ -20,6 +20,7 @@ import { consentedAmong } from './recordingConsent';
 import { emitOverlayFromStage } from './overlayFeed';
 import { interactAirOf } from './interactStore';
 import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeState';
+import { emitPresenterStage } from './presenterFeed';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -230,6 +231,8 @@ export async function broadcastStage(io: Server, sessionId: string): Promise<voi
   await mirrorStageToRoom(state);
   // The setup's overlay link pages (OBS browser sources) follow the same change.
   await emitOverlayFromStage(io, state);
+  // Presenter windows (/studio/<id>/presenter) follow the slides too.
+  await emitPresenterStage(io, state);
 }
 
 /** People whose sockets are in the room right now (user ids). */
