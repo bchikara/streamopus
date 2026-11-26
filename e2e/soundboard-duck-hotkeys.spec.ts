@@ -27,7 +27,7 @@ test('music bed settings, pad keys, stop all, and the board reaching room and st
   test.setTimeout(300_000);
   await signIn(host);
   await hostEntersStudio(host);
-  await host.getByRole('button', { name: 'Sounds' }).first().click();
+  await host.getByRole('tab', { name: 'Sounds' }).first().click();
 
   // Built-in music is a bed: listed under Music beds and marked on the pad.
   const beds = host.getByRole('heading', { name: 'Music beds' });
@@ -77,7 +77,7 @@ test('music bed settings, pad keys, stop all, and the board reaching room and st
   // Saved per user: still there after a reload.
   await host.reload();
   await hostEntersStudio(host);
-  await host.getByRole('button', { name: 'Sounds' }).first().click();
+  await host.getByRole('tab', { name: 'Sounds' }).first().click();
   await expect(host.getByRole('button', { name: /Background Beat/ }).locator('..').getByTestId('pad-key-hint')).toHaveText('Alt+1', { timeout: 30_000 });
 
   // Play to everyone: a guest hears the board, the stream renderer takes it.
