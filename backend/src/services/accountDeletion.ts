@@ -24,6 +24,7 @@ import { deleteSoundFiles } from './soundLibrary';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { releaseWorkspaces } from './workspaceCleanup';
+import { deleteUserPodcasts } from './podcast/podcastStore';
 import { logger } from '../utils/logger';
 import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
@@ -104,6 +105,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // Exports are removed with their recordings above; this catches any left without one.
   await purgeExports({ userId: uid });
+  // Podcasts: feeds stop answering, stored episode files, covers and download counts go too.
+  await deleteUserPodcasts(uid);
 
   await Promise.all([
     ChatMessage.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),

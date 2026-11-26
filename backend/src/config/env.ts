@@ -49,6 +49,12 @@ interface Env {
   R2_SECRET_ACCESS_KEY: string;
   R2_BUCKET_NAME: string;
   CDN_URL: string;
+  /** The API's public address for podcast feeds and episode files (https://api.example.com); empty: taken from each request. */
+  PUBLIC_API_URL: string;
+  /** Days a counted podcast download row (hashed address) is kept for dedupe and the stats chart. */
+  PODCAST_STATS_DAYS: number;
+  /** Salt for hashing a listener's address and browser; empty: JWT_SECRET. */
+  PODCAST_STATS_SALT: string;
 
   LIVEKIT_API_KEY: string;
   LIVEKIT_API_SECRET: string;
@@ -179,6 +185,9 @@ export const env: Env = {
   R2_SECRET_ACCESS_KEY: IS_PROD ? required('R2_SECRET_ACCESS_KEY') : optional('R2_SECRET_ACCESS_KEY', ''),
   R2_BUCKET_NAME: optional('R2_BUCKET_NAME', 'opus-recordings'),
   CDN_URL: optional('CDN_URL', ''),
+  PUBLIC_API_URL: optional('PUBLIC_API_URL', '').replace(/\/+$/, ''),
+  PODCAST_STATS_DAYS: Math.max(2, num('PODCAST_STATS_DAYS', 30)),
+  PODCAST_STATS_SALT: optional('PODCAST_STATS_SALT', ''),
 
   LIVEKIT_API_KEY: optional('LIVEKIT_API_KEY', 'devkey'),
   LIVEKIT_API_SECRET: optional('LIVEKIT_API_SECRET', 'secret'),

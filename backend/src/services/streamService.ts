@@ -69,7 +69,7 @@ const cancels = new WeakMap<Readable, AbortController>();
  * (measured with @aws-sdk/client-s3 3.929: 50 destroyed downloads and the
  * 51st request never starts; aborted ones free their slot).
  */
-function sendStream(source: Readable, res: Response): void {
+export function sendStream(source: Readable, res: Response): void {
   const cancel = () => {
     if (source.readableEnded) return;
     cancels.get(source)?.abort();
