@@ -5,6 +5,7 @@ import { Track } from '../models/Track';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
 import { logger } from '../utils/logger';
+import { recordActivity } from './activity';
 import { env } from '../config/env';
 import type { MediaProbe } from './media/probe';
 import { enqueuePrepare } from '../queues/mediaPrepareQueue';
@@ -169,6 +170,7 @@ export async function createRecordingFromFile(file: AddedFile): Promise<IRecordi
     logger.warn('Project not found for upload', { projectId: file.projectId });
   }
 
+  void recordActivity({ actorId: file.userId, action: 'take.created', target: { kind: 'take', id: recording._id, name: recording.name }, where: { projectId: file.projectId }, detail: 'added a file' });
   await enqueuePrepare({ recordingId: String(recording._id), userId: file.userId });
   logger.info('Recording created from an added file', { recordingId: String(recording._id), kind: probe.kind, container: probe.container });
   return recording;

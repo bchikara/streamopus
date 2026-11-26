@@ -37,6 +37,7 @@ import { StreamRun, Usage } from '../models/Usage';
 import { forgetConsentsOf } from './recordingConsent';
 import { forgetReviewOf } from './review/reviewCleanup';
 import { Asset, AssetFolder } from '../models/Asset';
+import { forgetActivityOf } from './activity';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -138,6 +139,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     forgetConsentsOf(uid),
     // Review comments and links: on their work they go; written on others' work they stay as "Former member".
     forgetReviewOf(uid),
+    // Activity lines they wrote stay with their teams as "Deleted account".
+    forgetActivityOf(uid),
   ]);
   // Their place in other people's sessions (crew lists) goes too.
   await Session.updateMany({ 'crew.userId': uid }, { $pull: { crew: { userId: uid } } });

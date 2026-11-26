@@ -24,6 +24,8 @@ export interface ExportView {
   rev: number; /** Fingerprint of the document it was made from (absent on exports made before it was kept). */ docHash?: string;
   status: ExportStatus; progress: number; etaSec?: number; sizeBytes?: number; durationSec?: number; skipped?: string[]; error?: string;
   files?: ExportFile[]; loudness?: ExportLoudness; createdAt: string; readyAt?: string;
+  /** Approval status (backend services/approvals/); absent on replies that do not carry it. */
+  approval?: 'draft' | 'in_review' | 'changes_requested' | 'approved';
   /** Frame rate (absent: 30); only part of the edit (EDITED seconds); a still's time; a GIF's width; the preset it came from. */
   fps?: number; range?: EditedRange; at?: number; gifWidth?: number; preset?: string;
   /** Chapters written into the file, seconds of the file. */

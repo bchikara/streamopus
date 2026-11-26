@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { notifyWebinarLive } from '../services/webinarReminders';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
 import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
@@ -98,6 +99,12 @@ async function canvasGroups(body: { destinations?: unknown; format?: string; set
   return [{ format, destinations: body.destinations as CanvasGroup['destinations'] }];
 }
 
+/** Going live and ending, in the activity log of the show's workspace (or the host's own when the session has no show). */
+function logLive(userId: string | undefined, action: 'live.started' | 'live.ended', session: { _id: unknown; name?: string; userId?: unknown; projectId?: unknown }, detail?: string): void {
+  const where = session.projectId ? { projectId: session.projectId } : { doc: { userId: session.userId } };
+  void recordActivity({ actorId: userId ?? null, action, target: { kind: 'session', id: session._id, name: session.name ?? 'Session' }, where, ...(detail ? { detail } : {}) });
+}
+
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown };
@@ -134,6 +141,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     }
     // Registrants hear "We're live" now, not at the next reminder tick.
     void notifyWebinarLive(room);
+    logLive(req.user?.userId, 'live.started', access.session, `${started.length} stream${started.length === 1 ? '' : 's'}`);
     res.json({ egressId: started[0].egressId, status: started[0].status, egresses: started.map(({ format, egressId }) => ({ format, egressId })) });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);
@@ -179,6 +187,8 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     void settleStreams().catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
     pushLive(room);
+    const ended = await findSessionRole(room, req.user?.userId);
+    if (ended) logLive(req.user?.userId, 'live.ended', ended.session);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress stop failed', error as Error);

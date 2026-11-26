@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Setup, { PLATFORMS, defaultFormat, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
 import { open, seal } from '../utils/secretBox';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
 import Session from '../models/Session';
 import Brand from '../models/Brand';
 import { getIOSafe } from '../services/socketService';
@@ -79,6 +80,11 @@ export async function refreshLiveSessions(setupId: string, userId: string, isDef
  * The setup when the caller may do what the request does in its workspace
  * (services/workspaceAccess.ts): viewers read, editors change and go live.
  */
+/** One line of the activity log about a setup; changes fold into one line per working session. */
+function logSetup(req: Request, action: 'setup.created' | 'setup.changed' | 'setup.deleted', s: ISetup, detail?: string): void {
+  void recordActivity({ actorId: String(req.user?.userId), action, target: { kind: 'setup', id: s._id, name: s.name }, where: { doc: { userId: s.userId, workspaceId: s.workspaceId } }, ...(detail ? { detail } : {}) });
+}
+
 async function owned(req: Request): Promise<ISetup | null> {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return null;
   const setup = await Setup.findById(req.params.id);
@@ -109,6 +115,7 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
       quality: req.body?.quality === '720p' ? '720p' : '1080p',
       ...(scenes ? { scenes } : {}),
     });
+    logSetup(req, 'setup.created', setup);
     res.status(201).json({ success: true, setup: listed(setup) });
   } catch (error) {
     logger.error('Create setup failed', error as Error);
@@ -126,6 +133,7 @@ export const duplicateSetup = async (req: Request, res: Response): Promise<void>
       destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4, format: d.format })),
       scenes: src.scenes,
     });
+    logSetup(req, 'setup.created', copy, `copy of ${src.name}`);
     res.status(201).json({ success: true, setup: listed(copy) });
   } catch (error) {
     logger.error('Duplicate setup failed', error as Error);
@@ -168,6 +176,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
       if (setup.overlayHash) await refreshOverlay(String(setup._id));
     }
+    logSetup(req, 'setup.changed', setup);
     res.json({ success: true, setup: listed(setup) });
   } catch (error) {
     logger.error('Update setup failed', error as Error);
@@ -179,6 +188,7 @@ export const deleteSetup = async (req: Request, res: Response): Promise<void> =>
   const setup = await owned(req);
   if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
   await setup.deleteOne();
+  logSetup(req, 'setup.deleted', setup);
   if (setup.isDefault) {
     const next = await Setup.findOne(await homeFilter(setup)).sort({ lastUsedAt: -1, createdAt: -1 });
     if (next) { next.isDefault = true; await next.save(); }

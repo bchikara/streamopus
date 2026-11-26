@@ -12,6 +12,7 @@ import { isPersonal, loadWorkspace, personalWorkspace, roleIn, type WorkspaceLea
 import { planFor } from './usage';
 import { sendEmail } from './emailService';
 import { workspaceInviteEmail } from './workspaceEmail';
+import { recordActivity } from './activity';
 
 /**
  * People in a workspace: invites by email (7-day link, withdrawable, taken
@@ -28,6 +29,12 @@ export class WorkspaceError extends Error {
 }
 
 function fail(status: number, message: string, code?: string): never { throw new WorkspaceError(status, message, code); }
+
+/** A member event for the activity log (services/activity.ts); fire and forget. */
+async function logMember(ws: WorkspaceLean, actorId: string, action: 'member.invited' | 'member.joined' | 'member.removed' | 'member.left' | 'member.role_changed' | 'member.owner_changed', target: { id: string; name?: string }, detail?: string): Promise<void> {
+  const name = target.name ?? (await User.findById(oid(target.id)).select('name').lean<{ name?: string }>())?.name ?? 'Someone';
+  await recordActivity({ actorId, action, target: { kind: 'member', id: target.id, name }, where: { workspaceId: ws._id }, ...(detail ? { detail } : {}) });
+}
 
 /** The workspace and the caller's role in it; 404 when they are not in it. */
 export async function memberContext(workspaceId: string, userId: string): Promise<{ ws: WorkspaceLean; role: WorkspaceRole }> {
@@ -57,6 +64,17 @@ export async function renameWorkspace(workspaceId: string, userId: string, rawNa
   if (!name) fail(400, 'Give the workspace a name');
   await Workspace.updateOne({ _id: ws._id }, { $set: { name } });
   return name;
+}
+
+/** Team rules (owners and admins): "Require approval before downloading the final". */
+export async function setWorkspaceSettings(workspaceId: string, userId: string, body: unknown): Promise<{ requireApproval: boolean }> {
+  const { ws, role } = await memberContext(workspaceId, userId);
+  if (role !== 'owner' && role !== 'admin') fail(403, 'Only the owner and admins can change team rules.');
+  const want = (body as { requireApproval?: unknown } | null)?.requireApproval;
+  if (typeof want !== 'boolean') fail(400, 'Say whether approval is required.');
+  await Workspace.updateOne({ _id: ws._id }, { $set: { 'settings.requireApproval': want } });
+  void recordActivity({ actorId: userId, action: 'workspace.settings', target: { kind: 'workspace', id: ws._id, name: ws.name }, where: { workspaceId: ws._id }, detail: want ? 'Approval required before downloading' : 'Approval no longer required' });
+  return { requireApproval: want };
 }
 
 /** Show this workspace from now on (header switcher). */
@@ -124,6 +142,7 @@ export async function inviteMember(workspaceId: string, actorId: string, rawEmai
     // The invite stands; the person who sent it can copy the link instead.
     logger.warn('Workspace invite email failed', { workspaceId: String(ws._id), error: (error as Error).message });
   }
+  void logMember(ws, actorId, 'member.invited', { id: String(row._id), name: email }, `as ${nextRole}`);
   return { invite: { id: String(row._id), email, role: nextRole, expiresAt: row.expiresAt.toISOString(), invitedBy: actor?.name ?? '' }, link, seatsFull: room.full };
 }
 
@@ -165,6 +184,7 @@ export async function acceptInvite(token: unknown, userId: string): Promise<{ wo
   await Workspace.updateOne({ _id: invite.workspaceId, 'members.userId': { $ne: oid(userId) } }, { $push: { members: { userId: oid(userId), role: invite.role, joinedAt: new Date() } } });
   await User.updateOne({ _id: oid(userId) }, { $set: { currentWorkspaceId: invite.workspaceId } });
   const ws = await loadWorkspace(invite.workspaceId);
+  if (ws) void logMember(ws, userId, 'member.joined', { id: userId }, `as ${invite.role}`);
   return { workspaceId: String(invite.workspaceId), name: ws?.name ?? 'Workspace' };
 }
 
@@ -179,6 +199,7 @@ export async function changeRole(workspaceId: string, actorId: string, targetId:
   const verdict = canChangeMember(role, target, next);
   if (!verdict.ok) fail(verdict.status, verdict.message);
   await Workspace.updateOne({ _id: ws._id, 'members.userId': oid(targetId) }, { $set: { 'members.$.role': next } });
+  void logMember(ws, actorId, 'member.role_changed', { id: targetId }, `${target} to ${next}`);
 }
 
 async function dropMember(ws: WorkspaceLean, userId: string): Promise<void> {
@@ -194,6 +215,7 @@ export async function removeMember(workspaceId: string, actorId: string, targetI
   const verdict = canChangeMember(role, target, null);
   if (!verdict.ok) fail(verdict.status, verdict.message);
   await dropMember(ws, targetId);
+  void logMember(ws, actorId, 'member.removed', { id: targetId });
 }
 
 export async function leaveWorkspace(workspaceId: string, userId: string): Promise<void> {
@@ -201,6 +223,7 @@ export async function leaveWorkspace(workspaceId: string, userId: string): Promi
   const verdict = canLeave(role, isPersonal(ws));
   if (!verdict.ok) fail(verdict.status, verdict.message);
   await dropMember(ws, userId);
+  void logMember(ws, userId, 'member.left', { id: userId });
 }
 
 /** Hand the workspace to a member; the old owner stays on as an admin. */
@@ -216,4 +239,5 @@ export async function transferOwnership(workspaceId: string, actorId: string, ta
   // Only if nobody changed it in between: the owner is still the caller.
   const done = await Workspace.updateOne({ _id: ws._id, ownerId: oid(actorId) }, { $set: { ownerId: oid(targetId), members } });
   if (done.modifiedCount !== 1) fail(409, 'The workspace changed meanwhile. Try again.');
+  void logMember(ws, actorId, 'member.owner_changed', { id: targetId });
 }

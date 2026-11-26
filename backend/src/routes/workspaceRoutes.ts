@@ -4,8 +4,9 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { sessionEntryIpLimiter, workspaceInviteLimiter } from '../middleware/rateLimit';
 import {
   createInvite, createWorkspace, deleteInvite, deleteMember, getInvite, leave, listMembers, listWorkspaces, patchMember,
-  postAccept, renameTo, switchTo, transfer,
+  patchSettings, postAccept, renameTo, switchTo, transfer,
 } from '../controllers/workspaceController';
+import { getWorkspaceActivity } from '../controllers/activityController';
 
 const router = Router();
 
@@ -18,6 +19,8 @@ router.post('/', protect, fullAccountOnly, createWorkspace);
 router.patch('/:id', protect, renameTo);
 router.post('/:id/switch', protect, switchTo);
 router.get('/:id/members', protect, listMembers);
+router.patch('/:id/settings', protect, patchSettings);
+router.get('/:id/activity', protect, getWorkspaceActivity);
 router.post('/:id/invites', protect, fullAccountOnly, workspaceInviteLimiter, createInvite);
 router.delete('/:id/invites/:inviteId', protect, deleteInvite);
 router.patch('/:id/members/:userId', protect, patchMember);

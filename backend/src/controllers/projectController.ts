@@ -5,6 +5,7 @@ import { Track } from '../models/Track';
 import Session from '../models/Session';
 import { deleteProjectWithContents } from '../services/recordingPurge';
 import { logger } from '../utils/logger';
+import { recordActivity, workspaceIdOfDoc } from '../services/activity';
 import { projectAccess, workspaceScope } from '../services/workspaceAccess';
 
 export const deleteProject = async (req: Request, res: Response): Promise<void> => {
@@ -13,11 +14,13 @@ export const deleteProject = async (req: Request, res: Response): Promise<void> 
     const access = await projectAccess(req.user!.userId, id, 'edit');
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
 
+    const where = await workspaceIdOfDoc(access.project);
     if (!(await deleteProjectWithContents(id, String(access.project.userId)))) {
       res.status(404).json({ success: false, message: 'Project not found' });
       return;
     }
 
+    if (where) void recordActivity({ actorId: req.user!.userId, action: 'show.deleted', target: { kind: 'show', id, name: access.project.name }, where: { workspaceId: where } });
     res.status(200).json({ success: true, message: 'Project deleted successfully' });
   } catch (error) {
     logger.error('Delete project error', error as Error);
@@ -51,6 +54,7 @@ export const createProject = async (req: Request, res: Response): Promise<void> 
     const scope = await workspaceScope(String(req.user?.userId));
     if (scope.role === 'viewer') { res.status(403).json({ success: false, message: 'Viewers cannot add shows. Ask an admin for Editor access.' }); return; }
     const project = await Project.create({ ...scope.fields, name, description, ...(sessionId ? { sessionId } : {}), recordings: [], edits: [], exports: [] });
+    void recordActivity({ actorId: String(req.user?.userId), action: 'show.created', target: { kind: 'show', id: project._id, name: project.name }, where: { projectId: project._id } });
     res.status(201).json({ success: true, show: { id: String(project._id), name: project.name } });
   } catch (error) {
     logger.error('Create project failed', error as Error);
@@ -67,6 +71,7 @@ export const renameProject = async (req: Request, res: Response): Promise<void> 
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
     const project = await Project.findOneAndUpdate({ _id: access.project._id }, { name }, { new: true });
     if (!project) { res.status(404).json({ success: false, message: 'Show not found' }); return; }
+    if (access.project.name !== project.name) void recordActivity({ actorId: String(req.user?.userId), action: 'show.renamed', target: { kind: 'show', id: project._id, name: project.name }, where: { projectId: project._id }, detail: `from ${access.project.name}` });
     res.json({ success: true, show: { id: String(project._id), name: project.name } });
   } catch (error) {
     logger.error('Rename project failed', error as Error);

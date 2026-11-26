@@ -8,6 +8,9 @@ import { downloadLinks, saveChaptersJson } from '@/lib/edit/exportsApi';
 import { FOCUS } from '../../ui';
 import type { Exports } from './useExports';
 import { TimelineFiles } from './TimelineFiles';
+import { ApprovalBadge } from '../../approvals/ApprovalBadge';
+import { ApprovalPanel } from '../../approvals/ApprovalPanel';
+import type { ApprovalStatus } from '@/lib/approvals/api';
 
 /**
  * One export. GitHub Actions' and Vercel's job rows: the state lives on the
@@ -120,6 +123,9 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
   const [saving, setSaving] = useState(-1);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState('');
+  const [approval, setApproval] = useState<ApprovalStatus>(e.approval ?? 'draft');
+  const [reviewing, setReviewing] = useState(false);
+  const locked = approval === 'approved';
   const Icon = ICONS[e.kind];
   const active = isActive(e.status);
   const stale = isStale(e, saved);
@@ -147,7 +153,7 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
       <div className="flex items-center gap-2">
         <Icon size={16} className="shrink-0" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-semibold">{label}</p>
+          <p className="flex min-w-0 items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{label}</span>{e.status === 'ready' && <ApprovalBadge status={approval} hideDraft />}</p>
           <p data-testid="export-status" className={`text-[13px] leading-snug ${e.status === 'error' ? 'font-medium text-[#C42A14]' : 'text-[#4A4E55]'}`}>{statusText(e)}{e.status === 'ready' && facts.length > 0 && <span className="tabular-nums"> · {facts.join(' · ')}</span>}</p>
         </div>
         {active && <button type="button" onClick={() => void cancel()} disabled={busy === 'cancel'} className={SMALL}>{busy === 'cancel' && <Loader2 size={13} className="animate-spin" aria-hidden />} Cancel</button>}
@@ -157,9 +163,11 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
           </button>
         )}
         {(e.status === 'error' || e.status === 'cancelled') && <button type="button" onClick={() => void again()} disabled={busy === 'again'} className={SMALL}>{busy === 'again' && <Loader2 size={13} className="animate-spin" aria-hidden />} {e.status === 'error' ? 'Try again' : 'Export again'}</button>}
-        {!active && <button type="button" onClick={() => setAsking(true)} aria-label={`Delete the ${label} export`} title="Delete" className={ICON_BTN}><Trash2 size={14} aria-hidden /></button>}
+        {e.status === 'ready' && <button type="button" onClick={() => setReviewing((v) => !v)} aria-expanded={reviewing} data-testid="export-approval-toggle" className={SMALL}>Approval</button>}
+        {!active && !locked && <button type="button" onClick={() => setAsking(true)} aria-label={`Delete the ${label} export`} title="Delete" className={ICON_BTN}><Trash2 size={14} aria-hidden /></button>}
       </div>
       {active && <Bar e={e} />}
+      {e.status === 'ready' && reviewing && <ApprovalPanel kind="export" id={e.id} onStatus={setApproval} className="mt-2" />}
       {e.status === 'ready' && e.kind === 'tracks' && <Files e={e} people={people} busy={saving} onSave={(i) => void download(i)} />}
       {e.status === 'ready' && e.kind === 'timeline' && <TimelineFiles e={e} busy={saving} onSave={(i) => void download(i)} />}
       {e.status === 'ready' && e.kind !== 'tracks' && e.kind !== 'timeline' && (e.files?.length ?? 0) > 1 && <SideFiles e={e} busy={saving} onSave={(i) => void download(i)} />}

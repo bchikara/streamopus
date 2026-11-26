@@ -17,6 +17,7 @@ import { SessionTranscript } from './SessionTranscript';
 import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
 import { TakeReview } from './TakeReview';
+import { ShowHistory } from './ShowHistory';
 import { canEdit, length, trackUrl, useLibrary, useSessionDetail, when, type Moment, type SessionDetail } from './data';
 import { AddRecordings } from './AddRecordings';
 import { sessionTabOf, type SessionTab } from '@/lib/nav/oldRoutes';
@@ -28,7 +29,7 @@ import { SessionSkeleton } from '../states/Skeleton';
 /**
  * One session, opened. Modes on the same object rather than separate pages
  * (Lightroom's Library/Develop, Resolve's pages): Overview, Transcript, Files,
- * Moments. The chosen take carries across modes. `?tab=` opens a mode (old
+ * Moments, Review, History (the show's activity). The chosen take carries across modes. `?tab=` opens a mode (old
  * show-page links land here through lib/nav/oldRoutes.ts). Translation and
  * AI voice sit in the Transcript mode; Add recordings brings files into this
  * session's show.
@@ -36,7 +37,7 @@ import { SessionSkeleton } from '../states/Skeleton';
  * not shown. Research: docs/APP_STRUCTURE_RESEARCH.md.
  */
 
-type Mode = SessionTab | 'review';
+type Mode = SessionTab | 'review' | 'history';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: string; onTake: (id: string) => void }) {
@@ -111,6 +112,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
     { id: 'files', label: 'Files' },
     { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
     { id: 'review', label: 'Review' },
+    { id: 'history', label: 'History' },
   ];
 
   return (
@@ -147,6 +149,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
+              {mode === 'history' && <ShowHistory showId={item.showId} showName={item.showName} />}
               {mode === 'review' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />

@@ -17,6 +17,8 @@ import { SoundFile } from '../models/SoundFile';
 import { Notification } from '../models/Notification';
 import { Comment } from '../models/Comment';
 import { ShareLink } from '../models/ShareLink';
+import { Approval } from '../models/Approval';
+import { activityForExport } from './activity';
 import { LlmUsage } from '../models/LlmUsage';
 import { consentsForExport } from './recordingConsent';
 import Webinar from '../models/Webinar';
@@ -92,6 +94,9 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     // Review comments they wrote anywhere, and their review links (without the token's hash or sealed copy).
     reviewComments: await Comment.find({ $or: [{ 'author.userId': uid }, { ownerId: uid }] }).select('-author.reviewerId').sort({ createdAt: 1 }).lean(),
     reviewLinks: await ShareLink.find({ ownerId: uid }).select('-tokenHash -sealed').lean(),
+    // Approvals they asked for or were asked to give (link reviewers' keys left out), and what they did in their workspaces' activity logs (kept 1 year).
+    approvals: await Approval.find({ $or: [{ requestedBy: uid }, { 'approvers.userId': uid }] }).select('-links.key').lean(),
+    activity: await activityForExport(uid),
     // Agreements to be recorded this person gave, and the log of who agreed in the sessions they host.
     recordingConsents: await consentsForExport(uid),
     // Registration pages for the host's shows and the people who registered (watch-link nonces and hashes left out).
