@@ -8,6 +8,7 @@ import { useShowScene } from '@/lib/stage/useShow';
 import { assetUrl } from '@/lib/stage/assets';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
 import { MediaAudible } from '@/components/stage/SyncedMedia';
+import { useRendererHealth } from '@/lib/stage/useRendererHealth';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -54,6 +55,8 @@ function Template() {
   const asked = params.get('layout') ?? params.get('format');
   const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
   const started = useRef(false);
+  // How the page is drawing, for the studio's Health panel (lib/stage/useRendererHealth.ts).
+  useRendererHealth(view.room, params.get('token'), format);
 
   useEffect(() => {
     if (started.current || (!view.connected && !view.failed)) return;

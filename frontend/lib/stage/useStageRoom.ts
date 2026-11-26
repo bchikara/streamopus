@@ -69,7 +69,7 @@ function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
   return out;
 }
 
-export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null } {
+export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null; room: Room | null } {
   const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, show: null, connected: false, failed: false, hostOffAir: false });
   const roomRef = useRef<Room | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
@@ -108,5 +108,5 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
     return () => { void room.disconnect(); roomRef.current = null; setRoom(null); };
   }, [url, token]);
 
-  return { ...view, moment };
+  return { ...view, moment, room };
 }

@@ -22,6 +22,7 @@ import { AddRecordings } from './AddRecordings';
 import { sessionTabOf, type SessionTab } from '@/lib/nav/oldRoutes';
 import { PrepStatus } from './PrepNote';
 import { MultitrackSync } from './MultitrackSync';
+import { StreamReports } from './StreamReport';
 import { LoadFailed } from '../states/LoadFailed';
 import { SessionSkeleton } from '../states/Skeleton';
 
@@ -85,6 +86,7 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
             <MultitrackSync key={take.id} recordingId={take.id} onReady={onSynced} />
           </div>
         )}
+        <StreamReports sessionKey={item.key} />
       </aside>
     </div>
   );

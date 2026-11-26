@@ -1,6 +1,6 @@
 'use client';
 
-import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote } from 'lucide-react';
+import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, Activity } from 'lucide-react';
 
 /**
  * The studio's one side-panel switcher (Meet / Zoom pattern: a single panel
@@ -12,7 +12,7 @@ import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote } from 'lu
  * notices pinned to the stage's top edge.
  */
 
-export type StudioPanel = 'people' | 'chat' | 'media' | 'stream' | 'show' | 'interact';
+export type StudioPanel = 'people' | 'chat' | 'media' | 'stream' | 'show' | 'interact' | 'health';
 
 interface SidebarIconRailProps {
   /** Host or producer: may play media into the room. */
@@ -31,6 +31,8 @@ const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; 
   { id: 'show', label: 'Show', Icon: Clapperboard, runOnly: true },
   // Polls and Q&A (components/studio/interact).
   { id: 'interact', label: 'Q&A', Icon: Vote },
+  // Stream health: destinations, output and guests' connections (components/studio/health).
+  { id: 'health', label: 'Health', Icon: Activity, runOnly: true },
 ];
 
 export function SidebarIconRail({ canRun, active, onToggle, showScenes = true }: SidebarIconRailProps) {
