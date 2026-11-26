@@ -445,7 +445,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onCue={canRun ? cue.open : undefined}
         roleMenu={isHost ? { sessionId, isRecording } : undefined}
       />
-      <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
+      <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} sceneKeys={sceneKeys} />
       {canRun && (
         <StreamPreviewPanel
           isOpen={panel === 'stream'}

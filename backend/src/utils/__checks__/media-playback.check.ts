@@ -91,6 +91,15 @@ t('a stored outside src is dropped', normalizeMedia({ ...NO_MEDIA, item: { ...it
 t('playing without an anchor reads as paused', normalizeMedia({ ...NO_MEDIA, item, playing: true, anchorAt: null })?.playing === false);
 t('round trip keeps the clip', isDeepStrictEqual(normalizeMedia(JSON.parse(JSON.stringify(m))), m));
 
+// Ducking under voices.
+const loadedVideo = run(null, { op: 'load', item, play: false }, 0);
+const loadedSound = run(null, { op: 'load', item: { ...item, kind: 'audio' }, play: false }, 0);
+t('a video clip does not duck by default, a sound clip does', !loadedVideo.duck && loadedSound.duck);
+const ducked = run(loadedVideo, { op: 'duck', on: true }, 5);
+t('duck on keeps the position and timing', ducked.duck && ducked.positionMs === loadedVideo.positionMs && ducked.playing === loadedVideo.playing);
+t('duck parses and is validated', parsePlaybackRequest({ op: 'duck', on: false }).ok && !parsePlaybackRequest({ op: 'duck', on: 'yes' }).ok);
+t('older docs read with ducking off', normalizeMedia({ item, playing: false, positionMs: 0 })?.duck === false && NO_MEDIA.duck === false);
+
 // Through the show state.
 t('old show docs read with no clip', normalizeShow({ rev: 3 }).media === null && DEFAULT_SHOW.media === null);
 const shown = reduceShow(DEFAULT_SHOW, { type: 'media', action: { op: 'load', item, play: true, by } }, T, 'x');

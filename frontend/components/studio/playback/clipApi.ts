@@ -21,7 +21,8 @@ export type ClipRequest =
   | { op: 'seek'; ms: number }
   | { op: 'loop'; on: boolean }
   | { op: 'volume'; value: number }
-  | { op: 'display'; mode: MediaDisplay };
+  | { op: 'display'; mode: MediaDisplay }
+  | { op: 'duck'; on: boolean };
 
 export interface SceneFile { src: string; name: string; kind: 'video' | 'audio' }
 export interface ShowFile { recordingId: string; name: string; kind: 'video' | 'audio'; durationMs: number }

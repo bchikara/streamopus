@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Pause, Play, Repeat, Square } from 'lucide-react';
+import { AudioLines, Pause, Play, Repeat, Square } from 'lucide-react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import { clock, hasEnded, positionAt, type MediaPlayback } from '@/lib/stage/playback';
 import type { ClipRequest } from './clipApi';
@@ -65,6 +65,9 @@ export function ClipTransport({ media, now, send, busy }: { media: MediaPlayback
         </button>
         <button type="button" aria-pressed={media.loop} disabled={busy} onClick={() => send({ op: 'loop', on: !media.loop })} className={`${BTN_SECONDARY} aria-pressed:bg-black aria-pressed:text-white`}>
           <Repeat className="h-4 w-4" aria-hidden />Loop
+        </button>
+        <button type="button" aria-pressed={media.duck} disabled={busy} onClick={() => send({ op: 'duck', on: !media.duck })} className={`${BTN_SECONDARY} aria-pressed:bg-black aria-pressed:text-white`} title="Lower it while anyone on stage talks" data-testid="clip-duck">
+          <AudioLines className="h-4 w-4" aria-hidden />Duck under voices
         </button>
         <button type="button" disabled={busy} onClick={() => send({ op: 'stop' })} className={BTN_SECONDARY} data-testid="clip-stop">
           <Square className="h-3.5 w-3.5" aria-hidden />Take off

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_LOOK, SceneRenderer } from '@/components/stage/SceneRenderer';
 import { useStageRoom } from '@/lib/stage/useStageRoom';
@@ -8,6 +8,7 @@ import { useShowScene } from '@/lib/stage/useShow';
 import { assetUrl } from '@/lib/stage/assets';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
 import { MediaAudible } from '@/components/stage/SyncedMedia';
+import { ProgramDuck, useProgramDuck } from '@/components/stage/programDuck';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -54,6 +55,10 @@ function Template() {
   const asked = params.get('layout') ?? params.get('format');
   const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
   const started = useRef(false);
+  const heard = sceneSound(view.scene, view.sources.audio, view.hostOffAir);
+  // The voices a ducked clip goes under: everyone on air plus the host's microphone sources (not screen or computer sound).
+  const voices = useMemo(() => [...view.audio, ...heard.filter((a) => a.key.startsWith('audio:') || a.key.startsWith('camera:')).map((a) => a.stream)], [view.audio, heard]);
+  const duck = useProgramDuck(voices);
 
   useEffect(() => {
     if (started.current || (!view.connected && !view.failed)) return;
@@ -69,11 +74,14 @@ function Template() {
       <div className="w-full">
         {/* A clip played into the show is heard here, from the file on the server's clock (components/stage/SyncedMedia.tsx). */}
         <MediaAudible.Provider value>
-          <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
+          <ProgramDuck.Provider value={duck}>
+            <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
+          </ProgramDuck.Provider>
         </MediaAudible.Provider>
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
-      {sceneSound(view.scene, view.sources.audio, view.hostOffAir).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
+      {heard.map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
+      {(view.board ?? []).map((s, i) => <Audio key={s.getAudioTracks()[0]?.id ?? i} stream={s} />)}
     </main>
   );
 }

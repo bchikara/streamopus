@@ -39,6 +39,8 @@ export interface MediaPlayback {
   display: MediaDisplay;
   /** Who changed it last (user id). */
   by: string;
+  /** Lowered under the voices while anyone on stage talks (frontend lib/audio/liveDuck.ts). On for sound clips when loaded. */
+  duck: boolean;
 }
 
 export type MediaOp =
@@ -49,6 +51,7 @@ export type MediaOp =
   | { op: 'loop'; on: boolean }
   | { op: 'volume'; value: number }
   | { op: 'display'; mode: MediaDisplay }
+  | { op: 'duck'; on: boolean }
   | { op: 'stop' };
 
 export type MediaAction = MediaOp & { by: string };
@@ -61,7 +64,7 @@ export type PlaybackRequest = Exclude<MediaOp, { op: 'load' }> | LoadRequest;
 
 export const MEDIA_LIMITS = { name: 120, maxDurationMs: 6 * 60 * 60 * 1000 } as const;
 
-export const NO_MEDIA: MediaPlayback = { item: null, playing: false, anchorAt: null, positionMs: 0, loop: false, volume: 1, display: 'full', by: '' };
+export const NO_MEDIA: MediaPlayback = { item: null, playing: false, anchorAt: null, positionMs: 0, loop: false, volume: 1, display: 'full', by: '', duck: false };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -103,6 +106,7 @@ export function normalizeMedia(raw: unknown): MediaPlayback | null {
     item, playing, anchorAt: playing ? anchorAt : null,
     positionMs: clamp(Math.round(finite(raw.positionMs) ?? 0), 0, item?.durationMs || MEDIA_LIMITS.maxDurationMs),
     loop: raw.loop === true, volume: clamp(finite(raw.volume) ?? 1, 0, 1), display: raw.display === 'corner' ? 'corner' : 'full', by: text(raw.by, 40),
+    duck: raw.duck === true,
   };
 }
 
@@ -131,10 +135,15 @@ const restingAt = (m: MediaPlayback, pos: number): MediaPlayback => ({ ...m, pla
 /** Applies one action at server time `now`. */
 export function reduceMedia(prevRaw: MediaPlayback | null, action: MediaAction, now: number): MediaResult {
   const prev = { ...(prevRaw ?? NO_MEDIA), by: action.by };
-  if (action.op === 'load') return { ok: true, media: action.play ? runningFrom({ ...prev, item: action.item }, 0, now) : restingAt({ ...prev, item: action.item }, 0) };
+  if (action.op === 'load') {
+    // A sound clip is usually music under the talk, so it ducks; a video is the content and does not.
+    const loaded = { ...prev, item: action.item, duck: action.item.kind === 'audio' };
+    return { ok: true, media: action.play ? runningFrom(loaded, 0, now) : restingAt(loaded, 0) };
+  }
   if (action.op === 'stop') return { ok: true, media: { ...restingAt(prev, 0), item: null } };
   if (action.op === 'volume') return { ok: true, media: { ...prev, volume: clamp(action.value, 0, 1) } };
   if (action.op === 'display') return { ok: true, media: { ...prev, display: action.mode } };
+  if (action.op === 'duck') return { ok: true, media: { ...prev, duck: action.on } };
   if (!prev.item) return { ok: false, message: 'Pick a clip first.' };
   const d = prev.item.durationMs;
   const pos = positionAt(prev, now);
@@ -191,6 +200,8 @@ export function parsePlaybackRequest(body: unknown): Parsed {
       const value = finite(body.value);
       return value === null ? { ok: false, message: 'Volume must be a number from 0 to 1.' } : { ok: true, request: { op: 'volume', value } };
     }
+    case 'duck':
+      return typeof body.on === 'boolean' ? { ok: true, request: { op: 'duck', on: body.on } } : { ok: false, message: 'Ducking must be on or off.' };
     case 'display':
       return body.mode === 'full' || body.mode === 'corner' ? { ok: true, request: { op: 'display', mode: body.mode } } : { ok: false, message: 'Show it full screen or in the corner.' };
     default:
