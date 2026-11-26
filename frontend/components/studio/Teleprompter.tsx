@@ -181,7 +181,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, l
 
   const empty = !scriptContent.replace(/<[^>]*>/g, '').trim();
 
-  const TOOL = 'grid h-9 min-w-9 place-items-center rounded-full px-2 text-[#2B2E33] hover:bg-[#F6F7F8] hover:text-black disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+  const TOOL = 'grid h-9 min-w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 place-items-center rounded-full px-2 text-[#2B2E33] hover:bg-[#F6F7F8] hover:text-black disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
   return (
     <AnimatePresence>
       {isOpen && (

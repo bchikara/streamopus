@@ -26,7 +26,7 @@ const POLL_MS = 20_000;
 
 function Closed({ title, line }: { title: string; line: string }) {
   return (
-    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
+    <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
       <div className="mx-auto max-w-[560px] px-5 py-24 text-center" data-testid="review-closed">
         <p className="font-tape-display text-[26px] font-medium tracking-[-0.02em]">{title}</p>
         <p className="mt-2 text-[15px] text-[#4A4E55]">{line}</p>
@@ -86,8 +86,8 @@ export function ReviewPage({ token }: { token: string }) {
   if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error} />;
   if (failure && failure.status === 404) return <Closed title="This review link is not valid" line="Check that the whole link was copied, or ask for a new one." />;
   return (
-    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
-      <header className="flex items-center gap-3 border-b border-[#E3E5E8] px-5 py-3">
+    <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#E3E5E8] py-3 pl-[max(env(safe-area-inset-left),20px)] pr-[max(env(safe-area-inset-right),20px)] max-sm:pl-[max(env(safe-area-inset-left),16px)] max-sm:pr-[max(env(safe-area-inset-right),16px)]">
         <span className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-bold">Cue</span>
         <h1 className="min-w-0 truncate text-[16px] font-semibold" data-testid="review-title">{info?.title ?? 'Review'}</h1>
         {info && <span className="ml-auto shrink-0 text-[13px] text-[#6B6F76]">{info.access === 'comment' ? 'You can comment' : 'View only'}{info.expiresAt ? ` · until ${new Date(info.expiresAt).toLocaleDateString()}` : ''}</span>}
@@ -100,7 +100,7 @@ export function ReviewPage({ token }: { token: string }) {
         </div>
       )}
       {info && (
-        <main className="mx-auto grid max-w-[1280px] gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <main className="mx-auto grid max-w-[1280px] gap-8 px-4 py-6 pb-[max(env(safe-area-inset-bottom),24px)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px]">
           <ReviewPlayer ref={player} video={info.media.video} audio={info.media.audio} onTime={onTime} />
           <aside className="space-y-4" data-testid="review-comments">
             {info.approval && <ReviewApproval token={token} reviewerKey={key} name={asName} approval={info.approval} onChange={setApproval} />}

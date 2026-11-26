@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, TAP, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import { draftReady, type InteractAction, type PollKind } from '@/lib/studio/interact';
 
 /**
@@ -39,7 +39,7 @@ function OptionRow({ i, value, quiz, right, onText, onRight, onRemove }: { i: nu
         </button>
       )}
       <input aria-label={`Answer ${i + 1}`} value={value} maxLength={80} onChange={(e) => onText(e.target.value)} placeholder={`Answer ${i + 1}`} className={`${INPUT} flex-1`} />
-      {onRemove && <button type="button" aria-label={`Remove answer ${i + 1}`} onClick={onRemove} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={16} aria-hidden="true" /></button>}
+      {onRemove && <button type="button" aria-label={`Remove answer ${i + 1}`} onClick={onRemove} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}><X size={16} aria-hidden="true" /></button>}
     </div>
   );
 }

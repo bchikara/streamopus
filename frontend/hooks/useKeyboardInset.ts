@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { keyboardInset } from '@/lib/mobile/keyboardInset';
 
 /**
  * How many pixels of the bottom of the screen the on-screen keyboard covers.
@@ -15,11 +16,7 @@ export function useKeyboardInset(enabled = true): number {
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!enabled || !vv) { setInset(0); return; }
-    const update = () => {
-      const covered = window.innerHeight - vv.height - vv.offsetTop;
-      // Pinch zoom also shrinks the visual viewport; a keyboard is always taller than this.
-      setInset(covered > 80 ? Math.round(covered) : 0);
-    };
+    const update = () => setInset(keyboardInset(window.innerHeight, vv));
     update();
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);

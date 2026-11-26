@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
-import { BTN_SECONDARY, DIALOG, FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { BTN_SECONDARY, DIALOG, FOCUS, TAP, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { AudioClockState } from '@/lib/media/audioClock';
 import { BROWSER_LABEL, BROWSER_STEPS, detectBrowser, type BrowserName } from './PermissionHelp';
 
@@ -85,7 +85,7 @@ export function ConnectHelp({ open, onClose, sound }: ConnectHelpProps) {
                 <h2 id="connect-help-title" className="font-tape-display text-[26px] font-medium leading-tight">How to connect</h2>
                 <p className="mt-1 text-[14px] text-[#4A4E55]">Quick fixes for the usual snags.</p>
               </div>
-              <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
+              <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}><X size={18} /></button>
             </div>
             <div className="min-h-0 flex-1 divide-y divide-[#E3E5E8] overflow-y-auto px-6 pb-2">
               <Section title="Allow your camera and mic"><AllowSteps /></Section>

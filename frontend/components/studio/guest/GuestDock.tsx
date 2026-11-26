@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { Eye, EyeOff, Hand, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video, Vote } from 'lucide-react';
+import { Eye, EyeOff, Hand, RefreshCw, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video, Vote } from 'lucide-react';
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import {
@@ -10,6 +10,7 @@ import {
 } from '@/components/studio/StudioControlBar';
 import { FOCUS } from '@/components/tape/ui';
 import type { Place } from '@/lib/studio/routing';
+import { useFlipCamera } from '@/components/studio/useFlipCamera';
 
 /**
  * The guest's bottom bar, in Google Meet's three zones: where you are on the
@@ -27,7 +28,7 @@ interface GuestDockProps {
   place: Place | null;
   recording: boolean;
   mic: { on: boolean; stream: MediaStream | null; toggle: () => void };
-  camera: { on: boolean; toggle: () => void };
+  camera: { on: boolean; toggle: () => void; stream?: MediaStream | null };
   share: { on: boolean; start: () => void; stop: () => void };
   hand: { up: boolean; toggle: () => void };
   speakers: { devices: MediaDeviceInfo[]; selected: string; select: (id: string) => void; menuOpen: boolean; setMenuOpen: (v: boolean) => void };
@@ -55,14 +56,14 @@ const TABS: ReadonlyArray<{ id: GuestPanel; label: string; Icon: typeof Users }>
 /** People and Chat. `compact` is the phone version, a small row over the stage's corner (Meet's mobile call screen). */
 export function GuestPanelTabs({ panel, onPanel, peopleCount, unread, pollWaiting = false, compact = false }: Pick<GuestDockProps, 'panel' | 'onPanel' | 'peopleCount' | 'unread' | 'pollWaiting'> & { compact?: boolean }) {
   return (
-    <div role="tablist" aria-label="Studio panels" className={compact ? 'flex gap-1 rounded-full border-2 border-black bg-white p-1' : 'flex items-end gap-2'}>
+    <div role="tablist" aria-label="Studio panels" className={compact ? 'flex gap-0.5 rounded-full border-2 border-black bg-white p-0.5' : 'flex items-end gap-2'}>
       {TABS.map(({ id, label, Icon }) => {
         const on = panel === id;
         const badge = id === 'chat' && unread > 0 ? String(Math.min(unread, 9)) + (unread > 9 ? '+' : '') : id === 'interact' && pollWaiting && !on ? '1' : null;
         return (
           <button key={id} type="button" role="tab" aria-selected={on} aria-label={label} onClick={() => onPanel(id)}
             title={id === 'people' ? `People (${peopleCount})` : id === 'interact' ? (pollWaiting ? 'Polls and Q&A, a poll is open' : 'Polls and Q&A') : unread > 0 ? `Chat, ${unread} new` : 'Chat'}
-            className={`relative flex flex-col items-center gap-1 rounded-full ${FOCUS} ${compact ? `p-2 ${on ? 'bg-black text-white' : 'text-black'}` : ''}`}>
+            className={`relative flex flex-col items-center gap-1 rounded-full ${FOCUS} ${compact ? `h-11 w-11 justify-center ${on ? 'bg-black text-white' : 'text-black'}` : ''}`}>
             <span className={compact ? '' : `grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-colors ${on ? 'border-black bg-black text-white' : 'border-black/15 bg-white text-black hover:border-black'}`}>
               <Icon size={compact ? 18 : 19} aria-hidden="true" />
             </span>
@@ -75,15 +76,17 @@ export function GuestPanelTabs({ panel, onPanel, peopleCount, unread, pollWaitin
   );
 }
 
-function GuestMore({ selfHidden, onToggleSelf, onSettings, onOpenMic, onOpenCamera }: Pick<GuestDockProps, 'selfHidden' | 'onToggleSelf' | 'onSettings'> & { onOpenMic: () => void; onOpenCamera: () => void }) {
+function GuestMore({ selfHidden, onToggleSelf, onSettings, onOpenMic, onOpenCamera, flip }: Pick<GuestDockProps, 'selfHidden' | 'onToggleSelf' | 'onSettings'> & { onOpenMic: () => void; onOpenCamera: () => void; flip: { label: string; flip: () => void } | null }) {
   const [open, setOpen] = useState(false);
   const pick = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
     <DockButton label="More" icon={<MoreHorizontal size={19} />} onClick={() => setOpen((v) => !v)} pressed={open}>
       <Popover open={open} onClose={() => setOpen(false)}>
-        {/* Phones have no room for the small device arrows: their menus live here (Meet mobile's "More"). */}
-        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={pick(onOpenMic)}><Mic size={16} /> Microphone and speaker</button>
-        <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={pick(onOpenCamera)}><Video size={16} /> Camera and effects</button>
+        {/* Phones and touch screens get no small device arrows: their menus live here (Meet mobile's "More"). */}
+        <button type="button" role="menuitem" className={`${ITEM} [@media(min-width:640px)_and_(pointer:fine)]:hidden`} onClick={pick(onOpenMic)}><Mic size={16} /> Microphone and speaker</button>
+        <button type="button" role="menuitem" className={`${ITEM} [@media(min-width:640px)_and_(pointer:fine)]:hidden`} onClick={pick(onOpenCamera)}><Video size={16} /> Camera and effects</button>
+        {/* Phones with a front and a back camera: one tap to flip (FaceTime, Meet mobile). */}
+        {flip && <button type="button" role="menuitem" className={ITEM} onClick={pick(flip.flip)}><RefreshCw size={16} /> {flip.label}</button>}
         <button type="button" role="menuitem" className={ITEM} onClick={pick(onSettings)}><Settings size={16} /> Settings</button>
         <button type="button" role="menuitem" className={ITEM} onClick={pick(onToggleSelf)}>
           {selfHidden ? <Eye size={16} /> : <EyeOff size={16} />} {selfHidden ? 'Show my video to me' : 'Hide my video from me'}
@@ -112,8 +115,11 @@ export function GuestDock(p: GuestDockProps) {
   const canShare = useCanShareScreen();
   const [reacting, setReacting] = useState(false);
   const [camMenu, setCamMenu] = useState(false);
+  // Not while recording: a take never changes camera halfway (same rule as the camera list).
+  const flipper = useFlipCamera(p.camera.stream ?? null);
+  const flip = p.camera.on && !p.recording ? flipper : null;
   return (
-    <footer className="relative z-20 flex items-end justify-center gap-3 px-2 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-5 sm:pb-4">
+    <footer className="relative z-20 flex items-end justify-center gap-3 pb-[max(env(safe-area-inset-bottom),12px)] pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] pt-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:pb-4 sm:pl-[max(env(safe-area-inset-left),20px)] sm:pr-[max(env(safe-area-inset-right),20px)] [@media(max-height:480px)]:pb-[max(env(safe-area-inset-bottom),6px)] [@media(max-height:480px)]:pt-1">
       <div className="hidden min-w-0 items-center gap-3 self-center lg:flex">
         <PlaceChip place={p.place} />
         <Signal quality={p.connection.quality} state={p.connection.state} rtt={p.connection.rtt} loss={p.connection.loss} />
@@ -134,7 +140,7 @@ export function GuestDock(p: GuestDockProps) {
           <EmojiReactionPicker isOpen={reacting} onClose={() => setReacting(false)} onSelectEmoji={p.onReact} />
         </DockButton>
         <GuestMore selfHidden={p.selfHidden} onToggleSelf={p.onToggleSelf} onSettings={p.onSettings}
-          onOpenMic={() => p.speakers.setMenuOpen(true)} onOpenCamera={() => setCamMenu(true)} />
+          onOpenMic={() => p.speakers.setMenuOpen(true)} onOpenCamera={() => setCamMenu(true)} flip={flip} />
         {/* People and Chat sit in the bar itself (Zoom, Meet's bar), never in a screen corner where other UI can cover them. */}
         <span className="hidden sm:contents">
           <GuestPanelTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} pollWaiting={p.pollWaiting} />

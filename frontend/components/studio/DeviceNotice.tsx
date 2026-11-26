@@ -2,7 +2,8 @@
 
 import { Mic, Video, X } from 'lucide-react';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
-import { BTN_PRIMARY_SM, FOCUS } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, FOCUS, TAP } from '@/components/tape/ui';
+import { wasHiddenWithin } from '@/hooks/useCameraResume';
 
 /**
  * Your camera or mic stopped mid-call, or could not start (hooks/useLocalDevices.ts).
@@ -29,18 +30,20 @@ export function DeviceNotice() {
   if (!deviceNotice) return null;
   const copy = COPY[deviceNotice.device];
   const Icon = deviceNotice.device === 'camera' ? Video : Mic;
+  // iOS stops the camera while the tab is in the background (another app, the lock screen): say so, and the fix is one tap.
+  const background = deviceNotice.reason === 'lost' && wasHiddenWithin(30_000);
   return (
     <div role="alert" className="fixed left-1/2 top-[7.5rem] z-50 flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-[16px] border-2 border-black bg-white px-4 py-3 text-[14px] text-black shadow-[0_4px_0_0_#000]">
       <Icon className="h-4 w-4 shrink-0 text-[#C42A14]" aria-hidden="true" />
-      <p className="flex-1">{deviceNotice.reason === 'lost' ? copy.lost : copy.blocked}</p>
+      <p className="flex-1">{background ? `Your ${deviceNotice.device === 'camera' ? 'camera' : 'mic'} stopped while Cue was in the background.` : deviceNotice.reason === 'lost' ? copy.lost : copy.blocked}</p>
       <button
         type="button"
         onClick={() => retryDevice(deviceNotice.device)}
-        className={`${BTN_PRIMARY_SM} shrink-0 !px-3.5 !py-1 !text-[13px]`}
+        className={`${BTN_PRIMARY_SM} shrink-0 !px-3.5 !py-1 !text-[13px] ${TAP}`}
       >
-        {deviceNotice.reason === 'lost' ? copy.action : 'Try again'}
+        {background ? `Tap to resume ${deviceNotice.device === 'camera' ? 'camera' : 'mic'}` : deviceNotice.reason === 'lost' ? copy.action : 'Try again'}
       </button>
-      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className={`shrink-0 rounded-full p-1 text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}>
+      <button type="button" onClick={dismissDeviceNotice} aria-label="Dismiss" className={`grid shrink-0 place-items-center rounded-full p-1 text-[#4A4E55] ${TAP} hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}>
         <X className="h-4 w-4" />
       </button>
     </div>

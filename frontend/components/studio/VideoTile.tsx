@@ -145,7 +145,7 @@ export function VideoTile({
           podcasters want to "watch levels for you and your guests"). docs/redesign/STUDIO_RESEARCH.md */}
       <div className={`absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full sm:bottom-3 sm:left-3 bg-black/75 py-1 pr-3 backdrop-blur-sm transition-opacity ${
         !isScreenShareTile && !participant.isMicOn ? 'pl-1' : 'pl-3'
-      } ${isScreenShareTile ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'}`}>
+      } ${isScreenShareTile ? 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100' : 'opacity-100'}`}>
         {!isScreenShareTile && !participant.isMicOn && (
           <span className="grid h-6 w-6 place-items-center rounded-full bg-[#FF3B1F] text-white" role="img" aria-label="Muted" title="Muted"><MicOff className="h-3.5 w-3.5" /></span>
         )}

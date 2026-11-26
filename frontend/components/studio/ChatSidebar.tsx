@@ -459,7 +459,7 @@ export default function ChatSidebar({
       open={isOpen}
       onClose={onClose}
       side="right"
-      width="w-full sm:w-[380px] sm:max-w-[380px]"
+      width="sm:w-[380px] sm:max-w-[380px]"
       docked
       header={
         <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
@@ -742,7 +742,7 @@ export default function ChatSidebar({
                 onKeyPress={handleKeyPress}
                 placeholder="Message the studio"
                 aria-label="Message the studio"
-                className="flex-1 bg-transparent text-black outline-none placeholder:text-[#4A4E55]"
+                className="min-w-0 flex-1 bg-transparent text-[15px] text-black outline-none placeholder:text-[#4A4E55] [@media(pointer:coarse)]:text-[16px]"
                 style={{ fontSize: '16px' }}
               />
 
@@ -751,7 +751,7 @@ export default function ChatSidebar({
                 onClick={() => handleSendMessage()}
                 disabled={!inputValue.trim()}
                 aria-label="Send"
-                className={`grid h-9 w-9 place-items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${
+                className={`grid h-9 w-9 place-items-center rounded-full transition-colors [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${
                   inputValue.trim() ? 'bg-black text-white' : 'bg-[#F6F7F8] text-black/30 cursor-not-allowed'
                 }`}
               >

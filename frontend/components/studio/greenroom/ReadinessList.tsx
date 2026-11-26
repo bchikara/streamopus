@@ -81,6 +81,8 @@ export interface ReadinessProps {
   headphones: boolean | null;
   onHeadphones: (on: boolean) => void;
   uplink: UplinkCheck;
+  /** Phones with a front and a back camera: one tap to the other one. */
+  flip?: { label: string; onFlip: () => void } | null;
   /** Is the computer's sound running (hooks/useAudioClock)? */
   sound?: { state: AudioClockState; checking: boolean; recheck: () => void };
 }
@@ -144,7 +146,7 @@ export function ReadinessList(p: ReadinessProps) {
   return (
     <ul className="divide-y divide-black/10 rounded-[18px] border-[1.5px] border-black bg-white" aria-label="Your setup">
       {p.cameraOn
-        ? <Row tone="ok" title={<Picker label="Camera" value={p.selectedCamera} devices={p.cameras} onChange={p.onCamera} />} />
+        ? <Row tone="ok" title={<Picker label="Camera" value={p.selectedCamera} devices={p.cameras} onChange={p.onCamera} />} action={p.flip ? <button type="button" className={BTN} onClick={p.flip.onFlip}>{p.flip.label}</button> : undefined} />
         : <Row tone="off" title={<span className="font-medium">Camera is off</span>} note="You will join with your voice only." />}
       {p.sound?.state === 'stalled' && <SoundPausedRow sound={p.sound} />}
       <MicRow {...p} />

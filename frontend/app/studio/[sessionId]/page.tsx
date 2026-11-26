@@ -150,7 +150,7 @@ export default function StudioPage({ params }: StudioPageProps) {
 
   if (access === 'denied') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white px-4 text-center text-black">
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 text-center text-black">
         <div className="max-w-sm">
           <h1 className="mb-2 font-tape-display text-[28px] font-semibold tracking-tight text-black">You are not on this session yet</h1>
           <p className="text-[15px] text-[#4A4E55]">Open the join link the host sent you to get a seat.</p>
@@ -161,7 +161,7 @@ export default function StudioPage({ params }: StudioPageProps) {
 
   if (access === 'failed' && failure) {
     return (
-      <div className={`${tapeFontVars} flex min-h-screen items-center justify-center bg-white px-4 font-tape text-black`}>
+      <div className={`${tapeFontVars} flex min-h-dvh items-center justify-center bg-white px-4 font-tape text-black`}>
         <div className="w-full max-w-md">
           <h1 className="mb-4 font-tape-display text-[28px] font-semibold tracking-tight">Can’t open the studio right now</h1>
           <LoadFailed error={failure} what="this session" onRetry={() => setRound((n) => n + 1)} />

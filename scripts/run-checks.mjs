@@ -123,6 +123,8 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/prompter-sync.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/tile-photo.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/attendee-controls.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/mobile/__checks__/mobile-helpers.check.mjs']],
+  ['frontend', 'node', ['lib/mobile/__checks__/phone-layout.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/take-stitch.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/take-stitch-4k60.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/take-gaps.check.ts']],

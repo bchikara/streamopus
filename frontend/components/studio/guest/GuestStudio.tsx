@@ -21,6 +21,7 @@ import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
+import { StudioPhoneCare } from '@/components/studio/ResumeCamera';
 import { SoundPausedNotice } from '@/components/studio/SoundPausedNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
@@ -70,7 +71,7 @@ export function GuestStudio({ sessionId }: { sessionId: string }) {
 
 function JoinFailed({ message }: { message: string }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-6 font-tape text-black">
+    <div className="flex min-h-dvh items-center justify-center bg-white px-6 font-tape text-black">
       <div role="alert" className={`w-full max-w-md p-8 text-center ${DIALOG}`}>
         <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[#FFF1EE]"><AlertTriangle className="h-6 w-6 text-[#C42A14]" aria-hidden="true" /></div>
         <p className="mb-1 text-[17px] font-semibold">Couldn&apos;t join the studio</p>
@@ -123,14 +124,14 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
       <RecordCountdown />
       <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} durationMs={s.recordingDuration} place={r.backstage.place} />
       <RehearsalBar rehearsal={attendee.rehearsal} role="guest" />
-      <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
+      <div className="relative z-10 flex min-h-0 flex-1 gap-3 pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] sm:pl-[max(env(safe-area-inset-left),20px)] sm:pr-[max(env(safe-area-inset-right),20px)]">
         <GuestStage session={s} room={r} sessionId={sessionId} />
         <GuestPanels session={s} room={r} sessionId={sessionId} />
       </div>
       <GuestDock
         sessionId={sessionId} socket={s.socket} place={r.backstage.place} recording={r.recorded}
         mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: r.rules.toggleMic }}
-        camera={{ on: s.isCameraOn, toggle: s.toggleCamera }}
+        camera={{ on: s.isCameraOn, toggle: s.toggleCamera, stream: s.localStream }}
         share={{ on: s.contextIsScreenSharing, start: () => void r.rules.startScreenShare(), stop: r.share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
         speakers={r.speakers} onReact={s.sendReaction}
@@ -234,6 +235,7 @@ function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; r
     <>
       <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
       <DeviceNotice />
+      <StudioPhoneCare stream={s.localStream} cameraOn={s.isCameraOn} />
       <SoundPausedNotice />
       <TalkbackChip me={r.myId} participants={s.participants} />
       <CueCardLayer cue={cue} />

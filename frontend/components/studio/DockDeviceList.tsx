@@ -12,7 +12,7 @@ import { logger } from '@/lib/logger';
  */
 
 const HEAD = 'px-4 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-wide text-[#6B6F76]';
-const ITEM = 'flex w-full items-center gap-3 px-4 py-2 text-left text-[14px] hover:bg-[#F6F7F8] disabled:cursor-not-allowed disabled:opacity-50';
+const ITEM = 'flex w-full items-center gap-3 px-4 py-2 text-left text-[14px] hover:bg-[#F6F7F8] disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-11';
 
 export function Radio({ on }: { on: boolean }) {
   return <span className={`h-2.5 w-2.5 shrink-0 rounded-full border-[1.5px] border-black ${on ? 'bg-[#C7F000]' : ''}`} />;
