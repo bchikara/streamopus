@@ -1,0 +1,150 @@
+import mongoose, { Schema, Document } from 'mongoose';
+import { env } from '../config/env';
+
+/**
+ * Podcast hosting (services/podcast/): a show's public RSS feed, its
+ * episodes (audio copied to a stable storage key at publish time, so
+ * deleting the export never breaks the feed) and the download counts.
+ *
+ * `slug` is the random public id in every feed and enclosure address; the
+ * database id is never shown outside the owner's own calls. `guid` is the
+ * Podcasting 2.0 podcast:guid, fixed at creation so it survives a move.
+ */
+
+export const PODCAST_TYPES = ['episodic', 'serial'] as const;
+export type PodcastType = (typeof PODCAST_TYPES)[number];
+
+export interface IPodcast extends Document {
+  userId: mongoose.Types.ObjectId;
+  slug: string;
+  guid: string;
+  title: string;
+  author: string;
+  description: string;
+  /** Storage key of the cover (JPG or PNG, square, 1400 to 3000 px). */
+  coverKey?: string;
+  coverType?: string;
+  coverSize?: number;
+  category: string;
+  subcategory?: string;
+  language: string;
+  explicit: boolean;
+  ownerName?: string;
+  /** Only ever written into the feed's itunes:owner (Apple sends the verification code there); never in any other answer to the public. */
+  ownerEmail?: string;
+  type: PodcastType;
+  website?: string;
+  /** podcast:locked: other hosts may not import this feed without the owner. */
+  locked: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const PodcastSchema = new Schema<IPodcast>({
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  slug: { type: String, required: true, unique: true },
+  guid: { type: String, required: true },
+  title: { type: String, required: true, maxlength: 255 },
+  author: { type: String, default: '', maxlength: 255 },
+  description: { type: String, default: '', maxlength: 4000 },
+  coverKey: { type: String },
+  coverType: { type: String },
+  coverSize: { type: Number },
+  category: { type: String, default: '' },
+  subcategory: { type: String },
+  language: { type: String, default: 'en' },
+  explicit: { type: Boolean, default: false },
+  ownerName: { type: String, maxlength: 255 },
+  ownerEmail: { type: String, maxlength: 320 },
+  type: { type: String, enum: PODCAST_TYPES, default: 'episodic' },
+  website: { type: String, maxlength: 2000 },
+  locked: { type: Boolean, default: true },
+}, { timestamps: true });
+
+export const EPISODE_STATUSES = ['draft', 'scheduled', 'published'] as const;
+export type EpisodeStatus = (typeof EPISODE_STATUSES)[number];
+export type EpisodeMediaState = 'preparing' | 'ready' | 'error';
+
+export interface IEpisodeChapter { start: number; title: string }
+
+export interface IPodcastEpisode extends Document {
+  podcastId: mongoose.Types.ObjectId;
+  userId: mongoose.Types.ObjectId;
+  guid: string;
+  title: string;
+  /** Show notes: plain text, or simple HTML kept to a short list of tags (services/podcast/showNotes.ts). */
+  notes: string;
+  season?: number;
+  episode?: number;
+  explicit?: boolean;
+  status: EpisodeStatus;
+  /** When a scheduled episode goes out; when a published one went out. */
+  publishAt?: Date;
+  publishedAt?: Date;
+  source: { kind: 'export' | 'take'; id: mongoose.Types.ObjectId };
+  media: { state: EpisodeMediaState; key?: string; type?: string; sizeBytes?: number; durationSec?: number; error?: string };
+  chapters: IEpisodeChapter[];
+  transcript?: { srtKey?: string; vttKey?: string; language?: string };
+  /** Counted downloads (services/podcast/downloads.ts); kept while the episode exists. */
+  downloads: number;
+  jobId?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const EpisodeSchema = new Schema<IPodcastEpisode>({
+  podcastId: { type: Schema.Types.ObjectId, ref: 'Podcast', required: true, index: true },
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  guid: { type: String, required: true, unique: true },
+  title: { type: String, required: true, maxlength: 255 },
+  notes: { type: String, default: '', maxlength: 20000 },
+  season: { type: Number, min: 1 },
+  episode: { type: Number, min: 1 },
+  explicit: { type: Boolean },
+  status: { type: String, enum: EPISODE_STATUSES, default: 'draft' },
+  publishAt: { type: Date },
+  publishedAt: { type: Date },
+  source: {
+    kind: { type: String, enum: ['export', 'take'], required: true },
+    id: { type: Schema.Types.ObjectId, required: true },
+  },
+  media: {
+    state: { type: String, enum: ['preparing', 'ready', 'error'], default: 'preparing' },
+    key: { type: String },
+    type: { type: String },
+    sizeBytes: { type: Number },
+    durationSec: { type: Number },
+    error: { type: String },
+  },
+  chapters: { type: [{ _id: false, start: Number, title: String }], default: [] },
+  transcript: { srtKey: String, vttKey: String, language: String },
+  downloads: { type: Number, default: 0 },
+  jobId: { type: String },
+}, { timestamps: true });
+
+EpisodeSchema.index({ podcastId: 1, status: 1, publishAt: -1 });
+
+/**
+ * One counted download: who (a salted hash of address and browser, never the
+ * address itself) fetched which episode, kept only for the dedupe window and
+ * the stats chart, then removed by the database (TTL, PODCAST_STATS_DAYS).
+ */
+export interface IPodcastDownload extends Document {
+  episodeId: mongoose.Types.ObjectId;
+  podcastId: mongoose.Types.ObjectId;
+  visitor: string;
+  at: Date;
+}
+
+const DownloadSchema = new Schema<IPodcastDownload>({
+  episodeId: { type: Schema.Types.ObjectId, required: true },
+  podcastId: { type: Schema.Types.ObjectId, required: true, index: true },
+  visitor: { type: String, required: true },
+  at: { type: Date, required: true, default: () => new Date() },
+});
+DownloadSchema.index({ episodeId: 1, visitor: 1, at: -1 });
+DownloadSchema.index({ at: 1 }, { expireAfterSeconds: env.PODCAST_STATS_DAYS * 86400 });
+
+export const Podcast = mongoose.model<IPodcast>('Podcast', PodcastSchema);
+export const PodcastEpisode = mongoose.model<IPodcastEpisode>('PodcastEpisode', EpisodeSchema);
+export const PodcastDownload = mongoose.model<IPodcastDownload>('PodcastDownload', DownloadSchema);

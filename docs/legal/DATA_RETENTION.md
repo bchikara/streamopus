@@ -24,6 +24,10 @@
 | Live device reports and upload progress shown backstage | Not stored: relayed live to the host and producers only | `socket/handlers/stageHandlers.ts` |
 | Private talks and push-to-talk state | Up to 6 hours in Redis, ended when either side leaves | `services/talkStore.ts` (`TALK_TTL_SECONDS`) |
 | Recording consent records | See "Recording consent" below | `models/Consent.ts`, `services/recordingConsent.ts` |
+| Hosted podcasts (show details, cover art, episode audio, chapters, transcripts) | Until the owner deletes the episode or podcast, or their account; the public feed stops answering at once | `services/podcast/podcastStore.ts` (`deleteEpisode`, `deletePodcast`, `deleteUserPodcasts` from `services/accountDeletion.ts`) |
+| Podcast owner email | Until the owner changes it or deletes the podcast. Published only in the feed's `itunes:owner` and `podcast:locked` (the address Apple and Spotify send verification codes to), never in any other public answer | `models/Podcast.ts` |
+| Podcast download rows (per counted download: episode, time, and a salted SHA-256 hash of the listener's IP address and user agent, cut to 32 hex characters; the address itself is never stored) | **30 days** (`PODCAST_STATS_DAYS`), then removed by the database; used only for the 24-hour dedupe and the 30-day downloads chart | TTL index, `models/Podcast.ts` (`PodcastDownload`); salt `PODCAST_STATS_SALT` (falls back to `JWT_SECRET`) |
+| Podcast download totals (a number per episode, no listener data) | As long as the episode exists | `models/Podcast.ts` (`PodcastEpisode.downloads`) |
 | In-app notifications | **90 days**, then removed by the database | TTL index, `models/Notification.ts` (`NOTIFICATION_TTL_SECONDS`) |
 | Data export download links | **7 days** (signed links expire) | `services/accountExport.ts` (`LINK_SECONDS`) |
 | Unfinished uploads of added files (resumable) | Aborted **7 days** after their last activity | Hourly `cleanupStaleUploads` in `services/r2Service.ts`, `services/multipartResume/resumable.ts` (`RESUME_DAYS`) |
