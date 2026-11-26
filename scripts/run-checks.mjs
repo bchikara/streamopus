@@ -145,6 +145,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-adjust.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/setup-assets.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-detection.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/clip-av-score.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/avSignals/__checks__/av-signals.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/chapters.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/clip-marks.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/edit-library.check.ts']],

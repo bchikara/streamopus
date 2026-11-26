@@ -12,7 +12,9 @@ import { AudiogramFromMoment, AudiogramStart } from './MomentAudiogram';
  * Moments Cue found in this session, as a queue you clear (Linear's inbox,
  * not a gallery). Keep sends a moment to be cut; Skip hides it and can be
  * undone. Ranked by Cue's pick, but no score is shown: users don't trust
- * virality numbers (research need 4).
+ * virality numbers (research need 4). The reasons are shown instead, as
+ * small plain pills ("laughter", "lively exchange"), like Opus Clip's "why
+ * this clip": something a person can check by watching.
  *
  * Preview opens a moment in place: watch it, move its start and end, place
  * the crop, then Keep (clips/ClipReview). Nothing is cut before Keep.
@@ -68,6 +70,12 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
                 <span className="min-w-0">
                   <span className="block font-medium">{m.kind === 'audiogram' && <span className="mr-2 rounded-full bg-[#F6F7F8] px-2 py-0.5 align-middle text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">Audiogram</span>}{m.title}</span>
                   <span className="text-[14px] text-[#6B6F76]">Take {takeNo(m.takeId)} · {clock(at.startSec)} to {clock(at.endSec)} · {Math.round(at.endSec - at.startSec)} sec</span>
+                  {m.reasons?.length ? (
+                    <span className="mt-1.5 flex flex-wrap gap-1.5" data-testid="moment-reasons">
+                      <span className="sr-only">Picked for</span>
+                      {m.reasons.slice(0, 4).map((r) => <span key={r} className="rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">{r}</span>)}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="flex flex-wrap items-center gap-2">
                   {m.status !== 'discarded' && <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : m.id)} className={BTN_SECONDARY}>{open ? 'Close preview' : 'Preview'}</button>}

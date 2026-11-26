@@ -1,6 +1,8 @@
 import type { ITranscriptWord } from '../models/Transcript';
 import type { IClipSignals } from '../models/Clip';
 import { coversMark, markHit, windowAroundMark } from './clipMarkHints';
+import type { AvEvent } from '../utils/avEvents';
+import { avHit, DEFAULT_AV_WEIGHTS, reasonsFor, type AvWeights } from '../utils/clipAvScore';
 
 /**
  * Transcript-based clip candidate detection.
@@ -18,8 +20,14 @@ import { coversMark, markHit, windowAroundMark } from './clipMarkHints';
  * are keyed by (recording, window, version), and a bump would list every old
  * suggestion twice after a re-run.
  *
- * Pure functions over word timestamps — no I/O, no DB, no ffmpeg — so the
- * scoring can be exercised directly.
+ * Sound and picture moments (laughter, loud moments, talking over each other,
+ * movement; services/avSignals) lift a window the same way, up to 30 points,
+ * and every candidate carries the reasons it was picked (utils/clipAvScore).
+ * With no such moments the scores are exactly what they were before, so
+ * DETECTOR_VERSION stays for the same reason as with marks.
+ *
+ * Pure functions over word timestamps and precomputed moments — no I/O, no
+ * DB, no ffmpeg — so the scoring can be exercised directly.
  */
 
 /** Bump when scoring changes so existing rows stay attributable + re-scorable. */
@@ -70,6 +78,21 @@ export interface ClipCandidate {
   hostMarked: boolean;
   /** That mark, seconds from the start of the take. */
   markSec?: number;
+  /** Why it was picked, strongest first ("laughter", "loud moment", "strong opening line"). */
+  reasons: string[];
+}
+
+/** Sound and picture moments of the take, and what each kind is worth. */
+export interface AvInput {
+  events: AvEvent[];
+  weights?: AvWeights;
+}
+
+/** What every window of one take is scored against. */
+interface ScanContext {
+  baselineWpm: number;
+  marks: number[];
+  av?: AvInput;
 }
 
 /** Words fully inside [start, end). */
@@ -172,10 +195,10 @@ function candidateFor(
   words: ITranscriptWord[],
   start: number,
   end: number,
-  baselineWpm: number,
-  marks: number[],
+  ctx: ScanContext,
   minWords = MIN_WORDS,
 ): ClipCandidate | null {
+  const { baselineWpm, marks } = ctx;
   const snapped = snapToWords(words, start, end, minWords);
   if (!snapped) return null;
   const durationSec = snapped.endSec - snapped.startSec;
@@ -184,6 +207,7 @@ function candidateFor(
   const text = joinText(snapped.words);
   const windowWpm = (snapped.words.length / durationSec) * 60;
   const hit = markHit(snapped.startSec, snapped.endSec, marks);
+  const av = ctx.av?.events.length ? avHit(snapped.startSec, snapped.endSec, ctx.av.events, ctx.av.weights ?? DEFAULT_AV_WEIGHTS) : null;
   const signals: IClipSignals = {
     paceRatio: baselineWpm > 0 ? windowWpm / baselineWpm : 1,
     hookCount: countHooks(text.toLowerCase()),
@@ -191,6 +215,7 @@ function candidateFor(
     meanConfidence: meanConfidence(snapped.words),
     durationSec: Number(durationSec.toFixed(3)),
     ...(hit.boost ? { markBoost: hit.boost } : {}),
+    ...(av?.boost ? { avBoost: av.boost, av: av.parts } : {}),
   };
   return {
     // NOT rounded: these must stay exactly on the word boundaries snapped
@@ -201,10 +226,11 @@ function candidateFor(
     endSec: snapped.endSec,
     transcript: text,
     title: deriveTitle(text),
-    score: Math.min(100, scoreWindow(signals, baselineWpm, windowWpm) + hit.boost),
+    score: Math.min(100, scoreWindow(signals, baselineWpm, windowWpm) + hit.boost + (av?.boost ?? 0)),
     signals,
     hostMarked: hit.marked,
     ...(hit.markSec !== undefined ? { markSec: hit.markSec } : {}),
+    reasons: reasonsFor(signals, hit.marked),
   };
 }
 
@@ -254,13 +280,13 @@ function suppress(candidates: ClipCandidate[], limit: number): ClipCandidate[] {
  * cut around it; unmarked windows over the same moment make way for it, and
  * when the list is full the weakest unmarked window is the one dropped.
  */
-function addMarked(kept: ClipCandidate[], words: ITranscriptWord[], baselineWpm: number, marks: number[], limit: number): ClipCandidate[] {
+function addMarked(kept: ClipCandidate[], words: ITranscriptWord[], ctx: ScanContext, limit: number): ClipCandidate[] {
   let out = [...kept];
-  for (const m of marks) {
+  for (const m of ctx.marks) {
     if (out.some((c) => c.hostMarked && coversMark(c.startSec, c.endSec, m))) continue;
     const around = windowAroundMark(words, m, MIN_CLIP_SEC, MAX_CLIP_SEC);
     // The small margin keeps the first and last word inside (windows are start-inclusive, end-inclusive by word).
-    const made = around && candidateFor(words, around.startSec - 0.001, around.endSec + 0.001, baselineWpm, [m], MIN_WORDS_MARKED);
+    const made = around && candidateFor(words, around.startSec - 0.001, around.endSec + 0.001, { ...ctx, marks: [m] }, MIN_WORDS_MARKED);
     if (!made || !made.hostMarked) continue;
     if (out.some((c) => c.hostMarked && overlapFraction(c, made) > MAX_OVERLAP)) continue;
     out = out.filter((c) => c.hostMarked || overlapFraction(c, made) <= MAX_OVERLAP);
@@ -277,27 +303,29 @@ function addMarked(kept: ClipCandidate[], words: ITranscriptWord[], baselineWpm:
  * @param duration  full recording length in seconds
  * @param limit     max candidates to return, best first
  * @param marks     moments the host marked while recording, seconds from the start
+ * @param av        sound and picture moments of the take (services/avSignals), when known
  */
 export function detectClips(
   words: ITranscriptWord[],
   duration: number,
   limit = 10,
   marks: number[] = [],
+  av?: AvInput,
 ): ClipCandidate[] {
   if (words.length === 0 || duration < MIN_CLIP_SEC) return [];
 
   const hints = [...new Set(marks.filter((m) => Number.isFinite(m) && m >= 0 && m <= duration))].sort((a, b) => a - b);
-  const baselineWpm = medianWpm(words, duration);
+  const ctx: ScanContext = { baselineWpm: medianWpm(words, duration), marks: hints, ...(av ? { av } : {}) };
   const candidates: ClipCandidate[] = [];
 
   for (const target of TARGET_LENGTHS_SEC) {
     if (target > duration) continue;
     for (let start = 0; start + target <= duration; start += STRIDE_SEC) {
-      const c = candidateFor(words, start, start + target, baselineWpm, hints);
+      const c = candidateFor(words, start, start + target, ctx);
       if (c) candidates.push(c);
     }
   }
 
   const kept = suppress(candidates, limit);
-  return hints.length ? addMarked(kept, words, baselineWpm, hints, limit) : kept;
+  return hints.length ? addMarked(kept, words, ctx, limit) : kept;
 }

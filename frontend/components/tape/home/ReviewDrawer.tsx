@@ -33,6 +33,8 @@ interface Moment {
   /** From the server once known: false when a chosen shape is missing or cut before the last change. */
   upToDate?: boolean;
   signals?: { questionCount?: number; hookCount?: number; paceRatio?: number };
+  /** Why the detector picked it, strongest first ("laughter", "loud moment", "strong opening line"); absent on older suggestions. */
+  reasons?: string[];
 }
 
 /** The start and end the clip will be made with: the person's own when set. */
@@ -48,12 +50,21 @@ const canMake = (m: Moment) => m.status === 'suggested' || m.status === 'error' 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
+/** "a, b and c" */
+const listed = (bits: string[]) => (bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0]);
+
+/**
+ * The reasons the server gives (sound and picture moments such as laughter or a
+ * lively exchange, then what was said), in one calm line like Opus Clip's
+ * "why this clip". Older suggestions without them fall back to the signals.
+ */
 function why(m: Moment): string {
+  if (m.reasons?.length) return `Picked for ${listed(m.reasons.slice(0, 4))}.`;
   const bits: string[] = [];
   if ((m.signals?.questionCount ?? 0) > 0) bits.push(`${m.signals!.questionCount} question${m.signals!.questionCount === 1 ? '' : 's'}`);
   if ((m.signals?.hookCount ?? 0) > 0) bits.push('a strong opening line');
   if ((m.signals?.paceRatio ?? 0) > 1.1) bits.push('lively delivery');
-  return bits.length ? `Picked for ${bits.join(', ')}.` : 'Picked as a complete thought that stands on its own.';
+  return bits.length ? `Picked for ${listed(bits)}.` : 'Picked as a complete thought that stands on its own.';
 }
 
 export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: string | null; title: string; onClose: () => void; onDone: (remaining: number) => void }) {
@@ -183,7 +194,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                       <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-black">{m.score}</span>
                     </div>
                     <p className="mt-2 text-[16px] font-medium leading-snug">&ldquo;{m.title}&rdquo;</p>
-                    <p className="mt-1 text-[14px] text-[#4A4E55]">{why(m)}</p>
+                    <p className="mt-1 text-[14px] text-[#4A4E55]" data-testid="moment-why">{why(m)}</p>
                     {open && (
                       <div className="mt-3 rounded-[14px] bg-white p-3">
                         <ClipReview

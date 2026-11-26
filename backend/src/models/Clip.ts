@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { ASPECT_ORDER, PLATFORMS, type Target } from '../utils/platformFormats';
 import { CLIP_CAPTION_PRESETS } from '../utils/clipCaptions';
+import { AV_KINDS, type AvKind } from '../utils/avEvents';
 import { AUDIOGRAM_ASPECTS, AUDIOGRAM_WAVES, type AudiogramStyle } from '../utils/audiogram';
 
 /**
@@ -36,6 +37,10 @@ export interface IClipSignals {
   durationSec: number;
   /** Points added because the host marked a moment in or beside this window. Absent when none. */
   markBoost?: number;
+  /** Points added by sound and picture moments (laughter, loud moment, movement; capped at 30). Absent when none. */
+  avBoost?: number;
+  /** Those points per kind of moment, before the cap (utils/clipAvScore). */
+  av?: Partial<Record<AvKind, number>>;
 }
 
 /** One made file of a clip, in one shape, and what it was cut with. */
@@ -113,6 +118,8 @@ export interface IClip extends Document {
   hostMarked: boolean;
   /** That mark, seconds from the start of the take. */
   markSec?: number;
+  /** Why the detector picked it, strongest first, as shown on the card ("laughter", "loud moment"). */
+  reasons?: string[];
 
   status: ClipStatus;
 
@@ -146,6 +153,8 @@ const ClipSignalsSchema = new Schema<IClipSignals>({
   meanConfidence: { type: Number, required: true, min: 0, max: 1 },
   durationSec: { type: Number, required: true },
   markBoost: { type: Number },
+  avBoost: { type: Number },
+  av: { type: new Schema(Object.fromEntries(AV_KINDS.map((k) => [k, { type: Number }])), { _id: false }) },
 }, { _id: false });
 
 const ClipSchema = new Schema<IClip>(
@@ -190,6 +199,7 @@ const ClipSchema = new Schema<IClip>(
     signals: { type: ClipSignalsSchema, required: true },
     hostMarked: { type: Boolean, default: false },
     markSec: { type: Number },
+    reasons: { type: [String], default: undefined },
 
     status: {
       type: String,
