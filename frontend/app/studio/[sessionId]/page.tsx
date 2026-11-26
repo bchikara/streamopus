@@ -2,6 +2,7 @@
 
 import { use, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useRecording } from '@/contexts/RecordingContext';
 import { useSession } from '@/contexts/SessionContext';
@@ -9,9 +10,6 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { StudioRole } from '@/types/studio';
 
 import { StudioLoading } from '@/components/studio/StudioLoading';
-import HostView from '@/components/studio/views/HostView';
-import ProducerView from '@/components/studio/views/ProducerView';
-import GuestView from '@/components/studio/views/GuestView';
 import { GreenRoom } from '@/components/studio/greenroom/GreenRoom';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { LoadFailed } from '@/components/tape/states/LoadFailed';
@@ -21,8 +19,32 @@ import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useStudioIdentityGuard } from '@/hooks/useStudioIdentityGuard';
 import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 import { RoleChangeWatcher } from '@/components/studio/roles/RoleChangeWatcher';
+<<<<<<< HEAD
 import { MeetingStudio } from '@/components/studio/meeting/MeetingStudio';
 import { BreakoutLayer } from '@/components/studio/breakouts/BreakoutLayer';
+=======
+
+/*
+ * Each seat's studio is its own chunk: a guest no longer downloads the host's
+ * control room (scenes, Go live, the show, the whiteboard panel) and the green
+ * room opens on less code. The chunk for this person's seat is fetched while
+ * they are in the green room (preloadSeat), so Enter does not wait for it.
+ */
+const loadHost = () => import('@/components/studio/views/HostView');
+const loadProducer = () => import('@/components/studio/views/ProducerView');
+const loadGuest = () => import('@/components/studio/views/GuestView');
+const loadMeeting = () => import('@/components/studio/meeting/MeetingStudio');
+const opening = () => <StudioLoading label="Opening the studio" detail="Getting your seat ready" />;
+const HostView = dynamic(loadHost, { ssr: false, loading: opening });
+const ProducerView = dynamic(loadProducer, { ssr: false, loading: opening });
+const GuestView = dynamic(loadGuest, { ssr: false, loading: opening });
+const MeetingStudio = dynamic(() => loadMeeting().then((m) => m.MeetingStudio), { ssr: false, loading: opening });
+
+function preloadSeat(role: StudioRole, meeting: boolean): void {
+  const load = meeting ? loadMeeting : role === 'host' ? loadHost : role === 'producer' ? loadProducer : loadGuest;
+  load().catch(() => undefined);
+}
+>>>>>>> perf/studio-audit
 
 interface SessionData {
   _id: string;
@@ -122,6 +144,9 @@ export default function StudioPage({ params }: StudioPageProps) {
   useEffect(() => {
     if (access === 'signin' && !removed) router.replace(`/signin?redirect=${encodeURIComponent(`/studio/${ref}`)}`);
   }, [access, ref, router, removed]);
+
+  // Fetch this seat's studio code while the green room is up.
+  useEffect(() => { if (userRole && access === 'ok') preloadSeat(userRole, Boolean(meeting)); }, [userRole, access, meeting]);
 
   useEffect(() => {
     if (sessionId && userRole && entered && access === 'ok') startSession(sessionId);

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Focus, MonitorUp, MonitorX, SlidersHorizontal } from 'lucide-react';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import { personItems, type PersonAction, type StudioRole } from '@/lib/studio/attendeeControls';
 import { BTN_SECONDARY, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
 
@@ -25,7 +25,7 @@ interface Props {
 }
 
 function useFacts(userId: string) {
-  const { state } = useStage();
+  const state = useStageState();
   return {
     onStage: Boolean(state && (state.stage.includes(userId) || state.hostId === userId)),
     spotlit: state?.spotlight === userId,

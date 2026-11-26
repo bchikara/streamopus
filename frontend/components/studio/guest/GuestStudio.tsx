@@ -10,7 +10,7 @@ import { useBackstage } from '@/components/studio/backstage/useBackstage';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
 import { ConsentPrompt } from '@/components/studio/backstage/ConsentPrompt';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import { askedToJoin, showConsentPrompt } from '@/lib/studio/consentRules';
 import { useGuestRules } from '@/components/studio/GuestRules';
 import { StudioSettings } from '@/components/studio/modals/StudioSettings';
@@ -122,7 +122,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
       <PlaybackAudio sessionId={sessionId} role="guest" />
       {/* Same 3-2-1 as the host's, at the same moment; guests cannot cancel it. */}
       <RecordCountdown />
-      <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} durationMs={s.recordingDuration} place={r.backstage.place} />
+      <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} readDurationMs={s.readRecordingMs} place={r.backstage.place} />
       <RehearsalBar rehearsal={attendee.rehearsal} role="guest" />
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] sm:pl-[max(env(safe-area-inset-left),20px)] sm:pr-[max(env(safe-area-inset-right),20px)]">
         <GuestStage session={s} room={r} sessionId={sessionId} />
@@ -167,7 +167,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const feed = useViewerFeed({ sessionId, room: getRoom(), recording: s.isRecording });
   const viewer = useViewerToggle(feed);
   // Recording consent: asked onto the stage (still backstage), or on stage without a record (backend utils/recordingConsent.ts).
-  const { state } = useStage();
+  const state = useStageState();
   const consent = showConsentPrompt(state, r.myId) ? <ConsentPrompt sessionId={sessionId} asked={askedToJoin(state, r.myId)} /> : null;
   return (
     <section aria-label="Stage" className="relative flex min-h-0 min-w-0 flex-1 pb-2">

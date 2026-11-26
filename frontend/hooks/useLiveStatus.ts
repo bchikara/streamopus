@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 import { useSocket } from '@/contexts/SocketContext';
 import { parseLiveBody } from '@/lib/studio/liveState';
+import { playChime } from '@/lib/audio/sharedAudioContext';
 
 /**
  * Is the show really going out? Asks the server which streams LiveKit is
@@ -30,25 +31,16 @@ const DELIBERATE_STOP_MS = 30_000;
 export interface LiveStatus { live: boolean; destinations: number; failing: number; dropped: boolean; dismiss: () => void; /** Platform names (YouTube, Twitch); crew only. */ platforms: string[]; /** When the earliest live stream started (ms), when the server says. */ startedAt: number | null }
 
 function chime(): void {
-  try {
-    const ctx = new AudioContext();
-    const now = ctx.currentTime;
-    [880, 587].forEach((hz, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = hz;
-      gain.gain.setValueAtTime(0.0001, now + i * 0.22);
-      gain.gain.exponentialRampToValueAtTime(0.3, now + i * 0.22 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.22 + 0.35);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now + i * 0.22);
-      osc.stop(now + i * 0.22 + 0.4);
-    });
-    setTimeout(() => void ctx.close(), 1000);
-  } catch { /* no sound available: the banner still shows */ }
+  // No sound available: the banner still shows.
+  playChime([880, 587]);
 }
 
 type LiveState = Omit<LiveStatus, 'dismiss'>;
+
+function sameLiveState(a: LiveState, b: LiveState): boolean {
+  return a.live === b.live && a.destinations === b.destinations && a.failing === b.failing && a.dropped === b.dropped
+    && a.startedAt === b.startedAt && a.platforms.join('\n') === b.platforms.join('\n');
+}
 
 export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
   const { socket } = useSocket();
@@ -81,14 +73,18 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
     if (dropped) chime();
     wasLive.current = live;
     if (!alive()) return;
-    setState((prev) => ({
-      live,
-      destinations: active.reduce((n, x) => n + x.destinations, 0),
-      failing: active.reduce((n, x) => n + x.failing, 0),
-      dropped: dropped || (prev.dropped && !live),
-      platforms: [...new Set(active.flatMap((x) => x.platforms ?? []))],
-      startedAt: active.reduce<number | null>((min, x) => (x.startedAt && (min === null || x.startedAt < min) ? x.startedAt : min), null),
-    }));
+    setState((prev) => {
+      const next: LiveState = {
+        live,
+        destinations: active.reduce((n, x) => n + x.destinations, 0),
+        failing: active.reduce((n, x) => n + x.failing, 0),
+        dropped: dropped || (prev.dropped && !live),
+        platforms: [...new Set(active.flatMap((x) => x.platforms ?? []))],
+        startedAt: active.reduce<number | null>((min, x) => (x.startedAt && (min === null || x.startedAt < min) ? x.startedAt : min), null),
+      };
+      // The 8 s poll mostly says nothing new: keep the same object so the studio does not re-render for it.
+      return sameLiveState(prev, next) ? prev : next;
+    });
   });
 
   useEffect(() => {
@@ -123,5 +119,5 @@ export function useLiveStatus(sessionId: string, enabled: boolean): LiveStatus {
     return () => { alive = false; clearInterval(timer); window.clearTimeout(slow); };
   }, [enabled, sessionId, changedAt]);
 
-  return { ...state, dismiss: () => setState((s) => ({ ...s, dropped: false })) };
+  return useMemo(() => ({ ...state, dismiss: () => setState((s) => ({ ...s, dropped: false })) }), [state]);
 }

@@ -7,6 +7,9 @@ import {
 } from '@/lib/studio/prompterSync';
 import type { PrompterReport } from './usePrompterSync';
 
+/** How often a still prompter looks for a change, instead of every animation frame. */
+const IDLE_POLL_MS = 200;
+
 /**
  * How one teleprompter window takes part in the shared prompter:
  * - lead: the host's own. It reports where it is (at most ten times a
@@ -81,10 +84,12 @@ function useLeadReports(link: PrompterLink | undefined, l: Local, applied: RefOb
           report({ ...cur, rate: rateFor(cur.speed, live.current.size, h), cmd: applied.current ?? 0 });
         }
       }
-      raf = requestAnimationFrame(tick);
+      // Every frame while it scrolls; paused, a hand scroll is caught within IDLE_POLL_MS without a 60 fps layout read.
+      if (live.current.playing) raf = requestAnimationFrame(tick); else idle = window.setTimeout(tick, IDLE_POLL_MS);
     };
+    let idle = 0;
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(idle); };
   }, [isOpen, report, box, text, applied]);
 }
 
@@ -129,19 +134,24 @@ function useFollow(link: PrompterLink | undefined, l: Local): void {
   const { isOpen, box, text } = l;
   useEffect(() => {
     if (!follow || !isOpen || !viewRef || !serverNow) return;
-    let raf = 0; let last = performance.now(); let pos = -1;
+    let raf = 0; let idle = 0; let last = performance.now(); let pos = -1;
     const tick = (now: number) => {
       const c = box.current; const h = textHeight(text); const v = viewRef.current;
+      let settled = !v?.playing;
       if (c && h > 0 && v) {
         if (pos < 0 || Math.abs(scrollFromPos(pos, h) - c.scrollTop) > 2) pos = posFromScroll(c.scrollTop, h);
-        pos = approach(pos, targetPos(v, serverNow()), now - last);
+        const target = targetPos(v, serverNow());
+        pos = approach(pos, target, now - last);
         c.scrollTop = scrollFromPos(pos, h);
+        settled = settled && Math.abs(scrollFromPos(target, h) - c.scrollTop) < 1;
       }
       last = now;
-      raf = requestAnimationFrame(tick);
+      // The host's prompter is still and we are on its line: look again shortly instead of every frame.
+      if (settled) idle = window.setTimeout(() => { last = performance.now(); raf = requestAnimationFrame(tick); }, IDLE_POLL_MS);
+      else raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(idle); };
   }, [follow, isOpen, viewRef, serverNow, box, text]);
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, ExternalLink } from 'lucide-react';
 import type { LiveScene } from '@/lib/studio/routing';
 import { sourceKey } from '@/lib/stage/scene';
+import { watchLevel } from '@/lib/audio/levelMeter';
 
 /**
  * The last look before going live, at the top of the Go live dialog. Built
@@ -38,23 +39,13 @@ function useHearing(stream: MediaStream | null, on: boolean): { level: number; h
   useEffect(() => {
     const track = stream?.getAudioTracks()[0];
     if (!on || !track || track.readyState !== 'live') { setLevel(0); setHeard(false); return; }
-    const ctx = new AudioContext();
-    const src = ctx.createMediaStreamSource(new MediaStream([track]));
-    const an = ctx.createAnalyser();
-    an.fftSize = 512;
-    src.connect(an);
-    const buf = new Float32Array(an.fftSize);
-    const t = window.setInterval(() => {
-      an.getFloatTimeDomainData(buf);
-      let sum = 0;
-      for (const v of buf) sum += v * v;
-      const rms = Math.sqrt(sum / buf.length);
+    // The page's shared meter (lib/audio/levelMeter.ts), ~15 readings a second.
+    return watchLevel(track, (rms) => {
       const l = Math.min(1, rms * 8);
-      setLevel(l);
+      setLevel(Math.round(l * 20) / 20);
       if (l > 0.08) lastLoud.current = Date.now();
       setHeard(Date.now() - lastLoud.current < 4000);
-    }, 120);
-    return () => { window.clearInterval(t); src.disconnect(); void ctx.close(); };
+    });
   }, [stream, on]);
   return { level, heard };
 }

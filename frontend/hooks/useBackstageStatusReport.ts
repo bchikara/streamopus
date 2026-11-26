@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { GuestStatus } from '@/lib/studio/stageStore';
+import { watchLevel } from '@/lib/audio/levelMeter';
 
 /**
  * A guest's own device facts, sent once a second to the host and producers
@@ -38,28 +39,12 @@ async function outputLabel(): Promise<string> {
 /** Peak mic level since the last read, 0..1. */
 function usePeakLevel(stream: MediaStream | null): () => number {
   const peak = useRef(0);
+  const track = stream?.getAudioTracks()[0] ?? null;
   useEffect(() => {
-    const track = stream?.getAudioTracks()[0];
     if (!track) return;
-    let raf = 0;
-    let ctx: AudioContext | null = null;
-    try {
-      ctx = new AudioContext();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      ctx.createMediaStreamSource(new MediaStream([track])).connect(analyser);
-      const data = new Uint8Array(analyser.fftSize);
-      const tick = () => {
-        analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
-        peak.current = Math.max(peak.current, Math.min(1, Math.sqrt(sum / data.length) * 3.2));
-        raf = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch { /* no level, the rest of the report still goes */ }
-    return () => { cancelAnimationFrame(raf); ctx?.close().catch(() => {}); };
-  }, [stream]);
+    // The page's shared meter (~15 readings a second) instead of its own AudioContext and a 60 fps loop.
+    return watchLevel(track, (rms) => { peak.current = Math.max(peak.current, Math.min(1, rms * 3.2)); });
+  }, [track]);
   return useCallback(() => { const p = peak.current; peak.current = 0; return p; }, []);
 }
 

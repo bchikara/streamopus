@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Room } from 'livekit-client';
 import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import { clockOffset, readShow, type MomentCue, type ShowState } from '@/lib/stage/show';
 import { useMomentCue } from '@/lib/stage/useShow';
 import type { Layer } from '@/lib/stage/scene';
@@ -38,7 +38,7 @@ export interface StudioShow {
  * the same thing; nothing here touches the saved scene.
  */
 export function useStudioShow({ sessionId, room, notify }: { sessionId: string; room: Room | null; notify: (message: string) => void }): StudioShow {
-  const { state } = useStage();
+  const state = useStageState();
   const current = state && state.sessionId === sessionId ? state : null;
   const show = useMemo(() => readShow(current?.show), [current?.show]);
   const serverNow = current?.serverNow;

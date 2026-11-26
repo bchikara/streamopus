@@ -14,6 +14,7 @@ import { readPhoto } from '@/lib/studio/participantMeta';
 import { spotlightOrder } from '@/lib/studio/attendeeControls';
 import { useAnnotationFeed } from '@/components/stage/useAnnotationFeed';
 import type { AnnotState } from './annotation';
+import { streamForTrack } from '@/lib/streaming/trackStream';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -54,7 +55,8 @@ export function readMeta(metadata: string | undefined): Meta {
   } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null, show: null, talks: [], spotlight: null }; }
 }
 
-const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? new MediaStream([pub.track.mediaStreamTrack]) : null);
+// One wrapper per track (lib/streaming/trackStream.ts): ActiveSpeakersChanged refreshes this view several times a second.
+const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? streamForTrack(pub.track.mediaStreamTrack) : null);
 
 /** The host's scene sources: video by key (camera:<id>, display) and sound by key (audio:<id>, display:audio). */
 export interface SceneSourceTracks { video: Map<string, MediaStream>; audio: Map<string, MediaStream> }

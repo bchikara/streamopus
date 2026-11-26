@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useLiveStatus, type LiveStatus } from '@/hooks/useLiveStatus';
 import { useProgramRecordingOn } from '@/lib/studio/programRecordingStore';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import type { LiveScene } from '@/lib/studio/routing';
 import { sceneVisibility, type SceneVisibility, type StudioRole } from '@/lib/studio/sceneVisibility';
 
@@ -24,7 +24,7 @@ export function useStudioScenes(sessionId: string, role: StudioRole, liveScene: 
   const audioOnly = useAudioOnly();
   const [planning, setPlanning] = useState(false);
   // A rehearsal runs the show as live, so scenes matter in it (components/studio/attendee/Rehearsal.tsx).
-  const rehearsing = Boolean(useStage().state?.rehearsal?.on);
+  const rehearsing = Boolean(useStageState()?.rehearsal?.on);
   const vis = sceneVisibility({
     role,
     live: live.live,

@@ -25,10 +25,14 @@ import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { SupportChat } from '@/components/support';
 import { fetchConsent, sendConsent, type ConsentNotice } from '@/lib/studio/consent';
+<<<<<<< HEAD
 import { canPickSpeaker } from '@/lib/media/speaker';
 import { facingOf, flipTarget } from '@/lib/mobile/camera';
 import { useCameraResume } from '@/hooks/useCameraResume';
 import { ResumeCameraPrompt } from '@/components/studio/ResumeCamera';
+=======
+import { watchLevel } from '@/lib/audio/levelMeter';
+>>>>>>> perf/studio-audit
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */
@@ -57,35 +61,14 @@ function useMicLevel(stream: MediaStream | null, enabled: boolean): number {
     if (!stream || !enabled) { setLevel(0); return; }
     const track = stream.getAudioTracks()[0];
     if (!track) { setLevel(0); return; }
-    let raf = 0;
-    let ctx: AudioContext | null = null;
-    try {
-      ctx = new AudioContext();
-      const src = ctx.createMediaStreamSource(new MediaStream([track]));
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.6;
-      src.connect(analyser);
-      const data = new Uint8Array(analyser.fftSize);
-      let smoothed = 0;
-      let last = 0;
-      const tick = (now: number = performance.now()) => {
-        // RMS of the time-domain waveform = perceived loudness, then scale up
-        // (speech rarely maxes the range) and smooth so the bars feel natural.
-        analyser.getByteTimeDomainData(data);
-        let sumSq = 0;
-        for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sumSq += v * v; }
-        const rms = Math.sqrt(sumSq / data.length);
-        const lvl = Math.min(1, rms * 3.2); // boost: speaking ~0.05-0.3 rms → visible
-        smoothed = smoothed * 0.5 + lvl * 0.5;
-        // ~15 updates a second, in 5% steps: setting state every frame re-rendered
-        // the whole green room 60 times a second for as long as it was open.
-        if (now - last >= 66) { last = now; setLevel(Math.round(smoothed * 20) / 20); }
-        raf = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch { /* AudioContext unavailable — meter just stays flat */ }
-    return () => { cancelAnimationFrame(raf); ctx?.close().catch(() => {}); };
+    let smoothed = 0;
+    // The page's shared meter (lib/audio/levelMeter.ts): ~15 readings a second, in 5% steps,
+    // so the green room is not re-rendered 60 times a second for as long as it is open.
+    const stop = watchLevel(track, (rms) => {
+      smoothed = smoothed * 0.5 + Math.min(1, rms * 3.2) * 0.5;
+      setLevel(Math.round(smoothed * 20) / 20);
+    });
+    return () => { stop(); };
   }, [stream, enabled]);
   return level;
 }

@@ -2,7 +2,7 @@
 
 import { Check } from 'lucide-react';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageUploads } from '@/lib/studio/stageStore';
 import { personUploadLabel, stillUploading, UPLOAD_REPORT_FRESH_MS, type UploadReport } from '@/lib/recording/uploadProgress';
 
 /**
@@ -30,7 +30,7 @@ export function PersonUploadTag({ report, name }: { report: UploadReport | null 
 
 /** Reports recent enough to trust; someone who left mid-upload drops out after a few seconds. */
 export function useFreshUploads(): Record<string, UploadReport> {
-  const { uploads } = useStage();
+  const uploads = useStageUploads();
   const now = Date.now();
   const fresh: Record<string, UploadReport> = {};
   for (const [id, r] of Object.entries(uploads)) if (now - r.at <= UPLOAD_REPORT_FRESH_MS) fresh[id] = r;
@@ -39,7 +39,7 @@ export function useFreshUploads(): Record<string, UploadReport> {
 
 /** Names of the people in the room whose upload is still running (host and producers only receive reports). */
 export function useUploadingNames(participants: Map<string, StudioParticipant>): string[] {
-  const { uploads } = useStage();
+  const uploads = useStageUploads();
   const people = Array.from(participants.values()).flatMap((p) => {
     const r = uploads[p.userId];
     return r ? [{ name: p.userName || 'A guest', report: r, at: r.at }] : [];
