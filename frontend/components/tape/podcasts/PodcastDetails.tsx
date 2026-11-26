@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImageUp } from 'lucide-react';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD } from '../ui';
+import { BTN_DANGER_SM, BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD } from '../ui';
 import { podcastApi, type Podcast, type PodcastMeta } from '@/lib/podcast/api';
 
 /**
@@ -111,9 +111,9 @@ function DeletePodcast({ id }: { id: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2 p-4">
       {confirming
-        ? <><p className="text-[14px] text-[#4A4E55]">The feed stops working and every episode file is deleted.</p><button type="button" onClick={() => void remove()} className="rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2 text-[14px] font-semibold text-white">Delete podcast for good</button><button type="button" onClick={() => setConfirming(false)} className={BTN_SECONDARY}>Keep</button></>
+        ? <><p className="text-[14px] text-[#4A4E55]">The feed stops working and every episode file is deleted.</p><button type="button" onClick={() => void remove()} className={BTN_DANGER_SM}>Delete podcast for good</button><button type="button" onClick={() => setConfirming(false)} className={BTN_SECONDARY}>Keep</button></>
         : <button type="button" onClick={() => setConfirming(true)} className={BTN_SECONDARY}>Delete podcast</button>}
-      {error && <p role="alert" className="w-full text-[14px] text-[#B42A12]">{error}</p>}
+      {error && <p role="alert" className="w-full text-[14px] text-[#C42A14]">{error}</p>}
     </div>
   );
 }

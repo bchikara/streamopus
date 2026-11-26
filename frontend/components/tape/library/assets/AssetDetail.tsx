@@ -6,7 +6,7 @@ import { X } from 'lucide-react';
 import { assetUsage } from '@/lib/assets/api';
 import { formatBytes, KIND_LABEL, moveTargets, parseTags, PLACE_LABEL, type Asset, type Usage } from '@/lib/assets/library';
 import { assetUrl } from '@/lib/stage/assets';
-import { BTN_SECONDARY, FOCUS, INPUT } from '../../ui';
+import { BTN_DANGER_SM, BTN_SECONDARY, FOCUS, INPUT } from '../../ui';
 import type { AssetsState } from './useAssets';
 
 /**
@@ -62,7 +62,7 @@ function DeleteControl({ asset, usages, state, onGone }: { asset: Asset; usages:
       {error && <p role="alert" className="text-[#C42A14]">{error}</p>}
       <div className="flex gap-2">
         <button type="button" disabled={step === 'busy'} onClick={() => void go()} data-testid="asset-delete-yes"
-          className={`rounded-full border-[1.5px] px-3 py-1.5 font-medium disabled:opacity-50 ${inUse > 0 ? 'border-[#FF3B1F] bg-[#FF3B1F] text-white' : 'border-black bg-white'} ${FOCUS}`}>
+          className={BTN_DANGER_SM}>
           {inUse > 0 ? 'Remove anyway' : 'Delete'}
         </button>
         <button type="button" onClick={() => { setStep('idle'); setError(null); }} className={`underline ${FOCUS}`}>Keep it</button>

@@ -63,7 +63,7 @@ function AnySentence({ sentences, onPick }: { sentences: QuoteSentence[]; onPick
 /** "Rank with AI": calm one-line note while it is not set up (owner adds the key later). */
 function AiRank({ ai, recordingId, onRanked }: { ai: QuoteAi; recordingId: string; onRanked: (s: QuoteSuggestion[]) => void }) {
   const [state, setState] = useState<{ busy: boolean; note: string }>({ busy: false, note: '' });
-  if (ai.state === 'not-set-up') return <p className="text-[13px] text-[#6B6F76]" data-testid="quote-ai-off">AI ranking is not set up yet. These picks come from the transcript alone.</p>;
+  if (ai.state === 'not-set-up') return <p className="text-[13px] text-[#6B6F76]" data-testid="quote-ai-off">AI ranking is not set up on this server yet. These picks come from the transcript alone.</p>;
   const go = async () => {
     setState({ busy: true, note: '' });
     const r = await aiRank(recordingId);

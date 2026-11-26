@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Download, Film, Pencil, Trash2 } from 'lucide-react';
 import { LAYOUT_LABELS, QUOTE_SIZES, clock, deleteCard, fileLink, getCard, makeVideo, type QuoteCardView } from '@/lib/quotes/quotes';
 import { BTN_SECONDARY, FOCUS } from '../ui';
+import { useConfirm } from '@/components/cue/ConfirmDialog';
 
 /**
  * One saved quote card in the Moments tab: the card itself, its downloads
@@ -79,9 +80,10 @@ interface Props { card: QuoteCardView; takeNo: number; onCard: (c: QuoteCardView
 
 export function QuoteCardRow({ card, takeNo, onCard, onEdit, onDeleted }: Props) {
   const [note, setNote] = useState('');
+  const { confirm, dialog } = useConfirm();
   useVideoWatch(card, onCard);
   const remove = async () => {
-    if (!window.confirm('Delete this quote card and its files?')) return;
+    if (!await confirm({ title: 'Delete this quote card?', body: 'Its picture and video files are deleted for good.', confirmLabel: 'Delete' })) return;
     if (await deleteCard(card.id)) onDeleted(); else setNote('Could not delete it. Try again.');
   };
   const size = QUOTE_SIZES[card.style.size];
@@ -101,6 +103,7 @@ export function QuoteCardRow({ card, takeNo, onCard, onEdit, onDeleted }: Props)
           {note && <span className="text-[13px] text-[#C42A14]" role="status">{note}</span>}
         </div>
       </div>
+      {dialog}
     </li>
   );
 }
