@@ -21,6 +21,7 @@ import { LlmUsage } from '../models/LlmUsage';
 import { consentsForExport } from './recordingConsent';
 import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
+import Certificate from '../models/Certificate';
 import { logger } from '../utils/logger';
 
 /**
@@ -97,6 +98,7 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     // Registration pages for the host's shows and the people who registered (watch-link nonces and hashes left out).
     webinars: await Webinar.find({ userId: uid }).select('-sent').lean(),
     registrants: await Registrant.find({ userId: uid }).select('-nonce -tokenHash').lean(),
+    certificates: await Certificate.find({ userId: uid }).lean(),
     aiWritingUsage: await LlmUsage.find({ userId: uid }).sort({ createdAt: -1 }).lean(),
   };
 }

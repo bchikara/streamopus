@@ -5,6 +5,7 @@ import Registrant, { IRegistrant } from '../models/Registrant';
 import { Track } from '../models/Track';
 import { Export, Recording } from '../models/Project';
 import { StreamRun } from '../models/Usage';
+import Certificate from '../models/Certificate';
 import { getPresignedDownloadUrl } from './r2Service';
 import { brandOf, hostNameOf, slotOf } from './webinarService';
 import { hashWatchToken, looksLikeToken } from '../utils/watchToken';
@@ -64,6 +65,10 @@ export interface WatchView {
   start: number; end: number; timezone: string; state: WatchState;
   brand: { name: string; accent: string; logo: string };
   live: LiveView | null; replay: { expiresAt: number | null } | null; unsubscribed: boolean;
+  /** Attendance certificates are on: the page sends watch heartbeats. */
+  certificates: boolean;
+  /** This registrant's certificate code, once issued and not revoked. */
+  certificate: string | null;
 }
 
 export async function watchView(o: Opened, now = Date.now()): Promise<WatchView> {
@@ -80,6 +85,8 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
     live: state === 'live' ? await liveOf(w, session) : null,
     replay: state === 'replay' ? { expiresAt: access.expiresAt } : null,
     unsubscribed: Boolean(r.unsubscribedAt),
+    certificates: Boolean(w.certificate?.enabled),
+    certificate: (await Certificate.findOne({ webinarId: w._id, registrantId: r._id, revokedAt: { $exists: false } }).select('code').lean<{ code: string }>())?.code ?? null,
   };
 }
 

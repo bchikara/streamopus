@@ -213,6 +213,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/invite-ics.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/email-outbox.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/webinar.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/certificates.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/guest-live-view.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/recording-consent.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/retention.check.ts']],

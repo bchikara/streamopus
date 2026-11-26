@@ -3,6 +3,7 @@ import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant, { IRegistrant } from '../models/Registrant';
 import { sendToRegistrant, slotOf, whenText } from './webinarService';
 import { endedAtOf, isStreaming, replayFile } from './webinarWatch';
+import { issueDueCertificates } from './certificateService';
 import { dueReminders, liveEmailDue, reminderKey, reminderLead, replayAccess, wantsReminder } from '../utils/webinarRules';
 import { logger } from '../utils/logger';
 
@@ -90,6 +91,10 @@ export async function sendDueWebinarEmails(now = Date.now()): Promise<number> {
     sent += await reminders(w, session, now);
     sent += await liveNow(w, session, now);
     sent += await replayReady(w, session, now);
+    sent += await issueDueCertificates(w, session, now).catch((e: Error) => {
+      logger.warn('Certificates pass failed', { webinarId: String(w._id), error: e.message });
+      return 0;
+    });
   }
   return sent;
 }

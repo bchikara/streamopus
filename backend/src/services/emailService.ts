@@ -25,9 +25,9 @@ const createTransporter = () => {
  * address on a reserved test domain (example.test, *.invalid) is refused
  * before SMTP, so a test that forgot the outbox still cannot mail anyone.
  */
-export const sendEmail = async ({ to, subject, html, text, replyTo, icalEvent }: EmailOptions) => {
+export const sendEmail = async ({ to, subject, html, text, replyTo, icalEvent, attachments }: EmailOptions) => {
   if (env.EMAIL_MODE === 'outbox') {
-    const saved = writeOutbox(env.EMAIL_OUTBOX_DIR, { to, subject, html, ...(text ? { text } : {}), ...(replyTo ? { replyTo } : {}), ...(icalEvent ? { icalEvent } : {}) });
+    const saved = writeOutbox(env.EMAIL_OUTBOX_DIR, { to, subject, html, ...(text ? { text } : {}), ...(replyTo ? { replyTo } : {}), ...(icalEvent ? { icalEvent } : {}), ...(attachments?.length ? { attachments } : {}) });
     logger.debug('Email written to the outbox', { id: saved.id });
     return { success: true, messageId: saved.id };
   }
@@ -46,6 +46,7 @@ export const sendEmail = async ({ to, subject, html, text, replyTo, icalEvent }:
       ...(text ? { text } : {}),
       ...(replyTo ? { replyTo } : {}),
       ...(icalEvent ? { icalEvent } : {}),
+      ...(attachments?.length ? { attachments } : {}),
     };
 
     const info = await transporter.sendMail(mailOptions);

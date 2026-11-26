@@ -23,6 +23,12 @@ export interface IRegistrant extends Document {
   tokenHash: string;
   unsubscribedAt?: Date;
   lastWatchedAt?: Date;
+  /**
+   * Watch time for attendance certificates, kept to the minimum: seconds
+   * watched live and on the replay, and the last credited beat
+   * (services/certificateService.ts recordBeat). Deleted with the registrant.
+   */
+  watch?: { liveSec: number; replaySec: number; beatAt?: Date | null };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +47,11 @@ const RegistrantSchema = new Schema<IRegistrant>({
   tokenHash: { type: String, required: true, unique: true },
   unsubscribedAt: { type: Date },
   lastWatchedAt: { type: Date },
+  watch: {
+    liveSec: { type: Number, default: 0 },
+    replaySec: { type: Number, default: 0 },
+    beatAt: { type: Date, default: null },
+  },
 }, { timestamps: true });
 
 RegistrantSchema.index({ webinarId: 1, email: 1 }, { unique: true });
