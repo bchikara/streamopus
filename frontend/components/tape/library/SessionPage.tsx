@@ -13,6 +13,7 @@ import { BackupNote } from './BackupNote';
 import { SessionFiles } from './SessionFiles';
 import { TakeAudio, voicesOf } from './TakeAudio';
 import { SessionMoments } from './SessionMoments';
+import { QuoteCards } from './QuoteCards';
 import { SessionTranscript } from './SessionTranscript';
 import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
@@ -153,7 +154,12 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                   <TakeReview key={take.id} take={take} focus={askedComment} />
                 </>
               )}
-              {mode === 'moments' && <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} onAdd={onAddClip} />}
+              {mode === 'moments' && (
+                <>
+                  <SessionMoments clips={item.clips} takes={item.takes} onChange={onClip} onAdd={onAddClip} />
+                  <QuoteCards takes={item.takes} />
+                </>
+              )}
             </div>
           </>
         )}
