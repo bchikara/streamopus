@@ -29,7 +29,8 @@ async function tabThrough(page: Page, n: number): Promise<void> {
   for (let i = 0; i < n; i++) {
     await page.keyboard.press('Tab');
     const r = await ringOf(page);
-    if (r.tag === 'BODY' || r.tag === 'none') continue;
+    // NEXTJS-PORTAL is the dev server's own issues badge, not part of the app (absent in production).
+    if (r.tag === 'BODY' || r.tag === 'none' || r.tag === 'NEXTJS-PORTAL') continue;
     expect(r.style, `Tab stop ${i + 1} (${r.tag}) has no visible focus ring`).not.toBe('none');
     expect(r.width).toBeGreaterThanOrEqual(2);
   }
