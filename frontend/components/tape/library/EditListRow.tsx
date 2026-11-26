@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { AlertTriangle, AudioLines, Check, Copy, Download, ExternalLink, Image as ImageIcon, Loader2, MoreHorizontal, Pencil, RotateCw, Scissors, Trash2 } from 'lucide-react';
 import { downloadKind, editedAgo, exportStatus, percent, type EditListRow } from '@/lib/edit/library';
-import { FOCUS, MENU, MENU_ITEM } from '../ui';
+import { BTN_DANGER_SM, FOCUS, MENU, MENU_ITEM } from '../ui';
 import { frameUrl, length } from './data';
 import { downloadHref } from './editsData';
 
@@ -97,7 +97,7 @@ function ConfirmDelete({ row, busy, onDelete, onKeep }: { row: EditListRow; busy
   return (
     <div role="alertdialog" aria-label={`Delete ${row.name}`} className="flex flex-wrap items-center gap-2 rounded-[16px] bg-[#F6F7F8] px-4 py-3 text-[14px]" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onKeep(); }}>
       <span className="min-w-0 flex-1">Delete “{row.name}”{row.exports.ready ? ' and its exports' : ''}? The take itself stays.</span>
-      <button type="button" onClick={onDelete} disabled={busy} className={`rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-4 py-1.5 font-semibold text-white disabled:opacity-60 ${FOCUS}`}>{busy ? 'Deleting' : 'Delete'}</button>
+      <button type="button" onClick={onDelete} disabled={busy} className={BTN_DANGER_SM}>{busy ? 'Deleting' : 'Delete'}</button>
       <button ref={keep} type="button" onClick={onKeep} className={`rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 font-medium ${FOCUS}`}>Keep</button>
     </div>
   );

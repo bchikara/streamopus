@@ -18,7 +18,7 @@ import { Sparkline } from './Sparkline';
  * for a destination that really failed.
  */
 
-const TONE_TEXT = { idle: 'text-[#4A4E55]', ok: 'text-black', warn: 'text-black', fail: 'text-[#FF3B1F]' } as const;
+const TONE_TEXT = { idle: 'text-[#4A4E55]', ok: 'text-black', warn: 'text-black', fail: 'text-[#C42A14]' } as const;
 const DOT = { idle: 'bg-[#C9CDD2]', ok: 'bg-[#C7F000] ring-1 ring-black', warn: 'bg-[#F2B544]', fail: 'bg-[#FF3B1F]' } as const;
 const STATE_TONE = { connecting: 'warn', live: 'ok', reconnecting: 'warn', failed: 'fail', ended: 'idle' } as const;
 const FORMAT = { landscape: '16:9', portrait: '9:16', square: '1:1' } as const;
@@ -37,7 +37,7 @@ function DestinationRow({ d, several, onRetry, busy }: { d: DestinationHealth; s
         <p className="flex flex-wrap items-baseline gap-x-2 text-[14px]">
           <span className="font-medium">{name}</span>
           {several && <span className="text-[12px] text-[#4A4E55]">{FORMAT[d.format]}</span>}
-          <span className={`text-[13px] ${tone === 'fail' ? 'text-[#FF3B1F]' : 'text-[#4A4E55]'}`}>{STATE_LABEL[d.state]}</span>
+          <span className={`text-[13px] ${tone === 'fail' ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{STATE_LABEL[d.state]}</span>
         </p>
         {d.text && <p className="text-[13px] text-[#4A4E55]">{d.text}</p>}
         <p className="text-[12px] text-[#6B6F76]">Live {spoken(d.liveSec)}{d.reconnects ? ` · came back ${d.reconnects} time${d.reconnects === 1 ? '' : 's'}` : ''}</p>
@@ -86,7 +86,7 @@ function GuestsCard({ rows, line }: { rows: GuestRow[]; line: string }) {
           {rows.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[14px]">
               <span className="truncate">{r.name}</span>
-              <span className={`text-[13px] ${r.tone === 'fail' ? 'text-[#FF3B1F]' : 'text-[#4A4E55]'}`}>{r.label}</span>
+              <span className={`text-[13px] ${r.tone === 'fail' ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{r.label}</span>
             </li>
           ))}
         </ul>

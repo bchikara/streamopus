@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -42,7 +42,6 @@ import { SessionSkeleton } from '../states/Skeleton';
  */
 
 type Mode = SessionTab | 'review' | 'history';
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: string; onTake: (id: string) => void }) {
   if (item.takes.length < 2) return null;

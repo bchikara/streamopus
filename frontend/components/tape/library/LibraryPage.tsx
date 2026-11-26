@@ -109,8 +109,8 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
   return index;
 }
 
-// Sessions, every edit (tab=edits), or the asset library (tab=assets): one Library, three views of the work.
-// Meetings (tab=meetings): transcripts of team meetings, which keep no audio or video.
+// One Library, five views of the work: sessions, every edit (tab=edits), the asset library (tab=assets),
+// hosted podcasts (tab=podcasts) and meeting transcripts (tab=meetings, no audio or video kept).
 type LibraryTab = 'sessions' | 'edits' | 'assets' | 'podcasts' | 'meetings';
 const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', podcasts: 'Podcasts', meetings: 'Meetings' };
 
@@ -133,7 +133,7 @@ export function LibraryPage() {
     return (data?.items ?? []).filter((i) => (!show || i.showId === show) && (!needle || `${i.name} ${i.showName} ${i.people.join(' ')}`.toLowerCase().includes(needle)));
   }, [data, show, q]);
   const shows = (data?.shows ?? []).filter((s) => s.sessions > 0);
-  // Sessions, every edit (tab=edits) or the hosted podcasts (tab=podcasts): one Library, three views of the work (see EditsView for why they are not their own pages).
+  // The views are tabs of one Library, not their own pages (see EditsView for why).
   const router = useRouter();
   const pathname = usePathname();
   const asked = params.get('tab');
@@ -158,9 +158,9 @@ export function LibraryPage() {
               : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Your podcast feeds and their episodes.</p>
               : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
-          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`shrink-0 ${SEGMENTED}`}>
+          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`max-w-full shrink-0 overflow-x-auto ${SEGMENTED}`}>
             {(['sessions', 'edits', 'assets', 'podcasts', 'meetings'] as const).map((t) => (
-              <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={SEGMENT}>{TAB_LABEL[t]}</button>
+              <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={`shrink-0 ${SEGMENT}`}>{TAB_LABEL[t]}</button>
             ))}
           </div>
           {tab === 'sessions' && <div className="flex w-full items-center gap-2 sm:w-auto">

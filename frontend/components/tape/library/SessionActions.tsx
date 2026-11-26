@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { FolderInput, Loader2, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Editable } from '../home/Editable';
-import { BTN_SECONDARY, FOCUS } from '../ui';
+import { BTN_DANGER_SM, BTN_SECONDARY, FOCUS } from '../ui';
 import { useFocusScope, useFocusWhen } from '@/lib/a11y/useFocusScope';
 import { useLibrary, type SessionDetail } from './data';
 
@@ -52,7 +52,7 @@ export function DeleteSession({ item }: { item: SessionDetail }) {
       <p className="text-[15px] font-semibold">Delete “{item.name}”?</p>
       <p id="delete-session-what" className="mt-1 text-[14px] text-[#4A4E55]">{item.takes.length} take{item.takes.length === 1 ? '' : 's'} and {files} file{files === 1 ? '' : 's'} are removed for good, with transcripts and moments.</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => void remove()} disabled={busy} className={`inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2 text-[14px] font-semibold text-white disabled:opacity-60 ${FOCUS}`}>
+        <button type="button" onClick={() => void remove()} disabled={busy} className={BTN_DANGER_SM}>
           {busy && <Loader2 size={15} className="animate-spin" aria-hidden />} Delete for good
         </button>
         <button type="button" data-autofocus onClick={() => setAsking(false)} disabled={busy} className={BTN_SECONDARY}>Keep it</button>

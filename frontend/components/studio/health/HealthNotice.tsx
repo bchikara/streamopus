@@ -23,7 +23,7 @@ export function HealthNotice({ alerts, onOpen }: { alerts: ReadonlyArray<HealthA
   return (
     <div role="status" className="pointer-events-auto absolute left-1/2 top-3 z-20 flex max-w-[min(560px,calc(100%-24px))] -translate-x-1/2 items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-1.5 pl-4 pr-1.5 text-[14px] shadow-[0_3px_0_0_#000]">
       <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${fail ? 'bg-[#FF3B1F]' : 'bg-[#F2B544]'}`} />
-      <span className={`min-w-0 truncate ${fail ? 'text-[#FF3B1F]' : 'text-black'}`}>{shown.text}</span>
+      <span className={`min-w-0 truncate ${fail ? 'text-[#C42A14]' : 'text-black'}`}>{shown.text}</span>
       <button type="button" onClick={onOpen} className={`shrink-0 rounded-full px-3 py-1 text-[13px] font-medium underline-offset-2 hover:underline ${FOCUS}`}>Health</button>
       <button type="button" aria-label="Dismiss" onClick={() => setDismissed((s) => new Set([...s, keyOf(shown)]))} className={`grid h-7 w-7 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}>
         <X size={14} aria-hidden />

@@ -102,7 +102,7 @@ function LinkRow({ label, hint, url, compact, onReset }: { label: string; hint: 
           className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-50 ${copied ? 'bg-black text-white' : 'bg-[#C7F000] text-black'}`}
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? 'Copied' : 'Copy link'}
         </button>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 text-[12px] text-[#4A4E55]" aria-live="polite">

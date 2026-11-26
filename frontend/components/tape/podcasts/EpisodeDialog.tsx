@@ -41,7 +41,7 @@ function SourcePicker({ podcastId, value, onPick }: { podcastId: string; value: 
         {exports.length > 0 && <optgroup label="Audio exports">{exports.map(opt)}</optgroup>}
         {takes.length > 0 && <optgroup label="Takes">{takes.map(opt)}</optgroup>}
       </select>
-      {error && <p role="alert" className="mt-1 text-[14px] text-[#B42A12]">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-[14px] text-[#C42A14]">{error}</p>}
       {sources && exports.length === 0 && <p className="mt-1 text-[13px] text-[#4A4E55]">No audio exports yet. In the editor, Export with the Podcast (MP3) preset to bring chapters and captions along.</p>}
     </div>
   );
@@ -112,7 +112,7 @@ export function EpisodeDialog({ podcastId, episode, nextNumber, onClose, onSaved
           </div>
         </div>
         <PublishChoice mode={f.mode} at={f.at} onMode={f.setMode} onAt={f.setAt} />
-        {error && <p role="alert" className="text-[14px] text-[#B42A12]">{error}</p>}
+        {error && <p role="alert" className="text-[14px] text-[#C42A14]">{error}</p>}
       </div>
     </Modal>
   );

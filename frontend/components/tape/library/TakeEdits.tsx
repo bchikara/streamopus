@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Copy, Loader2, Scissors, Trash2, Upload } from 'lucide-react';
 import { createEdit, deleteEdit, duplicateEdit, listEdits, saveEdit, type EditSummary } from '@/lib/edit/api';
 import { Editable } from '../home/Editable';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, LIST_CARD } from '../ui';
+import { BTN_DANGER_SM, BTN_PRIMARY, BTN_SECONDARY, FOCUS, LIST_CARD } from '../ui';
 import { useFocusScope, useFocusWhen } from '@/lib/a11y/useFocusScope';
 import { length } from './data';
 import { TemplatePicker } from './TemplatePicker';
@@ -34,7 +34,7 @@ function EditRow({ edit: e, busy, onRename, onCopy, onDelete }: RowProps) {
       <li className="px-3 py-2">
         <div ref={box} role="alertdialog" aria-label={`Delete ${e.name}`} className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 flex-1">Delete “{e.name}”? The take itself stays.</span>
-          <button type="button" onClick={onDelete} disabled={busy} className={`rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 font-semibold text-white ${FOCUS}`}>Delete</button>
+          <button type="button" onClick={onDelete} disabled={busy} className={BTN_DANGER_SM}>Delete</button>
           <button type="button" data-autofocus onClick={() => setAsking(false)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 font-medium ${FOCUS}`}>Keep</button>
         </div>
       </li>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BTN_SECONDARY, CHIP, LIST_CARD } from '../ui';
+import { BTN_DANGER_SM, BTN_SECONDARY, CHIP, LIST_CARD } from '../ui';
 import { clock, megabytes, podcastApi, type Episode } from '@/lib/podcast/api';
 
 /**
@@ -16,7 +16,7 @@ function when(iso?: string): string {
 }
 
 function StatusChip({ e }: { e: Episode }) {
-  if (e.media.state === 'error') return <span className="rounded-full bg-[#FFE9E5] px-2.5 py-0.5 text-[12px] font-medium text-[#B42A12]">Failed</span>;
+  if (e.media.state === 'error') return <span className="rounded-full bg-[#FFE9E5] px-2.5 py-0.5 text-[12px] font-medium text-[#C42A14]">Failed</span>;
   if (e.media.state === 'preparing') return <span className={CHIP}>Preparing sound</span>;
   if (e.live) return <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[12px] font-medium text-black">Live</span>;
   if (e.status === 'scheduled') return <span className={CHIP}>Scheduled {when(e.publishAt)}</span>;
@@ -42,15 +42,15 @@ function Row({ podcastId, e, onEdit, onChanged }: { podcastId: string; e: Episod
         <p className="mt-0.5 text-[14px] text-[#4A4E55]">
           {[e.live ? when(e.publishAt) : '', clock(e.media.durationSec), megabytes(e.media.sizeBytes), e.chapters ? `${e.chapters} chapters` : '', e.transcript ? 'transcript' : ''].filter(Boolean).join(' · ')}
         </p>
-        {e.media.state === 'error' && <p className="mt-1 text-[14px] text-[#B42A12]">{e.media.error}</p>}
-        {problem && <p role="alert" className="mt-1 text-[14px] text-[#B42A12]">{problem}</p>}
+        {e.media.state === 'error' && <p className="mt-1 text-[14px] text-[#C42A14]">{e.media.error}</p>}
+        {problem && <p role="alert" className="mt-1 text-[14px] text-[#C42A14]">{problem}</p>}
       </div>
       <p className="text-[14px] tabular-nums text-[#4A4E55] sm:w-[110px] sm:text-right" data-testid="podcast-episode-downloads">{e.downloads} download{e.downloads === 1 ? '' : 's'}</p>
       <div className="flex shrink-0 gap-2">
         {e.media.state === 'error' && <button type="button" onClick={() => void run(podcastApi.retryEpisode(podcastId, e.id))} className={BTN_SECONDARY}>Try again</button>}
         {confirming
           ? <>
-              <button type="button" onClick={() => void run(podcastApi.removeEpisode(podcastId, e.id))} className="inline-flex items-center rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2 text-[14px] font-semibold text-white">Delete for good</button>
+              <button type="button" onClick={() => void run(podcastApi.removeEpisode(podcastId, e.id))} className={BTN_DANGER_SM}>Delete for good</button>
               <button type="button" onClick={() => setConfirming(false)} className={BTN_SECONDARY}>Keep</button>
             </>
           : <>
