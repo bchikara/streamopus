@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { LiveScene } from '@/lib/studio/routing';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import type { StudioMode } from './SceneStrip';
 
 /**
@@ -18,7 +18,7 @@ import type { StudioMode } from './SceneStrip';
 export function useStudioMode(o: { socket: Socket | null; sessionId: string; scene: LiveScene | null; me: string }): StudioMode {
   const { socket, sessionId, scene, me } = o;
   const [on, setOn] = useState(false);
-  const shared = useStage().state?.next ?? null;
+  const shared = useStageState()?.next ?? null;
   // Only a pick for the setup that is live now counts (the server clears stale ones on its next state).
   const next = shared && scene && shared.setupId === scene.setupId && shared.sceneId !== scene.sceneId && scene.scenes.some((s) => s.id === shared.sceneId) ? shared : null;
   const setNext = useCallback((id: string | null) => { socket?.emit('scene:next', { sessionId, sceneId: id }); }, [socket, sessionId]);

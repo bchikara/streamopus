@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { Hand, MicOff } from 'lucide-react';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import { handRows, type PersonAction } from '@/lib/studio/attendeeControls';
 import { Switch } from '@/components/tape/settings/parts';
 import { BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
@@ -34,7 +34,7 @@ interface Props {
 const SMALL = '!px-3 !py-1 !text-[13px] max-sm:min-h-11';
 
 export function HandQueue({ participants, canRun, onMuteAll, onAction, unmuteRule }: Props) {
-  const { state } = useStage();
+  const state = useStageState();
   const names = useMemo(() => new Map(Array.from(participants.values()).map((p) => [p.userId, p.userName || 'Guest'])), [participants]);
   // The server queue; before the first stage state, the hands people show (unordered fallback).
   const hands = state?.hands ?? Array.from(participants.values()).filter((p) => p.hasRaisedHand).map((p) => ({ userId: p.userId, at: 0 }));

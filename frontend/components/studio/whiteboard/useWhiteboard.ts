@@ -49,9 +49,11 @@ function useBoardSocket({ socket, sessionId, synced, update, take, setHistory, s
     if (synced.gap && socket) socket.emit('board:get', { sessionId, after: synced.seq }, take);
   }, [synced.gap, synced.seq, socket, sessionId, take]);
 
-  // Send queued changes every BATCH_MS; drop stale ones the server never echoed.
+  // Send queued changes every BATCH_MS; drop stale ones the server never echoed. Only while anything is queued:
+  // every studio tab mounts the board, and an idle 20 Hz timer woke each of them for nothing.
+  const busy = synced.pending.length > 0;
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !busy) return;
     const id = window.setInterval(() => {
       const now = Date.now();
       let send: ReturnType<typeof outgoing>['send'] = [];
@@ -59,7 +61,7 @@ function useBoardSocket({ socket, sessionId, synced, update, take, setHistory, s
       if (send.length) socket.emit('board:ops', { sessionId, ops: send });
     }, BATCH_MS);
     return () => window.clearInterval(id);
-  }, [socket, sessionId, update]);
+  }, [socket, sessionId, update, busy]);
 }
 
 export function useWhiteboard({ socket, sessionId, me, role }: { socket: Socket | null; sessionId: string; me: string; role: BoardRole }) {

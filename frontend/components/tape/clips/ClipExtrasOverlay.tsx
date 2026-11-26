@@ -7,6 +7,7 @@ import { DUCK_PREVIEW, MUSIC_FADE_IN_SEC, MUSIC_FADE_OUT_SEC, ctaLine, handleLin
 import { ZOOM_ANCHOR_Y, zoomAt } from '@/lib/clips/clipZoom';
 import type { ClipExtrasView } from '@/lib/clips/extrasView';
 import type { CropFrame } from '@/lib/clips/adjust';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 
 /**
  * The preview of a clip's extras over the player: the hook title and end
@@ -103,7 +104,7 @@ export function musicGain(music: ClipMusic, words: ReadonlyArray<HookWord>, t: n
   return music.level * fade * (music.duck && speechAt(words, t) ? DUCK_PREVIEW : 1);
 }
 
-interface Bed { el: HTMLAudioElement; ctx: AudioContext; gain: GainNode }
+interface Bed { el: HTMLAudioElement; ctx: AudioContext; gain: GainNode; src: MediaElementAudioSourceNode; release: () => void }
 
 /** Plays the music bed with the clip: started and stopped with it, held to its time, ducked under the words. */
 export function useClipMusic(view: ClipExtrasView | null, playing: boolean, t: number, lengthSec: number): void {
@@ -117,17 +118,21 @@ export function useClipMusic(view: ClipExtrasView | null, playing: boolean, t: n
     el.loop = true;
     el.src = `${API_BASE_URL}/api/edit-sounds/file/${file}`;
     let made: Bed | null = null;
+    const hold = holdAudioContext();
     try {
-      const ctx = new AudioContext();
+      if (!hold) throw new Error('Web Audio unavailable');
+      const { ctx } = hold;
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination);
-      made = { el, ctx, gain };
+      const src = ctx.createMediaElementSource(el);
+      src.connect(gain).connect(ctx.destination);
+      made = { el, ctx, gain, src, release: hold.release };
       bed.current = made;
     } catch (error) {
+      hold?.release();
       logger.warn('Music preview unavailable', { error: (error as Error).message });
     }
-    return () => { el.pause(); bed.current = null; void made?.ctx.close().catch(() => undefined); };
+    return () => { el.pause(); bed.current = null; if (made) { made.src.disconnect(); made.gain.disconnect(); made.release(); } };
   }, [file]);
 
   useEffect(() => {

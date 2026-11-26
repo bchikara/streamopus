@@ -13,7 +13,7 @@ import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { RecordOptions } from '@/components/studio/RecordOptions';
 import { RecordPauseButton } from '@/components/studio/RecordPauseButton';
-import { useTakeControl } from '@/lib/studio/takeControlStore';
+import { useTakeControl, useTickingValue } from '@/lib/studio/takeControlStore';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
@@ -98,6 +98,12 @@ function clock(ms: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
+/** The Stop button's clock: the only part of the bar that re-renders as the take runs. */
+function RecordClock({ read }: { read: () => number }) {
+  const { paused } = useTakeControl();
+  return <>{clock(useTickingValue(read, !paused))}</>;
+}
+
 interface StudioControlBarProps {
   isHost: boolean;
   /** Host and producer run the recording; guests only see that it is on. */
@@ -105,7 +111,8 @@ interface StudioControlBarProps {
   sessionId: string;
   isRecording: boolean;
   isRecordingTransitioning: boolean;
-  recordingDuration: number;
+  /** The recording clock in ms; read by the Stop button's own clock as it ticks. */
+  readRecordingMs: () => number;
   onStartRecording: () => void;
   onStopRecording: () => void;
   /** A countdown before the take is on screen: Record becomes Cancel. */
@@ -348,7 +355,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
               title={p.isRecordingTransitioning ? 'One moment' : p.isRecording ? 'Stop recording' : 'Start recording'}
               className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 max-sm:px-3 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>
               {p.isRecording ? <span className="h-3 w-3 rounded-[3px] bg-[#FF3B1F]" aria-hidden="true" /> : <span className="h-3 w-3 rounded-full bg-white" aria-hidden="true" />}
-              {p.isRecordingTransitioning ? <span className="max-sm:hidden">One moment…</span> : p.isRecording ? <span><span className="max-sm:hidden">Stop · </span>{clock(p.recordingDuration)}</span> : <span className="max-sm:hidden">Record</span>}
+              {p.isRecordingTransitioning ? <span className="max-sm:hidden">One moment…</span> : p.isRecording ? <span><span className="max-sm:hidden">Stop · </span><RecordClock read={p.readRecordingMs} /></span> : <span className="max-sm:hidden">Record</span>}
             </button>
             )}
             {p.isRecording && p.onPause && p.onResume && (

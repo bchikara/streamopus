@@ -16,8 +16,10 @@ export function HearYourself({ stream, className }: { stream: MediaStream | null
   const [phase, setPhase] = useState<'idle' | 'recording' | 'playing'>('idle');
   const [left, setLeft] = useState(SECONDS);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const countdown = useRef(0);
 
-  useEffect(() => () => { audio.current?.pause(); }, []);
+  // Leaving the green room mid-check stops the countdown as well as the playback.
+  useEffect(() => () => { audio.current?.pause(); window.clearInterval(countdown.current); }, []);
 
   const start = () => {
     const track = stream?.getAudioTracks()[0];
@@ -38,10 +40,11 @@ export function HearYourself({ stream, className }: { stream: MediaStream | null
       setPhase('recording');
       setLeft(SECONDS);
       let n = SECONDS;
-      const tick = setInterval(() => {
+      // timer-ok: cleared when it reaches 0 and by the unmount cleanup above.
+      countdown.current = window.setInterval(() => {
         n -= 1;
         setLeft(n);
-        if (n <= 0) { clearInterval(tick); rec.stop(); }
+        if (n <= 0) { window.clearInterval(countdown.current); rec.stop(); }
       }, 1000);
     } catch (err) {
       logger.warn('[HearYourself] could not record', { error: String(err) });
@@ -58,6 +61,7 @@ export function TestSound({ sinkId, className }: { sinkId: string | null; classN
   const play = async () => {
     setPlaying(true);
     try {
+      // audio-context-ok: plays on the chosen speaker (setSinkId moves the whole context), then closes.
       const ctx = new AudioContext();
       const withSink = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
       if (sinkId && withSink.setSinkId) await withSink.setSinkId(sinkId).catch(() => undefined);

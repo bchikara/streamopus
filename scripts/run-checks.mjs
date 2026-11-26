@@ -110,6 +110,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/audio/__checks__/live-duck.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/audio/__checks__/fades.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/audio/__checks__/pad-keys.check.mjs']],
+  ['frontend', 'node', ['lib/audio/__checks__/studio-perf.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/green-room.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/routing.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/role-menu.check.mjs']],

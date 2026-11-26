@@ -3,6 +3,7 @@
 import { createContext, useEffect, useMemo, useRef } from 'react';
 import { logger } from '@/lib/logger';
 import { VoiceSidechain } from '@/lib/audio/voiceSidechain';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 
 /**
  * Ducking in the program mix (the stream page, so also the program
@@ -25,15 +26,15 @@ export function useProgramDuck(voices: readonly MediaStream[]): DuckStore {
   const subs = useRef(new Set<(g: number) => void>());
 
   useEffect(() => {
-    let ctx: AudioContext;
-    try { ctx = new AudioContext(); } catch (err) { logger.warn('[program] no Web Audio, clips will not duck', { error: String(err) }); return; }
-    void ctx.resume().catch(() => undefined);
-    const chain = new VoiceSidechain(ctx, () => latest.current.flatMap((s) => s.getAudioTracks()), (g) => {
+    // The page's one AudioContext (lib/audio/sharedAudioContext.ts), given back on unmount.
+    const hold = holdAudioContext();
+    if (!hold) { logger.warn('[program] no Web Audio, clips will not duck'); return; }
+    const chain = new VoiceSidechain(hold.ctx, () => latest.current.flatMap((s) => s.getAudioTracks()), (g) => {
       gain.current = g;
       subs.current.forEach((fn) => fn(g));
     });
     chain.start();
-    return () => { chain.stop(); void ctx.close().catch(() => undefined); };
+    return () => { chain.stop(); hold.release(); };
   }, []);
 
   return useMemo<DuckStore>(() => ({

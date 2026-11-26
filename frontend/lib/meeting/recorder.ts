@@ -1,6 +1,7 @@
 import { logger } from '@/lib/logger';
 import { sendChunk } from './api';
 import { BACKOFF_MS, STEP_MS, WINDOW_MS, chunkQuery, pickMime, worthSending } from './capture';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 
 /**
  * Records this browser's mic in overlapping windows (lib/meeting/capture.ts)
@@ -18,17 +19,20 @@ interface Window { recorder: MediaRecorder; parts: Blob[]; startedAt: number; pe
 const MAX_QUEUED = 3;
 
 function levelMeter(track: MediaStreamTrack): { read: () => number; close: () => void } {
+  const hold = holdAudioContext();
   try {
-    const ctx = new AudioContext();
-    const analyser = ctx.createAnalyser();
+    if (!hold) throw new Error('Web Audio unavailable');
+    const analyser = hold.ctx.createAnalyser();
     analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(new MediaStream([track])).connect(analyser);
+    const src = hold.ctx.createMediaStreamSource(new MediaStream([track]));
+    src.connect(analyser);
     const buf = new Float32Array(analyser.fftSize);
     return {
       read: () => { analyser.getFloatTimeDomainData(buf); let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v)); return p; },
-      close: () => { void ctx.close().catch(() => undefined); },
+      close: () => { src.disconnect(); hold.release(); },
     };
   } catch {
+    hold?.release();
     // No Web Audio: send every window and let the server's silence handling cope.
     return { read: () => 1, close: () => undefined };
   }

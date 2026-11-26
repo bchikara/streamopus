@@ -2,7 +2,7 @@
 
 import type { Socket } from 'socket.io-client';
 import { MonitorPlay } from 'lucide-react';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { Switch } from '@/components/tape/settings/parts';
 import { BTN_SECONDARY } from '@/components/tape/ui';
@@ -16,7 +16,7 @@ import { openPresenterWindow } from './ProgramAnnotate';
  * drawing and note (backend utils/presenter.ts).
  */
 export function PresenterGrants({ socket, sessionId, participants }: { socket: Socket | null; sessionId: string; participants: Map<string, StudioParticipant> }) {
-  const { state } = useStage();
+  const state = useStageState();
   const guests = Array.from(participants.values()).filter((p) => (p.role ?? 'guest') === 'guest');
   if (!guests.length) return null;
   const presenters = state?.presenters ?? [];
@@ -42,7 +42,7 @@ export function PresenterGrants({ socket, sessionId, participants }: { socket: S
 
 /** A guest named presenter: one button to open the presenter window, shown while a deck is on air. */
 export function PresenterEntry({ sessionId, me }: { sessionId: string; me: string }) {
-  const { state } = useStage();
+  const state = useStageState();
   if (!maySlide(state, me) || me === state?.hostId || !decksOf(state?.scene?.active).length) return null;
   return (
     <div className="absolute right-3 top-3 z-20">

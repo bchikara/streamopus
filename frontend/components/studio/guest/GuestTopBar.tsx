@@ -10,7 +10,7 @@ import { selfUploadLine } from '@/lib/recording/uploadProgress';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
-import { useTakeControl } from '@/lib/studio/takeControlStore';
+import { useTakeControl, useTickingValue } from '@/lib/studio/takeControlStore';
 import type { Place } from '@/lib/studio/routing';
 import { clock, guestStatus } from '@/lib/studio/statusLine';
 
@@ -28,11 +28,13 @@ import { clock, guestStatus } from '@/lib/studio/statusLine';
  * backstage "Backstage · not seen or recorded". Their own take uploading
  * afterwards ("Safe to close" once done) and a stalled capture replace it.
  */
-function RecordingStatus({ recording, live, place, durationMs }: { recording: boolean; live: boolean; place: Place | null; durationMs: number }) {
+function RecordingStatus({ recording, live, place, readDurationMs }: { recording: boolean; live: boolean; place: Place | null; readDurationMs: () => number }) {
   const health = useCaptureHealth();
   const upload = useMyUpload();
   const audioOnly = useAudioOnly();
   const { paused } = useTakeControl();
+  // Ticks here only, so the guest studio is not re-rendered by the clock.
+  const durationMs = useTickingValue(readDurationMs, recording && !paused);
   if (recording && health.state === 'stalled') {
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
@@ -80,12 +82,13 @@ interface GuestTopBarProps {
   sessionId: string;
   title: string;
   recording: boolean;
-  durationMs: number;
+  /** The recording clock in ms (useHostSession readRecordingMs). */
+  readDurationMs: () => number;
   /** On stage or backstage: backstage a guest is in neither the recording nor the stream. */
   place: Place | null;
 }
 
-export function GuestTopBar({ sessionId, title, recording, durationMs, place }: GuestTopBarProps) {
+export function GuestTopBar({ sessionId, title, recording, readDurationMs, place }: GuestTopBarProps) {
   const live = useLiveStatus(sessionId, true);
   const audioOnly = useAudioOnly();
   return (
@@ -101,7 +104,7 @@ export function GuestTopBar({ sessionId, title, recording, durationMs, place }: 
         )}
       </div>
 
-      <div className="flex justify-center"><RecordingStatus recording={recording} live={live.live} place={place} durationMs={durationMs} /></div>
+      <div className="flex justify-center"><RecordingStatus recording={recording} live={live.live} place={place} readDurationMs={readDurationMs} /></div>
 
       <div className="flex items-center justify-end gap-2">
         <SupportChat page="studio" sessionId={sessionId} role="guest" trigger="icon" />

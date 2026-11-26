@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 /**
  * Stream-based Real-time Waveform Generator
  *
@@ -21,6 +22,7 @@ export interface WaveformChunk {
 
 export class StreamWaveformGenerator {
   private audioContext: AudioContext | null = null;
+  private releaseContext: (() => void) | null = null;
   private analyser: AnalyserNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private samples: number[] = [];
@@ -40,8 +42,11 @@ export class StreamWaveformGenerator {
   async start(stream: MediaStream): Promise<void> {
     try {
 
-      // Create audio context
-      this.audioContext = new (window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)();
+      // The page's one AudioContext (lib/audio/sharedAudioContext.ts), given back in destroy().
+      const hold = holdAudioContext();
+      if (!hold) throw new Error('Web Audio unavailable');
+      this.audioContext = hold.ctx;
+      this.releaseContext = hold.release;
 
       // Create analyser node
       this.analyser = this.audioContext.createAnalyser();
@@ -185,10 +190,9 @@ export class StreamWaveformGenerator {
       this.analyser = null;
     }
 
-    if (this.audioContext) {
-      this.audioContext.close();
-      this.audioContext = null;
-    }
+    this.releaseContext?.();
+    this.releaseContext = null;
+    this.audioContext = null;
 
     this.samples = [];
   }

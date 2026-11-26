@@ -3,7 +3,7 @@
 import { Mic } from 'lucide-react';
 import type { StudioParticipant } from '@/contexts/studioTypes';
 import { producersTalkingTo } from '@/lib/studio/routing';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 
 /**
  * Producers are present but never seen or recorded (Descript's Control Room
@@ -16,7 +16,7 @@ const nameOf = (participants: Map<string, StudioParticipant>, id: string) => par
 
 /** "Producer talking to you": shown only while a producer holds push-to-talk aimed at you. */
 export function TalkbackChip({ me, participants }: { me: string; participants: Map<string, StudioParticipant> }) {
-  const { state } = useStage();
+  const state = useStageState();
   const talking = state && me ? producersTalkingTo(state, me) : [];
   if (talking.length === 0) return null;
   const who = talking.map((id) => nameOf(participants, id)).join(', ');

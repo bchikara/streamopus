@@ -7,7 +7,6 @@ import { useHostSession } from '@/hooks/useHostSession';
 import { useScriptTeleprompter } from '@/hooks/useScriptTeleprompter';
 import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
-import InvitePeopleModal from '@/components/studio/modals/InvitePeopleModal';
 import { useBackstage } from '@/components/studio/backstage/useBackstage';
 import { BackstageStrip } from '@/components/studio/backstage/BackstageStrip';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
@@ -17,8 +16,6 @@ import { SceneHotkeys, SceneList } from '@/components/stage/SceneStrip';
 import { useStudioMode } from '@/components/stage/useStudioMode';
 import { ProgramStage } from '@/components/stage/ProgramStage';
 import { SlideControls } from '@/components/stage/SlideControls';
-import { StudioSettings } from '@/components/studio/modals/StudioSettings';
-import LiveStreamPanel from '@/components/studio/modals/LiveStreamPanel';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { useGoLiveRequest } from '@/components/studio/backstage/useGoLiveRequest';
 import { MediaSidebar } from '@/components/studio/sidebars';
@@ -48,7 +45,6 @@ import { isHoldingScene } from '@/components/studio/modals/GoLiveChecks';
 import { BTN_PRIMARY } from '@/components/tape/ui';
 import '../../../app/studio/script-editor.css';
 import { StudioShortcuts, useMarks } from '@/components/studio/StudioShortcuts';
-import { ShowPanel } from '@/components/studio/show/ShowPanel';
 import { useStudioShow } from '@/components/studio/show/useStudioShow';
 import { SHOW_KEY_ROWS, useShowKeys } from '@/components/studio/show/useShowKeys';
 import { useShowScene } from '@/lib/stage/useShow';
@@ -56,7 +52,6 @@ import { useSpeakerChoice, useStudioReactions } from './hostViewHooks';
 import { StageHeader, type StageView } from './StageHeader';
 import { ProducerSelf } from './ProducerSelf';
 import { useProducerSeat } from '@/components/studio/producer/useProducerSeat';
-import { ProducerLivePanel } from '@/components/studio/producer/ProducerLivePanel';
 import { TalkbackChip } from '@/components/studio/producer/ProducerPresence';
 import { useStudioScenes } from './useStudioScenes';
 import { useRemoteSceneSources } from '@/lib/stage/useRemoteSceneSources';
@@ -65,7 +60,6 @@ import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
 import { useStudioPrompter } from '@/components/studio/prompter/useStudioPrompter';
 import { useInteract } from '@/components/studio/interact/useInteract';
-import { InteractPanel } from '@/components/studio/interact/InteractPanel';
 import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
 import { RehearsalBar, RehearseButton } from '@/components/studio/attendee/Rehearsal';
 import { PersonControls } from '@/components/studio/attendee/PersonControls';
@@ -74,9 +68,10 @@ import { ProgramAnnotateBar, ProgramAnnotateOverlay, useProgramAnnotate } from '
 import { PresenterEntry, PresenterGrants } from '@/components/studio/presenter/PresenterGrants';
 import { useWhiteboard } from '@/components/studio/whiteboard/useWhiteboard';
 import { WhiteboardStage } from '@/components/studio/whiteboard/WhiteboardStage';
-import { WhiteboardPanel } from '@/components/studio/whiteboard/WhiteboardPanel';
 import { BoardContext } from '@/components/stage/BoardView';
 import { boardColors } from '@/lib/stage/whiteboardSync';
+// Panels and dialogs load as their own chunks on first open (lazyPanels.tsx).
+import { InteractPanel, InvitePeopleModal, LiveStreamPanel, ProducerLivePanel, ShowPanel, StudioSettings, WhiteboardPanel, usePreloadPanels } from './lazyPanels';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -129,7 +124,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const session = useHostSession(sessionId, role);
   const {
     user, isJoined, error,
-    isRecording, recordingDuration, isRecordingTransitioning,
+    isRecording, readRecordingMs, isRecordingTransitioning,
     handleStartRecording, handleStopRecording, takeControls,
     participants, localStream, localMicStream, localScreenStream, isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing, toggleCamera, toggleMic: rawToggleMic, toggleRaiseHand, sendReaction,
@@ -227,6 +222,8 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const [showReactionPicker, setShowReactionPicker] = useState(false);
   const { reactions: participantReactions, remove: removeReaction } = useStudioReactions(socket);
 
+  usePreloadPanels(isJoined && canRun);
+
   // Reset invite card when participants join
   useEffect(() => {
     if (participants.size > 0) setShowInviteCard(true);
@@ -285,7 +282,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         isHost={isHost}
         canRun={canRun}
         roomRecording={beingRecorded}
-        recordingDurationMs={recordingDuration}
+        readRecordingMs={readRecordingMs}
         onSettings={() => setShowStudioSettings(true)}
         onInvite={() => setShowInvitePeople(true)}
         onLiveStream={() => setShowLiveStreamPanel(true)}
@@ -393,7 +390,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
             sessionId={sessionId}
             isRecording={beingRecorded}
             isRecordingTransitioning={isRecordingTransitioning}
-            recordingDuration={recordingDuration}
+            readRecordingMs={readRecordingMs}
             micStream={localMicStream}
             selfViewHidden={selfViewHidden}
             onToggleSelfView={isProducer ? undefined : () => setSelfViewHidden((v) => !v)}

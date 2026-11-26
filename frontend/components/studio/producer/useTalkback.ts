@@ -6,7 +6,7 @@ import { createLocalAudioTrack, Track, type Room } from 'livekit-client';
 import { readStudioSound } from '@/lib/prefs/studioSound';
 import { logger } from '@/lib/logger';
 import { talkbackTarget } from '@/lib/studio/routing';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 
 /**
  * The producer's push-to-talk (owner decision 2026-11-24; Descript's Control
@@ -43,7 +43,7 @@ export function useTalkback({ socket, sessionId, getRoom, active, me, talkPartne
   /** The guest this producer is in a private talk with: the talk button then reaches them. */
   talkPartner: string | null;
 }): Talkback {
-  const { state } = useStage();
+  const state = useStageState();
   const target = state && me ? talkbackTarget(state, me) : 'host';
   const [talking, setTalking] = useState(false);
   const [ready, setReady] = useState(false);

@@ -8,6 +8,7 @@ import { MEDIA_TRACK_NAME, isMediaTrackName, type MediaPlayback } from '@/lib/st
 import { useClipSync } from '@/components/stage/SyncedMedia';
 import { VoiceSidechain, followGain } from '@/lib/audio/voiceSidechain';
 import { roomVoices } from '@/lib/audio/roomVoices';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 
 /**
  * How the people in the studio hear a clip. The host's browser plays the
@@ -19,7 +20,7 @@ import { roomVoices } from '@/lib/audio/roomVoices';
  * Everyone else just plays that track.
  */
 
-interface Graph { ctx: AudioContext; gain: GainNode; duck: GainNode; pub: LocalTrackPublication | null; track: MediaStreamTrack }
+interface Graph { ctx: AudioContext; nodes: AudioNode[]; gain: GainNode; duck: GainNode; pub: LocalTrackPublication | null; track: MediaStreamTrack; release: () => void }
 
 /** The host's player for the loaded clip, read with CORS from the session's file route so Web Audio may take its sound. */
 function usePlayer(sessionId: string, itemId: string | null): HTMLAudioElement | null {
@@ -37,7 +38,10 @@ function usePlayer(sessionId: string, itemId: string | null): HTMLAudioElement |
 }
 
 async function buildGraph(room: Room, el: HTMLAudioElement): Promise<Graph> {
-  const ctx = new AudioContext();
+  // The page's one AudioContext (lib/audio/sharedAudioContext.ts); nodes disconnected and the hold given back in releaseGraph.
+  const hold = holdAudioContext();
+  if (!hold) throw new Error('Web Audio unavailable');
+  const { ctx } = hold;
   const source = ctx.createMediaElementSource(el);
   const gain = ctx.createGain();
   // "Duck under voices": lowered here, so the room hears it ducked; the stream page ducks its own copy the same way (programDuck.ts).
@@ -48,16 +52,22 @@ async function buildGraph(room: Room, el: HTMLAudioElement): Promise<Graph> {
   duck.connect(out);
   // The host hears it too, at the same level as the room.
   duck.connect(ctx.destination);
-  await ctx.resume().catch(() => undefined);
   const track = out.stream.getAudioTracks()[0];
-  const pub = await room.localParticipant.publishTrack(track, { name: MEDIA_TRACK_NAME, source: Track.Source.Unknown, dtx: false, audioPreset: AudioPresets.music, stopMicTrackOnMute: false });
-  return { ctx, gain, duck, pub, track };
+  const graph: Graph = { ctx, nodes: [source, gain, duck], gain, duck, pub: null, track, release: hold.release };
+  try {
+    graph.pub = await room.localParticipant.publishTrack(track, { name: MEDIA_TRACK_NAME, source: Track.Source.Unknown, dtx: false, audioPreset: AudioPresets.music, stopMicTrackOnMute: false });
+  } catch (err) {
+    await releaseGraph(null, graph);
+    throw err;
+  }
+  return graph;
 }
 
 async function releaseGraph(room: Room | null, g: Graph): Promise<void> {
   if (room && g.pub?.track) await room.localParticipant.unpublishTrack(g.pub.track).catch(() => undefined);
   g.track.stop();
-  await g.ctx.close().catch(() => undefined);
+  g.nodes.forEach((n) => n.disconnect());
+  g.release();
 }
 
 /** Host only: plays the loaded clip in sync and sends its sound to the room. */

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 
 /**
  * Live audio levels in dBFS, the way OBS meters them: per channel (left and
@@ -23,11 +24,10 @@ export function useLevel(stream: MediaStream | null): Levels | null {
   useEffect(() => {
     const track = stream?.getAudioTracks()[0];
     if (!stream || !track) { setLevels(null); return; }
-    const ctx = new AudioContext();
-    // Browsers start audio suspended until the page is used; resume on the next press.
-    const wake = () => void ctx.resume();
-    void ctx.resume();
-    window.addEventListener('pointerdown', wake);
+    // The page's one AudioContext (it resumes itself on the next press when the browser held it back).
+    const hold = holdAudioContext();
+    if (!hold) { setLevels(null); return; }
+    const { ctx } = hold;
     const source = ctx.createMediaStreamSource(new MediaStream([track]));
     const count = Math.min(2, Math.max(1, track.getSettings().channelCount ?? source.channelCount ?? 1));
     const split = ctx.createChannelSplitter(count);
@@ -53,7 +53,7 @@ export function useLevel(stream: MediaStream | null): Levels | null {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointerdown', wake); void ctx.close(); };
+    return () => { cancelAnimationFrame(raf); source.disconnect(); split.disconnect(); hold.release(); };
   }, [stream]);
   return levels;
 }

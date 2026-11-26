@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { assetUrl } from '@/lib/stage/assets';
 import { readMedia, type MediaDisplay, type MediaPlayback } from '@/lib/stage/playback';
 import { clockOffset } from '@/lib/stage/show';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import { sendFile } from '@/components/tape/setups/scenes/SourceFields';
 
 /**
@@ -66,7 +66,7 @@ export async function uploadClip(file: File): Promise<SceneFile> {
 
 /** The session's clip and this clock's offset from the server's. */
 export function useClip(sessionId: string | null): { media: MediaPlayback | null; offset: number } {
-  const { state } = useStage();
+  const state = useStageState();
   const current = state && state.sessionId === sessionId ? state : null;
   const media = useMemo(() => readMedia(current?.show?.media), [current?.show?.media]);
   const serverNow = current?.serverNow;
