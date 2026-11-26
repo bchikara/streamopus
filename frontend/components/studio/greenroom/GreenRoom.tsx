@@ -25,6 +25,10 @@ import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { SupportChat } from '@/components/support';
 import { fetchConsent, sendConsent, type ConsentNotice } from '@/lib/studio/consent';
+import { canPickSpeaker } from '@/lib/media/speaker';
+import { facingOf, flipTarget } from '@/lib/mobile/camera';
+import { useCameraResume } from '@/hooks/useCameraResume';
+import { ResumeCameraPrompt } from '@/components/studio/ResumeCamera';
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */
@@ -146,6 +150,23 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   } = useMediaDevices();
 
   const micLevel = useMicLevel(stream, microphoneEnabled);
+  // iOS stops the preview camera while the tab is in the background: offer the one-tap way back.
+  const cameraResume = useCameraResume(stream, cameraEnabled);
+  // A camera pick reopens the preview once the hook holds the new id (requestMediaStream reads the selection
+  // from its own state, so calling it in the same tick as selectCamera reopened the old camera).
+  const reopenCamera = useRef(false);
+  useEffect(() => {
+    if (!reopenCamera.current) return;
+    reopenCamera.current = false;
+    void requestMediaStream(true, microphoneEnabled);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCamera]);
+  const pickCamera = (id: string) => {
+    if (id === selectedCamera) { void requestMediaStream(true, microphoneEnabled); return; }
+    reopenCamera.current = true;
+    selectCamera(id);
+  };
+  const flipTo = flipTarget(cameras, stream?.getVideoTracks()[0]?.getSettings().deviceId ?? selectedCamera);
   useEffect(() => { if (!heard && microphoneEnabled && micLevel > 0.08) setHeard(true); }, [heard, microphoneEnabled, micLevel]);
   const uplink = useUplinkCheck(Boolean(stream));
   // Checked once the mic is open: a frozen audio clock makes the meter read silence (lib/media/audioClock).
@@ -268,7 +289,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   if (access !== 'ok') {
     const signin = access === 'signin';
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white px-4 text-center text-black">
+      <div className="flex min-h-dvh items-center justify-center bg-white px-4 text-center text-black">
         <div className="max-w-sm">
           <h1 className="mb-2 font-tape-display text-[28px] font-semibold tracking-tight text-black">
             {signin ? 'Sign in to enter' : 'You are not on this session yet'}
@@ -292,7 +313,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   /* The green room in the light tape theme (owner, 2026-11-12). One screen, one button: the checks in
      ReadinessList run by themselves and only speak up when something needs a look. */
   return (
-    <div className={`${tapeFontVars} min-h-screen overflow-x-hidden bg-white font-tape text-black`}>
+    <div className={`${tapeFontVars} min-h-dvh overflow-x-hidden bg-white pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-tape text-black`}>
       {/* Same top line as home and the site (components/tape/SiteChrome Wordmark): quiet, no divider, no boxed logo. */}
       <header className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-5 max-sm:gap-2 max-sm:px-4 max-sm:py-3 sm:px-8 [@media(max-height:480px)]:py-2">
         <div className="flex min-w-0 items-center gap-3">
@@ -313,14 +334,16 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
       </header>
       <ConnectHelp open={helpOpen} onClose={() => setHelpOpen(false)} sound={soundClock} />
 
-      {/* dvh, not vh: on phones 100vh includes the browser bars, which pushed the centred card under them. */}
+      {/* dvh: on phones the plain viewport height includes the browser bars, which pushed the centred card under them. */}
       <div className="flex min-h-[calc(100dvh-5rem)] items-center justify-center px-4 pb-10 max-sm:items-start max-sm:pb-4 sm:px-6">
         <div className="grid w-full max-w-5xl items-start gap-10 max-lg:gap-6 lg:grid-cols-[1fr_1.35fr]">
           {/* Preview first on phones; beside the panel on wide screens (Meet, Zoom and Riverside's layout). Before the camera is
               allowed, phones show the title and name first and the permission card under them. */}
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className={`${ready ? 'order-first' : 'order-last'} min-w-0 lg:order-last lg:pt-12`}>
             {ready ? (
-              <div className="overflow-hidden rounded-[28px] border-2 border-black bg-black shadow-[0_6px_0_0_#000] max-sm:rounded-[22px] [@media(max-height:480px)]:mx-auto [@media(max-height:480px)]:max-w-[110dvh]">
+              <div className="relative overflow-hidden rounded-[28px] border-2 border-black bg-black shadow-[0_6px_0_0_#000] max-sm:rounded-[22px] [@media(max-height:480px)]:mx-auto [@media(max-height:480px)]:max-w-[110dvh]">
+                <ResumeCameraPrompt stalled={cameraResume.stalled} className="absolute inset-x-0 top-1/2 z-10 -translate-y-1/2"
+                  onResume={async () => { await requestMediaStream(true, microphoneEnabled); cameraResume.clear(); }} />
                 <VideoPreview
                   stream={previewStream || stream}
                   cameraEnabled={cameraEnabled}
@@ -380,9 +403,10 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             {ready && (
               <div className="mt-4">
                 <ReadinessList
-                  cameras={cameras} microphones={microphones} speakers={speakers}
+                  cameras={cameras} microphones={microphones} speakers={canPickSpeaker() ? speakers : []}
+                  flip={flipTo && cameraEnabled ? { label: facingOf(flipTo.label) === 'back' ? 'Use back camera' : 'Use front camera', onFlip: () => pickCamera(flipTo.deviceId) } : null}
                   selectedCamera={selectedCamera} selectedMicrophone={selectedMicrophone} selectedSpeaker={selectedSpeaker}
-                  onCamera={(id) => { selectCamera(id); void requestMediaStream(true, microphoneEnabled); }}
+                  onCamera={pickCamera}
                   onMicrophone={(id) => { selectMicrophone(id); setHeard(false); void requestMediaStream(cameraEnabled, true); }}
                   onSpeaker={selectSpeaker}
                   cameraOn={cameraEnabled} micOn={microphoneEnabled} micLevel={micLevel} heard={heard} micStream={stream}

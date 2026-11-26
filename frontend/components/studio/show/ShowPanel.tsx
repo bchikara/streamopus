@@ -67,7 +67,7 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
   const { show, offset, run, busy } = studio;
   const clean = Boolean(show?.clean);
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" width="w-[380px]" docked title="Show">
+    <Sheet open={isOpen} onClose={onClose} side="right" width="sm:w-[380px]" docked title="Show">
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6">
         <section aria-label="Clean feed" className={`flex items-center justify-between gap-3 rounded-[20px] border-2 border-black p-4 ${clean ? 'bg-black text-white' : 'bg-white'}`}>
           <div className="min-w-0">

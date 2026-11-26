@@ -25,6 +25,8 @@
  * scrolling list or menu, where an outer ring would be clipped.
  */
 export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+/** Touch screens: at least 44 by 44 px to tap (WCAG 2.5.5, Apple HIG), whatever the width. Mouse sizes stay as drawn. */
+export const TAP = '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
 export const FOCUS_DARK = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C7F000]';
 export const FOCUS_INSET = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black';
 

@@ -18,9 +18,9 @@ import { apiUrl, logoUrl, timeRange, type CalendarLinks, type PageBrand } from '
 export function EventShell({ brand, host, title, start, end, children }: { brand?: PageBrand; host?: string; title?: string; start?: number; end?: number; children: ReactNode }) {
   const accent = brand?.accent ?? '#C7F000';
   return (
-    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
+    <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
       <div aria-hidden className="h-2 w-full" style={{ background: accent }} />
-      <main className="mx-auto max-w-[680px] px-4 pb-16 pt-8 sm:px-6 sm:pt-12">
+      <main className="mx-auto max-w-[680px] px-4 pb-[max(env(safe-area-inset-bottom),64px)] pt-8 sm:px-6 sm:pt-12">
         <header className="mb-6">
           {brand?.logo
             // eslint-disable-next-line @next/next/no-img-element -- the host's own logo from the API, any size

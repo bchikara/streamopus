@@ -32,6 +32,7 @@ import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { useGuestRules } from '@/components/studio/GuestRules';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
+import { StudioPhoneCare } from '@/components/studio/ResumeCamera';
 import { SoundPausedNotice } from '@/components/studio/SoundPausedNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
@@ -78,7 +79,7 @@ interface HostViewProps {
 
 function JoinFailed({ error }: { error: string }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-6 text-black">
+    <div className="flex min-h-dvh items-center justify-center bg-white px-6 text-black">
       <div className="w-full max-w-md rounded-[24px] border-2 border-black bg-white p-8 text-center shadow-[0_6px_0_0_#000]">
         <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[#FFF1EE]">
           <AlertTriangle className="h-6 w-6 text-[#C42A14]" />
@@ -504,6 +505,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         } : undefined} />}
 
       <DeviceNotice />
+      <StudioPhoneCare stream={localStream} cameraOn={isCameraOn} />
       <SoundPausedNotice />
       <StudioShortcuts
         isMicOn={isProducer ? producer.talkback.talking : isMicOn} toggleMic={isProducer ? (producer.talkback.talking ? producer.talkback.stop : producer.talkback.start) : toggleMic}

@@ -70,7 +70,7 @@ export function RegistrationHost({ sessionId }: { sessionId: string }) {
   };
   const w = data?.webinar ?? null;
   return (
-    <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
+    <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
       <AppBar current="today" />
       <main className="mx-auto max-w-[880px] space-y-6 px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
         <div>

@@ -2,7 +2,7 @@
 
 import { HelpCircle } from 'lucide-react';
 import { Wordmark } from '@/components/tape/SiteChrome';
-import { CHIP, FOCUS } from '@/components/tape/ui';
+import { CHIP, FOCUS, TAP } from '@/components/tape/ui';
 import { SupportChat } from '@/components/support';
 import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
 import { useMyUpload } from '@/lib/recording/uploadProgressStore';
@@ -89,10 +89,11 @@ export function GuestTopBar({ sessionId, title, recording, durationMs, place }: 
   const live = useLiveStatus(sessionId, true);
   const audioOnly = useAudioOnly();
   return (
-    <header className="relative z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-5 py-3 sm:px-6">
+    <header className="relative z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-4 pb-3 pl-[max(env(safe-area-inset-left),20px)] pr-[max(env(safe-area-inset-right),20px)] pt-[max(env(safe-area-inset-top),12px)] max-sm:gap-2 max-sm:pl-[max(env(safe-area-inset-left),12px)] max-sm:pr-[max(env(safe-area-inset-right),12px)] [@media(max-height:480px)]:pb-1 [@media(max-height:480px)]:pt-[max(env(safe-area-inset-top),4px)]">
       <div className="flex min-w-0 items-center gap-3">
-        <Wordmark className="!text-[20px] shrink-0" />
-        <span className="text-black/25" aria-hidden="true">/</span>
+        {/* Phones: the session name is what a guest needs; the wordmark returns on wider screens (host top bar does the same). */}
+        <Wordmark className="!text-[20px] shrink-0 max-sm:hidden" />
+        <span className="text-black/25 max-sm:hidden" aria-hidden="true">/</span>
         <span className="truncate text-[15px] text-[#4A4E55]" title={title}>{title}</span>
         {audioOnly && (
           <span role="status" title="Only sound is recorded. Cameras are for seeing each other." className="shrink-0 rounded-full border-[1.5px] border-black bg-white px-2.5 py-0.5 text-[12px] font-semibold">
@@ -106,7 +107,7 @@ export function GuestTopBar({ sessionId, title, recording, durationMs, place }: 
       <div className="flex items-center justify-end gap-2">
         <SupportChat page="studio" sessionId={sessionId} role="guest" trigger="icon" />
         <a href="/contact" target="_blank" rel="noreferrer" aria-label="Get help" title="Get help"
-          className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] ${FOCUS}`}>
+          className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}>
           <HelpCircle size={17} aria-hidden="true" />
         </a>
       </div>

@@ -22,6 +22,7 @@ import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { endSessionUploadWarning } from '@/lib/recording/uploadProgress';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
+import { canPickSpeaker } from '@/lib/media/speaker';
 
 /**
  * The studio's control dock (docs/redesign/STUDIO_RESEARCH.md). Every control
@@ -75,7 +76,7 @@ export function Popover({ open, onClose, children, align = 'center' }: { open: b
   );
 }
 
-export const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8] max-sm:min-h-12';
+export const ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-[#F6F7F8] max-sm:min-h-12 [@media(pointer:coarse)]:min-h-11';
 /** Phone placement for anything that opens from the dock: fixed, full width, just above the dock. */
 const PHONE_SHEET = 'max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:w-auto max-sm:max-h-[55dvh] max-sm:translate-x-0';
 
@@ -199,11 +200,12 @@ export function MicControl(p: MicControlProps) {
     <DockButton label={p.isMicOn ? 'Mute' : 'Muted'} danger={!p.isMicOn} onClick={p.onToggleMic} pressed={!p.isMicOn} title={p.isMicOn ? 'Mute your mic' : 'Unmute your mic'}
       level={p.isMicOn ? level : 0} icon={p.isMicOn ? <Mic size={19} /> : <MicOff size={19} />}>
       <button type="button" aria-label="Microphone and speaker" onClick={() => p.setShowSpeakerMenu(!p.showSpeakerMenu)}
-        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
+        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={p.showSpeakerMenu} onClose={() => p.setShowSpeakerMenu(false)}>
         <DockDeviceList kind="microphone" locked={p.isRecording} onPicked={() => p.setShowSpeakerMenu(false)} />
-        <p className="mt-1 border-t border-black/10 px-4 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-wide text-[#6B6F76]">Sound plays through</p>
-        {p.audioOutputDevices.length === 0
+        {/* iOS Safari and Firefox cannot switch the speaker (no setSinkId): the section is left out rather than shown empty. */}
+        {canPickSpeaker() && <p className="mt-1 border-t border-black/10 px-4 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-wide text-[#6B6F76]">Sound plays through</p>}
+        {!canPickSpeaker() ? null : p.audioOutputDevices.length === 0
           ? <p className="px-4 py-2.5 text-[13px] text-[#4A4E55]">Your browser picks the speaker.</p>
           : p.audioOutputDevices.map((d) => (
             <button key={d.deviceId} role="menuitemradio" aria-checked={p.selectedSpeaker === d.deviceId} type="button" onClick={() => { p.onSelectSpeaker(d.deviceId); p.setShowSpeakerMenu(false); }}
@@ -233,7 +235,7 @@ export function CameraControl(p: CameraControlProps & { open: boolean; setOpen: 
     <DockButton label={p.isCameraOn ? 'Camera' : 'Camera off'} danger={!p.isCameraOn} pressed={!p.isCameraOn} onClick={p.onToggleCamera}
       title={p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera'} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />}>
       <button type="button" aria-label="Camera settings" onClick={() => setOpen(!open)}
-        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
+        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={open} onClose={() => setOpen(false)}>
         <DockDeviceList kind="camera" locked={p.isRecording} onPicked={() => setOpen(false)} />
         <button type="button" role="menuitemcheckbox" aria-checked={mirror} onClick={() => setMirror(!mirror)} className={`${ITEM} mt-1 border-t border-black/10`}>
@@ -256,12 +258,12 @@ function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
   return (
     <DockButton label="More" icon={<MoreHorizontal size={19} />} onClick={() => setOpen((v) => !v)} active={p.showScriptEditor || p.showTeleprompter}>
       <Popover open={open} onClose={() => setOpen(false)}>
-        {/* Phones have no room for the small device arrows on the mic and camera: their menus live here (Meet mobile's "More"). */}
+        {/* Phones and touch screens get no small device arrows on the mic and camera: their menus live here (Meet mobile's "More"). */}
         {!p.talkback && <>
-          <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.setShowSpeakerMenu(true); }}>
+          <button type="button" role="menuitem" className={`${ITEM} [@media(min-width:640px)_and_(pointer:fine)]:hidden`} onClick={() => { setOpen(false); p.setShowSpeakerMenu(true); }}>
             <Mic size={16} /> Microphone and speaker
           </button>
-          <button type="button" role="menuitem" className={`${ITEM} sm:hidden`} onClick={() => { setOpen(false); p.onOpenCamera(); }}>
+          <button type="button" role="menuitem" className={`${ITEM} [@media(min-width:640px)_and_(pointer:fine)]:hidden`} onClick={() => { setOpen(false); p.onOpenCamera(); }}>
             <Video size={16} /> Camera and effects
           </button>
         </>}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, ChevronUp, Pause, Play, Share2 } from 'lucide-react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, TAP } from '@/components/tape/ui';
 import { modeOf, REPORT_EVERY_MS, targetPos, type PrompterView, type ShareMode } from '@/lib/studio/prompterSync';
 import type { PrompterCommand } from './usePrompterSync';
 
@@ -14,7 +14,7 @@ import type { PrompterCommand } from './usePrompterSync';
  * jump to a section.
  */
 
-const ICON = `grid h-9 min-w-9 place-items-center rounded-full px-2 text-[#2B2E33] hover:bg-[#F6F7F8] hover:text-black disabled:opacity-35 ${FOCUS}`;
+const ICON = `grid h-9 min-w-9 place-items-center rounded-full px-2 text-[#2B2E33] hover:bg-[#F6F7F8] hover:text-black disabled:opacity-35 ${TAP} ${FOCUS}`;
 const PILL = `rounded-full px-2.5 py-1 text-[12px] font-medium hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
 const ROW = 'flex items-center justify-between gap-2 py-1.5';
 
@@ -108,7 +108,7 @@ function DriveControls({ view, viewRef, serverNow, sections, command }: Producer
   const speed = view.speed;
   return (
     <>
-      <button type="button" onClick={() => command({ action: view.playing ? 'pause' : 'play' })} className={`flex h-9 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 text-[13px] font-semibold text-black ${FOCUS}`}>
+      <button type="button" onClick={() => command({ action: view.playing ? 'pause' : 'play' })} className={`flex h-9 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 text-[13px] font-semibold text-black ${TAP} ${FOCUS}`}>
         {view.playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {view.playing ? 'Pause' : 'Play'}
       </button>
       <span className="flex items-center">
@@ -121,7 +121,7 @@ function DriveControls({ view, viewRef, serverNow, sections, command }: Producer
         className="h-1 w-[120px] cursor-pointer accent-black" />
       {sections.length > 0 && (
         <select aria-label="Jump to section" value="" onChange={(e) => { if (e.currentTarget.value) command({ action: 'section', value: Number(e.currentTarget.value) }); }}
-          className={`h-9 max-w-[160px] rounded-full border-[1.5px] border-black bg-white px-3 text-[13px] ${FOCUS}`}>
+          className={`h-9 max-w-[160px] rounded-full border-[1.5px] border-black bg-white px-3 text-[13px] ${TAP} ${FOCUS}`}>
           <option value="">Jump to…</option>
           {sections.map((s) => <option key={s.index} value={s.index}>{s.label}</option>)}
         </select>

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, INPUT } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, TAP, INPUT } from '@/components/tape/ui';
 import { OnAirSwitch } from '@/components/studio/show/ShowCards';
 import { plural, type InteractAction, type PollResults, type PollView } from '@/lib/studio/interact';
 
@@ -94,7 +94,7 @@ function CrewControls({ poll, onAir, act }: { poll: PollView; onAir: boolean; ac
           <button type="button" onClick={() => void act({ type: 'poll:delete', id: poll.id })} className={`rounded-full border-2 border-black bg-[#FF3B1F] px-3 py-1.5 text-[13px] font-semibold text-white ${FOCUS}`}>Delete</button>
         </span>
       ) : (
-        <button type="button" aria-label="Delete poll" onClick={() => setConfirm(true)} className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><Trash2 size={16} aria-hidden="true" /></button>
+        <button type="button" aria-label="Delete poll" onClick={() => setConfirm(true)} className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}><Trash2 size={16} aria-hidden="true" /></button>
       )}
     </div>
   );
