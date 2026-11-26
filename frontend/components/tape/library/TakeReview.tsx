@@ -8,13 +8,15 @@ import { CommentComposer } from '../review/CommentComposer';
 import { CommentThreads } from '../review/CommentThreads';
 import { ShareDialog } from '../review/ShareDialog';
 import { BTN_SECONDARY } from '../ui';
+import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { trackUrl, type SessionDetail } from './data';
 
 /**
  * Review of one take in the Library (Frame.io's review: the player with the
  * comment list beside it). The owner writes comments at the player's time,
  * answers reviewers, resolves threads, and makes a review link for the take.
- * Times are seconds of the take.
+ * Times are seconds of the take. Above the comments, the take's approval
+ * (request it from teammates or review link holders; approvers decide here).
  */
 
 type Take = SessionDetail['takes'][number];
@@ -54,6 +56,7 @@ export function TakeReview({ take, focus }: { take: Take; focus: string | null }
         <p className="mt-2 text-[13px] text-[#6B6F76]">Pause where something needs a change and write it in Comments. Reviewers with a link see the same list.</p>
       </div>
       <aside className="space-y-4">
+        <ApprovalPanel kind="take" id={take.id} />
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[15px] font-semibold">Comments</h2>
           <button type="button" data-testid="share-open" onClick={() => setSharing(true)} className={`${BTN_SECONDARY} px-3 py-1.5 text-[13px]`}><Share2 size={13} aria-hidden /> Share for review</button>

@@ -2,6 +2,7 @@ import { api } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { EditDoc } from './doc';
 import type { PeakRate } from './timeline';
+import type { ApprovalStatus } from '@/lib/approvals/api';
 
 /** The editor's REST calls (/api/edits, /api/tracks/:id/peaks). Shapes mirror backend controllers/editController. */
 
@@ -19,7 +20,8 @@ export interface EditSource {
 /** `docHash` changes only when the document does (a rename keeps it); `lastSave` is the id the editor gave the save that stored this. */
 export interface Edit { id: string; name: string; recordingId: string; rev: number; docHash: string; doc: EditDoc; updatedAt: string; lastSave?: string }
 /** `readyExports`: how many finished exports the edit has. */
-export interface EditSummary { id: string; name: string; recordingId: string; duration: number; rev: number; readyExports: number; updatedAt: string }
+/** `approval`: the status of the approval most recently changed among the edit's exports (backend services/approvals/gates.ts). */
+export interface EditSummary { id: string; name: string; recordingId: string; duration: number; rev: number; readyExports: number; updatedAt: string; approval?: ApprovalStatus }
 export interface Pin { id: string; at: number; label: string; kind: 'marker' | 'chapter' }
 
 type Reply<T> = { success?: boolean; status?: number; message?: string } & Partial<T>;

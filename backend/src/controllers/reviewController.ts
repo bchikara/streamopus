@@ -10,6 +10,8 @@ import { recordOpen, shareByToken, targetOfShare, type ShareLean } from '../serv
 import { takeMediaKeys, type Target } from '../services/review/targets';
 import { cleanReviewerName, reviewerIdOf } from '../utils/reviewToken';
 import { logger } from '../utils/logger';
+import { linkApproval } from '../services/approvals/viaLink';
+import { recordActivity } from '../services/activity';
 
 /**
  * The public review page's API (/review/<token>): no account needed. The
@@ -22,9 +24,9 @@ import { logger } from '../utils/logger';
 
 const MEDIA_LINK_SEC = 3600;
 
-interface Opened { share: ShareLean; target: Target & { files?: Array<{ key: string; contentType: string }> }; actor: Actor; userName: string | null }
+export interface Opened { share: ShareLean; target: Target & { files?: Array<{ key: string; contentType: string }> }; actor: Actor; userName: string | null }
 
-async function opened(req: Request, res: Response): Promise<Opened | null> {
+export async function openedReview(req: Request, res: Response): Promise<Opened | null> {
   const found = await shareByToken(req.params.token);
   if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return null; }
   const target = await targetOfShare(found.share);
@@ -56,7 +58,7 @@ async function payload(o: Opened): Promise<Record<string, unknown>> {
 /** GET /api/review/:token: what is shared, how it plays, its comments, and what the visitor may do. */
 export const getReview = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await opened(req, res);
+    const o = await openedReview(req, res);
     if (!o) return;
     await recordOpen(o.share, o.actor.kind === 'member' ? o.actor.userId : null);
     const t = o.target;
@@ -66,6 +68,7 @@ export const getReview = async (req: Request, res: Response): Promise<void> => {
     res.json({
       ...(await payload(o)), kind: o.share.kind, title: t.title, duration: t.duration, access: o.share.access,
       expiresAt: o.share.expiresAt ? new Date(o.share.expiresAt).toISOString() : null,
+      approval: await linkApproval(o.share, o.actor),
       media: { ...(media.video ? { video: `/api/review/${req.params.token}/media/video` } : {}), ...(media.audio ? { audio: `/api/review/${req.params.token}/media/audio` } : {}) },
     });
   } catch (error) {
@@ -77,7 +80,7 @@ export const getReview = async (req: Request, res: Response): Promise<void> => {
 /** GET /api/review/:token/media/:part (video | audio): a short-lived link to the stored file. */
 export const getReviewMedia = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await opened(req, res);
+    const o = await openedReview(req, res);
     if (!o) return;
     const part = req.params.part;
     let key: string | undefined;
@@ -93,7 +96,7 @@ export const getReviewMedia = async (req: Request, res: Response): Promise<void>
 };
 
 /** The name a comment is signed with: the account's, or the one the reviewer typed. */
-function authorOf(o: Opened, body: unknown): { userId?: string; reviewerId?: string; shareId: string; name: string } | null {
+export function reviewAuthor(o: Opened, body: unknown): { userId?: string; reviewerId?: string; shareId: string; name: string } | null {
   const shareId = String(o.share._id);
   if (o.actor.kind === 'reviewer') {
     const name = cleanReviewerName((body as { name?: unknown } | undefined)?.name);
@@ -105,10 +108,10 @@ function authorOf(o: Opened, body: unknown): { userId?: string; reviewerId?: str
 /** POST /api/review/:token/comments { name (no account), body, at, end?, parentId? }: times are seconds of what is played. */
 export const postReviewComment = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await opened(req, res);
+    const o = await openedReview(req, res);
     if (!o) return;
     if (!can(o.actor, 'comment', Date.now())) { res.status(403).json({ success: false, message: 'This link is for watching only' }); return; }
-    const author = authorOf(o, req.body);
+    const author = reviewAuthor(o, req.body);
     if (!author) { res.status(400).json({ success: false, message: 'Add your name so the owner knows who wrote this' }); return; }
     const viaExport = o.share.kind === 'export' && o.target.stream === 'edit';
     const input = parseNewComment(req.body, o.target.duration);
@@ -126,7 +129,7 @@ export const postReviewComment = async (req: Request, res: Response): Promise<vo
 /** PATCH /api/review/:token/comments/:id { resolved?, body? }: resolve your own thread, or change your own words. */
 export const patchReviewComment = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await opened(req, res);
+    const o = await openedReview(req, res);
     if (!o) return;
     const c = await findInStream(o.target, req.params.id);
     if (!c) { res.status(404).json({ success: false, message: 'Not found' }); return; }
@@ -135,6 +138,10 @@ export const patchReviewComment = async (req: Request, res: Response): Promise<v
     if (typeof b.resolved === 'boolean') {
       if (c.parentId || !allowed(o.actor, 'resolve', c)) { res.status(403).json({ success: false, message: 'Only the owner or whoever started the thread can resolve it' }); return; }
       await setResolved(c._id, b.resolved, o.actor.kind === 'reviewer' ? c.author.name : o.userName || 'Someone');
+      void recordActivity({
+        actorId: o.actor.kind === 'reviewer' ? null : o.actor.userId, ...(o.actor.kind === 'reviewer' ? { actorName: `${c.author.name} (review link)` } : {}),
+        action: b.resolved ? 'comment.resolved' : 'comment.reopened', target: { kind: 'comment', id: c._id, name: o.target.title }, where: { projectId: o.target.projectId },
+      });
     }
     if (typeof b.body === 'string') {
       const body = b.body.trim();
@@ -151,7 +158,7 @@ export const patchReviewComment = async (req: Request, res: Response): Promise<v
 /** DELETE /api/review/:token/comments/:id: your own comment (the owner: any). */
 export const deleteReviewComment = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await opened(req, res);
+    const o = await openedReview(req, res);
     if (!o) return;
     const c = await findInStream(o.target, req.params.id);
     if (!c) { res.status(404).json({ success: false, message: 'Not found' }); return; }

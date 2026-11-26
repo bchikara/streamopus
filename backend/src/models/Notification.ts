@@ -4,13 +4,14 @@ import mongoose, { Document, Schema } from 'mongoose';
  * One line in a person's inbox (services/notify.ts writes them): an export
  * finished or failed, an added file is ready to edit or could not be read,
  * a transcript or clip ideas are done, a guest came in by link, someone
- * @mentioned you, answered your review comment, or commented on your work. Rows go by
+ * @mentioned you, answered your review comment, commented on your work, asked
+ * you to approve something or decided on your request. Rows go by
  * themselves after 90 days.
  */
 
 export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
-  'comment_mention', 'comment_reply', 'comment_new',
+  'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -20,7 +21,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * (notificationPrefs.email). Being @mentioned or answered is what people
  * expect in their inbox (Frame.io, Figma, Linear email them by default).
  */
-export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_reply'];
+export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_reply', 'approval_request', 'approval_decision'];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;
 

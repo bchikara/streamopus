@@ -9,6 +9,7 @@ import { Editable } from '../home/Editable';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, LIST_CARD } from '../ui';
 import { length } from './data';
 import { TemplatePicker } from './TemplatePicker';
+import { ApprovalBadge } from '../approvals/ApprovalBadge';
 
 /**
  * The way into the editor from a take. One button: it opens the take's most
@@ -40,7 +41,7 @@ function EditRow({ edit: e, busy, onRename, onCopy, onDelete }: RowProps) {
     <li className="flex items-center gap-1 px-3 py-2">
       <div className="min-w-0 flex-1">
         <Editable value={e.name} label={`Name of ${e.name}`} onSave={onRename} className="text-[14px] font-medium" />
-        <p className="text-[12px] text-[#6B6F76]">{length(e.duration)} · changed {day(e.updatedAt)}</p>
+        <p className="flex items-center gap-1.5 text-[12px] text-[#6B6F76]">{length(e.duration)} · changed {day(e.updatedAt)} <ApprovalBadge status={e.approval} hideDraft /></p>
       </div>
       <Link href={`/dashboard/edit/${e.id}`} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`} aria-label={`Open ${e.name}`}>Open</Link>
       <Link href={`/dashboard/edit/${e.id}?export=1`} data-testid="take-edit-exports" aria-label={e.readyExports > 0 ? `Export ${e.name}. ${e.readyExports} finished ${e.readyExports === 1 ? 'export' : 'exports'} to download` : `Export ${e.name}`} title={e.readyExports > 0 ? `Export and downloads (${e.readyExports} ready)` : 'Export'} className={e.readyExports > 0 ? `inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-semibold tabular-nums text-black hover:bg-[#F1F2F4] ${FOCUS}` : ICON}>

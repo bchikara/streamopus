@@ -10,6 +10,9 @@ import { docHashOf } from '../utils/docHash';
 import { Track } from '../models/Track';
 import { canvasFor, defaultEditDoc, editedDuration, type EditDoc } from '../utils/editSchema';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
+import { editApprovalStatuses, editHasApproved } from '../services/approvals/gates';
+import { LOCKED_MESSAGE } from '../utils/approvalRules';
 import { editFor } from '../services/workspaceAccess';
 import type { WorkspaceAction } from '../utils/workspaceRoles';
 import { purgeReviewOf } from '../services/review/reviewCleanup';
@@ -44,6 +47,11 @@ function view(e: EditLean) {
 /** The edit when the caller may do `action` in its show's workspace, or null. The id must be a plain ObjectId string. */
 const ownedEdit = (id: unknown, userId: string, action: WorkspaceAction = 'edit'): Promise<EditLean | null> => editFor<EditLean>(id, userId, action);
 
+/** One line of the activity log about an edit (fire and forget; saves fold into one line per working session). */
+function logEdit(userId: string, action: 'edit.created' | 'edit.saved' | 'edit.renamed' | 'edit.deleted', e: { id: unknown; name: string; projectId: unknown }, detail?: string): void {
+  void recordActivity({ actorId: userId, action, target: { kind: 'edit', id: e.id, name: e.name }, where: { projectId: e.projectId }, ...(detail ? { detail } : {}) });
+}
+
 /** Saves are small; refuse a large body before any work is done for it. */
 export function editBodyLimit(req: Request, res: Response, next: NextFunction): void {
   const declared = Number(req.headers['content-length'] ?? 0);
@@ -75,6 +83,7 @@ export const createEdit = async (req: Request, res: Response): Promise<void> => 
     const made = defaultEditDoc(await sourceDuration(recording), canvasFor(cameras));
     if (!made.ok) { res.status(409).json({ success: false, message: made.message }); return; }
     const edit = await insertEdit(userIdOf(req), recording, cleanName(body.name) || `${recording.name} edit`.slice(0, MAX_NAME), made.doc);
+    logEdit(userIdOf(req), 'edit.created', { id: edit.id, name: edit.name, projectId: recording.projectId });
     res.status(201).json({ success: true, edit });
   } catch (error) {
     logger.error('createEdit failed', error as Error);
@@ -99,10 +108,10 @@ export const listEdits = async (req: Request, res: Response): Promise<void> => {
     if (!recording) { notFound(res); return; }
     const edits = await Edit.find({ recordingId: recording._id })
       .select('name recordingId duration rev updatedAt').sort({ updatedAt: -1 }).limit(MAX_EDITS_PER_RECORDING).lean<EditLean[]>();
-    const ready = await readyExportCounts(edits.map((e) => e._id));
+    const [ready, approvals] = await Promise.all([readyExportCounts(edits.map((e) => e._id)), editApprovalStatuses(edits.map((e) => e._id))]);
     res.json({ success: true, edits: edits.map((e) => ({
       id: String(e._id), name: e.name, recordingId: String(e.recordingId), duration: e.duration ?? 0, rev: e.rev ?? 1,
-      readyExports: ready.get(String(e._id)) ?? 0, updatedAt: e.updatedAt.toISOString(),
+      readyExports: ready.get(String(e._id)) ?? 0, updatedAt: e.updatedAt.toISOString(), approval: approvals.get(String(e._id)) ?? 'draft',
     })) });
   } catch (error) {
     logger.error('listEdits failed', error as Error);
@@ -196,6 +205,8 @@ export const saveEdit = async (req: Request, res: Response): Promise<void> => {
       return;
     }
     if (changes.set.timeline) await versionAfterSave(edit, userId, docOf(edit), docOf(saved));
+    if (changes.set.timeline) logEdit(userId, 'edit.saved', { id: edit._id, name: saved.name, projectId: edit.projectId });
+    if (changes.set.name && changes.set.name !== edit.name) logEdit(userId, 'edit.renamed', { id: edit._id, name: saved.name, projectId: edit.projectId }, `from ${edit.name}`);
     res.json({ success: true, rev: saved.rev ?? 1, docHash: docHashOf(docOf(saved)), doc: docOf(saved), name: saved.name, updatedAt: saved.updatedAt.toISOString() });
   } catch (error) {
     logger.error('saveEdit failed', error as Error);
@@ -217,6 +228,7 @@ export const duplicateEdit = async (req: Request, res: Response): Promise<void> 
     const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     const copy = await insertEdit(userId, recording, `${edit.name.slice(0, MAX_NAME - 5)} copy`, clean.doc);
+    logEdit(userId, 'edit.created', { id: copy.id, name: copy.name, projectId: edit.projectId }, `copy of ${edit.name}`);
     res.status(201).json({ success: true, edit: copy });
   } catch (error) {
     logger.error('duplicateEdit failed', error as Error);
@@ -229,12 +241,14 @@ export const deleteEdit = async (req: Request, res: Response): Promise<void> => 
   try {
     const edit = await ownedEdit(req.params.id, userIdOf(req));
     if (!edit) { res.status(404).json({ success: false, message: 'Edit not found' }); return; }
+    if (await editHasApproved(edit._id)) { res.status(409).json({ success: false, code: 'approved', message: `An export of this edit is approved. ${LOCKED_MESSAGE}` }); return; }
     // Its exports go with it: the ones rendering are stopped and the stored files are removed.
     await purgeExports({ editId: edit._id });
     await deleteVersions({ editId: edit._id });
     await purgeReviewOf({ editId: edit._id });
     await Edit.deleteOne({ _id: edit._id });
     await Project.updateMany({ edits: edit._id }, { $pull: { edits: edit._id } });
+    logEdit(userIdOf(req), 'edit.deleted', { id: edit._id, name: edit.name, projectId: edit.projectId });
     res.status(200).json({ success: true, message: 'Edit deleted successfully' });
   } catch (error) {
     logger.error('deleteEdit error', error as Error);

@@ -4,6 +4,7 @@ import { Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { TranslationService } from '../services/translationService';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import Marker from '../models/Marker';
 import { FILLER_LANGS, findFillers } from '../utils/cleanupDetect';
@@ -19,7 +20,7 @@ const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 async function ownedRecording(req: Request) {
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const recording = await Recording.findById(id).select('projectId transcriptStatus tempRecordingId duration prep.transcript prep.transcriptNote');
+  const recording = await Recording.findById(id).select('projectId name transcriptStatus tempRecordingId duration prep.transcript prep.transcriptNote');
   if (!recording || !(await canInProject(String(req.user?.userId), recording.projectId, actionFor(req)))) return null;
   return recording;
 }
@@ -104,6 +105,7 @@ export const renameRecording = async (req: Request, res: Response): Promise<void
     const recording = await ownedRecording(req);
     if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     await Recording.updateOne({ _id: recording._id }, { name });
+    if (recording.name !== name) void recordActivity({ actorId: String(req.user?.userId), action: 'take.renamed', target: { kind: 'take', id: recording._id, name }, where: { projectId: recording.projectId }, ...(recording.name ? { detail: `from ${recording.name}` } : {}) });
     res.json({ success: true, name });
   } catch (error) {
     logger.error('renameRecording failed', error as Error);

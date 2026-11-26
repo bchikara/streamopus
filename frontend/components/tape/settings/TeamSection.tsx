@@ -11,6 +11,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { TeamMembers } from './TeamMembers';
+import { TeamRules } from './TeamRules';
 
 /**
  * Settings > Team: the people of the workspace the app shows. Invite by email
@@ -105,6 +106,7 @@ export function TeamSection() {
       {page.you.canManage && <InviteForm page={page} onSent={q.retry} />}
       {problem && <p role="status" className="text-[14px] text-black" data-testid="team-problem">{problem}</p>}
       <TeamMembers page={page} run={run} />
+      <TeamRules page={page} onSaved={(requireApproval) => q.setData({ ...page, settings: { requireApproval } })} />
     </div>
   );
 }

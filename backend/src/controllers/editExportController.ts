@@ -16,6 +16,9 @@ import { getPresignedDownloadUrl } from '../services/r2Service';
 import { chaptersFileName, contentDisposition, podcastChapters, PODCAST_CHAPTERS_TYPE } from '../services/export/podcastChapters';
 import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
+import { approvalStatuses, downloadAllowed, isApproved } from '../services/approvals/gates';
+import { LOCKED_MESSAGE } from '../utils/approvalRules';
 import type { EditDoc } from '../utils/editSchema';
 import { actionFor, editFor, exportFor } from '../services/workspaceAccess';
 import type { WorkspaceAction } from '../utils/workspaceRoles';
@@ -110,6 +113,7 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     }
     const takeChapters = options.chapters ? await chaptersOf(String(recording._id), clean.doc.sources ?? []) : [];
     const made = await insertExport(userId, edit, clean.doc, want, activeKey, options, takeChapters);
+    if (!made.already) void recordActivity({ actorId: userId, action: 'export.created', target: { kind: 'export', id: made.row._id, name: edit.name }, where: { projectId: edit.projectId }, detail: [want.kind, want.resolution, want.format].filter(Boolean).join(' ') });
     res.status(made.already ? 200 : 202).json({ success: true, export: viewOf(made.row), ...(made.already ? { alreadyRunning: true } : {}) });
   } catch (error) {
     logger.error('createExport failed', error as Error);
@@ -194,7 +198,8 @@ export const listExports = async (req: Request, res: Response): Promise<void> =>
     const edit = await ownedEdit(req.params.id, userIdOf(req), actionFor(req));
     if (!edit) { notFound(res); return; }
     const rows = await Export.find({ editId: edit._id }).select('-doc').sort({ createdAt: -1 }).limit(LIST_LIMIT).lean<ExportRow[]>();
-    res.json({ success: true, exports: rows.map(viewOf) });
+    const approvals = await approvalStatuses('export', rows.map((r) => r._id as mongoose.Types.ObjectId));
+    res.json({ success: true, exports: rows.map((r) => ({ ...viewOf(r), approval: approvals.get(String(r._id)) ?? 'draft' })) });
   } catch (error) {
     logger.error('listExports failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load the exports' });
@@ -225,6 +230,9 @@ export const downloadExport = async (req: Request, res: Response): Promise<void>
     if (!row) { notFound(res); return; }
     const files = row.files ?? [];
     if (statusOf(row) !== 'ready' || files.length === 0) { res.status(409).json({ success: false, message: 'This export is not ready yet.' }); return; }
+    const gate = await downloadAllowed(userIdOf(req), row);
+    if (!gate.ok) { res.status(gate.status).json({ success: false, code: 'approval-required', message: gate.message }); return; }
+    void recordActivity({ actorId: userIdOf(req), action: 'export.downloaded', target: { kind: 'export', id: row._id, name: row.name }, where: { projectId: row.projectId } });
     if (req.query.redirect === '1') {
       const file = files[Number(req.query.file ?? 0)] ?? files[0];
       res.redirect(302, await getPresignedDownloadUrl(file.key, LINK_SEC, file.name));
@@ -279,7 +287,9 @@ export const deleteExport = async (req: Request, res: Response): Promise<void> =
   try {
     const row = await ownedExport(req.params.id, userIdOf(req), actionFor(req));
     if (!row) { res.status(404).json({ success: false, message: 'Export not found' }); return; }
+    if (await isApproved('export', row._id)) { res.status(409).json({ success: false, code: 'approved', message: LOCKED_MESSAGE }); return; }
     await purgeExports({ _id: row._id });
+    void recordActivity({ actorId: userIdOf(req), action: 'export.deleted', target: { kind: 'export', id: row._id, name: row.name }, where: { projectId: row.projectId } });
     res.status(200).json({ success: true, message: 'Export deleted successfully' });
   } catch (error) {
     logger.error('deleteExport error', error as Error);

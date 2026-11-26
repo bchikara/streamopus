@@ -2,6 +2,9 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Project, Recording } from '../models/Project';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
+import { isApproved } from '../services/approvals/gates';
+import { LOCKED_MESSAGE } from '../utils/approvalRules';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { removeRecording } from '../services/recordingDelete';
@@ -133,7 +136,9 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    if (await isApproved('take', recording._id)) { res.status(409).json({ success: false, code: 'approved', message: LOCKED_MESSAGE }); return; }
     const purged = await removeRecording(recording, project);
+    void recordActivity({ actorId: user.userId, action: 'take.deleted', target: { kind: 'take', id: recording._id, name: recording.name }, where: { projectId: recording.projectId } });
 
     res.status(200).json({ success: true, message: 'Recording deleted successfully', filesRemoved: purged.files, filesNotRemoved: purged.failed });
   } catch (error: unknown) {
