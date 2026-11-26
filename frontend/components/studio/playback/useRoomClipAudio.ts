@@ -87,6 +87,9 @@ export function useClipReceiver({ getRoom, enabled }: { getRoom: () => Room | nu
       if (!isMediaTrackName(pub.trackName) || track.kind !== Track.Kind.Audio || playing.has(pub.trackSid)) return;
       const el = track.attach();
       el.dataset.clip = 'room';
+      // In the document (hidden), like the room's other audio: Safari is more reliable with attached elements, and it can be found.
+      el.hidden = true;
+      document.body.appendChild(el);
       playing.set(pub.trackSid, el);
     };
     const stop = (track: RemoteTrack, pub: RemoteTrackPublication) => {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { E2E, SIGNED_OUT, signIn } from './support/helpers';
+import { E2E, SIGNED_OUT, mongo, signIn } from './support/helpers';
 import { API, api, editorUp, findVideoTake, removeEditsNamed, saved, seek } from './support/editor';
 
 /**
@@ -50,6 +50,8 @@ test('review: take comments, share link, reviewer without account, mentions, res
   await page.setViewportSize({ width: 1440, height: 900 });
   const health = await (await page.request.get(`${API}/health/live`, { ignoreHTTPSErrors: true }).catch(() => null))?.json().catch(() => null) as { emailOutbox?: boolean } | null;
   test.skip(!health?.emailOutbox, 'the backend must run with EMAIL_MODE=outbox');
+  // The owner's comment emails are on by default; make sure an earlier run or a settings test did not leave them off.
+  mongo(`db.users.updateOne({email:"${E2E.email}"},{$pull:{"notificationPrefs.emailOff":{$in:["comment_mention","comment_reply"]}}})`);
   await signIn(page);
   const takeId = findVideoTake();
   test.skip(!takeId, 'the test account has no two-person video take (run recording.spec.ts first)');
