@@ -10,7 +10,7 @@ import { BTN_SECONDARY } from '@/components/tape/ui';
 import type { Editor, Selection } from '../editor';
 import { useEditedTime } from '../usePlayer';
 import { TranscriptPanel } from './TranscriptPanel';
-import { useCleanupFetcher } from './useTranscriptData';
+import { useCleanupFetcher, useRetakesFetcher } from './useTranscriptData';
 import { correctEditWords, retryEditWords, saveSpeakers, takeSpeakers, useEditWords, type WordPart } from '../captions/takeWords';
 import { speakerViews, type SpeakerEntry } from '@/lib/edit/speakers';
 import type { SpeakerTools } from './fixHistory';
@@ -112,7 +112,9 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   // The take's words, then each added source's at its place on the source axis (captions/takeWords.ts).
   const { load, parts } = useEditWords(editor.wordSources);
   const retry = useCallback(() => retryEditWords(editor.wordSources), [editor.wordSources]);
-  const cleanup = useCleanupFetcher(editId, ...usePlacing(editor, load.state === 'ready' ? load.words : NO_WORDS, parts));
+  const [sourceIds, place] = usePlacing(editor, load.state === 'ready' ? load.words : NO_WORDS, parts);
+  const cleanup = useCleanupFetcher(editId, sourceIds, place);
+  const retakes = useRetakesFetcher(editId, sourceIds, () => ({ mainId: source.recordingId, refs: store.current().sources ?? [], parts, words: load.state === 'ready' ? load.words : NO_WORDS }));
   const sourceOf = useCallback((sec: number) => (sec >= SOURCE_STRIDE ? editor.sources.name(editor.sources.at(sec).id) : null), [editor.sources]);
   const edited = useEditedTime(player, 10);
   const doc = store.doc;
@@ -139,6 +141,6 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   }
   const none = load.state === 'none';
   const note = none ? (load.making ? transcribingNote(source.duration) :'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
-  return <TranscriptPanel words={words} emptyNote={note} onCorrect={onCorrect} onPickRange={shared.onPickRange} picked={shared.picked} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} sourceOf={sourceOf}
+  return <TranscriptPanel words={words} emptyNote={note} onCorrect={onCorrect} onPickRange={shared.onPickRange} picked={shared.picked} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} retakes={retakes} sourceOf={sourceOf}
     fillers={load.state === 'ready' ? load.fillers : undefined} speakerTools={speakerTools} />;
 }

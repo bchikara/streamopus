@@ -39,7 +39,7 @@ export interface SourceFound {
 export type CleanupAnswer = { status: 'preparing' } | ({ status: 'ready'; sources: Array<SourceFound & { id: string }> } & SourceFound);
 
 /** The sound to listen to for each person: their own audio file, else the sound in their picture; the mixed program when nobody has either. */
-async function soundTracks(source: EditSource): Promise<PeaksTrack[]> {
+export async function soundTracks(source: EditSource): Promise<PeaksTrack[]> {
   const ids = source.people.map((p) => p.audio?.trackId ?? p.video?.trackId).filter((id): id is string => Boolean(id));
   if (ids.length === 0 && source.program) ids.push(source.program.trackId);
   return Track.find({ _id: { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) } }).select('recordingId s3Key format').lean<PeaksTrack[]>();
@@ -52,7 +52,7 @@ const toBytes = (peaks: number[]): Uint8Array => {
 };
 
 /** Every person's peaks, 'preparing' while any is still being drawn. Tracks with no sound are left out; ones that failed are logged and left out. */
-async function allPeaks(tracks: PeaksTrack[]): Promise<Uint8Array[] | 'preparing'> {
+export async function allPeaks(tracks: PeaksTrack[]): Promise<Uint8Array[] | 'preparing'> {
   const results = await Promise.all(tracks.map((t) => peaksFor(t, 100)));
   if (results.some((r) => r.status === 'preparing')) return 'preparing';
   const out: Uint8Array[] = [];
