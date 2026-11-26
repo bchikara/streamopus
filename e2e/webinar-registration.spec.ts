@@ -83,7 +83,7 @@ test('register signed out, confirmation, watch link before and after, CSV, close
     await expect(v.getByRole('heading', { name: title })).toBeVisible({ timeout: 60_000 });
     await expect(v.getByText('5 spots left')).toBeVisible();
     await v.getByLabel('Your name').fill('Sam Viewer');
-    await v.getByLabel('Email').fill(email);
+    await v.getByLabel('Email', { exact: true }).fill(email);
     await v.getByLabel('Role (optional)').selectOption('Creator');
     await v.getByLabel('I accept the code of conduct').check();
     await v.getByLabel(/I agree to receive emails/).check();
