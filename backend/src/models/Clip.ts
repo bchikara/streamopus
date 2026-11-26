@@ -132,6 +132,8 @@ export interface IClip extends Document {
   targets?: Target[];
   /** One file per shape the targets need. `s3Key`/`url`/`rendered` above mirror the main one. */
   renders?: IClipRender[];
+  /** Storage key of a cover made in the thumbnail designer (services/thumbnails/). */
+  thumbnail?: string;
 
   error?: string;
 
@@ -206,6 +208,7 @@ const ClipSchema = new Schema<IClip>(
     },
 
     s3Key: { type: String },
+    thumbnail: { type: String },
     s3Bucket: { type: String },
     url: { type: String },
     size: { type: Number },

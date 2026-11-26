@@ -81,6 +81,7 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
           {canEdit(take) ? <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} /> : take.prep && <PrepStatus prep={take.prep} />}
           <button type="button" onClick={() => onMode('files')} className={`w-full ${BTN_SECONDARY}`}>Get the files</button>
+          {!take.audioOnly && <Link href={`/dashboard/thumbnail/take/${take.id}`} data-testid="take-thumbnail" className={`w-full ${BTN_SECONDARY}`}>Make a thumbnail</Link>}
         </div>
         {take.prep?.multitrack && take.prep.multitrack !== 'error' && (
           <div>
