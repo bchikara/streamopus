@@ -30,9 +30,10 @@ export const FOCUSABLE = [
 type Scope = { el: () => HTMLElement | null; close: () => void; trap: boolean };
 const stack: Scope[] = [];
 
+/** Tab stops inside `root`: visible, and not taken out of the tab order (a listbox's option buttons carry tabindex="-1"). */
 export function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
-    .filter((n) => n.offsetParent !== null || n.getClientRects().length > 0);
+    .filter((n) => n.tabIndex >= 0 && (n.offsetParent !== null || n.getClientRects().length > 0));
 }
 
 function onKey(e: KeyboardEvent): void {
