@@ -9,6 +9,8 @@ import { ASPECTS, type AspectId } from '../utils/platformFormats';
 import type { CropKey } from '../utils/clipFollow';
 import type { ZoomMoment } from '../utils/clipZoom';
 import { logoFilter, musicGraph, zoomFilter } from './clipExtrasGraph';
+import type { FrameKey } from '../utils/autoFrame';
+import { frameCropOffsets } from './clipAutoFrame/filter';
 
 // No shell: paths and file names are arguments, never parsed as commands.
 const execFileAsync = promisify(execFile);
@@ -55,6 +57,8 @@ export interface RenderClipParams {
   aspect?: AspectId;
   /** Follow the speaker: [CLIP seconds, crop position] (utils/clipFollow clipKeys); replaces cropBias when it moves. */
   followKeys?: ReadonlyArray<CropKey>;
+  /** Auto-frame faces: [CLIP seconds, crop x, crop y] (utils/autoFrame clipFrameKeys); replaces cropBias and followKeys when given. */
+  frameKeys?: ReadonlyArray<FrameKey>;
   /** Share of this cut done, 0..1, a few times a second. */
   onProgress?: (fraction: number) => void;
   /** An ASS file (utils/clipCaptions buildAss) burned in after the crop, in the same pass. */
@@ -109,7 +113,9 @@ export interface RenderedClip {
  * slack to crop, so cropping by width would fail. There we crop height instead
  * and accept the full width.
  */
-export function buildCropFilter(cropBias = 0.5, aspect: AspectId = DEFAULT_ASPECT, followKeys: ReadonlyArray<CropKey> = []): string {
+export function buildCropFilter(
+  cropBias = 0.5, aspect: AspectId = DEFAULT_ASPECT, followKeys: ReadonlyArray<CropKey> = [], frameKeys: ReadonlyArray<FrameKey> = [],
+): string {
   const bias = Math.min(Math.max(cropBias, 0), 1);
   const { width, height } = ASPECTS[aspect];
   const moving = followExpression(followKeys);
@@ -126,8 +132,10 @@ export function buildCropFilter(cropBias = 0.5, aspect: AspectId = DEFAULT_ASPEC
 
   // Offset the window by the bias across whatever slack exists. With no slack
   // (iw - cropW == 0) this is 0 regardless of bias, which is correct.
-  const x = `(iw-${cropW})*${moving ?? bias.toFixed(4)}`;
-  const y = `(ih-${cropH})/2`;
+  // Auto-frame faces moves the window on both axes (services/clipAutoFrame/filter.ts).
+  const framed = frameKeys.length ? frameCropOffsets(frameKeys, cropW, cropH) : null;
+  const x = framed?.x ?? `(iw-${cropW})*${moving ?? bias.toFixed(4)}`;
+  const y = framed?.y ?? `(ih-${cropH})/2`;
 
   return [
     `crop=${cropW}:${cropH}:${x}:${y}`,
@@ -262,13 +270,14 @@ function assFiles(params: RenderClipParams): { files: string[]; cwd?: string } {
   return { files, cwd };
 }
 
-/** The picture's filter chain: crop (fixed or following), then zoom, captions, hook and end card. */
+/** The picture's filter chain: crop (fixed, following or auto-framed), then zoom, captions, hook and end card. */
 function videoChain(params: RenderClipParams, aspect: AspectId, ass: string[]): string {
   const keys = params.followKeys ?? [];
-  const parts = [buildCropFilter(params.cropBias, aspect, keys)];
-  const zoom = params.extras?.zoom?.length
-    ? zoomFilter(params.extras.zoom, ASPECTS[aspect], followExpression(keys) ?? Math.min(Math.max(params.cropBias ?? 0.5, 0), 1).toFixed(4))
-    : null;
+  const frames = params.frameKeys ?? [];
+  const parts = [buildCropFilter(params.cropBias, aspect, keys, frames)];
+  // Zoom works on the framed picture: after an auto-frame crop the face is already centred, so it zooms on the middle.
+  const anchor = frames.length ? '0.5000' : followExpression(keys) ?? Math.min(Math.max(params.cropBias ?? 0.5, 0), 1).toFixed(4);
+  const zoom = params.extras?.zoom?.length ? zoomFilter(params.extras.zoom, ASPECTS[aspect], anchor) : null;
   if (zoom) parts.push(zoom);
   for (const file of ass) parts.push(captionFilter(file));
   return parts.join(',');
@@ -354,6 +363,7 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
     durationSec: Number(durationSec.toFixed(2)),
     aspect,
     followed: Boolean(params.followKeys && params.followKeys.length > 1),
+    autoFramed: Boolean(params.frameKeys?.length),
     captioned: Boolean(plan.captioned),
     extras: plan.extras,
     size,

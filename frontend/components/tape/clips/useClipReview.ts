@@ -22,6 +22,8 @@ export interface ReviewClip {
   suggested: Range; startSec: number; endSec: number; cropBias: number;
   /** Follow the speaker is wanted (on unless turned off); `follow` in the review says whether the take can. */
   follow: boolean;
+  /** Auto-frame faces in the narrow shapes (off unless turned on); useAutoFrame fetches its path. */
+  autoFrame?: boolean;
   /** Animated captions burned into every shape: 'off' or a lib/clips/clipCaptions preset. */
   captions?: ClipCaptionChoice;
   /** Hook title, end card, auto-zoom and music (lib/clips/clipExtras); {} when none. */
@@ -48,7 +50,7 @@ interface ReviewData {
   extras: ExtrasInfo | null;
 }
 type Reply = { success?: boolean; message?: string; clip?: ReviewClip; kept?: 'all' | 'start' | 'best' };
-type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean; captions?: ClipCaptionChoice; extras?: ClipExtras };
+type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean; autoFrame?: boolean; captions?: ClipCaptionChoice; extras?: ClipExtras };
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const SAVE_DELAY_MS = 450;
@@ -61,6 +63,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   const [range, setRangeState] = useState<Range>({ startSec: 0, endSec: 0 });
   const [bias, setBiasState] = useState(0.5);
   const [follow, setFollowState] = useState(true);
+  const [autoFrame, setAutoFrameState] = useState(false);
   const [captions, setCaptionsState] = useState<ClipCaptionChoice>('off');
   const [extras, setExtrasState] = useState<ClipExtras>({});
   const [save, setSave] = useState<SaveState>('idle');
@@ -115,6 +118,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       setRangeState({ startSec: body.clip.startSec, endSec: body.clip.endSec });
       setBiasState(body.clip.cropBias);
       setFollowState(body.clip.follow !== false);
+      setAutoFrameState(body.clip.autoFrame === true);
       setCaptionsState(body.clip.captions ?? 'off');
       setExtrasState(body.clip.extras ?? {});
     });
@@ -125,6 +129,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   const setRange = useCallback((next: Range) => { setRangeState(next); queue({ startSec: next.startSec, endSec: next.endSec }); }, [queue]);
   const setBias = useCallback((next: number) => { setBiasState(next); queue({ cropBias: next }); }, [queue]);
   const setFollow = useCallback((next: boolean) => { setFollowState(next); queue({ follow: next }); }, [queue]);
+  const setAutoFrame = useCallback((next: boolean) => { setAutoFrameState(next); queue({ autoFrame: next }); }, [queue]);
   const setCaptions = useCallback((next: ClipCaptionChoice) => { setCaptionsState(next); queue({ captions: next }); }, [queue]);
   const setExtras = useCallback((next: ClipExtras) => { setExtrasState(next); queue({ extras: next }); }, [queue]);
 
@@ -140,6 +145,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       setRangeState({ startSec: r.clip.startSec, endSec: r.clip.endSec });
       setBiasState(r.clip.cropBias);
       setFollowState(r.clip.follow !== false);
+      setAutoFrameState(r.clip.autoFrame === true);
       setProblem(''); setSave('saved');
     } else { setProblem(r.message ?? 'Could not reset this clip.'); setSave('error'); }
   }, [clipId, accept]);
@@ -172,5 +178,5 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
   // The longest clip follows the platforms chosen (10 min for YouTube, TikTok, LinkedIn; else 3), as the server judges it.
   const targets = data?.clip.targets?.length ? data.clip.targets : [...DEFAULT_TARGETS];
   const limits: Limits = { minSec: data?.limits.minSec ?? 3, maxSec: data ? clipMaxSec(targets) : 180, takeSec: data?.source?.durationSec ?? 0 };
-  return { data, failed, retry, accept, range, bias, follow, captions, extras, setExtras, save, problem, limits, setRange, setBias, setFollow, setCaptions, reset, flush: send, setTargets, trimToFit };
+  return { data, failed, retry, accept, range, bias, follow, autoFrame, captions, extras, setExtras, save, problem, limits, setRange, setBias, setFollow, setAutoFrame, setCaptions, reset, flush: send, setTargets, trimToFit };
 }

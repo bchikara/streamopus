@@ -2,6 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 import { ASPECT_ORDER, PLATFORMS, type Target } from '../utils/platformFormats';
 import { CLIP_CAPTION_PRESETS } from '../utils/clipCaptions';
 import { AV_KINDS, type AvKind } from '../utils/avEvents';
+import type { StoredSample } from './FootageJob';
 import { AUDIOGRAM_ASPECTS, AUDIOGRAM_WAVES, type AudiogramStyle } from '../utils/audiogram';
 import type { ClipExtras } from '../utils/clipExtras';
 
@@ -66,6 +67,21 @@ export interface IClipRender {
   look?: string;
   /** What the extras made (utils/clipExtras extrasKey); absent: none. */
   extras?: string;
+  /** Cut with Auto-frame faces wanted; absent: off. */
+  autoFrame?: boolean;
+  /** Where the face-tracked crop went, [CLIP seconds, crop x, crop y] (utils/autoFrame); absent: not auto-framed. */
+  frameKeys?: number[][];
+}
+
+/** Face samples of a stretch of the clip's source, for Auto-frame faces (services/clipAutoFrame/plan.ts). */
+export interface IAutoFrameCache {
+  version: string;
+  sourceKey: string;
+  /** 'stored-faces', 'faces' (YuNet) or 'skin' (the Node fallback). */
+  engine: string;
+  startSec: number;
+  endSec: number;
+  samples: StoredSample[];
 }
 
 /** A clip cut from the take's picture, or an audiogram (waveform over a background) made from its sound. */
@@ -93,6 +109,10 @@ export interface IClip extends Document {
   cropBias?: number;
   /** Follow the speaker in the narrow shapes; absent: on where the take allows it (more than one person). */
   follow?: boolean;
+  /** Auto-frame faces in the narrow shapes; absent: off. */
+  autoFrame?: boolean;
+  /** The face samples Auto-frame faces last looked at. */
+  autoFrameCache?: IAutoFrameCache;
   /** Animated captions burned into every shape (utils/clipCaptions preset id); absent: no captions. */
   captionStyle?: string;
   /** Hook title, end card, auto-zoom and music (utils/clipExtras sanitizeExtras); absent: none. */
@@ -177,6 +197,8 @@ const ClipSchema = new Schema<IClip>(
     adjustedEndSec: { type: Number, min: 0 },
     cropBias: { type: Number, min: 0, max: 1 },
     follow: { type: Boolean },
+    autoFrame: { type: Boolean },
+    autoFrameCache: { type: Schema.Types.Mixed },
     captionStyle: { type: String, enum: CLIP_CAPTION_PRESETS.map((p) => p.id) },
     extras: { type: Schema.Types.Mixed },
     kind: { type: String, enum: ['video', 'audiogram'] },
@@ -244,6 +266,8 @@ const ClipSchema = new Schema<IClip>(
         rendererVersion: { type: String, required: true },
         follow: { type: Boolean },
         followKeys: { type: [[Number]], default: undefined },
+        autoFrame: { type: Boolean },
+        frameKeys: { type: [[Number]], default: undefined },
         captions: { type: String },
         look: { type: String },
         extras: { type: String },

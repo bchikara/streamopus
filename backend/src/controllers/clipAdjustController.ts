@@ -43,6 +43,8 @@ export function present(clip: IClip) {
     cropBias: now.cropBias,
     /** Follow the speaker is wanted (on unless turned off); the review says whether the take can. */
     follow: now.follow,
+    /** Auto-frame faces in the narrow shapes (off unless turned on); POST /api/clips/:id/auto-frame gives its path. */
+    autoFrame: now.autoFrame,
     /** Animated captions burned into every shape: 'off' or a utils/clipCaptions preset. */
     captions: now.captions,
     /** Hook, end card, auto-zoom and music as stored (utils/clipExtras), a hook without words included. */
@@ -157,20 +159,21 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
 };
 
 /**
- * PATCH /api/clips/:id/adjust — save the person's start, end, crop position, Follow the speaker and captions.
- * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }` and/or `{ follow: boolean }`
+ * PATCH /api/clips/:id/adjust — save the person's start, end, crop position, Follow the speaker, Auto-frame faces and captions.
+ * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }` and/or `{ follow: boolean }` and/or `{ autoFrame: boolean }`
  * and/or `{ captions: 'off' | preset id }` (utils/clipCaptions) and/or `{ extras }` (utils/clipExtras; {} turns them all off).
  * A range outside the take or the length limits is refused, not clamped.
  */
 export const adjustClip = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
-    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown; follow?: unknown; captions?: unknown; extras?: unknown };
+    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown; follow?: unknown; autoFrame?: unknown; captions?: unknown; extras?: unknown };
     const hasRange = body.startSec !== undefined || body.endSec !== undefined;
-    if (!hasRange && body.cropBias === undefined && body.follow === undefined && body.captions === undefined && body.extras === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
+    if (!hasRange && body.cropBias === undefined && body.follow === undefined && body.autoFrame === undefined && body.captions === undefined && body.extras === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
     const extras = body.extras === undefined ? null : sanitizeExtras(body.extras);
     if (extras && !extras.ok) { res.status(400).json({ success: false, message: extras.message }); return; }
     if (body.follow !== undefined && typeof body.follow !== 'boolean') { res.status(400).json({ success: false, message: 'follow must be true or false' }); return; }
+    if (body.autoFrame !== undefined && typeof body.autoFrame !== 'boolean') { res.status(400).json({ success: false, message: 'autoFrame must be true or false' }); return; }
     if (body.captions !== undefined && !isCaptionChoice(body.captions)) { res.status(400).json({ success: false, message: 'That caption style is not one Cue makes.' }); return; }
 
     const clip = await Clip.findOne({ _id: req.params.id, userId: req.user!.userId });
@@ -186,6 +189,7 @@ export const adjustClip = async (req: Request, res: Response): Promise<void> => 
       clip.cropBias = bias.cropBias;
     }
     if (typeof body.follow === 'boolean') clip.follow = body.follow;
+    if (typeof body.autoFrame === 'boolean') clip.autoFrame = body.autoFrame || undefined;
     if (isCaptionChoice(body.captions)) clip.captionStyle = body.captions === 'off' ? undefined : body.captions;
     if (extras?.ok) {
       const music = extras.extras.music;
@@ -210,13 +214,13 @@ export const adjustClip = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
-/** DELETE /api/clips/:id/adjust — back to the suggested start and end, crop to the centre, Follow the speaker to its default. */
+/** DELETE /api/clips/:id/adjust — back to the suggested start and end, crop to the centre, Follow the speaker to its default, Auto-frame faces off. */
 export const resetClipAdjust = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
     const clip = await Clip.findOneAndUpdate(
       { _id: req.params.id, userId: req.user!.userId, status: { $ne: 'rendering' } },
-      { $unset: { adjustedStartSec: '', adjustedEndSec: '', cropBias: '', follow: '' } },
+      { $unset: { adjustedStartSec: '', adjustedEndSec: '', cropBias: '', follow: '', autoFrame: '' } },
       { new: true },
     );
     if (!clip) {

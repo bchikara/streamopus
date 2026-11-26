@@ -6,6 +6,7 @@ import { trackUrl } from '../library/data';
 import { FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { canMoveCrop, cropFrame, lengthLabel, positionFromPointer, type CropFrame, type Range } from '@/lib/clips/adjust';
 import { biasAt, type CropKey } from '@/lib/clips/follow';
+import { frameAt, type FrameKey } from '@/lib/clips/autoFrame';
 import type { AspectId, SafeZone } from '@/lib/clips/platformFormats';
 import { SafeZoneOverlay } from './ClipFormats';
 import { CaptionOverlay, type ClipCaptionView } from './ClipCaptions';
@@ -32,6 +33,9 @@ import { ASPECTS } from '@/lib/clips/platformFormats';
  * curve the renderer writes): the frame and the cropped view are redrawn
  * every frame while playing, and the frame cannot be dragged.
  *
+ * With Auto-frame faces (`frameKeys`, the same straight-line path the renderer writes) the crop
+ * moves on both axes: the shape view's object-position and the frame's left and top follow it.
+ *
  * Animated captions (ClipCaptions) are drawn over the part of the picture
  * that is made: the whole shape view, or inside the crop frame. So are the
  * hook title and end card (ClipExtrasOverlay); auto-zoom scales the picture
@@ -53,6 +57,8 @@ interface Props {
   onBias: (next: number) => void; onTime: (sec: number) => void; onCanCrop: (can: boolean | null) => void;
   /** Follow the speaker: where the crop sits over the take, SOURCE seconds; null for the fixed crop. */
   followKeys?: CropKey[] | null;
+  /** Auto-frame faces: [SOURCE seconds, crop x, crop y]; replaces `followKeys` and the fixed crop when given. */
+  frameKeys?: FrameKey[] | null;
   /** Animated captions of the shape shown; null when off. */
   captions?: ClipCaptionView | null;
   /** Hook, end card, zoom and music of the clip (lib/clips/extrasView); null when none are on. */
@@ -124,7 +130,7 @@ function PlayerBar({ playing, played, length, loop, view, label, shapes, guide, 
   );
 }
 
-export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias: fixedBias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop, followKeys = null, captions = null, extras = null }, ref) {
+export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias: fixedBias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop, followKeys = null, frameKeys = null, captions = null, extras = null }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const first = useRef(range.startSec);
@@ -137,8 +143,10 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
   const [broken, setBroken] = useState(false);
   const [guide, setGuide] = useState(true);
   live.current = { range, loop };
-  const moving = Boolean(followKeys && followKeys.length > 1);
-  const bias = moving && followKeys ? biasAt(followKeys, now, fixedBias) : fixedBias;
+  const framed = frameKeys && frameKeys.length ? frameAt(frameKeys, now) : null;
+  const moving = Boolean(framed || (followKeys && followKeys.length > 1));
+  const bias = framed ? framed.x : moving && followKeys ? biasAt(followKeys, now, fixedBias) : fixedBias;
+  const biasY = framed ? framed.y : 0.5;
   const follows = useRef(moving);
   follows.current = moving || Boolean(captions) || Boolean(extras);
 
@@ -191,7 +199,8 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
     if (!box || locked || moving) return;
     onBias(positionFromPointer((e.clientX - box.left) / box.width, cropFrame(dims.w, dims.h, bias, aspect.w, aspect.h).width));
   };
-  const f = cropFrame(dims.w, dims.h, bias, aspect.w, aspect.h);
+  const crop = cropFrame(dims.w, dims.h, bias, aspect.w, aspect.h);
+  const f = framed ? { ...crop, top: (1 - crop.height) * biasY } : crop;
   const length = range.endSec - range.startSec;
   const played = Math.min(length, Math.max(0, now - range.startSec));
   const showFrame = view === 'frame' && can === true;
@@ -204,7 +213,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
         <div
           ref={stage} data-testid="clip-stage"
           className={`relative ${showFrame && !locked && !moving ? 'cursor-ew-resize touch-none' : ''}`}
-          data-shape={view === 'result' ? aspect.label : 'whole'} data-bias={bias.toFixed(3)} data-following={moving ? 'true' : undefined}
+          data-shape={view === 'result' ? aspect.label : 'whole'} data-bias={bias.toFixed(3)} data-following={moving ? 'true' : undefined} data-auto-frame={framed ? 'true' : undefined} data-bias-y={biasY.toFixed(3)}
           style={view === 'frame' ? { width: '100%', aspectRatio: dims.w > 0 ? `${dims.w} / ${dims.h}` : '16 / 9' }
             : aspect.w > aspect.h ? { width: '100%', aspectRatio: `${aspect.w} / ${aspect.h}` } : { height: 320, maxWidth: '100%', aspectRatio: `${aspect.w} / ${aspect.h}` }}
           onPointerDown={showFrame && !moving ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); } : undefined}
@@ -213,7 +222,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
           <video
             ref={video} src={`${trackUrl(trackId)}#t=${first.current.toFixed(2)}`} preload="metadata" playsInline
             className="absolute inset-0 h-full w-full"
-            style={{ objectFit: view === 'frame' ? 'contain' : 'cover', objectPosition: `${(bias * 100).toFixed(2)}% 50%`, ...(view === 'result' ? zoomStyle(extras, played, bias) : {}) }}
+            style={{ objectFit: view === 'frame' ? 'contain' : 'cover', objectPosition: `${(bias * 100).toFixed(2)}% ${(biasY * 100).toFixed(2)}%`, ...(view === 'result' ? zoomStyle(extras, played, bias) : {}) }}
             onLoadedMetadata={(e) => { const v = e.currentTarget; setDims({ w: v.videoWidth, h: v.videoHeight }); if (Math.abs(v.currentTime - first.current) > 0.5) v.currentTime = first.current; }}
             onTimeUpdate={(e) => { setNow(e.currentTarget.currentTime); onTime(e.currentTarget.currentTime); }}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}

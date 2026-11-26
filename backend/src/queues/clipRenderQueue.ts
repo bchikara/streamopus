@@ -7,6 +7,8 @@ import { captionWordsFor, writeCaptionFile } from '../services/clipCaptionFile';
 import type { CaptionWordIn } from '../utils/clipCaptions';
 import { renderClip, renderTimeoutMs, RENDERER_VERSION } from '../services/clipRenderService';
 import { followPlanFor, type FollowPlan } from '../services/clipFollowPlan';
+import { clipFrameKeysFor, frameSamples, type FrameSamples } from '../services/clipAutoFrame/plan';
+import type { FrameKey } from '../utils/autoFrame';
 import { probeMedia } from '../services/media/probe';
 import { clipKeys, type CropKey } from '../utils/clipFollow';
 import { FOLLOW_ASPECTS, type AspectId } from '../utils/platformFormats';
@@ -109,8 +111,27 @@ function followFor(aspect: AspectId, cut: EffectiveClip, plan: FollowPlan, size:
   return clipKeys(plan.keysFor(aspect, size.w, size.h), cut.startSec, cut.endSec);
 }
 
+/** Auto-frame faces for one shape, CLIP seconds; empty when it is off, the shape is wide or no face was found (then Follow or the fixed crop). */
+function framingFor(aspect: AspectId, cut: EffectiveClip, ctx: Pick<ShapeContext, 'faces' | 'plan' | 'size'>): FrameKey[] {
+  if (!cut.autoFrame || !ctx.faces || !FOLLOW_ASPECTS.includes(aspect)) return [];
+  return clipFrameKeysFor(ctx.faces, aspect, ctx.size, ctx.plan.speakers ?? null, cut);
+}
+
+/** The face samples for Auto-frame faces when it is on; null when off or when looking failed (the clip is still made). */
+async function facesFor(clip: IClip, track: SourceTrack, cut: EffectiveClip, localPath: string, size: { w: number; h: number }): Promise<FrameSamples | null> {
+  if (!cut.autoFrame) return null;
+  try {
+    return await frameSamples(String(clip._id), clip.autoFrameCache, track, cut, { localPath, size });
+  } catch (error) {
+    logger.warn('Auto-frame faces skipped for this render', { clipId: String(clip._id), error: (error as Error).message });
+    return null;
+  }
+}
+
 interface ShapeContext {
   sourcePath: string; cut: EffectiveClip; plan: FollowPlan; size: { w: number; h: number }; onProgress: (f: number) => void;
+  /** Face samples for Auto-frame faces; null when it is off. */
+  faces: FrameSamples | null;
   /** The take's words when captions or auto-zoom are on (services/clipCaptionFile), else empty. */
   words: CaptionWordIn[];
   /** The extras' inputs (services/clipExtrasPrep.ts); null when the clip has none. */
@@ -129,13 +150,14 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
   for (const [i, aspect] of shapes.entries()) {
     const old = existing.find((r) => r.aspect === aspect);
     if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION) { renders.push(old); continue; }
-    const keys = followFor(aspect, cut, ctx.plan, ctx.size);
+    const frameKeys = framingFor(aspect, cut, ctx);
+    const keys = frameKeys.length ? [] : followFor(aspect, cut, ctx.plan, ctx.size);
     const captionsPath = cut.captions === 'off' ? null : writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip));
     if (captionsPath) made.paths.push(captionsPath);
     const extras = ctx.extras ? shapeExtras(ctx.extras, cut, aspect, ctx.words, made) : null;
     const rendered = await renderClip({
       sourcePath: ctx.sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect,
-      followKeys: keys, ...(captionsPath ? { captionsPath } : {}), ...(extras ? { extras } : {}),
+      followKeys: keys, frameKeys, ...(captionsPath ? { captionsPath } : {}), ...(extras ? { extras } : {}),
       onProgress: (f) => ctx.onProgress((i + f) / shapes.length),
     });
     made.paths.push(rendered.outputPath);
@@ -145,7 +167,7 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
       aspect, s3Key: key, url, size: rendered.size, width: rendered.width, height: rendered.height,
       startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION, captions: cut.captions,
       ...(cut.extrasKey ? { extras: cut.extrasKey } : {}),
-      ...(FOLLOW_ASPECTS.includes(aspect) ? { follow: cut.follow, followKeys: keys } : {}),
+      ...(FOLLOW_ASPECTS.includes(aspect) ? { follow: cut.follow, followKeys: keys, autoFrame: cut.autoFrame, ...(frameKeys.length ? { frameKeys } : {}) } : {}),
     });
   }
   return renders;
@@ -167,7 +189,8 @@ async function videoRenders(
     needWords ? captionWordsFor(String(clip.recordingId)) : Promise.resolve([]),
     prepareExtras(clip, cut, localSource, made),
   ]);
-  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress }, made), plan };
+  const faces = await facesFor(clip, track, cut, localSource, size);
+  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress, faces }, made), plan };
 }
 
 /** The source picture's size as shown, for the crop's width; the track's stored size when probing fails. */
@@ -237,7 +260,7 @@ clipRenderQueue.process(async (job) => {
 
     logger.info('Clip render complete', {
       jobId: job.id, clipId, aspects: renders.map((r) => r.aspect),
-      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, kind: isAudiogram ? 'audiogram' : 'video', follow: cut.follow && plan ? plan.from : 'off', captions: cut.captions,
+      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, kind: isAudiogram ? 'audiogram' : 'video', follow: cut.follow && plan ? plan.from : 'off', autoFrame: cut.autoFrame, captions: cut.captions,
     });
     return { success: true, clipId, keys: renders.map((r) => r.s3Key) };
   } catch (error) {
