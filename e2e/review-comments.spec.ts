@@ -89,7 +89,7 @@ test('review: take comments, share link, reviewer without account, mentions, res
     await expect(rp.getByTestId('comment-thread').filter({ hasText: 'E2E owner' })).toBeVisible();
     await rp.getByTestId('reviewer-name').fill(REVIEWER);
     await rp.getByTestId('review-player').evaluate((el: HTMLMediaElement) => { el.currentTime = 6; });
-    await rp.getByTestId('comment-box').getByRole('textbox').fill(`E2E reviewer: @${owner!.name} the sound dips here`);
+    await rp.getByTestId('comment-box').locator('textarea').fill(`E2E reviewer: @${owner!.name} the sound dips here`);
     await rp.getByTestId('comment-box-send').click();
     const mine = rp.getByTestId('comment-thread').filter({ hasText: 'E2E reviewer' });
     await expect(mine).toBeVisible();

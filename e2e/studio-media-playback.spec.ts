@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
 import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, signIn } from './support/helpers';
@@ -13,7 +15,13 @@ import { rendererToken } from './support/scenes';
  * everywhere on the same frame; a guest's request is refused.
  */
 
-const FIXTURE = path.join(__dirname, 'fixtures', 'short-clip.mp4');
+// 20 s, so the clip is still running when the stream page has loaded it (the 3 s library fixture often ended first).
+const FIXTURE = path.join(os.tmpdir(), 'e2e-playback-clip.mp4');
+test.beforeAll(() => {
+  if (fs.existsSync(FIXTURE)) return;
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30:duration=20', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=20',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', FIXTURE]);
+});
 const clipOf = () => JSON.parse(mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); print(JSON.stringify(s.show && s.show.media ? s.show.media : null))`)) as
   { item: { id: string; durationMs: number } | null; playing: boolean; anchorAt: number | null; positionMs: number } | null;
 
