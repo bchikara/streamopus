@@ -5,7 +5,7 @@
  */
 
 const PLATFORM_NAMES: Record<string, string> = {
-  youtube: 'YouTube', twitch: 'Twitch', facebook: 'Facebook', linkedin: 'LinkedIn', kick: 'Kick', tiktok: 'TikTok', instagram: 'Instagram', x: 'X', custom: 'the host’s site',
+  youtube: 'YouTube', twitch: 'Twitch', facebook: 'Facebook', linkedin: 'LinkedIn', kick: 'Kick', tiktok: 'TikTok', instagram: 'Instagram', rumble: 'Rumble', trovo: 'Trovo', dlive: 'DLive', x: 'X', custom: 'the host’s site',
 };
 
 export const platformName = (p: string): string => PLATFORM_NAMES[p] ?? 'the host’s site';
@@ -33,6 +33,9 @@ export function platformOfUrl(raw: string): string {
   if (host.endsWith('kick.com')) return 'kick';
   if (host.endsWith('tiktok.com')) return 'tiktok';
   if (host.endsWith('instagram.com')) return 'instagram';
+  if (host.endsWith('rumble.com')) return 'rumble';
+  if (host.endsWith('trovo.live')) return 'trovo';
+  if (host.endsWith('dlive.tv')) return 'dlive';
   if (host === 'x.com' || host.endsWith('twitter.com')) return 'x';
   return 'custom';
 }

@@ -22,6 +22,8 @@ export interface NotifyPayload {
   link?: string;
   /** The same key for the same user is stored once (a retried job does not notify twice). */
   dedupeKey?: string;
+  /** Stored with the row for events that move on (see INotification.stage). */
+  stage?: string;
 }
 
 export interface NotificationView {
@@ -56,7 +58,7 @@ export async function storeNotification(userId: string, kind: NotificationKind, 
   if (!mongoose.Types.ObjectId.isValid(userId)) return null;
   const uid = new mongoose.Types.ObjectId(userId);
   const dedupeKey = (p.dedupeKey ?? `${kind}:${randomUUID()}`).slice(0, 200);
-  const fields = { kind, title: clip(p.title, 200) ?? '', body: clip(p.body, 500), link: safeLink(p.link), read: false };
+  const fields = { kind, title: clip(p.title, 200) ?? '', body: clip(p.body, 500), link: safeLink(p.link), read: false, ...(p.stage ? { stage: clip(p.stage, 20) } : {}) };
   try {
     const r = await Notification.updateOne({ userId: uid, dedupeKey }, { $setOnInsert: { userId: uid, dedupeKey, ...fields } }, { upsert: true });
     if (!r.upsertedId) return null;

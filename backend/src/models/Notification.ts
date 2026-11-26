@@ -5,13 +5,14 @@ import mongoose, { Document, Schema } from 'mongoose';
  * finished or failed, an added file is ready to edit or could not be read,
  * a transcript or clip ideas are done, a guest came in by link, someone
  * @mentioned you, answered your review comment, commented on your work, asked
- * you to approve something or decided on your request. Rows go by
- * themselves after 90 days.
+ * you to approve something or decided on your request, or someone's take
+ * upload did not finish (services/uploadNotice.ts). Rows go by themselves
+ * after 90 days.
  */
 
 export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
-  'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision',
+  'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -34,6 +35,8 @@ export interface INotification extends Document {
   read: boolean;
   /** One row per event: the same job finishing twice (a retry) does not show twice. */
   dedupeKey: string;
+  /** Where a changing event stands (upload_unfinished: stalled, gaps, failed), so a later step retitles the line instead of adding one. */
+  stage?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,6 +50,7 @@ const notificationSchema = new Schema<INotification>(
     link: { type: String, maxlength: 500 },
     read: { type: Boolean, default: false },
     dedupeKey: { type: String, required: true, maxlength: 200 },
+    stage: { type: String, maxlength: 20 },
   },
   { timestamps: true },
 );

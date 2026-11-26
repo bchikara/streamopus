@@ -13,6 +13,8 @@ import { enqueueTakePreview } from './mediaPrepareQueue';
 import { primaryStream, withBackup } from '../services/backupCopy/fallback';
 import { removeRendered } from '../services/backupCopy/apply';
 import { getIOSafe } from '../services/socketService';
+import { notifyTakeReady } from '../services/notifyEvents';
+import { applyUploadNotice } from '../services/uploadNotice';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 
@@ -154,6 +156,17 @@ async function assembleStream(
   }
 }
 
+/**
+ * The inbox after one person's part settles: the host's "didn't finish" line
+ * moves on (utils/uploadNotice.ts), and once no part is still assembling and
+ * some part is usable, the owner hears the take is ready (once per take).
+ */
+async function announce(data: TakeAssemblyJob, recordingId: string, upload: 'complete' | 'gaps' | 'failed', gaps = 0): Promise<void> {
+  await applyUploadNotice(data.recordingClientId, data.userId, upload, gaps);
+  const take = await Recording.findById(recordingId).select('status').lean<{ status?: string }>().catch(() => null);
+  if (take?.status === 'ready') await notifyTakeReady(recordingId);
+}
+
 takeAssemblyQueue.process(async (job) => {
   const data = job.data;
   const recording = await ensureRecording(data);
@@ -182,6 +195,7 @@ takeAssemblyQueue.process(async (job) => {
     );
 
     emitToUser(data.userId, 'recording-take-ready', { recordingClientId: data.recordingClientId, recordingId });
+    await announce(data, recordingId, gaps.length ? 'gaps' : 'complete', gaps.length);
     return { recordingId };
   } catch (error) {
     const message = (error as Error).message;
@@ -189,6 +203,7 @@ takeAssemblyQueue.process(async (job) => {
     if (isFinalAttempt) {
       await setTakePart(String(recording._id), data.userId, 'error', message);
       emitToUser(data.userId, 'recording-take-failed', { recordingClientId: data.recordingClientId, recordingId, error: message });
+      await announce(data, recordingId, 'failed');
     }
     logger.error('Take assembly failed', { jobId: job.id, recordingId, attempt: job.attemptsMade + 1, final: isFinalAttempt, error: message });
     throw error;
