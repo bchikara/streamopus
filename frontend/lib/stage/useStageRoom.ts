@@ -10,6 +10,7 @@ import { readShow, type MomentCue, type ShowState } from './show';
 import { useMomentCue } from './useShow';
 import { rendererMaySubscribe } from './rendererAudio';
 import { readPhoto } from '@/lib/studio/participantMeta';
+import { spotlightOrder } from '@/lib/studio/attendeeControls';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -19,7 +20,7 @@ import { readPhoto } from '@/lib/studio/participantMeta';
  */
 
 /** Room metadata written by the server: who is on stage (host first) and the active scene. */
-export interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null; show: ShowState | null; talks: Talk[] }
+export interface Meta { stage: string[]; host: string; order: string[]; looks: Record<string, SeatLook>; scene: Scene | null; brand: Brand | null; show: ShowState | null; talks: Talk[]; spotlight: string | null }
 
 /** Private talks from the metadata: whoever started one is off air (lib/studio/routing.ts heardOnAir). */
 export function readTalks(raw: unknown): Talk[] {
@@ -32,7 +33,7 @@ export function readTalks(raw: unknown): Talk[] {
 
 export function readMeta(metadata: string | undefined): Meta {
   try {
-    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown; show?: unknown; talks?: unknown };
+    const m = JSON.parse(metadata || '{}') as { stage?: unknown; host?: unknown; order?: unknown; looks?: unknown; scene?: unknown; brand?: unknown; show?: unknown; talks?: unknown; spotlight?: unknown };
     const stage = Array.isArray(m.stage) ? m.stage.map(String) : [];
     const order = Array.isArray(m.order) ? m.order.map(String).filter((id) => stage.includes(id)) : [];
     return {
@@ -44,8 +45,10 @@ export function readMeta(metadata: string | undefined): Meta {
       brand: m.brand && typeof m.brand === 'object' ? (m.brand as Brand) : null,
       show: readShow(m.show),
       talks: readTalks(m.talks),
+      // Spotlight (lib/studio/attendeeControls.ts): only someone on stage.
+      spotlight: typeof m.spotlight === 'string' && stage.includes(m.spotlight) ? m.spotlight : null,
     };
-  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null, show: null, talks: [] }; }
+  } catch { return { stage: [], host: '', order: [], looks: {}, scene: null, brand: null, show: null, talks: [], spotlight: null }; }
 }
 
 const streamOf = (pub: RemoteTrackPublication | undefined) => (pub?.track?.mediaStreamTrack && pub.isSubscribed ? new MediaStream([pub.track.mediaStreamTrack]) : null);
@@ -81,18 +84,21 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
     setRoom(room);
 
     const refresh = () => {
-      const { stage, host, order, looks, scene, brand, show, talks } = readMeta(room.metadata);
+      const { stage, host, order, looks, scene, brand, show, talks, spotlight } = readMeta(room.metadata);
       const onStage = (p: RemoteParticipant) => rendererMaySubscribe(stage, p.identity, p.metadata);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         const want = onStage(p);
         if (pub.isDesired !== want) pub.setSubscribed(want);
       }));
       const people = order.map((id) => room.remoteParticipants.get(id)).filter((p): p is RemoteParticipant => Boolean(p));
-      const tiles = people.map((p) => {
+      // A spotlight shows one person in the people slots; everyone on stage is still heard.
+      const shown = spotlightOrder(order, spotlight);
+      const seen = people.filter((p) => shown.includes(p.identity));
+      const tiles = seen.map((p) => {
         const cam = p.getTrackPublication(Track.Source.Camera);
         return { key: p.identity, name: p.name || 'Guest', photo: readPhoto(p.metadata), stream: streamOf(cam), cameraOn: Boolean(cam && !cam.isMuted && cam.isSubscribed), speaking: p.isSpeaking, host: p.identity === host, ...looks[p.identity] };
       });
-      const sharer = people.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
+      const sharer = seen.find((p) => streamOf(p.getTrackPublication(Track.Source.ScreenShare)));
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
       // A private talk is never on air, even while streaming without a recording.
       const audio = people.filter((p) => heardOnAir({ stage, talks }, p.identity)).flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));

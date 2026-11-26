@@ -35,7 +35,8 @@ export function useGuestRules(o: Options) {
   const { state } = useStage();
   const rules = state?.guestCan ?? ALL;
   const guest = o.role === 'guest';
-  const can = guest ? rules : ALL;
+  // A presenter (attendee controls) may share a screen even while guests in general may not.
+  const can = guest ? { ...rules, screen: rules.screen || (state?.presenters ?? []).includes(o.me) } : ALL;
   const micHeld = guest && !rules.unmute && !(state?.mayUnmute ?? []).includes(o.me);
   const live = useRef(o);
   live.current = o;

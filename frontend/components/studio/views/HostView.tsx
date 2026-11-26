@@ -63,6 +63,10 @@ import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
 import { useStudioPrompter } from '@/components/studio/prompter/useStudioPrompter';
+import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
+import { RehearsalBar, RehearseButton } from '@/components/studio/attendee/Rehearsal';
+import { PersonControls } from '@/components/studio/attendee/PersonControls';
+import { spotlightOrder } from '@/lib/studio/attendeeControls';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -138,6 +142,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
   const { getRoom, watchSceneSources } = useResilientStudio();
   const cue = useCueCards({ socket, sessionId, participants, canSend: canRun });
+  // Rehearsal, hand queue, Mute all, Spotlight, Presenter (components/studio/attendee/).
+  const attendee = useAttendee({ socket, sessionId });
+  useHandSync({ socket, sessionId, me: backstage.me, up: hasRaisedHand, toggle: toggleRaiseHand });
   const producer = useProducerSeat({
     enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
     talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording, onCue: () => cue.open(),
@@ -267,7 +274,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onLiveStream={() => setShowLiveStreamPanel(true)}
         live={scenes.live}
         onPlanStream={scenes.vis.planInMore ? () => { scenes.plan(); setShowScriptEditor(false); setPanel('stream'); } : undefined}
+        rehearse={canRun && !attendee.rehearsal?.on ? <RehearseButton onStart={attendee.startRehearsal} recording={isRecording} /> : undefined}
       />
+      <RehearsalBar rehearsal={attendee.rehearsal} role={role} onGoLive={canRun ? () => setShowLiveStreamPanel(true) : undefined} onEnd={canRun ? attendee.endRehearsal : undefined} />
 
       {/* Stage column (stage, backstage, dock), then the open panel (docked, nothing covered), then the rail.
           Phones stack the rail above the stage; landscape phones keep clear of the notch (safe-area insets). */}
@@ -305,7 +314,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   failed={sceneSources.failed}
                   cameraOffDevice={isCameraOn ? null : callCamDevice.current}
                   onStage={backstage.onStage}
-                  stageOrder={backstage.stageOrder}
+                  stageOrder={spotlightOrder(backstage.stageOrder, attendee.spotlight)}
                   looks={backstage.looks}
                   me={me}
                   hostId={backstage.hostId}
@@ -433,9 +442,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         isMicOn={isMicOn}
         isCameraOn={isCameraOn}
         onInvite={() => setShowInvitePeople(true)}
-        onMuteAll={canRun ? () => {
-          Array.from(participants.values()).forEach((p) => { if (p.isMicOn && p.role === 'guest') socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
-        } : undefined}
+        onMuteAll={canRun ? attendee.muteAll : undefined}
+        onPersonAction={canRun ? attendee.run : undefined}
+        personControls={canRun ? (p) => <PersonControls userId={p.userId} name={p.userName || 'Guest'} targetRole={p.role ?? 'guest'} viewer={role} live={scenes.live.live} onAction={attendee.run} /> : undefined}
         guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
         onCue={canRun ? cue.open : undefined}
         roleMenu={isHost ? { sessionId, isRecording } : undefined}

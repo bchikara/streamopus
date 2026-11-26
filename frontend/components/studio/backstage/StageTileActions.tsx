@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowDown, MessageCircle, Mic, MicOff, PhoneOff, VideoOff } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { RemoveButton } from './RemoveButton';
 
 /**
@@ -24,11 +25,13 @@ interface Props {
   onRemove: () => void;
   /** Set while guests cannot unmute themselves and this one is muted: lets them unmute. `asked` once sent. */
   askUnmute?: { asked: boolean; onAsk: () => void };
+  /** More one-click controls (Spotlight, Presenter: attendee/PersonControls TileControls), given the same button style. */
+  extra?: (btn: string) => ReactNode;
 }
 
 const BTN = 'flex h-9 items-center gap-1.5 rounded-full bg-black/70 px-3 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C7F000] disabled:cursor-not-allowed disabled:opacity-50';
 
-export function StageTileActions({ name, talkingWithMe, talkBlockedReason, onSendBackstage, onTalk, onEndTalk, micOn, camOn, onMute, onRemove, askUnmute }: Props) {
+export function StageTileActions({ name, talkingWithMe, talkBlockedReason, onSendBackstage, onTalk, onEndTalk, micOn, camOn, onMute, onRemove, askUnmute, extra }: Props) {
   return (
     <div className="absolute right-16 top-3 z-10 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
       {talkingWithMe
@@ -39,6 +42,7 @@ export function StageTileActions({ name, talkingWithMe, talkBlockedReason, onSen
         ? <button type="button" onClick={askUnmute.onAsk} disabled={askUnmute.asked} title={askUnmute.asked ? `${name} can unmute now` : `Let ${name} unmute. They turn the mic on themselves.`} className={BTN}><Mic className="h-3.5 w-3.5" /> {askUnmute.asked ? 'Asked' : 'Ask to unmute'}</button>
         : <button type="button" onClick={() => onMute('mic')} disabled={!micOn} aria-label={`Mute ${name}`} title={micOn ? `Mute ${name}. ${askUnmute ? 'They stay muted until you ask them to unmute.' : 'Only they can unmute.'}` : `${name} is muted`} className={BTN}><MicOff className="h-3.5 w-3.5" /></button>}
       <button type="button" onClick={() => onMute('camera')} disabled={!camOn} aria-label={`Turn off ${name}'s camera`} title={camOn ? `Turn off ${name}'s camera. Only they can turn it back on.` : `${name}'s camera is off`} className={BTN}><VideoOff className="h-3.5 w-3.5" /></button>
+      {extra?.(BTN)}
       <RemoveButton name={name} onRemove={onRemove} className={`${BTN} hover:!bg-[#FF3B1F]`} />
     </div>
   );
