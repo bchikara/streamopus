@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
 import User from '../models/User';
 import { logger } from '../utils/logger';
+import { noteActivation } from '../services/onboarding/activation';
 import { startSignIn } from '../services/signInSession';
 import { roleInSession, SessionRole } from '../services/sessionAccess';
 import { notifyGuestJoined } from '../services/notifyEvents';
@@ -58,6 +59,7 @@ async function addToCrew(session: ISession, seat: Seat): Promise<SessionRole> {
     { _id: session._id, 'crew.userId': { $ne: seat.userId } },
     { $push: { crew: { userId: seat.userId, name: seat.name, role, joinedAt: new Date(), ...(seat.email ? { email: seat.email.toLowerCase() } : {}) } } },
   );
+  if (role === 'guest') noteActivation(session.userId, 'firstGuestJoinedAt');
   return role;
 }
 

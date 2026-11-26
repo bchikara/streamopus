@@ -11,7 +11,10 @@ import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
 import { SetupGallery, usedText, type CardActions } from './SetupGallery';
 import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
-import type { SceneTemplate } from './scenes/templates';
+import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
+import { EmptyState } from '../states/EmptyState';
+import { useOnboarding } from '@/lib/onboarding/useOnboarding';
+import { defaultsFor } from '@/lib/onboarding/defaults';
 import { BrandPanel } from './BrandPanel';
 import { OverlayLinkPanel } from './OverlayLinkPanel';
 import { useStartLive } from '../golive/useStartLive';
@@ -168,10 +171,30 @@ export function SetupsPage() {
         {!setups && q.error && <LoadFailed className="mt-8" error={q.error} what="your setups" onRetry={load} />}
         {!setups && !q.error && <CardsSkeleton className="mt-10" label="Loading your setups" />}
         {setups && q.error && q.error.kind !== 'offline' && <div className="mt-6"><StaleNote what="your setups" onRetry={load} busy={q.busy} /></div>}
-        {setups && !current && <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />}
+        {setups && !current && (setups.length === 0 ? <NoSetups onCreate={(t) => void create(t)} onPick={() => setCreating(true)} busy={busy} error={createError} /> : <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />)}
         {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} onTemplate={(x) => setTemplates((l) => [x, ...l])} />}
       </main>
       <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
+    </div>
+  );
+}
+
+/**
+ * No setups yet: one action. When the start answers point at a template (a
+ * podcast gets "Video podcast"), the button makes that one in a click;
+ * otherwise it opens the template picker.
+ */
+function NoSetups({ onCreate, onPick, busy, error }: { onCreate: (t: SceneTemplate) => void; onPick: () => void; busy: string | null; error: string | null }) {
+  const ob = useOnboarding();
+  const id = defaultsFor(ob.data?.answers).setupTemplate;
+  const t = id ? SCENE_TEMPLATES.find((x) => x.id === id) : undefined;
+  const action = t
+    ? <button type="button" disabled={!!busy} onClick={() => onCreate(t)} className={BTN_PRIMARY}>{busy === t.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Plus size={17} aria-hidden />} Start with {t.name}</button>
+    : <button type="button" onClick={onPick} className={BTN_PRIMARY}><Plus size={17} aria-hidden /> Start a setup</button>;
+  return (
+    <div className="mt-8">
+      {error && <p role="alert" className="mb-4 text-[15px] text-[#7A1A0B]">{error}</p>}
+      <EmptyState icon={<LayoutTemplate size={20} />} title="No setups yet." body="A setup keeps a show's scenes, look and stream keys, ready every time you go live." action={action} />
     </div>
   );
 }

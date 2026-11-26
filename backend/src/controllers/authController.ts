@@ -29,6 +29,7 @@ export const signup = async (req: Request, res: Response) => {
       name, email: email.toLowerCase(), password, provider: 'local',
       emailVerified: false, emailVerificationToken: verificationHash,
       emailVerificationExpires: verificationExpires, useCase, teamSize,
+      onboarding: { startedAt: new Date() },
     });
 
     try {

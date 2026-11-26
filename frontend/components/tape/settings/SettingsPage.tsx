@@ -14,6 +14,7 @@ import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
 import { TeamSection } from './TeamSection';
 import { NotificationSection } from './NotificationSection';
+import { StartSection } from './StartSection';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { asLoadError } from '@/lib/net/loadError';
 import { LoadFailed } from '../states/LoadFailed';
@@ -33,6 +34,7 @@ const SECTIONS = [
   { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
   { id: 'plan', label: 'Plan & usage', intro: 'What your plan includes and what you have used this month.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
+  { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.' },
   { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.' },
   { id: 'audio', label: 'Audio', intro: 'Your microphone and speaker on this computer.' },
   { id: 'video', label: 'Video', intro: 'Your camera on this computer.' },
@@ -81,6 +83,7 @@ function Section({ id }: { id: SectionId }) {
         <Row title="Sign out on every device" hint="Ends every sign-in, this one too. Use it after signing in on a shared computer, or if someone may know your password."><SignOutEverywhere /></Row>
       </Group>
     );
+    case 'making': return <StartSection />;
     case 'notifications': return <NotificationSection />;
     case 'audio': return <AudioSection />;
     case 'video': return <VideoSection />;

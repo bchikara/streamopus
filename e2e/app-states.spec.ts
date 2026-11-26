@@ -28,7 +28,7 @@ function latestEditId(): string {
 }
 
 const SCREENS: Screen[] = [
-  { name: 'Home', url: () => '/dashboard', endpoint: (p) => p === '/api/projects', loading: 'Loading your studio', what: 'your takes and shows', empty: { body: { success: true, shows: [] }, shows: /Welcome to Cue/ } },
+  { name: 'Home', url: () => '/dashboard', endpoint: (p) => p === '/api/projects', loading: 'Loading your studio', what: 'your takes and shows', empty: { body: { success: true, shows: [] }, shows: /Welcome, |Getting started|Nothing recorded yet/ } },
   { name: 'Library', url: () => '/dashboard/library', endpoint: (p) => p === '/api/library', loading: 'Loading your library', what: 'your library', empty: { body: { success: true, items: [], shows: [] }, shows: /Nothing recorded yet/ } },
   { name: 'Setups', url: () => '/dashboard/setups', endpoint: (p) => p === '/api/setups', loading: 'Loading your setups', what: 'your setups', empty: { body: { success: true, setups: [] }, shows: /Everything a show needs/ } },
   { name: 'Bookings', url: () => '/dashboard/schedule', endpoint: (p) => p === '/api/sessions', loading: 'Loading your bookings', what: 'your bookings', empty: { body: { success: true, sessions: [] }, shows: /Plan your next recording/ } },

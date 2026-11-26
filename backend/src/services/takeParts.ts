@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Recording, IRecording } from '../models/Project';
+import { noteActivationForShow } from './onboarding/activation';
 import type { TakeAssemblyJob } from '../types/jobs';
 import type { TakeGap } from './takeGaps';
 
@@ -81,6 +82,7 @@ export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording
       { upsert: true, new: true },
     );
     if (!recording) throw new Error(`Could not create recording for take ${data.recordingClientId}`);
+    noteActivationForShow(data.projectId, 'firstTakeAt');
     return recording;
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
