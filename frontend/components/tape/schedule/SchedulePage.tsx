@@ -163,12 +163,17 @@ export function SchedulePage() {
   const editId = params.get('edit');
   const wantsBook = params.get('book');
   const inviteParam = params.get('invite');
+  // Each request in the address is acted on once: the sessions list reloads after a booking, and the
+  // address may still say ?book=1 then, which would open the form again over the confirmation.
+  const handled = useRef('');
   useEffect(() => {
-    if (wantsBook) { setForm({}); router.replace('/dashboard/schedule'); return; }
-    if (inviteParam) { setInviteId(inviteParam); router.replace('/dashboard/schedule'); return; }
-    if (!editId) return;
+    const key = `${wantsBook ?? ''}|${inviteParam ?? ''}|${editId ?? ''}`;
+    if (key === '||') { handled.current = ''; return; }
+    if (handled.current === key) return;
+    if (wantsBook) { handled.current = key; setForm({}); router.replace('/dashboard/schedule'); return; }
+    if (inviteParam) { handled.current = key; setInviteId(inviteParam); router.replace('/dashboard/schedule'); return; }
     const s = sessions.find((x) => x.id === editId);
-    if (s) { setForm({ editing: s }); router.replace('/dashboard/schedule'); }
+    if (s) { handled.current = key; setForm({ editing: s }); router.replace('/dashboard/schedule'); }
   }, [wantsBook, editId, inviteParam, sessions, router]);
   const inviting = inviteId ? sessions.find((x) => x.id === inviteId) : undefined;
 
