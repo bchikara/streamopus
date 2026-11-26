@@ -11,6 +11,8 @@ import { useMomentCue } from './useShow';
 import { rendererMaySubscribe } from './rendererAudio';
 import { rendererWantsTrack } from './playback';
 import { readPhoto } from '@/lib/studio/participantMeta';
+import { useAnnotationFeed } from '@/components/stage/useAnnotationFeed';
+import type { AnnotState } from './annotation';
 
 /**
  * The stream renderer's view of the room: joins with the egress token,
@@ -69,11 +71,13 @@ function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
   return out;
 }
 
-export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null } {
+export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null; annot: AnnotState } {
   const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, show: null, connected: false, failed: false, hostOffAir: false });
   const roomRef = useRef<Room | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const moment = useMomentCue(room);
+  // Marks drawn on the program while presenting (LiveKit data, topic `annotate`).
+  const annot = useAnnotationFeed(room);
 
   useEffect(() => {
     if (!url || !token) return;
@@ -108,5 +112,5 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
     return () => { void room.disconnect(); roomRef.current = null; setRoom(null); };
   }, [url, token]);
 
-  return { ...view, moment };
+  return { ...view, moment, annot };
 }
