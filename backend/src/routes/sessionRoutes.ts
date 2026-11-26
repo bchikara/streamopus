@@ -24,6 +24,7 @@ import { getProgram } from '../controllers/programViewController';
 import { getConsent, postConsent } from '../controllers/consentController';
 import { getRoles, postRole } from '../controllers/sessionRoleController';
 import { exportInteract } from '../controllers/interactController';
+import { getWhiteboard, getWhiteboardFeed } from '../controllers/whiteboardController';
 
 const router = express.Router();
 
@@ -62,6 +63,9 @@ router.get('/:id/show', protect, getShow);
 router.post('/:id/show', protect, postShowAction);
 // Polls and Q&A as CSV after the show (host and producers).
 router.get('/:id/interact/export', protect, exportInteract);
+// The whiteboard for the Library; the feed is the stream renderer's, authorised by its LiveKit token.
+router.get('/:id/whiteboard', protect, getWhiteboard);
+router.get('/:id/whiteboard/feed', getWhiteboardFeed);
 // A clip played into the show (host and producers); its file is public by random id so the stream renderer can load it.
 router.post('/:id/playback', protect, postPlayback);
 router.get('/:id/playback/library', protect, getPlaybackLibrary);

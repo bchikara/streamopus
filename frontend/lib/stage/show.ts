@@ -1,5 +1,6 @@
 import { heardOnly, type Layer, type Scene } from './scene';
 import { interactLayers } from './interactAir';
+import { applyBoard } from './boardAir';
 import { OUT_GRACE_MS, SHOW_MOTION, motionProps, readMotion, type Motion } from './motion';
 import { applyMedia, readMedia, type MediaPlayback } from './playback';
 
@@ -29,6 +30,8 @@ export interface ShowState {
   lastMoment: string;
   /** The poll or question on stream (lib/stage/interactAir.ts), added by the server's stage state. */
   interact?: unknown;
+  /** The whiteboard on stream, full or beside the people (lib/stage/boardAir.ts), added by the server's stage state. */
+  board?: unknown;
   layers?: Record<string, { on: boolean; at: number }>;
   scene?: { id: string; at: number };
   /** The clip playing into the show (lib/stage/playback.ts). */
@@ -201,7 +204,8 @@ const NO_SHOW: ShowState = { rev: 0, clean: false, countdown: { phase: 'idle', d
  * renderer draws the same animation frame at the same moment.
  */
 export function applyShow(scene: Scene, show: ShowState | null, opts: { now: number; offset: number; moment: MomentCue | null }): Scene {
-  const drawn = showGraphics(scene, show, opts);
+  // The whiteboard is content, not an overlay: it stays on in clean feed, under the show's graphics.
+  const drawn = showGraphics(applyBoard(scene, show?.board), show, opts);
   return applyMedia(drawn, readMedia(show?.media), opts.offset) ?? drawn;
 }
 

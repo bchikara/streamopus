@@ -82,6 +82,7 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
     );
     case 'lowerThird': return <>{t('Name', 'title')}{t('Second line', 'subtitle')}<Look p={p} set={set} /></>;
     case 'social': return <SocialFields p={p} set={set} />;
+    case 'whiteboard': return <p className="text-[12px] text-[#6B6F76]">Shows the studio whiteboard’s current page. Draw on it from Whiteboard in the studio.</p>;
     case 'ticker': return (
       <>
         {t('Message', 'text', true)}

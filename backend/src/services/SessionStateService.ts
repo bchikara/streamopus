@@ -2,6 +2,7 @@ import Session, { ISession } from '../models/Session';
 import Participant, { IParticipant } from '../models/Participant';
 import { logger } from '../utils/logger';
 import { persistInteract } from './interactStore';
+import { persistBoard } from './whiteboardStore';
 
 const SESSION_EMPTY_GRACE_MS = 10 * 60 * 1000;
 
@@ -22,6 +23,8 @@ export class SessionStateService {
     logger.debug(`[SessionState] Session ${sessionId} status → ${status}`);
     // Polls and questions are kept for the export after the show.
     if (status === 'ended') void persistInteract(sessionId);
+    // The whiteboard's pages go to the Library with the session.
+    if (status === 'ended') void persistBoard(sessionId);
     return session;
   }
 
