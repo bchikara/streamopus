@@ -205,15 +205,17 @@ function backgroundChain(i: AudiogramGraphInput, l: AudiogramLayout): string {
  * Bars: the spectrum of the voice band (resampled to 11 kHz so the bars cover
  * speech, not the empty top of the range) drawn at one pixel per bar, scaled
  * up without smoothing, cut into bars with transparent gaps, and mirrored so
- * they grow from the middle. Line: the sound wave itself, centred.
+ * they grow from the middle. Line: the sound wave itself, centred. Both read
+ * the sound as one channel: with stereo (every extracted voice is) each filter
+ * draws the second channel in its own default colour and the bars come out white.
  */
 function waveChain(i: AudiogramGraphInput, l: AudiogramLayout): string {
   const color = ffColor(i.style.waveColor);
   if (i.style.wave === 'line') {
-    return `[wsrc]showwaves=s=${l.waveW}x${l.waveH}:mode=cline:rate=${AUDIOGRAM_FPS}:scale=sqrt:draw=full:colors=${color},format=rgba[wave]`;
+    return `[wsrc]aformat=channel_layouts=mono,showwaves=s=${l.waveW}x${l.waveH}:mode=cline:rate=${AUDIOGRAM_FPS}:scale=sqrt:draw=full:colors=${color},format=rgba[wave]`;
   }
   const half = even(l.waveH / 2);
-  return `[wsrc]aresample=11025,showfreqs=s=${l.bars}x64:mode=bar:ascale=sqrt:fscale=log:win_size=1024:colors=${color},fps=${AUDIOGRAM_FPS},`
+  return `[wsrc]aresample=11025,aformat=channel_layouts=mono,showfreqs=s=${l.bars}x64:mode=bar:ascale=sqrt:fscale=log:win_size=1024:colors=${color},fps=${AUDIOGRAM_FPS},`
     + `scale=${l.waveW}:${half}:flags=neighbor,drawgrid=w=${l.barStep}:h=ih+2:t=${l.barGap}:color=black@0:replace=1,format=rgba,split[wtop][wlow];`
     + '[wlow]vflip[wflip];[wtop][wflip]vstack[wave]';
 }

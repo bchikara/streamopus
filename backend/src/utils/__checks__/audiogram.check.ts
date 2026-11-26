@@ -96,6 +96,7 @@ check(g2.startsWith('[0:a][1:a][2:a]amix=inputs=3'), 'three voices mixed', g2.sl
 check(g2.includes('[3:v]scale=1920:1080') && g2.includes('drawbox=') && !g2.includes('color=c='), 'picture is input 3, cover-filled and dimmed');
 check(g2.includes('showwaves=') && g2.includes('colors=0xFF3B1F') && !g2.includes('showfreqs'), 'line: showwaves in the chosen colour');
 check(!g2.includes('ass='), 'no burns without files');
+check(g1.includes('aformat=channel_layouts=mono,showfreqs=') && g2.includes('aformat=channel_layouts=mono,showwaves='), 'wave reads one channel (stereo drew a second colour, bars came out white)');
 let threw = '';
 try { buildAudiogramGraph({ aspect: '1:1', durationSec: 5, style: style(), voices: 1, hasImage: false, captionsFile: 'x;rm.ass' }); } catch (e) { threw = (e as Error).message; }
 check(/not allowed/.test(threw), 'a file name that could escape the filtergraph is refused');
