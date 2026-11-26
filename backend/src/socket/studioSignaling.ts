@@ -21,6 +21,7 @@ import { registerInteractHandlers } from './handlers/interactHandlers';
 import { registerAttendeeHandlers } from './handlers/attendeeHandlers';
 import { registerPresenterHandlers } from './handlers/presenterHandlers';
 import { registerWhiteboardHandlers } from './handlers/whiteboardHandlers';
+import { registerBreakoutHandlers } from './handlers/breakoutHandlers';
 
 export function initializeStudioSignaling(io: Server): void {
   io.on('connection', (socket: Socket) => {
@@ -47,6 +48,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerAttendeeHandlers(io, socket);
     registerPresenterHandlers(io, socket);
     registerWhiteboardHandlers(io, socket);
+    registerBreakoutHandlers(io, socket);
   });
 
   logger.info('Studio signaling handlers initialized');

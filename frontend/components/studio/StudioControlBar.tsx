@@ -6,7 +6,7 @@ import type { Socket } from 'socket.io-client';
 import {
   ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
-  FlipHorizontal, Sparkles,
+  FlipHorizontal, LayoutGrid, Sparkles,
 } from 'lucide-react';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
@@ -15,6 +15,7 @@ import { RecordOptions } from '@/components/studio/RecordOptions';
 import { RecordPauseButton } from '@/components/studio/RecordPauseButton';
 import { useTakeControl } from '@/lib/studio/takeControlStore';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
+import { BREAKOUTS_EVENT } from '@/components/studio/breakouts/BreakoutLayer';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
@@ -278,6 +279,11 @@ function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
         {p.onToggleSelfView && (
           <button type="button" role="menuitem" className={ITEM} onClick={() => { p.onToggleSelfView?.(); setOpen(false); }}>
             {p.selfViewHidden ? <Eye size={16} /> : <EyeOff size={16} />} {p.selfViewHidden ? 'Show my video to me' : 'Hide my video from me'}
+          </button>
+        )}
+        {p.canRecord && (
+          <button type="button" role="menuitem" className={ITEM} onClick={() => { window.dispatchEvent(new Event(BREAKOUTS_EVENT)); setOpen(false); }}>
+            <LayoutGrid size={16} /> Breakout rooms
           </button>
         )}
         <button type="button" role="menuitem" className={`${ITEM} hidden sm:flex`} onClick={() => { window.dispatchEvent(new Event(SHORTCUTS_EVENT)); setOpen(false); }}>

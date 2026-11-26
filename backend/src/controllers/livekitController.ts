@@ -20,6 +20,8 @@ import { listLiveStreams, pushLiveState } from '../services/liveStreams';
 import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
 import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
+import { tokenRoom } from '../services/breakouts';
+import { parseBreakoutRoomName } from '../utils/breakouts';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -32,16 +34,18 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
 
     // A room is a session. Only its host and crew may join, and identity is
     // always the caller's own user id so nobody can appear as someone else.
-    const access = await findSessionRole(String(roomName), req.user?.userId);
-    if (!access) {
+    // The main room is the session's id; a breakout room (services/breakouts.ts) only for the people in it.
+    const target = await tokenRoom(String(roomName), req.user?.userId);
+    const access = target ? await findSessionRole(target.sessionId, req.user?.userId) : null;
+    if (!target || !access) {
       res.status(403).json({ error: 'You are not on this session' });
       return;
     }
     const resolvedIdentity = String(req.user?.userId);
     const given = typeof name === 'string' && name.trim() ? name : typeof participantName === 'string' ? participantName : '';
     const resolvedName = given.trim().slice(0, 80) || resolvedIdentity;
-    // The room is always the session's own id, never the caller's spelling of it.
-    const room = String(access.session._id);
+    // The room is always derived on the server, never the caller's spelling of it.
+    const room = target.room;
 
     const { apiKey, apiSecret, wsUrl } = livekitConfig();
     // The tile photo comes from the account (Settings, or a guest's green room), never from the caller's request.
@@ -111,6 +115,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
   try {
     const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown };
     if (!body.roomName) { res.status(400).json({ error: 'roomName and destinations are required' }); return; }
+    if (parseBreakoutRoomName(body.roomName)) { res.status(403).json({ error: 'Breakout rooms are never streamed.' }); return; }
     const access = await findSessionRole(String(body.roomName), req.user?.userId);
     const role = access?.role ?? null;
     const room = access ? String(access.session._id) : '';
