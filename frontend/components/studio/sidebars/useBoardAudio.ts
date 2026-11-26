@@ -6,6 +6,7 @@ import { logger } from '@/lib/logger';
 import { FADE_MS, fadeCurve } from '@/lib/audio/fades';
 import { VoiceSidechain, followGain } from '@/lib/audio/voiceSidechain';
 import { roomVoices } from '@/lib/audio/roomVoices';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 import { BOARD_TRACK_NAME } from '@/lib/stage/playback';
 
 /**
@@ -20,7 +21,7 @@ import { BOARD_TRACK_NAME } from '@/lib/stage/playback';
  * press, so the browser lets the sound start.
  */
 
-interface Graph { ctx: AudioContext; fade: GainNode; duck: GainNode; level: GainNode; out: MediaStreamAudioDestinationNode }
+interface Graph { ctx: AudioContext; src: MediaElementAudioSourceNode; fade: GainNode; duck: GainNode; level: GainNode; out: MediaStreamAudioDestinationNode; release: () => void }
 
 export interface BoardAudio {
   /** Call inside the click or key press that starts a sound. */
@@ -46,8 +47,11 @@ function curveNow(param: AudioParam, ctx: AudioContext, curve: Float32Array, ms:
   }
 }
 
-function build(el: HTMLAudioElement): Graph {
-  const ctx = new AudioContext();
+function build(el: HTMLAudioElement): Graph | null {
+  // The page's one AudioContext (lib/audio/sharedAudioContext.ts); given back, nodes disconnected, on unmount.
+  const hold = holdAudioContext();
+  if (!hold) return null;
+  const { ctx } = hold;
   const src = ctx.createMediaElementSource(el);
   const fade = ctx.createGain();
   const duck = ctx.createGain();
@@ -56,7 +60,13 @@ function build(el: HTMLAudioElement): Graph {
   src.connect(fade); fade.connect(duck); duck.connect(level);
   level.connect(ctx.destination);
   level.connect(out);
-  return { ctx, fade, duck, level, out };
+  return { ctx, src, fade, duck, level, out, release: hold.release };
+}
+
+function teardown(g: Graph): void {
+  [g.src, g.fade, g.duck, g.level].forEach((n) => n.disconnect());
+  g.out.stream.getTracks().forEach((t) => t.stop());
+  g.release();
 }
 
 async function publish(room: Room, g: Graph): Promise<LocalTrackPublication> {
@@ -102,7 +112,7 @@ export function useBoardAudio({ audioRef, getRoom, live, duck, volume }: {
   const wake = useCallback(() => {
     const el = audioRef.current;
     if (!ref.current && el) {
-      try { ref.current = build(el); setGraph(ref.current); } catch (err) { logger.warn('[soundboard] Web Audio unavailable, playing without fades or ducking', { error: String(err) }); }
+      try { ref.current = build(el); if (ref.current) setGraph(ref.current); } catch (err) { logger.warn('[soundboard] Web Audio unavailable, playing without fades or ducking', { error: String(err) }); }
     }
     void ref.current?.ctx.resume().catch(() => undefined);
   }, [audioRef]);
@@ -124,7 +134,7 @@ export function useBoardAudio({ audioRef, getRoom, live, duck, volume }: {
   usePublish(graph, live, getRoom);
   useDucking(graph, duck, getRoom);
   useEffect(() => { if (graph) graph.level.gain.value = Math.min(1, Math.max(0, volume)); }, [graph, volume]);
-  useEffect(() => () => { const g = ref.current; ref.current = null; if (g) void g.ctx.close().catch(() => undefined); }, []);
+  useEffect(() => () => { const g = ref.current; ref.current = null; if (g) teardown(g); }, []);
 
   return { wake, start, fadeOut, ownsVolume: Boolean(graph) };
 }

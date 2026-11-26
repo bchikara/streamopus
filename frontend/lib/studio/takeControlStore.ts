@@ -109,6 +109,22 @@ export function useCountdownNumber(): number | null {
   return n > 0 ? n : null;
 }
 
+/** The running take's clock in ms right now (frozen while paused), or null; no React, for readers that tick on their own. */
+export function takeClockNow(now = Date.now()): number | null {
+  const s = snapshot;
+  return takeElapsedMs(s, s.paused ? s.pausedAt ?? now : now);
+}
+
+/**
+ * Re-renders only the component that calls it, every `everyMs` while `on`,
+ * and returns `read()`. Timers live in leaf components (the clock text), so
+ * a running take does not re-render the whole studio twice a second.
+ */
+export function useTickingValue<T>(read: () => T, on: boolean, everyMs = 500): T {
+  useNow(on, everyMs);
+  return read();
+}
+
 /** The running take's clock in ms (frozen while paused), or null when the room has no take. */
 export function useTakeClock(): number | null {
   const s = useTakeControl();

@@ -81,6 +81,7 @@ async function runProbe(waitMs: number): Promise<AudioClockState> {
   if (typeof window === 'undefined' || typeof window.AudioContext !== 'function') return 'unsupported';
   let ctx: AudioContext | null = null;
   try {
+    // audio-context-ok: a throwaway probe of the output clock, opened on demand and closed at once (stand-in tested in audio-clock.check.mjs).
     ctx = new window.AudioContext();
     await tryResume(ctx);
     if (ctx.state === 'suspended') return 'suspended';

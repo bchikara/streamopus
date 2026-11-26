@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import type { Socket } from 'socket.io-client';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import type { GuestCan } from '@/lib/studio/routing';
 import { Switch } from '@/components/tape/settings/parts';
 
@@ -32,7 +32,7 @@ interface Options {
 }
 
 export function useGuestRules(o: Options) {
-  const { state } = useStage();
+  const state = useStageState();
   const rules = state?.guestCan ?? ALL;
   const guest = o.role === 'guest';
   // A presenter (attendee controls) may share a screen even while guests in general may not.

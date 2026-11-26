@@ -78,6 +78,7 @@ export class PcmRecorder {
   private async open(): Promise<void> {
     const track = this.stream.getAudioTracks().find((t) => t.readyState === 'live');
     if (!track) throw new Error('No live microphone for lossless audio');
+    // audio-context-ok: the lossless copy needs its own fixed sample rate, which a shared context cannot change.
     const ctx = new AudioContext({ sampleRate: PCM_SAMPLE_RATE });
     this.ctx = ctx;
     this.ctxOpenedAt = performance.now();

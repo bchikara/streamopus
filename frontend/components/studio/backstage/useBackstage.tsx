@@ -5,7 +5,7 @@ import type { Socket } from 'socket.io-client';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { resolveUserId } from '@/lib/auth/user';
 import { placeOf, type Place, type SeatLook } from '@/lib/studio/routing';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import { useSessionInfo } from '@/hooks/useSessionInfo';
 import { useBackstageStatusReport } from '@/hooks/useBackstageStatusReport';
 import { useUploadStatusReport } from '@/hooks/useUploadStatusReport';
@@ -34,7 +34,7 @@ export function useBackstage(o: {
   const { sessionId, socket, role, user, participants, isRecording } = o;
   const canRun = role !== 'guest';
   const info = useSessionInfo(sessionId, canRun);
-  const { state } = useStage();
+  const state = useStageState();
   const me = resolveUserId(user) ?? '';
 
   const place: Place | null = state && me ? placeOf(state, me) : role === 'host' ? 'stage' : null;

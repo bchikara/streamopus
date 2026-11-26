@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useRecording } from '@/contexts/RecordingContext';
@@ -19,7 +19,7 @@ import { leaveWarning } from '@/lib/recording/uploadProgress';
 import { uploadProgressStore } from '@/lib/recording/uploadProgressStore';
 import { hostTrackMissing } from '@/lib/recording/takeTrigger';
 import { logger } from '@/lib/logger';
-import { useTakeClock } from '@/lib/studio/takeControlStore';
+import { takeClockNow } from '@/lib/studio/takeControlStore';
 import { useTakeControls } from '@/hooks/useTakeControls';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
@@ -66,7 +66,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   // The host's own track: started by their Record press or by the room's take (a producer's Record).
   const selfRecording = localIsRecording || isLocalRecording;
   useHostTrackWarning(role, roomIsRecording, selfRecording, showToast);
-  const [recordingDuration, setRecordingDuration] = useState(0);
   const [isJoined, setIsJoined] = useState(false);
   const [error] = useState<string | null>(null);
   const hasJoinedRef = useRef(false);
@@ -85,20 +84,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   useEffect(() => {
     leaveStudioRef.current = leaveSession;
   }, [leaveSession]);
-
-  useEffect(() => {
-    // recordingDuration is in milliseconds, like the producer's room clock below;
-    // getRecordingDuration() returns seconds.
-    if (recordingState === 'recording') {
-      setRecordingDuration(getRecordingDuration() * 1000);
-      const interval = setInterval(() => setRecordingDuration(getRecordingDuration() * 1000), 1000);
-      return () => clearInterval(interval);
-    } else if (recordingState === 'paused') {
-      setRecordingDuration(getRecordingDuration() * 1000);
-    } else {
-      setRecordingDuration(0);
-    }
-  }, [recordingState, getRecordingDuration]);
 
   useEffect(() => {
     if (
@@ -238,15 +223,18 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   // and when it began, so a producer's timer shows the room's time.
   const roomRecordingIdRef = useRef<string | null>(null);
   const [roomStartedAt, setRoomStartedAt] = useState<number | null>(null);
-  // Guests run the room's clock too: their own recorder does not drive RecordingContext, so its timer stayed at 0:00.
-  // The host runs it too when the take is not their own recorder's (a producer pressed Record).
-  useEffect(() => {
-    if ((role === 'host' && localIsRecording) || roomStartedAt === null) return;
-    const tick = () => setRecordingDuration(Date.now() - roomStartedAt);
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => { clearInterval(id); setRecordingDuration(0); };
-  }, [role, roomStartedAt, localIsRecording]);
+  // The recording clock in ms, read by the clock text itself (useTickingValue) so the studio is not re-rendered
+  // every tick: the room's take clock first (pauses left out), else this tab's own recorder (getRecordingDuration
+  // is in seconds), else the room's start time. Guests and a host whose take a producer started use the last one.
+  const clockRef = useRef<() => number>(() => 0);
+  clockRef.current = () => {
+    const take = takeClockNow();
+    if (take !== null) return take;
+    if (recordingState === 'recording' || recordingState === 'paused') return getRecordingDuration() * 1000;
+    if (roomStartedAt !== null && !(role === 'host' && localIsRecording)) return Math.max(0, Date.now() - roomStartedAt);
+    return 0;
+  };
+  const readRecordingMs = useCallback(() => clockRef.current(), []);
   useEffect(() => {
     if (!socket) return;
     const onStarted = (d: { recordingId?: string; recordingStartTime?: number }) => {
@@ -321,8 +309,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     takeId: () => roomRecordingIdRef.current ?? recordingOrchestrator.getRecordingTakeId(),
   });
   const handleStartRecording = takeControls.begin;
-  // The room's clock with pauses left out, the same for everyone; falls back to this tab's own timer.
-  const takeClock = useTakeClock();
 
   const handleStopRecording = async () => {
     if (role === 'producer') { producerRecording(false); return; }
@@ -349,7 +335,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
   return {
     user, userLoading, isJoined, error,
-    isRecording, selfRecording, recordingDuration: takeClock ?? recordingDuration, isRecordingTransitioning, currentRecording,
+    isRecording, selfRecording, readRecordingMs, isRecordingTransitioning, currentRecording,
     qualitySettings, recordingState, recordingSettings, updateRecordingSettings,
     handleStartRecording, handleStopRecording, handleEndSession, takeControls,
     participants, localStream, localMicStream, localScreenStream,

@@ -1,5 +1,5 @@
 import { NOTE_CHARS, NOTE_FILL, NOTE_SIZE, NOTE_TEXT_SIZE, PAGE_H, PAGE_W, isShape, isStroke, wrapLines, type Item, type Page, type ShapeItem } from './whiteboardDoc';
-import { buildPdf, type PdfImage } from './pdfWriter';
+import type { PdfImage } from './pdfWriter';
 
 /**
  * The whiteboard drawn into a canvas, for the PNG and PDF downloads (studio
@@ -113,6 +113,8 @@ export async function downloadPdf(pages: Page[], name: string): Promise<void> {
     const blob = await toBlob(canvas, 'image/jpeg', 0.92);
     images.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height });
   }
+  // The PDF writer is fetched only when someone downloads a PDF.
+  const { buildPdf } = await import('./pdfWriter');
   const bytes = buildPdf(images);
   save(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' }), name);
 }

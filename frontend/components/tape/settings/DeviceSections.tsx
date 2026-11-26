@@ -17,6 +17,7 @@ import { readStudioSound, writeStudioSound, STUDIO_SOUND_DEFAULT, type StudioSou
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { Group, Row, Toggle } from './parts';
 import { rovingKeyDown } from '@/lib/a11y/roving';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 
 /**
  * Audio and video (Zoom's Audio and Video tabs, Discord's Voice & Video):
@@ -52,10 +53,13 @@ function Meter({ stream }: { stream: MediaStream | null }) {
   const [level, setLevel] = useState(0);
   useEffect(() => {
     if (!stream) { setLevel(0); return; }
-    const ctx = new AudioContext();
+    const hold = holdAudioContext();
+    if (!hold) return;
+    const { ctx } = hold;
     const an = ctx.createAnalyser();
     an.fftSize = 512;
-    ctx.createMediaStreamSource(stream).connect(an);
+    const src = ctx.createMediaStreamSource(stream);
+    src.connect(an);
     const buf = new Uint8Array(an.fftSize);
     let raf = 0; let shown = 0; let last = 0;
     const tick = (t: number) => {
@@ -67,7 +71,7 @@ function Meter({ stream }: { stream: MediaStream | null }) {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); void ctx.close(); };
+    return () => { cancelAnimationFrame(raf); src.disconnect(); hold.release(); };
   }, [stream]);
   const lit = Math.round(level * 24);
   return (

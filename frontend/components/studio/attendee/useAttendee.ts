@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import type { Socket } from 'socket.io-client';
-import { useStage } from '@/lib/studio/stageStore';
+import { useStageState } from '@/lib/studio/stageStore';
 import { actionEvent, handSyncStep, type PersonAction } from '@/lib/studio/attendeeControls';
 
 /**
@@ -12,7 +12,7 @@ import { actionEvent, handSyncStep, type PersonAction } from '@/lib/studio/atten
  * The server checks every one (backend socket/handlers/attendeeHandlers.ts).
  */
 export function useAttendee({ socket, sessionId }: { socket: Socket | null; sessionId: string }) {
-  const { state } = useStage();
+  const state = useStageState();
   const emit = useCallback((event: string, payload: Record<string, unknown> = {}) => { socket?.emit(event, { sessionId, ...payload }); }, [socket, sessionId]);
   const run = useCallback((action: PersonAction, userId: string) => {
     const e = actionEvent(action, userId);
@@ -36,7 +36,7 @@ export function useAttendee({ socket, sessionId }: { socket: Socket | null; sess
  * For a guest it also says when they were made a presenter or stopped being one.
  */
 export function useHandSync(o: { socket: Socket | null; sessionId: string; me: string; up: boolean; toggle: () => void; notify?: (message: string) => void }) {
-  const { state } = useStage();
+  const state = useStageState();
   const server = Boolean(o.me && state?.hands?.some((h) => h.userId === o.me));
   const known = Boolean(state);
   const prev = useRef<boolean | undefined>(undefined);

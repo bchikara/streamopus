@@ -33,6 +33,7 @@ import {
 import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
 import { isMediaTrackName } from '@/lib/stage/playback';
+import { sameParticipantView, streamForTrack } from './trackStream';
 
 export type { BackgroundEffect } from '@/lib/video/cameraEffects';
 
@@ -541,7 +542,10 @@ export class LiveKitManager {
 
   private updateParticipantStream(participant: RemoteParticipant): void {
     const ps = this.buildParticipantStream(participant);
+    const before = this.participantStreams.get(participant.identity);
     this.participantStreams.set(participant.identity, ps);
+    // Speaking changes fire several times a second while people talk; the studio re-renders only when what it shows changed.
+    if (sameParticipantView(before, ps)) return;
     this.callbacks.onParticipantUpdated(ps);
   }
 
@@ -556,7 +560,7 @@ export class LiveKitManager {
       if (!pub?.track || !pub.isSubscribed) return null;
       const mediaTrack = (pub.track as RemoteTrack).mediaStreamTrack;
       if (!mediaTrack) return null;
-      return new MediaStream([mediaTrack]);
+      return streamForTrack(mediaTrack);
     };
 
     return {

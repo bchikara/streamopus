@@ -50,6 +50,24 @@ export const stageStore = {
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 };
 
+/** Everything, including each guest's once-a-second device report: only for the backstage strip. */
 export function useStage(): Snapshot {
   return useSyncExternalStore(stageStore.subscribe, stageStore.get, stageStore.get);
+}
+
+const getState = () => snapshot.state;
+const getUploads = () => snapshot.uploads;
+
+/**
+ * Just the stage state. Guests' device reports arrive once a second each; a
+ * component reading only the stage state (HostView's hooks: backstage, scenes,
+ * show, attendee, guest rules) no longer re-renders for them.
+ */
+export function useStageState(): StageState | null {
+  return useSyncExternalStore(stageStore.subscribe, getState, getState);
+}
+
+/** Just the upload reports (they change during and after a take, not every second). */
+export function useStageUploads(): Record<string, PersonUploadReport> {
+  return useSyncExternalStore(stageStore.subscribe, getUploads, getUploads);
 }

@@ -13,7 +13,7 @@ import { useCaptureHealth } from '@/hooks/useCaptureHealth';
 import type { LiveStatus } from '@/hooks/useLiveStatus';
 import { crewStatus, PRODUCER_NOTE, type StatusTone } from '@/lib/studio/statusLine';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
-import { useTakeControl } from '@/lib/studio/takeControlStore';
+import { useTakeControl, useTickingValue } from '@/lib/studio/takeControlStore';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
 
 /**
@@ -50,10 +50,12 @@ const DOT: Record<StatusTone, string> = {
  * "Not recording"; a producer also reads that they are not seen or recorded.
  * Recording and saving problems replace it, since those are what to act on.
  */
-function StatusLine({ roomRecording, durationMs, live, producer }: { roomRecording: boolean; durationMs: number; live: LiveStatus; producer: boolean }) {
+function StatusLine({ roomRecording, readDurationMs, live, producer }: { roomRecording: boolean; readDurationMs: () => number; live: LiveStatus; producer: boolean }) {
   const health = useCaptureHealth();
   const audioOnly = useAudioOnly();
   const { paused } = useTakeControl();
+  // The clock ticks here, not in HostView: only this line re-renders twice a second during a take.
+  const durationMs = useTickingValue(readDurationMs, roomRecording && !paused);
   // After a take, your own upload replaces the idle line until it is safe to close (components/studio/upload/MyUploadLine.tsx).
   const upload = useMyUpload();
   // Mid-take only offline or low storage is said (recording carries on); after it, the upload itself.
@@ -101,7 +103,8 @@ interface StudioTopBarProps {
   /** Host or producer: can invite and see the stream state. */
   canRun: boolean;
   roomRecording: boolean;
-  recordingDurationMs: number;
+  /** The recording clock in ms (useHostSession readRecordingMs); read by the status line as it ticks. */
+  readRecordingMs: () => number;
   onSettings: () => void;
   onInvite: () => void;
   onLiveStream: () => void;
@@ -148,7 +151,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
           )}
         </div>
 
-        <div className="flex min-w-0 justify-center empty:hidden max-sm:order-last max-sm:basis-full max-sm:justify-start"><StatusLine roomRecording={p.roomRecording} durationMs={p.recordingDurationMs} live={live} producer={p.canRun && !p.isHost} /></div>
+        <div className="flex min-w-0 justify-center empty:hidden max-sm:order-last max-sm:basis-full max-sm:justify-start"><StatusLine roomRecording={p.roomRecording} readDurationMs={p.readRecordingMs} live={live} producer={p.canRun && !p.isHost} /></div>
 
         <div className="flex flex-1 items-center justify-end gap-2 max-sm:flex-none">
           {live.live && p.holdingScene && <HoldingReminder key={p.holdingScene} scene={p.holdingScene} />}
