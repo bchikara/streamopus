@@ -6,6 +6,7 @@ import { Track } from '../models/Track';
 import User from '../models/User';
 import { StreamRun, Usage } from '../models/Usage';
 import { logger } from '../utils/logger';
+import { noteActivation } from './onboarding/activation';
 import { livekitConfig } from './livekitServer';
 
 /**
@@ -102,6 +103,7 @@ export async function refuseStorage(userId: string, addBytes: number): Promise<s
 /** A stream started: bill its time to the session's host once it ends. */
 export async function openStreamRun(egressId: string, sessionId: string, hostId: string): Promise<void> {
   await StreamRun.updateOne({ egressId }, { $setOnInsert: { egressId, sessionId, userId: asId(hostId), startedAt: new Date(), lastSeenAt: new Date() } }, { upsert: true });
+  noteActivation(hostId, 'firstLiveAt');
 }
 
 /**

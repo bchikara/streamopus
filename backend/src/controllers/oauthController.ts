@@ -60,6 +60,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       user = await User.create({
         name: name || 'Google User', email: email.toLowerCase(), picture,
         provider: 'google', providerId: googleId, emailVerified: true,
+        onboarding: { startedAt: new Date() },
       });
     }
 
@@ -124,6 +125,7 @@ export const githubAuth = async (req: Request, res: Response) => {
       user = await User.create({
         name: name || 'GitHub User', email: email.toLowerCase(), picture: avatar_url,
         provider: 'github', providerId: githubId.toString(), emailVerified: true,
+        onboarding: { startedAt: new Date() },
       });
     }
 

@@ -13,6 +13,7 @@ import { PrepBadge } from './PrepNote';
 import { frameUrl, length, useLibrary, when, type LibraryItem } from './data';
 import { AddRecordings } from './AddRecordings';
 import { EmptyState } from '../states/EmptyState';
+import { useStudioActions } from '../home/actions';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { StaleNote } from '../states/DataView';
@@ -195,7 +196,7 @@ export function LibraryPage() {
               : !data ? <RowsSkeleton label="Loading your library" rows={6} />
                 : items.length === 0 ? (
                   data.items.length === 0
-                    ? <EmptyState title="Nothing recorded yet." body="Your sessions land here, every track kept safe." action={<Link href="/dashboard" className={BTN_PRIMARY}>Start recording</Link>} />
+                    ? <NoTakes />
                     : <EmptyState title="Nothing matches that." body="Try another word, or pick All sessions." />
                 ) : view === 'list'
                   ? <ul className="-mx-2 space-y-1">{items.map((i, n) => <Row key={i.key} item={i} selected={n === selected} />)}</ul>
@@ -206,4 +207,10 @@ export function LibraryPage() {
       {adding && data && <AddRecordings shows={data.shows} defaultShow={show} onClose={() => setAdding(false)} onDone={reload} />}
     </div>
   );
+}
+
+/** No takes at all: one action, the same one-click test take as home (straight into the green room's camera and mic check). */
+function NoTakes() {
+  const { record, busy } = useStudioActions();
+  return <EmptyState title="Nothing recorded yet." body="Your sessions land here, every track kept safe. Start with a 30 second test." action={<button type="button" onClick={() => void record()} disabled={busy === 'record'} className={BTN_PRIMARY}>Record a test</button>} />;
 }

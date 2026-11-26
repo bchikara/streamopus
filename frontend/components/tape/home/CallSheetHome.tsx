@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useUserProfile } from '@/contexts/UserProfileContext';
@@ -13,7 +13,12 @@ import { CommandK, ShortcutHelp, useStudioKeys, type Command } from './CommandK'
 import { useStudioActions } from './actions';
 import { useHomeMutations } from './mutations';
 import { ReviewDrawer } from './ReviewDrawer';
-import { FirstRun } from './FirstRun';
+import { GettingStarted, type StartHandlers } from '../onboarding/GettingStarted';
+import { EmptyState } from '../states/EmptyState';
+import { BTN_PRIMARY } from '../ui';
+import { useOnboarding } from '@/lib/onboarding/useOnboarding';
+import { showChecklist, type OnboardingState } from '@/lib/onboarding/checklist';
+import { defaultsFor } from '@/lib/onboarding/defaults';
 import { GoLiveSheet } from '../golive/GoLiveSheet';
 import { LoadFailed } from '../states/LoadFailed';
 import { SheetSkeleton } from '../states/Skeleton';
@@ -42,6 +47,11 @@ export function CallSheetHome() {
   const next = home.upcoming.find((b) => !b.started);
   const actions = useStudioActions(next, home.openLink);
   const m = useHomeMutations();
+  const ob = useOnboarding();
+  // A new account that has neither answered nor skipped the two start questions goes there first.
+  useEffect(() => { if (ob.data?.ask) router.replace('/dashboard/start'); }, [ob.data?.ask, router]);
+  const lead = defaultsFor(ob.data?.answers).home;
+  const start: StartHandlers = { record: actions.record, invite: actions.invite, goLive: () => setGoLive(true), busy: actions.busy };
   const keys = useMemo(() => ({ record: actions.record, invite: actions.invite, goLive: () => setGoLive(true), go, openSearch: () => setOpen(true), openHelp: () => setHelp(true) }), [actions.record, actions.invite, go]);
   useStudioKeys(keys);
 
@@ -77,11 +87,13 @@ export function CallSheetHome() {
         <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
           {home.showsQ.error && !home.showsQ.data ? <LoadFailed error={home.showsQ.error} what="your takes and shows" onRetry={home.showsQ.retry} /> : home.loading ? <SheetSkeleton label="Loading your studio" /> : home.takes.length === 0 ? (
             <div className="space-y-10">
-              <FirstRun name={user?.name} onRecord={actions.record} hasTakes={false} hasBooking={home.upcoming.length > 0} />
+              <FirstSteps onboarding={ob.data} loading={ob.loading} name={user?.name} on={start} />
               {upcoming.length > 0 && <Sheet upcoming={upcoming} groups={[]} inFlight={home.inFlight} momentsByTake={home.momentsByTake} onReview={onReview} renames={{ show: m.renameShow, take: m.renameTake }} />}
             </div>
           ) : (
-            <div>
+            <div className="space-y-10">
+              {showChecklist(ob.data) && ob.data && <GettingStarted state={ob.data} name={user?.name} on={start} />}
+              <div>
               {filterShows.length > 1 && (
                 <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by show">
                   {[[null, 'All shows'] as const, ...filterShows].map(([id, name]) => (
@@ -90,13 +102,14 @@ export function CallSheetHome() {
                 </div>
               )}
               <Sheet upcoming={upcoming} groups={groups} inFlight={showFilter ? home.inFlight.filter((f) => f.projectId === showFilter) : home.inFlight} momentsByTake={home.momentsByTake} onReview={onReview} renames={{ show: m.renameShow, take: m.renameTake }} />
+              </div>
             </div>
           )}
           <aside className="order-first space-y-8 lg:order-none lg:sticky lg:top-24 lg:self-start">
-            <Console onRecord={actions.record} onInvite={actions.invite} onGoLive={() => setGoLive(true)} busy={actions.busy} />
+            <Console onRecord={actions.record} onInvite={actions.invite} onGoLive={() => setGoLive(true)} busy={actions.busy} show={lead} />
             {/* Before the first take there is nothing to need you and no shows to list. */}
             {(home.takes.length > 0 || home.needs.length > 0) && <NeedsYou needs={home.needs} onReview={onReview} />}
-            <div className="hidden lg:block"><Crew name={user?.name} picture={user?.picture} present={home.present} /></div>
+            {lead.crew && <div className="hidden lg:block"><Crew name={user?.name} picture={user?.picture} present={home.present} /></div>}
             {home.takes.length > 0 && <div className="hidden lg:block"><Shows shows={home.shows} onCleanup={m.deleteShows} /></div>}
           </aside>
         </div>
@@ -106,6 +119,19 @@ export function CallSheetHome() {
       <ShortcutHelp open={help} onClose={() => setHelp(false)} />
       <ReviewDrawer takeId={review?.takeId ?? null} title={review?.title ?? ''} onClose={() => setReview(null)} onDone={() => undefined} />
     </div>
+  );
+}
+
+/**
+ * Before the first take: the Getting started list, or once it is hidden,
+ * one calm line with one action.
+ */
+function FirstSteps({ onboarding, loading, name, on }: { onboarding?: OnboardingState; loading: boolean; name?: string; on: StartHandlers }) {
+  if (!onboarding && loading) return <SheetSkeleton label="Loading your studio" />;
+  if (onboarding && showChecklist(onboarding)) return <GettingStarted state={onboarding} name={name} on={on} />;
+  return (
+    <EmptyState title="Nothing recorded yet." body="Record a 30 second test. The green room checks your camera and mic first."
+      action={<button type="button" onClick={on.record} disabled={on.busy === 'record'} className={BTN_PRIMARY}>Record a test</button>} />
   );
 }
 

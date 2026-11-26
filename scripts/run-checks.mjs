@@ -203,6 +203,8 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/support/__checks__/support-context.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/multitrack/__checks__/multitrack-ffmpeg.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/caption-schema.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/onboarding/__checks__/onboarding-rules.check.ts']],
+  ['frontend', 'node', [...STRIP, 'lib/onboarding/__checks__/onboarding.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/cleanup-detect.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/retake-find.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/speaker-names.check.ts']],
