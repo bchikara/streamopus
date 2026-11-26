@@ -145,7 +145,7 @@ test('editor: open from the Library, cut, play across the cut in sync, undo, spl
     await saved(page);
     await page.reload();
     await editorUp(page);
-    await expect(page.getByText(`${NAME} renamed`)).toBeVisible();
+    await expect(page.getByText(`${NAME} renamed`, { exact: true })).toBeVisible();
     await expect(page.getByTestId('edit-clip')).toHaveCount(2);
     expect(seconds(await total(page))).toBeCloseTo(length, 1);
 

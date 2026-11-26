@@ -41,7 +41,7 @@ const userId = (email: string): string => mongo(`print(String(db.users.findOne({
 function cleanTeams(prefix: string): void {
   const host = userId(E2E.email);
   const mate = userId(E2E_PRODUCER.email);
-  mongo(`const ids = db.workspaces.find({ownerId:ObjectId("${host}"), personalOf:{$exists:false}, name:/^${prefix}/}).map((w) => w._id);
+  mongo(`const ids = db.workspaces.find({ownerId:ObjectId("${host}"), personalOf:{$exists:false}, name:/^${prefix}/}).toArray().map((w) => w._id);
 db.projects.deleteMany({workspaceId:{$in:ids}}); db.workspaceinvites.deleteMany({workspaceId:{$in:ids}}); db.workspaces.deleteMany({_id:{$in:ids}});
 db.users.updateMany({_id:{$in:[ObjectId("${host}"),ObjectId("${mate}")]}},{$unset:{currentWorkspaceId:1}})`);
 }
