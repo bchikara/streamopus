@@ -8,8 +8,8 @@ import { heardOnAir, type SeatLook, type Talk } from '@/lib/studio/routing';
 import type { Brand } from './brand';
 import { readShow, type MomentCue, type ShowState } from './show';
 import { useMomentCue } from './useShow';
-import { rendererMaySubscribe } from './rendererAudio';
-import { rendererWantsTrack } from './playback';
+import { rendererMaySubscribe, roleOfMetadata } from './rendererAudio';
+import { BOARD_TRACK_NAME, rendererWantsBoard, rendererWantsTrack } from './playback';
 import { readPhoto } from '@/lib/studio/participantMeta';
 import { spotlightOrder } from '@/lib/studio/attendeeControls';
 import { useAnnotationFeed } from '@/components/stage/useAnnotationFeed';
@@ -62,6 +62,8 @@ export interface StageRoomView {
   tiles: StageTile[]; screen: StageScreen | null; audio: MediaStream[]; sources: SceneSourceTracks; scene: Scene | null; brand: Brand | null; show: ShowState | null; connected: boolean; failed: boolean;
   /** The host is in a private talk: their mic and mic-like scene sources stay out of the stream. */
   hostOffAir: boolean;
+  /** Soundboard tracks (host or producer), already faded and ducked where they were played. */
+  board?: MediaStream[];
 }
 
 function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
@@ -93,7 +95,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const onStage = (p: RemoteParticipant) => rendererMaySubscribe(stage, p.identity, p.metadata);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         // The clip's room track is never taken: this page plays the file itself (lib/stage/playback.ts).
-        const want = rendererWantsTrack(onStage(p), pub.trackName);
+        const want = pub.trackName === BOARD_TRACK_NAME ? rendererWantsBoard(pub.trackName, p.identity === host, roleOfMetadata(p.metadata)) : rendererWantsTrack(onStage(p), pub.trackName);
         if (pub.isDesired !== want) pub.setSubscribed(want);
       }));
       const people = order.map((id) => room.remoteParticipants.get(id)).filter((p): p is RemoteParticipant => Boolean(p));
@@ -108,7 +110,8 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const screen = sharer ? { key: `${sharer.identity}-screen`, name: sharer.name || 'Screen', stream: streamOf(sharer.getTrackPublication(Track.Source.ScreenShare))! } : null;
       // A private talk is never on air, even while streaming without a recording.
       const audio = people.filter((p) => heardOnAir({ stage, talks }, p.identity)).flatMap((p) => [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((s) => streamOf(p.getTrackPublication(s)))).filter((s): s is MediaStream => Boolean(s));
-      setView({ tiles, screen, audio, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, show, connected: true, failed: false, hostOffAir: Boolean(host) && !heardOnAir({ stage, talks }, host) });
+      const board = [...room.remoteParticipants.values()].map((p) => streamOf(p.getTrackPublicationByName(BOARD_TRACK_NAME) as RemoteTrackPublication | undefined)).filter((s): s is MediaStream => Boolean(s));
+      setView({ tiles, screen, audio, board, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, show, connected: true, failed: false, hostOffAir: Boolean(host) && !heardOnAir({ stage, talks }, host) });
     };
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,

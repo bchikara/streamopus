@@ -73,6 +73,12 @@ t('guests cannot', !P.canControlPlayback('guest') && !P.canControlPlayback(null)
 t('the room track is recognised', P.isMediaTrackName(P.MEDIA_TRACK_NAME) && !P.isMediaTrackName('src:camera:x') && !P.isMediaTrackName(undefined));
 t('stream renderer never takes the clip track', !P.rendererWantsTrack(true, P.MEDIA_TRACK_NAME));
 t('stream renderer still takes people on stage', P.rendererWantsTrack(true, 'microphone') && !P.rendererWantsTrack(false, 'microphone'));
+// Ducking and the soundboard track.
+const sound = step(null, { op: 'load', item: { ...item, kind: 'audio' }, play: true, at: T });
+t('a sound clip ducks, read the same on both sides', P.readMedia(sound).duck === true && S.normalizeMedia(sound).duck === true && P.readMedia(states[0]).duck === false);
+t('the duck flag reaches the stream page through the layer', P.mediaFromLayer(P.mediaLayer(P.readMedia(sound), 0)).duck === true);
+t('the stream takes the soundboard from the host or a producer only', P.rendererWantsBoard(P.BOARD_TRACK_NAME, true, 'host') && P.rendererWantsBoard(P.BOARD_TRACK_NAME, false, 'producer') && !P.rendererWantsBoard(P.BOARD_TRACK_NAME, false, 'guest') && !P.rendererWantsBoard(P.MEDIA_TRACK_NAME, true, 'host'));
+t('the soundboard track counts as a room media track (everyone in the studio subscribes)', P.isMediaTrackName(P.BOARD_TRACK_NAME));
 const track = (kind) => ({ kind, enabled: true, readyState: 'live' });
 const stream = (tracks) => ({ getVideoTracks: () => tracks.filter((x) => x.kind === 'video'), getAudioTracks: () => tracks.filter((x) => x.kind === 'audio'), getTracks: () => tracks });
 const cam = stream([track('video'), track('audio')]);

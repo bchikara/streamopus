@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { FOCUS } from '@/components/tape/ui';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
-import { canControlPlayback, hasEnded } from '@/lib/stage/playback';
+import { BOARD_TRACK_NAME, canControlPlayback, hasEnded } from '@/lib/stage/playback';
 import { ClipProgress } from './ClipTransport';
 import { sendClip, useClip, useServerNow } from './clipApi';
 import { useClipPublisher, useClipReceiver } from './useRoomClipAudio';
@@ -24,6 +24,7 @@ export function PlaybackAudio({ sessionId, role }: { sessionId: string; role: 'h
   useEffect(() => { if (connectionState === 'connected') setJoined(true); }, [connectionState]);
   useClipPublisher({ sessionId, getRoom, media, offset, enabled: joined && role === 'host' });
   useClipReceiver({ getRoom, enabled: joined && role !== 'host' });
+  useClipReceiver({ getRoom, enabled: joined && role === 'host', only: BOARD_TRACK_NAME });
   if (!canControlPlayback(role) || !media?.item) return null;
   return <NowPlaying sessionId={sessionId} />;
 }
